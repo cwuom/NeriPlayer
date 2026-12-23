@@ -196,9 +196,8 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.USB_ROUTE, positionMs)
         PlayerManager.progressUpdates.stopProgressUpdatesImpl()
         PlayerManager.statePersistence.scheduleStatePersist(positionMs = positionMs, shouldResumePlayback = keepIntent)
-        PlayerManager.postPlayerEvent(
-            PlayerEvent.ShowError(PlayerManager.getLocalizedString(usbExclusiveNativeFailureMessageResId(reason)))
-        )
+        val message = PlayerManager.getLocalizedString(usbExclusiveNativeFailureMessageResId(reason))
+        PlayerManager.postPlayerEvent(usbExclusiveFailureEvent(message, playbackInterrupted = keepIntent))
     }
 
     override fun manualRouteAvailable(): Boolean {
@@ -225,7 +224,9 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
         PlayerManager.nowPlaying.publishPlayWhenReady(false)
         PlayerManager.statePersistence.scheduleStatePersist(player.currentPosition.coerceAtLeast(0L), true)
         PlayerManager.postPlayerEvent(
-            PlayerEvent.ShowError(PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_device))
+            PlayerEvent.UsbExclusivePlaybackBlocked(
+                PlayerManager.getLocalizedString(CoreCommonR.string.settings_usb_exclusive_issue_device)
+            )
         )
     }
 
@@ -270,3 +271,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
 
     override fun application(): android.app.Application = PlayerManager.application
 }
+
+/** 没有正在播或等着播的歌时，「继续播放」无从谈起，只报错 */
+internal fun usbExclusiveFailureEvent(message: String, playbackInterrupted: Boolean): PlayerEvent =
+    if (playbackInterrupted) PlayerEvent.UsbExclusivePlaybackBlocked(message) else PlayerEvent.ShowError(message)

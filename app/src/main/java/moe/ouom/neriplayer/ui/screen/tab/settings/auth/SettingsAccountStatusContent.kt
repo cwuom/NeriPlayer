@@ -16,12 +16,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.ui.screen.mod.ModAccountCards
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthState
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
+import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.collectAsStateWithLifecycleCompat
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
@@ -122,8 +124,10 @@ internal fun SettingsLoginExpandedContent(
         youtubeVm.refreshAuthHealth()
     }
 
+    val international = rememberIsInternational()
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SettingsAccountCardsContent(
+        RegionalAccountCards(
+            international = international,
             accounts = listOf(
                 SettingsAccountCardUiState(
                     platform = SettingsAccountPlatform.Netease,
@@ -155,11 +159,13 @@ internal fun SettingsLoginExpandedContent(
             onManageSaved = controller.actions::openPlatformSavedAuthorization
         )
         SettingsPlatformSyncCard(
-            neteaseSignedIn = netease.hasSavedCookies,
-            biliSignedIn = bili.hasSavedCookies,
-            serverConfigured = serverConfigured
+            neteaseSignedIn = neteaseAuthorization.neteaseSignedIn,
+            biliSignedIn = biliAuthorization.biliSignedIn,
+            serverConfigured = serverConfigured,
+            hideSignedOutPlatforms = international
         )
         SettingsMusicServerCard(onOpenMusicServers)
+        ModAccountCards()
     }
 }
 

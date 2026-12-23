@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">화면 스타일</string>
+    <string name="settings_ui_style_desc">Material You와 새 Clean 스타일 중에서 전환</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">배경화면이나 커버 색을 입힌 Material 3</string>
+    <string name="ui_style_clean">Clean</string>
+    <string name="ui_style_clean_desc">중립 색상, 부드러운 모서리, 유리 효과</string>
+    <string name="ui_style_preview_badge">미리보기</string>
+    <string name="settings_predictive_back_preview">뒤로 탐색 예측 미리보기</string>
+    <string name="settings_predictive_back_preview_desc">뒤로 밀 때 이전 화면 미리보기</string>
+    <string name="settings_liquid_glass">리퀴드 글라스</string>
+    <string name="settings_liquid_glass_desc">하단 바와 미니 플레이어의 굴절과 하이라이트. 느린 기기와 절전 모드에서는 줄어듭니다.</string>
+    <string name="settings_liquid_glass_requires_clean">Clean 스타일 필요</string>
+    <string name="settings_enhanced_visual_effects">향상된 시각 효과</string>
+    <string name="settings_enhanced_visual_effects_desc">탄력 있는 메뉴, 흐린 대화상자, 깊은 유리 효과. 느린 기기와 절전 모드에서는 줄어듭니다.</string>
+    <string name="settings_nowplaying_immersive_mode">몰입 모드</string>
+    <string name="settings_nowplaying_immersive_mode_desc">가사 없이 화면 너비의 커버. 재생 버튼을 길게 눌러 전환합니다.</string>
+    <string name="nowplaying_immersive_mode_on">몰입 모드 켜짐</string>
+    <string name="nowplaying_immersive_mode_off">몰입 모드 꺼짐</string>
+    <string name="settings_page_language">언어 및 콘텐츠</string>
+    <string name="settings_page_language_desc">언어, 지역, 콘텐츠</string>
+    <string name="settings_page_home_start">홈 및 보관함</string>
+    <string name="settings_page_home_start_desc">시작 화면, 홈 섹션, 보관함 탭 순서</string>
+    <string name="settings_home_card_bilibili">Bilibili 음악</string>
+    <string name="settings_page_now_playing">지금 재생 중</string>
+    <string name="settings_page_now_playing_desc">커버, 진행 막대, 버튼 배치, 배경</string>
+    <string name="settings_page_lyrics">가사</string>
+    <string name="settings_page_lyrics_desc">글자 크기, 번역, 가사 출처</string>
+    <string name="settings_page_external_lyrics">플로팅 및 외부 가사</string>
+    <string name="settings_page_external_lyrics_desc">플로팅, 상태 표시줄, 아일랜드, 블루투스 가사</string>
+    <string name="home_reorder_section">%1$s 순서 변경</string>
+    <string name="home_move_up">위로 이동</string>
+    <string name="home_move_down">아래로 이동</string>
+</resources>

@@ -55,14 +55,17 @@ class LauncherLocaleResourceTest {
     }
 
     @Test
-    fun unsupportedLocaleKeepsTheBuildVariantLauncherMarker() {
+    fun otherLocalesKeepTheBuildVariantLauncherMarker() {
         val baseContext = InstrumentationRegistry.getInstrumentation().targetContext
-        val configuration = Configuration(baseContext.resources.configuration).apply {
-            setLocales(LocaleList(Locale.GERMAN))
-        }
-        val resources = baseContext.createConfigurationContext(configuration).resources
+        // 德语有翻译，阿拉伯语没有
+        for (locale in listOf(Locale.GERMAN, Locale.forLanguageTag("ar"))) {
+            val configuration = Configuration(baseContext.resources.configuration).apply {
+                setLocales(LocaleList(locale))
+            }
+            val resources = baseContext.createConfigurationContext(configuration).resources
 
-        assertEquals(BuildConfig.DEBUG, resources.getString(CoreCommonR.string.app_name).endsWith(" DEBUG"))
+            assertEquals(BuildConfig.DEBUG, resources.getString(CoreCommonR.string.app_name).endsWith(" DEBUG"))
+        }
     }
 
     @Test

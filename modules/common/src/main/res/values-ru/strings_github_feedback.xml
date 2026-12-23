@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="one">Достигнут лимит GitHub. Прогресс сохранён. Повторите через %1$d секунду. %2$s</item>
+        <item quantity="few">Достигнут лимит GitHub. Прогресс сохранён. Повторите через %1$d секунды. %2$s</item>
+        <item quantity="many">Достигнут лимит GitHub. Прогресс сохранён. Повторите через %1$d секунд. %2$s</item>
+        <item quantity="other">Достигнут лимит GitHub. Прогресс сохранён. Повторите через %1$d секунды. %2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">Синхронизация продолжится с места остановки.</string>
+    <string name="github_rate_limit_paused">Автоповторы приостановлены. Синхронизируйте позже.</string>
+</resources>

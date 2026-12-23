@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.Context
@@ -276,7 +277,7 @@ private fun SongItem.hasPreviewTitleMetadata(fileName: String): Boolean {
 }
 
 private fun SongItem.hasPreviewArtistMetadata(unknownArtist: String): Boolean =
-    artist.trim().isNotBlank() && !artist.equals(unknownArtist, ignoreCase = true)
+    artist.isNotBlank() && !artist.equals(unknownArtist, ignoreCase = true) && !LocalizedPlaceholders.isUnknownArtist(artist)
 
 private fun SongItem.hasPreviewAlbumMetadata(context: Context): Boolean =
     album.trim().isNotBlank() &&

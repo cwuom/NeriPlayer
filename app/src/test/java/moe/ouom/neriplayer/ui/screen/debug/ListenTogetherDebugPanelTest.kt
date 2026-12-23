@@ -77,7 +77,7 @@ class ListenTogetherDebugPanelTest {
         controllerUserId = "host-id",
         controllerHeartbeatAt = 1_000L,
         members = listOf(
-            ListenTogetherMember(userUuid = "host-uuid", nickname = "Host", role = "controller", joinedAt = 1L),
+            ListenTogetherMember(userUuid = "host-uuid", nickname = "Mika", role = "controller", joinedAt = 1L),
             ListenTogetherMember(userUuid = "guest-uuid", nickname = "", role = "listener", joinedAt = 2L),
             ListenTogetherMember(userUuid = "", nickname = "", userId = "anon-id", role = "", joinedAt = 3L)
         ),
@@ -92,7 +92,7 @@ class ListenTogetherDebugPanelTest {
     private val session = ListenTogetherSessionState(
         roomId = "room1",
         userUuid = "host-uuid",
-        nickname = "Host",
+        nickname = "Mika",
         wsUrl = "wss://example.com/ws",
         connectionState = ListenTogetherConnectionState.CONNECTED,
         expectedPositionMs = 125_000L
@@ -413,7 +413,7 @@ class ListenTogetherDebugPanelTest {
 
         composeRule.onNodeWithText("Local Track").assertExists()
         composeRule.onNodeWithText(string(CoreCommonR.string.listen_together_notice)).assertDoesNotExist()
-        composeRule.onNodeWithText("Host").assertExists()
+        composeRule.onNodeWithText("Mika").assertExists()
         composeRule.onNodeWithText("guest-uuid").assertExists()
         composeRule.onNodeWithText("anon-id").assertExists()
         composeRule.onNodeWithText(string(CoreCommonR.string.listen_together_role_none)).assertExists()

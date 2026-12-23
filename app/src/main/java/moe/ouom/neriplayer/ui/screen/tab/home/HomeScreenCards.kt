@@ -63,6 +63,7 @@ import androidx.compose.material.icons.outlined.Radar
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -344,6 +345,7 @@ internal fun SongRowMiniMenu(
                 onDismiss()
             }
         )
+        ModMenuItems(song) { onDismiss() }
     }
 }
 

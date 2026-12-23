@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">값을 탭해 수정</string>
+    <string name="lyric_offset_delay_limit">지연 −5 s</string>
+    <string name="lyric_offset_advance_limit">앞당김 +5 s</string>
+    <string name="lyric_offset_input_hint">−5000~+5000 ms, 50 단위. 양수는 가사를 더 일찍, 음수는 더 늦게 표시합니다.</string>
+    <string name="lyric_offset_input_invalid">−5000부터 +5000까지의 정수를 입력하세요</string>
+</resources>

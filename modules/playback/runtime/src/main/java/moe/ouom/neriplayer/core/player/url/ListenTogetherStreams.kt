@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
 import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
@@ -93,6 +95,7 @@ internal fun resolveListenTogetherPublishedStreamAudioInfo(
 internal fun listenTogetherPlaybackSource(song: SongItem): PlaybackAudioSource {
     return when {
         song.isServerSong() -> PlaybackAudioSource.SUBSONIC
+        song.isModSong() -> PlaybackAudioSource.MOD
         song.channelId == ListenTogetherChannels.YOUTUBE_MUSIC || PlaybackMediaItemFactory.isYouTubeSource(song) ->
             PlaybackAudioSource.YOUTUBE_MUSIC
         song.channelId == ListenTogetherChannels.BILIBILI || PlaybackMediaItemFactory.isBiliSource(song) ->
@@ -189,7 +192,7 @@ internal fun listenTogetherQualityRank(
         PlaybackAudioSource.NETEASE -> NETEASE_LISTEN_TOGETHER_QUALITY_ORDER
         PlaybackAudioSource.BILIBILI -> BILI_LISTEN_TOGETHER_QUALITY_ORDER
         PlaybackAudioSource.YOUTUBE_MUSIC -> YOUTUBE_LISTEN_TOGETHER_QUALITY_ORDER
-        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> emptyList()
+        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> emptyList()
     }.indexOf(normalized).takeIf { it >= 0 }
 }
 
@@ -218,7 +221,7 @@ private fun normalizeListenTogetherQualityKey(
         PlaybackAudioSource.YOUTUBE_MUSIC -> normalized.takeIf {
             it in YOUTUBE_LISTEN_TOGETHER_QUALITY_ORDER
         }
-        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
+        PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> null
     }
 }
 
@@ -228,6 +231,7 @@ private fun listenTogetherSourceKey(source: PlaybackAudioSource): String {
         PlaybackAudioSource.BILIBILI -> "bili"
         PlaybackAudioSource.YOUTUBE_MUSIC -> "youtube"
         PlaybackAudioSource.SUBSONIC -> "subsonic"
+        PlaybackAudioSource.MOD -> "mod"
         PlaybackAudioSource.LOCAL -> "local"
     }
 }
@@ -338,7 +342,7 @@ internal fun buildListenTogetherFallbackAudioInfo(
                 }
             )
         }
-        PlaybackAudioSource.SUBSONIC -> PlaybackAudioInfo(source = PlaybackAudioSource.SUBSONIC)
+        PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> PlaybackAudioInfo(source = source)
         PlaybackAudioSource.LOCAL -> PlaybackAudioInfo(source = PlaybackAudioSource.LOCAL)
     }
 }
@@ -538,13 +542,13 @@ internal class ListenTogetherStreams(
     }
 
     internal fun listenTogetherFallbackResult(song: SongItem): SongUrlResult.Success? {
-        if (song.isServerSong()) return null
+        if (song.isExternalCatalogSong()) return null
         val source = listenTogetherPlaybackSource(song)
         val preferredQualityKey = when (source) {
             PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
             PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
             PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> ""
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> ""
         }
         val legacyAudioInfo = listenTogetherFallbackAudioInfo(song)
         val candidates = orderListenTogetherStreamUrlsForPreference(
@@ -579,7 +583,7 @@ internal class ListenTogetherStreams(
             PlaybackAudioSource.NETEASE -> trafficAwarePlaybackQuality.effectiveNeteaseQuality()
             PlaybackAudioSource.BILIBILI -> trafficAwarePlaybackQuality.effectiveBiliQuality()
             PlaybackAudioSource.YOUTUBE_MUSIC -> trafficAwarePlaybackQuality.effectiveYouTubeQuality()
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> null
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> null
         }
     }
 

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Ekspor konfigurasi</string>
+    <string name="settings_config_export_options_description">Pilih isi dan cara melindungi file. Data login tidak disertakan secara default.</string>
+    <string name="settings_config_include_login_state">Sertakan status login</string>
+    <string name="settings_config_include_login_state_description">Cookie platform, token GitHub, dan sandi WebDAV. Hanya untuk perangkat Anda sendiri.</string>
+    <string name="settings_config_encrypt_file">Enkripsi dengan sandi</string>
+    <string name="settings_config_encrypt_file_description">Diperlukan untuk mengimpor file. Tidak bisa dipulihkan jika hilang.</string>
+    <string name="settings_config_plaintext_login_warning">Data login akan disimpan sebagai teks biasa. Siapa pun yang memiliki file ini bisa mengakses akun Anda.</string>
+    <string name="settings_config_password">Sandi</string>
+    <string name="settings_config_confirm_password">Konfirmasi sandi</string>
+    <string name="settings_config_password_requirements">8–1024 karakter, tidak boleh spasi semua</string>
+    <string name="settings_config_password_mismatch">Sandi tidak cocok</string>
+    <string name="settings_config_import_password_title">Masukkan sandi konfigurasi</string>
+    <string name="settings_config_import_password_description">File ini dienkripsi. Masukkan sandi yang dipakai saat mengekspornya.</string>
+    <string name="settings_config_password_invalid">Sandi salah atau file rusak</string>
+    <string name="settings_config_export_options_expired">Opsi ekspor kedaluwarsa. Pilih lagi.</string>
+</resources>

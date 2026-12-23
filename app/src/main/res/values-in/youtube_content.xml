@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">Bahasa konten default</string>
+    <string name="youtube_content_country">Negara atau wilayah konten default</string>
+    <string name="youtube_content_automatic">Otomatis (%1$s)</string>
+    <string name="youtube_content_hide_explicit">Sembunyikan konten eksplisit</string>
+    <string name="youtube_content_hide_videos">Sembunyikan video musik</string>
+</resources>

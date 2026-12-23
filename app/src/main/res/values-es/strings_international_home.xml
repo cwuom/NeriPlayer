@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Contenido y descubrimiento</string>
+    <string name="youtube_featured_playlists">Listas destacadas</string>
+    <string name="youtube_community_playlists">Listas de la comunidad</string>
+    <string name="youtube_home_no_items">Nada coincide con tus ajustes de contenido</string>
+    <string name="youtube_explore_no_playlists">No hay listas. Prueba a buscar.</string>
+    <string name="international_home_all">Todo</string>
+    <string name="international_home_offline">Modo sin conexión</string>
+    <string name="international_home_disabled">YouTube Music está desactivado</string>
+    <string name="international_home_open_general">Abrir ajustes generales</string>
+    <string name="international_home_no_category">Sin coincidencias en las recomendaciones cargadas.</string>
+    <string name="international_home_no_history">No hay escuchas recientes</string>
+    <string name="youtube_sign_in">Iniciar sesión en YouTube</string>
+    <string name="home_feed_failed_title">No se pudieron cargar las recomendaciones</string>
+    <string name="home_feed_empty_title">Aún no hay recomendaciones</string>
+    <string name="home_feed_offline_hint">Desactiva el modo sin conexión para ver recomendaciones.</string>
+    <string name="home_feed_disabled_hint">Activa YouTube en Ajustes para ver recomendaciones</string>
+    <string name="home_feed_retry">Reintentar</string>
+</resources>

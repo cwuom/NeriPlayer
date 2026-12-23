@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webdav_cleartext_warning">HTTP şifrelenmez. Başkaları şifrenizi ve senkronizasyon verilerinizi okuyabilir. Mümkünse HTTPS kullanın.</string>
+    <string name="webdav_cleartext_confirm_title">Güvenli olmayan HTTP bağlantısı kullanılsın mı?</string>
+    <string name="webdav_cleartext_confirm_message">WebDAV şifreniz şifrelenmeden gönderilir ve ağdaki başkaları okuyabilir. Mümkünse HTTPS kullanın.</string>
+    <string name="webdav_cleartext_confirm">Yine de doğrula ve kaydet</string>
+    <string name="webdav_cleartext_cancel">Geri dönüp düzenle</string>
+</resources>

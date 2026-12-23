@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">Capa de %1$s - %2$s</string>
+    <string name="media_folder_persist_permission_failed">Não foi possível manter o acesso à pasta. As músicas podem sumir após reiniciar.</string>
+    <string name="media_favorite_netease_album">Álbum da NetEase</string>
+    <string name="media_follow_load_failed">Falha ao carregar favoritos locais</string>
+    <string name="media_follow_save_failed">Falha ao salvar o artista seguido</string>
+    <string name="storage_permission_lost_title">Acesso ao armazenamento expirou</string>
+    <string name="storage_permission_lost_download_streaming">Sem acesso à pasta de downloads; tocando por streaming. Permita o acesso de novo para ouvir offline.</string>
+    <string name="storage_permission_lost_download_check">Não foi possível abrir a pasta de downloads. Tocando por streaming; novos downloads podem falhar. Permita o acesso de novo.</string>
+    <string name="storage_permission_lost_local_streaming">Sem acesso à pasta desta música; tocando por streaming. Permita o acesso de novo para tocar o arquivo.</string>
+    <string name="storage_permission_lost_local_skipped">Sem acesso à pasta desta música; músicas puladas. Permita o acesso de novo para tocá-las.</string>
+    <string name="storage_permission_lost_directory">Pasta: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Não é possível abrir esta música. Importe-a de novo em Música local.</string>
+    <string name="storage_permission_lost_skipped_notice">Acesso à pasta perdido. Algumas músicas foram puladas.</string>
+    <string name="storage_permission_reauthorize">Autorizar de novo</string>
+    <string name="storage_permission_later">Depois</string>
+    <string name="storage_permission_restored">Acesso restaurado</string>
+    <string name="storage_permission_mismatch">Essa é outra pasta. Selecione a original.</string>
+    <string name="storage_permission_restore_failed">Acesso não restaurado. Selecione a pasta original e tente de novo.</string>
+</resources>

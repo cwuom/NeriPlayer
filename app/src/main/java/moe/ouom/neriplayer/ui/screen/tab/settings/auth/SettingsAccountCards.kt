@@ -86,12 +86,7 @@ internal fun SettingsAccountCardsContent(
                 onManageSaved = { onManageSaved(account.platform) },
                 targetId = if (index == 0 && highlight.targetId == "page:Accounts") {
                     "page:Accounts"
-                } else when (account.platform) {
-                    SettingsAccountPlatform.Netease -> "manual:netease_login"
-                    SettingsAccountPlatform.Bilibili -> "manual:bili_login"
-                    SettingsAccountPlatform.YouTube -> "manual:youtube_login"
-                    SettingsAccountPlatform.QqMusic -> null
-                },
+                } else account.platform.loginSearchTarget,
                 suppressInactiveNavigationSurface = suppressInactiveNavigationSurface,
                 fallbackColor = fallbackColor
             )

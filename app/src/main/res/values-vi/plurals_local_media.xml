@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="other">Đã xóa %d bài đã tải và tệp cục bộ</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="other">Đang xóa %d bài. Vẫn đang dọn tệp.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="other">Đã nhập %d bài cục bộ</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="other">Nhập không thành công, %d bài lỗi</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="other">Xóa %d bài khỏi danh sách phát? Bạn có thể hoàn tác ngay sau đó.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="other">Đã xóa %d bài hát</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="other">Đã khôi phục %d bài hát</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="other">Đã xóa %1$d danh sách phát</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="other">Đã khôi phục %1$d danh sách phát</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="other">Đang chuẩn bị quét, đã đợi %d giây</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="other">Đang đọc chỉ mục thư mục tải, đã đợi %d giây</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="other">Đang đọc thư viện phương tiện, đã đợi %d giây</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="other">Quét xong, tìm thấy %d bài hát</item>
+    </plurals>
+</resources>

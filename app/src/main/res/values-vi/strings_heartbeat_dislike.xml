@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">Tất cả</string>
+    <string name="heartbeat_dislike_kind_song">Bài hát</string>
+    <string name="heartbeat_dislike_kind_artist">Nghệ sĩ</string>
+    <string name="heartbeat_dislike_kind_song_single">Bài hát</string>
+    <string name="heartbeat_dislike_kind_artist_single">Nghệ sĩ</string>
+    <string name="heartbeat_dislike_overview_blocking">mục đang bị chặn</string>
+    <string name="heartbeat_dislike_status_permanent">Vĩnh viễn</string>
+    <string name="heartbeat_dislike_status_count">Theo số lần bỏ qua</string>
+    <string name="heartbeat_dislike_status_date">Có thời hạn</string>
+    <string name="heartbeat_dislike_status_expired">Hết hạn</string>
+    <string name="heartbeat_dislike_default_label">Mặc định cho mục đánh dấu mới</string>
+    <string name="heartbeat_dislike_default_hint">Áp dụng cho bài và nghệ sĩ bạn đánh dấu từ nay</string>
+    <string name="heartbeat_dislike_template_permanent">Chặn vĩnh viễn</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">Tìm bài hát hoặc nghệ sĩ</string>
+    <string name="heartbeat_dislike_sort">Sắp xếp</string>
+    <string name="heartbeat_dislike_sort_recent">Mới nhất trước</string>
+    <string name="heartbeat_dislike_sort_oldest">Cũ nhất trước</string>
+    <string name="heartbeat_dislike_sort_name_asc">Tên A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">Tên Z–A</string>
+    <string name="heartbeat_dislike_select">Chọn</string>
+    <string name="heartbeat_dislike_select_all">Chọn tất cả</string>
+    <string name="heartbeat_dislike_deselect_all">Bỏ chọn tất cả</string>
+    <string name="heartbeat_dislike_exit_selection">Thoát chọn</string>
+    <string name="heartbeat_dislike_batch_edit">Đổi quy tắc</string>
+    <string name="heartbeat_dislike_remove">Xóa</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Chế độ Nhịp tim có thể đề xuất lại.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">Xóa</string>
+    <string name="heartbeat_dislike_cancel">Hủy</string>
+    <string name="heartbeat_dislike_empty_title">Chưa có gì</string>
+    <string name="heartbeat_dislike_empty_hint">Khi đang phát, mở Thêm rồi nhấn \"Không thích bài này\" hoặc \"Không thích nghệ sĩ này\". Nhịp tim sẽ bỏ qua.</string>
+    <string name="heartbeat_dislike_empty_filtered">Không có mục khớp bộ lọc</string>
+    <string name="heartbeat_dislike_empty_query">Không có kết quả cho \"%1$s\"</string>
+    <string name="heartbeat_dislike_footer">Chỉ áp dụng cho Nhịp tim. Mục hết hạn được xóa sau 2 ngày.</string>
+    <string name="heartbeat_dislike_artist_subtitle">Nghệ sĩ · mọi bài hát</string>
+    <string name="heartbeat_dislike_song_subtitle">Bài hát</string>
+    <string name="heartbeat_dislike_unknown_song">Bài hát %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">Nghệ sĩ %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">Vĩnh viễn</string>
+    <string name="heartbeat_dislike_badge_expired">Hết hạn</string>
+    <string name="heartbeat_dislike_badge_days">Còn %1$d ngày</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d ngày</string>
+    <string name="heartbeat_dislike_badge_count">Bỏ qua %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">Quy tắc</string>
+    <string name="heartbeat_dislike_mode_permanent">Vĩnh viễn</string>
+    <string name="heartbeat_dislike_mode_temporary">Tạm thời</string>
+    <string name="heartbeat_dislike_count_title">Gỡ chặn sau số lần bỏ qua</string>
+    <string name="heartbeat_dislike_days_title">Gỡ chặn sau số ngày</string>
+    <string name="heartbeat_dislike_both_hint">Khi bật cả hai, chặn kết thúc khi một trong hai hết.</string>
+    <string name="heartbeat_dislike_decrease">Giảm</string>
+    <string name="heartbeat_dislike_increase">Tăng</string>
+    <string name="heartbeat_dislike_policy_reset_note">Lưu sẽ đếm lại số lần bỏ qua.</string>
+    <string name="heartbeat_dislike_save">Lưu</string>
+    <string name="heartbeat_dislike_default_sheet_title">Mặc định cho mục đánh dấu mới</string>
+    <string name="heartbeat_dislike_default_sheet_desc">Áp dụng cho mục bạn đánh dấu từ nay</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">Số lần bỏ qua được đếm lại.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">Đã chặn vĩnh viễn</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Chế độ Nhịp tim sẽ không đề xuất nữa.</string>
+    <string name="heartbeat_dislike_hero_count_title">Đã bỏ qua %1$d/%2$d</string>
+    <string name="heartbeat_dislike_hero_count_done">Đã hết lượt bỏ qua. Lần tới sẽ phát và bạn được báo.</string>
+    <string name="heartbeat_dislike_hero_date_body">Trở lại đề xuất sau %1$s</string>
+    <string name="heartbeat_dislike_hero_expired_title">Hết hạn</string>
+    <string name="heartbeat_dislike_hero_both_note">Điều kiện nào hết trước sẽ gỡ chặn.</string>
+    <string name="heartbeat_dislike_marked_at">Đánh dấu ngày %1$s</string>
+    <string name="heartbeat_dislike_marked_early">Đánh dấu ở phiên bản cũ</string>
+    <string name="heartbeat_dislike_artist_picker_title">Nghệ sĩ nào?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Nhịp tim bỏ qua mọi bài của các nghệ sĩ này</string>
+    <string name="heartbeat_dislike_artist_picker_done">Xong</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="other">Bỏ qua %d lần</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="other">Chặn %d ngày</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="other">Bỏ qua khi được đề xuất, %d lần</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="other">Chặn %d ngày rồi trở lại</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="other">%d lần bỏ qua</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="other">%d ngày</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="other">Đã chọn %d</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="other">Xóa %d mục?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="other">Đổi quy tắc cho %d mục</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="other">Áp dụng cho %d mục</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="other">Còn %d ngày</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="other">Trở lại sau %d lần bỏ qua nữa</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="other">Chế độ Nhịp tim xử lý như bình thường. Sẽ xóa sau %d ngày</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="other">%d mục</item>
+    </plurals>
+</resources>

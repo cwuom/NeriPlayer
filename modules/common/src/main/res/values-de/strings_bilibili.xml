@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Bilibili-CC-Untertitel als Songtext</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Nutzt Video-Untertitel als Songtext. Bilibili-Anmeldung nötig.</string>
+    <string name="settings_bili_cc_subtitle_language">CC-Untertitelspur</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Auch unter „Weitere Optionen“ änderbar</string>
+    <string name="settings_bili_cc_subtitle_ai_only">KI-Untertitel als Ersatz</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Nutzt automatische Untertitel, wenn es keine anderen gibt</string>
+</resources>

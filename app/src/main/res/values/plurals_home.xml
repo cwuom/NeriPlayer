@@ -2,6 +2,7 @@
 <resources>
     <!-- Home -->
     <plurals name="home_song_count_format">
-        <item quantity="other">%d首</item>
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
     </plurals>
 </resources>

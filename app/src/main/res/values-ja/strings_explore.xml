@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Bilibiliで曲、動画、投稿者を検索</string>
+    <string name="explore_offline_disabled">オフラインです。再接続すると「探索」が使えます。</string>
+    <string name="tag_all">すべて</string>
+    <string name="tag_pop">ポップ</string>
+    <string name="tag_soundtrack">サウンドトラック</string>
+    <string name="tag_chinese">中華圏</string>
+    <string name="tag_nostalgia">懐かしい</string>
+    <string name="tag_rock">ロック</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">洋楽</string>
+    <string name="tag_fresh">爽やか</string>
+    <string name="tag_night">夜</string>
+    <string name="tag_children">子ども</string>
+    <string name="tag_folk">フォーク</string>
+    <string name="tag_japanese">日本語</string>
+    <string name="tag_romantic">ロマンチック</string>
+    <string name="tag_study">勉強</string>
+    <string name="tag_korean">韓国語</string>
+    <string name="tag_work">仕事</string>
+    <string name="tag_electronic">エレクトロ</string>
+    <string name="tag_cantonese">広東語</string>
+    <string name="tag_dance">ダンス</string>
+    <string name="tag_sad">切ない</string>
+    <string name="tag_game">ゲーム</string>
+    <string name="tag_afternoon_tea">ティータイム</string>
+    <string name="tag_healing">癒し</string>
+    <string name="tag_rap">ラップ</string>
+    <string name="tag_light_music">ライトミュージック</string>
+    <string name="explore_exit_selection">選択を終了</string>
+    <string name="explore_select_all">すべて選択</string>
+    <string name="explore_deselect_all">選択をすべて解除</string>
+    <string name="explore_export_to_playlist">プレイリストに書き出す</string>
+</resources>

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CloudSync
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.HighQuality
@@ -90,6 +91,7 @@ internal fun SettingsPage.cleanGlyph(): SettingsPageGlyph = when (this) {
     SettingsPage.Backup -> SettingsPageGlyph(Icons.Rounded.CloudSync, Blue)
     SettingsPage.ListenTogether -> SettingsPageGlyph(Icons.Rounded.Headphones, Pink)
     SettingsPage.AppUpdate -> SettingsPageGlyph(Icons.Rounded.SystemUpdate, Green)
+    SettingsPage.Mods, SettingsPage.ModDetail -> SettingsPageGlyph(Icons.Rounded.Extension, Violet)
     SettingsPage.About -> SettingsPageGlyph(Icons.Rounded.Info, Graphite)
 }
 

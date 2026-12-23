@@ -83,12 +83,13 @@ internal data class PendingSettingsSearchNavigation(
 
 internal fun isForwardSettingsPageTransition(
     initialPage: SettingsPage?,
-    targetPage: SettingsPage?
+    targetPage: SettingsPage?,
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage
 ): Boolean {
     if (targetPage == null) return false
     if (initialPage == null) return true
-    if (targetPage.backTargetPage() == initialPage) return true
-    if (initialPage.backTargetPage() == targetPage) return false
+    if (backTargetOf(targetPage) == initialPage) return true
+    if (backTargetOf(initialPage) == targetPage) return false
     return targetPage.ordinal >= initialPage.ordinal
 }
 
@@ -176,6 +177,7 @@ internal fun SettingsPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (splitLayout) {
@@ -184,7 +186,9 @@ internal fun SettingsPageHost(
             content(activePage)
         }
     } else {
-        SettingsStackedPageHost(activePage, isolateAdvancedGlassTransitions, backEnabled, onBack, content)
+        SettingsStackedPageHost(
+            activePage, isolateAdvancedGlassTransitions, backEnabled, onBack, backTargetOf, content
+        )
     }
 }
 
@@ -194,6 +198,7 @@ private fun SettingsStackedPageHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    backTargetOf: (SettingsPage) -> SettingsPage?,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     if (shouldUseTabletSettingsTransitions(LocalConfiguration.current.smallestScreenWidthDp)) {
@@ -202,6 +207,7 @@ private fun SettingsStackedPageHost(
             isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
             backEnabled = backEnabled,
             onBack = onBack,
+            backTargetOf = backTargetOf,
             content = content
         )
     } else {
@@ -210,6 +216,7 @@ private fun SettingsStackedPageHost(
             isolateAdvancedGlassTransitions = isolateAdvancedGlassTransitions,
             backEnabled = backEnabled,
             onBack = onBack,
+            backTargetOf = backTargetOf,
             content = content
         )
     }

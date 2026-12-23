@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Genera report di ascolto</string>
+    <string name="report_month">Report di ascolto mensile</string>
+    <string name="report_year">Report di ascolto annuale</string>
+    <string name="report_period">Da %1$s a %2$s</string>
+    <string name="report_summary">Hai ascoltato per %1$s: %2$s, %3$s e %4$s.</string>
+    <string name="report_favorite">Il brano più ascoltato è %1$s.</string>
+    <string name="report_tracks">Brani per tempo di ascolto</string>
+    <string name="report_artists">Artisti per tempo di ascolto</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">I totali includono i dati più vecchi senza data. I giorni attivi no.</string>
+    <string name="report_summary_without_days">Hai ascoltato per %1$s: %2$s e %3$s.</string>
+    <string name="report_at_least">almeno %1$s</string>
+    <string name="report_old">Alcuni dati vecchi non hanno una data e non sono conteggiati.</string>
+    <string name="report_export">Esporta Markdown</string>
+    <string name="report_saved">Report salvato</string>
+    <string name="report_save_failed">Impossibile salvare il report. Riprova.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d giorno attivo</item>
+        <item quantity="other">%d giorni attivi</item>
+    </plurals>
+    <string name="report_day">Report di ascolto giornaliero</string>
+    <string name="report_week">Report di ascolto settimanale</string>
+    <string name="report_range">Report di ascolto</string>
+    <string name="report_all">Report di ascolto completo</string>
+    <string name="stats_custom_days">Numero di giorni personalizzato</string>
+    <string name="stats_days_count">Numero di giorni (1–%1$d)</string>
+    <string name="report_active_day_average">Media per giorno attivo: %1$s</string>
+    <string name="report_play_average">Media per riproduzione: %1$s</string>
+    <string name="report_peak_weekdays">Giorni di maggior ascolto: %1$s</string>
+    <string name="report_active_day_average_partial">Media per giorno attivo noto: %1$s</string>
+    <string name="report_peak_weekdays_partial">Giorni di picco tra gli ascolti datati: %1$s</string>
+    <string name="report_peak_hours">Ore di maggior ascolto: %1$s</string>
+    <string name="report_peak_hours_partial">Ore di picco tra gli ascolti con orario: %1$s</string>
+    <string name="report_first_track_listen">Primo ascolto registrato di un brano corrispondente: %1$s</string>
+</resources>

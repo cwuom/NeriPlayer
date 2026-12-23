@@ -367,7 +367,7 @@ private fun StartupInfoCard(
     OnboardingGlassSurface(
         modifier = modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(
@@ -408,7 +408,7 @@ private fun StartupOptionGroup(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -443,7 +443,7 @@ private fun StartupSwitchOptionGroup(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier
@@ -486,7 +486,7 @@ private fun StartupControlSizeSelector(
             .fillMaxWidth()
             .height(48.dp)
             .clip(trackShape)
-            .background(if (clean) colors.surfaceContainerHighest.copy(alpha = 0.7f) else colors.surfaceContainerHighest)
+            .background(if (clean) colors.surfaceContainerHighest.copy(alpha = 0.7f) else colors.surfaceContainer)
             .padding(4.dp)
     ) {
         val segment = maxWidth / sizes.size
@@ -588,7 +588,7 @@ private fun StartupPlacementTile(
         label = "startup_placement_container"
     )
     val ink by animateColorAsState(
-        targetValue = if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.6f),
+        targetValue = startupSelectedInk(selected, if (selected) colors.primary else colors.onSurfaceVariant.copy(alpha = 0.6f)),
         animationSpec = tween(220),
         label = "startup_placement_ink"
     )
@@ -613,7 +613,7 @@ private fun StartupPlacementTile(
             text = placementLabel(placement),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) colors.onSurface else colors.onSurfaceVariant,
+            color = startupSelectedInk(selected, if (selected) colors.onSurface else colors.onSurfaceVariant),
             textAlign = TextAlign.Center
         )
     }

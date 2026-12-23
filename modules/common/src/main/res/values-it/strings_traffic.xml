@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">Gestione traffico</string>
+    <string name="settings_traffic_management_desc">Consumo dati e avvisi sui dati mobili</string>
+    <string name="settings_mobile_data_high_risk_prompt">Avvisa su azioni rischiose con dati mobili</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">Chiedi prima di scaricare con dati mobili o se cade il Wi-Fi</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">Stessa qualità anche con dati mobili</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Usa la stessa qualità del Wi-Fi</string>
+    <string name="settings_mobile_data_netease_audio_quality">Qualità NetEase con dati mobili</string>
+    <string name="settings_mobile_data_youtube_audio_quality">Qualità YouTube con dati mobili</string>
+    <string name="settings_mobile_data_bili_audio_quality">Qualità Bilibili con dati mobili</string>
+    <string name="settings_mobile_data_downgrade_quality">Qualità ridotta con dati mobili</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">Usa una qualità inferiore con dati mobili o in roaming</string>
+    <string name="traffic_period_empty">Ancora nessun dato di traffico in questo periodo</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">Dati mobili</string>
+    <string name="traffic_roaming">Roaming</string>
+    <string name="traffic_playback_network">Traffico di rete per riproduzione</string>
+    <string name="traffic_download_network">Traffico di rete per download</string>
+    <string name="traffic_cache_hit_bytes">Byte serviti dalla cache</string>
+    <string name="traffic_cache_hit_rate">Hit rate della cache</string>
+    <string name="traffic_total_network">Traffico di rete totale</string>
+    <string name="traffic_stats_clear">Cancella statistiche traffico</string>
+    <string name="traffic_stats_clear_title">Cancellare le statistiche?</string>
+    <string name="traffic_stats_clear_message">Eliminare tutti i dati di consumo?</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">dati mobili</string>
+    <string name="traffic_risk_network_roaming">rete in roaming</string>
+    <string name="traffic_risk_download_title">Conferma download</string>
+    <string name="traffic_risk_download_single_message">Stai usando %1$s. Scaricare “%2$s” può consumare molti dati.</string>
+    <string name="traffic_risk_download_confirm">Continua download</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi disconnesso</string>
+    <string name="mobile_data_download_wait_wifi">Attendi il Wi-Fi</string>
+    <string name="mobile_data_download_cancel_all">Annulla tutto</string>
+</resources>

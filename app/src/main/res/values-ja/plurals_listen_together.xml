@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="other">ホストがオフラインです。約%1$d分後にルームは閉じます。</item>
+    </plurals>
+</resources>

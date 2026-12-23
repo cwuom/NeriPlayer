@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Sincronizar letra palabra por palabra</string>
+    <string name="settings_lyric_word_alignment_desc">Escucha la canción en el dispositivo y marca cada palabra. El modelo se descarga una vez. El streaming usa algo más de datos.</string>
+    <string name="lyric_word_alignment_ready">Las canciones sin tiempos por palabra se procesan al sonar</string>
+    <string name="lyric_word_alignment_waiting">Empieza cuando cargue la canción</string>
+    <string name="lyric_word_alignment_listening">Escuchando la canción %1$d%%</string>
+    <string name="lyric_word_alignment_reading">Cargando la canción</string>
+    <string name="lyric_word_alignment_done">%1$d de %2$d líneas alineadas</string>
+    <string name="lyric_word_alignment_native">Esta letra ya tiene tiempos por palabra</string>
+    <string name="lyric_word_alignment_no_lyrics">Esta canción no tiene letra</string>
+    <string name="lyric_word_alignment_no_match">La letra no coincide con esta grabación</string>
+    <string name="lyric_word_alignment_language">Funciona con letras en chino, inglés y japonés</string>
+    <string name="lyric_word_alignment_failed">No se pudo leer el audio. La letra no cambió.</string>
+    <string name="lyric_word_alignment_device">No compatible con este dispositivo</string>
+    <string name="lyric_word_alignment_not_published">El modelo aún no está disponible. Puedes importarlo.</string>
+    <string name="lyric_word_alignment_installed">El modelo instalado aún ocupa espacio</string>
+    <string name="lyric_word_alignment_recalibrate">Recalibrar según la voz</string>
+    <string name="lyric_word_alignment_restore">Usar la original</string>
+    <string name="lyric_word_alignment_recalibrated">Ajustada a la voz. %1$d de %2$d líneas actualizadas.</string>
+    <string name="lyric_offset_calibrate">Calibrar</string>
+    <string name="lyric_offset_calibrate_desc">Escucha la canción y ajusta la letra</string>
+    <string name="lyric_offset_calibrate_model">Primero hay que descargar el modelo de escucha</string>
+    <string name="lyric_offset_calibrated">Sincronizada con la voz</string>
+    <string name="lyric_offset_uneven">Un solo desfase no basta. Prueba la letra palabra por palabra.</string>
+    <string name="lyric_offset_no_match">La letra no coincide con la grabación. No se cambió nada.</string>
+    <string name="lyric_offset_failed">No se pudo leer el audio; no se cambió nada</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Contenuti e scoperta</string>
+    <string name="youtube_featured_playlists">Playlist in evidenza</string>
+    <string name="youtube_community_playlists">Playlist della community</string>
+    <string name="youtube_home_no_items">Nessun risultato con le tue impostazioni dei contenuti</string>
+    <string name="youtube_explore_no_playlists">Nessuna playlist da mostrare. Prova a cercare.</string>
+    <string name="international_home_all">Tutte</string>
+    <string name="international_home_offline">Modalità offline</string>
+    <string name="international_home_disabled">YouTube Music è disattivato</string>
+    <string name="international_home_open_general">Apri impostazioni generali</string>
+    <string name="international_home_no_category">Nessun risultato tra i consigli caricati finora.</string>
+    <string name="international_home_no_history">Nessun ascolto recente</string>
+    <string name="youtube_sign_in">Accedi a YouTube</string>
+    <string name="home_feed_failed_title">Impossibile caricare i consigli</string>
+    <string name="home_feed_empty_title">Ancora nessun consiglio</string>
+    <string name="home_feed_offline_hint">Disattiva la modalità offline per vedere i consigli online.</string>
+    <string name="home_feed_disabled_hint">Attiva YouTube nelle Impostazioni per vedere i consigli</string>
+    <string name="home_feed_retry">Riprova</string>
+</resources>

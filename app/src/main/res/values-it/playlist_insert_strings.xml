@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Sposta in…</string>
+    <string name="playlist_insert_title">Sposta in una posizione</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="one">Sposta il brano selezionato in una nuova posizione</item>
+        <item quantity="other">Sposta insieme %1$d brani selezionati nell\'ordine attuale</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Posizione iniziale finale</string>
+    <string name="playlist_insert_position_summary">Posizione iniziale: %1$d</string>
+    <string name="playlist_insert_edit_position">Modifica posizione</string>
+    <string name="playlist_insert_position_hint">Inserisci da 1 a %1$d</string>
+    <string name="playlist_insert_position_help">Posizione nell\'elenco, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">Inserisci un numero intero da 1 a %1$d</string>
+    <string name="playlist_insert_preview_action">Anteprima posizione</string>
+    <string name="playlist_insert_confirm_action">Conferma spostamento</string>
+    <string name="playlist_insert_preview_title">Ordine risultante</string>
+    <string name="playlist_insert_preview_range">I brani selezionati occuperanno le posizioni %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="one">In spostamento · %1$d brano</item>
+        <item quantity="other">In spostamento · %1$d brani</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Prima del punto di inserimento</string>
+    <string name="playlist_insert_section_after">Dopo il punto di inserimento</string>
+    <string name="playlist_insert_at_start">Inizio elenco</string>
+    <string name="playlist_insert_at_end">Fine elenco</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="one">Ancora %1$d brano prima</item>
+        <item quantity="other">Altri %1$d brani prima</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="one">Ancora %1$d brano dopo</item>
+        <item quantity="other">Altri %1$d brani dopo</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">La selezione è cambiata. Chiudi e seleziona di nuovo.</string>
+    <string name="playlist_insert_stale">L\'elenco è cambiato. Rifai l\'anteprima della posizione</string>
+    <string name="playlist_insert_failed">Impossibile spostare i brani. Riprova.</string>
+    <string name="playlist_insert_success">Spostato in posizione %1$d</string>
+    <string name="playlist_insert_undone">Spostamento annullato</string>
+    <string name="playlist_insert_undo_stale">L\'elenco è cambiato. Non si può annullare lo spostamento</string>
+    <string name="playlist_insert_undo_failed">Spostamento non annullato</string>
+</resources>

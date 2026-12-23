@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.audioimport
 
 import java.io.File
 import java.util.Locale
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.isNeteaseManagedSourceStableKey
 import moe.ouom.neriplayer.data.local.media.normalizeLocalAlbumIdentity
@@ -21,7 +22,7 @@ internal val quickMetadataPlaceholders = setOf(
     "未知歌手",
     "未知艺术家",
     "未知专辑"
-)
+) + LocalizedPlaceholders.unknownArtists.map { it.lowercase(Locale.ROOT) }
 internal val managedDownloadSourceNames = setOf(
     "netease",
     "bilibili",

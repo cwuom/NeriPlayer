@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webdav_cleartext_warning">HTTP ไม่เข้ารหัส ผู้อื่นอาจอ่านรหัสผ่านและข้อมูลซิงค์ได้ ใช้ HTTPS หากทำได้</string>
+    <string name="webdav_cleartext_confirm_title">ใช้การเชื่อมต่อ HTTP ที่ไม่ปลอดภัยใช่ไหม</string>
+    <string name="webdav_cleartext_confirm_message">รหัสผ่าน WebDAV จะถูกส่งโดยไม่เข้ารหัส ผู้อื่นในเครือข่ายอาจอ่านได้ ใช้ HTTPS หากทำได้</string>
+    <string name="webdav_cleartext_confirm">ตรวจสอบและบันทึกต่อไป</string>
+    <string name="webdav_cleartext_cancel">กลับไปแก้ไข</string>
+</resources>

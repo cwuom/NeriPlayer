@@ -473,8 +473,9 @@ class BackupManager internal constructor(
                 } else {
                     val existingDescriptor = lookup.descriptors.getOrNull(index)
                     when {
-                        existingDescriptor != null && importedSystemDescriptor != null ->
-                            existingDescriptor.id == importedSystemDescriptor.id
+                        // 普通歌单可能恰好和某种语言里的系统歌单同名，不能并进去
+                        existingDescriptor != null || importedSystemDescriptor != null ->
+                            existingDescriptor?.id == importedSystemDescriptor?.id
 
                         else ->
                             existing.id == importedPlaylist.id || existing.name == importedPlaylist.name

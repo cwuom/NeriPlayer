@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">專輯</string>
+    <string name="local_library_tab_folders">資料夾</string>
+    <string name="local_library_album_search_hint">搜尋專輯 / 藝人 / 歌曲</string>
+    <string name="local_library_folder_search_hint">搜尋資料夾</string>
+    <string name="local_library_album_empty">尚無本機專輯</string>
+    <string name="local_library_album_hint">在「資料夾」裡新增音樂後，會依專輯自動歸類</string>
+    <string name="local_library_folder_empty">尚無本機資料夾</string>
+    <string name="local_library_folder_hint">新增存放音樂的資料夾，裡面的歌曲會依目錄顯示在這裡</string>
+    <string name="local_library_search_empty">沒有找到相符的內容</string>
+    <string name="local_library_search_empty_hint">換一個關鍵字試試</string>
+    <string name="local_library_sort">排序方式</string>
+    <string name="local_library_folder_menu">新增資料夾與排序</string>
+    <string name="local_library_sort_name">依名稱排序</string>
+    <string name="local_library_sort_artist">依藝人排序</string>
+    <string name="local_library_sort_year">依發行年份排序</string>
+    <string name="local_library_sort_count">依歌曲數量排序</string>
+    <string name="local_library_sort_recent">依最近新增排序</string>
+    <string name="local_library_indexing">正在讀取曲目資訊 %1$d / %2$d</string>
+    <string name="local_album_unknown">未知專輯</string>
+    <string name="local_album_various_artists">群星</string>
+    <string name="local_album_disc">第 %1$d 碟</string>
+    <string name="local_album_search_hint">搜尋專輯內歌曲</string>
+    <string name="local_album_empty">這張專輯裡已經沒有本機歌曲了</string>
+    <string name="local_folder_search_hint">搜尋資料夾內歌曲</string>
+    <string name="local_folder_empty">這個資料夾裡已經沒有本機歌曲了</string>
+    <string name="local_folder_internal_storage">內部儲存空間</string>
+    <string name="local_folder_removable_storage">儲存空間卡 %1$s</string>
+    <string name="local_folder_all_storage">全部位置</string>
+    <string name="local_folder_other_locations">其他位置</string>
+    <string name="local_folder_other_locations_hint">無法確定所在資料夾的歌曲</string>
+    <string name="local_folder_section_folders">資料夾</string>
+    <string name="local_folder_section_songs">歌曲</string>
+    <string name="local_audio_import_undone">已復原匯入</string>
+    <string name="local_audio_import_undo_failed">還原匯入失敗</string>
+    <string name="local_library_remove">從媒體庫移除</string>
+    <string name="local_library_remove_action">移除</string>
+    <string name="local_library_remove_from_playlists">這些歌曲來自其他播放清單，請到對應的播放清單裡移除</string>
+    <string name="local_songs_already_downloaded">已經在本機了，不用重複下載</string>
+    <string name="moved_local_songs_title">手動新增的歌曲移到「資料夾」了</string>
+    <string name="moved_local_songs_confirm">知道了</string>
+    <string name="local_song_view_artist">檢視藝人</string>
+    <string name="local_song_view_album">檢視專輯</string>
+    <string name="local_song_view_folder">檢視所在資料夾</string>
+    <plurals name="local_folder_count">
+        <item quantity="other">%1$d 個資料夾</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d 首</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">要移除所選的 %1$d 首歌曲嗎？音訊檔案會保留在原來的位置。</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">「%2$s」裡的 %1$d 首歌曲會從媒體庫移除，以後也不再自動掃描這個資料夾。手機裡的資料夾和音訊檔案都會保留。</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">已從媒體庫移除 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">已移除 %1$d 首歌曲，其中 %2$d 首還在其他播放清單裡，會繼續顯示</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">%1$d 首從資料夾匯入的歌曲只會從媒體庫移除，音訊檔案會保留。</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">之前手動新增的 %1$d 首歌曲，現在請到「媒體庫 → 本機 → 資料夾」檢視，音訊檔案沒有變動。\n\n這裡改為只顯示已下載的歌曲；能辨識為網易雲的手動新增歌曲也算已下載。</item>
+    </plurals>
+    <string name="local_library_sort_reset">還原預設順序</string>
+    <string name="local_library_sort_switched">已切換為自訂順序</string>
+    <string name="local_library_sort_save_failed">無法儲存順序，請重試</string>
+</resources>

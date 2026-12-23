@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="other">ถึงขีดจำกัดของ GitHub แล้ว ความคืบหน้าถูกบันทึกไว้ ลองใหม่ใน %1$d วินาที %2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">การซิงค์จะทำต่อจากจุดที่หยุด</string>
+    <string name="github_rate_limit_paused">หยุดลองใหม่อัตโนมัติแล้ว ซิงค์อีกครั้งภายหลัง</string>
+</resources>

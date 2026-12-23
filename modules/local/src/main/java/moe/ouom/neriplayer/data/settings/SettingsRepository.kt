@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.combine
 import moe.ouom.neriplayer.common.locale.DeviceLocale
+import moe.ouom.neriplayer.common.locale.DeviceRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlaybackSourcePreference
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePreferencePolicy
@@ -114,6 +115,7 @@ import moe.ouom.neriplayer.data.model.playback.normalizePlaybackVolumeBalance
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettingsCodec
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeFeedKindIds
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
@@ -698,9 +700,9 @@ class SettingsRepository(private val context: Context) {
 
     /** 媒体库标签的自定义顺序，空列表表示跟随默认顺序。 */
     val libraryTabOrderFlow: Flow<List<String>> =
-        autoSettingsRepository.libraryTabOrderFlow.map { raw ->
-            raw.split(",").map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        }.distinctUntilChanged()
+        autoSettingsRepository.libraryTabOrderFlow.map(::parseTabOrder).distinctUntilChanged()
+
+    val sourceOrders = SourceOrderSettings(autoSettingsRepository)
 
     val playbackFadeInFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_FADE_IN] ?: true }
@@ -845,12 +847,25 @@ class SettingsRepository(private val context: Context) {
     val preemptAudioFocusFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PREEMPT_AUDIO_FOCUS] ?: true }
 
+    val contentRegionFlow: Flow<ContentRegion> =
+        dataStoreSettingFlow { it.contentRegion }
+
+    /** 是否按海外用户安排首页、搜索和平台顺序；没有手动选过就看本机信息 */
     val internationalizationEnabledFlow: Flow<Boolean> = combine(
-        dataStoreSettingFlow { it[SettingsKeys.INTERNATIONALIZATION_ENABLED] },
-        DeviceLocale.observe(context)
-    ) { saved, systemLocale ->
-        saved ?: (systemLocale.language != "zh")
+        dataStoreSettingFlow { it.contentRegion to it.keepsPreviousRegion },
+        DeviceRegion.observe(context)
+    ) { (region, keepsPrevious), detectedMainland ->
+        when (region) {
+            ContentRegion.MAINLAND_CHINA -> false
+            ContentRegion.INTERNATIONAL -> true
+            ContentRegion.AUTOMATIC ->
+                if (keepsPrevious) previouslyInternational()
+                else !(detectedMainland ?: DeviceRegion.read(context).isMainlandChina)
+        }
     }.distinctUntilChanged()
+
+    /** 旧版本只看系统语言 */
+    private fun previouslyInternational(): Boolean = DeviceLocale.read(context).language != "zh"
 
     val youtubeEnabledFlow: Flow<Boolean> =
         settingFlow(AutoSettingsSchema.general.youtubeEnabled)
@@ -1440,6 +1455,13 @@ class SettingsRepository(private val context: Context) {
         autoSettingsRepository.setShowLyricTranslation(enabled)
     }
 
+    /** 在线歌词带的翻译都是中文，界面不是中文的新用户默认不显示；自己选过的不动 */
+    suspend fun hideLyricTranslationUnlessChosen() {
+        context.dataStore.edit {
+            if (SettingsKeys.SHOW_LYRIC_TRANSLATION !in it) it[SettingsKeys.SHOW_LYRIC_TRANSLATION] = false
+        }
+    }
+
     suspend fun setLyricTranslationUsePhonetic(enabled: Boolean) {
         autoSettingsRepository.setLyricTranslationUsePhonetic(enabled)
     }
@@ -1854,14 +1876,49 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setInternationalizationEnabled(enabled: Boolean) {
-        context.dataStore.edit { it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = enabled }
+    suspend fun setContentRegion(region: ContentRegion) {
+        context.dataStore.edit {
+            // 亲手选过“自动”，就按新的判断来
+            it[SettingsKeys.CONTENT_REGION_DETECTION_READY] = true
+            when (region) {
+                ContentRegion.AUTOMATIC -> it.remove(SettingsKeys.INTERNATIONALIZATION_ENABLED)
+                else -> it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = region == ContentRegion.INTERNATIONAL
+            }
+        }
+    }
+
+    /**
+     * 已经在用的人升级后如果判断结果变了，就把原来的结果存成手动选择，
+     * 免得首页突然换成另一个平台；新安装的不受影响。存好之前由 [keepsPreviousRegion] 沿用旧结果
+     */
+    suspend fun keepContentRegionAfterUpgrade() {
+        context.dataStore.edit {
+            val keepsPrevious = it.keepsPreviousRegion
+            it[SettingsKeys.CONTENT_REGION_DETECTION_READY] = true
+            val previous = previouslyInternational()
+            if (keepsPrevious && previous == DeviceRegion.read(context).isMainlandChina) {
+                it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = previous
+            }
+        }
     }
 
     suspend fun setYouTubeEnabled(enabled: Boolean) {
         setSetting(AutoSettingsSchema.general.youtubeEnabled, enabled)
     }
 }
+
+private val Preferences.contentRegion: ContentRegion
+    get() = when (this[SettingsKeys.INTERNATIONALIZATION_ENABLED]) {
+        null -> ContentRegion.AUTOMATIC
+        true -> ContentRegion.INTERNATIONAL
+        false -> ContentRegion.MAINLAND_CHINA
+    }
+
+/** 旧版本留下的设置（包括刚恢复的旧备份）还没转成新的地区判断 */
+private val Preferences.keepsPreviousRegion: Boolean
+    get() = this[SettingsKeys.CONTENT_REGION_DETECTION_READY] != true &&
+        this[SettingsKeys.STARTUP_ONBOARDING_COMPLETED] == true &&
+        contentRegion == ContentRegion.AUTOMATIC
 
 fun Preferences.toInternationalHomeLayout(): InternationalHomeLayout {
     val sections = InternationalHomeSectionIds.DEFAULT_ORDER

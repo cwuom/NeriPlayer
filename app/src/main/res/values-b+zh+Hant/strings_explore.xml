@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">在 Bilibili 搜尋歌曲、影片或作者</string>
+    <string name="explore_offline_disabled">探索需要網路連線，恢復連線後會自動啟用。</string>
+    <string name="tag_all">全部</string>
+    <string name="tag_pop">流行</string>
+    <string name="tag_soundtrack">影視原聲</string>
+    <string name="tag_chinese">華語</string>
+    <string name="tag_nostalgia">懷舊</string>
+    <string name="tag_rock">搖滾</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">歐美</string>
+    <string name="tag_fresh">清新</string>
+    <string name="tag_night">夜晚</string>
+    <string name="tag_children">兒童</string>
+    <string name="tag_folk">民謠</string>
+    <string name="tag_japanese">日語</string>
+    <string name="tag_romantic">浪漫</string>
+    <string name="tag_study">學習</string>
+    <string name="tag_korean">韓語</string>
+    <string name="tag_work">工作</string>
+    <string name="tag_electronic">電子</string>
+    <string name="tag_cantonese">粵語</string>
+    <string name="tag_dance">舞曲</string>
+    <string name="tag_sad">傷感</string>
+    <string name="tag_game">遊戲</string>
+    <string name="tag_afternoon_tea">下午茶</string>
+    <string name="tag_healing">療癒</string>
+    <string name="tag_rap">饒舌</string>
+    <string name="tag_light_music">輕音樂</string>
+    <string name="explore_exit_selection">退出多選</string>
+    <string name="explore_select_all">全選</string>
+    <string name="explore_deselect_all">取消全選</string>
+    <string name="explore_export_to_playlist">匯出到播放清單</string>
+</resources>

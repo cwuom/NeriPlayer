@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Lirik dari subtitel CC Bilibili</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Memakai subtitel video sebagai lirik. Perlu login Bilibili.</string>
+    <string name="settings_bili_cc_subtitle_language">Trek subtitel CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Bisa juga diubah dari Opsi lainnya</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Cadangan subtitel AI</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Memakai subtitel otomatis jika tidak ada yang lain</string>
+</resources>

@@ -714,6 +714,24 @@ class ExternalLyricOutputOwnerTest {
             .filter { it.method.name == "publish" }
             .map { it.arguments.single() as LiveUpdateFrame }
 
+    @Test
+    fun `lyrics load for a mod only while it wants them`() {
+        port.song = song
+        port.lyricsResult = lyrics
+        port.positionMs = 1L
+        owner.syncLyrics(song)
+        scheduler.runCurrent()
+        assertNull(owner.modLyricLines.line.value)
+
+        owner.provideLinesToMods(true)
+        scheduler.runCurrent()
+        assertEquals(song.stableKey(), owner.modLyricLines.line.value?.songKey)
+
+        owner.provideLinesToMods(false)
+        scheduler.runCurrent()
+        assertNull(owner.modLyricLines.line.value)
+    }
+
     private class FakePort(scope: CoroutineScope) : ExternalLyricOutputPort {
         override val ioScope: CoroutineScope = scope
         override val mainScope: CoroutineScope = scope

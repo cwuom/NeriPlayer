@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_error_title">プレイリストを読み込めません</string>
+    <string name="playlist_error_bili_risk_control">Bilibiliがリクエストを制限しています（412）。後でお試しください。</string>
+    <string name="playlist_error_http">このプレイリストは現在利用できません（HTTP %1$d）。後でお試しください。</string>
+    <string name="playlist_error_network">接続できません。ネットワークを確認してもう一度お試しください。</string>
+    <string name="playlist_error_unknown">プレイリストを読み込めません。後でお試しください。</string>
+    <string name="playlist_error_offline_no_cache">オフラインで、このプレイリストは端末に保存されていません</string>
+</resources>

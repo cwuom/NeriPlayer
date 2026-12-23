@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
@@ -266,6 +267,25 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         try {
             assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
             assertEquals("Edited title", manager.currentPlaylist.single().customName)
+        } finally {
+            manager.localAssets.replaceWriteForTest(previousWrite)
+        }
+    }
+
+    @Test
+    fun `taking back the artist a mod changed keeps the mod's title out of what is saved`() = runTest {
+        val song = localSong(temporaryFolder.newFile("shown.wav").path).copy(
+            id = 71_001L, name = "Song (Official Video)", artist = "Artist - Topic", originalArtist = "Artist - Topic"
+        )
+        val shown = SongLabels.remember(song, song.copy(name = "Song", artist = "Artist"))
+        manager.publishCurrentQueue(listOf(shown), 0)
+        val previousWrite = manager.localAssets.replaceWriteForTest { _, _, _, _, _ -> LocalMediaMetadataWriteOutcome.SIDECAR_ONLY }
+        try {
+            assertTrue(manager.updateSongCustomInfo(shown, null, null, null, restoreBaseArtist = true, writeLocalMetadata = true))
+            val edited = manager.currentPlaylist.single()
+            assertEquals(listOf("Song", "Artist - Topic"), listOf(edited.name, edited.artist))
+            assertEquals(listOf(song.name, song.artist), SongLabels.original(edited).let { listOf(it.name, it.artist) })
+            assertEquals("files get the song's own title", song.name, manager.localAssets.resolveLocalSidecarWriteSong(edited)?.name)
         } finally {
             manager.localAssets.replaceWriteForTest(previousWrite)
         }

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_error_title">Çalma listesi yüklenemedi</string>
+    <string name="playlist_error_bili_risk_control">Bilibili istekleri sınırlıyor (412). Daha sonra tekrar deneyin.</string>
+    <string name="playlist_error_http">Bu liste şu anda kullanılamıyor (HTTP %1$d). Daha sonra tekrar deneyin.</string>
+    <string name="playlist_error_network">Bağlanılamıyor. Ağınızı kontrol edip tekrar deneyin.</string>
+    <string name="playlist_error_unknown">Bu liste şu anda yüklenemiyor. Daha sonra tekrar deneyin.</string>
+    <string name="playlist_error_offline_no_cache">Çevrimdışısınız ve bu liste cihazınızda kayıtlı değil</string>
+</resources>

@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Album</string>
+    <string name="local_library_tab_folders">Thư mục</string>
+    <string name="local_library_album_search_hint">Tìm album, nghệ sĩ hoặc bài hát</string>
+    <string name="local_library_folder_search_hint">Tìm thư mục</string>
+    <string name="local_library_album_empty">Chưa có album cục bộ</string>
+    <string name="local_library_album_hint">Thêm nhạc trong Thư mục để thấy album ở đây</string>
+    <string name="local_library_folder_empty">Chưa có thư mục cục bộ</string>
+    <string name="local_library_folder_hint">Thêm thư mục nhạc để duyệt bài hát tại đây</string>
+    <string name="local_library_search_empty">Không có kết quả</string>
+    <string name="local_library_search_empty_hint">Hãy thử từ khóa khác</string>
+    <string name="local_library_sort">Sắp xếp</string>
+    <string name="local_library_folder_menu">Thêm thư mục và sắp xếp</string>
+    <string name="local_library_sort_name">Sắp xếp theo tên</string>
+    <string name="local_library_sort_artist">Sắp xếp theo nghệ sĩ</string>
+    <string name="local_library_sort_year">Sắp xếp theo năm phát hành</string>
+    <string name="local_library_sort_count">Sắp xếp theo số bài hát</string>
+    <string name="local_library_sort_recent">Sắp xếp theo mới thêm</string>
+    <string name="local_library_indexing">Đang đọc thông tin bài %1$d / %2$d</string>
+    <string name="local_album_unknown">Album không rõ</string>
+    <string name="local_album_various_artists">Nhiều nghệ sĩ</string>
+    <string name="local_album_disc">Đĩa %1$d</string>
+    <string name="local_album_search_hint">Tìm trong album này</string>
+    <string name="local_album_empty">Album này không còn bài hát cục bộ nào</string>
+    <string name="local_folder_search_hint">Tìm trong thư mục này</string>
+    <string name="local_folder_empty">Thư mục này không còn bài hát cục bộ nào</string>
+    <string name="local_folder_internal_storage">Bộ nhớ trong</string>
+    <string name="local_folder_removable_storage">Thẻ SD %1$s</string>
+    <string name="local_folder_all_storage">Tất cả vị trí</string>
+    <string name="local_folder_other_locations">Vị trí khác</string>
+    <string name="local_folder_other_locations_hint">Bài hát không xác định được thư mục</string>
+    <string name="local_folder_section_folders">Thư mục</string>
+    <string name="local_folder_section_songs">Bài hát</string>
+    <string name="local_audio_import_undone">Đã hoàn tác nhập</string>
+    <string name="local_audio_import_undo_failed">Không hoàn tác được việc nhập</string>
+    <string name="local_library_remove">Xóa khỏi thư viện</string>
+    <string name="local_library_remove_action">Xóa</string>
+    <string name="local_library_remove_from_playlists">Các bài này nằm trong danh sách phát khác. Hãy xóa ở đó.</string>
+    <string name="local_songs_already_downloaded">Đã có trên thiết bị, không cần tải lại</string>
+    <string name="moved_local_songs_title">Bài hát thêm thủ công đã chuyển sang Thư mục</string>
+    <string name="moved_local_songs_confirm">Đã hiểu</string>
+    <string name="local_song_view_artist">Đến nghệ sĩ</string>
+    <string name="local_song_view_album">Đến album</string>
+    <string name="local_song_view_folder">Đến thư mục</string>
+    <plurals name="local_folder_count">
+        <item quantity="other">%1$d thư mục</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d bài hát</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">Xóa %1$d bài hát? Tệp âm thanh vẫn được giữ.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">%1$d bài hát trong “%2$s” sẽ rời thư viện. Thư mục và tệp vẫn còn trên thiết bị.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">Đã xóa %1$d bài hát khỏi thư viện</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">Đã xóa %1$d bài. %2$d bài vẫn ở danh sách phát khác.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">%1$d bài đã nhập chỉ rời thư viện. Tệp vẫn được giữ.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">%1$d bài bạn thêm giờ nằm ở Thư viện → Cục bộ → Thư mục. Tệp không thay đổi.\n\nDanh sách này giờ chỉ hiện bài đã tải xuống, gồm cả bài thêm vào đã khớp với NetEase.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Về thứ tự mặc định</string>
+    <string name="local_library_sort_switched">Đã chuyển sang thứ tự tùy chỉnh</string>
+    <string name="local_library_sort_save_failed">Không lưu được thứ tự. Hãy thử lại</string>
+</resources>

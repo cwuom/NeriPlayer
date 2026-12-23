@@ -199,6 +199,19 @@ class StartupOnboardingProgressTest {
     }
 
     @Test
+    fun noPlatformWarningIsSkippedWhereTheAppWorksSignedOut() {
+        assertEquals(
+            false,
+            shouldWarnStartupNoPlatformConnected(
+                biliState = SavedCookieAuthState.Missing,
+                neteaseState = SavedCookieAuthState.Missing,
+                youTubeState = YouTubeAuthState.Missing,
+                worksSignedOut = true
+            )
+        )
+    }
+
+    @Test
     fun simulatedPlaybackLoopsInsideTheLyricWindow() {
         // 预览一直开着也要有歌词在走, 越过最后一句就回到第一句
         assertEquals(1_500L, advanceStartupPreviewPosition(1_000L, 500L, loopStartMs = 0L, loopEndMs = 10_000L))

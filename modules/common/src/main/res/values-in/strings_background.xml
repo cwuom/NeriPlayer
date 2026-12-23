@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">Latar kustom</string>
+    <string name="background_clear">Hapus</string>
+    <string name="background_blur">Blur latar</string>
+    <string name="background_opacity">Opasitas latar</string>
+</resources>

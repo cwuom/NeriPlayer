@@ -17,9 +17,16 @@
 
 - app 独占的文案放在 `app/src/main/res`
 - 仍被库模块使用的文案组放在 `:common`，避免库反向依赖 app
-- 默认 `values` 与 `values-zh` 以中文为基准，`values-en` 提供英文
-- `LocalizedResourceConsistencyTest` 随 app 单元测试运行
-- 该测试检查资源键、默认文案和格式参数是否一致
+- 默认 `values` 是英文，没有翻译的语言也显示它；`values-zh` 是简体中文，其余语言各有一个目录
+- 只给开发者看的文字放在 `*debug*.xml`，只写英文和简体中文
+- 新增语言要同时改 `LanguageManager.Language`、`locales_config.xml` 和 `build-logic` 里的 `localeFilters`
+- “未知艺术家”“本地文件”“我喜欢的音乐”会写进歌曲和歌单数据，改翻译时同步改 `LocalizedPlaceholders`
+- `LocalizedResourceConsistencyTest` 随 app 单元测试运行，检查语言目录、资源键、复数形式和格式参数
+
+### 使用地区
+
+- `DeviceRegion` 用 SIM 卡、系统语言、时区和当前网络判断用户是否在中国大陆，只读本机信息，不联网
+- 结果只影响平台的排列和默认首页；用户手动选过以后以手动选择为准
 
 ### 账号凭据
 
@@ -62,9 +69,16 @@
 
 - UI text used only by app lives in `app/src/main/res`
 - Resource groups still used by libraries live in `:common`, so libraries do not depend on app
-- Default `values` and `values-zh` use Chinese; `values-en` supplies English
-- `LocalizedResourceConsistencyTest` runs with the app unit tests
-- It checks resource keys, default text, and format arguments for consistency
+- Default `values` is English and is also shown for languages without a translation; `values-zh` is Simplified Chinese, and every other language has its own folder
+- Text only developers see goes in `*debug*.xml`, in English and Simplified Chinese only
+- To add a language, change `LanguageManager.Language`, `locales_config.xml`, and `localeFilters` in `build-logic`
+- "Unknown Artist", "Local Files" and "My Favorite Music" are stored in song and playlist data; when a translation of them changes, update `LocalizedPlaceholders`
+- `LocalizedResourceConsistencyTest` runs with the app unit tests and checks language folders, resource keys, plural forms, and format arguments
+
+### Region
+
+- `DeviceRegion` uses the SIM card, system language, time zone, and current network to decide whether the user is in mainland China. It only reads local information and never goes online
+- The result only affects how platforms are ordered and which home page is shown. Once the user picks a region, that choice wins
 
 ### Account credentials
 

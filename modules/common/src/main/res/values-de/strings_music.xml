@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Unbekannter Künstler</string>
+    <string name="music_get_detail_failed">Details nicht geladen</string>
+    <string name="music_edit_info">Songinfos bearbeiten</string>
+    <string name="music_edit_cover">Cover bearbeiten</string>
+    <string name="music_edit_title">Titel bearbeiten</string>
+    <string name="music_edit_artist">Künstler bearbeiten</string>
+    <string name="music_cover_url">Cover-URL</string>
+    <string name="music_cover_url_hint">URL des Coverbilds eingeben</string>
+    <string name="music_auto_fill">Automatisch füllen</string>
+    <string name="music_auto_fill_custom_title">Eigener Songtitel</string>
+    <string name="music_auto_fill_custom_title_hint">Titel für die Suche beim Ausfüllen eingeben</string>
+    <string name="music_save_changes">Speichern</string>
+    <string name="music_select_result">Suchergebnis wählen</string>
+    <string name="music_edit_lyrics">Songtext bearbeiten</string>
+    <string name="music_auto_fill_select">Felder wählen</string>
+    <string name="music_auto_fill_lyrics">Songtext füllen</string>
+    <string name="music_auto_fill_cover">Cover füllen</string>
+    <string name="music_auto_fill_title">Titel füllen</string>
+    <string name="music_auto_fill_artist">Künstler füllen</string>
+    <string name="cover_download_unavailable">Kein Cover zum Herunterladen</string>
+    <string name="cover_download_success">Cover gespeichert: %s</string>
+    <string name="cover_download_failed">Cover nicht gespeichert: %s</string>
+    <string name="music_cover_import_failed">Ausgewähltes Bild nicht importiert</string>
+    <string name="cover_download_permission_required">Erlaube den Speicherzugriff, um Cover zu speichern</string>
+    <string name="cover_preview_unavailable">Kein Cover zur Vorschau</string>
+    <string name="cover_preview_title">Cover</string>
+    <string name="cover_preview_image_content_description">Songcover in voller Größe</string>
+    <string name="cover_preview_image_content_description_named">Cover in voller Größe für %s</string>
+    <string name="cover_preview_zoom_hint">Zwei Finger zum Zoomen · Ziehen zum Erkunden</string>
+    <string name="cover_preview_zoom_percent">%1$d %%</string>
+    <string name="cover_preview_reset_zoom">Zoom zurücksetzen</string>
+    <string name="music_view_album">Album %s ansehen</string>
+</resources>

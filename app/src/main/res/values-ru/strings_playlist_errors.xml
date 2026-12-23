@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_error_title">Не удалось загрузить плейлист</string>
+    <string name="playlist_error_bili_risk_control">Bilibili ограничивает запросы (412). Повторите позже.</string>
+    <string name="playlist_error_http">Плейлист сейчас недоступен (HTTP %1$d). Повторите позже.</string>
+    <string name="playlist_error_network">Нет соединения. Проверьте сеть и повторите.</string>
+    <string name="playlist_error_unknown">Сейчас плейлист не загружается. Повторите позже.</string>
+    <string name="playlist_error_offline_no_cache">Нет сети, а плейлист не сохранён на устройстве</string>
+</resources>

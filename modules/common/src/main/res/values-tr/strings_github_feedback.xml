@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="one">GitHub sınırına ulaşıldı. İlerleme kaydedildi. %1$d saniye sonra tekrar deneyin. %2$s</item>
+        <item quantity="other">GitHub sınırına ulaşıldı. İlerleme kaydedildi. %1$d saniye sonra tekrar deneyin. %2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">Senkronizasyon kaldığı yerden sürecek.</string>
+    <string name="github_rate_limit_paused">Otomatik yeniden deneme duraklatıldı. Daha sonra yeniden senkronize edin.</string>
+</resources>

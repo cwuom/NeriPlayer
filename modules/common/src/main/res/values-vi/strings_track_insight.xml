@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">Vui vẻ</string>
+    <string name="music_mood_energetic">Sôi động</string>
+    <string name="music_mood_euphoric">Phấn khích</string>
+    <string name="music_mood_passionate">Mãnh liệt</string>
+    <string name="music_mood_confident">Tự tin</string>
+    <string name="music_mood_sweet">Ngọt ngào</string>
+    <string name="music_mood_romantic">Lãng mạn</string>
+    <string name="music_mood_healing">Chữa lành</string>
+    <string name="music_mood_relaxed">Thư thái</string>
+    <string name="music_mood_calm">Tĩnh lặng</string>
+    <string name="music_mood_dreamy">Mơ màng</string>
+    <string name="music_mood_longing">Nhớ nhung</string>
+    <string name="music_mood_lonely">Cô đơn</string>
+    <string name="music_mood_sad">Buồn</string>
+    <string name="music_mood_heartbroken">Tan vỡ</string>
+    <string name="music_mood_melancholy">U sầu</string>
+    <string name="music_mood_tense">Căng thẳng</string>
+    <string name="track_insight_jump_to_chorus">Nhảy đến điệp khúc</string>
+    <string name="track_insight_mood_title">Tâm trạng âm nhạc</string>
+    <string name="track_insight_mood_coverage">Đã nhận diện %1$s/%2$s bài</string>
+    <string name="track_insight_mood_tags">Thể loại và thẻ</string>
+    <string name="track_insight_mood_spectrum">Phân bố tâm trạng: %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">Nguồn: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">Nguồn: điệp khúc từ %1$s, tâm trạng từ %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">Điệp khúc lúc %1$s</string>
+</resources>

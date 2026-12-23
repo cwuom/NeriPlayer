@@ -829,10 +829,14 @@
       "okhttp3.Response",
       "okhttp3.ResponseBody",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "org.json.JSONException"
     ],
     "bridges": {},
-    "descriptor_only": []
+    "descriptor_only": [],
+    "reasons": {
+      "org.json.JSONException": "酷狗搜索的响应不是 JSON 时要报成网络错误，而不是当成没有结果"
+    }
   },
   {
     "name": "platform-search-client",
@@ -933,6 +937,7 @@
       "moe.ouom.neriplayer.data.model.lyrics.kugou.KugouSongSearchResult",
       "moe.ouom.neriplayer.data.model.lyrics.lrclib.LrcLibRecord",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
+      "moe.ouom.neriplayer.data.model.music.QQMusicSongKeys",
       "moe.ouom.neriplayer.data.model.music.SongDetails",
       "moe.ouom.neriplayer.data.model.music.SongSearchInfo",
       "moe.ouom.neriplayer.data.model.netease.search.CloudMusicAlbum",
@@ -997,7 +1002,8 @@
       "kotlin.jvm.internal.Ref": "QQ 音乐搜索后端回退循环里跨挂起点修改的局部变量",
       "kotlin.jvm.internal.Ref$BooleanRef": "同上",
       "kotlin.jvm.internal.Ref$ObjectRef": "同上",
-      "org.json.JSONException": "QQ 音乐响应可能被运营商或认证 Wi-Fi 替换成非 JSON，需要报错而不是当成无结果"
+      "org.json.JSONException": "QQ 音乐响应可能被运营商或认证 Wi-Fi 替换成非 JSON，需要报错而不是当成无结果",
+      "moe.ouom.neriplayer.data.model.music.QQMusicSongKeys": "QQ 音乐搜索结果带上洛雪脚本要用的 songId、mediaMid 和 albumMid"
     }
   },
   {
@@ -2488,6 +2494,7 @@
       "moe.ouom.neriplayer.platform.search.api.SearchApi",
       "moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi",
       "moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient",
+      "moe.ouom.neriplayer.common.locale.LocalizedPlaceholders",
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.lyrics.parser.LyricCreditFilterKt",
       "moe.ouom.neriplayer.lyrics.parser.LyricEntryTransformsKt",
@@ -2527,6 +2534,9 @@
     "descriptor_only": [],
     "excluded_packages": [
       "moe.ouom.neriplayer.platform.lyrics.api."
-    ]
+    ],
+    "reasons": {
+      "moe.ouom.neriplayer.common.locale.LocalizedPlaceholders": "歌手名可能是任一界面语言的“未知艺术家”，匹配歌词时都要当作没有歌手"
+    }
   }
 ]

@@ -2,44 +2,55 @@
 <resources>
     <!-- Local Media -->
     <plurals name="local_files_delete_downloaded_success">
-        <item quantity="one">已删除 %d 首已下载歌曲及其本地文件</item>
-        <item quantity="other">已删除 %d 首已下载歌曲及其本地文件</item>
+        <item quantity="one">Deleted %d downloaded song and its local files</item>
+        <item quantity="other">Deleted %d downloaded songs and their local files</item>
     </plurals>
     <plurals name="local_files_delete_downloaded_cleanup_pending">
-        <item quantity="one">本次删除涉及 %d 首歌曲，文件清理尚未完成</item>
-        <item quantity="other">本次删除涉及 %d 首歌曲，文件清理尚未完成</item>
+        <item quantity="one">Deleting %d song. File cleanup is still running.</item>
+        <item quantity="other">Deleting %d songs. File cleanup is still running.</item>
     </plurals>
     <plurals name="local_playlist_import_audio_success">
-        <item quantity="other">已导入 %d 首本地音频</item>
+        <item quantity="one">Imported %d local track</item>
+        <item quantity="other">Imported %d local tracks</item>
     </plurals>
     <plurals name="local_playlist_import_audio_failed">
-        <item quantity="other">导入失败，%d 首音频导入失败</item>
+        <item quantity="one">Import failed, %d track failed</item>
+        <item quantity="other">Import failed, %d tracks failed</item>
     </plurals>
     <plurals name="local_playlist_delete_songs_confirm">
-        <item quantity="other">确定要从歌单移除所选的 %d 首歌曲吗？删除后可通过提示撤销。</item>
+        <item quantity="one">Remove %d song from the playlist? You can undo this right after.</item>
+        <item quantity="other">Remove %d songs from the playlist? You can undo this right after.</item>
     </plurals>
     <plurals name="local_playlist_delete_songs_snackbar">
-        <item quantity="other">已删除 %d 首歌曲</item>
+        <item quantity="one">Deleted %d song</item>
+        <item quantity="other">Deleted %d songs</item>
     </plurals>
     <plurals name="local_playlist_delete_songs_undone">
-        <item quantity="other">已恢复 %d 首歌曲</item>
+        <item quantity="one">Restored %d song</item>
+        <item quantity="other">Restored %d songs</item>
     </plurals>
     <plurals name="local_playlist_delete_snackbar">
-        <item quantity="other">已删除 %1$d 个歌单</item>
+        <item quantity="one">Deleted playlist \"%2$s\"</item>
+        <item quantity="other">Deleted %1$d playlists</item>
     </plurals>
     <plurals name="local_playlist_delete_undone">
-        <item quantity="other">已恢复 %1$d 个歌单</item>
+        <item quantity="one">Restored playlist \"%2$s\"</item>
+        <item quantity="other">Restored %1$d playlists</item>
     </plurals>
     <plurals name="local_playlist_scan_progress_preparing">
-        <item quantity="other">正在准备扫描，已等待 %d 秒</item>
+        <item quantity="one">Preparing the scan, waiting for %d second</item>
+        <item quantity="other">Preparing the scan, waiting for %d seconds</item>
     </plurals>
     <plurals name="local_playlist_scan_progress_download_index">
-        <item quantity="other">正在读取下载目录索引，已等待 %d 秒</item>
+        <item quantity="one">Reading the download directory index, waiting for %d second</item>
+        <item quantity="other">Reading the download directory index, waiting for %d seconds</item>
     </plurals>
     <plurals name="local_playlist_scan_progress_media_store">
-        <item quantity="other">正在读取系统媒体库，已等待 %d 秒</item>
+        <item quantity="one">Reading the system media library, waiting for %d second</item>
+        <item quantity="other">Reading the system media library, waiting for %d seconds</item>
     </plurals>
     <plurals name="local_playlist_scan_progress_completed">
-        <item quantity="other">扫描完成，发现 %d 首歌曲</item>
+        <item quantity="one">Scan complete, found %d song</item>
+        <item quantity="other">Scan complete, found %d songs</item>
     </plurals>
 </resources>

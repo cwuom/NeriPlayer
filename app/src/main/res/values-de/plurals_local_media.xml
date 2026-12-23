@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">%d heruntergeladenen Song samt lokaler Dateien gelöscht</item>
+        <item quantity="other">%d heruntergeladene Songs samt lokaler Dateien gelöscht</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">%d Song wird gelöscht. Dateien werden noch bereinigt.</item>
+        <item quantity="other">%d Songs werden gelöscht. Dateien werden noch bereinigt.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">%d lokaler Song importiert</item>
+        <item quantity="other">%d lokale Songs importiert</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">Import fehlgeschlagen, %d Song fehlgeschlagen</item>
+        <item quantity="other">Import fehlgeschlagen, %d Songs fehlgeschlagen</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">%d Song aus der Playlist entfernen? Du kannst das direkt danach rückgängig machen.</item>
+        <item quantity="other">%d Songs aus der Playlist entfernen? Du kannst das direkt danach rückgängig machen.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">%d Song gelöscht</item>
+        <item quantity="other">%d Songs gelöscht</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">%d Song wiederhergestellt</item>
+        <item quantity="other">%d Songs wiederhergestellt</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">Playlist „%2$s“ gelöscht</item>
+        <item quantity="other">%1$d Playlists gelöscht</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">Playlist „%2$s“ wiederhergestellt</item>
+        <item quantity="other">%1$d Playlists wiederhergestellt</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Scan wird vorbereitet, %d Sekunde gewartet</item>
+        <item quantity="other">Scan wird vorbereitet, %d Sekunden gewartet</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">Download-Index wird gelesen, %d Sekunde gewartet</item>
+        <item quantity="other">Download-Index wird gelesen, %d Sekunden gewartet</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">System-Mediathek wird gelesen, %d Sekunde gewartet</item>
+        <item quantity="other">System-Mediathek wird gelesen, %d Sekunden gewartet</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Scan fertig, %d Song gefunden</item>
+        <item quantity="other">Scan fertig, %d Songs gefunden</item>
+    </plurals>
+</resources>

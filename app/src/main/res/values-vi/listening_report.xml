@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Tạo báo cáo nghe nhạc</string>
+    <string name="report_month">Báo cáo nghe nhạc tháng</string>
+    <string name="report_year">Báo cáo nghe nhạc năm</string>
+    <string name="report_period">%1$s đến %2$s</string>
+    <string name="report_summary">Bạn đã nghe %1$s với %2$s, %3$s và %4$s.</string>
+    <string name="report_favorite">Bài bạn nghe nhiều nhất là %1$s.</string>
+    <string name="report_tracks">Bài hát theo thời gian nghe</string>
+    <string name="report_artists">Nghệ sĩ theo thời gian nghe</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Tổng có tính cả bản ghi cũ không có ngày. Số ngày nghe thì không.</string>
+    <string name="report_summary_without_days">Bạn đã nghe %1$s với %2$s và %3$s.</string>
+    <string name="report_at_least">ít nhất %1$s</string>
+    <string name="report_old">Một số bản ghi cũ không có ngày và không được tính ở đây.</string>
+    <string name="report_export">Xuất markdown</string>
+    <string name="report_saved">Đã lưu báo cáo</string>
+    <string name="report_save_failed">Không lưu được báo cáo. Hãy thử lại.</string>
+    <plurals name="report_active_days">
+        <item quantity="other">%d ngày có nghe</item>
+    </plurals>
+    <string name="report_day">Báo cáo nghe nhạc ngày</string>
+    <string name="report_week">Báo cáo nghe nhạc tuần</string>
+    <string name="report_range">Báo cáo nghe nhạc</string>
+    <string name="report_all">Báo cáo toàn thời gian</string>
+    <string name="stats_custom_days">Số ngày tùy chỉnh</string>
+    <string name="stats_days_count">Số ngày (1–%1$d)</string>
+    <string name="report_active_day_average">Trung bình mỗi ngày có nghe: %1$s</string>
+    <string name="report_play_average">Trung bình mỗi lượt phát: %1$s</string>
+    <string name="report_peak_weekdays">Ngày nghe nhiều nhất: %1$s</string>
+    <string name="report_active_day_average_partial">Trung bình mỗi ngày nghe đã biết: %1$s</string>
+    <string name="report_peak_weekdays_partial">Ngày nghe nhiều nhất (lượt có ngày): %1$s</string>
+    <string name="report_peak_hours">Giờ nghe nhiều nhất: %1$s</string>
+    <string name="report_peak_hours_partial">Giờ nghe nhiều nhất (lượt có giờ): %1$s</string>
+    <string name="report_first_track_listen">Lượt nghe sớm nhất được ghi của bài trùng khớp: %1$s</string>
+</resources>

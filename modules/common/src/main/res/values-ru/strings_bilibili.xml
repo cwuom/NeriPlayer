@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Субтитры CC Bilibili как текст</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Субтитры видео вместо текста. Нужен вход в Bilibili.</string>
+    <string name="settings_bili_cc_subtitle_language">Дорожка субтитров CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Также меняется в меню дополнительных параметров</string>
+    <string name="settings_bili_cc_subtitle_ai_only">ИИ-субтитры как запасные</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Автосубтитры, если других нет</string>
+</resources>

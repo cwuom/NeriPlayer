@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">%d titre téléchargé et ses fichiers locaux supprimés</item>
+        <item quantity="other">%d titres téléchargés et leurs fichiers locaux supprimés</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">Suppression de %d titre. Nettoyage des fichiers en cours.</item>
+        <item quantity="other">Suppression de %d titres. Nettoyage des fichiers en cours.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">%d titre local importé</item>
+        <item quantity="other">%d titres locaux importés</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">Échec de l’importation de %d titre</item>
+        <item quantity="other">Échec de l’importation de %d titres</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">Retirer %d titre de la playlist ? Annulation possible juste après.</item>
+        <item quantity="other">Retirer %d titres de la playlist ? Annulation possible juste après.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">%d titre supprimé</item>
+        <item quantity="other">%d titres supprimés</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">%d titre restauré</item>
+        <item quantity="other">%d titres restaurés</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">Playlist « %2$s » supprimée</item>
+        <item quantity="other">%1$d playlists supprimées</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">Playlist « %2$s » restaurée</item>
+        <item quantity="other">%1$d playlists restaurées</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Préparation de l’analyse, attente de %d seconde</item>
+        <item quantity="other">Préparation de l’analyse, attente de %d secondes</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">Lecture de l’index des téléchargements, attente de %d seconde</item>
+        <item quantity="other">Lecture de l’index des téléchargements, attente de %d secondes</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">Lecture de la médiathèque système, attente de %d seconde</item>
+        <item quantity="other">Lecture de la médiathèque système, attente de %d secondes</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Analyse terminée, %d titre trouvé</item>
+        <item quantity="other">Analyse terminée, %d titres trouvés</item>
+    </plurals>
+</resources>

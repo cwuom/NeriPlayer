@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">Çalma geçmişi kullanılamıyor. Daha sonra tekrar deneyin.</string>
+    <string name="feedback_stats_not_ready">İstatistikler kullanılamıyor. Daha sonra tekrar deneyin.</string>
+    <string name="feedback_backup_input_unavailable">Yedek dosyası açılamıyor</string>
+    <string name="feedback_backup_exceeds_memory">Bu yedeği geri yüklemek için bellek yetersiz. Uygulamayı yeniden başlatıp tekrar deneyin.</string>
+    <string name="feedback_backup_no_playlists">Yedek dosyasında çalma listesi verisi yok</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Sunucu bulunamıyor. Ağınızı veya proxy\'nizi kontrol edin.</string>
+    <string name="failure_connect">Sunucuya bağlanılamadı. Daha sonra tekrar deneyin.</string>
+    <string name="failure_timeout">Bağlantı zaman aşımına uğradı. Daha sonra tekrar deneyin.</string>
+    <string name="failure_secure_connection">Güvenli bağlantı kurulamadı. Cihaz saatini ve proxy\'yi kontrol edin.</string>
+    <string name="failure_connection_lost">Bağlantı kesildi. Tekrar deneyin.</string>
+    <string name="failure_file_missing">Dosya yok veya erişilemiyor.</string>
+    <string name="failure_permission">İzin reddedildi.</string>
+    <string name="failure_unknown">Bilinmeyen hata</string>
+    <string name="server_failure_authentication">Sunucu oturumunuzun süresi doldu. Yeniden oturum açın.</string>
+    <string name="server_failure_forbidden">Bu hesabın izni yok.</string>
+    <string name="server_failure_not_found">Müzik sunucusu bu öğeyi bulamadı.</string>
+    <string name="server_failure_rate_limited">Çok fazla istek. Daha sonra tekrar deneyin.</string>
+    <string name="server_failure_unavailable">Müzik sunucusu geçici olarak kullanılamıyor.</string>
+    <string name="server_failure_unsupported">Müzik sunucusu bunu desteklemiyor.</string>
+    <string name="server_failure_invalid_response">Müzik sunucusu eksik yanıt gönderdi.</string>
+    <string name="server_failure_account">Bu sunucu hesabı kullanılamıyor. Ayarlar\'ı kontrol edin.</string>
+    <string name="server_failure_changed">Müzik sunucusu ayarları değişti. Tekrar deneyin.</string>
+</resources>

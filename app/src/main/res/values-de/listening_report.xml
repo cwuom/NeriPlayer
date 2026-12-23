@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Hörbericht erstellen</string>
+    <string name="report_month">Monatlicher Hörbericht</string>
+    <string name="report_year">Jährlicher Hörbericht</string>
+    <string name="report_period">%1$s bis %2$s</string>
+    <string name="report_summary">Du hast %1$s lang gehört: %2$s, %3$s und %4$s.</string>
+    <string name="report_favorite">Am häufigsten hast du %1$s gehört.</string>
+    <string name="report_tracks">Songs nach Hörzeit</string>
+    <string name="report_artists">Künstler nach Hörzeit</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Summen enthalten ältere Einträge ohne Datum. Aktive Tage nicht.</string>
+    <string name="report_summary_without_days">Du hast %1$s lang gehört: %2$s und %3$s.</string>
+    <string name="report_at_least">mindestens %1$s</string>
+    <string name="report_old">Einige ältere Einträge haben kein Datum und fehlen hier.</string>
+    <string name="report_export">Als Markdown exportieren</string>
+    <string name="report_saved">Bericht gespeichert</string>
+    <string name="report_save_failed">Bericht nicht gespeichert. Versuch es erneut.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d aktiver Tag</item>
+        <item quantity="other">%d aktive Tage</item>
+    </plurals>
+    <string name="report_day">Täglicher Hörbericht</string>
+    <string name="report_week">Wöchentlicher Hörbericht</string>
+    <string name="report_range">Hörbericht</string>
+    <string name="report_all">Gesamter Hörbericht</string>
+    <string name="stats_custom_days">Eigene Anzahl an Tagen</string>
+    <string name="stats_days_count">Anzahl Tage (1–%1$d)</string>
+    <string name="report_active_day_average">Schnitt pro aktivem Tag: %1$s</string>
+    <string name="report_play_average">Schnitt pro Wiedergabe: %1$s</string>
+    <string name="report_peak_weekdays">Stärkste Hörtage: %1$s</string>
+    <string name="report_active_day_average_partial">Schnitt pro bekanntem aktivem Tag: %1$s</string>
+    <string name="report_peak_weekdays_partial">Stärkste Tage (nur datierte Wiedergaben): %1$s</string>
+    <string name="report_peak_hours">Stärkste Hörzeiten: %1$s</string>
+    <string name="report_peak_hours_partial">Stärkste Zeiten (nur mit Uhrzeit): %1$s</string>
+    <string name="report_first_track_listen">Frühestes erfasstes Hören eines passenden Songs: %1$s</string>
+</resources>

@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">ทั้งหมด</string>
+    <string name="heartbeat_dislike_kind_song">เพลง</string>
+    <string name="heartbeat_dislike_kind_artist">ศิลปิน</string>
+    <string name="heartbeat_dislike_kind_song_single">เพลง</string>
+    <string name="heartbeat_dislike_kind_artist_single">ศิลปิน</string>
+    <string name="heartbeat_dislike_overview_blocking">กำลังบล็อกอยู่</string>
+    <string name="heartbeat_dislike_status_permanent">ตลอดไป</string>
+    <string name="heartbeat_dislike_status_count">นับการข้าม</string>
+    <string name="heartbeat_dislike_status_date">จำกัดเวลา</string>
+    <string name="heartbeat_dislike_status_expired">หมดอายุ</string>
+    <string name="heartbeat_dislike_default_label">ค่าเริ่มต้นของรายการใหม่</string>
+    <string name="heartbeat_dislike_default_hint">ใช้กับเพลงและศิลปินที่คุณทำเครื่องหมายต่อจากนี้</string>
+    <string name="heartbeat_dislike_template_permanent">บล็อกตลอดไป</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">ค้นหาเพลงหรือศิลปิน</string>
+    <string name="heartbeat_dislike_sort">จัดเรียง</string>
+    <string name="heartbeat_dislike_sort_recent">ใหม่สุดก่อน</string>
+    <string name="heartbeat_dislike_sort_oldest">เก่าสุดก่อน</string>
+    <string name="heartbeat_dislike_sort_name_asc">ชื่อ A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">ชื่อ Z–A</string>
+    <string name="heartbeat_dislike_select">เลือก</string>
+    <string name="heartbeat_dislike_select_all">เลือกทั้งหมด</string>
+    <string name="heartbeat_dislike_deselect_all">ไม่เลือกเลย</string>
+    <string name="heartbeat_dislike_exit_selection">ออกจากการเลือก</string>
+    <string name="heartbeat_dislike_batch_edit">เปลี่ยนกฎ</string>
+    <string name="heartbeat_dislike_remove">นำออก</string>
+    <string name="heartbeat_dislike_confirm_remove_message">โหมดฮาร์ทบีตอาจแนะนำรายการเหล่านี้อีก</string>
+    <string name="heartbeat_dislike_confirm_remove_action">นำออก</string>
+    <string name="heartbeat_dislike_cancel">ยกเลิก</string>
+    <string name="heartbeat_dislike_empty_title">ยังไม่มีรายการ</string>
+    <string name="heartbeat_dislike_empty_hint">ขณะเล่นเพลง เปิดเมนูเพิ่มเติมแล้วแตะ \"ไม่ชอบเพลงนี้\" หรือ \"ไม่ชอบศิลปินคนนี้\" โหมดฮาร์ทบีตจะข้ามให้</string>
+    <string name="heartbeat_dislike_empty_filtered">ไม่มีรายการตรงกับตัวกรองนี้</string>
+    <string name="heartbeat_dislike_empty_query">ไม่พบผลลัพธ์สำหรับ \"%1$s\"</string>
+    <string name="heartbeat_dislike_footer">ใช้กับโหมดฮาร์ทบีตเท่านั้น รายการที่หมดอายุจะถูกลบหลัง 2 วัน</string>
+    <string name="heartbeat_dislike_artist_subtitle">ศิลปิน · ทุกเพลงของศิลปิน</string>
+    <string name="heartbeat_dislike_song_subtitle">เพลง</string>
+    <string name="heartbeat_dislike_unknown_song">เพลง %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">ศิลปิน %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">ตลอดไป</string>
+    <string name="heartbeat_dislike_badge_expired">หมดอายุ</string>
+    <string name="heartbeat_dislike_badge_days">เหลือ %1$d วัน</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d วัน</string>
+    <string name="heartbeat_dislike_badge_count">ข้าม %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">กฎ</string>
+    <string name="heartbeat_dislike_mode_permanent">ตลอดไป</string>
+    <string name="heartbeat_dislike_mode_temporary">ชั่วระยะหนึ่ง</string>
+    <string name="heartbeat_dislike_count_title">ปลดเมื่อข้ามครบ</string>
+    <string name="heartbeat_dislike_days_title">ปลดเมื่อครบจำนวนวัน</string>
+    <string name="heartbeat_dislike_both_hint">เมื่อเปิดทั้งสองอย่าง จะปลดบล็อกเมื่ออย่างใดอย่างหนึ่งครบ</string>
+    <string name="heartbeat_dislike_decrease">ลด</string>
+    <string name="heartbeat_dislike_increase">เพิ่ม</string>
+    <string name="heartbeat_dislike_policy_reset_note">การบันทึกจะเริ่มนับการข้ามใหม่</string>
+    <string name="heartbeat_dislike_save">บันทึก</string>
+    <string name="heartbeat_dislike_default_sheet_title">ค่าเริ่มต้นของรายการใหม่</string>
+    <string name="heartbeat_dislike_default_sheet_desc">ใช้กับรายการที่คุณทำเครื่องหมายต่อจากนี้</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">จะเริ่มนับการข้ามใหม่</string>
+    <string name="heartbeat_dislike_hero_permanent_title">บล็อกถาวรแล้ว</string>
+    <string name="heartbeat_dislike_hero_permanent_body">โหมดฮาร์ทบีตจะไม่แนะนำอีก</string>
+    <string name="heartbeat_dislike_hero_count_title">ข้ามแล้ว %1$d จาก %2$d</string>
+    <string name="heartbeat_dislike_hero_count_done">ข้ามครบแล้ว ครั้งหน้าจะเล่นและแจ้งให้คุณทราบ</string>
+    <string name="heartbeat_dislike_hero_date_body">กลับมาแนะนำหลัง %1$s</string>
+    <string name="heartbeat_dislike_hero_expired_title">หมดอายุ</string>
+    <string name="heartbeat_dislike_hero_both_note">อย่างใดครบก่อนจะปลดบล็อก</string>
+    <string name="heartbeat_dislike_marked_at">ทำเครื่องหมายเมื่อ %1$s</string>
+    <string name="heartbeat_dislike_marked_early">ทำเครื่องหมายในเวอร์ชันก่อน</string>
+    <string name="heartbeat_dislike_artist_picker_title">ศิลปินคนไหน</string>
+    <string name="heartbeat_dislike_artist_picker_desc">โหมดฮาร์ทบีตจะข้ามทุกเพลงของศิลปินเหล่านี้</string>
+    <string name="heartbeat_dislike_artist_picker_done">เสร็จสิ้น</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="other">ข้าม %d ครั้ง</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="other">บล็อก %d วัน</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="other">ข้ามเมื่อถูกแนะนำ %d ครั้ง</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="other">บล็อก %d วัน แล้วกลับมาแนะนำ</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="other">%d ครั้ง</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="other">%d วัน</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="other">เลือกแล้ว %d รายการ</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="other">นำออก %d รายการใช่ไหม</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="other">เปลี่ยนกฎของ %d รายการ</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="other">ใช้กับ %d รายการ</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="other">เหลือ %d วัน</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="other">กลับมาแนะนำหลังข้ามอีก %d ครั้ง</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="other">โหมดฮาร์ทบีตถือเป็นเพลงปกติแล้ว จะลบออกใน %d วัน</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="other">%d รายการ</item>
+    </plurals>
+</resources>

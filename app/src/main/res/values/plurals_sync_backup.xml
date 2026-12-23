@@ -2,21 +2,27 @@
 <resources>
     <!-- Sync & Backup -->
     <plurals name="settings_config_import_restored_settings">
-        <item quantity="other">已恢复应用设置 %1$d 项</item>
+        <item quantity="one">Restored %1$d app setting</item>
+        <item quantity="other">Restored %1$d app settings</item>
     </plurals>
     <plurals name="settings_config_import_restored_listen_together">
-        <item quantity="other">已恢复一起听设置 %1$d 项</item>
+        <item quantity="one">Restored %1$d Listen Together setting</item>
+        <item quantity="other">Restored %1$d Listen Together settings</item>
     </plurals>
     <plurals name="settings_config_import_restored_auth">
-        <item quantity="other">已恢复登录状态 %1$d 项</item>
+        <item quantity="one">Restored %1$d sign-in state</item>
+        <item quantity="other">Restored %1$d sign-in states</item>
     </plurals>
     <plurals name="settings_config_import_restored_sync">
-        <item quantity="other">已恢复同步配置 %1$d 项</item>
+        <item quantity="one">Restored %1$d sync config</item>
+        <item quantity="other">Restored %1$d sync configs</item>
     </plurals>
     <plurals name="sync_every_minutes">
-        <item quantity="other">每%1$d分钟同步</item>
+        <item quantity="one">Every %1$d minute</item>
+        <item quantity="other">Every %1$d minutes</item>
     </plurals>
     <plurals name="sync_every_minutes_desc">
-        <item quantity="other">播放历史变更后，至少间隔%1$d分钟再同步到云端</item>
+        <item quantity="one">Sync play history at most once every minute</item>
+        <item quantity="other">Sync play history at most every %1$d minutes</item>
     </plurals>
 </resources>

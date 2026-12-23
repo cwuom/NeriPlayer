@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">値をタップして編集</string>
+    <string name="lyric_offset_delay_limit">5秒遅らせる</string>
+    <string name="lyric_offset_advance_limit">5秒早める</string>
+    <string name="lyric_offset_input_hint">−5000～+5000 ms（50刻み）。正の値で歌詞が早く、負の値で遅く表示されます。</string>
+    <string name="lyric_offset_input_invalid">−5000～+5000の整数を入力してください</string>
+</resources>

@@ -1,0 +1,102 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_history_title">Actividad</string>
+    <string name="playlist_history_open">Actividad de la lista</string>
+    <string name="playlist_history_subtitle">Guardado solo en este dispositivo · %1$s</string>
+    <plurals name="playlist_history_count">
+        <item quantity="one">%1$d entrada</item>
+        <item quantity="other">%1$d entradas</item>
+    </plurals>
+    <string name="playlist_history_clear">Borrar</string>
+    <string name="playlist_history_clear_confirm_title">¿Borrar la actividad?</string>
+    <string name="playlist_history_clear_confirm_message">No podrás deshacer estos cambios. Tus listas se quedan como están.</string>
+    <string name="playlist_history_empty_title">Aún no hay actividad</string>
+    <string name="playlist_history_empty_message">Los cambios de listas de este dispositivo y de la sincronización aparecen aquí durante 30 días. Puedes deshacer cualquiera.</string>
+    <string name="playlist_history_today">Hoy</string>
+    <string name="playlist_history_yesterday">Ayer</string>
+    <string name="playlist_history_undo">Deshacer</string>
+    <string name="playlist_history_redo">Rehacer</string>
+    <string name="playlist_history_reverted">Deshecho</string>
+    <string name="playlist_history_rollback">Volver a antes de esto</string>
+    <plurals name="playlist_history_rollback_confirm_message">
+        <item quantity="one">¿Deshacer %1$d paso? Podrás rehacerlo después.</item>
+        <item quantity="other">¿Deshacer %1$d pasos, del más reciente al más antiguo? Podrás rehacerlos.</item>
+    </plurals>
+    <string name="playlist_history_rollback_confirm_title">¿Revertir la lista?</string>
+    <string name="playlist_history_undo_create_title">¿Deshacer su creación?</string>
+    <plurals name="playlist_history_undo_create_message">
+        <item quantity="one">\"%2$s\" tiene %1$d canción. Al deshacer se elimina la lista.</item>
+        <item quantity="other">\"%2$s\" tiene %1$d canciones. Al deshacer se elimina la lista.</item>
+    </plurals>
+    <string name="playlist_history_confirm">Aceptar</string>
+    <string name="playlist_history_result_done">Deshecho</string>
+    <string name="playlist_history_result_partial">Algunos elementos cambiaron después. Se deshizo lo posible.</string>
+    <string name="playlist_history_result_nothing">Ya está como antes</string>
+    <string name="playlist_history_result_missing">Esta entrada ya no está disponible</string>
+    <string name="playlist_history_result_unreadable">Hay entradas dañadas, así que no se cambió nada</string>
+    <string name="playlist_history_action_create">Se creó \"%1$s\"</string>
+    <string name="playlist_history_action_delete">Se eliminó \"%1$s\"</string>
+    <string name="playlist_history_action_rename">\"%1$s\" pasó a llamarse \"%2$s\"</string>
+    <plurals name="playlist_history_action_add">
+        <item quantity="one">%1$d canción añadida</item>
+        <item quantity="other">%1$d canciones añadidas</item>
+    </plurals>
+    <plurals name="playlist_history_action_remove">
+        <item quantity="one">%1$d canción quitada</item>
+        <item quantity="other">%1$d canciones quitadas</item>
+    </plurals>
+    <plurals name="playlist_history_action_reorder">
+        <item quantity="one">%1$d canción movida</item>
+        <item quantity="other">%1$d canciones movidas</item>
+    </plurals>
+    <plurals name="playlist_history_action_insert">
+        <item quantity="one">%1$d canción movida a una posición</item>
+        <item quantity="other">%1$d canciones movidas a una posición</item>
+    </plurals>
+    <string name="playlist_history_action_apply_sort">Orden aplicado permanentemente</string>
+    <string name="playlist_history_action_shuffle">Orden mezclado</string>
+    <plurals name="playlist_history_action_import_scan">
+        <item quantity="one">%1$d canción escaneada importada</item>
+        <item quantity="other">%1$d canciones escaneadas importadas</item>
+    </plurals>
+    <string name="playlist_history_action_import_backup">Importado de copia</string>
+    <string name="playlist_history_action_edit">Lista editada</string>
+    <string name="playlist_history_action_undo">Se deshizo un cambio</string>
+    <string name="playlist_history_action_undo_named">Deshecho: %1$s</string>
+    <plurals name="playlist_history_action_rollback">
+        <item quantity="one">Se revirtió %1$d paso</item>
+        <item quantity="other">Se revirtieron %1$d pasos</item>
+    </plurals>
+    <string name="playlist_history_songs_sample">%1$s (%2$d canciones en total)</string>
+    <string name="playlist_history_songs_more">%1$d más</string>
+    <string name="playlist_history_section_added">Añadidas</string>
+    <string name="playlist_history_section_removed">Quitadas</string>
+    <string name="playlist_history_section_moved">Movidas</string>
+    <string name="playlist_history_multi_playlist">%1$s (%2$d listas en total)</string>
+    <string name="playlist_history_filter_all">Todo</string>
+    <string name="playlist_history_source_local">En este dispositivo</string>
+    <string name="playlist_history_source_sync">Sincronización en la nube</string>
+    <string name="playlist_history_category_playlist">Listas</string>
+    <string name="playlist_history_category_songs">Canciones</string>
+    <string name="playlist_history_category_order">Orden</string>
+    <string name="playlist_history_category_import">Importaciones</string>
+    <string name="playlist_history_category_undo">Deshacer y revertir</string>
+    <string name="playlist_history_chip_count">%1$s %2$d</string>
+    <string name="playlist_history_filter_empty">Nada coincide con estos filtros</string>
+    <string name="playlist_history_clear_playlist_confirm_message">Solo borra el historial de esta lista. La lista se conserva.</string>
+    <string name="playlist_history_action_redo_named">Rehecho: %1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="one">Al deshacer se eliminan %3$d listas, incluida \"%2$s\" (%1$d canción en total).</item>
+        <item quantity="other">Al deshacer se eliminan %3$d listas, incluida \"%2$s\" (%1$d canciones en total).</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">No se pudo borrar la actividad. Reinténtalo</string>
+    <string name="playlist_history_redo_delete_title">¿Rehacer la eliminación?</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="one">\"%2$s\" tiene %1$d canción. Al rehacer se elimina la lista.</item>
+        <item quantity="other">\"%2$s\" tiene %1$d canciones. Al rehacer se elimina la lista.</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="one">Al rehacer se eliminan %3$d listas, incluida \"%2$s\" (%1$d canción en total).</item>
+        <item quantity="other">Al rehacer se eliminan %3$d listas, incluida \"%2$s\" (%1$d canciones en total).</item>
+    </plurals>
+</resources>

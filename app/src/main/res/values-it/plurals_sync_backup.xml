@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="one">%1$d impostazione dell\'app ripristinata</item>
+        <item quantity="other">%1$d impostazioni dell\'app ripristinate</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="one">%1$d impostazione di Ascolta insieme ripristinata</item>
+        <item quantity="other">%1$d impostazioni di Ascolta insieme ripristinate</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="one">%1$d accesso ripristinato</item>
+        <item quantity="other">%1$d accessi ripristinati</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="one">%1$d configurazione di sync ripristinata</item>
+        <item quantity="other">%1$d configurazioni di sync ripristinate</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="one">Ogni %1$d minuto</item>
+        <item quantity="other">Ogni %1$d minuti</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="one">Sincronizza la cronologia al massimo una volta al minuto</item>
+        <item quantity="other">Sincronizza la cronologia al massimo ogni %1$d minuti</item>
+    </plurals>
+</resources>

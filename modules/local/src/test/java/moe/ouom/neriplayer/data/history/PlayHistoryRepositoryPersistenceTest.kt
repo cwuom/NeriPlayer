@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.data.local.database.store.mockPlayHistoryRoomStore
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.CoverUrlMapper
@@ -80,6 +81,23 @@ class PlayHistoryRepositoryPersistenceTest {
             Fixture(room).use { reopened ->
                 assertEquals(listOf(3L, 2L, 1L), reopened.repository.syncSnapshot().map { it.id })
             }
+        }
+    }
+
+    @Test
+    fun `a name a mod only shows never gets into the history`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(emptyList())
+        Fixture(room, this).use { fixture ->
+            val song = entry(80_001L).toSongItem().copy(name = "song (official video)")
+            val shown = song.copy(name = "song").also { SongLabels.remember(song, it) }
+            fixture.repository.record(shown, now = 1)
+            fixture.repository.updateRememberedPlaybackPosition(shown, 5_000L, now = 2)
+            fixture.repository.updateSongMetadata(shown, shown.copy(customName = "mine"))
+            runCurrent()
+
+            val saved = fixture.repository.historyFlow.value.single()
+            assertEquals(listOf(song.name, "mine", 5_000L), listOf(saved.name, saved.customName, saved.resumePositionMs))
         }
     }
 

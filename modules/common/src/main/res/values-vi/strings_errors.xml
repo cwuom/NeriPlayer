@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Đã sao chép</string>
+    <string name="toast_copy_truncated">Nội dung quá dài; chỉ sao chép phần an toàn</string>
+    <string name="toast_copy_failed">Không sao chép được vào bảng nhớ tạm</string>
+    <string name="error_cannot_open_output">Không mở được luồng đầu ra</string>
+    <string name="error_no_play_url">Không lấy được URL phát</string>
+    <string name="toast_cache_clear_error">Lỗi khi xóa: %s</string>
+    <string name="toast_playback_stopped">Nhiều bài bị lỗi, đã dừng phát</string>
+    <string name="toast_save_failed">Lưu thất bại: %s</string>
+    <string name="snackbar_cookie_empty">Không tìm thấy cookie. Bạn đã đăng nhập chưa?</string>
+    <string name="snackbar_read_failed">Đọc thất bại: %s</string>
+    <string name="error_bilibili_search">Tìm trên Bilibili thất bại: %s</string>
+    <string name="error_netease_search">Tìm trên NetEase thất bại: %s</string>
+    <string name="error_netease_risk_control">NetEase yêu cầu kiểm tra bảo mật (%1$d). Tắt proxy hoặc VPN, hoặc dùng mạng ở Trung Quốc đại lục. Đăng nhập cũng giúp ích.</string>
+    <string name="error_netease_throttled">Quá nhiều yêu cầu (%1$d). Hãy thử lại sau</string>
+    <string name="error_netease_api_code">Máy chủ trả về mã lỗi %1$d</string>
+    <string name="error_youtube_search">Tìm trên YouTube thất bại: %s</string>
+    <string name="error_link_recognition">Không nhận dạng được liên kết: %s</string>
+    <string name="error_load_playlist">Không tải được danh sách phát: %s</string>
+    <string name="error_search_failed">Tìm kiếm thất bại: %s</string>
+    <string name="error_get_user_id">Không tìm thấy ID người dùng. Nhập cookie đầy đủ, gồm DedeUserID, hoặc đăng nhập lại.</string>
+    <string name="error_api_code">API trả về mã lỗi=%d</string>
+    <string name="error_missing_node">Thiếu nút %s</string>
+    <string name="exception_title">Lỗi ứng dụng</string>
+    <string name="exception_occurred">Đã xảy ra ngoại lệ:</string>
+    <string name="exception_source">Nguồn: %s</string>
+    <string name="exception_type">Loại: %s</string>
+    <string name="exception_message">Thông báo: %s</string>
+    <string name="exception_no_detail">Không có chi tiết</string>
+    <string name="exception_logged">Chi tiết lỗi đã ghi vào tệp nhật ký.</string>
+    <string name="exception_contact">Nếu vẫn xảy ra, hãy khởi động lại hoặc liên hệ nhà phát triển.</string>
+    <string name="error_no_app_for_action">Không có ứng dụng nào làm được việc này</string>
+</resources>

@@ -55,7 +55,8 @@ internal data class PrefetchRefusalContext(
     val neteaseAccountKey: String?,
     val alternateSourcesDeferred: Boolean,
     val localFallbackEnabled: Boolean,
-    val autoBiliSourceEnabled: Boolean
+    val autoBiliSourceEnabled: Boolean,
+    val modRevision: Int = 0
 )
 
 /**

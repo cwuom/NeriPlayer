@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">Pausiert, solange YouTube Music aus ist</string>
+    <string name="youtube_session_incomplete">Anmeldedaten unvollständig. Melde dich im Browser neu an.</string>
+    <string name="youtube_session_waiting">Wird automatisch erneuert. Erste Prüfung steht aus.</string>
+    <string name="youtube_session_checked">Wird automatisch erneuert. Letzte Prüfung: %1$s</string>
+    <string name="youtube_session_failed">Letzte Prüfung fehlgeschlagen (%1$s). Neuer Versuch folgt. Bei Wiederholung neu anmelden.</string>
+</resources>

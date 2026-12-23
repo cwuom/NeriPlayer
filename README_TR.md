@@ -125,22 +125,22 @@ Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde ve katlanabilir cihazla
 | Çok eski 32-bit telefonlar | `armeabi-v7a` |
 | Bilgisayardaki Android emülatörleri, Intel işlemcili Chromebook'lar | `x86_64`, olmazsa `x86` |
 
-Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Settings → About → App updates** (Ayarlar → Hakkında → Uygulama güncellemeleri) bölümünü açın. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
+Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünü açın. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
 
 **Bilgisayarda da çalışır.** Windows, macOS ve Linux sürümleri [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) sayfasındadır.
 
 ## İlk adımlar
 
-Uygulamanın arayüzü şu anda İngilizce ve Çincedir, bu yüzden menü adları İngilizce verilmiştir.
+Uygulamanın arayüzü Türkçe dahil 15 dildedir. Dili **Ayarlar → Dil ve içerik** bölümünden değiştirebilirsiniz.
 
 | Ne yapmak istiyorsunuz | Nasıl yapılır |
 | :--- | :--- |
-| Telefondaki şarkıları çalmak | **Library → Local → Folders** bölümünde bir müzik klasörü ekleyin veya tüm cihazı tarayın. Oturum açmak gerekmez |
-| YouTube Music kullanmak | **Settings → Language & Content → Internationalization** seçeneğini açın. Herkese açık şarkılar oturum açmadan çalar. Kişisel kütüphaneniz için hesap gerekir |
-| NetEase Cloud Music veya Bilibili kullanmak | **Settings → Accounts** bölümünde oturum açın. Listeleriniz ve favorileriniz **Library** içinde görünür, geri kalanını **Explore** ile arayabilirsiniz |
-| Başka yerden çalma listesi getirmek | Şarkı listesini (her satırda bir şarkı) veya liste bağlantısını kopyalayın, **Library → Local → Playlists** bölümünü açın ve yeni liste satırındaki pano simgesine dokunun. Şarkılar NetEase ve Bilibili'de eşleştirilir |
-| Kendi Navidrome sunucunuzu bağlamak | **Settings → Accounts → Music servers** altında adresi ve hesabı girin. Bu özellik önizleme aşamasındadır, [tüm adımlar burada](./docs/user-guide_TR.md#müzik-sunucusuna-bağlanma) |
-| Yeni telefona geçmek veya birden fazla cihaz kullanmak | **Settings → Backup & Restore** altında yedek alın veya otomatik senkronizasyonu açın |
+| Telefondaki şarkıları çalmak | **Kitaplık → Yerel → Klasörler** bölümünde bir müzik klasörü ekleyin veya tüm cihazı tarayın. Oturum açmak gerekmez |
+| YouTube Music kullanmak | Çin anakarası dışında varsayılan olarak görünür. Görünmüyorsa **Ayarlar → Dil ve içerik → Bölge** seçeneğini **Uluslararası** yapın. Herkese açık şarkılar oturum açmadan çalar. Kişisel kütüphaneniz için hesap gerekir |
+| NetEase Cloud Music veya Bilibili kullanmak | **Ayarlar → Hesaplar** bölümünde oturum açın. Listeleriniz ve favorileriniz **Kitaplık** içinde görünür, geri kalanını **Keşfet** ile arayabilirsiniz |
+| Başka yerden çalma listesi getirmek | Şarkı listesini (her satırda bir şarkı) veya liste bağlantısını kopyalayın, **Kitaplık → Yerel → Listeler** bölümünü açın ve yeni liste satırındaki pano simgesine dokunun. Şarkılar NetEase ve Bilibili'de eşleştirilir |
+| Kendi Navidrome sunucunuzu bağlamak | **Ayarlar → Hesaplar → Müzik sunucuları** altında adresi ve hesabı girin. Bu özellik önizleme aşamasındadır, [tüm adımlar burada](./docs/user-guide_TR.md#müzik-sunucusuna-bağlanma) |
+| Yeni telefona geçmek veya birden fazla cihaz kullanmak | **Ayarlar → Yedekleme ve geri yükleme** altında yedek alın veya otomatik senkronizasyonu açın |
 
 ## Kullanırken nasıl
 
@@ -150,10 +150,10 @@ Sevdiğiniz şarkılar çoğu zaman birkaç uygulamaya dağılmıştır. NeriPla
 
 <img src="docs/images/readme/sources-en.svg" width="100%" alt="Örnek çizim: YouTube Music, Bilibili, NetEase Cloud Music, kendi müzik sunucunuz ve telefonunuzdaki dosyalardan gelen şarkılar tek bir kuyrukta birleşiyor" />
 
-- **Bulun**: **Explore** bölümünde platformu seçip arayın veya size gönderilen bağlantıyı yapıştırın
-- **Sıraya koyun**: **Play Next** ile bir şarkıyı öne alın, kuyruktaki şarkıları sürükleyerek yerini değiştirin
+- **Bulun**: **Keşfet** bölümünde platformu seçip arayın veya size gönderilen bağlantıyı yapıştırın
+- **Sıraya koyun**: **Sıradaki olarak çal** ile bir şarkıyı öne alın, kuyruktaki şarkıları sürükleyerek yerini değiştirin
 - **Karıştırın**: kendi oluşturduğunuz bir listede çevrimiçi şarkılar ve telefonunuzdaki şarkılar birlikte durabilir
-- **Bir şarkı çalmazsa**: NetEase Cloud Music şarkıları daha düşük kalitede yeniden denenir. **Playback source fallback** açıksa uygulama aynı şarkıyı başka kaynaklarda da arar
+- **Bir şarkı çalmazsa**: NetEase Cloud Music şarkıları daha düşük kalitede yeniden denenir. **Şarkı çalınamazsa başka kaynak dene** açıksa uygulama aynı şarkıyı başka kaynaklarda da arar
 
 ### Bir klasör seçin, telefondaki şarkılar düzenlensin
 
@@ -168,13 +168,13 @@ Hesap veya bağlantı gerekmez. Bir müzik klasörü seçin ya da tüm cihazı t
 
 ### Çalma listeleri istediğiniz sırada
 
-**Select** düğmesine dokunun, şarkının sağındaki tutamacı basılı tutup istediğiniz yere sürükleyin. Sürüklemek istemezseniz ada, sanatçıya, albüme, süreye veya eklenme tarihine göre ya da çalma sayısına, dinleme süresine veya son çalmaya göre iki yönde de sıralayın. Sonucu özel sıranız olarak kaydedebilir, TXT veya CSV dosyasından sıra içe aktarabilirsiniz.
+**Seç** düğmesine dokunun, şarkının sağındaki tutamacı basılı tutup istediğiniz yere sürükleyin. Sürüklemek istemezseniz ada, sanatçıya, albüme, süreye veya eklenme tarihine göre ya da çalma sayısına, dinleme süresine veya son çalmaya göre iki yönde de sıralayın. Sonucu özel sıranız olarak kaydedebilir, TXT veya CSV dosyasından sıra içe aktarabilirsiniz.
 
 <img src="docs/images/readme/order-en.webp" width="100%" alt="Solda seçim modunda bir liste, her şarkının yanında sürükleme tutamacı var. Sağda sıralama seçenekleri: özel sıra, ad, sanatçı, albüm, çalma sayısı ve diğerleri" />
 
 Başka yerdeki listelerinizi de taşıyabilirsiniz. Bir şarkı listesi yapıştırın, uygulama her şarkıyı NetEase Cloud Music ve Bilibili'de arasın. İçe aktarmadan önce eşleşmeleri dinleyebilir ve değiştirebilirsiniz.
 
-Listelerdeki her değişiklik kaydedilir: ekleme, silme, sıralama, yeniden adlandırma. Yanlışlıkla bir şey silerseniz **Undo** düğmesine dokunun veya listeyi o adımdan önceki hâline döndürün.
+Listelerdeki her değişiklik kaydedilir: ekleme, silme, sıralama, yeniden adlandırma. Yanlışlıkla bir şey silerseniz **Geri al** düğmesine dokunun veya listeyi o adımdan önceki hâline döndürün.
 
 <img src="docs/images/readme/playlists-en.webp" width="100%" alt="Üç ekran: tamamlanan içe aktarma, liste değişiklik kaydı ve bir çalma listesi" />
 
@@ -203,7 +203,7 @@ Birçok şarkı sözünde yalnızca satırın ne zaman başladığı yazar, baz�
 - **Dikkatlidir**: emin olmadığı satırlar bütün satır olarak gösterilmeye devam eder
 - **Çevrimdışı çalışır**: ilk kullanımda yaklaşık 9 MB'lık modeller, karaoke kurulu değilse ayrıca yaklaşık 4 MB'lık çalışma zamanı indirilir
 
-**Settings → AI Features → Sync Lyrics Word by Word** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
+**Ayarlar → Yapay zeka özellikleri → Sözleri kelime kelime eşitle** altında açın, şarkılar çalarken işlenir. Yalnızca zamanlamayı bulur, yani şarkının sözleri zaten olmalıdır. Nasıl çalıştığı [teknik belgede](./docs/research/lyrics-alignment_EN.md) (İngilizce) anlatılır.
 
 ### Ruh hâli tanıma: ilerleme çubuğu şarkının duygusunu gösterir
 
@@ -213,7 +213,7 @@ Biçim de ruh hâline uyar. Coşkulu şarkılar dik yükselir, sakin şarkılar 
 
 <img src="docs/images/readme/mood-en.webp" width="100%" alt="Solda iki şarkının büyütülmüş ilerleme çubuğu, doruk noktasında renkli biçimde kabarıyor. Sağda istatistiklerdeki ruh hâlleri, her biri ayrı renkte" />
 
-En çok hangi ruh hâlinde dinlediğinizi görmek için **Playback Stats** bölümünü açın ve şarkılarını görmek için bir ruh hâline dokunun. Tanıma varsayılan olarak açıktır. Önce NetEase Cloud Music etiketlerine bakar, sonra telefonun kendi analizini ekler. İsterseniz yalnızca telefonun analizini kullanabilirsiniz. Sonuçlar tahmindir ve sizin hissettiğinizle aynı olmayabilir. Yöntem [teknik belgede](./docs/research/music-emotion-recognition_EN.md) (İngilizce) açıklanır.
+En çok hangi ruh hâlinde dinlediğinizi görmek için **Dinleme istatistikleri** bölümünü açın ve şarkılarını görmek için bir ruh hâline dokunun. Tanıma varsayılan olarak açıktır. Önce NetEase Cloud Music etiketlerine bakar, sonra telefonun kendi analizini ekler. İsterseniz yalnızca telefonun analizini kullanabilirsiniz. Sonuçlar tahmindir ve sizin hissettiğinizle aynı olmayabilir. Yöntem [teknik belgede](./docs/research/music-emotion-recognition_EN.md) (İngilizce) açıklanır.
 
 ### Karaoke: vokali kısın, siz söyleyin
 
@@ -253,7 +253,7 @@ Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar v
 - **Yalnızca kayıtlar**: müzik dosyaları yüklenmez
 - **NetEase Cloud Music favorileri** de iki yönlü senkronize edilebilir, giriş yaptıktan sonra ayrıca açılır
 
-**Settings → Backup & Restore** altında açın, önce bütün cihazları son sürüme güncelleyin. Senkronizasyon dosyası şifrelenmez, bu yüzden özel bir depoda tutun. Yöntem [teknik belgede](./docs/research/data-sync_EN.md) (İngilizce) anlatılır.
+**Ayarlar → Yedekleme ve geri yükleme** altında açın, önce bütün cihazları son sürüme güncelleyin. Senkronizasyon dosyası şifrelenmez, bu yüzden özel bir depoda tutun. Yöntem [teknik belgede](./docs/research/data-sync_EN.md) (İngilizce) anlatılır.
 
 ### Bilgisayarda devam edin
 
@@ -274,7 +274,7 @@ Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar v
 
 İndirme boyutu yaklaşık 17 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
 
-- **Farklı telefonlara uyar**: uygulama ilk açılışta telefonun donanımına bakar ve uygun hareket efektlerini önerir. Daha mütevazı telefonlarda **Light** akıcılığı ve pil ömrünü öne alır. Pil tasarrufunda veya telefon çok ısındığında ağır efektler kendiliğinden kapanır
+- **Farklı telefonlara uyar**: uygulama ilk açılışta telefonun donanımına bakar ve uygun hareket efektlerini önerir. Daha mütevazı telefonlarda **Hafif** akıcılığı ve pil ömrünü öne alır. Pil tasarrufunda veya telefon çok ısındığında ağır efektler kendiliğinden kapanır
 - **Büyük kütüphaneler bekletmez**: uygulama önce kütüphanenin son hâlini gösterir, ardından arka planda denetler. OnePlus 15'te 1.000 şarkılık bir indirme klasörünün denetimi 0,7 ile 1,9 saniye sürdü
 - **Ekran kapalıyken çalmaya devam eder**: emülatörde ekran kapalı 20 dakikalık çalma hiç kesilmedi ve ortalama bir CPU çekirdeğinin yaklaşık %1,7'sini kullandı. 350 MB'tan az boş bellekle ve 4 çekirdek tam yük altındayken 6 dakika daha çalındı, ses yine kesilmedi
 - **Kaldığı yerden sürer**: yarıda kalan indirmeler devam eder, uygulamayı yeniden açtığınızda son şarkıya ve konuma dönersiniz. Bağlantı yoksa yalnızca indirilmiş ve önbelleğe alınmış şarkılar kullanılır
@@ -285,13 +285,26 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 
 ### İki ayrı görünüm
 
-**Clean** görünümünde yarı saydam bir sıvı cam alt çubuk vardır. **Material You** renklerini duvar kâğıdından veya kapaktan alır. İkisinde de aynı özellikler, açık ve koyu temayla bulunur. Arka plan resmini, vurgu rengini, arayüz boyutunu ve uygulama simgesini de değiştirebilirsiniz.
+**Sade** görünümünde yarı saydam bir sıvı cam alt çubuk vardır. **Material You** renklerini duvar kâğıdından veya kapaktan alır. İkisinde de aynı özellikler, açık ve koyu temayla bulunur. Arka plan resmini, vurgu rengini, arayüz boyutunu ve uygulama simgesini de değiştirebilirsiniz.
 
 <img src="docs/images/readme/themes-en.webp" width="100%" alt="Solda açık ve koyu Clean görünümü, sağda açık ve koyu Material You görünümü" />
 
+### Modlar: kendinizden bir şey ekleyin
+
+Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.js` dosyasıdır ve bir anahtarla açılır.
+
+<img src="docs/images/readme/mods-en.webp" width="100%" alt="Üç telefon ekran görüntüsü: hazır gelen modlar, kar ve kutup ışığı olan oynatıcı sayfası, telefonda düzenlenen mod kodu" />
+
+- **On biri hazır gelir**: kar, kutup ışığı, yıldızlı gökyüzü, dökülen yapraklar, havai fişek, dilek fenerleri ve bayramlarda simgeleri değiştiren Festivals
+- **LX Music kaynak betikleri çalışır**: özel kaynakları dosyadan veya bağlantıdan içe aktarın. Uygulama hiçbir betik içermez ve önermez
+- **İzinlere siz karar verirsiniz**: her site ve her izin kurulumdan önce listelenir, istemediğinizi kapatırsınız. Modlar ağ ve dosya erişimi olmayan ayrı bir süreçte çalışır, oturum bilgilerinizi göremez
+- **Telefonda düzenlenir**: kodu açın, değiştirin, kaydedin, sonucu hemen görün
+
+Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama görülmedi; kullanılmayan modlar süreç tutmaz. Kullanım için [kılavuza](./docs/user-guide_TR.md#modları-kullanma), kendi modunuzu yazmak için [geliştirici belgelerine](./docs/mod/README_EN.md) (İngilizce) bakın.
+
 ### Ve dahası
 
-- **Private Radio ve Heartbeat mode**: şarkı seçmek istemediğinizde müziği sürdürür
+- **Özel Radyo ve Kalp Atışı modu**: şarkı seçmek istemediğinizde müziği sürdürür
 - **İndirmeler**: her platformdaki şarkıları seçtiğiniz klasöre kaydeder, çevrimdışı dinlersiniz
 - **Uyku zamanlayıcısı**: geri sayar veya şarkı ya da liste bitince durur
 - **Widget'lar ve Android Auto**: uygulamayı açmadan şarkı değiştirir, araçta oynatmayı yönetirsiniz
@@ -331,6 +344,7 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 ## Geliştiriciler için
 
 - **Uygulamayı derlemek veya koda katkıda bulunmak**: [katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce)
+- **Mod yazmak**: [geliştirici belgeleri](./docs/mod/README_EN.md) (İngilizce)
 - **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 
 **Yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın.

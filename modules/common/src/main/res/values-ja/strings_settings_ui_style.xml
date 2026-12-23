@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">画面のスタイル</string>
+    <string name="settings_ui_style_desc">Material Youと新しいクリーンを切り替え</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">壁紙やアートワークで色付くMaterial 3</string>
+    <string name="ui_style_clean">クリーン</string>
+    <string name="ui_style_clean_desc">落ち着いた色、滑らかな角、ガラス風</string>
+    <string name="ui_style_preview_badge">プレビュー</string>
+    <string name="settings_predictive_back_preview">予測型「戻る」のプレビュー</string>
+    <string name="settings_predictive_back_preview_desc">戻るスワイプ中に前の画面を表示</string>
+    <string name="settings_liquid_glass">リキッドガラス</string>
+    <string name="settings_liquid_glass_desc">下部バーとミニプレーヤーの屈折と光。低性能端末や省電力時は控えめ。</string>
+    <string name="settings_liquid_glass_requires_clean">クリーンスタイルが必要です</string>
+    <string name="settings_enhanced_visual_effects">視覚効果を強化</string>
+    <string name="settings_enhanced_visual_effects_desc">弾むメニュー、ぼかしダイアログ、深いガラス感。低性能端末や省電力時は控えめ。</string>
+    <string name="settings_nowplaying_immersive_mode">没入モード</string>
+    <string name="settings_nowplaying_immersive_mode_desc">歌詞なしの全幅アートワーク。再生ボタン長押しで切替。</string>
+    <string name="nowplaying_immersive_mode_on">没入モードをオンにしました</string>
+    <string name="nowplaying_immersive_mode_off">没入モードをオフにしました</string>
+    <string name="settings_page_language">言語とコンテンツ</string>
+    <string name="settings_page_language_desc">言語、地域、コンテンツ</string>
+    <string name="settings_page_home_start">ホームとライブラリ</string>
+    <string name="settings_page_home_start_desc">起動画面、ホームの項目、ライブラリのタブ順</string>
+    <string name="settings_home_card_bilibili">Bilibiliの音楽</string>
+    <string name="settings_page_now_playing">再生画面</string>
+    <string name="settings_page_now_playing_desc">アートワーク、シークバー、ボタン配置、背景</string>
+    <string name="settings_page_lyrics">歌詞</string>
+    <string name="settings_page_lyrics_desc">文字サイズ、翻訳、歌詞の取得元</string>
+    <string name="settings_page_external_lyrics">フローティングと外部の歌詞</string>
+    <string name="settings_page_external_lyrics_desc">フローティング、ステータスバー、アイランド、Bluetooth</string>
+    <string name="home_reorder_section">%1$sを並べ替え</string>
+    <string name="home_move_up">上へ移動</string>
+    <string name="home_move_down">下へ移動</string>
+</resources>

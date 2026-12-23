@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- isolatedProcess 让系统分配没有任何权限的独立 UID，模组脚本只在这里执行 -->
+        <service
+            android:name="moe.ouom.neriplayer.mod.sandbox.ModSandboxService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":mods" />
+    </application>
+
+</manifest>

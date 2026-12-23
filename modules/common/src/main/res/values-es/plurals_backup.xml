@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="one">Importación correcta: %d lista</item>
+        <item quantity="other">Importación correcta: %d listas</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="one">%d entrada de la lista de no me gusta</item>
+        <item quantity="other">%d entradas de la lista de no me gusta</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="one">Combinación inteligente: %d lista</item>
+        <item quantity="other">Combinación inteligente: %d listas</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="one">Duplicada omitida: %d lista</item>
+        <item quantity="other">Duplicadas omitidas: %d listas</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="one">%d lista</item>
+        <item quantity="other">%d listas</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="one">Lista \'%1$s\' combinada, %2$d canción añadida</item>
+        <item quantity="other">Lista \'%1$s\' combinada, %2$d canciones añadidas</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="one">Lista \'%1$s\' creada con %2$d canción</item>
+        <item quantity="other">Lista \'%1$s\' creada con %2$d canciones</item>
+    </plurals>
+</resources>

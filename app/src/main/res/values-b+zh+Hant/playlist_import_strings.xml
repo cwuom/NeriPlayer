@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">匯入播放清單</string>
+    <string name="playlist_import_entry">從剪貼簿匯入播放清單</string>
+    <string name="playlist_import_default_name">匯入的播放清單</string>
+    <string name="playlist_import_status_uncertain">待確認</string>
+    <string name="playlist_import_pick">選擇</string>
+    <string name="playlist_import_input_placeholder">每行一首歌曲：歌名 - 藝人\n也可貼上播放清單連結</string>
+    <string name="playlist_import_paste">從剪貼簿貼上</string>
+    <string name="playlist_import_clear">清空</string>
+    <string name="playlist_import_clipboard_empty">剪貼簿中沒有文字</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="other">%1$d 行</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">未辨識到歌曲，請檢查內容格式</string>
+    <string name="playlist_import_parsing">正在辨識</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="other">%1$d 首歌曲</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="other">%1$d 個播放清單連結</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="other">已去除 %1$d 首重複歌曲</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="other">超出數量上限，末尾 %1$d 首不會匯入</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="other">另有 %1$d 首</item>
+    </plurals>
+    <string name="playlist_import_link_hint">連結中的歌曲會在開始比對後讀取</string>
+    <string name="playlist_import_order_title">每行順序</string>
+    <string name="playlist_import_order_auto">自動判斷</string>
+    <string name="playlist_import_order_title_first">歌名在前</string>
+    <string name="playlist_import_order_artist_first">藝人在前</string>
+    <string name="playlist_import_start">開始比對</string>
+    <string name="playlist_import_resolving">正在讀取播放清單連結</string>
+    <string name="playlist_import_matching">正在比對歌曲</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">取消</string>
+    <string name="playlist_import_name_label">播放清單名稱</string>
+    <string name="playlist_import_name_append">已存在同名播放清單，歌曲將新增到該播放清單</string>
+    <string name="playlist_import_fetch_lyrics">為 Bilibili 歌曲補充歌詞</string>
+    <string name="playlist_import_fetch_lyrics_hint">優先使用酷狗，其次使用 QQ 音樂</string>
+    <string name="playlist_import_select_all">全選</string>
+    <string name="playlist_import_filter_empty">尚無歌曲</string>
+    <string name="playlist_import_source_netease">網易雲</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">未找到相符的音源</string>
+    <string name="playlist_import_original_text">原文：%1$s</string>
+    <string name="playlist_import_include">匯入此歌曲</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="other">%1$d 個連結讀取失敗，播放清單可能未公開或連結已失效</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="other">平台未傳回播放清單中的 %1$d 首歌曲</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="other">網易雲搜尋暫不可用，%1$d 首歌曲僅在 Bilibili 搜尋</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">選擇音源</string>
+    <string name="playlist_import_candidates_empty">未找到可用音源</string>
+    <string name="playlist_import_candidates_skip">不匯入此歌曲</string>
+    <string name="playlist_import_importing">正在補充封面和歌詞</string>
+    <string name="playlist_import_importing_plain">正在儲存播放清單</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="other">%1$d 首歌曲已在播放清單中，未重複新增</item>
+    </plurals>
+    <string name="playlist_import_done_open">開啟播放清單</string>
+    <string name="playlist_import_done_again">繼續匯入</string>
+    <string name="playlist_import_error_nothing_found">未辨識到可匯入的歌曲</string>
+    <string name="playlist_import_error_links_failed">連結讀取失敗，播放清單可能未公開或連結已失效</string>
+    <string name="playlist_import_error_nothing_selected">請選擇要匯入的歌曲</string>
+    <string name="playlist_import_error_name_reserved">該名稱為系統播放清單保留，請使用其他名稱</string>
+    <string name="playlist_import_error_save_failed">匯入失敗，請稍後再試</string>
+    <string name="playlist_import_leave_title">放棄本次匯入？</string>
+    <string name="playlist_import_leave_message">已完成的比對結果將不會保留。</string>
+    <string name="playlist_import_leave_confirm">放棄</string>
+    <string name="playlist_import_leave_stay">繼續匯入</string>
+    <string name="playlist_import_first_line_as_name">首行作為播放清單名稱</string>
+    <string name="playlist_import_source_summary">網易雲 %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">全部</string>
+    <string name="playlist_import_filter_uncertain">待確認</string>
+    <string name="playlist_import_filter_unmatched">未比對</string>
+    <string name="playlist_import_action">匯入</string>
+    <string name="playlist_import_stop">停止</string>
+    <string name="playlist_import_preview">試聽</string>
+    <string name="playlist_import_preview_stop">停止試聽</string>
+    <string name="playlist_import_error_preview_failed">試聽失敗，請稍後再試</string>
+    <string name="playlist_import_error_preview_blocked">一起聽期間無法試聽</string>
+    <string name="playlist_import_done_stat_added">已匯入</string>
+    <string name="playlist_import_done_stat_lyrics">補充歌詞</string>
+    <string name="playlist_import_done_finish">完成</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">已選 %1$d 首</item>
+    </plurals>
+    <string name="playlist_import_review_ready">比對完成</string>
+    <string name="playlist_import_section_tracks">歌曲</string>
+    <string name="playlist_import_select_none">全不選</string>
+    <string name="playlist_import_name_new">將建立播放清單</string>
+    <string name="playlist_import_done_title">匯入完成</string>
+    <string name="playlist_import_done_created">已建立播放清單「%1$s」</string>
+    <string name="playlist_import_done_appended">已新增到播放清單「%1$s」</string>
+</resources>

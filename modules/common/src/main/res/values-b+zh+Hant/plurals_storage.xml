@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="storage_details_download_index_record_count">
+        <item quantity="other">索引記錄 %1$d 筆</item>
+    </plurals>
+    <plurals name="storage_details_download_index_record_and_file_count">
+        <item quantity="other">索引記錄 %1$d 筆 · 索引檔案：%2$d 個</item>
+    </plurals>
+    <plurals name="storage_details_file_count">
+        <item quantity="other">%1$d 個檔案</item>
+    </plurals>
+</resources>

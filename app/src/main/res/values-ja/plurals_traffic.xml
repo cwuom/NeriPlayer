@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="other">%1$sを使用中です。%2$d曲のダウンロードは通信量が多くなる可能性があります。</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="other">%1$sに切り替わりました。%2$d件のダウンロードがWi-Fiを待っています。</item>
+    </plurals>
+</resources>

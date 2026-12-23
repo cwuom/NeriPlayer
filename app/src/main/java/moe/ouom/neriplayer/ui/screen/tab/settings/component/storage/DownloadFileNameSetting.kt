@@ -64,7 +64,7 @@ internal fun buildDownloadFileNameTemplatePreview(template: String?, resources: 
         title = resources.getString(AppR.string.settings_download_file_name_sample_title),
         artist = resources.getString(AppR.string.settings_download_file_name_sample_artist),
         album = resources.getString(AppR.string.settings_download_file_name_sample_album),
-        source = resources.getString(AppR.string.platform_netease_short),
+        source = resources.getString(AppR.string.settings_download_file_name_sample_source),
         songId = "123456",
         audioId = "456789",
         subAudioId = "789012",

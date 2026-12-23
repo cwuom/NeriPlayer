@@ -23,7 +23,6 @@
     <string name="track_insight_mood_tags">曲风与标签</string>
     <string name="track_insight_mood_spectrum">情绪分布：%1$s</string>
     <string name="track_insight_mood_share">%1$s %2$s</string>
-    <string name="track_insight_mood_other">其他</string>
     <string name="track_insight_source_label">来源：%1$s</string>
     <string name="track_insight_source_both">%1$s + %2$s</string>
     <string name="track_insight_source_mixed">来源：高潮 %1$s，情绪 %2$s</string>

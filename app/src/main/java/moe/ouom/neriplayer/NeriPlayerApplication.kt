@@ -26,9 +26,12 @@ package moe.ouom.neriplayer
 import android.app.Application
 import android.content.res.Configuration
 import moe.ouom.neriplayer.common.appicon.AppIconStore
+import java.io.IOException
 import okhttp3.OkHttp
 import moe.ouom.neriplayer.common.locale.DeviceLocale
+import moe.ouom.neriplayer.common.locale.DeviceRegion
 import android.os.Build
+import android.os.Process
 import android.webkit.WebView
 import androidx.work.Configuration as WorkConfiguration
 import moe.ouom.neriplayer.activity.UsbDeviceAttachHandling
@@ -84,6 +87,8 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        // 模组沙箱是没有任何权限的隔离进程，只跑脚本引擎；应用的其他部分在那里既用不上也起不来
+        if (Process.isIsolated()) return
         // OkHttp 靠 androidx.startup 拿 Context，而那个 Provider 只在主进程里跑。登录页所在的独立进程
         // 不手动初始化的话，一解析带 Domain 的 Set-Cookie 就会抛 "Unable to load PublicSuffixDatabase"
         OkHttp.initialize(this)
@@ -134,7 +139,9 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        if (Process.isIsolated()) return
         DeviceLocale.refresh(this)
+        DeviceRegion.refresh(this)
         LanguageManager.applyLanguage(this, refreshPlatformLocales = true)
         if (AppProcessClassifier.isMainProcess(
                 currentProcessName = getProcessName(),
@@ -165,6 +172,14 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             NativeCrashHandler.init(this)
             AppContainer.initialize(this)
             AppContainer.startYouTubeRotationScheduling()
+            AppContainer.launchBackgroundIo {
+                try {
+                    AppContainer.settingsRepo.keepContentRegionAfterUpgrade()
+                } catch (error: IOException) {
+                    // 存储写不进去时下次启动再试
+                    NPLogger.w("NeriPlayerApplication", "保留升级前的地区失败", error)
+                }
+            }
             AppContainer.launchBackgroundIo {
                 val recoveredMetadataWrites = LocalMediaMetadataRecoveryStore.recoverInterruptedWrites(
                     this@NeriPlayerApplication

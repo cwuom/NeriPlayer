@@ -144,16 +144,16 @@ You do not have to come back here for updates: open Settings → About → App u
 
 ## First steps
 
-The app itself is available in English and Chinese.
+The app speaks 15 languages. Change the language under Settings → Language and content.
 
 | What you want | What to do |
 | :--- | :--- |
 | Play the songs on your phone | Open Library → Local → Folders and add a music folder, or scan the whole device. No sign-in needed |
-| Use YouTube Music | Turn on Settings → Language & Content → Internationalization. Public songs play without signing in. Your own library needs an account |
+| Use YouTube Music | Shown by default outside mainland China. Otherwise set Settings → Language and content → Region to International. Public songs play without signing in. Your own library needs an account |
 | Use NetEase Cloud Music or Bilibili | Sign in under Settings → Accounts. Your playlists and favorites appear in Library, and Explore searches everything else |
 | Bring a playlist from somewhere else | Copy the track list (one song per line) or a playlist link, open Library → Local → Playlists, and tap the clipboard icon next to the new playlist row. Songs are matched on NetEase and Bilibili |
 | Connect your own Navidrome | Add the address and account under Settings → Accounts → Music servers. This feature is a preview, and the [full steps are here](./docs/user-guide_EN.md#connecting-a-music-server) |
-| Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup & Restore |
+| Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup and restore |
 
 ## What it is like to use
 
@@ -266,7 +266,7 @@ With sync turned on, your playlists, favorites, recent plays, and stats are the 
 - **Records only**: music files are never uploaded
 - **NetEase Cloud Music favorites** can sync both ways too, with a separate switch after you sign in
 
-Turn it on under Settings → Backup & Restore, and update every device to the latest version first. The synced file is not encrypted, so keep it in a private repository. The method is described in the [technical document](./docs/research/data-sync_EN.md).
+Turn it on under Settings → Backup and restore, and update every device to the latest version first. The synced file is not encrypted, so keep it in a private repository. The method is described in the [technical document](./docs/research/data-sync_EN.md).
 
 ### Carry on at your computer
 
@@ -301,6 +301,19 @@ Test conditions and more results are in the [benchmarks](./docs/benchmarks/READM
 Clean has a translucent liquid-glass bottom bar. Material You takes its colours from your wallpaper or the cover. Both have the same features, in light and dark. You can also change the background picture, accent colour, interface size, and app icon.
 
 <img src="docs/images/readme/themes-en.webp" width="100%" alt="The Clean look in light and dark on the left, and the Material You look in light and dark on the right" />
+
+### Mods: add something of your own
+
+Let snow fall on the player page, put festival icons in the navigation bar, or plug in a music source you wrote yourself. Mods do all of this. A mod is a single `.js` file, and one switch turns it on.
+
+<img src="docs/images/readme/mods-en.webp" width="100%" alt="Three phone screenshots: the built-in mods, a player page with snow and an aurora, and the source of a mod opened for editing on the phone" />
+
+- **Eleven are built in**: snowfall, aurora, starry sky, falling petals, fireworks, sky lanterns, and Festivals, which changes the icons on festival days. Amount and colour are adjustable
+- **LX Music source scripts work**: import custom sources written for LX Music from a file or a link. The app ships and recommends none
+- **You decide what they may do**: every website and every permission is listed before installation, and you can turn off what you do not want to give. Mods run in a separate process that has no network or file access of its own, and they never see your sign-in details
+- **Edit them on the phone**: open the source, change it, save, and see the result right away
+
+With eight mods on, starting the app takes no measurably longer than with none, and mods that are not in use occupy no process. See the [user guide](./docs/user-guide_EN.md#using-mods) for how to use them, and the [developer docs](./docs/mod/README_EN.md) to write one.
 
 ### And also
 
@@ -344,6 +357,7 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 ## For developers
 
 - **Building the app or contributing code**: [contributing guide](./CONTRIBUTING_EN.md), [implementation overview](./docs/implementation_EN.md), [architecture quick reference](./docs/architecture/README_EN.md)
+- **Writing mods**: [developer docs](./docs/mod/README_EN.md), from the smallest example to permissions, publishing and compatibility
 - **Hosting your own Listen Together server**: [deployment](./docs/user-guide_EN.md#listen-together-deployment)
 
 **Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform.

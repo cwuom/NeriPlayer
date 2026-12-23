@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">ภาษาเนื้อหาเริ่มต้น</string>
+    <string name="youtube_content_country">ประเทศหรือภูมิภาคเนื้อหาเริ่มต้น</string>
+    <string name="youtube_content_automatic">อัตโนมัติ (%1$s)</string>
+    <string name="youtube_content_hide_explicit">ซ่อนเนื้อหาไม่เหมาะสม</string>
+    <string name="youtube_content_hide_videos">ซ่อนมิวสิกวิดีโอ</string>
+</resources>

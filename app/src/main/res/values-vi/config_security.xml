@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Xuất cấu hình</string>
+    <string name="settings_config_export_options_description">Chọn nội dung đưa vào và cách bảo vệ tệp. Mặc định không gồm thông tin đăng nhập.</string>
+    <string name="settings_config_include_login_state">Gồm trạng thái đăng nhập</string>
+    <string name="settings_config_include_login_state_description">Cookie nền tảng, token GitHub và mật khẩu WebDAV. Chỉ dùng cho thiết bị của bạn.</string>
+    <string name="settings_config_encrypt_file">Mã hóa bằng mật khẩu</string>
+    <string name="settings_config_encrypt_file_description">Cần để nhập tệp. Nếu mất sẽ không khôi phục được.</string>
+    <string name="settings_config_plaintext_login_warning">Thông tin đăng nhập sẽ được lưu dạng văn bản thuần. Ai có tệp này đều có thể truy cập tài khoản của bạn.</string>
+    <string name="settings_config_password">Mật khẩu</string>
+    <string name="settings_config_confirm_password">Xác nhận mật khẩu</string>
+    <string name="settings_config_password_requirements">8–1024 ký tự, không toàn dấu cách</string>
+    <string name="settings_config_password_mismatch">Mật khẩu không khớp</string>
+    <string name="settings_config_import_password_title">Nhập mật khẩu cấu hình</string>
+    <string name="settings_config_import_password_description">Tệp này đã mã hóa. Nhập mật khẩu đã dùng khi xuất.</string>
+    <string name="settings_config_password_invalid">Sai mật khẩu hoặc tệp bị hỏng</string>
+    <string name="settings_config_export_options_expired">Tùy chọn xuất đã hết hạn. Hãy chọn lại.</string>
+</resources>

@@ -1,18 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="mcp_title">局域网 MCP</string>
-    <string name="mcp_desc">开启服务后，将提示词复制到同一局域网内的 AI 客户端，即可查询任意时段的听歌统计。</string>
-    <string name="mcp_port">端口</string>
-    <string name="mcp_starting">正在启动…</string>
-    <string name="mcp_running">局域网 MCP 已开启</string>
-    <string name="mcp_start">开启服务</string>
-    <string name="mcp_stop">停止服务</string>
-    <string name="mcp_copy_prompt">复制提示词</string>
-    <string name="mcp_prompt">请使用 Streamable HTTP 连接 NeriPlayer 的 MCP 服务。\n服务地址：%1$s\n请求头：Authorization: Bearer %2$s\n请调用 get_listening_stats，按我指定的时段总结听歌情况。查近几天时请传正整数 days，例如近 14 天传 days=14，包含今天。回复时请勿显示访问令牌。</string>
-    <string name="mcp_reset">重置令牌</string>
-    <string name="mcp_reset_done">访问令牌已重置</string>
-    <string name="mcp_unavailable">无法连接局域网，请检查 Wi-Fi 或热点</string>
-    <string name="mcp_failed">服务启动失败，请检查端口或更换端口后重试</string>
-    <string name="mcp_token_failed">无法读取或保存访问令牌，请重试</string>
-    <string name="mcp_share">MCP 分享</string>
+    <string name="mcp_title">Local network MCP</string>
+    <string name="mcp_desc">Start the service, then paste the prompt into an AI app on the same network to ask about your listening or have it write mods for you.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Starting…</string>
+    <string name="mcp_running">Local network MCP is running</string>
+    <string name="mcp_start">Start service</string>
+    <string name="mcp_stop">Stop service</string>
+    <string name="mcp_copy_prompt">Copy prompt</string>
+    <string name="mcp_prompt">Connect to the NeriPlayer MCP service using Streamable HTTP.\nServer URL: %1$s\nRequest header: Authorization: Bearer %2$s\nCall get_listening_stats for the period I ask about (for a rolling window pass a positive integer days, e.g. days=14 for the last 14 days including today) and summarize my listening statistics. Do not include the access token in your reply.</string>
+    <string name="mcp_reset">Reset token</string>
+    <string name="mcp_reset_done">Access token reset</string>
+    <string name="mcp_unavailable">No local network. Check Wi-Fi or hotspot.</string>
+    <string name="mcp_failed">Couldn\'t start the service. Try a different port.</string>
+    <string name="mcp_token_failed">Couldn\'t read or save the access token. Try again.</string>
+    <string name="mcp_share">Share via MCP</string>
+    <string name="mcp_mods">Let AI tools develop mods</string>
+    <string name="mcp_mods_desc">Connected AI tools can write mods, run them and read their logs. They only reach mods they wrote and mods you share with them. You still approve every new mod and permission on this device</string>
+    <string name="mcp_usb">USB connections only</string>
+    <string name="mcp_usb_desc">Not reachable from the local network. Connect a computer by cable and forward the port with adb</string>
+    <string name="mcp_copy_config">Copy client configuration</string>
+    <string name="mcp_recent">Recent activity</string>
+    <string name="mcp_prompt_mods">You can also write mods for NeriPlayer with the tools that start with mod_. Call mod_guide before you begin.</string>
+    <string name="mcp_requests">Mod requests from AI tools</string>
+    <string name="mcp_request_title">An AI tool wants to install “%1$s”</string>
+    <string name="mcp_request_text">Tap to see the permissions it needs</string>
+    <string name="mcp_action_guide">Read the guide</string>
+    <string name="mcp_action_list">Listed mods</string>
+    <string name="mcp_action_read">Read the source</string>
+    <string name="mcp_action_check">Checked code</string>
+    <string name="mcp_action_write">Sent a mod</string>
+    <string name="mcp_action_edit">Edited the source</string>
+    <string name="mcp_action_run">Ran a part</string>
+    <string name="mcp_action_logs">Read the logs</string>
+    <string name="mcp_action_api">Looked up the API</string>
+    <string name="mcp_action_icon">Looked for icons</string>
+    <string name="mcp_action_texts">Looked up app texts</string>
+    <string name="mcp_action_undo">Went back a version</string>
+    <string name="mcp_action_preview">Looked at a preview</string>
+    <string name="mcp_action_settings">Read or changed the settings</string>
+    <string name="mcp_action_storage">Read or changed the saved data</string>
+    <string name="mcp_action_other">Something else</string>
 </resources>

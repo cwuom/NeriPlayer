@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Statistiche di ascolto</string>
+    <string name="stats_previous_page">Pagina precedente</string>
+    <string name="stats_next_page">Pagina successiva</string>
+    <string name="stats_load_failed">Impossibile leggere le statistiche. Riprova.</string>
+    <string name="stats_play_page">Riproduci pagina</string>
+    <string name="stats_empty">Ancora niente qui\nAscolta musica per vedere le statistiche</string>
+    <string name="stats_period_empty">Ancora nessuna statistica in questo periodo</string>
+    <string name="stats_period_missing_breakdown">I dati sync vecchi non hanno il dettaglio giornaliero\nAggiorna l\'app sull\'altro dispositivo e risincronizza</string>
+    <string name="stats_period_compat_notice">Mostra solo ciò che i vecchi dati indicano con certezza</string>
+    <string name="stats_total_plays">Riproduzioni</string>
+    <string name="stats_total_time">Tempo di ascolto</string>
+    <string name="stats_track_count">Brani</string>
+    <string name="stats_top_tracks">Più riprodotti</string>
+    <string name="stats_period_day">Giorno</string>
+    <string name="stats_period_week">Settimana</string>
+    <string name="stats_period_month">Mese</string>
+    <string name="stats_period_year">Anno</string>
+    <string name="stats_period_all">Tutto</string>
+    <string name="stats_sort_play_count">Per riproduzioni</string>
+    <string name="stats_sort_listen_time">Per tempo di ascolto</string>
+    <string name="stats_sort_recent">Per recenti</string>
+    <string name="stats_sort_first_played">Per primo ascolto</string>
+    <string name="stats_clear_title">Cancella statistiche</string>
+    <string name="stats_clear_message">Cancellare tutte le statistiche? Non si può annullare.</string>
+    <string name="stats_song_first_played">Primo ascolto</string>
+    <string name="stats_song_total_listen">Ascolto totale</string>
+    <string name="stats_song_play_count_label">Riproduzioni</string>
+</resources>

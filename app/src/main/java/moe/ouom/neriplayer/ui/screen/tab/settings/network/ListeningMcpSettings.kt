@@ -10,7 +10,9 @@ import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.mcp.ListeningMcpService
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
 import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpDialog
+import moe.ouom.neriplayer.ui.component.mcp.rememberMcpSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 
@@ -37,7 +39,29 @@ internal fun ListeningMcpSettings(
         },
         onClick = { show = true }
     )
+    ListeningMcpSwitch(repository, AutoSettingsSchema.network.listeningMcpMods)
+    ListeningMcpSwitch(
+        repository, AutoSettingsSchema.network.listeningMcpUsbOnly,
+        // 换监听地址要重新启动服务，开着的时候不能改
+        enabled = address == null && !status.starting
+    )
     if (show) {
         ListeningMcpDialog(repository, onDismiss = { show = false })
     }
+}
+
+@Composable
+private fun ListeningMcpSwitch(
+    repository: SettingsRepository,
+    setting: AutoSettingSpec<Boolean>,
+    enabled: Boolean = true
+) {
+    val checked by remember(repository) { repository.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = false)
+    val change = rememberMcpSwitch(repository, setting)
+    AutoSettingSpecListItem(
+        setting = setting,
+        enabled = enabled,
+        trailingContent = { MiuixSettingsSwitch(checked = checked, enabled = enabled, onCheckedChange = change) },
+        onClick = { change(!checked) }
+    )
 }

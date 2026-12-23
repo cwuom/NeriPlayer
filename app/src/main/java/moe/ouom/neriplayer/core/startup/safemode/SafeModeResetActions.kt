@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.settings.bootstrap.synchronizeBootstrapSettingsS
 import moe.ouom.neriplayer.data.settings.playback.persistPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.appearance.persistThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.navigation.synchronizeStartDestinationSnapshot
+import moe.ouom.neriplayer.mod.disableAllModsOffline
 
 internal class SafeModeResetActions(
     context: Context
@@ -29,6 +30,9 @@ internal class SafeModeResetActions(
         }
         clearAllWebViewLoginState(appContext)
     }
+
+    /** 只停用不删除，模组的设置和数据都留着，排查完可以逐个打开 */
+    suspend fun disableAllMods(): Int = withContext(Dispatchers.IO) { disableAllModsOffline(appContext) }
 
     /** 清空设置后同步启动页缓存，安全模式下也不依赖普通观察器完成写透 */
     suspend fun resetAppSettings() {

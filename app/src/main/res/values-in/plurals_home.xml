@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="home_song_count_format">
+        <item quantity="other">%d lagu</item>
+    </plurals>
+</resources>

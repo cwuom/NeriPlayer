@@ -66,7 +66,7 @@ import com.materialkolor.rememberDynamicColorScheme
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 
 // Material 标题层级用 Medium 字重, 大标题栏与歌名更有分量, 正文保持默认
-private val NeriTypography = Typography().let { base ->
+internal val NeriTypography = Typography().let { base ->
     base.copy(
         headlineLarge = base.headlineLarge.copy(fontWeight = FontWeight.Medium),
         headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.Medium),
@@ -164,7 +164,7 @@ fun NeriTheme(
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = if (uiStyle == UiStyle.Clean) CleanTypography else NeriTypography,
+            typography = rememberNeriTypography(uiStyle),
             shapes = if (uiStyle == UiStyle.Clean) CleanShapes else NeriShapes
         ) {
             // one provider for both styles: branching around content() would remount the

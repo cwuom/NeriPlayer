@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -312,7 +314,12 @@ private fun AppIconTile(
         }
         Text(
             text = stringResource(selection?.titleRes ?: R.string.app_icon_custom),
-            style = MaterialTheme.typography.labelMedium,
+            // 一排五个，格子窄，长的名字缩小一点而不是截断
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 8.sp,
+                maxFontSize = MaterialTheme.typography.labelMedium.fontSize
+            ),
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
             color = if (selected) colors.primary else colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 1,
