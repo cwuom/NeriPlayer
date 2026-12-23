@@ -293,9 +293,15 @@ class MusicCore internal constructor(
         config.mods, vault, scope, mainDispatcher, player, library, netease,
         lyricTexts = { lyricsRepository.texts(it, null) },
         edits = object : LibraryEdits {
-            // 只收藏到网易云时，模组改的同样是账号里的，一样要那项权限
-            override val syncsFavorites: Boolean get() = favoriteTargetState != FavoriteTarget.LOCAL && accounts.value.netease != null
-            override suspend fun setFavorite(song: Song, favorite: Boolean) = this@MusicCore.setFavorite(song, favorite)
+            override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
+
+            override suspend fun setFavorite(song: Song, favorite: Boolean) {
+                if (!likesOnlyInCloud) return this@MusicCore.setFavorite(song, favorite)
+                // 只收藏到网易云时，模组改的仍是本机的歌单，和安卓一样。动账号要另一项权限
+                library.setFavorite(song, favorite)
+                showFavorites()
+            }
+
             override suspend fun add(playlistId: Long, songs: List<Song>): Int = addToPlaylist(playlistId, songs)
             override suspend fun remove(playlistId: Long, keys: List<String>) = removeFromPlaylist(playlistId, keys)
         }

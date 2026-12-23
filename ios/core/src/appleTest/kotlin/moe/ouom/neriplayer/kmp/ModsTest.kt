@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.app.MusicCore
@@ -32,6 +33,7 @@ import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
 import moe.ouom.neriplayer.kmp.mod.ModsConfig
 import moe.ouom.neriplayer.kmp.mod.WebCookie
 import moe.ouom.neriplayer.kmp.mod.turnOffAllMods
+import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 
@@ -48,6 +50,8 @@ class ModsTest {
         override fun clear() = secrets.clear()
     }
     private val surface = RecordingSurface()
+    private var answer = "{}"
+    private val http = FakeHttp { answer }
     private lateinit var core: MusicCore
     private var shown: List<ModInfo> = emptyList()
 
@@ -62,7 +66,7 @@ class ModsTest {
             "$folder/library.db", "$folder/files", "$folder/downloads", "$folder/sync", "$folder/cache", "测试",
             mods = ModsConfig("$folder/home", assets, "1.0.0", "build-1", "zh-CN")
         )
-        core = MusicCore(config, vault, FakeHttp { "{}" }, Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher()), main)
+        core = MusicCore(config, vault, http, Database(config.databasePath, createSqliteDriver(), createDatabaseDispatcher()), main)
         core.start()
         core.mods.start(surface)
         val watching = core.mods.observe { shown = it }
@@ -252,6 +256,23 @@ class ModsTest {
         until("the heart is filled") { song("7").key in favorites }
         assertEquals(emptyList(), core.mods.logs(id).filter { it.isError })
         watching.cancel()
+    }
+
+    /** 只收藏到网易云时，只能改歌单的模组改的是本机那份，账号里的红心不受影响 */
+    @Test
+    fun aModThatMayOnlyEditTheLibraryNeverTouchesTheAccount() = withMods {
+        answer = """{"code":200,"account":{"id":9},"profile":{"userId":9,"nickname":"听众"},"ids":[7]}"""
+        core.signIn(Platform.NETEASE, mapOf("MUSIC_U" to "test"))
+        core.setFavoriteTarget(FavoriteTarget.NETEASE)
+        val id = install(LIKING, "library.write")
+        fun likes() = http.requests.count { "/radio/like" in it.url }
+        core.mods.runMenu(core.mods.menu(song("7")).single(), song("7"))
+        until("the song is in the local list") { song("7").key in core.localFavoriteKeys() }
+        assertEquals(emptyList(), core.mods.logs(id).filter { it.isError })
+        assertEquals(0, likes())
+        // 用户自己点的才会到账号里
+        core.setFavorite(song("7"), false)
+        assertEquals(1, likes())
     }
 
     private class RecordingSurface : ModSurface {
