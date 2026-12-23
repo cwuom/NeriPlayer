@@ -192,13 +192,14 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
             // 正在输入的这个词自己也算出现过一次
             .filterNot { it.kind == SuggestionKind.Local && it.label == text.substring(from, end) }
             .mapNotNull { candidate -> rank(candidate.label, prefix, candidate.kind)?.let { it + weight(candidate) to candidate } }
-            .distinctBy { it.second.label }
+            // 用过却还没有引用的名字，两种都给：可能是参数，也可能是忘了写 import
+            .distinctBy { it.second.label to (it.second.kind == SuggestionKind.Import) }
             .sortedBy { it.first }
             .take(LIMIT)
             .map { (_, candidate) -> candidate.build() }
             .toList()
             // 已经完整写出来的词不用再提示一遍
-            .takeUnless { it.size == 1 && it[0].label == prefix && it[0].text == prefix }.orEmpty()
+            .takeUnless { it.size == 1 && it[0].label == prefix && it[0].text == prefix && it[0].also == null }.orEmpty()
 
         private fun Candidate.build(): ScriptSuggestion {
             // 后面已经有括号了，只补名字

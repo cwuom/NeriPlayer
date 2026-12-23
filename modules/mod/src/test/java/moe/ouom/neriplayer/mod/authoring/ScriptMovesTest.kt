@@ -76,6 +76,22 @@ class ScriptMovesTest {
     }
 
     @Test
+    fun aNameUsedBeforeItsImportIsStillOffered() {
+        assertEquals("import { load } from './lib/api.js'\n\nload()\nload", accept("mod.js", "load()\nlo|", "load", library))
+        assertEquals("written out in full", "import { load } from './lib/api.js'\n\nload", accept("mod.js", "load|", "load", library))
+    }
+
+    @Test
+    fun aWholeFileCanBeImported() {
+        fun added(text: String, file: String, target: String) = ScriptImports.add(text, "mod.js", file, target)?.let { text.replaceRange(it.from, it.to, it.text) }
+        assertEquals("import { a, b } from './lib/a.js'\n\nx", added("x", "lib/a.js", "export const a = 1, b = 2\nexport default 3"))
+        assertEquals("import playList from './data/play-list.json'\n\nx", added("x", "data/play-list.json", "[]"))
+        assertEquals("import file2 from './2.js'\n\nx", added("x", "2.js", "export default 1"))
+        assertEquals("import './lib/a.js'\n\nx", added("x", "lib/a.js", "console.log(1)"))
+        assertNull(added("import './lib/a.js'\nx", "lib/a.js", ""))
+    }
+
+    @Test
     fun whatIsAlreadyThereIsNotOfferedAgain() {
         assertNull(accept("mod.js", "import { load } from './lib/api.js'\nlo|", "load", library))
         assertNull(accept("mod.js", "import { other as load } from './z.js'\nlo|", "load", library))

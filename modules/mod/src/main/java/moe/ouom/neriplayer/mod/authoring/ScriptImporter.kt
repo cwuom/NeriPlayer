@@ -2,6 +2,33 @@ package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.pack.PackPaths
 
+/** 替用户引用整个文件 */
+object ScriptImports {
+    private const val MAX_NAMES = 6
+
+    /** 在 [path] 里引用 [file]，写在别的 import 后面。[target] 是那个文件的内容。已经引用过时为空 */
+    fun add(text: String, path: String, file: String, target: String): ScriptEdit? {
+        val importer = ScriptImporter(text, ScriptScanner(text).scan(), path)
+        if (importer.knows(file)) return null
+        val exports = if (PackPaths.isScript(file)) ScriptLinks.of(target, ScriptScanner(target).scan()).exports else setOf(ScriptLinks.DEFAULT)
+        val names = exports - ScriptLinks.DEFAULT
+        return importer.include(
+            when {
+                names.isNotEmpty() -> names.take(MAX_NAMES).joinToString(", ", "{ ", " } from ")
+                ScriptLinks.DEFAULT in exports -> "${nameFor(file)} from "
+                else -> ""
+            }, file
+        )
+    }
+
+    /** `data/play-list.json` 在代码里叫 `playList` */
+    private fun nameFor(file: String): String {
+        val words = file.substringAfterLast('/').substringBeforeLast('.').split(Regex("[^A-Za-z0-9]+")).filter(String::isNotEmpty)
+        val name = words.withIndex().joinToString("") { (index, word) -> word.replaceFirstChar { if (index == 0) it.lowercaseChar() else it.uppercaseChar() } }
+        return if (name.firstOrNull()?.isLetter() == true) name else "file$name"
+    }
+}
+
 /** 用到别的文件里的名字时，替用户把 `import` 写好 */
 internal class ScriptImporter(private val text: String, tokens: ScriptTokens, private val path: String) {
     private val links by lazy { ScriptLinks.of(text, tokens) }
@@ -20,7 +47,13 @@ internal class ScriptImporter(private val text: String, tokens: ScriptTokens, pr
     fun has(name: String): Boolean = name in bound
 
     /** 让 [name] 从 [file] 过来。已经从那里拿过别的，就接在后面；没有就在最后一句 import 下面加一行 */
-    fun add(name: String, file: String): ScriptEdit = extend(name, file) ?: insert("import { $name } from $quote${PackPaths.relative(path, file)}$quote")
+    fun add(name: String, file: String): ScriptEdit = extend(name, file) ?: include("{ $name } from ", file)
+
+    /** 不管拿的是什么，已经有一句引用它了 */
+    fun knows(file: String): Boolean = links.imports.any { startOf(it) != null && PackPaths.resolve(path, it.path) == file }
+
+    /** [what] 是 `import` 和路径之间的部分 */
+    fun include(what: String, file: String): ScriptEdit = insert("import $what$quote${PackPaths.relative(path, file)}$quote")
 
     private fun extend(name: String, file: String): ScriptEdit? = links.imports.filter { PackPaths.resolve(path, it.path) == file }.firstNotNullOfOrNull { link ->
         val start = startOf(link) ?: return@firstNotNullOfOrNull null
