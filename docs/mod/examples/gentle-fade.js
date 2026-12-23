@@ -47,9 +47,13 @@ neri.settings.onClick('start', async () => {
     if (await neri.player.volume() !== current) return
     current = await neri.player.setVolume(before * (1 - step / STEPS))
   }
-  await neri.player.pause()
-  if (neri.settings.get('vibrate')) await neri.ui.vibrate('tick')
-  await restore(before)
+  try {
+    await neri.player.pause()
+    if (neri.settings.get('vibrate')) await neri.ui.vibrate('tick')
+  } finally {
+    // 中途哪一步没做成也要把音量还回去，不然下次放歌没有声音
+    await restore(before)
+  }
 })
 
 neri.settings.onClick('feel', async () => {

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.runtime
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -300,6 +301,11 @@ internal class ModRuntime(
         val started = CompletableDeferred<Unit>()
         private val calls = ConcurrentHashMap<Int, Call>()
         private val requests = ConcurrentHashMap<Long, Request>()
+
+        /** 最近的试运行。它们定时以后才做的事也要记成试运行，不能混进平时的里面 */
+        private val tried = Collections.synchronizedMap(object : LinkedHashMap<Int, TraceCause>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, TraceCause>?) = size > MAX_TRIED
+        })
         private val nextCall = AtomicInteger(1)
         private val lastUsed = AtomicLong(now())
 
@@ -354,6 +360,7 @@ internal class ModRuntime(
         suspend fun invoke(name: String, value: JsonElement, call: Call, ownRequests: Boolean): JsonElement {
             val id = nextCall.getAndIncrement()
             calls[id] = call
+            if (call.cause.trial) tried[id] = call.cause
             try {
                 val sent = deliver("invoke", buildJsonObject {
                     put("id", id)
@@ -363,6 +370,7 @@ internal class ModRuntime(
                 if (!sent) throw ModStoppedException()
                 return call.answer.await()
             } catch (left: CancellationException) {
+                call.caller?.left = true
                 if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
                 throw left
             } finally {
@@ -473,7 +481,7 @@ internal class ModRuntime(
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
         private fun causeOf(message: JsonObject): TraceCause? {
             val call = message.long("call") ?: return calls.values.singleOrNull()?.cause
-            return calls[call.toInt()]?.cause
+            return calls[call.toInt()]?.cause ?: tried[call.toInt()]
         }
 
         private fun isCurrent(): Boolean = sessions[modId] === this
@@ -500,6 +508,7 @@ internal class ModRuntime(
 
     private companion object {
         const val TAG = "ModRuntime"
+        const val MAX_TRIED = 64
         const val START_TIMEOUT_MILLIS = 20_000L
         const val REAP_INTERVAL_MILLIS = 30_000L
 

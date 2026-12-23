@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.broker
 
 import java.io.IOException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -10,6 +11,7 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.longOrNull
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -77,7 +79,10 @@ internal class ModBroker(
         val permission = target.permission
         var mod = running(modId)
         // 用户答应以后要重新读一次，等他回答的工夫里模组可能更新过或停用了
-        if (permission != null && !mod.isGranted(permission) && ask(mod, permission)) mod = running(modId)
+        if (permission != null && !mod.isGranted(permission) && ask(mod, permission)) {
+            if (currentCoroutineContext()[ModCaller]?.left == true) throw IOException("nobody is waiting for this any more")
+            mod = running(modId)
+        }
         if (permission != null && !mod.isGranted(permission)) {
             throw ModDeniedException(permission, "permission ${permission.id} is not granted")
         }

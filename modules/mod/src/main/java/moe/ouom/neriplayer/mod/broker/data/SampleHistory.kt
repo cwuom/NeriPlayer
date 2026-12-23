@@ -4,6 +4,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.mod.audio.ModSongs
 
 /** 试运行时代替用户真实记录的一份：最近两个月、六首歌，日期从 [today] 往前数 */
 internal class SampleHistory(private val today: LocalDate) : ModHistory {
@@ -68,10 +69,11 @@ internal class SampleHistory(private val today: LocalDate) : ModHistory {
             ModPlayedDay(day.toString(), plays.songs(), plays.count(), plays.listened())
         }.slice(query)
 
-    /** 随便给一首歌也要有结果，听过和没听过两种都要试得出来：编号是双数的算听过 */
+    /** 示例里的歌按示例答。随便给一首别的也要有结果，听过和没听过两种都要试得出来：编号是双数的算听过 */
     override suspend fun of(songs: List<SongItem>): List<ModPlays?> = songs.map { song ->
-        val sample = library[Math.floorMod(song.id, SONGS.toLong()).toInt()]
-        if (song.id % 2 == 0L) plays.filter { it.song == sample }.total() else null
+        val sample = library.firstOrNull { ModSongs.identity(it) == ModSongs.identity(song) }
+            ?: library[Math.floorMod(song.id, SONGS.toLong()).toInt()].takeIf { song.id % 2 == 0L }
+        sample?.let { heard -> plays.filter { it.song == heard }.total() }
     }
 
     private fun List<Play>.songs(): Long = distinctBy { it.song.id }.size.toLong()

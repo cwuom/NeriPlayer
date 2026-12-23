@@ -81,7 +81,7 @@ data class TraceEntry(
         get() = result == TraceResult.Refused || kind == TraceKind.Host || kind == TraceKind.App || permission?.endsWith(".write") == true
 
     /** 真的连到了 [subject] 这个网站 */
-    internal val reached: Boolean
+    val reached: Boolean
         get() = group == TraceGroup.Network && kind != TraceKind.Host && result != TraceResult.Refused &&
             problem != TraceProblem.HOST && problem != TraceProblem.CONNECT
 

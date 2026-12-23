@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.authoring.ModTrial
 import moe.ouom.neriplayer.mod.authoring.ModTrials
+import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
@@ -108,9 +109,12 @@ class UserDataOperationsTest {
             "history.songs({ limit: 501 })" to "limit must be a whole number from 1 to 500",
             "history.of({ title: 'nobody knows' })" to "song",
             "neri.collect(async () => ({ items: [], next: 1 }))" to "the same page twice",
-            "neri.collect(async () => [])" to "a page with items"
+            "neri.collect(async () => [])" to "a page with items",
+            "neri.collect(async (after = 0) => ({ items: Array(50_000 + after).fill(0), next: after === 0 ? 1 : null }))" to "more than 100000 entries"
         )) failure { run("return $call", "history.read") }.let { assertTrue("$call: $it", words in it) }
         assertEquals("nothing asked, nothing read", "[]", run("return history.of([])", "history.read"))
+        val most = "return (await neri.collect(async (after = 0) => ({ items: Array(50_000).fill(0), next: after === 0 ? 1 : null }))).length"
+        assertEquals("exactly as many as allowed", "100000", run(most, "history.read"))
     }
 
     @Test
@@ -186,6 +190,18 @@ class UserDataOperationsTest {
         }
     }
 
+    /** 列表里说听过几次，单独问那首歌就要是同样的几次 */
+    @Test
+    fun theSamplesKnowTheirOwnSongs() = runBlocking {
+        val samples = SampleHistory(LocalDate.of(2026, 3, 20))
+        val listed = samples.songs(ModHistoryQuery(limit = 100))
+        fun ModPlays?.numbers() = this?.run { listOf(count, listenMs, firstAt, lastAt) }
+        assertEquals(6, listed.size)
+        assertEquals(listed.map { it.plays.numbers() }, samples.of(listed.map { it.song }).map { it.numbers() })
+        val strangers = samples.of(listOf(harness.services.song, harness.services.song.copy(id = 5L)))
+        assertEquals("any other song is either heard or not", listOf(true, false), strangers.map { it != null })
+    }
+
     @Test
     fun downloadedSongsAreListedWithoutTheirFiles() = runBlocking {
         val answer = run(
@@ -229,6 +245,20 @@ class UserDataOperationsTest {
         harness.manager.uninstall(ID)
         install("await library.delete(2)", "library.write")
         assertTrue("tapped" in failure { harness.manager.runTask(ID, "task") })
+        assertTrue(calls.isEmpty() && data.asked.isEmpty())
+    }
+
+    /** 说明里写的是用户点了才做。AI 工具能一遍遍地试，不能让下载和删除的确认一直跳出来 */
+    @Test
+    fun aRunStartedByAnAiToolNeitherDownloadsNorDeletes() = runBlocking {
+        val refusal = "a run started by an AI tool cannot download or delete anything, the user has to tap it on the phone"
+        for (body in listOf(
+            "return downloads.start(song)", "return downloads.delete((await downloads.list()).items.map((it) => it.song))", "return library.delete(2)"
+        )) {
+            install(body, "downloads.read", "downloads.write", "library.write")
+            assertEquals(body, refusal, failure { harness.manager.runMenuItem(ID, "go", harness.services.song, ModTrigger.Trial) })
+            harness.manager.uninstall(ID)
+        }
         assertTrue(calls.isEmpty() && data.asked.isEmpty())
     }
 
