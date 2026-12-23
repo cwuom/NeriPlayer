@@ -320,9 +320,7 @@ fun LibraryScreen(
     }
     val tabOrder = rememberLibraryTabOrder(rememberInternationalSetting())
     val orderedTabs = tabOrder.tabs
-    val initialPage = remember(orderedTabs, initialTab) {
-        libraryTabPageOf(orderedTabs, initialTab)
-    }
+    val initialPage = remember(orderedTabs, initialTab) { libraryTabPageOf(orderedTabs, initialTab) }
 
     val pagerState = rememberPagerState(
         initialPage = initialPage,
