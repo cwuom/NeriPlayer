@@ -1388,18 +1388,18 @@ fun NowPlayingScreen(
                                 onLyricSeek(entry.startTimeMs)
                             }
                             // 引导预览不开放会改动真实数据的二级入口
-                            val secondaryActionsEnabled = playbackSource.secondaryActionsEnabled
-                            fun secondaryAction(action: () -> Unit): () -> Unit =
-                                if (secondaryActionsEnabled) action else ({})
+                            val previewNotice = rememberPreviewNotice(snackbarHostState)
+                            fun secondaryAction(title: Int, action: () -> Unit): () -> Unit =
+                                if (previewNotice == null) action else ({ previewNotice(title) })
                             val onEmbeddedLyricLongClick: (LyricEntry) -> Unit = { entry ->
-                                if (secondaryActionsEnabled) lyricShareInitialLine = entry
+                                if (previewNotice == null) lyricShareInitialLine = entry
                             }
-                            val onCoverComment: () -> Unit = secondaryAction { showCommentSheet = true }
-                            val onCoverMoreOptions: () -> Unit = secondaryAction { showMoreOptions = true }
+                            val onCoverComment: () -> Unit = secondaryAction(AppR.string.comment_entry) { showCommentSheet = true }
+                            val onCoverMoreOptions: () -> Unit = secondaryAction(CoreCommonR.string.nowplaying_more_options) { showMoreOptions = true }
                             val dismissCoverMoreOptions: () -> Unit = { showMoreOptions = false }
                             val coverToolbarActions = PlaybackToolbarActions(
                                 items = toolbarItems,
-                                enabled = secondaryActionsEnabled,
+                                previewNotice = previewNotice,
                                 sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
                                 onQueue = { showQueueSheet = true },
                                 onSleepTimer = { showSleepTimer = true },

@@ -117,6 +117,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -147,8 +149,10 @@ fun YouTubeMusicPlaylistDetailScreen(
     )
     val ui by viewModel.uiState.collectAsState()
     val hasRequestedPlaylistState = ui.playlist?.browseId == playlist.browseId
-    val visibleTracks = rememberModPlaylist(
-        ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
+    val visibleTracks = rememberWithSavedInfo(
+        rememberModPlaylist(
+            ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
+        )
     )
     val favoriteSnapshot = ui.favoriteSnapshot.takeIf { hasRequestedPlaylistState }
     val requestedAllTracksLoaded = hasRequestedPlaylistState && ui.allTracksLoaded
@@ -427,15 +431,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                 tint = chrome.topBarContentColor
                             )
                         }
-                        if (hasDownloadManagerEntry) {
-                            HapticIconButton(onClick = { showDownloadManager = true }) {
-                                Icon(
-                                    Icons.Outlined.Download,
-                                    contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                    tint = chrome.topBarContentColor
-                                )
-                            }
-                        }
+                        PlaylistToolActions(visibleTracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                     },
                     windowInsets = WindowInsets.statusBars,
                     colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)

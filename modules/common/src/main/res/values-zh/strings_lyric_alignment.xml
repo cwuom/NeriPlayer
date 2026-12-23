@@ -2,7 +2,10 @@
 <resources>
     <string name="settings_lyric_word_alignment">自动对齐逐字歌词</string>
     <string name="settings_lyric_word_alignment_desc">播放时在本机听歌，给没有逐字时间的歌词补上。首次需下载模型，没缓存的歌会多用些流量</string>
+    <string name="settings_lyric_always_calibrate">始终校准逐字歌词</string>
+    <string name="settings_lyric_always_calibrate_desc">自带逐字时间的歌词也听一遍再校准。整体偏了就只挪偏移，前后偏得不一样才重新对每个字</string>
     <string name="lyric_word_alignment_ready">播放没有逐字时间的歌曲时自动处理</string>
+    <string name="lyric_word_alignment_ready_always">播放歌曲时自动校准</string>
     <string name="lyric_word_alignment_waiting">等歌曲加载好后开始</string>
     <string name="lyric_word_alignment_listening">正在听这首歌 %1$d%%</string>
     <string name="lyric_word_alignment_reading">正在加载歌曲</string>
@@ -18,6 +21,7 @@
     <string name="lyric_word_alignment_recalibrate">按歌声重新校准</string>
     <string name="lyric_word_alignment_restore">换回原来的</string>
     <string name="lyric_word_alignment_recalibrated">已按歌声校准，%2$d 行里换了 %1$d 行</string>
+    <string name="lyric_word_alignment_shifted">已把偏移挪到和歌声同步，每个字的时间没有换</string>
     <string name="lyric_offset_calibrate">自动校准</string>
     <string name="lyric_offset_calibrate_desc">听一遍这首歌，让歌词和歌声同步</string>
     <string name="lyric_offset_calibrate_model">要先下载听歌用的模型</string>

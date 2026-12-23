@@ -13,6 +13,8 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -291,8 +293,24 @@ class NowPlayingWordAlignmentTest {
         shown = ShownLyrics(source, 0L, noLyrics)
         composeRule.onNodeWithText(application.getString(CoreCommonR.string.lyric_word_alignment_no_lyrics)).assertIsDisplayed()
 
-        composeRule.onNode(isToggleable()).assertIsOn().performClick()
+        composeRule.onAllNodes(isToggleable()).onFirst().assertIsOn().performClick()
         composeRule.runOnIdle { verify(controller).setEnabled(false) }
+    }
+
+    @Test
+    fun `always calibrating can only be switched while the feature is on`() {
+        val controller = mock(LyricAlignController::class.java)
+        val setup = MutableStateFlow(LyricAlignSetup(install = KaraokeInstallState.Installed))
+        `when`(controller.state).thenReturn(setup)
+        composeRule.setContent { LyricWordAlignmentToggle(controller) }
+        val always = application.getString(CoreCommonR.string.settings_lyric_always_calibrate)
+        composeRule.onNodeWithText(always).assertDoesNotExist()
+
+        setup.value = setup.value.copy(enabled = true)
+        composeRule.onNodeWithText(always).assertIsDisplayed()
+        composeRule.onAllNodes(isToggleable()).onLast().assertIsOff().performClick()
+
+        composeRule.runOnIdle { verify(controller).setAlwaysCalibrate(true) }
     }
 
     @Test

@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Ketuk atau geser ke atas mini player untuk melihat perubahan langsung</string>
     <string name="onboarding_preview_hint_lyrics_desc">Ketuk mini player untuk melihat perubahan di halaman lirik</string>
     <string name="onboarding_preview_hint_open">Buka</string>
+    <string name="onboarding_preview_button_notice">%1$s: tersedia setelah penyiapan selesai</string>
     <string name="onboarding_controls_preview_lyric_1">Semalam angin timur berembus</string>
     <string name="onboarding_controls_preview_lyric_2">Rasanya seperti sungai mengalir ke timur</string>
     <string name="onboarding_controls_preview_lyric_3">Berapa banyak duka bisa ditampung hati</string>

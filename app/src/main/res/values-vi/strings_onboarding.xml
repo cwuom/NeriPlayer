@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Nhấn hoặc vuốt trình phát nhỏ lên để xem thay đổi</string>
     <string name="onboarding_preview_hint_lyrics_desc">Nhấn trình phát nhỏ để xem thay đổi ở trang lời</string>
     <string name="onboarding_preview_hint_open">Mở</string>
+    <string name="onboarding_preview_button_notice">%1$s: dùng được sau khi thiết lập xong</string>
     <string name="onboarding_controls_preview_lyric_1">Đêm qua gió đông lại về</string>
     <string name="onboarding_controls_preview_lyric_2">Như dòng sông chảy mãi về đông</string>
     <string name="onboarding_controls_preview_lyric_3">Lòng này chứa được bao nhiêu sầu</string>

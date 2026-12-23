@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.di
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
 import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
+import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.platform.autoeq.AutoEqRepository
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
@@ -152,6 +153,7 @@ import moe.ouom.neriplayer.network.proxy.NetworkDns
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.LazyThreadSafetyMode
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
@@ -677,6 +679,9 @@ object AppContainer {
         )
     }
 
+    /** 在线歌曲改过的歌名、歌手和封面 */
+    val onlineSongInfo by lazy { OnlineSongInfoStore(File(application.filesDir, "online_song_info.jsonl"), scope) }
+
     fun launchBackgroundIo(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
 
     fun pauseYouTubeBackgroundWebWorkForForegroundLogin() {
@@ -732,6 +737,8 @@ object AppContainer {
         mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
+        // 打开歌单和开始播放时直接就要用，先读进来
+        onlineSongInfo
         warmBiliVideoSkipRepository()
         warmCoverUrlMapper()
         warmBiliCookieRepository()

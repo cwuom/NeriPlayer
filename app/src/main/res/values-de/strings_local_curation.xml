@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Songtexte und Cover</string>
-    <string name="local_curation_entry">Songtexte und Cover zuordnen</string>
     <string name="local_curation_section_lyrics">Songtexte</string>
     <string name="local_curation_section_cover">Cover</string>
     <string name="local_curation_mode_skip">Überspringen</string>
