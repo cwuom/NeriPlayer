@@ -83,7 +83,8 @@ internal class PlayHistoryRoomMapper {
             explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
                 localFilePath, mediaUri, explicitLocalSourceReference
             ),
-            playedAt = playedAt
+            playedAt = playedAt,
+            modInfo = lyrics.modInfo
         )
     }
 }
@@ -131,7 +132,7 @@ private fun PlayedEntry.toEntity(): PlayHistoryEntity {
         lyricSyncPayloadJson = LyricSyncPersistence(
             revision = lyricSyncRevision, edited = lyricSyncEdited,
             romanized = matchedRomanizedLyric, originalRomanized = originalRomanizedLyric,
-            source = matchedLyricSource, matchedSongId = matchedSongId, userOffsetMs = userLyricOffsetMs
+            source = matchedLyricSource, matchedSongId = matchedSongId, userOffsetMs = userLyricOffsetMs, modInfo = modInfo
         ).toPersistenceJson()
     )
 }

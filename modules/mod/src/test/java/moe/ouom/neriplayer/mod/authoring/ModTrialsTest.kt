@@ -74,6 +74,46 @@ class ModTrialsTest {
     }
 
     @Test
+    fun browsingUsesWhatTheLastAnswerShowed() = runBlocking {
+        ModTestHarness(folder.root).use { harness ->
+            val mod = harness.install(
+                ModTestHarness.neri(
+                    """
+                    neri.source({
+                      name: 'Test',
+                      search: () => [{ id: 's', title: 'S', artists: [{ id: 'art', name: 'A' }], album: { id: 'alb', title: 'T' } }],
+                      suggest: (text) => [text + '!'],
+                      explore: () => [{ id: 'sec', title: 'Section' }],
+                      exploreMore: (section, page) => [{ id: section + page, title: 'x' }],
+                      home: () => [],
+                      album: (id, page) => [{ id: id + page, title: 'x' }],
+                      artist: (id) => ({ name: id }),
+                      artistItems: (id, tab, page) => [{ id: id + tab + page, title: 'x' }],
+                    })
+                    """.trimIndent(), "permission source"
+                )
+            )
+            val trials = ModTrials(harness.manager)
+            assertEquals(
+                listOf("search", "suggest", "home", "explore", "exploreMore", "album", "artist", "artistItems"), trials.of(mod).map(ModTrial::label)
+            )
+            assertTrue(checkNotNull(trials.find(mod, "source.suggest")).takesText)
+            suspend fun run(method: String, text: String = "") =
+                trials.run(mod.id, checkNotNull(trials.find(mod, "source.$method")), text, playing = null).value.toString()
+
+            assertTrue("typed" in run("album", "typed"))
+            assertTrue("a!" in run("suggest", "a"))
+            run("search")
+            run("explore")
+            assertTrue("alb1" in run("album"))
+            assertTrue("art" in run("artist"))
+            assertTrue("artsongs1" in run("artistItems"))
+            assertTrue("sec1" in run("exploreMore"))
+            assertEquals("[]", run("home"))
+        }
+    }
+
+    @Test
     fun buttonsAndTheEndOfASongCanBeTried() = runBlocking {
         ModTestHarness(folder.root).use { harness ->
             val mod = harness.install(

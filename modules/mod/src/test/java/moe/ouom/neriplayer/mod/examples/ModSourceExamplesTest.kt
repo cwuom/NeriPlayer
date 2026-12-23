@@ -118,7 +118,7 @@ class ModSourceExamplesTest {
         val first = found.songs.single()
         assertEquals("A / B", first.artist)
         assertEquals(12_000L, first.durationMs)
-        assertEquals(listOf("推荐歌单", "新歌"), catalog.explore(mod.id).map { it.title })
+        assertEquals(listOf("推荐歌单", "新歌"), catalog.explore(mod.id).sections.map { it.title })
         assertEquals("T", catalog.playlistSongs(catalog.playlists(mod.id).single(), 1).songs.single().name)
 
         val stream = audio.resolve(first, "jymaster")
@@ -224,7 +224,7 @@ class ModSourceExamplesTest {
             }
         }
         val mod = install("internet-archive.js", "archive.org")
-        val album = catalog.explore(mod.id).first().playlists.single()
+        val album = catalog.explore(mod.id).sections.first().playlists.single()
         assertEquals("First", album.title)
         val songs = catalog.playlistSongs(album, 1).songs
         assertEquals(listOf("Song 1", "02"), songs.map { it.name })

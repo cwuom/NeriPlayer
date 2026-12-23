@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.model.playback
 
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 
 data class PersistedSongItem(
@@ -35,7 +36,8 @@ data class PersistedSongItem(
     val originalRomanizedLyric: String? = null,
     val lyricSyncRevision: Long = 0L,
     val lyricSyncEdited: Boolean? = null,
-    val explicitLocalSourceReference: String? = null
+    val explicitLocalSourceReference: String? = null,
+    val modInfo: ModSongInfo? = null
 )
 
 data class PersistedState(

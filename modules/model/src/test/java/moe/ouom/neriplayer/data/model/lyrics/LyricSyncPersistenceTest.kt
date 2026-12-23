@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.data.model.lyrics
 
+import moe.ouom.neriplayer.data.model.extension.ModArtistLink
+import moe.ouom.neriplayer.data.model.extension.ModBadge
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -16,7 +19,8 @@ class LyricSyncPersistenceTest {
             originalRomanized = "original roma",
             source = MusicPlatform.CLOUD_MUSIC,
             matchedSongId = "42",
-            userOffsetMs = -250L
+            userOffsetMs = -250L,
+            modInfo = ModSongInfo(listOf(ModArtistLink("7", "Artist")), "album", listOf(ModBadge("SQ", "tertiary")), "sign in")
         )
 
         assertEquals(persistence, readLyricSyncPersistence(persistence.toPersistenceJson()))
@@ -32,6 +36,13 @@ class LyricSyncPersistenceTest {
             LyricSyncPersistence(revision = 2L, source = null, matchedSongId = "7", userOffsetMs = 120L),
             restored
         )
+    }
+
+    @Test
+    fun `what a mod said about a song is optional in every part`() {
+        assertEquals(null, readLyricSyncPersistence("""{"revision":2}""").modInfo)
+        assertEquals(ModSongInfo(albumId = "9"), readLyricSyncPersistence("""{"modInfo":{"albumId":"9"}}""").modInfo)
+        assertEquals(null, ModSongInfo().orNull())
     }
 
     @Test

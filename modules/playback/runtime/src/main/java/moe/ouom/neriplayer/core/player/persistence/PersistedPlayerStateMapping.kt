@@ -64,7 +64,8 @@ internal fun SongItem.toPersistedSongItem(includeLyrics: Boolean = true): Persis
         subAudioId = subAudioId,
         playlistContextId = playlistContextId,
         streamUrl = streamUrl,
-        explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(this)
+        explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(this),
+        modInfo = modInfo
     )
 }
 
@@ -139,6 +140,7 @@ fun PersistedSongItem.toSongItem(): SongItem {
         streamUrl = streamUrl,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
-        )
+        ),
+        modInfo = modInfo
     )
 }
