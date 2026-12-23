@@ -1,8 +1,11 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
+import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DOWNLOAD_BATCH_POST_CORE_PENDING_FRACTION_MILLI
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
@@ -117,6 +120,59 @@ class DownloadExecutionRoomReadStoreTest {
         val ready = reads.listSchedulableForPumpPage(context, null, limit = 10, database = database, nowMs = 10_000L)
         assertEquals(listOf("op-1", "op-2", "op-3", "op-4"), ready.requests.map { it.operationId })
         assertNull(ready.nextCursor)
+    }
+
+    @Test
+    fun `without wifi automatic songs leave the queue to the other downloads`() = runTest {
+        fixture.upsert(request(testSong(1L), userInitiated = false).copy(wifiOnly = true), "QUEUED", queueOrder = 1)
+        fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2)
+        fixture.upsert(request(testSong(3L)), "QUEUED", queueOrder = 3)
+
+        val page = reads.listSchedulableForPumpPage(context, null, limit = 10, database = database)
+        assertEquals(listOf("op-2", "op-3"), page.requests.map { it.operationId })
+        assertTrue(page.waitsForWifi)
+
+        assertFalse(reads.tryAcquireHostAdmission(context, "op-3", capacity = 4, database = database))
+        assertTrue(reads.tryAcquireHostAdmission(context, "op-2", capacity = 4, database = database))
+        assertTrue(reads.tryAcquireHostAdmission(context, "op-3", capacity = 4, database = database))
+    }
+
+    @Test
+    fun `an automatic song waiting to retry does not hold back other downloads without wifi`() = runTest {
+        fixture.upsert(request(testSong(1L), userInitiated = false).copy(wifiOnly = true), "RETRYABLE", queueOrder = 1)
+        fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2)
+        fixture.rewrite("op-1") { it.copy(retryCount = 1, nextRetryAtMs = 9_000L) }
+
+        val page = reads.listSchedulableForPumpPage(context, null, limit = 10, database = database, nowMs = 1_000L)
+
+        assertEquals(listOf("op-2"), page.requests.map { it.operationId })
+        assertTrue(page.waitsForWifi)
+    }
+
+    @Test
+    fun `a queue without automatic songs is not scanned for them`() = runTest {
+        val payloadReads = AtomicInteger()
+        val counted = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryCallback({ sql, _ -> if (sql.startsWith("SELECT") && "source_hint_json" in sql) payloadReads.incrementAndGet() }, Runnable::run)
+            .build()
+        try {
+            (1L..20L).forEach { id ->
+                reads.upsert(context, request(testSong(id)), "QUEUED", queueOrder = id.toInt(), database = counted)
+            }
+            payloadReads.set(0)
+
+            val page = reads.listSchedulableForPumpPage(context, null, limit = 8, database = counted)
+            assertEquals((1..8).map { "op-$it" }, page.requests.map { it.operationId })
+            assertFalse(page.waitsForWifi)
+            // 每首歌先读长度再读内容，队列查询本身不碰载荷
+            assertEquals(16, payloadReads.get())
+
+            assertTrue(reads.tryAcquireHostAdmission(context, "op-1", capacity = 4, database = counted))
+            assertEquals(16, payloadReads.get())
+        } finally {
+            counted.close()
+        }
     }
 
     @Test

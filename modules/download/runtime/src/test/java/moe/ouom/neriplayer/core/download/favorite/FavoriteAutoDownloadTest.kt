@@ -34,6 +34,7 @@ class FavoriteAutoDownloadTest {
     }
 
     private fun TestScope.startAutoDownload(
+        hasLocalCopy: (SongItem) -> Boolean = { false },
         download: suspend (List<SongItem>) -> Boolean = { songs -> downloads.add(songs.map { it.id }) }
     ) {
         FavoriteAutoDownload(
@@ -41,6 +42,7 @@ class FavoriteAutoDownloadTest {
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
             pending = pending,
+            withoutLocalCopies = { songs -> songs.filterNot(hasLocalCopy) },
             download = download
         ).start()
         settle()
@@ -49,6 +51,20 @@ class FavoriteAutoDownloadTest {
     private fun TestScope.settle() {
         runCurrent()
         advanceTimeBy(ADDITION_DEBOUNCE + 100.milliseconds)
+    }
+
+    @Test
+    fun `songs already imported from a folder are not downloaded again`() = runTest {
+        startAutoDownload(hasLocalCopy = { it.id == 3L })
+
+        playlists.value = favorites(3L, 1L, 2L)
+        settle()
+        assertEquals(emptyList<List<Long>>(), downloads)
+        assertEquals(emptySet<String>(), pending.keys)
+
+        playlists.value = favorites(4L, 3L, 1L, 2L)
+        settle()
+        assertEquals(listOf(listOf(4L)), downloads)
     }
 
     @Test
@@ -69,6 +85,7 @@ class FavoriteAutoDownloadTest {
             enabled = enabled,
             favorites = loadedFavoriteSongs(ready, playlists),
             pending = pending,
+            withoutLocalCopies = { it },
             download = { songs -> downloads.add(songs.map { it.id }) }
         ).start()
         runCurrent()
