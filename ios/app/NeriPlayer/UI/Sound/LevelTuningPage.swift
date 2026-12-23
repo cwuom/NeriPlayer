@@ -19,7 +19,7 @@ struct LevelTuningPage: View {
             Section {
                 row("网易云音乐", $sound.settings.tuning.netease)
                 row("哔哩哔哩", $sound.settings.tuning.bilibili)
-                row("YouTube Music", $sound.settings.tuning.youtube)
+                if app.settings.content.usesYouTube { row("YouTube Music", $sound.settings.tuning.youtube) }
                 row("本地和音乐服务器", $sound.settings.tuning.others)
             } header: { Text("各音源的补偿") } footer: { Text("觉得哪个平台总是偏响或偏轻，就在这里补一点。自动换源以后按实际在放的音源算。") }
             Section {

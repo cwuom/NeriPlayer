@@ -152,7 +152,7 @@ class ModWorkshopGateTest {
 
     @Test
     fun theClientConfigurationIsValidJson() {
-        val server = Json.parseToJsonElement(moe.ouom.neriplayer.ui.component.mcp.mcpClientConfig("http://192.0.2.1:8765/mcp", "secret"))
+        val server = Json.parseToJsonElement(mcpClientConfig("http://192.0.2.1:8765/mcp", "secret"))
             .jsonObject["mcpServers"]!!.jsonObject["neriplayer"]!!.jsonObject
         assertEquals("http://192.0.2.1:8765/mcp", server["url"]!!.jsonPrimitive.content)
         assertEquals("Bearer secret", server["headers"]!!.jsonObject["Authorization"]!!.jsonPrimitive.content)

@@ -1,10 +1,13 @@
 import Foundation
 import NeriCore
+import SwiftUI
 
 /// 界面样子和手感的偏好，整份存成一个 JSON
 struct LookSettings: Codable, Equatable {
     /// 自己挑的主题色，0xRRGGBB
     var customAccent: UInt32 = 0x3B5BA5
+    /// 存进取色盘的颜色，先存的在前
+    var savedAccents: [UInt32] = []
     var wallpaperBlur = 0.0
     var wallpaperOpacity = 0.35
     var playerBackground = PlayerBackgroundStyle.flowing
@@ -20,11 +23,79 @@ struct LookSettings: Codable, Equatable {
     /// 音质标记上写明实际的编码、位深和采样率
     var showsAudioDetails = false
     var startPage = StartPage.home
+    var textSize = TextSize.system
+    /// 播放页封面和歌词两种画面各自的按键大小
+    var controlSize = PlayerControlSize.medium
+    var lyricControlSize = PlayerControlSize.medium
+    /// 播放页底栏垫一块圆角底板
+    var docksTools = false
 
+    static let savedAccentLimit = 12
     static let blurRange = 0.0...25.0
     static let opacityRange = 0.1...1.0
     static let coverBlurRange = 0.0...80.0
     static let coverShadeRange = 0.0...0.8
+}
+
+/// 应用里的文字大小。跟随系统时用“设置 → 辅助功能”里的
+enum TextSize: String, Codable, CaseIterable, Identifiable {
+    case system, small, medium, large, larger
+    var id: Self { self }
+
+    init(from decoder: any Decoder) throws {
+        self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .system
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .system: "跟随系统"
+        case .small: "小"
+        case .medium: "中"
+        case .large: "大"
+        case .larger: "特大"
+        }
+    }
+
+    private var category: UIContentSizeCategory {
+        switch self {
+        case .system: .unspecified
+        case .small: .small
+        case .medium: .large
+        case .large: .extraLarge
+        case .larger: .extraExtraLarge
+        }
+    }
+
+    /// 改在窗口上，弹出来的面板也一起变
+    func apply() {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { scene.traitOverrides.preferredContentSizeCategory = category }
+    }
+}
+
+/// 播放页按键的大小，和安卓同样三档
+enum PlayerControlSize: String, Codable, CaseIterable, Identifiable {
+    case small, medium, large
+    var id: Self { self }
+
+    init(from decoder: any Decoder) throws {
+        self = try Self(rawValue: decoder.singleValueContainer().decode(String.self)) ?? .medium
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .small: "小"
+        case .medium: "中"
+        case .large: "大"
+        }
+    }
+
+    var scale: CGFloat {
+        switch self {
+        case .small: 0.9
+        case .medium: 1
+        case .large: 1.2
+        }
+    }
 }
 
 /// 打开应用时停在哪一页
@@ -92,6 +163,9 @@ enum HomeBlock: Hashable, Identifiable {
         ShelfId.privateRadar, .dailyPlaylists, .latestSongs, .soaringSongs, .hotSongs, .theNewSongs, .charts, .radarPlaylists, .recommendedPlaylists,
         .selectedPlaylists, .latestAlbums, .hotArtists, .serverRecent, .serverRandom, .biliHot, .biliCharts, .youtubePicks
     ].map(HomeBlock.shelf)
+
+    /// 海外用户先看 YouTube 的推荐
+    static let international: [HomeBlock] = [.opened, .recent, .shelf(.youtubePicks)] + standard.filter { ![.opened, .recent, .shelf(.youtubePicks)].contains($0) }
 }
 
 extension ShelfId {
@@ -112,15 +186,16 @@ struct HomeLayout: Codable, Equatable {
     var hidden: Set<String> = []
 
     /// 新版本多出来的块插在它默认的前一块后面
-    var blocks: [HomeBlock] {
-        var result = order.compactMap { id in HomeBlock.standard.first { $0.id == id } }
-        guard !result.isEmpty else { return HomeBlock.standard }
-        for (index, block) in HomeBlock.standard.enumerated() where !result.contains(block) {
-            let previous = index > 0 ? result.firstIndex(of: HomeBlock.standard[index - 1]) : nil
+    func blocks(isInternational: Bool) -> [HomeBlock] {
+        let standard = isInternational ? HomeBlock.international : HomeBlock.standard
+        var result = order.compactMap { id in standard.first { $0.id == id } }
+        guard !result.isEmpty else { return standard }
+        for (index, block) in standard.enumerated() where !result.contains(block) {
+            let previous = index > 0 ? result.firstIndex(of: standard[index - 1]) : nil
             result.insert(block, at: previous.map { $0 + 1 } ?? 0)
         }
         return result
     }
 
-    var visible: [HomeBlock] { blocks.filter { !hidden.contains($0.id) } }
+    func visible(isInternational: Bool) -> [HomeBlock] { blocks(isInternational: isInternational).filter { !hidden.contains($0.id) } }
 }

@@ -10,6 +10,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import moe.ouom.neriplayer.kmp.jdk.synchronized
+import moe.ouom.neriplayer.engine.network.SessionRoute
 import platform.Foundation.NSCondition
 import platform.Foundation.NSData
 import platform.Foundation.NSError
@@ -224,6 +225,7 @@ private object Transport {
 
     private val session = NSURLSession.sessionWithConfiguration(
         NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
+            SessionRoute.apply(this)
             HTTPShouldSetCookies = false
             HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever
             HTTPCookieStorage = null

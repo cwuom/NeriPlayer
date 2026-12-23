@@ -1,6 +1,7 @@
 import AVFoundation
 import NeriCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// 歌曲信息：点一行就复制；下面是听歌记录和本机文件
 struct SongInfoSheet: View {
@@ -49,12 +50,31 @@ struct SongInfoSheet: View {
                         if let chorus = insight.chorus.first, !insight.isChorusTentative { row("高潮", "\(clock(chorus.startMs))–\(clock(chorus.endMs))") }
                     }
                 }
+                if let tags = file?.tags, !tags.isEmpty {
+                    Section("文件里的标签") {
+                        row("专辑艺术家", tags.albumArtist)
+                        row("作曲", tags.composer)
+                        row("流派", tags.genre)
+                        if tags.year > 0 { row("年份", String(tags.year)) }
+                        if tags.track > 0 { row("曲目号", String(tags.track)) }
+                        if tags.disc > 0 { row("碟号", String(tags.disc)) }
+                    }
+                }
                 if let file {
                     Section("本机文件") {
                         row("文件名", file.name)
-                        row("格式", file.format)
                         row("大小", file.size)
                         if let folder = file.folder { row("所在文件夹", folder) }
+                        if let audio = file.audio {
+                            row("编码", audio.codec)
+                            if audio.sampleRate > 0 { row("采样率", "\((audio.sampleRate / 1000).formatted(.number.precision(.fractionLength(0...1)))) kHz") }
+                            if audio.bits > 0 { row("位深", "\(audio.bits) bit") }
+                            if audio.channels > 0 { row("声道", audio.channels == 1 ? String(localized: "单声道") : audio.channels == 2 ? String(localized: "立体声") : String(audio.channels)) }
+                        }
+                        if file.kbps > 0 { row("码率", "\(file.kbps) kbps") }
+                        row("文件类型", file.mime)
+                        if file.hasCover { row("封面来源", String(localized: "文件内嵌")) }
+                        if let source = file.lyrics { row("歌词来源", source) }
                         ShareLink(item: file.url) { Label("分享文件", systemImage: "square.and.arrow.up") }
                     }
                 }
@@ -93,24 +113,30 @@ struct SongInfoSheet: View {
 nonisolated private struct SongFile: Sendable {
     let url: URL
     let name: String
-    let format: String
     let size: String
     let folder: String?
+    let mime: String
+    let kbps: Int
+    let audio: AudioDetails?
+    let tags: AlbumTags
+    let hasCover: Bool
+    /// 歌词是文件旁边的 .lrc 还是写在文件里的，没有时为空
+    let lyrics: String?
 
-    /// 格式里带上采样率和码率，和平台标的音质对得上
     @concurrent
     static func read(_ url: URL, isLocal: Bool) async -> SongFile {
         let bytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        var parts = [url.pathExtension.uppercased()]
-        if let audio = try? AVAudioFile(forReading: url) {
-            let rate = audio.fileFormat.sampleRate, seconds = Double(audio.length) / max(1, rate)
-            parts.append("\((rate / 1000).formatted(.number.precision(.fractionLength(0...1)))) kHz")
-            if seconds > 0, bytes > 0 { parts.append("\(Int(Double(bytes) * 8 / seconds / 1000)) kbps") }
-        }
+        let asset = AVURLAsset(url: url)
+        let seconds = (try? await asset.load(.duration).seconds) ?? 0
+        let metadata = (try? await asset.load(.metadata)) ?? []
         let folder = url.deletingLastPathComponent().path.replacingOccurrences(of: URL.documentsDirectory.path, with: "").trimmingCharacters(in: ["/"])
+        let hasSidecar = FileManager.default.fileExists(atPath: url.deletingPathExtension().appendingPathExtension("lrc").path)
+        let hasEmbedded = if hasSidecar { false } else { await LocalScanner.lyrics(at: url) != nil }
         return SongFile(
-            url: url, name: url.lastPathComponent, format: parts.filter { !$0.isEmpty }.joined(separator: " · "),
-            size: bytes.formatted(.byteCount(style: .file)), folder: isLocal && !folder.isEmpty ? folder : nil
+            url: url, name: url.lastPathComponent, size: bytes.formatted(.byteCount(style: .file)), folder: isLocal && !folder.isEmpty ? folder : nil,
+            mime: UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "", kbps: seconds > 0 && seconds.isFinite ? Int(Double(bytes) * 8 / seconds / 1000) : 0,
+            audio: await AudioDetails.read(asset), tags: await AlbumTags.read(from: metadata), hasCover: await LocalScanner.artwork(at: url) != nil,
+            lyrics: hasSidecar ? String(localized: "同名 .lrc 文件") : hasEmbedded ? String(localized: "文件内嵌") : nil
         )
     }
 }

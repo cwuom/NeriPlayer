@@ -49,12 +49,24 @@ internal interface YouTubeSession {
     suspend fun received(pass: YouTubePass, cookies: Map<String, String>)
 }
 
+/** 用户对 YouTube 内容的偏好 */
+internal interface YouTubePreferences {
+    /** 关掉后一个请求都不发 */
+    val isEnabled: Boolean
+    val language: String
+    val country: String
+    /** 先用哪个客户端取音频，认不出的当作自动 */
+    val player: String
+
+    fun filter(json: String): String
+}
+
 /**
  * YouTube Music 的搜索与播放。
  *
  * 播放走 visionOS 与 Android VR 这两个直接返回音频地址的客户端，和安卓端匿名播放的首选顺序一致
  */
-internal class YouTubeApi(private val http: HttpTransport, private val language: String = "zh-CN") {
+internal class YouTubeApi(private val http: HttpTransport) {
     private class PlayerClient(
         val id: String,
         val name: String,
@@ -68,6 +80,7 @@ internal class YouTubeApi(private val http: HttpTransport, private val language:
 
     /** 只有浏览和搜索带登录，播放走的客户端不认网页的登录 */
     var session: YouTubeSession? = null
+    var preferences: YouTubePreferences? = null
 
     suspend fun search(keyword: String, cursor: String?): SearchPage {
         val songs = searchMusic(keyword, SONG_FILTER, cursor)
@@ -153,7 +166,8 @@ internal class YouTubeApi(private val http: HttpTransport, private val language:
 
     suspend fun resolve(song: Song, quality: AudioQuality): ResolvedStream {
         var failure: NeriException? = null
-        for (client in PLAYER_CLIENTS) {
+        val preferred = preferences?.player.orEmpty()
+        for (client in PLAYER_CLIENTS.sortedByDescending { it.name.equals(preferred, ignoreCase = true) }) {
             try {
                 return resolveWith(client, song, quality)
             } catch (cancelled: CancellationException) {
@@ -247,8 +261,8 @@ internal class YouTubeApi(private val http: HttpTransport, private val language:
     private fun JsonObjectBuilder.webClient(visitor: String? = null) {
         put("clientName", "WEB_REMIX")
         put("clientVersion", WEB_VERSION)
-        put("hl", language)
-        put("gl", "US")
+        put("hl", preferences?.language ?: "zh-CN")
+        put("gl", preferences?.country ?: "US")
         visitor?.let { put("visitorData", it) }
     }
 
@@ -266,16 +280,23 @@ internal class YouTubeApi(private val http: HttpTransport, private val language:
      * 登录失效时公开内容退回游客身份继续看；[personal] 的内容离不开账号，续期一次还不行就抛出
      */
     suspend fun music(path: String, personal: Boolean = false, fields: JsonObjectBuilder.() -> Unit): String {
+        requireEnabled()
         for (renew in listOf(false, true)) {
             val pass = session?.pass(renew) ?: break
             val response = music(path, pass, fields)
             if (response.status == 401 || response.status == 403) continue
             val text = response.requireSuccess("youtube").text()
-            if (!personal || !SIGNED_OUT.containsMatchIn(text)) return text
+            if (!personal || !SIGNED_OUT.containsMatchIn(text)) return filtered(text)
         }
         if (personal) throw NeriException(ErrorKind.LOGIN_REQUIRED, "youtube login needed")
-        return music(path, null, fields).requireSuccess("youtube").text()
+        return filtered(music(path, null, fields).requireSuccess("youtube").text())
     }
+
+    private fun requireEnabled() {
+        if (preferences?.isEnabled == false) throw NeriException(ErrorKind.UNAVAILABLE, "youtube is turned off in settings")
+    }
+
+    private suspend fun filtered(text: String): String = preferences?.let { withContext(Dispatchers.Default) { it.filter(text) } } ?: text
 
     suspend fun music(path: String, pass: YouTubePass?, fields: JsonObjectBuilder.() -> Unit): HttpResponse {
         val response = send(
@@ -295,8 +316,9 @@ internal class YouTubeApi(private val http: HttpTransport, private val language:
 
     private suspend fun parse(text: String): JsonObject = withContext(Dispatchers.Default) { parseJsonObject(text) }
 
-    private suspend fun send(url: String, headers: Map<String, String>, body: JsonObject): HttpResponse =
-        withContext(Dispatchers.Default) {
+    private suspend fun send(url: String, headers: Map<String, String>, body: JsonObject): HttpResponse {
+        requireEnabled()
+        return withContext(Dispatchers.Default) {
             http.execute(
                 HttpRequest(
                     url = url,
@@ -306,6 +328,7 @@ internal class YouTubeApi(private val http: HttpTransport, private val language:
                 )
             )
         }
+    }
 
     companion object {
         /** 列表只给 120 像素的小图，改尺寸参数就能拿到同一张大图 */

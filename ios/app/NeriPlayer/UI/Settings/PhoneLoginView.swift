@@ -1,0 +1,130 @@
+import NeriCore
+import SwiftUI
+
+/// 用手机号登录网易云：短信验证码或密码
+struct PhoneLoginView: View {
+    @Binding var isBusy: Bool
+    let onDone: (AccountInfo) -> Void
+    /// 网络或账号要做安全验证时，换成扫码
+    let scan: () -> Void
+
+    private enum Field { case number, secret }
+
+    @Environment(AppModel.self) private var app
+    @State private var country = "86"
+    @State private var number = ""
+    @State private var usesPassword = false
+    @State private var secret = ""
+    @State private var asksToSend = false
+    /// 还要等几秒才能再发一次验证码
+    @State private var wait = 0
+    @State private var failure: Text?
+    @State private var suggestsScan = false
+    @FocusState private var field: Field?
+
+    var body: some View {
+        Form {
+            Section {
+                HStack(spacing: 10) {
+                    Text(verbatim: "+").foregroundStyle(.secondary)
+                    TextField("区号", text: $country).keyboardType(.numberPad).frame(width: 44).accessibilityLabel("区号")
+                    Divider()
+                    TextField("手机号", text: $number).keyboardType(.phonePad).textContentType(.telephoneNumber).focused($field, equals: .number)
+                }
+                Picker("登录方式", selection: $usesPassword) {
+                    Text("验证码").tag(false)
+                    Text("密码").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowSeparator(.hidden)
+                if usesPassword {
+                    SecureField("密码", text: $secret).textContentType(.password).focused($field, equals: .secret).submitLabel(.go).onSubmit(signIn)
+                } else {
+                    HStack {
+                        TextField("短信验证码", text: $secret).keyboardType(.numberPad).textContentType(.oneTimeCode).focused($field, equals: .secret)
+                        Button { asksToSend = true } label: {
+                            if wait > 0 { Text(verbatim: "\(wait)").monospacedDigit().contentTransition(.numericText(countsDown: true)) } else { Text("发送验证码") }
+                        }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                        .disabled(isBusy || wait > 0 || number.trimmed.isEmpty)
+                    }
+                }
+            } footer: { Text("手机号和密码只发送给网易云音乐官方接口，本机不保存密码") }
+            if let failure {
+                Section {
+                    Label { failure } icon: { Image(systemName: "exclamationmark.triangle") }.foregroundStyle(.red)
+                    if suggestsScan { Button("改用扫码登录", systemImage: "qrcode", action: scan) }
+                }
+            }
+            Section {
+                Button(action: signIn) {
+                    HStack {
+                        Text("登录").fontWeight(.semibold)
+                        if isBusy { ProgressView().padding(.leading, 6) }
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .disabled(isBusy || number.trimmed.isEmpty || secret.trimmed.isEmpty)
+            }
+        }
+        .animation(Motion.gentle, value: wait)
+        .onChange(of: usesPassword) { secret = ""; failure = nil }
+        .onAppear { field = .number }
+        .task(id: wait > 0) {
+            while wait > 0 {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                wait -= 1
+            }
+        }
+        .confirmationDialog("确认发送验证码？", isPresented: $asksToSend, titleVisibility: .visible) {
+            Button("发送验证码", action: sendCode)
+        } message: { Text("将发送验证码到 +\(country.trimmed) \(number.trimmed)") }
+    }
+
+    private func sendCode() {
+        run { try await $0.sendCode(countryCode: country, number: number) }
+    }
+
+    private func signIn() {
+        guard !secret.trimmed.isEmpty else { return }
+        let usesPassword = usesPassword, secret = secret
+        run { phone in
+            usesPassword
+                ? try await phone.signInWithPassword(countryCode: country, number: number, password: secret)
+                : try await phone.signInWithCode(countryCode: country, number: number, code: secret)
+        }
+    }
+
+    private func run(_ request: @escaping (NeteasePhoneSignIn) async throws -> PhoneSignInAnswer) {
+        isBusy = true
+        failure = nil
+        suggestsScan = false
+        Task {
+            defer { isBusy = false }
+            do { show(try await request(app.core.neteasePhone)) } catch { failure = Text(error.kind.text) }
+        }
+    }
+
+    private func show(_ answer: PhoneSignInAnswer) {
+        switch answer.step {
+        case .codeSent:
+            wait = 60
+            field = .secret
+        case .done:
+            secret = ""
+            if let account = answer.account { onDone(account) }
+        case .badNumber: failure = Text("手机号无效")
+        case .networkBlocked:
+            failure = Text("网易云拦截了当前网络，常见于代理、VPN、海外或机房网络。请关闭代理或换用国内网络后重试，也可以改用扫码登录")
+            suggestsScan = true
+        case .needsVerification:
+            failure = Text("这个账号要先通过网易云的安全验证，请改用扫码登录")
+            suggestsScan = true
+        default:
+            // 网易云自己写的原因最清楚
+            failure = answer.message.map { Text(verbatim: $0) } ?? Text("没有登录成功，请检查后再试")
+        }
+    }
+}

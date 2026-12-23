@@ -274,13 +274,13 @@ private struct LyricRowView: View {
     }
 }
 
-nonisolated private struct WordTime: TextAttribute {
+nonisolated struct WordTime: TextAttribute {
     let start: Double
     let end: Double
 }
 
 /// 逐字点亮：没唱到的字压暗，正在唱的字按进度从左往右亮起并轻轻抬高
-nonisolated private struct WordHighlighter: TextRenderer {
+nonisolated struct WordHighlighter: TextRenderer {
     var time: Double
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {

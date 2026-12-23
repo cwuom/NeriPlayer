@@ -2,6 +2,14 @@
 
 package java.net
 
+import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.UByteVar
+import kotlinx.cinterop.allocArray
+import kotlinx.cinterop.memScoped
+import platform.Foundation.NSURL
+import platform.posix.AF_INET6
+import platform.darwin.inet_pton
+
 class URISyntaxException(input: String) : Exception("invalid uri: $input")
 
 class UnknownHostException(message: String) : java.io.IOException(message)
@@ -28,7 +36,23 @@ class URI(text: String) {
         rawFragment = part(5)
     }
 
-    val host: String? get() = rawAuthority?.substringAfterLast('@')?.let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBefore(':') }?.ifEmpty { null }
+    constructor(scheme: String, userInfo: String?, host: String, port: Int, path: String?, query: String?, fragment: String?) : this(
+        buildString {
+            append(scheme).append("://")
+            userInfo?.let { append(it).append('@') }
+            append(if (':' in host && !host.startsWith('[')) "[$host]" else host)
+            if (port != -1) append(':').append(port)
+            append(path.orEmpty())
+            query?.let { append('?').append(it) }
+            fragment?.let { append('#').append(it) }
+        }
+    )
+
+    /** 不合规的主机名和 Java 一样当作没有 */
+    val host: String? get() = rawAuthority?.substringAfterLast('@')
+        ?.let { if (it.startsWith('[')) it.substringBefore(']') + "]" else it.substringBefore(':') }
+        ?.takeIf { if (it.startsWith('[')) isIpv6(it.removeSurrounding("[", "]")) else hostName.matches(it) || ipv4.matches(it) }
+    val rawUserInfo: String? get() = userInfo
     val userInfo: String? get() = rawAuthority?.takeIf { '@' in it }?.substringBeforeLast('@')
     val port: Int get() = rawAuthority?.substringAfterLast('@')?.substringAfterLast(']')?.substringAfter(':', "")?.toIntOrNull() ?: -1
     val path: String get() = if ('%' in rawPath) URLDecoder.decode(rawPath.replace("+", "%2B"), "UTF-8") else rawPath
@@ -46,10 +70,54 @@ class URI(text: String) {
         return URI("$scheme://${rawAuthority.orEmpty()}${kept.joinToString("/")}" + (rawQuery?.let { "?$it" } ?: "") + (rawFragment?.let { "#$it" } ?: ""))
     }
 
+    /** 输入里本来就只有 ASCII，或者各部分已经转义过 */
+    fun toASCIIString(): String = toString()
+
+    override fun toString(): String = buildString {
+        scheme?.let { append(it).append(':') }
+        rawAuthority?.let { append("//").append(it) }
+        append(rawPath)
+        rawQuery?.let { append('?').append(it) }
+        rawFragment?.let { append('#').append(it) }
+    }
+
     private companion object {
+        val hostName = Regex("(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.)*[A-Za-z](?:[A-Za-z0-9-]*[A-Za-z0-9])?\\.?")
+        val ipv4 = Regex("(?:(?:25[0-5]|2[0-4]\\d|1?\\d?\\d)(?:\\.(?!$)|$)){4}")
         val brokenEscape = Regex("%(?![0-9A-Fa-f]{2})")
         val pattern = Regex("(?:([A-Za-z][A-Za-z0-9+.-]*):)?(?://([^/?#]*))?([^?#]*)(?:\\?([^#]*))?(?:#(.*))?")
     }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+private fun isIpv6(text: String): Boolean = memScoped { inet_pton(AF_INET6, text.substringBefore('%'), allocArray<UByteVar>(16)) == 1 }
+
+/** 国际化域名转成 ASCII，编码交给系统 */
+object IDN {
+    const val USE_STD3_ASCII_RULES = 2
+
+    fun toASCII(input: String, flag: Int): String {
+        val labels = input.split('.', '。', '．', '｡')
+        require(labels.dropLast(1).all { it.isNotEmpty() }) { "Empty label is not a legal name" }
+        if (flag and USE_STD3_ASCII_RULES != 0) {
+            require(input.all { it.code > 127 || it.isLetterOrDigit() || it == '-' || it == '.' }) { "Contains non-LDH ASCII characters" }
+        }
+        if (input.all { it.code < 128 }) return input
+        return requireNotNull(NSURL.URLWithString("http://" + labels.joinToString("."))?.host?.takeIf { host -> host.all { it.code < 128 } }) { "invalid domain name: $input" }
+    }
+}
+
+class InetSocketAddress private constructor(val hostString: String, val port: Int) {
+    companion object {
+        fun createUnresolved(host: String, port: Int): InetSocketAddress = InetSocketAddress(host, port)
+    }
+}
+
+class Proxy(private val type: Type, private val address: InetSocketAddress) {
+    enum class Type { DIRECT, HTTP, SOCKS }
+
+    fun type(): Type = type
+    fun address(): InetSocketAddress = address
 }
 
 object URLEncoder {

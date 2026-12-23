@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
+import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.music.SongDetails as FoundSong
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
@@ -72,8 +73,7 @@ internal class LyricsRepository(
             if (own.lines.isNotEmpty()) return own.copy(source = LyricSource.FILE)
         }
         val wanted = preferences
-        val key = "${song.key}|${wanted.source}|${wanted.prefersWordTimed}|${wanted.usesAmll}|${wanted.usesSubtitles}" +
-            if (song.platform == Platform.BILIBILI && wanted.usesSubtitles) "|${wanted.subtitleLanguage}|${wanted.usesAiSubtitles}" else ""
+        val key = cacheKey(song, wanted)
         cached(key)?.let { return it }
         if (now() - (missing[key] ?: 0L) < MISSING_TTL_MS) return Lyrics.EMPTY
         val fresh = fetch(song, wanted)
@@ -86,16 +86,30 @@ internal class LyricsRepository(
         finder.search(request(song).copy(keyword = keyword, sources = sources.mapNotNull { it.matchSource }.toSet())).map { it.candidate }
     }
 
+    /** 和安卓同一套打分，批量补全用 */
+    suspend fun match(request: EditableLyricMatchRequest): List<RankedEditableLyricMatch> = finder.search(request)
+
+    /** 手上已经有的歌词：改过的、旁边的 [sidecar] 文件，或者以前取过的。不联网，没有时返回空 */
+    suspend fun saved(song: Song, sidecar: String?): LyricTexts? = withContext(Dispatchers.Default) {
+        val edit = edits.edit(song.key)
+        val lyrics = edited(song, edit) ?: sidecar?.takeIf { it.isNotBlank() }?.let { LyricsAssembler.fromText(it, song.durationMs) } ?: cached(cacheKey(song, preferences))
+        lyrics?.takeIf { it.lines.isNotEmpty() }?.let { textsOf(it, edit) }
+    }
+
     /** 编辑器里的原文；已经改过的给改过的 */
     suspend fun texts(song: Song, embedded: String?): LyricTexts = withContext(Dispatchers.Default) {
-        val edit = edits.edit(song.key)
-        val lyrics = load(song, embedded)
-        LyricTexts(
-            lyric = edit?.lyric ?: textOf(lyrics) { it.text },
-            translation = edit?.translation ?: if (lyrics.hasTranslation) textOf(lyrics) { it.translation } else "",
-            romanization = edit?.romanization ?: if (lyrics.hasRomanized) textOf(lyrics) { it.romanized } else ""
-        )
+        textsOf(load(song, embedded), edits.edit(song.key))
     }
+
+    private fun textsOf(lyrics: Lyrics, edit: SongEdit?) = LyricTexts(
+        lyric = edit?.lyric ?: textOf(lyrics) { it.text },
+        translation = edit?.translation ?: if (lyrics.hasTranslation) textOf(lyrics) { it.translation } else "",
+        romanization = edit?.romanization ?: if (lyrics.hasRomanized) textOf(lyrics) { it.romanized } else ""
+    )
+
+    private fun cacheKey(song: Song, wanted: LyricPreferences): String =
+        "${song.key}|${wanted.source}|${wanted.prefersWordTimed}|${wanted.usesAmll}|${wanted.usesSubtitles}" +
+            if (song.platform == Platform.BILIBILI && wanted.usesSubtitles) "|${wanted.subtitleLanguage}|${wanted.usesAiSubtitles}" else ""
 
     private fun edited(song: Song, edit: SongEdit?): Lyrics? {
         val text = edit?.lyric ?: return null

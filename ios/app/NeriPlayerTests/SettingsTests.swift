@@ -1,4 +1,5 @@
 import Foundation
+import NeriCore
 import Testing
 @testable import NeriPlayer
 
@@ -26,16 +27,85 @@ struct SettingsTests {
         }
     }
 
+    /// 旧版本存下的设置里没有新加的项，认不出的值也不能让整份设置作废
+    @Test func olderLookSettingsKeepTheirValues() {
+        let look = SettingsCoder.decode(Data(#"{"customAccent":255,"controlSize":"huge","textSize":"large"}"#.utf8), fallback: LookSettings())
+        #expect(look.customAccent == 255 && look.textSize == .large)
+        #expect(look.controlSize == .medium && look.lyricControlSize == .medium && look.savedAccents.isEmpty)
+    }
+
+    @Test func resetBringsEverythingBackExceptTheWelcome() throws {
+        let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.hasOnboarded = true
+        settings.acceptedStatement = Statement.version
+        settings.look.controlSize = .large
+        settings.historySyncMinutes = 30
+        settings.cacheLimitMegabytes = 0
+        settings.reset()
+        #expect(settings.look == LookSettings() && settings.historySyncMinutes == 10 && settings.cacheLimitMegabytes == 1024)
+        #expect(settings.hasOnboarded && settings.hasConsented)
+        let reopened = AppSettings(store: store)
+        #expect(reopened.look == LookSettings() && reopened.hasConsented)
+    }
+
+    /// 只崩过一次可能是碰巧，连着两次才停下来
+    @Test func safeModeWaitsForTheSecondCrash() {
+        #expect(!LaunchGuard.shouldPause(after: 0) && !LaunchGuard.shouldPause(after: 1) && LaunchGuard.shouldPause(after: 2))
+    }
+
+    /// 引导的进度条按章节走，每一步都要落在某一章里，顺序不能倒回去
+    @Test func welcomeStepsFollowTheirChapters() {
+        let chapters = WelcomeStep.allCases.map(\.chapter.rawValue)
+        #expect(chapters == chapters.sorted() && Set(chapters).count == WelcomeChapter.allCases.count)
+        #expect(WelcomeStep.privacy.rawValue < WelcomeStep.accounts.rawValue)
+        #expect(Set(WelcomeStep.allCases.map(\.page)).count == WelcomeStep.allCases.count - 1)
+    }
+
     /// 旧版本存下的顺序里没有新加的板块，它要补在后面而不是消失
     @Test func homeKeepsNewBlocks() {
         var layout = HomeLayout()
-        let all = layout.blocks
+        let all = layout.blocks(isInternational: false)
         #expect(all.count > 2)
         layout.order = [all[2].id, "gone", all[0].id]
-        #expect(layout.blocks.count == all.count)
-        #expect(layout.blocks.first?.id == all[2].id)
+        #expect(layout.blocks(isInternational: false).count == all.count)
+        #expect(layout.blocks(isInternational: false).first?.id == all[2].id)
         layout.hidden = [all[0].id]
-        #expect(!layout.visible.contains { $0.id == all[0].id })
+        #expect(!layout.visible(isInternational: false).contains { $0.id == all[0].id })
+    }
+
+    @Test func regionDecidesWhatComesFirst() {
+        var content = ContentSettings()
+        content.region = .mainland
+        #expect(content.streamingPlatforms == [.netease, .bilibili, .youtube])
+        #expect(HomeLayout().blocks(isInternational: content.isInternational).count == HomeLayout().blocks(isInternational: true).count)
+        content.region = .international
+        #expect(content.searchPlatforms(hasServer: true) == [.youtube, .netease, .bilibili, .subsonic, .local])
+        #expect(HomeLayout().blocks(isInternational: true)[2] == .shelf(.youtubePicks))
+    }
+
+    /// 拖动排序时，眼下看不到的平台留在原来的位置
+    @Test func searchOrderKeepsHiddenPlatforms() {
+        var content = ContentSettings()
+        content.region = .mainland
+        content.setSearchOrder([.local, .youtube, .netease, .bilibili])
+        #expect(content.searchPlatforms(hasServer: true) == [.local, .youtube, .netease, .bilibili, .subsonic])
+        content.usesYouTube = false
+        #expect(content.searchPlatforms(hasServer: false) == [.local, .netease, .bilibili])
+        content.setSearchOrder([.bilibili, .local, .netease])
+        content.usesYouTube = true
+        #expect(content.searchPlatforms(hasServer: false) == [.bilibili, .youtube, .local, .netease])
+    }
+
+    @Test func proxyAddressesAreChecked() throws {
+        let route = try #require(NetworkRoute.rules.proxy(isSocks: true, host: " 10.0.0.2 ", port: "1080"))
+        #expect(route.uri == "socks5://10.0.0.2:1080")
+        #expect(NetworkRoute.rules.savedProxy(uri: route.uri) == route)
+        #expect(NetworkRoute.rules.proxy(isSocks: false, host: "bad host", port: "80") == nil)
+        #expect(NetworkRoute.rules.resolver(url: "http://dns.example/dns-query") == nil)
+        #expect(NetworkRoute.rules.resolver(url: "https://dns.google/dns-query")?.title == "Google")
+        #expect(NetworkRoute.rules.resolver(url: "https://dns.example/q")?.servers.isEmpty == true)
     }
 
     @Test func outputButtonStaysInTheMiddle() {

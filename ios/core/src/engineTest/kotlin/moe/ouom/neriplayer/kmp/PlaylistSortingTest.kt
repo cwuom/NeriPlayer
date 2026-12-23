@@ -123,6 +123,9 @@ class PlaylistSortingTest {
         }
         val paths = files.map { it.relativePath }.toSet()
         store.syncLocalFiles(files, paths)
+        val hidden = store.hideLocalSongs(listOf(files[0].song.key))
+        store.unhideLocalSongs(hidden)
+        assertEquals(2 to 0, store.localSongs().size to store.hiddenFileCount(), "撤销后和没移走过一样")
         store.hideLocalSongs(listOf(files[0].song.key))
         assertEquals(listOf("b.mp3"), store.localSongs().map { it.id })
         assertEquals(paths, store.localFileStamps().keys, "扫描要当作没变过，不再读一遍")

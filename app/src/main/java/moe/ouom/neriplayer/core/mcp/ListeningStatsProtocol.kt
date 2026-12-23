@@ -8,12 +8,12 @@ import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportRank
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
-import moe.ouom.neriplayer.mod.workshop.WorkshopArgumentException
-import moe.ouom.neriplayer.mod.workshop.WorkshopTools
-import java.math.BigDecimal
+import java.time.DateTimeException
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.Base64
+import kotlin.math.floor
+import kotlin.math.min
 
 internal const val MCP_VERSION = "2025-11-25"
 internal val supportedMcpVersions = setOf(MCP_VERSION, "2025-06-18", "2025-03-26")
@@ -30,13 +30,13 @@ private val tool = Json.parseToJsonElement("""
      "annotations":{"readOnlyHint":true,"openWorldHint":false}}
 """)
 
-/** [mods] 是开发模组用的工具，用户没有打开这一项时为空，客户端也看不到它们 */
+/** [extension] 是开发模组用的工具，用户没有打开这一项时为空，客户端也看不到它们 */
 internal class ListeningStatsProtocol(
     private val read: suspend (ListeningReportWindow) -> ListeningReport,
-    private val mods: () -> WorkshopTools? = { null }
+    private val extension: () -> McpExtension? = { null }
 ) {
     /** 带着整份源码的请求比查统计大得多，只有打开了开发模组才放行 */
-    val maxRequestBytes: Int get() = if (mods() == null) MAX_REQUEST_BYTES else WorkshopTools.MAX_REQUEST_BYTES
+    val maxRequestBytes: Int get() = extension()?.maxRequestBytes ?: MAX_REQUEST_BYTES
 
     suspend fun reply(body: String): JsonObject? {
         if (exceedsJsonDepth(body)) return error(JsonNull, -32700, "Parse error")
@@ -58,22 +58,22 @@ internal class ListeningStatsProtocol(
                 put("protocolVersion", params?.text("protocolVersion")?.takeIf { it in supportedMcpVersions } ?: MCP_VERSION)
                 put("capabilities", buildJsonObject {
                     put("tools", buildJsonObject {})
-                    if (mods() != null) for (name in WORKSHOP_CAPABILITIES) put(name, buildJsonObject {})
+                    for (name in extension()?.capabilities.orEmpty()) put(name, buildJsonObject {})
                 })
                 put("serverInfo", buildJsonObject { put("name", "NeriPlayer"); put("version", "1") })
-                if (mods() != null) put("instructions", WorkshopTools.INSTRUCTIONS)
+                extension()?.let { put("instructions", it.instructions) }
             }
             "ping" -> buildJsonObject {}
-            "tools/list" -> buildJsonObject { put("tools", JsonArray(listOf(tool) + if (mods() == null) emptyList() else WorkshopTools.DEFINITIONS)) }
+            "tools/list" -> buildJsonObject { put("tools", JsonArray(listOf(tool) + extension()?.definitions.orEmpty())) }
             "tools/call" -> try {
                 call(params?.text("name").orEmpty(), params?.get("arguments") as? JsonObject ?: JsonObject(emptyMap()))
                     ?: return error(id, -32602, "Unknown tool")
-            } catch (invalid: WorkshopArgumentException) {
+            } catch (invalid: McpArgumentException) {
                 return error(id, -32602, invalid.message.orEmpty())
             }
             else -> try {
-                mods()?.let { workshopAnswer(it, method, params) } ?: return error(id, -32601, "Method not found")
-            } catch (invalid: WorkshopArgumentException) {
+                extension()?.answer(method, params) ?: return error(id, -32601, "Method not found")
+            } catch (invalid: McpArgumentException) {
                 return error(id, -32602, invalid.message.orEmpty())
             }
         }
@@ -81,8 +81,8 @@ internal class ListeningStatsProtocol(
     }
 
     private suspend fun call(name: String, args: JsonObject): JsonObject? {
-        if (name != TOOL) return mods()?.call(name, args)?.let { toolResult(it.text, it.structured, it.failed, it.jpeg) }
-        val period = parseWindow(args) ?: throw WorkshopArgumentException("Provide either a positive integer days or a valid period.")
+        if (name != TOOL) return extension()?.call(name, args)?.let { toolResult(it.text, it.structured, it.failed, it.jpeg) }
+        val period = parseWindow(args) ?: throw McpArgumentException("Provide either a positive integer days or a valid period.")
         return try {
             val stats = read(period).toMcpJson()
             toolResult(stats.toString(), stats, failed = false)
@@ -100,14 +100,15 @@ internal class ListeningStatsProtocol(
         args.text("period")?.let { return parsePeriod(it, today, zone) }
         val number = args["days"] as? JsonPrimitive ?: return null
         if (number.isString) return null
-        val days = number.content.toBigDecimalOrNull() ?: return null
-        if (days.signum() <= 0 || (days.scale() > 0 && days.stripTrailingZeros().scale() > 0)) return null
+        // 模型有时把整数写成 14.0，天数再多也只算到最早的日期
+        val days = number.content.toDoubleOrNull() ?: return null
+        if (!days.isFinite() || days < 1 || days != floor(days)) return null
         return recentDays(days, today, zone)
     }
 
-    private fun recentDays(days: BigDecimal, today: LocalDate, zone: ZoneId): ListeningReportWindow {
+    private fun recentDays(days: Double, today: LocalDate, zone: ZoneId): ListeningReportWindow {
         val availableDays = today.toEpochDay() - LocalDate.of(1, 1, 1).toEpochDay() + 1
-        val count = days.min(availableDays.toBigDecimal()).toLong()
+        val count = min(days, availableDays.toDouble()).toLong()
         return ListeningReportWindow(PlaybackStatsPeriod.ALL, today.minusDays(count - 1)..today, zone)
     }
 
@@ -122,7 +123,7 @@ internal class ListeningStatsProtocol(
         if (raw.startsWith("last:")) {
             val days = raw.removePrefix("last:").toIntOrNull() ?: return null
             if (days < 1) return null
-            return recentDays(days.toBigDecimal(), today, zone)
+            return recentDays(days.toDouble(), today, zone)
         }
         val start = parseDate(raw.substringBefore('/')) ?: return null
         val end = if ('/' in raw) parseDate(raw.substringAfter('/')) ?: return null else start
@@ -135,7 +136,7 @@ internal class ListeningStatsProtocol(
         if (value.length != 10) return null
         return try {
             LocalDate.parse(value).takeIf { it.year > 0 }
-        } catch (_: java.time.format.DateTimeParseException) {
+        } catch (_: DateTimeException) {
             null
         }
     }

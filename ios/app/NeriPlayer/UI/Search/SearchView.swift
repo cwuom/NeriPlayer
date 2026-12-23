@@ -27,10 +27,10 @@ struct SearchView: View {
     }
 
     private var platforms: [Platform] {
-        [.netease, .bilibili, .youtube] + (app.accounts.servers.isEmpty ? [] : [.subsonic]) + [.local]
+        app.settings.content.searchPlatforms(hasServer: !app.accounts.servers.isEmpty)
     }
 
-    private var platform: Platform { platforms.contains(app.settings.searchPlatform) ? app.settings.searchPlatform : .netease }
+    private var platform: Platform { platforms.contains(app.settings.searchPlatform) ? app.settings.searchPlatform : platforms[0] }
     private var kinds: [SearchKind] {
         switch platform {
         case .netease: [.songs, .playlists, .albums, .artists]

@@ -32,6 +32,7 @@ struct DownloadsPage: View {
         .confirmationDialog("取消全部下载？", isPresented: $clearsAll, titleVisibility: .visible) {
             Button("全部取消", role: .destructive) { app.downloads.cancelAll() }
         } message: { Text("排队和正在下的都会取消，已经下好的不会删。") }
+        .toolbar { if !list.isEmpty { ToolbarItem(placement: .topBarTrailing) { CurationButton(songs: list.map(\.song)) } } }
         .task(id: app.libraryRevision) { await load() }
     }
 

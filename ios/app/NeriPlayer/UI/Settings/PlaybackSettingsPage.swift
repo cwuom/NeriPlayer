@@ -26,6 +26,9 @@ struct PlaybackSettingsPage: View {
             } footer: { Text("15 分钟以上的内容从上次听到的地方接着放，连了多设备同步时别的设备也能接上。") }
             Section("播放页") {
                 NavigationLink("播放页底栏") { PlayerToolsPage().pageBackdrop() }
+                Picker("正在播放控件大小", selection: $settings.look.controlSize) { ForEach(PlayerControlSize.allCases) { Text($0.title).tag($0) } }
+                Picker("歌词页控件大小", selection: $settings.look.lyricControlSize) { ForEach(PlayerControlSize.allCases) { Text($0.title).tag($0) } }
+                Toggle("底部工具栏使用 Dock 样式", isOn: $settings.look.docksTools)
                 Toggle("播放页常亮", isOn: $settings.look.keepsPlayerAwake)
                 Toggle("滚动显示长歌名", isOn: $settings.look.scrollsTitles)
                 Toggle("显示编码和采样率", isOn: $settings.look.showsAudioDetails)
@@ -50,9 +53,10 @@ struct PlaybackSettingsPage: View {
 /// 三个平台各选一档音质
 struct QualityPickers: View {
     @Binding var quality: PlaybackSettings.Quality
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        ForEach([Platform.netease, .bilibili, .youtube], id: \.name) { platform in
+        ForEach(app.settings.content.streamingPlatforms, id: \.name) { platform in
             QualityPicker(platform: platform, quality: $quality[platform]) { Text(platform.displayName) }
         }
     }
@@ -95,8 +99,9 @@ struct ReportingPage: View {
                     note: "播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效。", missing: "登录对应平台后才能开启")
             section("同步到音乐服务器", isOn: $settings.playback.reportsServers, isAvailable: !app.accounts.servers.isEmpty,
                     note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启")
+            if app.accounts.netease != nil { FavoriteSyncSection() }
         }
-        .navigationTitle("播放记录同步")
+        .navigationTitle("跨平台同步")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: settings.playback) { app.applyPlayback(reload: false) }
     }

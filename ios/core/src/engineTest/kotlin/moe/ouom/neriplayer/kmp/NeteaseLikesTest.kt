@@ -126,4 +126,19 @@ class NeteaseLikesTest {
         addCode = 502
         assertEquals(2 to "不行", likes.addSongs(songs(4), "").let { it.failed to it.reason })
     }
+
+    /** 只收藏到网易云时，红心看账号里的，本机的收藏不动 */
+    @Test
+    fun cloudOnlyHeartsLeaveTheDeviceAlone() = runTest {
+        store.ensureFavorites()
+        like(1)
+        liked = listOf(2, 3)
+        likes.loadCloud()
+        assertEquals(setOf("netease:2", "netease:3"), likes.cloudKeys())
+        likes.setCloudOnly(5, true)
+        likes.setCloudOnly(2, false)
+        assertEquals(setOf("netease:3", "netease:5"), likes.cloudKeys())
+        assertEquals(2, sent("/radio/like"))
+        assertEquals(setOf(1), local())
+    }
 }

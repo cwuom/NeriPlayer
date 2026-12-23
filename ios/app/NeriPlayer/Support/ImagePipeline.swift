@@ -16,6 +16,7 @@ actor ImagePipeline {
     }()
     private let session: URLSession = {
         let configuration = URLSessionConfiguration.default
+        NetworkRoute.prepare(configuration)
         configuration.urlCache = URLCache(memoryCapacity: 0, diskCapacity: 200 << 20, directory: URL.cachesDirectory.appending(path: "covers"))
         configuration.requestCachePolicy = .returnCacheDataElseLoad
         configuration.httpShouldSetCookies = false

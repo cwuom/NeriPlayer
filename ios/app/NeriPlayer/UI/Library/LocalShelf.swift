@@ -49,10 +49,10 @@ struct LocalShelf: View {
                 groups(artists.filter { matches($0.name, filter) })
             case .albums:
                 tools(order: $albumOrder)
-                groups(albums.filter { matches($0.name + " " + $0.artist, filter) })
+                groups(albums.filter { matches("\($0.name) \($0.albumArtist) \($0.year)\n\($0.songTitles)", filter) })
             case .folders:
                 tools(order: $folderOrder)
-                folderRows(folders.filter { matches($0.path, filter) })
+                folderRows
             }
         }
         .onChange(of: section) { filter = "" }
@@ -72,16 +72,17 @@ struct LocalShelf: View {
 
     private func sort() {
         guard let value = index.value else { return }
-        artists = artistOrder.sort(value.artists, name: \.name, count: \.songCount, addedAt: \.addedAt)
-        albums = albumOrder.sort(value.albums, name: \.name, count: \.songCount, addedAt: \.addedAt)
-        folders = folderOrder.sort(value.folders, name: \.path, count: \.songCount, addedAt: \.addedAt)
+        artists = artistOrder.sort(value.artists)
+        // 没有专辑信息的那一组不参与排序，始终垫在最后
+        albums = albumOrder.sort(value.albums.filter { !$0.name.isEmpty }) + value.albums.filter(\.name.isEmpty)
+        folders = folderOrder.sort(value.folders, name: \.name, count: \.songCount, addedAt: \.addedAt)
     }
 
     private func tools(order: Binding<GroupOrder>) -> some View {
         HStack(spacing: 10) {
             FilterField(text: $filter)
             Menu {
-                Picker("排序", selection: order) { ForEach(GroupOrder.allCases) { Text($0.title).tag($0) } }
+                Picker("排序", selection: order) { ForEach(section == .albums ? GroupOrder.allCases : GroupOrder.common) { Text($0.title).tag($0) } }
             } label: {
                 Image(systemName: "arrow.up.arrow.down").font(.subheadline.weight(.semibold)).frame(width: 38, height: 38).background(Color(.tertiarySystemFill), in: .circle)
             }
@@ -110,12 +111,12 @@ struct LocalShelf: View {
         placeholder(isEmpty: list.isEmpty, symbol: section == .artists ? "music.microphone" : "square.stack")
         CoverGrid(items: list, id: \.self) { group, side in
             let isArtist = group.kind == .artist
-            NavigationLink(value: Route.group(kind: group.kind, name: group.name, artist: group.artist)) {
+            NavigationLink(value: Route.group(kind: group.kind, name: group.name, artist: group.artist, key: group.key)) {
                 VStack(alignment: isArtist ? .center : .leading, spacing: 7) {
                     CoverImage(reference: group.coverUrl, size: side, cornerRadius: isArtist ? side / 2 : 12, symbol: isArtist ? "music.microphone" : "square.stack")
                     VStack(alignment: isArtist ? .center : .leading, spacing: 2) {
-                        Text(group.name).font(.footnote.weight(.medium))
-                        Text(isArtist ? String(localized: "\(group.songCount) 首") : group.artist).font(.caption).foregroundStyle(.secondary)
+                        Text(group.displayName).font(.footnote.weight(.medium))
+                        Text(isArtist || group.name.isEmpty ? String(localized: "\(group.songCount) 首") : group.albumArtist).font(.caption).foregroundStyle(.secondary)
                     }
                     .lineLimit(1)
                 }
@@ -125,28 +126,74 @@ struct LocalShelf: View {
         }
     }
 
+    /// 平时从共同的上一层开始往下点；搜索时把各层名字对得上的都列出来
     @ViewBuilder
-    private func folderRows(_ list: [LibraryFolder]) -> some View {
-        placeholder(isEmpty: list.isEmpty, symbol: "folder")
+    private var folderRows: some View {
+        let root = index.value?.folderRoot, isSearching = !filter.trimmed.isEmpty
+        let shown = folders.filter { isSearching ? matches($0.displayName, filter) : $0.parent == root && $0.path != root }
+        placeholder(isEmpty: isSearching ? shown.isEmpty : root == nil, symbol: "folder")
         LazyVStack(spacing: 14) {
-            ForEach(list, id: \.path) { folder in
-                let name = folder.path.isEmpty ? String(localized: "NeriPlayer 文件夹") : folder.name
-                NavigationLink(value: Route.folder(path: folder.path, name: name)) {
-                    ShelfRow(covers: [folder.coverUrl].compactMap { $0 }, symbol: "folder.fill") {
-                        Text(name)
-                    } detail: {
-                        // 名字相同的文件夹要看得出在哪里
-                        if folder.path.contains("/") { Text(verbatim: folder.path) } else { Text("\(folder.songCount) 首") }
-                    }
-                }
-                .buttonStyle(.plain)
+            if !isSearching, let top = folders.first(where: { $0.path == root }) {
+                FolderRow(folder: top, title: top.path.isEmpty ? String(localized: "全部位置") : top.displayName)
             }
+            ForEach(shown, id: \.path) { FolderRow(folder: $0, showsLocation: isSearching) }
         }
     }
 }
 
+extension LibraryGroup {
+    var displayName: String { kind == .album && name.isEmpty ? String(localized: "未知专辑") : name }
+    /// 合辑没有统一的歌手
+    var albumArtist: String { name.isEmpty || !artist.isEmpty ? artist : String(localized: "群星") }
+}
+
+extension LibraryFolder {
+    var displayName: String { path.isEmpty ? String(localized: "NeriPlayer 文件夹") : name }
+    /// 根目录没有上一层
+    var parent: String? { path.isEmpty ? nil : path.split(separator: "/").dropLast().joined(separator: "/") }
+}
+
+/// 一个文件夹，按住可以整个移出媒体库
+struct FolderRow: View {
+    let folder: LibraryFolder
+    var title: String?
+    var showsLocation = false
+    @Environment(AppModel.self) private var app
+    @State private var isRemoving = false
+
+    var body: some View {
+        let name = title ?? folder.displayName
+        NavigationLink(value: Route.folder(path: folder.path, name: name)) {
+            ShelfRow(covers: [folder.coverUrl].compactMap { $0 }, symbol: "folder.fill") {
+                Text(name)
+            } detail: {
+                // 名字相同的文件夹要看得出在哪里
+                if showsLocation, folder.path.contains("/") {
+                    Text(verbatim: folder.path)
+                } else if folder.folderCount > 0 {
+                    Text("\(folder.songCount) 首 · \(folder.folderCount) 个文件夹")
+                } else {
+                    Text("\(folder.songCount) 首")
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            Button("从本地库移除", systemImage: "minus.circle", role: .destructive) { isRemoving = true }
+        }
+        .confirmationDialog("从本地库移除", isPresented: $isRemoving, titleVisibility: .visible) {
+            Button("移除", role: .destructive) {
+                app.perform { app.removeFromLibrary(try await app.core.libraryFolder(path: folder.path)?.allSongs ?? []) }
+            }
+        } message: { Text("「\(name)」里的 \(folder.songCount) 首歌曲会移出本地库，音频文件会保留在原来的位置。") }
+    }
+}
+
 enum GroupOrder: String, CaseIterable, Identifiable {
-    case count, recent, name
+    case count, recent, name, artist, year
+
+    /// 歌手和文件夹没有歌手名和年份可排
+    static let common = [GroupOrder.count, .recent, .name]
 
     var id: Self { self }
 
@@ -155,11 +202,27 @@ enum GroupOrder: String, CaseIterable, Identifiable {
         case .count: "歌曲最多在前"
         case .recent: "最近添加在前"
         case .name: "按名称"
+        case .artist: "按歌手排序"
+        case .year: "按发行年份排序"
+        }
+    }
+
+    func sort(_ groups: [LibraryGroup]) -> [LibraryGroup] {
+        switch self {
+        case .count, .recent, .name: sort(groups, name: \.name, count: \.songCount, addedAt: \.addedAt)
+        case .artist:
+            // 合辑没有单一歌手，排在有歌手的专辑后面；同一位歌手的从早到晚
+            groups.map { (item: $0, artist: $0.artist.isEmpty ? "\u{FFFF}" : $0.artist, year: $0.year == 0 ? .max : $0.year, name: $0.name) }.sorted { a, b in
+                let order = a.artist.localizedStandardCompare(b.artist)
+                if order != .orderedSame { return order == .orderedAscending }
+                return a.year != b.year ? a.year < b.year : a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }.map(\.item)
+        case .year: sort(groups, name: \.name, count: \.year, addedAt: \.addedAt)
         }
     }
 
     func sort<Item>(_ items: [Item], name: (Item) -> String, count: (Item) -> Int32, addedAt: (Item) -> Int64) -> [Item] {
-        let keyed = items.map { (item: $0, name: name($0), value: self == .count ? Int64(count($0)) : self == .recent ? addedAt($0) : 0) }
+        let keyed = items.map { (item: $0, name: name($0), value: self == .name ? 0 : self == .recent ? addedAt($0) : Int64(count($0))) }
         return keyed.sorted { $0.value != $1.value ? $0.value > $1.value : $0.name.localizedStandardCompare($1.name) == .orderedAscending }.map(\.item)
     }
 }

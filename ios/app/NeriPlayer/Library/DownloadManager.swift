@@ -187,6 +187,19 @@ final class DownloadManager {
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
     }
 
+    /// 一次查一批，没有文件的不在里面
+    func files(of songs: [Song]) async -> [String: SongFileWriter.Target] {
+        let records = Dictionary((try? await core.downloads())?.map { ($0.song.key, $0.fileName) } ?? []) { first, _ in first }
+        var found: [String: SongFileWriter.Target] = [:]
+        for song in songs {
+            let url: URL
+            if let path = song.relativePath, !song.isRemote { url = LocalLibrary.documents.appending(path: path) }
+            else if let name = records[song.key] { url = Self.folder.appending(path: name) } else { continue }
+            if FileManager.default.fileExists(atPath: url.path) { found[song.key] = .init(url: url, isDownload: song.isRemote) }
+        }
+        return found
+    }
+
     func delete(_ song: Song) async throws {
         let record = try await core.downloads().first { $0.song.key == song.key }
         if let record {
@@ -473,6 +486,8 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
+        configuration.proxyConfigurations = NetworkRoute.proxies
+        NetworkRoute.prepare(configuration)
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.httpMaximumConnectionsPerHost = DownloadSettings.parallelLimit

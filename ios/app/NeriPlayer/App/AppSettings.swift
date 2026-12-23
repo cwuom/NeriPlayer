@@ -21,11 +21,24 @@ final class AppSettings {
     /// 媒体库标签的先后，第一个是进来时打开的
     var librarySources: [LibrarySource] { didSet { store.set(librarySources.map(\.rawValue), forKey: Key.librarySources) } }
     var keepScreenOn: Bool { didSet { store.set(keepScreenOn, forKey: Key.keepScreenOn) } }
-    var syncFavorites: Bool { didSet { store.set(syncFavorites, forKey: Key.syncFavorites) } }
+    /// 点网易云歌曲的红心时，收藏到哪里
+    var favoriteTarget: SyncFavoriteTarget { didSet { store.set(favoriteTarget.name, forKey: Key.favoriteTarget) } }
+    /// 收藏网易云歌单时，账号里也收藏
+    /// 听完歌以后隔多久才同步一次听歌记录，0 是每次都同步
+    var historySyncMinutes: Int { didSet { store.set(historySyncMinutes, forKey: Key.historySyncMinutes) } }
+    static let historySyncChoices = [0, 10, 15, 30]
+    var syncsNeteasePlaylists: Bool { didSet { store.set(syncsNeteasePlaylists, forKey: Key.syncsNeteasePlaylists) } }
+    var content: ContentSettings { didSet { save(content, Key.content) } }
+    var network: NetworkSettings { didSet { save(network, Key.network) } }
     var insight: InsightSettings { didSet { save(insight, Key.insight) } }
     var remembersSearches: Bool { didSet { store.set(remembersSearches, forKey: Key.remembersSearches) } }
+    /// 关了 YouTube 时，媒体库里也没有它的标签
+    var shownLibrarySources: [LibrarySource] { librarySources.filter { $0 != .youtube || content.usesYouTube } }
     /// 第一次打开时的引导看过了
     var hasOnboarded: Bool { didSet { store.set(hasOnboarded, forKey: Key.onboarded) } }
+    /// 同意的是哪一版使用说明，0 是还没同意过
+    var acceptedStatement: Int { didSet { store.set(acceptedStatement, forKey: Key.acceptedStatement) } }
+    var hasConsented: Bool { acceptedStatement >= Statement.version }
     var searchPlatform: Platform { didSet { store.set(searchPlatform.name, forKey: Key.searchPlatform) } }
 
     /// 0 是不留，-1 是不限制
@@ -36,9 +49,9 @@ final class AppSettings {
         self.store = store
         store.register(defaults: [
             Key.cacheLimit: 1024,
+            Key.historySyncMinutes: 10,
             Key.keepScreenOn: true,
-            Key.remembersSearches: true,
-            Key.searchPlatform: Platform.netease.name
+            Key.remembersSearches: true
         ])
         playback = SettingsCoder.decode(store.data(forKey: Key.playback), fallback: PlaybackSettings())
         download = SettingsCoder.decode(store.data(forKey: Key.download), fallback: DownloadSettings())
@@ -54,12 +67,18 @@ final class AppSettings {
         let sources = (store.stringArray(forKey: Key.librarySources) ?? []).compactMap(LibrarySource.init)
         librarySources = sources + LibrarySource.allCases.filter { !sources.contains($0) }
         keepScreenOn = store.bool(forKey: Key.keepScreenOn)
-        syncFavorites = store.bool(forKey: Key.syncFavorites)
+        favoriteTarget = .named(store.string(forKey: Key.favoriteTarget))
+        syncsNeteasePlaylists = store.bool(forKey: Key.syncsNeteasePlaylists)
+        historySyncMinutes = store.integer(forKey: Key.historySyncMinutes)
+        let content = SettingsCoder.decode(store.data(forKey: Key.content), fallback: ContentSettings())
+        self.content = content
+        network = SettingsCoder.decode(store.data(forKey: Key.network), fallback: NetworkSettings())
         insight = SettingsCoder.decode(store.data(forKey: Key.insight), fallback: InsightSettings())
         remembersSearches = store.bool(forKey: Key.remembersSearches)
         hasOnboarded = store.bool(forKey: Key.onboarded)
+        acceptedStatement = store.integer(forKey: Key.acceptedStatement)
         let saved = store.string(forKey: Key.searchPlatform)
-        searchPlatform = Platform.entries.first { $0.name == saved } ?? .netease
+        searchPlatform = Platform.entries.first { $0.name == saved } ?? content.streamingPlatforms[0]
     }
 
     private func save(_ value: some Encodable, _ key: String) { store.set(try? JSONEncoder().encode(value), forKey: key) }
@@ -96,8 +115,41 @@ final class AppSettings {
         let sources = (values[Key.librarySources] as? [String] ?? []).compactMap(LibrarySource.init)
         if Set(sources).count == sources.count { librarySources = sources + librarySources.filter { !sources.contains($0) } }
         keepScreenOn = values[Key.keepScreenOn] as? Bool ?? keepScreenOn
-        syncFavorites = values[Key.syncFavorites] as? Bool ?? syncFavorites
+        if let target = values[Key.favoriteTarget] as? String { favoriteTarget = .named(target) }
+        syncsNeteasePlaylists = values[Key.syncsNeteasePlaylists] as? Bool ?? syncsNeteasePlaylists
+        if let minutes = values[Key.historySyncMinutes] as? Int, Self.historySyncChoices.contains(minutes) { historySyncMinutes = minutes }
+        content = group(Key.content, content)
+        network = group(Key.network, network)
         remembersSearches = values[Key.remembersSearches] as? Bool ?? remembersSearches
+    }
+
+    /// 全部恢复成刚装好的样子。账号、歌单和下载都不动，也不用重新走一遍引导
+    func reset() {
+        let name = "settings.defaults"
+        let empty = UserDefaults(suiteName: name)!
+        empty.removePersistentDomain(forName: name)
+        let fresh = AppSettings(store: empty)
+        Key.all.forEach { store.removeObject(forKey: $0) }
+        playback = fresh.playback
+        download = fresh.download
+        cacheLimitMegabytes = fresh.cacheLimitMegabytes
+        lyrics = fresh.lyrics
+        lyricCard = fresh.lyricCard
+        look = fresh.look
+        home = fresh.home
+        accent = fresh.accent
+        appearance = fresh.appearance
+        sound = fresh.sound
+        vocals = fresh.vocals
+        librarySources = fresh.librarySources
+        keepScreenOn = fresh.keepScreenOn
+        favoriteTarget = fresh.favoriteTarget
+        syncsNeteasePlaylists = fresh.syncsNeteasePlaylists
+        historySyncMinutes = fresh.historySyncMinutes
+        content = fresh.content
+        network = fresh.network
+        insight = fresh.insight
+        remembersSearches = fresh.remembersSearches
     }
 
     private enum Key {
@@ -114,15 +166,24 @@ final class AppSettings {
         static let vocals = "vocals"
         static let librarySources = "library.sources"
         static let keepScreenOn = "lyrics.keepScreenOn"
-        static let syncFavorites = "favorites.sync.netease"
+        static let favoriteTarget = "favorites.target"
+        static let syncsNeteasePlaylists = "playlists.sync.netease"
+        static let historySyncMinutes = "sync.history.minutes"
+        static let content = "content"
+        static let network = "network"
         static let insight = "insight"
         static let remembersSearches = "search.history"
         static let searchPlatform = "search.platform"
         static let onboarded = "onboarded"
+        static let acceptedStatement = "statement.accepted"
         /// 写进备份文件的
         static let all = [
             playback, download, cacheLimit, lyrics, lyricCard, look, home, accent, appearance, sound, vocals, librarySources,
-            keepScreenOn, syncFavorites, insight, remembersSearches
+            keepScreenOn, favoriteTarget, syncsNeteasePlaylists, historySyncMinutes, content, network, insight, remembersSearches
         ]
     }
+}
+
+extension SyncFavoriteTarget {
+    static func named(_ name: String?) -> SyncFavoriteTarget { entries.first { $0.name == name } ?? .local }
 }

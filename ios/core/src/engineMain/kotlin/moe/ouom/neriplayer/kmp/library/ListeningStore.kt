@@ -145,6 +145,17 @@ internal class ListeningStore(private val context: LibraryContext) {
     private fun Database.Session.firstPlayedAt(): Long? =
         query("SELECT payload FROM track_stats") { FirstPlayOnly.serializer().unpack(it.getBlob(0))?.firstPlayedAt ?: 0L }.filter { it > 0 }.minOrNull()
 
+    /** 早期的数据只有总账，说不清是哪天听的 */
+    suspend fun hasUndatedListening(): Boolean = database.use {
+        total(null).heardMs > (queryOne("SELECT COALESCE(SUM(heard_ms), 0) FROM day_stats") { it.getLong(0) } ?: 0L)
+    }
+
+    /** 这段日子听过的歌里，最早一次是哪天听的，可能比这段日子还早 */
+    suspend fun earliestDay(range: ListeningRange?): Long? = database.use {
+        val heard = if (range == null) "" else " WHERE song_key IN (SELECT song_key FROM day_stats WHERE local_day BETWEEN ${range.first} AND ${range.last})"
+        query("SELECT payload FROM track_stats$heard") { FirstPlayOnly.serializer().unpack(it.getBlob(0))?.firstPlayedAt ?: 0L }.filter { it > 0 }.minOrNull()
+    }?.let(::localDay)
+
     /** 清空的时刻也会同步出去，其他设备在那之前的统计一起清掉 */
     suspend fun clear() = context.edit {
         listOf("track_stats", "day_stats").forEach { execute("DELETE FROM $it") }

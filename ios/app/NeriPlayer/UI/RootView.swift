@@ -12,8 +12,11 @@ struct RootView: View {
         Group {
             if let failure = app.startupFailure {
                 FailureView(kind: failure) { Task { await app.start() } }
-            } else {
+            } else if app.settings.hasConsented {
                 tabs
+            } else {
+                // 同意使用说明之前不建首页，免得它先去各平台取内容
+                Color(.systemGroupedBackground).ignoresSafeArea()
             }
         }
         .overlay(alignment: .top) {
@@ -21,13 +24,16 @@ struct RootView: View {
                 ToastView(toast: toast).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
             }
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if app.isOffline, app.settings.hasConsented { OfflineNotice().transition(.move(edge: .top).combined(with: .opacity)) }
+        }
         .fullScreenCover(isPresented: $router.showsPlayer) {
             NowPlayingView()
                 .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
                 .modifier(CommonSheets())
         }
-        .fullScreenCover(isPresented: .init(get: { app.isReady && !app.settings.hasOnboarded }, set: { _ in })) { WelcomeView() }
-        .modifier(CommonSheets(isActive: !router.showsPlayer && app.settings.hasOnboarded))
+        .fullScreenCover(isPresented: .init(get: { app.isReady && !(app.settings.hasOnboarded && app.settings.hasConsented) }, set: { _ in })) { WelcomeView() }
+        .modifier(CommonSheets(isActive: !router.showsPlayer && app.settings.hasOnboarded && app.settings.hasConsented))
         .onChange(of: sizeClass) { _, size in
             if size == .compact { router.leaveSidebar(app.playlists) }
         }
@@ -68,6 +74,18 @@ struct RootView: View {
         .tabViewStyle(.sidebarAdaptable)
         .onChange(of: router.tab) { router.playlistPath = [] }
         .modifier(MiniPlayerAccessory(zoom: playerZoom))
+    }
+}
+
+/// 断网时顶上的一小条，恢复以后自己收起
+private struct OfflineNotice: View {
+    var body: some View {
+        Label("当前处于脱机模式", systemImage: "wifi.slash")
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 5)
+            .background(Color(.secondarySystemGroupedBackground))
     }
 }
 

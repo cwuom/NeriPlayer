@@ -4,12 +4,13 @@ import SwiftUI
 struct VocalToolButton: View {
     let show: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.controlScale) private var scale
 
     var body: some View {
         let vocals = app.vocals
         let isBusy = vocals.isOn && (vocals.report.phase == .preparing || vocals.report.phase == .catchingUp)
         Image(systemName: vocals.isOn && vocals.isBlocked ? "microphone.slash" : vocals.isOn ? "music.microphone.circle.fill" : "music.microphone")
-            .font(.system(size: vocals.isOn && !vocals.isBlocked ? 21 : 17, weight: .medium))
+            .font(.system(size: (vocals.isOn && !vocals.isBlocked ? 21 : 17) * scale, weight: .medium))
             .contentTransition(.symbolEffect(.replace))
             .symbolEffect(.pulse, isActive: isBusy)
             .foregroundStyle(.white.opacity(vocals.isOn ? 1 : 0.6))

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// 设置里的每一页。能从搜索、链接直接打开
 enum SettingsPage: String, CaseIterable, Hashable {
-    case look, home, tabs, playback, sound, lyrics, recommend, together, reporting, storage, traffic, backup, general, about
+    case look, home, tabs, playback, sound, lyrics, recommend, together, reporting, storage, network, traffic, content, backup, general, about
 
     var title: LocalizedStringResource {
         switch self {
@@ -14,9 +14,11 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .lyrics: "歌词"
         case .recommend: "推荐与情绪"
         case .together: "一起听"
-        case .reporting: "播放记录同步"
+        case .reporting: "跨平台同步"
         case .storage: "下载与缓存"
+        case .network: "网络"
         case .traffic: "流量统计"
+        case .content: "内容与发现"
         case .backup: "备份与恢复"
         case .general: "通用"
         case .about: "关于"
@@ -35,7 +37,9 @@ enum SettingsPage: String, CaseIterable, Hashable {
         case .together: "person.2"
         case .reporting: "clock.arrow.circlepath"
         case .storage: "arrow.down.circle"
+        case .network: "network"
         case .traffic: "antenna.radiowaves.left.and.right"
+        case .content: "globe"
         case .backup: "externaldrive"
         case .general: "gearshape"
         case .about: "info.circle"
@@ -58,7 +62,9 @@ struct SettingsPageView: View {
         case .together: TogetherSettingsPage(opensPanel: true)
         case .reporting: ReportingPage()
         case .storage: StorageSettingsPage()
+        case .network: NetworkPage()
         case .traffic: TrafficPage()
+        case .content: ContentPage()
         case .backup: BackupPage()
         case .general: GeneralPage()
         case .about: AboutPage()
@@ -105,6 +111,10 @@ struct SettingEntry: Identifiable {
         .init("允许听众操作", .together), .init("一起听服务器", .together), .init("朋友看到的名字", .together), .init("重置身份", .together),
         .init("下载音质", .storage), .init("允许用移动网络下载", .storage), .init("同时下载几首", .storage), .init("自动下载喜欢的音乐", .storage), .init("文件名", .storage),
         .init("把歌名、歌词和封面写进文件", .storage), .init("缓存上限", .storage), .init("清除缓存", .storage),
+        .init("网易云歌曲收藏同步", .reporting), .init("网易云歌单收藏同步", .reporting),
+        .init("自定义代理", .network), .init("绕过系统代理", .network), .init("DNS over HTTPS（DoH）", .network),
+        .init("使用地区", .content), .init("启用 YouTube", .content), .init("默认内容语言", .content), .init("默认内容国家或地区", .content), .init("隐藏露骨内容", .content),
+        .init("隐藏音乐视频", .content), .init("YouTube 播放源", .content), .init("探索来源顺序", .content),
         .init("导出歌单和听歌记录", .backup), .init("从备份恢复", .backup), .init("导出设置", .backup),
         .init("语言", .general), .init("触感反馈", .general), .init("记录搜索历史", .general), .init("运行日志", .general),
         .init("项目主页", .about), .init("开源许可", .about),

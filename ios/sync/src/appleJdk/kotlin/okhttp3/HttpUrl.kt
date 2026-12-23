@@ -12,6 +12,8 @@ class HttpUrl private constructor(
     val encodedQuery: String?,
     private val encodedFragment: String?
 ) {
+    val username: String get() = decode(credentials.removeSuffix("@").substringBefore(':'))
+    val password: String get() = decode(credentials.removeSuffix("@").substringAfter(':', ""))
     val encodedPath: String get() = encodedSegments.joinToString("/", prefix = "/")
     val pathSegments: List<String> get() = encodedSegments.map(::decode)
     val pathSize: Int get() = encodedSegments.size

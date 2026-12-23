@@ -10,6 +10,13 @@ struct Toast: Equatable, Identifiable {
     let id = UUID()
     var text: LocalizedStringResource
     var symbol: String
+    var action: Action?
+
+    /// 提示上的按钮，比如撤销
+    struct Action {
+        let title: LocalizedStringKey
+        let run: () -> Void
+    }
 
     static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
 }
@@ -33,6 +40,8 @@ final class AppModel {
     @ObservationIgnored let sound: SoundModel
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let together: TogetherModel
+    /// 第一次用到时才建
+    @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored let wallpaper = Wallpaper()
     @ObservationIgnored private(set) var surfaces: SystemSurfaces?
     @ObservationIgnored private let bridge: PlaybackBridge
@@ -57,35 +66,46 @@ final class AppModel {
     /// 曲库改动计数，页面用它当刷新标识
     private(set) var libraryRevision: Int64 = 0
     private(set) var isOnCellular = false
+    /// 断网要稳定一会儿才算，切换网络时不闪一下
+    private(set) var isOffline = false
+    @ObservationIgnored private var offlineCheck: Task<Void, Never>?
     private(set) var toast: Toast?
 
-    init() {
+    /// 同一个数据库只能有一份。安全模式里导出歌单也用它，不用把整个应用建起来
+    static let sharedCore: MusicCore = {
         let support = URL.applicationSupportDirectory
         try? FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        settings = AppSettings()
-        cache = StreamCache(
-            directory: URL.cachesDirectory.appending(path: "streams", directoryHint: .isDirectory),
-            limitBytes: settings.cacheLimitBytes
-        )
-        core = MusicCore(
+        return MusicCore(
             config: CoreConfig(
                 databasePath: support.appending(path: "library.db").path,
                 documentsPath: URL.documentsDirectory.path,
                 downloadsPath: DownloadManager.folder.path,
                 syncPath: support.appending(path: "sync", directoryHint: .isDirectory).path,
                 syncCachePath: URL.cachesDirectory.appending(path: "sync", directoryHint: .isDirectory).path,
-                deviceName: UIDevice.current.model,
-                language: Bundle.main.preferredLocalizations.first?.hasPrefix("zh") == true ? "zh-CN" : "en"
+                deviceName: UIDevice.current.model
             ),
             vault: KeychainVault()
         )
+    }()
+
+    init() {
+        settings = AppSettings()
+        // 任何连接建立之前
+        NetworkRoute.apply(settings.network)
+        cache = StreamCache(
+            directory: URL.cachesDirectory.appending(path: "streams", directoryHint: .isDirectory),
+            limitBytes: settings.cacheLimitBytes
+        )
+        core = Self.sharedCore
         downloads = DownloadManager(core: core, settings: settings, cache: cache)
         local = LocalLibrary(core: core)
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
         insights = InsightRunner(core: core, player: player, cache: cache)
         lyrics = LyricsModel(core: core, player: player, settings: settings)
-        core.syncFavoritesToNetease = settings.syncFavorites
+        core.content = settings.content.choices
+        core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
+        core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
         settings.insight.apply(to: core.insights)
         core.comments.useGuard(guard: CommentGuard())
         aligner = WordAligner(core: core, player: player, settings: settings, lyrics: lyrics, cache: cache) { [bridge] in bridge.sound(of: $0) }
@@ -123,6 +143,7 @@ final class AppModel {
         // 接着放还是从头放，要在读上次的列表之前就告诉它
         applyPlayback(reload: false)
         do {
+            try await core.setFavoriteTarget(target: settings.favoriteTarget)
             try await core.start()
         } catch {
             startupFailure = error.kind
@@ -251,6 +272,10 @@ final class AppModel {
         perform {
             try await self.core.setCollectionSaved(ref: ref, saved: wanted)
             self.show(wanted ? "已收藏，在媒体库的“收藏”里" : "已取消收藏", symbol: wanted ? "star.fill" : "star.slash")
+            do { try await self.core.subscribe(ref: ref, saved: wanted) } catch {
+                guard !error.isCancellation else { return }
+                self.show("本地收藏已更新，未能确认网易云歌单同步结果。", symbol: "exclamationmark.triangle")
+            }
         }
     }
 
@@ -291,6 +316,16 @@ final class AppModel {
         saveTraffic()
         TrafficMeter.shared.isOnCellular = cellular
         isOnCellular = cellular
+        offlineCheck?.cancel()
+        if online {
+            if isOffline { withAnimation(Motion.gentle) { isOffline = false } }
+        } else if !isOffline {
+            offlineCheck = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                guard !Task.isCancelled else { return }
+                withAnimation(Motion.gentle) { self?.isOffline = true }
+            }
+        }
         applyPlayback(reload: false)
         aligner.set(isOnCellular: cellular)
         downloads.networkChanged(online: online, cellular: cellular)
@@ -305,7 +340,11 @@ final class AppModel {
 
     /// 从备份里恢复了设置以后，让各处照新的来
     func settingsRestored() {
-        core.syncFavoritesToNetease = settings.syncFavorites
+        core.content = settings.content.choices
+        core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
+        core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
+        NetworkRoute.apply(settings.network)
+        Task { try? await core.setFavoriteTarget(target: settings.favoriteTarget) }
         insightSettingsChanged()
         cache.setLimit(settings.cacheLimitBytes)
         applyPlayback(reload: true)
@@ -365,6 +404,17 @@ final class AppModel {
         show("心动模式暂时拿不到推荐，按原队列继续播放", symbol: "bolt.heart")
     }
 
+    private func curationFinished(_ applied: Int, _ failed: Int) {
+        guard applied + failed > 0 else { return }
+        show(failed == 0 ? "词图写入完成，共 \(applied) 首" : "词图写入完成：成功 \(applied) 首，失败 \(failed) 首")
+        Task {
+            _ = try? await local.scan()
+            // 同一个文件换了封面，名字没变，内存里还是旧图
+            await ImagePipeline.shared.clearMemory()
+            surfaces?.changed()
+        }
+    }
+
     func toggleDislike(_ song: Song) {
         perform {
             let marked = try await self.core.dislikes.toggle(song: song).boolValue
@@ -381,13 +431,29 @@ final class AppModel {
 
     // MARK: 提示
 
-    func show(_ text: LocalizedStringResource, symbol: String = "checkmark") {
+    func show(_ text: LocalizedStringResource, symbol: String = "checkmark", action: Toast.Action? = nil) {
         toastTask?.cancel()
-        withAnimation(Motion.snappy) { toast = Toast(text: text, symbol: symbol) }
+        withAnimation(Motion.snappy) { toast = Toast(text: text, symbol: symbol, action: action) }
         toastTask = Task {
-            try? await Task.sleep(for: .seconds(2.6))
+            // 有按钮的多留一会儿，来得及点
+            try? await Task.sleep(for: .seconds(action == nil ? 2.6 : 6))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { toast = nil }
+        }
+    }
+
+    /// 只移出媒体库，文件留在原处，可以马上撤销
+    func removeFromLibrary(_ songs: [Song]) {
+        let keys = songs.filter { $0.relativePath != nil }.map(\.key)
+        perform {
+            let hidden = try await self.core.hideLocalSongs(keys: keys)
+            guard hidden.count > 0 else { return self.show("这些歌曲来自其他歌单，请到对应的歌单里移除", symbol: "info.circle") }
+            self.show("已从本地库移除 \(Int(hidden.count)) 首歌曲", action: .init(title: "撤销") {
+                self.perform {
+                    try await self.core.unhideLocalSongs(hidden: hidden)
+                    self.show("已撤销", symbol: "arrow.uturn.backward")
+                }
+            })
         }
     }
 
@@ -477,8 +543,13 @@ final class AppModel {
 
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
-        guard settings.syncFavorites, accounts.netease != nil else { return }
+        guard settings.favoriteTarget != .local, accounts.netease != nil else { return }
         do {
+            if settings.favoriteTarget == .netease {
+                try await core.likes.loadCloud()
+                if isManual { show("收藏已同步") }
+                return
+            }
             let report = try await core.likes.sync(retrySkipped: isManual)
             guard isManual else { return }
             if report.skipped + report.pending > 0 {

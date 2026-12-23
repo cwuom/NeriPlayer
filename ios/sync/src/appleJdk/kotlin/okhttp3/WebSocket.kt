@@ -6,6 +6,7 @@ import java.io.IOException
 import moe.ouom.neriplayer.kmp.jdk.synchronized
 import moe.ouom.neriplayer.kmp.jdk.toByteArray
 import moe.ouom.neriplayer.kmp.jdk.toNSData
+import moe.ouom.neriplayer.engine.network.SessionRoute
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPURLResponse
@@ -147,6 +148,7 @@ private object WebSockets {
 
     private val session = NSURLSession.sessionWithConfiguration(
         NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
+            SessionRoute.apply(this)
             HTTPShouldSetCookies = false
             HTTPCookieStorage = null
             URLCache = null

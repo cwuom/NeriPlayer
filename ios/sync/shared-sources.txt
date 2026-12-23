@@ -104,6 +104,8 @@ modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/parser/Y
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/auth/YouTubeAuthImportParser.kt
 modules/network/src/main/java/moe/ouom/neriplayer/network/http/parsing/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/auth/NeteaseQrAppChannel.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/auth/NeteasePhoneLoginRules.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/client/NeteaseRiskControlCodes.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/auth/YouTubeAuthBundleSupport.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/auth/YouTubeCookieSupport.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/youtube/api/auth/YouTubeAuthRecoveryPolicy.kt
@@ -130,3 +132,21 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/ltw/**/*.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/PlaybackCommand.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/units/MeasureUnits.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/*.kt
+
+# 批量补全歌词和封面：流程、规则和进度都在这里，两端只各写一套读写文件的接口
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationCoordinator.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationModels.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationPolicy.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/curation/EmbeddedAssets.kt
+
+# 使用地区、代理和加密解析的规则
+modules/common/src/main/java/moe/ouom/neriplayer/common/locale/RegionSignals.kt
+modules/network/src/main/java/moe/ouom/neriplayer/network/proxy/NetworkProxyEndpoint.kt
+modules/network/src/main/java/moe/ouom/neriplayer/network/proxy/DnsProvider.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/settings/playback/FavoriteTarget.kt
+
+# 本地专辑归类、文件夹层级和按文件名的自然顺序
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/library/*.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/local/library/LocalAlbumBuilder.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/local/library/LocalFolderTreeBuilder.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/local/library/LocalSongLocation.kt

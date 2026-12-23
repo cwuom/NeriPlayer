@@ -317,6 +317,12 @@ internal class Database(
                     fingerprint TEXT NOT NULL PRIMARY KEY,
                     chosen_at INTEGER NOT NULL
                 ) WITHOUT ROWID"""
+            ),
+            listOf(
+                // 专辑归类要用的标签。修改时间归零，下次扫描时每个文件都重新读一遍
+                "ALTER TABLE local_songs ADD COLUMN album_artist TEXT NOT NULL DEFAULT ''",
+                "ALTER TABLE local_songs ADD COLUMN year INTEGER NOT NULL DEFAULT 0",
+                "UPDATE local_songs SET modified_at = 0"
             )
         )
     }

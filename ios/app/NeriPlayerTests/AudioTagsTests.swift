@@ -77,6 +77,33 @@ struct AudioTagsTests {
 
     @Test func m4aWithHeaderLast() async throws { try await check(make("a.m4a", kAudioFormatMPEG4AAC)) }
 
+    /// 补全歌词和封面之前要先知道文件里已经有什么，写不进去的格式直接说不行
+    @Test func embeddedPartsAreCounted() throws {
+        for (name, format) in [("e.flac", kAudioFormatFLAC), ("e.m4a", kAudioFormatMPEG4AAC)] {
+            let url = try make(name, format), copy = folder.appending(path: "copy-\(name)")
+            #expect(try AudioTags.embedded(in: url) == .init())
+            #expect(try AudioTags.write(fields, cover: cover, to: url))
+            let found = try #require(try AudioTags.embedded(in: url))
+            #expect(found.coverBytes >= cover.count / 2 && found.lyricBytes > 20)
+            // 只有译文不算有歌词
+            try FileManager.default.copyItem(at: url, to: copy)
+            #expect(try AudioTags.write([.init(name: "TITLE", value: "晴天"), .init(name: "LYRICS:TRANSLATION", value: "[00:01.00]flower")], cover: nil, to: copy))
+            #expect(try AudioTags.embedded(in: copy)?.lyricBytes == 0)
+        }
+        let wave = try make("e.caf", kAudioFormatLinearPCM)
+        #expect(try AudioTags.embedded(in: wave) == nil)
+    }
+
+    @Test func releaseYearsComeInManyForms() {
+        for (text, year) in ["2020": 2020, "2020-03-01": 2020, "01.03.2020": 2020, "℗ 1998 Sony": 1998, "": 0, "0000": 0, "12": 0, "20200301": 2020] {
+            #expect(AlbumTags.releaseYear(text) == year, "\(text)")
+        }
+    }
+
+    @Test func albumPositionsMatchTheSharedRule() {
+        #expect(AlbumTags(track: 7).position == 1007 && AlbumTags(track: 3, disc: 2).position == 2003 && AlbumTags(disc: 2).position == 0)
+    }
+
     /// 平台给的多半是文件头在前面的，声音数据的位置要跟着挪
     @Test func m4aWithHeaderFirst() async throws {
         let source = try make("source.m4a", kAudioFormatMPEG4AAC)

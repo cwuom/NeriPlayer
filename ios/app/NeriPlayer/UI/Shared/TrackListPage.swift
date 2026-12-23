@@ -99,6 +99,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     var source: CollectionRef?
     /// 专辑里每首封面都一样，只显示序号
     var showsCovers = true
+    /// 每首歌在第几碟，和歌曲一一对应；按原来的顺序看时分碟列出来
+    var discs: [Int] = []
     /// 没有歌但有别的内容可看时不写
     var emptyText: LocalizedStringKey? = "这里还没有歌"
     /// 每首歌第三行的小字，键是歌曲标识
@@ -351,24 +353,32 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             keys.move(fromOffsets: source, toOffset: target)
             editing?.move?(keys)
         } : nil
-        ForEach(shown, id: \.element.key) { index, song in
-            SongRow(
-                song: song, number: index + 1, showsCover: showsCovers, detail: details[song.key], showsDuration: true,
-                note: notes[song.key], isSelecting: isSelecting
-            ) {
-                app.player.play(songs, at: index, playlist: playlist, from: source)
+        if discs.count == songs.count, words.isEmpty, order == .original {
+            ForEach(Array(Set(discs)).sorted(), id: \.self) { disc in
+                titleRow(.init(text: "第 \(disc) 碟")).listRowBackground(Color.clear)
+                ForEach(shown.filter { discs[$0.offset] == disc }, id: \.element.key) { index, song in row(song, at: index) }
             }
-            .onAppear { rowMoved(song.key, isVisible: true) }
-            .onDisappear { rowMoved(song.key, isVisible: false) }
-            .listRowInsets(.init(top: 7, leading: 14, bottom: 7, trailing: 8))
-            .listRowBackground(Rectangle().fill(isSelecting && selection.contains(song.key) ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear)))
-            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                // 不标成 destructive：那样系统会先把行抹掉，删文件还要确认一次，取消后行会跳回来
-                if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove([song]) }.tint(.red) }
-            }
+        } else {
+            ForEach(shown, id: \.element.key) { index, song in row(song, at: index) }.onMove(perform: move)
         }
-        .onMove(perform: move)
         if shown.isEmpty, !words.isEmpty { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
+    }
+
+    private func row(_ song: Song, at index: Int) -> some View {
+        SongRow(
+            song: song, number: index + 1, showsCover: showsCovers, detail: details[song.key], showsDuration: true,
+            note: notes[song.key], isSelecting: isSelecting
+        ) {
+            app.player.play(songs, at: index, playlist: playlist, from: source)
+        }
+        .onAppear { rowMoved(song.key, isVisible: true) }
+        .onDisappear { rowMoved(song.key, isVisible: false) }
+        .listRowInsets(.init(top: 7, leading: 14, bottom: 7, trailing: 8))
+        .listRowBackground(Rectangle().fill(isSelecting && selection.contains(song.key) ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear)))
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            // 不标成 destructive：那样系统会先把行抹掉，删文件还要确认一次，取消后行会跳回来
+            if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove([song]) }.tint(.red) }
+        }
     }
 
     private func titleRow(_ title: SongsTitle) -> some View {
@@ -448,11 +458,11 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
 extension TrackListPage where Extra == EmptyView {
     init(
-        header: Header, content: Loadable<[Song]>, playlist: Int64 = 0, showsCovers: Bool = true, emptyText: LocalizedStringKey? = "这里还没有歌",
+        header: Header, content: Loadable<[Song]>, playlist: Int64 = 0, showsCovers: Bool = true, discs: [Int] = [], emptyText: LocalizedStringKey? = "这里还没有歌",
         retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil, @ViewBuilder actions: () -> Actions
     ) {
         self.init(
-            header: header, content: content, playlist: playlist, showsCovers: showsCovers, emptyText: emptyText, retry: retry,
+            header: header, content: content, playlist: playlist, showsCovers: showsCovers, discs: discs, emptyText: emptyText, retry: retry,
             editing: editing, sorting: sorting, actions: actions, extra: { EmptyView() }
         )
     }

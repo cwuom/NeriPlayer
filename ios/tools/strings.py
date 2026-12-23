@@ -2,6 +2,7 @@
 """维护 iOS 的界面文案。文案以中文为键, 译文能用安卓的就直接用, 两端说法保持一致。
 
   strings.py add < 文件            每行 `中文|English`, 有单复数时 `中文|one|other`, # 代表数字
+                                   只写中文时从安卓找现成的英文, 找不到的列出来
   strings.py android               从安卓的字符串资源补译文, 只补空缺
   strings.py missing 语言 [起 止]   列出还缺译文的文案: 中文<TAB>英文
   strings.py import 语言 < 文件     写入译文, 每行 `中文<TAB>译文`, 单复数写成 `中文<TAB>one=…<TAB>other=…`
@@ -173,12 +174,34 @@ def from_android(catalog):
 # 命令
 
 
+def borrow(key, chinese, english):
+    """安卓有同样的中文、英文又只有一种说法时直接用它"""
+    names = [name for name, forms in chinese.items() if shape(forms.get(None) or forms.get("other", "")) == shape(key) and name in english]
+    found = []
+    for name in names:
+        source = chinese[name].get(None) or chinese[name]["other"]
+        forms = {quantity: convert(key, source, text) for quantity, text in english[name].items()}
+        if forms and all(forms.values()) and forms not in found:
+            found.append(forms)
+    return found[0] if len(found) == 1 else None
+
+
 def add(catalog, lines):
-    added = 0
+    added, unknown = 0, []
+    chinese, english = android("values-zh"), android("values")
     for line in filter(None, (line.rstrip("\n") for line in lines)):
         key, *values = line.split("|")
+        key = key.replace("\\n", "\n")
         kind = next((kind for _, kind in placeholders(key) if kind in ("lld", "d")), "lld")
         if key in catalog["strings"]:
+            continue
+        if not values:
+            forms = borrow(key, chinese, english)
+            if forms is None:
+                unknown.append(line)
+                continue
+            catalog["strings"][key] = {"localizations": {"en": localization(forms)}}
+            added += 1
             continue
         forms = {None: values[0]} if len(values) == 1 else {name: text.replace("#", f"%{kind}") for name, text in zip(("one", "other"), values)}
         broken = [text for text in forms.values() if not fits(key, text)]
@@ -187,6 +210,8 @@ def add(catalog, lines):
         catalog["strings"][key] = {"localizations": {"en": localization(forms)}}
         added += 1
     print(f"added {added}")
+    for line in unknown:
+        print(line)
 
 
 def missing(catalog, language, start=0, end=None):

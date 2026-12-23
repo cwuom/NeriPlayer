@@ -22,24 +22,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import moe.ouom.neriplayer.data.local.media.tags.editableCoverDecodeSampleSize
 
-/** 嵌入封面的目标尺寸；车机与蓝牙常见解码上限在 500~1000 之间，原图只建议给大屏设备 */
-enum class EmbeddedCoverSizePreset(val maxEdgePx: Int?) {
-    COMPACT(500),
-    STANDARD(1000),
-    ORIGINAL(null)
-}
-
-data class PreparedEmbeddedCover(
-    val reference: String,
-    val byteSize: Int,
-    val width: Int,
-    val height: Int
-)
-
 data class EmbeddedCoverDimensions(val width: Int, val height: Int)
-
-/** [newlyCreated] 表示文件由这次提交创建，写入失败且没有其他歌曲引用时可以删除 */
-data class CommittedEmbeddedCover(val reference: String, val newlyCreated: Boolean)
 
 /** EXIF 方向对应的像素变换；嵌入封面不保留 EXIF，必须先把像素转正 */
 data class CoverOrientation(val rotationDegrees: Int, val mirrored: Boolean) {

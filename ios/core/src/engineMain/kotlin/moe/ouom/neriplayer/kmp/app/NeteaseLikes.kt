@@ -45,7 +45,7 @@ class NeteaseLikes internal constructor(
     private val cloud: NeteaseLibrary,
     private val userId: () -> Long?,
     private val likedPlaylist: suspend () -> String,
-    private val onLocalChange: suspend () -> Unit
+    private val onChange: suspend () -> Unit
 ) {
     private val mutex = Mutex()
 
@@ -56,6 +56,30 @@ class NeteaseLikes internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun sync(retrySkipped: Boolean): LikesReport = guarded { mutex.withLock { withContext(Dispatchers.Default) { reconcile(requireUser(), retrySkipped) } } }
+
+    /** 只收藏到网易云时，红心以网易云账号里的为准。换了账号要重新读 */
+    private var cloudOnly: Pair<Long, Set<Long>>? = null
+
+    /** 网易云账号里喜欢的歌，还没读到时为空 */
+    internal fun cloudKeys(): Set<String> = cloudOnly?.takeIf { it.first == userId() }?.second?.mapTo(HashSet()) { "netease:$it" }.orEmpty()
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun loadCloud() = guarded {
+        mutex.withLock {
+            val user = requireUser()
+            cloudOnly = user to withContext(Dispatchers.Default) { cloud.likedIds(user).toHashSet() }
+        }
+        onChange()
+    }
+
+    internal suspend fun setCloudOnly(songId: Long, liked: Boolean) {
+        mutex.withLock {
+            val user = requireUser()
+            netease.setLiked(songId.toString(), liked)
+            cloudOnly?.takeIf { it.first == user }?.let { (_, ids) -> cloudOnly = user to if (liked) ids + songId else ids - songId }
+        }
+        onChange()
+    }
 
     /** 只改网易云那边。没改成时留下记号，下次同步会补上 */
     internal suspend fun setLiked(songId: Long, liked: Boolean) = mutex.withLock {
@@ -130,7 +154,7 @@ class NeteaseLikes internal constructor(
                 val now = localIds()
                 saveShared(user, (shared intersect (now + confirmed)) + (now intersect confirmed))
                 refused = ignored + skipped
-                onLocalChange()
+                onChange()
             }
         }
         return LikesReport(

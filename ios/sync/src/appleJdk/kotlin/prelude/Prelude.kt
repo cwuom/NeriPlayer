@@ -127,6 +127,7 @@ object Math {
 }
 
 object Character {
+    fun digit(char: Char, radix: Int): Int = char.digitToIntOrNull(radix) ?: -1
     fun isHighSurrogate(char: Char): Boolean = char.isHighSurrogate()
     fun isLowSurrogate(char: Char): Boolean = char.isLowSurrogate()
     fun toChars(codePoint: Int): CharArray = if (codePoint < 0x10000) charArrayOf(codePoint.toChar()) else charArrayOf(

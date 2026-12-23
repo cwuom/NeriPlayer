@@ -12,7 +12,7 @@ struct PlaylistPage: View {
     @State private var attempt = 0
 
     private enum Panel: Identifiable {
-        case sort, history, netease
+        case sort, history, netease, curation
         var id: Self { self }
     }
 
@@ -45,6 +45,7 @@ struct PlaylistPage: View {
             ),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { panel = .sort }
         ) {
+            Button("匹配歌词与封面", systemImage: "wand.and.sparkles") { panel = .curation }
             Button("操作记录", systemImage: "clock.arrow.circlepath") { panel = .history }
             if app.accounts.netease != nil { Button("同步到网易云歌单…", systemImage: "icloud.and.arrow.up") { panel = .netease } }
         }
@@ -53,7 +54,11 @@ struct PlaylistPage: View {
             case .sort: SortSheet(playlistId: id, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false))
             case .history: PlaylistHistorySheet(playlistId: id)
             case .netease: NeteaseCopySheet(songs: songs.value ?? [])
+            case .curation: CurationSheet(songs: songs.value ?? [])
             }
+        }
+        .toolbar {
+            if app.curation.isRunning { ToolbarItem(placement: .topBarTrailing) { CurationButton(songs: songs.value ?? []) } }
         }
         .task(id: "\(app.libraryRevision)-\(attempt)") {
             do {
@@ -88,6 +93,7 @@ struct LocalSongsPage: View {
             editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
         ) {
+            Button("重新扫描", systemImage: "arrow.clockwise") { rescan() }.disabled(app.local.isScanning)
             if hidden > 0 {
                 Button("恢复移除的 \(hidden) 首", systemImage: "arrow.uturn.backward") {
                     app.perform {
@@ -101,7 +107,7 @@ struct LocalSongsPage: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button("导入", systemImage: "plus") { isImporting = true }
-                Button("重新扫描", systemImage: "arrow.clockwise") { rescan() }.disabled(app.local.isScanning)
+                CurationButton(songs: songs.value ?? [])
             }
         }
         .refreshable { _ = try? await app.local.scan() }
@@ -116,7 +122,7 @@ struct LocalSongsPage: View {
             }
         }
         .confirmationDialog(deleting.count > 1 ? "怎么处理这 \(deleting.count) 首？" : "怎么处理《\(deleting.first?.title ?? "")》？", isPresented: .init(get: { !deleting.isEmpty }, set: { if !$0 { deleting = [] } }), titleVisibility: .visible, presenting: deleting) { list in
-            Button("只从列表里移除") { app.perform { try await app.core.hideLocalSongs(keys: list.map(\.key)) } }
+            Button("只从列表里移除") { app.removeFromLibrary(list) }
             Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
         .task(id: app.libraryRevision) {
@@ -142,7 +148,7 @@ struct LocalSongsPage: View {
     }
 }
 
-/// 一次取来就不再变的列表：文件夹、热点、相似歌曲
+/// 一次取来就不再变的列表：热点、相似歌曲
 struct FixedSongsPage: View {
     let title: String
     var subtitle = ""
@@ -177,28 +183,25 @@ struct SongsPage: View {
     }
 }
 
-/// 某位歌手或某张专辑在媒体库里的歌
-struct LibraryGroupPage: View {
-    let kind: CollectionKind
+/// 某位歌手在媒体库里的歌
+struct LibraryArtistPage: View {
     let name: String
-    let artist: String
     let includesHeard: Bool
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var detail = Loadable<CollectionDetail>.loading
 
     var body: some View {
-        let isArtist = kind == .artist
         TrackListPage(
             header: .init(
-                title: name, subtitle: isArtist ? (includesHeard ? String(localized: "收藏和听过的歌") : String(localized: "媒体库里的歌")) : artist,
-                covers: Array(distinctCovers(detail.value?.songs ?? []).prefix(1)), symbol: isArtist ? "music.microphone" : "square.stack", isRound: isArtist
+                title: name, subtitle: includesHeard ? String(localized: "收藏和听过的歌") : String(localized: "媒体库里的歌"),
+                covers: Array(distinctCovers(detail.value?.songs ?? []).prefix(1)), symbol: "music.microphone", isRound: true
             ),
-            content: detail.map(\.songs), showsCovers: isArtist, retry: { Task { await load() } }
+            content: detail.map(\.songs), retry: { Task { await load() } }
         )
         .toolbar {
             if let page = detail.value?.ref, page.platform != .local {
-                Button(isArtist ? "歌手主页" : "完整专辑", systemImage: isArtist ? "music.microphone" : "square.stack") { router.open(.collection(page)) }
+                Button("歌手主页", systemImage: "music.microphone") { router.open(.collection(page)) }
             }
         }
         .task(id: app.libraryRevision) { await load() }
@@ -206,9 +209,107 @@ struct LibraryGroupPage: View {
 
     private func load() async {
         do {
-            let value = try await app.core.libraryGroup(kind: kind, name: name, artist: artist, includesHeard: includesHeard)
+            let value = try await app.core.libraryArtist(name: name, includesHeard: includesHeard)
             withAnimation(Motion.gentle) { detail = .ready(value) }
         } catch { if !error.isCancellation { detail = .failed(error.kind) } }
+    }
+}
+
+/// 媒体库里的一张专辑，按碟和曲目号排好
+struct LibraryAlbumPageView: View {
+    let key: String
+    let name: String
+    let artist: String
+    let includesHeard: Bool
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @State private var album = Loadable<LibraryAlbumPage>.loading
+
+    var body: some View {
+        let songs = album.value?.songs ?? []
+        TrackListPage(
+            header: .init(
+                title: name.isEmpty ? String(localized: "未知专辑") : name, subtitle: subtitle,
+                covers: Array(distinctCovers(songs).prefix(1)), symbol: "square.stack"
+            ),
+            content: album.map(\.songs), showsCovers: name.isEmpty, discs: (album.value?.discs ?? []).map(\.intValue), retry: { Task { await load() } }
+        ) {
+            LocalRemovalButton(songs: songs)
+        }
+        .toolbar {
+            if let page = app.core.albumPage(songs: songs, name: name) {
+                Button("完整专辑", systemImage: "square.stack") { router.open(.collection(page)) }
+            }
+        }
+        .task(id: app.libraryRevision) { await load() }
+    }
+
+    private var subtitle: String {
+        let owner = artist.isEmpty && !name.isEmpty ? String(localized: "群星") : artist, year = album.value?.year ?? 0
+        return [owner, year > 0 ? String(year) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func load() async {
+        do {
+            let value = try await app.core.libraryAlbum(key: key, name: name, artist: artist, includesHeard: includesHeard)
+            withAnimation(Motion.gentle) { album = .ready(value) }
+        } catch { if !error.isCancellation { album = .failed(error.kind) } }
+    }
+}
+
+/// 一个文件夹：先是下一层的文件夹，再是直接放在这里的歌。播放和批量操作只管这里的歌
+struct LibraryFolderPageView: View {
+    let path: String
+    let name: String
+    @Environment(AppModel.self) private var app
+    @State private var page = Loadable<LibraryFolderPage?>.loading
+    /// 连子文件夹一起列出来
+    @State private var showsAll = false
+
+    var body: some View {
+        let folder = page.value ?? nil, songs = (showsAll ? folder?.allSongs : folder?.songs) ?? []
+        let folders = showsAll ? [] : (folder?.folders ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        TrackListPage(
+            header: .init(title: name, subtitle: path.contains("/") ? path : "", covers: distinctCovers(folder?.allSongs ?? []), symbol: "folder.fill"),
+            content: page.map { _ in songs }, emptyText: folders.isEmpty ? "这个文件夹里已经没有本地歌曲了" : nil,
+            retry: { Task { await load() } }
+        ) {
+            LocalRemovalButton(songs: folder?.allSongs ?? [])
+        } extra: {
+            if let folder, !folder.folders.isEmpty {
+                Picker("歌曲", selection: $showsAll.animation(Motion.gentle)) {
+                    Text("按文件夹").tag(false)
+                    Text("全部歌曲").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowSeparator(.hidden)
+                .selectionDisabled()
+            }
+            ForEach(folders, id: \.path) { item in
+                FolderRow(folder: item).listRowInsets(.init(top: 7, leading: 0, bottom: 7, trailing: 0)).selectionDisabled()
+            }
+        }
+        .task(id: app.libraryRevision) { await load() }
+    }
+
+    private func load() async {
+        do {
+            let value = try await app.core.libraryFolder(path: path)
+            withAnimation(Motion.gentle) { page = .ready(value) }
+        } catch { if !error.isCancellation { page = .failed(error.kind) } }
+    }
+}
+
+/// “更多”菜单里把整张专辑或整个文件夹移出媒体库；只有自己导入的文件能移
+private struct LocalRemovalButton: View {
+    let songs: [Song]
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if songs.contains(where: { $0.relativePath != nil }) {
+            // 菜单里弹不出确认框；移除不动文件，提示上就能撤销
+            Button("从本地库移除", systemImage: "minus.circle", role: .destructive) { app.removeFromLibrary(songs) }
+        }
     }
 }
 

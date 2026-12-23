@@ -65,7 +65,7 @@ struct NeteaseTargets: View {
     }
 }
 
-/// 设置里的网易云红心同步
+/// 设置里的网易云红心和歌单收藏同步
 struct FavoriteSyncSection: View {
     @State private var isRunning = false
     @Environment(AppModel.self) private var app
@@ -73,15 +73,18 @@ struct FavoriteSyncSection: View {
     var body: some View {
         @Bindable var settings = app.settings
         Section {
-            Picker("网易云歌曲收藏同步", selection: $settings.syncFavorites) {
-                Text("仅本地").tag(false)
-                Text("本地和网易云").tag(true)
+            Picker("网易云歌曲收藏同步", selection: $settings.favoriteTarget) {
+                Text("仅本地").tag(SyncFavoriteTarget.local)
+                Text("仅网易云").tag(SyncFavoriteTarget.netease)
+                Text("本地和网易云").tag(SyncFavoriteTarget.both)
             }
-            .onChange(of: settings.syncFavorites) { _, value in
-                app.core.syncFavoritesToNetease = value
-                if value { run() }
+            .onChange(of: settings.favoriteTarget) { _, target in
+                app.perform {
+                    try await app.core.setFavoriteTarget(target: target)
+                    if target != .local { run() }
+                }
             }
-            if settings.syncFavorites {
+            if settings.favoriteTarget != .local {
                 Button { run() } label: {
                     HStack {
                         Text(isRunning ? "正在同步收藏" : "立即同步")
@@ -92,6 +95,9 @@ struct FavoriteSyncSection: View {
                 .disabled(isRunning)
             }
         } footer: { Text("两边同步会先合并已有收藏，之后同步新增和取消收藏。") }
+        Section {
+            Toggle("网易云歌单收藏同步", isOn: $settings.syncsNeteasePlaylists).onChange(of: settings.syncsNeteasePlaylists) { _, value in app.core.syncsNeteasePlaylists = value }
+        } footer: { Text("在歌单详情或长按菜单中收藏、取消收藏时，同时更新网易云账号。已有收藏不受影响。") }
     }
 
     private func run() {

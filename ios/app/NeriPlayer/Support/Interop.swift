@@ -42,6 +42,12 @@ extension TimingRequest: @retroactive @unchecked Sendable {}
 extension WordTimes: @retroactive @unchecked Sendable {}
 extension HeardTimes: @retroactive @unchecked Sendable {}
 extension SyncLyricAlignPlan: @retroactive @unchecked Sendable {}
+extension CurationState: @retroactive @unchecked Sendable {}
+extension CurationRow: @retroactive @unchecked Sendable {}
+extension SongCuration: @retroactive @unchecked Sendable {}
+extension FileTag: @retroactive @unchecked Sendable {}
+extension EmbeddedAssets: @retroactive @unchecked Sendable {}
+extension PreparedCover: @retroactive @unchecked Sendable {}
 extension SyncConnection: @retroactive @unchecked Sendable {}
 extension RoamingState: @retroactive @unchecked Sendable {}
 extension HeartbeatState: @retroactive @unchecked Sendable {}
@@ -50,6 +56,9 @@ extension DislikeRule: @retroactive @unchecked Sendable {}
 extension NeteaseRoamingMode: @retroactive @unchecked Sendable {}
 extension LibraryIndex: @retroactive @unchecked Sendable {}
 extension LibraryGroup: @retroactive @unchecked Sendable {}
+extension LibraryAlbumPage: @retroactive @unchecked Sendable {}
+extension LibraryFolderPage: @retroactive @unchecked Sendable {}
+extension HiddenSongs: @retroactive @unchecked Sendable {}
 extension SongComment: @retroactive @unchecked Sendable {}
 extension CommentPage: @retroactive @unchecked Sendable {}
 extension CommentEmote: @retroactive @unchecked Sendable {}

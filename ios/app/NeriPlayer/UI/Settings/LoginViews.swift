@@ -22,6 +22,15 @@ enum LoginSite: String, Identifiable {
         }
     }
 
+    init?(_ platform: Platform) {
+        switch platform {
+        case .netease: self = .netease
+        case .bilibili: self = .bilibili
+        case .youtube: self = .youtube
+        default: return nil
+        }
+    }
+
     var domain: String {
         switch self {
         case .netease: "163.com"
@@ -47,16 +56,23 @@ enum LoginSite: String, Identifiable {
         }
     }
 
-    var ways: [LoginWay] { self == .youtube ? [.web, .paste] : [.web, .code, .paste] }
+    var ways: [LoginWay] {
+        switch self {
+        case .netease: [.web, .code, .phone, .paste]
+        case .bilibili: [.web, .code, .paste]
+        case .youtube: [.web, .paste]
+        }
+    }
 }
 
 enum LoginWay: String {
-    case web, code, paste
+    case web, code, phone, paste
 
     var title: LocalizedStringKey {
         switch self {
         case .web: "网页"
         case .code: "扫码"
+        case .phone: "手机号"
         case .paste: "粘贴 Cookie"
         }
     }
@@ -88,6 +104,7 @@ struct SignInSheet: View {
                 switch way {
                 case .web: WebLoginView(site: site, isBusy: $isBusy, onDone: welcome)
                 case .code: QrLoginView(site: site, isBusy: $isBusy, onDone: welcome) { way = .web }
+                case .phone: PhoneLoginView(isBusy: $isBusy, onDone: welcome) { way = .code }
                 case .paste: PasteLoginView(site: site, isBusy: $isBusy, onDone: welcome)
                 }
             }
@@ -178,6 +195,7 @@ private struct LoginWebView: UIViewRepresentable {
         let configuration = WKWebViewConfiguration()
         // 用完即弃的会话，退出登录后不会在网页里留着旧账号
         configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore.proxyConfigurations = NetworkRoute.proxies
         if site == .youtube {
             // 谷歌只认写全了名字的浏览器，系统网页控件默认的标识少一截
             configuration.applicationNameForUserAgent = "Version/18.0 Mobile/15E148 Safari/604.1"

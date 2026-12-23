@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.app
 
 import java.io.File
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
@@ -8,13 +9,16 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
+import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.engine.account.PastedLogin
 import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
@@ -46,9 +50,11 @@ import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.VideoSkips
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
-import moe.ouom.neriplayer.kmp.library.folderPath
-import moe.ouom.neriplayer.kmp.library.inGroup
-import moe.ouom.neriplayer.kmp.library.libraryIndex
+import moe.ouom.neriplayer.kmp.library.HiddenSongs
+import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
+import moe.ouom.neriplayer.kmp.library.LibraryFolderPage
+import moe.ouom.neriplayer.kmp.library.LibraryShelves
+import moe.ouom.neriplayer.kmp.library.ShelvedSong
 import moe.ouom.neriplayer.kmp.library.platformPage
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.WordTimings
@@ -88,9 +94,11 @@ import moe.ouom.neriplayer.kmp.sound.SoundStudio
 import moe.ouom.neriplayer.kmp.sound.TextCache
 import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
+import moe.ouom.neriplayer.kmp.youtube.ContentChoices
 import moe.ouom.neriplayer.kmp.youtube.YouTubeAccount
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
+import moe.ouom.neriplayer.kmp.youtube.YouTubeRules
 
 /** 登录凭据的存放处，iOS 上是系统钥匙串 */
 interface CredentialVault {
@@ -113,13 +121,12 @@ class CoreConfig(
     /** 放同步临时文件的目录，系统可以随时清掉 */
     val syncCachePath: String,
     /** 在其他设备的同步记录里显示的名字 */
-    val deviceName: String,
-    /** 界面语言，YouTube Music 的栏目名跟着它走 */
-    val language: String = "zh-CN"
+    val deviceName: String
 )
 
+/** [savedAtMs] 是最近一次登录或确认有效的时间，[isExpired] 表示平台说登录已经失效 */
 @Serializable
-data class AccountInfo(val userId: String, val name: String, val avatarUrl: String? = null)
+data class AccountInfo(val userId: String, val name: String, val avatarUrl: String? = null, val savedAtMs: Long = 0, val isExpired: Boolean = false)
 
 data class ServerInfo(val id: String, val name: String, val address: String, val username: String)
 
@@ -158,7 +165,7 @@ class MusicCore internal constructor(
     private val neteaseLibrary = NeteaseLibrary(neteaseTransport)
     private val bili = BiliApi(http)
     private val biliCollections = BiliCollections(bili)
-    private val youtube = YouTubeApi(http, config.language)
+    private val youtube = YouTubeApi(http).also { it.preferences = YouTubeRules { content } }
     private val youtubeAccount = YouTubeAccount(http, youtube) { vault.write(KEY_YOUTUBE, it) }.also { youtube.session = it }
     private val youtubeCatalog = YouTubeCatalog(youtube)
     private val subsonic = SubsonicApi(http)
@@ -171,8 +178,17 @@ class MusicCore internal constructor(
     private val accounts = MutableStateFlow(AccountsState())
     private val favorites = MutableStateFlow<Set<String>>(emptySet())
 
-    /** “我喜欢的音乐”和网易云红心是否互相同步 */
-    var syncFavoritesToNetease: Boolean = false
+    /** 平台内容的偏好，界面改了设置就换一份 */
+    @Volatile
+    var content: ContentChoices = ContentChoices()
+
+    /** 点网易云歌曲的红心时，收藏到哪里 */
+    val favoriteTarget: FavoriteTarget get() = favoriteTargetState
+
+    private var favoriteTargetState = FavoriteTarget.LOCAL
+
+    /** 收藏或取消收藏网易云歌单时，是否同时更新网易云账号 */
+    var syncsNeteasePlaylists: Boolean = false
 
     /** 自己划的跳过片段 */
     val videoSkips: VideoSkips = VideoSkips(libraryContext, SponsorBlock(http), bili::partOf, mainDispatcher) { player }
@@ -186,7 +202,7 @@ class MusicCore internal constructor(
             override suspend fun recordPlay(song: Song) = library.recordPlay(song)
             override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) {
                 statistics.record(song, heardMs, session)
-                sync.syncIfStale()
+                sync.syncHistory()
             }
             override suspend fun save(name: String, value: String?) = library.setValue(name, value)
             override suspend fun load(name: String): String? = library.value(name)
@@ -210,6 +226,9 @@ class MusicCore internal constructor(
 
     val lyrics: SongLyrics = SongLyrics(lyricsRepository, edits)
     val files: SongFiles = SongFiles(lyricsRepository)
+
+    /** 给一整张歌单的文件补歌词和封面 */
+    val curation: SongCuration = SongCuration(scope, library, lyricsRepository, edits) { player.state.value.song?.key }
 
     /** 听着歌声给歌词补上逐字时间 */
     val wordTimings: WordTimings = WordTimings(database, libraryContext.now)
@@ -252,7 +271,7 @@ class MusicCore internal constructor(
 
     val likes: NeteaseLikes = NeteaseLikes(
         library, netease, neteaseLibrary, userId = { accounts.value.netease?.userId?.toLongOrNull() }, likedPlaylist = ::likedPlaylist
-    ) { favorites.value = library.favoriteKeys() }
+    ) { showFavorites() }
 
     val organizer: PlaylistOrganizer = PlaylistOrganizer(library)
 
@@ -271,9 +290,24 @@ class MusicCore internal constructor(
         loadAccounts()
     }
 
+    /** 界面上该亮的红心。只收藏到网易云时，网易云歌曲看账号里的，其余的看本机 */
+    private suspend fun showFavorites() {
+        val local = library.favoriteKeys()
+        favorites.value = if (likesOnlyInCloud) local.filterTo(HashSet()) { !it.startsWith("netease:") } + likes.cloudKeys() else local
+    }
+
+    private val likesOnlyInCloud: Boolean get() = favoriteTargetState == FavoriteTarget.NETEASE && accounts.value.netease != null
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setFavoriteTarget(target: FavoriteTarget) = guarded {
+        if (target == favoriteTargetState) return@guarded
+        favoriteTargetState = target
+        showFavorites()
+    }
+
     /** 曲库被整批改写之后，常驻内存的几份名单跟着更新 */
     private suspend fun reloadLibrary() {
-        favorites.value = library.favoriteKeys()
+        showFavorites()
         edits.loadRenamed()
         dislikes.load()
     }
@@ -285,7 +319,7 @@ class MusicCore internal constructor(
         if (library.isNew()) vault.clear()
         library.ensureFavorites()
         loadAccounts()
-        favorites.value = library.favoriteKeys()
+        showFavorites()
         edits.loadRenamed()
         dislikes.load()
         // 播放状态只允许在主线程改
@@ -499,6 +533,9 @@ class MusicCore internal constructor(
     fun qrSignIn(platform: Platform): QrSignIn =
         QrSignIn(scope, if (platform == Platform.NETEASE) NeteaseQrSource(http) else BiliQrSource(http)) { signIn(platform, PastedLogin(it)) }
 
+    /** 用手机号登录网易云 */
+    val neteasePhone: NeteasePhoneSignIn = NeteasePhoneSignIn(http) { signIn(Platform.NETEASE, PastedLogin(it)) }
+
     private suspend fun signIn(platform: Platform, login: PastedLogin): AccountInfo = when (platform) {
         Platform.NETEASE -> signInNetease(login.cookies)
         Platform.BILIBILI -> signInBilibili(login.cookies)
@@ -506,12 +543,51 @@ class MusicCore internal constructor(
         else -> throw NeriException(ErrorKind.UNKNOWN, "no login for ${platform.name}")
     }
 
+    private suspend fun neteaseProfile() = netease.profile()?.let { AccountInfo(it.userId.toString(), it.nickname, it.avatarUrl, nowMs()) }
+
+    private suspend fun biliProfile() = bili.profile()?.let { AccountInfo(it.mid.toString(), it.name, it.avatarUrl, nowMs()) }
+
+    private suspend fun youtubeProfile(old: AccountInfo) =
+        youtubeAccount.profile()?.let { (name, avatar) -> old.copy(name = name, avatarUrl = avatar ?: old.avatarUrl, savedAtMs = nowMs(), isExpired = false) } ?: old
+
+    private fun nowMs(): Long = Clock.System.now().toEpochMilliseconds()
+
+    /** 问一遍各平台登录还认不认，昵称和头像也跟着更新。断网时保持原样 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun checkAccounts() = guarded {
+        withContext(Dispatchers.Default) {
+            coroutineScope {
+                launch { checkAccount(KEY_NETEASE, { it.netease }, { neteaseProfile() }) { state, info -> state.copy(netease = info) } }
+                launch { checkAccount(KEY_BILI, { it.bilibili }, { biliProfile() }) { state, info -> state.copy(bilibili = info) } }
+                if (content.usesYouTube) {
+                    launch { checkAccount(KEY_YOUTUBE, { it.youtube }, ::youtubeProfile) { state, info -> state.copy(youtube = info) } }
+                }
+            }
+        }
+    }
+
+    private suspend fun checkAccount(
+        key: String, current: (AccountsState) -> AccountInfo?, ask: suspend (AccountInfo) -> AccountInfo?, put: (AccountsState, AccountInfo) -> AccountsState
+    ) {
+        val old = current(accounts.value) ?: return
+        val info = try {
+            ask(old) ?: old.copy(isExpired = true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: NeriException) {
+            if (error.kind == ErrorKind.LOGIN_REQUIRED) old.copy(isExpired = true) else return
+        }
+        // 问的这段时间里可能已经退出或换了账号
+        val shown = accounts.updateAndGet { state -> if (current(state) == old) put(state, info) else state }
+        if (current(shown) === info) saveProfile(key, info)
+    }
+
     private suspend fun signInNetease(cookies: Map<String, String>): AccountInfo {
         if (cookies["MUSIC_U"].isNullOrBlank()) throw NeriException(ErrorKind.BAD_CREDENTIALS, "no netease login cookie")
         val previous = readCookies(KEY_NETEASE)
         neteaseTransport.setCookies(cookies)
         val info = try {
-            netease.profile()?.let { AccountInfo(it.userId.toString(), it.nickname, it.avatarUrl) }
+            neteaseProfile()
                 ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease did not accept the login")
         } catch (error: Throwable) {
             neteaseTransport.setCookies(previous)
@@ -528,7 +604,7 @@ class MusicCore internal constructor(
         val previous = readCookies(KEY_BILI)
         bili.setCookies(cookies)
         val info = try {
-            bili.profile()?.let { AccountInfo(it.mid.toString(), it.name, it.avatarUrl) }
+            biliProfile()
                 ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "bilibili did not accept the login")
         } catch (error: Throwable) {
             bili.setCookies(previous)
@@ -543,7 +619,7 @@ class MusicCore internal constructor(
         val now = Clock.System.now().toEpochMilliseconds()
         val (name, avatar) = youtubeAccount.signIn(YouTubeLogin(login.cookies, login.authUser, login.userAgent, now))
         // 平台的账号菜单不给编号，用登录时间区分前后两个账号
-        val info = AccountInfo(now.toString(), name, avatar)
+        val info = AccountInfo(now.toString(), name, avatar, now)
         saveProfile(KEY_YOUTUBE, info)
         forgetShelves(ShelfId.YOUTUBE_PICKS)
         accounts.value = accounts.value.copy(youtube = info)
@@ -707,15 +783,18 @@ class MusicCore internal constructor(
         // 先改界面状态再落库，点红心立刻有反应；写失败时退回去
         val before = favorites.value
         favorites.value = if (favorite) before + song.key else before - song.key
+        val neteaseId = song.id.toLongOrNull().takeIf { song.platform == Platform.NETEASE && neteaseTransport.isLoggedIn() }
         try {
+            if (likesOnlyInCloud && neteaseId != null) {
+                likes.setCloudOnly(neteaseId, favorite)
+                return@guarded
+            }
             library.setFavorite(song, favorite)
         } catch (error: Throwable) {
             favorites.value = before
             throw error
         }
-        if (syncFavoritesToNetease && song.platform == Platform.NETEASE && neteaseTransport.isLoggedIn()) {
-            song.id.toLongOrNull()?.let { likes.setLiked(it, favorite) }
-        }
+        if (favoriteTargetState == FavoriteTarget.BOTH && neteaseId != null) likes.setLiked(neteaseId, favorite)
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -743,13 +822,13 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun addToPlaylist(id: Long, songs: List<Song>): Int = guarded {
-        library.addToPlaylist(id, songs).also { favorites.value = library.favoriteKeys() }
+        library.addToPlaylist(id, songs).also { showFavorites() }
     }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun removeFromPlaylist(id: Long, keys: List<String>) = guarded {
         library.removeFromPlaylist(id, keys)
-        favorites.value = library.favoriteKeys()
+        showFavorites()
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -791,6 +870,13 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setCollectionSaved(ref: CollectionRef, saved: Boolean) = guarded { collections.setSaved(ref, saved) }
 
+    /** 在网易云账号里也收藏或取消收藏这张歌单。开关没开、不是网易云歌单、没登录时什么都不做 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
+        if (!syncsNeteasePlaylists || ref.platform != Platform.NETEASE || ref.kind != CollectionKind.PLAYLIST || !neteaseTransport.isLoggedIn()) return@guarded
+        withContext(Dispatchers.Default) { neteaseLibrary.setSubscribed(ref.id, saved) }
+    }
+
     @Throws(NeriException::class, CancellationException::class)
     suspend fun reorderCollections(keys: List<String>) = guarded { collections.reorder(keys) }
 
@@ -809,31 +895,42 @@ class MusicCore internal constructor(
 
     /** 喜欢、歌单、本地和下载合在一起，再按歌手、专辑和文件夹归类 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun libraryIndex(): LibraryIndex = guarded {
-        withContext(Dispatchers.Default) { libraryIndex(library.librarySongs()) }
-    }
+    suspend fun libraryIndex(): LibraryIndex = guarded { withContext(Dispatchers.Default) { LibraryShelves(library.librarySongs()).index() } }
 
     /**
-     * 资料库里某位歌手或某张专辑的歌，[includesHeard] 时连听过但没收藏的也算上。
+     * 资料库里某位歌手的歌，[includesHeard] 时连听过但没收藏的也算上。
      *
      * 平台上有对应主页时，返回的 `ref` 就指向那个主页
      */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun libraryGroup(kind: CollectionKind, name: String, artist: String, includesHeard: Boolean): CollectionDetail = guarded {
+    suspend fun libraryArtist(name: String, includesHeard: Boolean): CollectionDetail = guarded {
         withContext(Dispatchers.Default) {
-            val own = library.librarySongs().map { it.first }
-            val known = if (includesHeard) own + statistics.heardSongs(null).map { it.song } else own
-            val songs = known.distinctBy { it.key }.inGroup(kind, name, artist)
-            CollectionDetail(
-                ref = songs.platformPage(kind, name) ?: CollectionRef(Platform.LOCAL, kind, "", name, artist),
-                songs = songs
-            )
+            val songs = LibraryShelves(knownSongs(includesHeard)).songsBy(name)
+            CollectionDetail(songs.platformPage(CollectionKind.ARTIST, name) ?: CollectionRef(Platform.LOCAL, CollectionKind.ARTIST, "", name), songs = songs)
         }
     }
 
-    /** 文稿目录里某个文件夹下的歌，不含更深的子文件夹 */
+    /** 资料库里的一张专辑，[key] 来自 [libraryIndex]，从别处打开时为空，按名字和歌手找 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun folderSongs(path: String): List<Song> = guarded { library.localSongs().filter { it.folderPath == path } }
+    suspend fun libraryAlbum(key: String, name: String, artist: String, includesHeard: Boolean): LibraryAlbumPage = guarded {
+        withContext(Dispatchers.Default) { LibraryShelves(knownSongs(includesHeard)).album(key, name, artist) }
+    }
+
+    /** 这些歌在平台上对应的专辑主页 */
+    fun albumPage(songs: List<Song>, name: String): CollectionRef? = songs.platformPage(CollectionKind.ALBUM, name)
+
+    /** 文稿目录里的一个文件夹，已经没有歌时返回空 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun libraryFolder(path: String): LibraryFolderPage? = guarded {
+        withContext(Dispatchers.Default) { LibraryShelves(library.librarySongs()).folderPage(path) }
+    }
+
+    private suspend fun knownSongs(includesHeard: Boolean): List<ShelvedSong> {
+        val own = library.librarySongs()
+        if (!includesHeard) return own
+        val keys = own.mapTo(HashSet()) { it.song.key }
+        return own + statistics.heardSongs(null).filter { it.song.key !in keys }.map { ShelvedSong(it.song, 0) }
+    }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localSongs(): List<Song> = guarded { library.localSongs() }
@@ -844,12 +941,15 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
         library.syncLocalFiles(changed, existingPaths)
-        favorites.value = library.favoriteKeys()
+        showFavorites()
     }
 
     /** 只从“本地文件”里移走，不删文件 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun hideLocalSongs(keys: List<String>) = guarded { library.hideLocalSongs(keys) }
+    suspend fun hideLocalSongs(keys: List<String>): HiddenSongs = guarded { library.hideLocalSongs(keys) }
+
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun unhideLocalSongs(hidden: HiddenSongs) = guarded { library.unhideLocalSongs(hidden) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun hiddenFileCount(): Int = guarded { library.hiddenFileCount() }

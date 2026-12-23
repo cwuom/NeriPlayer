@@ -51,6 +51,11 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             put("total", true)
         }.requireNeteaseOk("followed artists").list("data").mapNotNull { it.toNeteaseArtist() }
 
+    /** 在账号里收藏或取消收藏一张歌单 */
+    suspend fun setSubscribed(playlistId: String, subscribed: Boolean) {
+        transport.weapi(if (subscribed) "/playlist/subscribe" else "/playlist/unsubscribe") { put("id", playlistId) }.requireNeteaseOk("subscribe")
+    }
+
     suspend fun cloudDrive(ref: CollectionRef): CollectionDetail {
         val songs = ArrayList<Song>()
         // 认不出的文件会跳过，翻页要按服务器给的条数算
