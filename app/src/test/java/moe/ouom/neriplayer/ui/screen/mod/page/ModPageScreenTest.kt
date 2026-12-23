@@ -169,6 +169,26 @@ class ModPageScreenTest {
     }
 
     @Test
+    fun aPageUsedAsATabKeepsItsActions() {
+        val actions = listOf("保存", "清空", "没有动作").mapIndexed { index, name ->
+            ModPageButton(name, action = ModPageAction(run = index + 1L).takeIf { index < 2 })
+        }
+        show(ready().copy(actions = actions + ModPageButton("导出", action = ModPageAction(run = 9L)))) {
+            Row { PageActions(rememberModPage(fake.link, mods = fake.mods), shown = 2) }
+        }
+        rule.onNodeWithText("保存").performClick()
+        rule.onNodeWithContentDescription(rule.activity.getString(CoreCommonR.string.cd_more_actions)).performClick()
+        settle()
+        rule.onNodeWithText("没有动作", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("导出", useUnmergedTree = true).performClick()
+        settle()
+        runBlocking {
+            verify(fake.view).press(1L, null)
+            verify(fake.view).press(9L, null)
+        }
+    }
+
+    @Test
     fun manyButtonsShareAMenu() {
         val names = listOf("报告", "清单", "随机")
         fake.installed.value = listOf(

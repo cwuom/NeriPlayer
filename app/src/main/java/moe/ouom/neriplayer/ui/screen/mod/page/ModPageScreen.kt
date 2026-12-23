@@ -103,7 +103,7 @@ internal fun ModPageScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
                 navigationIcon = {
                     HapticIconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(CoreCommonR.string.action_back)) }
                 },
-                actions = { PageActions(state, page) },
+                actions = { PageActions(page, shown = 3) },
                 modifier = Modifier.scrollToTopOnTitleBarTap { scrollMainTabToTop(barState) { listState.scrollToTopForReselect() } },
                 scrollBehavior = scrollBehavior
             )
@@ -115,13 +115,13 @@ internal fun ModPageScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
     }
 }
 
+/** 页面自己的动作。单独打开时在标题栏，当标签用时和刷新排在一起 */
 @Composable
-private fun RowScope.PageActions(state: ModPageState, page: ModPageViewModel) = ModIconActions(
-    state.actions.filter { it.action != null }.map { button ->
-        ModIconAction(button.title, button.icon, enabled = button.enabled) { button.action?.let(page::act) }
-    },
-    shown = 3
-)
+internal fun RowScope.PageActions(page: ModPageViewModel, shown: Int) {
+    val state by page.state.collectAsStateWithLifecycle()
+    val buttons = state.actions.filter { it.action != null }
+    ModIconActions(buttons.map { ModIconAction(it.title, it.icon, enabled = it.enabled) { it.action?.let(page::act) } }, shown)
+}
 
 private enum class PagePhase { Gone, Waiting, Failed, Ready }
 

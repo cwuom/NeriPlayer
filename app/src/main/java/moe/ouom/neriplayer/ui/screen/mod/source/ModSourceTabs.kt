@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
+import moe.ouom.neriplayer.ui.screen.mod.page.PageActions
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
@@ -68,6 +69,7 @@ import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 
 private val ModHeaderPadding = 16.dp
 
@@ -139,7 +141,7 @@ private fun ModSourcePane(
         shownId = selected.id
     }
     Column(look.modifier.fillMaxSize()) {
-        ModSourceHeader(sources, selected, look, onSelect = { selectedId = it.id }, onRefresh = page?.let { it::refresh } ?: vm::refresh)
+        ModSourceHeader(sources, selected, look, page, onSelect = { selectedId = it.id }, onRefresh = page?.let { it::refresh } ?: vm::refresh)
         if (page != null) ModPagePane(page, listState, rows.offlineMode, Modifier.weight(1f), refreshing = page.pulling)
         else ModSourceContent(selected, listState, rows, vm, look, request)
     }
@@ -197,6 +199,7 @@ private fun ModSourceHeader(
     sources: List<ModSourceEntry>,
     selected: ModSourceEntry,
     look: ModPaneLook,
+    page: ModPageViewModel?,
     onSelect: (ModSourceEntry) -> Unit,
     onRefresh: () -> Unit
 ) = Row(
@@ -219,6 +222,7 @@ private fun ModSourceHeader(
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+    if (page != null) PageActions(page, shown = 2)
     HapticIconButton(onClick = onRefresh) {
         Icon(
             Icons.Outlined.Refresh, stringResource(CoreCommonR.string.server_refresh),
