@@ -44,13 +44,28 @@ private val appleNames = listOf(
 /** 苹果平台的对象没有自带的锁，把 `@Synchronized` 函数的函数体整个包进 `synchronized`，行数不变 */
 private class SynchronizedFunctions : (String) -> String {
     private var pending = false
+    private var depth = 0
 
     override fun invoke(line: String): String {
         val code = line.trimEnd()
-        if (code.trim() == "@Synchronized") return "".also { pending = true }
-        if (!pending) return line
-        require(!code.contains(") = ")) { "@Synchronized needs a function with a block body: $line" }
-        if (!code.endsWith("{")) return line
+        if (code.trim() == "@Synchronized") return "".also { require(!pending) { "two @Synchronized in a row" }; pending = true; depth = 0 }
+        // 所有文件共用这一个对象，上一个文件里没认完的不能带到下一个
+        require(!pending || !line.startsWith("package ")) { "@Synchronized without a function" }
+        // 函数前面可能还有别的注解和注释
+        if (!pending || depth == 0 && "fun " !in code && !code.endsWith("{") && !code.trimStart().startsWith(")")) return line
+        val body = code.indices.firstOrNull { place ->
+            if (code[place] == '(') depth++ else if (code[place] == ')') depth--
+            // 参数的默认值也有等号，括号里的不算
+            depth == 0 && place > 0 && code[place] == '=' && code[place - 1] == ' '
+        }
+        if (body != null) {
+            val value = code.substring(body + 1).trim()
+            // 分成几行写的认不出在哪里结束，宁可停下，也不能悄悄漏掉这把锁
+            require(value.isNotEmpty() && value.count { it == '{' } == value.count { it == '}' }) { "@Synchronized needs a one-line or block body: $line" }
+            pending = false
+            return "${code.substring(0, body)}= synchronized(this) { $value }"
+        }
+        if (depth > 0 || !code.endsWith("{")) return line
         pending = false
         val head = code.dropLast(1).trimEnd()
         return head + (if (head.endsWith(")")) ": Unit" else "") + " = synchronized(this) {"
@@ -59,7 +74,8 @@ private class SynchronizedFunctions : (String) -> String {
 
 /** 默认引入的 JDK 替身接在 package 后面而不是另起一行, 报错的行号仍与原文件一致 */
 fun Sync.useAppleNames() {
-    inputs.property("appleNames", appleNames.toString())
+    // 改写规则写在代码里，Gradle 看不到，规则变了也要重新生成
+    inputs.file(project.rootProject.file("buildSrc/src/main/kotlin/SharedSources.kt"))
     filter(SynchronizedFunctions())
     filter { line ->
         when {
