@@ -58,7 +58,7 @@ private class Arranged<T>(val from: List<T>, val items: List<T>)
 @Composable
 private fun <T : Any> rememberArranged(playlist: ShownPlaylist, by: Arranger, items: List<T>, arrange: suspend () -> List<T>): List<T> {
     var arranged by remember(playlist.source, playlist.id) { mutableStateOf<Arranged<T>?>(null) }
-    LaunchedEffect(playlist.source, playlist.id, by, items) {
+    LaunchedEffect(playlist.source, playlist.id, playlist.title, by, items) {
         arranged = Arranged(items, withContext(Dispatchers.Default) { arrange() })
     }
     val shown = arranged ?: return items

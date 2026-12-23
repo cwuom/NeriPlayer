@@ -65,6 +65,9 @@ private const val MAX_FAVORITE_CHANGES = 20
 /** 某一刻的全部本地歌单，[favorites] 是收藏里的歌 */
 internal class PlaylistSnapshot(val playlists: List<LocalPlaylist>, val favorites: List<SongItem>)
 
+/** 放一个队列时，换歌和播放命令紧挨着来，等这么一下就只问一次 */
+private const val TOGETHER_MILLIS = 50L
+
 private const val START_QUEUE = "PLAY_PLAYLIST"
 
 /** 跟着播放器走的钩子和事件。每一样都只在真的有模组订阅时才运行，没有人要时只剩一个比较 */
@@ -218,14 +221,21 @@ private suspend fun correctSongs(manager: ModManager, playback: ModPlayback) =
             withContext(Dispatchers.Main) { PlayerScriptPort.relabel(song, wanted) }
         }
         try {
-            startedSongs().collectLatest { song ->
-                awaitPlaying()
-                corrections.correct(song)
-                // 下一首提前问好，切过去时一开始就是对的
-                delay(SETTLE_MILLIS)
-                PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)?.let { corrections.correct(it) }
+            corrections.follow(queueStarts(startedSongs(), PlayerManager.playbackCommandFlow), ::awaitPlaying) {
+                PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)
             }
         } finally {
-            withContext(NonCancellable + Dispatchers.Main) { PlayerScriptPort.restoreLabels() }
+            withContext(NonCancellable + Dispatchers.Main) { PlayerScriptPort.restoreLabels(corrections::before) }
         }
+    }
+
+/** 每次开始播放时改好这一首。重新放一个队列时，队列里又是歌单里原来的样子，放的还是同一首也要再改一次 */
+internal suspend fun SongCorrections.follow(starts: Flow<SongItem>, playing: suspend () -> Unit, next: () -> SongItem?) =
+    starts.collectLatest { song ->
+        playing()
+        delay(TOGETHER_MILLIS)
+        correct(song)
+        // 下一首提前问好，切过去时一开始就是对的
+        delay(SETTLE_MILLIS)
+        next()?.let { correct(it) }
     }
