@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -19,9 +22,13 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 @Composable
 internal fun UsbExclusiveBlockedDialog(
     message: String,
+    playing: Boolean,
     onContinueOnSystemOutput: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    // 弹窗开着时从通知栏等入口又放出了声音，这条提示就过时了
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(playing) { if (playing) currentOnDismiss() }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.dialog_hint)) },
@@ -46,7 +53,8 @@ internal fun UsbExclusiveBlockedDialog(
 
 /** [scope] 要比弹窗活得久：弹窗一关就写设置，写完播放器才会真正切到系统输出 */
 internal fun continueWithoutUsbExclusive(scope: CoroutineScope) {
-    // 弹窗开着时独占可能已经从别处关掉，设置不会再变，直接播放即可
+    if (PlayerManager.resumeWhenUsbExclusiveDisableCompletes()) return
+    // 独占已经从别处关好，设置不会再变，直接播放即可
     if (!PlayerManager.usbExclusivePlaybackEnabled) {
         PlayerManager.play()
         return

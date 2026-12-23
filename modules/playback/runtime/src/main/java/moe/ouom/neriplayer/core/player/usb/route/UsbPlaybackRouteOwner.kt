@@ -86,45 +86,39 @@ internal class UsbPlaybackRouteOwner(
 
     private fun applyChangedSetting(enabled: Boolean) {
         val routeGeneration = transition.advanceGeneration()
-        val resumeAfterDisable = transition.takeResumeAfterDisable()
         nativePort.updateRequested(enabled)
         val state = port.snapshot()
         val hasMedia = state.playerInitialized && state.hasMediaItem
         transition.beginSettingToggle(hasMedia, enabled)
         port.markPreparing(hasMedia, "settings_changed:$enabled")
         if (hasMedia) port.pauseForToggle(enabled)
-        if (enabled) {
-            transition.cancelSystemAudioRelease("usb_exclusive_enabled")
-            activate("usb_exclusive_enabled")
-        } else {
-            releaseToSystemAudio(routeGeneration, state, resumeAfterDisable)
-        }
+        switchRoute(enabled, routeGeneration, state)
         port.scheduleSoundConfigApply()
         if (!hasMedia) finishToggleWithoutMedia()
     }
 
-    private fun releaseToSystemAudio(
-        routeGeneration: Long,
-        state: UsbPlaybackRouteSnapshot,
-        resumePlayback: Boolean
-    ) {
-        systemRoute.release(
-            UsbSystemAudioReleaseRequest(
-                reason = "usb_exclusive_disabled",
-                reconfigureAudioSink = true,
-                restoreAudioFocus = false,
-                routeGeneration = routeGeneration,
-                playbackWasActive = false,
-                releaseMediaItemIndex = state.releaseMediaItemIndex(),
-                releasePositionMs = state.releasePositionMs(),
-                resumePlayback = resumePlayback
+    private fun switchRoute(enabled: Boolean, routeGeneration: Long, state: UsbPlaybackRouteSnapshot) {
+        if (enabled) {
+            transition.cancelSystemAudioRelease("usb_exclusive_enabled")
+            activate("usb_exclusive_enabled")
+        } else {
+            systemRoute.release(
+                UsbSystemAudioReleaseRequest(
+                    reason = "usb_exclusive_disabled",
+                    reconfigureAudioSink = true,
+                    restoreAudioFocus = false,
+                    routeGeneration = routeGeneration,
+                    playbackWasActive = false,
+                    releaseMediaItemIndex = state.releaseMediaItemIndex(),
+                    releasePositionMs = state.releasePositionMs()
+                )
             )
-        )
-        applyPolicy(reconfigureSink = false)
+            applyPolicy(reconfigureSink = false)
+        }
     }
 
     private fun finishToggleWithoutMedia() {
-        transition.clearToggle()
+        transition.unlockToggle()
         port.markPreparing(false, "usb_toggle_no_media")
     }
 

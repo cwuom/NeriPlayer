@@ -63,6 +63,52 @@ class UsbRouteTransitionOwnerTest {
     }
 
     @Test
+    fun `resume wish joins a disable that is already running but not an enable`() = runTest {
+        val owner = UsbRouteTransitionOwner(backgroundScope, {})
+        assertFalse(owner.joinDisableWithResume())
+
+        owner.beginUiToggle(true)
+        assertFalse(owner.joinDisableWithResume())
+        owner.clearToggle()
+
+        owner.beginUiToggle(false)
+        assertTrue(owner.joinDisableWithResume())
+        assertTrue(owner.takeResumeAfterDisable())
+        owner.clearToggle()
+
+        owner.beginSystemAudioRelease()
+        assertTrue(owner.joinDisableWithResume())
+        owner.finishSystemAudioRelease()
+        assertFalse(owner.takeResumeAfterDisable())
+        assertFalse(owner.joinDisableWithResume())
+    }
+
+    @Test
+    fun `resume wish outlives an unlock without media but not the release itself`() = runTest {
+        val owner = UsbRouteTransitionOwner(backgroundScope, {})
+        owner.beginUiToggle(false, resumePlayback = true)
+        owner.beginSystemAudioRelease()
+        owner.launchSystemAudioRelease { delay(650L) }
+        owner.unlockToggle()
+        assertFalse(owner.toggleActive)
+        assertTrue(owner.takeResumeAfterDisable())
+
+        assertTrue(owner.joinDisableWithResume())
+        advanceTimeBy(700L)
+        runCurrent()
+        assertFalse(owner.systemAudioReleaseInProgress)
+        assertFalse(owner.takeResumeAfterDisable())
+    }
+
+    @Test
+    fun `turning USB back on drops the resume wish`() = runTest {
+        val owner = UsbRouteTransitionOwner(backgroundScope, {})
+        owner.beginUiToggle(false, resumePlayback = true)
+        owner.cancelSystemAudioRelease("usb_exclusive_enabled")
+        assertFalse(owner.takeResumeAfterDisable())
+    }
+
+    @Test
     fun `cancelled release and watchdog cannot act after route reactivation`() = runTest {
         val owner = UsbRouteTransitionOwner(backgroundScope, {})
         var releaseCompleted = false

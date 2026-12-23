@@ -72,6 +72,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1057,6 +1058,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         usbExclusiveBlockedMessage?.let { message ->
             UsbExclusiveBlockedDialog(
                 message = message,
+                playing = PlayerManager.isPlayingFlow.collectAsState().value,
                 onContinueOnSystemOutput = {
                     usbExclusiveBlockedMessage = null
                     continueWithoutUsbExclusive(scope)

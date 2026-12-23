@@ -851,6 +851,9 @@ object PlayerManager {
         return true
     }
 
+    /** 独占已经在别处开始关闭时，让那次关闭完成后接着播；没有进行中的关闭则返回 false */
+    fun resumeWhenUsbExclusiveDisableCompletes(): Boolean = usbRouteTransitionOwner.joinDisableWithResume()
+
     internal fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean {
         if (commandSource != PlaybackCommandSource.LOCAL) return false
         if (usbRouteTransitionOwner.toggleActive) return rejectUsbExclusiveToggleControl()

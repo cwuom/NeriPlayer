@@ -13,7 +13,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.ArgumentMatchers.anyBoolean
+import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
@@ -148,6 +151,39 @@ class UsbPlaybackRouteOwnerTest {
         runCurrent()
 
         verify(fixture.systemPort).continueOnSystemAudio(86L)
+    }
+
+    @Test
+    fun `turning USB off stays paused when the system player cannot be rebuilt`() = runTest {
+        val fixture = fixture()
+        fixture.initializeSystemPlayer(resetSucceeds = false)
+        fixture.port.current = fixture.port.current.copy(positionMs = 86L)
+        fixture.transition.beginUiToggle(false, resumePlayback = true)
+
+        fixture.owner.changeSetting(false)
+        advanceTimeBy(700L)
+        runCurrent()
+
+        verify(fixture.systemPort).finishToggle("usb_system_audio_reset_failed:idle:usb_exclusive_disabled")
+        verify(fixture.systemPort, never()).continueOnSystemAudio(anyLong())
+    }
+
+    @Test
+    fun `turning USB off without loaded media still continues the remembered playback`() = runTest {
+        val fixture = fixture()
+        `when`(fixture.systemPort.snapshot()).thenReturn(
+            UsbSystemAudioSnapshot(false, true, 0, false, 0, 0L, false, false, 1)
+        )
+        `when`(fixture.systemPort.interruptedPositionMs()).thenReturn(500L)
+        fixture.port.current = fixture.port.current.copy(hasMediaItem = false, mediaItemCount = 0)
+        fixture.transition.beginUiToggle(false, resumePlayback = true)
+
+        fixture.owner.changeSetting(false)
+        assertFalse(fixture.transition.toggleActive)
+        advanceTimeBy(700L)
+        runCurrent()
+
+        verify(fixture.systemPort).continueOnSystemAudio(500L)
     }
 
     @Test
@@ -369,10 +405,12 @@ class UsbPlaybackRouteOwnerTest {
         val native: RecordingNativePort,
         val systemPort: UsbSystemAudioRoutePort
     ) {
-        fun initializeSystemPlayer() {
+        fun initializeSystemPlayer(resetSucceeds: Boolean = true) {
             `when`(systemPort.snapshot()).thenReturn(
                 UsbSystemAudioSnapshot(false, true, 1, true, 0, 0L, false, false, 1)
             )
+            `when`(systemPort.resetSystemAudioPlayer(anyInt(), anyLong(), anyBoolean(), anyString()))
+                .thenReturn(resetSucceeds)
         }
     }
 
