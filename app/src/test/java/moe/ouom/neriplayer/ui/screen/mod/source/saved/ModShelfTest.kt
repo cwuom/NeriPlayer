@@ -48,6 +48,17 @@ class ModShelfTest {
         assertEquals("nobody asks for playlists it does not have", ModBrowseRequest.Playlists("c.d"), shelf.requestOf(small))
     }
 
+    /** 漫游的入口跟着第一类走，选了别的也不跟过去 */
+    @Test
+    fun theRadioIsOnTheFirstKindEvenWithoutPlaylists() {
+        assertEquals(ModBrowseRequest.Playlists("a.b"), ModShelf.firstOf(full))
+        assertEquals(ModBrowseRequest.Saved("e.f", ModTargetKind.Artist), ModShelf.firstOf(ModSourceEntry("e.f", "Artists", setOf("savedArtists", "radio"))))
+        val albums = ModSourceEntry("e.f", "Albums", setOf("savedAlbums", "savedArtists", "radio"))
+        assertEquals(shelf.requestOf(albums), ModShelf.firstOf(albums))
+        shelf.select(ModTargetKind.Artist)
+        assertEquals(ModBrowseRequest.Saved("e.f", ModTargetKind.Album), ModShelf.firstOf(albums))
+    }
+
     @Test
     fun playlistsKeepTheirOrderInsideTheirGroups() {
         fun list(id: String, group: String = "") = ModPlaylist("a.b", id, id, group = group)
