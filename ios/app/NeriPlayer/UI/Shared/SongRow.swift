@@ -200,7 +200,12 @@ struct SongMenu: View {
             Button("添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: [song]) }
             if song.isRemote {
                 if app.downloads.isDownloaded(song) {
-                    Button("删除下载", systemImage: "trash", role: .destructive) { app.perform { try await app.downloads.delete(song) } }
+                    Button("删除下载", systemImage: "trash", role: .destructive) {
+                        app.perform {
+                            try await app.downloads.delete(song)
+                            app.show("已删除下载", symbol: "trash", action: .init(title: "重新下载") { app.download([song]) })
+                        }
+                    }
                 } else {
                     Button("下载歌曲", systemImage: "arrow.down.circle") { app.download([song]) }
                 }

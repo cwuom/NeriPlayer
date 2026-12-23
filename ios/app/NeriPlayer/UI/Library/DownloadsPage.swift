@@ -84,7 +84,7 @@ private struct PendingSection: View {
                             Button("清除没下成的", systemImage: "xmark.circle") { withAnimation(Motion.snappy) { downloads.clearFailed() } }
                         }
                         if downloads.pending.count > failed { Button("全部取消", systemImage: "trash", role: .destructive, action: cancelAll) }
-                    } label: { Image(systemName: "ellipsis").frame(width: 36, height: 30).contentShape(.rect) }
+                    } label: { Image(systemName: "ellipsis").frame(width: 44, height: 44).contentShape(.rect) }.padding(.vertical, -7)
                         .accessibilityLabel("更多操作")
                 }
                 if downloads.round.total > 0 { ProgressView(value: downloads.progress).animation(.linear(duration: 0.3), value: downloads.progress) }
@@ -107,6 +107,15 @@ private struct PendingSection: View {
     }
 }
 
+/// 图标不大，点得到的范围要够大
+private struct RoomyIcon: ViewModifier {
+    func body(content: Content) -> some View { content.labelStyle(RoomyLabel()) }
+
+    private struct RoomyLabel: LabelStyle {
+        func makeBody(configuration: Configuration) -> some View { Label(configuration).labelStyle(.iconOnly).frame(width: 44, height: 44).contentShape(.rect) }
+    }
+}
+
 private struct PendingRow: View {
     let entry: DownloadManager.Entry
     @Environment(AppModel.self) private var app
@@ -123,10 +132,12 @@ private struct PendingRow: View {
                 }
             }
             Spacer(minLength: 0)
-            if entry.state.isFailed { Button("重试", systemImage: "arrow.clockwise") { app.downloads.add([entry.song]) } }
-            Button("取消", systemImage: "xmark") { withAnimation(Motion.snappy) { app.downloads.cancel([entry.id]) } }
+            HStack(spacing: 0) {
+                if entry.state.isFailed { Button("重试", systemImage: "arrow.clockwise") { app.downloads.add([entry.song]) }.modifier(RoomyIcon()) }
+                Button("取消", systemImage: "xmark") { withAnimation(Motion.snappy) { app.downloads.cancel([entry.id]) } }.modifier(RoomyIcon())
+            }
+            .padding(.trailing, -12)
         }
-        .labelStyle(.iconOnly)
         .listRowInsets(.init(top: 7, leading: 20, bottom: 7, trailing: 16))
     }
 

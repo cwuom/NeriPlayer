@@ -109,4 +109,16 @@ class PlayQueueTest {
         assertTrue(shuffled.shuffled && !shuffled.heartbeat && shuffled.songs.none { it.id == "r1" })
         assertTrue(shuffled.startHeartbeat().let { it.heartbeat && !it.shuffled })
     }
+
+    @Test
+    fun clearingWhatIsNextKeepsWhatWasPlayed() {
+        val queue = PlayQueue().replace(songs(5), 2)
+        val kept = queue.dropUpcoming()
+        assertEquals(queue.ids().take(3), kept.ids())
+        assertEquals(queue.current, kept.current)
+        // 随机时要连还原用的顺序一起去掉，不然关掉随机又冒出来
+        val shuffled = PlayQueue().replace(songs(5), 0).shuffle().dropUpcoming()
+        assertEquals(1, shuffled.songs.size)
+        assertEquals(listOf(shuffled.current!!.key), shuffled.naturalOrder)
+    }
 }

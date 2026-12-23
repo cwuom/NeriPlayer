@@ -76,7 +76,10 @@ struct PlayerToolButton: View {
         case .output: RouteButton().frame(width: 44, height: 40).accessibilityLabel("选择播放设备")
         case .vocals: VocalToolButton(show: showVocals)
         case .sound: button(action: showSound)
-        case .comments: sheet(.comments).disabled(app.player.song.map { !app.core.comments.isAvailable(song: $0) } ?? true)
+        case .comments:
+            if let song = app.player.song, app.core.comments.isAvailable(song: song) { sheet(.comments) } else {
+                button { app.show("这首歌没有评论区", symbol: "bubble") }.opacity(0.4)
+            }
         case .playlist: button { if let song = app.player.song { router.addingToPlaylist = AddRequest(songs: [song]) } }
         case .download: download
         case .insight: sheet(.insight)
@@ -86,7 +89,7 @@ struct PlayerToolButton: View {
             if let song = app.player.song, let url = song.shareURL {
                 ShareLink(item: url, message: Text(verbatim: "\(song.title) - \(song.artist)")) { icon(tool.symbol) }
             } else {
-                button {}.disabled(true).opacity(0.4)
+                button { app.show("本机的歌没有链接可以分享", symbol: "square.and.arrow.up") }.opacity(0.4)
             }
         }
     }

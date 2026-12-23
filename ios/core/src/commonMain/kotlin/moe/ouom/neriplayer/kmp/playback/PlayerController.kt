@@ -312,7 +312,7 @@ class PlayerController internal constructor(
 
     fun moveItem(from: Int, to: Int) = change { it.move(from, to) }
 
-    fun clearUpcoming() = change { it.keepOnlyCurrent() }
+    fun clearUpcoming() = change { it.dropUpcoming() }
 
     fun removeItem(key: String) {
         val before = current
@@ -344,7 +344,7 @@ class PlayerController internal constructor(
 
     fun clear() {
         // 房间里总得有歌在放，清空只能由离开房间来做
-        if (activeRoom != null) return clearUpcoming()
+        if (activeRoom != null) return change { it.keepOnlyCurrent() }
         stopWaitingForNetwork()
         leaveCurrent()
         loadJob?.cancel()

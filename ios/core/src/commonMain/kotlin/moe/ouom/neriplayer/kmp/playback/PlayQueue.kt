@@ -194,6 +194,13 @@ data class PlayQueue(
         return copy(songs = list, index = list.indexOfFirst { it.key == playing?.key })
     }
 
+    /** 听过的留着，只去掉还没轮到的 */
+    fun dropUpcoming(): PlayQueue {
+        val kept = songs.take(index + 1)
+        val keys = kept.mapTo(HashSet()) { it.key }
+        return copy(songs = kept, naturalOrder = naturalOrder.filter { it in keys }, recommended = recommended.intersect(keys))
+    }
+
     fun keepOnlyCurrent(): PlayQueue {
         val playing = current ?: return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), recommended = emptySet())
         return copy(

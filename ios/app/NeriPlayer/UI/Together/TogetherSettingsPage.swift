@@ -32,8 +32,8 @@ struct TogetherSettingsPage: View {
                     Button("重置身份", role: .destructive) { confirmsReset = true }
                         .confirmationDialog("重置身份？", isPresented: $confirmsReset, titleVisibility: .visible) {
                             Button("重置", role: .destructive) {
-                                Task {
-                                    await together.resetIdentity()
+                                app.perform {
+                                    try await together.resetIdentity()
                                     app.show("身份已重置")
                                 }
                             }

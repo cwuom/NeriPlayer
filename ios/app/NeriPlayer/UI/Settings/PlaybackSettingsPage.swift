@@ -28,7 +28,7 @@ struct PlaybackSettingsPage: View {
                 NavigationLink("播放页底栏") { PlayerToolsPage().pageBackdrop() }
                 Picker("正在播放控件大小", selection: $settings.look.controlSize) { ForEach(PlayerControlSize.allCases) { Text($0.title).tag($0) } }
                 Picker("歌词页控件大小", selection: $settings.look.lyricControlSize) { ForEach(PlayerControlSize.allCases) { Text($0.title).tag($0) } }
-                Toggle("底部工具栏使用 Dock 样式", isOn: $settings.look.docksTools)
+                Toggle("底部按钮放进悬浮条", isOn: $settings.look.docksTools)
                 Toggle("播放页常亮", isOn: $settings.look.keepsPlayerAwake)
                 Toggle("滚动显示长歌名", isOn: $settings.look.scrollsTitles)
                 Toggle("显示编码和采样率", isOn: $settings.look.showsAudioDetails)

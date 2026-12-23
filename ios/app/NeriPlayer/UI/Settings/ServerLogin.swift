@@ -37,7 +37,7 @@ struct ServerLoginView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(isConnecting)
+        .interactiveDismissDisabled(isConnecting || !(address + username + password + name).isEmpty)
     }
 
     private func connect() {
@@ -94,7 +94,7 @@ struct ServerEditView: View {
                 ToolbarItem(placement: .confirmationAction) { if isSaving { ProgressView() } else { Button("保存", action: save) } }
             }
         }
-        .interactiveDismissDisabled(isSaving)
+        .interactiveDismissDisabled(isSaving || !password.isEmpty)
         .onAppear { name = server.name }
     }
 

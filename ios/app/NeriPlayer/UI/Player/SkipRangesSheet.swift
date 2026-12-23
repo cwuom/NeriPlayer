@@ -87,7 +87,7 @@ private struct TimeRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 2) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.footnote).foregroundStyle(.secondary)
                 Text(verbatim: clock(value)).font(.title3.weight(.semibold).monospacedDigit()).contentTransition(.numericText(value: Double(value)))
@@ -95,12 +95,12 @@ private struct TimeRow: View {
             Spacer()
             ForEach([-5, -1, 1, 5], id: \.self) { step in
                 Button { set(value + Int64(step) * 1000) } label: {
-                    Text(step, format: .number.sign(strategy: .always())).font(.footnote.weight(.medium).monospacedDigit()).frame(width: 34, height: 32).background(.fill.tertiary, in: .capsule)
+                    Text(step, format: .number.sign(strategy: .always())).font(.footnote.weight(.medium).monospacedDigit()).frame(width: 34, height: 32).background(.fill.tertiary, in: .capsule).padding(.horizontal, 4).frame(height: 44).contentShape(.rect)
                 }
                 .accessibilityLabel(step < 0 ? Text("往前 \(-step) 秒") : Text("往后 \(step) 秒"))
             }
             Button { set(app.player.positionMs / 1000 * 1000) } label: {
-                Image(systemName: "scope").font(.body.weight(.medium)).frame(width: 36, height: 32).background(.tint.opacity(0.16), in: .capsule)
+                Image(systemName: "scope").font(.body.weight(.medium)).frame(width: 36, height: 32).background(.tint.opacity(0.16), in: .capsule).padding(.horizontal, 4).frame(height: 44).contentShape(.rect)
             }
             .accessibilityLabel("用现在放到的位置")
         }

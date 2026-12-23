@@ -112,7 +112,7 @@ struct SettingEntry: Identifiable {
         .init("下载音质", .storage), .init("允许用移动网络下载", .storage), .init("同时下载几首", .storage), .init("自动下载喜欢的音乐", .storage), .init("文件名", .storage),
         .init("把歌名、歌词和封面写进文件", .storage), .init("缓存上限", .storage), .init("清除缓存", .storage),
         .init("网易云歌曲收藏同步", .reporting), .init("网易云歌单收藏同步", .reporting),
-        .init("自定义代理", .network), .init("绕过系统代理", .network), .init("DNS over HTTPS（DoH）", .network),
+        .init("自定义代理", .network), .init("绕过系统代理", .network), .init("加密 DNS", .network),
         .init("使用地区", .content), .init("启用 YouTube", .content), .init("默认内容语言", .content), .init("默认内容国家或地区", .content), .init("隐藏露骨内容", .content),
         .init("隐藏音乐视频", .content), .init("YouTube 播放源", .content), .init("探索来源顺序", .content),
         .init("导出歌单和听歌记录", .backup), .init("从备份恢复", .backup), .init("导出设置", .backup),

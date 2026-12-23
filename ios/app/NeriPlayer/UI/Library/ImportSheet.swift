@@ -165,7 +165,7 @@ struct ImportSheet: View {
             }
         }
         .presentationDetents([.large])
-        .interactiveDismissDisabled(model.step == .review || model.isOpening)
+        .interactiveDismissDisabled(model.step == .review || model.isOpening || (model.step != .done && !model.text.trimmed.isEmpty))
         .onDisappear { model.stop() }
     }
 }

@@ -76,7 +76,7 @@ final class TogetherModel {
 
     func check(server: String) async -> LocalizedStringResource? { await saving { try await self.core.checkServer(address: server) } }
 
-    func resetIdentity() async { try? await core.resetIdentity() }
+    func resetIdentity() async throws { try await core.resetIdentity() }
 
     private func saving(_ action: () async throws -> String?) async -> LocalizedStringResource? {
         do {

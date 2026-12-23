@@ -132,6 +132,7 @@ private struct CommentList<Header: View>: View {
     @State private var draft: String
     @State private var target: SongComment?
     @State private var isSending = false
+    @State private var login: LoginSite?
     @FocusState private var isWriting: Bool
 
     init(song: Song, feed: CommentFeed, replyingTo: SongComment? = nil, open: ((SongComment) -> Void)? = nil, @ViewBuilder header: () -> Header) {
@@ -157,7 +158,8 @@ private struct CommentList<Header: View>: View {
         }
         .listStyle(.plain)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) { if canWrite { composer } }
+        .safeAreaInset(edge: .bottom) { if canWrite { composer } else if feed.failure != .unavailable, let site = LoginSite(song.platform) { invitation(site) } }
+        .sheet(item: $login) { SignInSheet(site: $0) }
     }
 
     @ViewBuilder
@@ -172,10 +174,6 @@ private struct CommentList<Header: View>: View {
             ProgressView().padding(.vertical, 24)
         } else if feed.comments.isEmpty {
             ContentUnavailableView("还没有评论", systemImage: "bubble")
-        } else if song.platform == .bilibili, app.accounts.bilibili == nil {
-            Text("没登录哔哩哔哩时只能看到前几条，登录后能看到全部").font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
-        } else if !feed.hasMore, !canWrite {
-            Text("登录网易云音乐后可以点赞和评论").font(.footnote).foregroundStyle(.secondary).padding(.vertical, 12)
         } else if !feed.hasMore {
             Text("没有更多了").font(.footnote).foregroundStyle(.tertiary).padding(.vertical, 12)
         }
@@ -184,6 +182,17 @@ private struct CommentList<Header: View>: View {
     private var prompt: LocalizedStringKey {
         if let target { return "回复 \(target.userName)" }
         return replyingTo == nil ? "说点什么" : "写回复"
+    }
+
+    private func invitation(_ site: LoginSite) -> some View {
+        HStack(spacing: 12) {
+            Text(site == .bilibili ? "登录后能看到全部评论，也能点赞和回复" : "登录后可以点赞和评论").font(.subheadline).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            Button("登录") { login = site }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
     }
 
     private var composer: some View {
@@ -293,13 +302,13 @@ private struct CommentRow: View {
         let isLiked = liked ?? comment.isLiked
         let likes = comment.likes + (isLiked == comment.isLiked ? 0 : isLiked ? 1 : -1)
         let canLike = app.accounts.canComment(on: song)
-        return HStack(spacing: 18) {
+        return HStack(spacing: 6) {
             if comment.timeMs > 0 {
                 Text(Date(timeIntervalSince1970: Double(comment.timeMs) / 1000), format: .dateTime.year().month().day())
             }
             Spacer(minLength: 0)
             if let reply {
-                Button(action: reply) { Image(systemName: "bubble.right").frame(minWidth: 28, minHeight: 28).contentShape(.rect) }.accessibilityLabel("回复")
+                Button(action: reply) { Image(systemName: "bubble.right").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }.accessibilityLabel("回复")
             }
             Button {
                 let wanted = !isLiked
@@ -314,7 +323,7 @@ private struct CommentRow: View {
                 }
             } label: {
                 Label { if likes > 0 { Text(compactCount(likes)).monospacedDigit() } } icon: { Image(systemName: isLiked ? "hand.thumbsup.fill" : "hand.thumbsup") }
-                    .frame(minHeight: 28).contentShape(.rect)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
             }
             .foregroundStyle(isLiked ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
             .disabled(!canLike || isLiking)
@@ -325,6 +334,8 @@ private struct CommentRow: View {
         .font(.footnote)
         .foregroundStyle(.tertiary)
         .buttonStyle(.plain)
+        // 点得到的范围够大，看上去不多占地方
+        .padding(.vertical, -9)
     }
 
     private func thread(_ open: @escaping () -> Void) -> some View {

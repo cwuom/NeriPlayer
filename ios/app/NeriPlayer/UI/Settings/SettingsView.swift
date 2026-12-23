@@ -7,6 +7,7 @@ struct SettingsView: View {
     @State private var login: LoginSite?
     @State private var addsServer = false
     @State private var editing: ServerInfo?
+    @State private var removing: ServerInfo?
     @State private var shown: LoginSite?
     @State private var query = ""
 
@@ -105,10 +106,14 @@ struct SettingsView: View {
                     .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .swipeActions { Button("移除", role: .destructive) { app.perform { try await app.core.removeServer(id: server.id) } } }
+                .swipeActions { Button("移除") { removing = server }.tint(.red) }
             }
             Button("添加音乐服务器", systemImage: "plus") { addsServer = true }
         } header: { Text("账号") } footer: { Text("支持 Navidrome 等兼容 Subsonic 的服务器。登录信息只存在这台设备的钥匙串里。") }
+        .alert("移除“\(removing?.name ?? "")”？", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { server in
+            Button("移除", role: .destructive) { app.perform { try await app.core.removeServer(id: server.id) } }
+            Button("取消", role: .cancel) {}
+        } message: { _ in Text("在线歌曲不能再播放，已下载的会留着，服务器上的音乐不受影响。") }
     }
 
     private func account(_ site: LoginSite) -> some View {

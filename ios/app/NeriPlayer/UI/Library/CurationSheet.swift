@@ -138,7 +138,7 @@ private struct CurationSetup: View {
                     Stepper("同时写入 \(model.options.writing) 首", value: $model.options.writing, in: 1...16)
                 } header: { Text("并行处理") } footer: { Text("数值越大越快；网络较差、频繁匹配失败时可以调低") }
             }
-            Section {} footer: { Text("分析在后台进行，不影响播放；可以关闭面板，稍后回来核对") }
+            Section {} footer: { Text(model.options.isUseful ? "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对" : "歌词和封面都选了“不处理”，至少留一样") }
         }
         .animation(Motion.gentle, value: model.options.covers)
         .safeAreaInset(edge: .bottom) {
@@ -269,6 +269,7 @@ private struct CurationReview: View {
     @State private var group = SyncCurationGroup.all
     @State private var opened: String?
     @State private var confirms = false
+    @State private var givesUp = false
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -316,7 +317,10 @@ private struct CurationReview: View {
         .safeAreaInset(edge: .bottom) {
             CurationBar {
                 if writable > 0 {
-                    Button { model.close() } label: { Text("放弃").curationLabel() }.buttonStyle(.bordered)
+                    Button { givesUp = true } label: { Text("放弃").curationLabel() }.buttonStyle(.bordered)
+                        .confirmationDialog("不写进文件了？", isPresented: $givesUp, titleVisibility: .visible) {
+                            Button("放弃", role: .destructive) { model.close() }
+                        } message: { Text("找到的歌词和封面不会保留，下次要重新找。") }
                     Button { confirms = true } label: { Text("写入 \(state.selected) 首").curationLabel() }.buttonStyle(.borderedProminent).disabled(state.selected == 0)
                         .confirmationDialog("写入 \(state.selected) 首歌曲？", isPresented: $confirms, titleVisibility: .visible) {
                             Button("写入") { model.apply() }
