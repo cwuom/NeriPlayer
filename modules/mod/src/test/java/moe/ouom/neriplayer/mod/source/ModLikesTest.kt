@@ -54,9 +54,10 @@ class ModLikesTest {
             neri(
                 """
                 const theirs = new Set(['old'])
+                let visits = 0
                 neri.source({
                   name: 'Demo', search: async () => [],
-                  login: { submit: async () => ({ name: 'a', session: 1 }), logout: async () => {} },
+                  login: { submit: async () => { if (visits++) theirs.clear(); return { name: 'a', session: 1 } }, logout: async () => {} },
                   like: async (song, liked) => {
                     console.log('like ' + song.id + ' ' + liked)
                     if (song.id === 'x') throw new Error('refused')
@@ -107,5 +108,19 @@ class ModLikesTest {
         favorites.add(listOf(song("1")))
         harness.waitFor("the new favorite") { "like 1 true" in harness.log(ID) }
         assertFalse("what the other account liked is not undone in this one", "like old false" in harness.log(ID))
+    }
+
+    @Test
+    fun theSameNameOnAnotherServerDoesNotEmptyTheFavorites() = runBlocking {
+        install()
+        favorites.songs.value = listOf(song("old"))
+        val accounts = harness.manager.accounts
+        accounts.login(ID, emptyMap(), listOf("one.example"))
+        harness.manager.setSynced(ID, ModSync.Likes, true)
+        harness.waitFor("both sides agree") { "\"old\"" in "${harness.manager.readLikes(ID)}" }
+        accounts.logout(ID)
+        accounts.login(ID, emptyMap(), listOf("two.example"))
+        harness.waitFor("the other server hears of it") { "like old true" in harness.log(ID) }
+        assertEquals("the song is not there yet, but nobody took it back", 1, favorites.songs.value?.size)
     }
 }
