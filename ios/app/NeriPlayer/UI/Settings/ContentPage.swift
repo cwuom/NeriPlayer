@@ -22,13 +22,14 @@ struct ContentPage: View {
                 Toggle("启用 YouTube", isOn: $settings.content.usesYouTube)
             } footer: { Text("关闭后隐藏 YouTube 并停止相关请求") }
             if settings.content.usesYouTube {
-                let rules = settings.content.choices.youtube
+                // 两样都留空时实际会用什么
+                let system = SyncCatalogRules(languageTag: "", countryCode: "", hideExplicit: false, hideMusicVideos: false)
                 Section {
                     NavigationLink {
-                        PlaceChoices(title: "默认内容语言", codes: ContentSettings.languages, automatic: ContentPage.language(rules.doCopy(languageTag: "").language), name: Self.language, selection: $settings.content.youtubeLanguage)
+                        PlaceChoices(title: "默认内容语言", codes: ContentSettings.languages, automatic: ContentPage.language(system.language), name: Self.language, selection: $settings.content.youtubeLanguage)
                     } label: { LabeledContent("默认内容语言") { Text(settings.content.youtubeLanguage.isEmpty ? String(localized: "自动") : Self.language(settings.content.youtubeLanguage)) } }
                     NavigationLink {
-                        PlaceChoices(title: "默认内容国家或地区", codes: ContentSettings.countries, automatic: ContentPage.country(rules.doCopy(countryCode: "").country), name: Self.country, selection: $settings.content.youtubeCountry)
+                        PlaceChoices(title: "默认内容国家或地区", codes: ContentSettings.countries, automatic: ContentPage.country(system.country), name: Self.country, selection: $settings.content.youtubeCountry)
                     } label: { LabeledContent("默认内容国家或地区") { Text(settings.content.youtubeCountry.isEmpty ? String(localized: "自动") : Self.country(settings.content.youtubeCountry)) } }
                 }
                 Section {

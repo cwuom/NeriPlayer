@@ -168,7 +168,7 @@ struct AccountsStep: View {
         }
         .animation(Motion.gentle, value: app.accounts)
         .sheet(item: $login) { SignInSheet(site: $0) }
-        .sheet(item: $managed) { AccountSheet(site: $0) { login = $0 } }
+        .sheet(item: $managed) { site in AccountSheet(site: site) { login = site } }
         .sheet(isPresented: $addsServer) { ServerLoginView() }
     }
 

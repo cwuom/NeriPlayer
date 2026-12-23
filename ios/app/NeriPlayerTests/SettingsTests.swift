@@ -144,4 +144,20 @@ struct SettingsTests {
         #expect(song.interval == nil)
         #expect(try JSONDecoder().decode(NowPlayingSnapshot.self, from: JSONEncoder().encode(song)) == song)
     }
+
+    /// 每一类只算一次，加起来就是文件夹里的全部
+    @Test func storageIsCountedOnce() async throws {
+        let root = URL.temporaryDirectory.appending(path: "storage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appending(path: "documents"), support = root.appending(path: "support"), downloads = documents.appending(path: "NeriPlayer")
+        for (folder, name, size) in [(downloads, "a.flac", 40), (documents, "b.mp3", 20), (support, "library.db", 30), (support.appending(path: "vocal/deep"), "w.bin", 50), (support, "traffic.json", 1)] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(count: size << 10).write(to: folder.appending(path: name))
+        }
+        let usage = await StorageUsage.measure(caches: [], documents: documents, support: support, downloads: downloads)
+        #expect(usage.bytes == StorageUsage.bytes(at: documents) + StorageUsage.bytes(at: support))
+        #expect(usage.groups[1].items.map { $0.bytes > 0 } == [true, true, false])
+        #expect(usage.groups[2].items.count == 3)
+        #expect(StorageUsage.bytes(at: root.appending(path: "missing")) == 0)
+    }
 }

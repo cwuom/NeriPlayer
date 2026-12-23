@@ -7,7 +7,7 @@ enum CacheKind: CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    var title: LocalizedStringKey {
+    var title: LocalizedStringResource {
         switch self {
         case .audio: "听过的在线歌曲"
         case .images: "封面和图片"

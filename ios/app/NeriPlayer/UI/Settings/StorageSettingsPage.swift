@@ -40,6 +40,7 @@ struct StorageSettingsPage: View {
                 NavigationLink { CacheCleanupPage().pageBackdrop() } label: {
                     LabeledContent("清理缓存") { Text(cachedBytes.formatted(.byteCount(style: .file, spellsOutZero: false))).monospacedDigit().contentTransition(.numericText()) }
                 }
+                NavigationLink("存储详情") { StorageDetailsPage().pageBackdrop() }
             } header: { Text("缓存") } footer: { Text("听过的在线歌曲会留在这台设备里，再听时不花流量。超过上限会自动删掉最久没听的。清除缓存不影响下载的歌，也不影响你自己选过或改过的歌词。") }
             .onChange(of: settings.cacheLimitMegabytes) { app.cache.setLimit(settings.cacheLimitBytes) }
         }
