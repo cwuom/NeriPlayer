@@ -13,12 +13,16 @@ import kotlinx.serialization.json.longOrNull
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import okhttp3.HttpUrl
 
 /** 越权请求。继承 IOException 是因为它可能从 OkHttp 的拦截器里抛出 */
 class ModDeniedException(val permission: ModPermission, message: String) : IOException(message)
 
+/** 权限给了，但这一次不行：用户没有点过它，或者用户看了以后没有同意，后一种时 [byUser] 为 true */
+open class ModRefusedException(message: String, val byUser: Boolean = false) : IOException(message)
+
 /** 问过用户，用户没有同意。脚本据此分得出是用户不想做，不是出了错 */
-internal class ModDeclinedException : IOException("the user did not agree")
+internal class ModDeclinedException : ModRefusedException("the user did not agree", byUser = true)
 
 internal interface ModPrivateData {
     fun read(modId: String): JsonObject
@@ -43,12 +47,13 @@ internal class ModBroker(
     private val current: (modId: String) -> InstalledMod?,
     private val http: ModHttp,
     private val data: ModPrivateData,
-    more: List<Map<String, Operation>>
+    more: List<Map<String, Operation>>,
+    private val moved: (modId: String, url: HttpUrl) -> Unit = { _, _ -> }
 ) {
     private val operations: Map<String, Operation> = more.fold(dataOperations(), Map<String, Operation>::plus)
 
     private fun dataOperations() = mapOf(
-        "http.fetch" to Operation(ModPermission.Network) { mod, input -> http.fetch(NetworkScope.of(mod), input) },
+        "http.fetch" to Operation(ModPermission.Network) { mod, input -> http.fetch(NetworkScope.of(mod), input) { moved(mod.id, it) } },
         "storage.get" to Operation(ModPermission.Storage) { mod, input ->
             data.read(mod.id)[input.text("key")] ?: JsonNull
         },
@@ -61,6 +66,8 @@ internal class ModBroker(
             JsonArray(data.read(mod.id).keys.map(::JsonPrimitive))
         }
     )
+
+    fun permissionOf(operation: String): ModPermission? = operations[operation]?.permission
 
     suspend fun handle(modId: String, operation: String, input: JsonElement): JsonElement {
         val target = operations[operation] ?: throw IOException("unknown operation: $operation")

@@ -15,8 +15,10 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.trace.TraceEntry
 
 private const val MAX_LOG_LINES = 100
+private const val MAX_TRACE_ENTRIES = 100
 
 internal fun answer(failed: Boolean = false, build: JsonObjectBuilder.() -> Unit): WorkshopAnswer =
     buildJsonObject(build).let { WorkshopAnswer(it.toString(), it, failed) }
@@ -78,6 +80,24 @@ internal fun logs(lines: List<ModLogLine>): JsonArray = buildJsonArray {
             put("sequence", line.sequence)
             put("level", if (line.level == 'e') "error" else if (line.level == 'w') "warning" else "info")
             put("message", line.message)
+        })
+    }
+}
+
+internal fun trace(entries: List<TraceEntry>): JsonArray = buildJsonArray {
+    entries.take(MAX_TRACE_ENTRIES).forEach { entry ->
+        add(buildJsonObject {
+            put("until", entry.until)
+            put("kind", entry.kind.name.lowercase())
+            put("name", entry.name)
+            put("result", entry.result.name.lowercase())
+            entry.problem?.let { put("problem", it.removePrefix("@")) }
+            listOf("subject" to entry.subject, "platform" to entry.place, "permission" to entry.permission, "during" to entry.cause)
+                .forEach { (name, value) -> value?.let { put(name, it) } }
+            if (entry.items > 0) put("songs", entry.items)
+            entry.on?.let { put("on", it) }
+            if (entry.count > 1) put("count", entry.count)
+            if (entry.micros > 0) put("totalMillis", entry.micros / 1_000f)
         })
     }
 }

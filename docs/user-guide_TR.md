@@ -266,6 +266,7 @@ Bir güncelleme yeni izin isterse önce size sorulur.
 - Yalnızca görünümü değiştiren bir modun ağ iznine ihtiyacı yoktur
 - "Any website", modun aldığı bilgiyi herhangi bir yere gönderebileceği anlamına gelir. LX betikleri yapıları gereği bunu ister, yalnızca güvendiklerinizi ekleyin
 - Modlar diğer platformlardaki oturum bilgilerinizi göremez ve telefonunuzdaki dosyaları okuyamaz. Ayrıntılar: [güvenlik notları](./mod/security_EN.md) (İngilizce)
+- Bir modun yüklendikten sonra ne yaptığını görmek için sayfasındaki **Etkinlik** bölümünü açın: bağlandığı siteler, değiştirdiği çalma listeleri ve reddedilen istekler zaman sırasıyla listelenir
 
 **Kaynakları sıralama**
 

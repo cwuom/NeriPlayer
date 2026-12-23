@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.runtime
 
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -9,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -26,10 +28,10 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.mod.broker.ModBroker
-import moe.ouom.neriplayer.mod.broker.ModDeclinedException
-import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
+import moe.ouom.neriplayer.mod.broker.ModBroker
+import moe.ouom.neriplayer.mod.broker.ModDeniedException
+import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -38,6 +40,9 @@ import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.IsolateScript
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
+import moe.ouom.neriplayer.mod.trace.ModTraces
+import moe.ouom.neriplayer.mod.trace.TraceCause
+import moe.ouom.neriplayer.mod.trace.TraceTrial
 
 /** 模组代码自身报告的失败，[message] 来自脚本，只能当普通文本展示 */
 class ModCallException(
@@ -73,7 +78,7 @@ class ModCallException(
 class ModStoppedException(message: String = "mod is not running") : IOException(message)
 
 /** 模组没有按时回答 */
-class ModTimeoutException(message: String) : IOException(message)
+class ModTimeoutException(message: String) : InterruptedIOException(message)
 
 internal interface ModRuntimeEvents {
     /** 模组声明的接入点，启动完成或运行中变化时触发 */
@@ -94,6 +99,7 @@ internal class ModRuntime(
     private val connector: SandboxConnector,
     private val broker: ModBroker,
     private val events: ModRuntimeEvents,
+    private val traces: ModTraces,
     private val loadBoot: suspend (modId: String) -> IsolateBoot,
     private val idleMillis: (modId: String) -> Long,
     private val now: () -> Long
@@ -132,14 +138,23 @@ internal class ModRuntime(
     /** [ownRequests] 为 true 时，等不到结果就把这次调用发出的请求一起停掉 */
     suspend fun invoke(
         modId: String, name: String, value: JsonElement, timeoutMillis: Long, ownRequests: Boolean = false
-    ): JsonElement = withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests) }
-        ?: throw ModTimeoutException("no answer within ${timeoutMillis / 1000} s")
+    ): JsonElement {
+        val cause = TraceCause(name, trial = currentCoroutineContext()[TraceTrial] != null)
+        return traces.call(modId, cause, value) {
+            withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests, cause) }
+                ?: throw ModTimeoutException("no answer within ${timeoutMillis / 1000} s")
+        }
+    }
 
-    suspend fun emit(modId: String, name: String, value: JsonElement) = ready(modId).emit(name, value)
+    suspend fun emit(modId: String, name: String, value: JsonElement) {
+        ready(modId).emit(name, value)
+        traces.event(modId, name, value)
+    }
 
     /** 只通知已经在运行的会话；没在运行的下次启动时自然会读到新值 */
     fun emitIfRunning(modId: String, name: String, value: JsonElement) {
-        sessions[modId]?.takeIf { it.started.isCompleted }?.emit(name, value)
+        sessions[modId]?.takeIf { it.started.isCompleted }?.emit(name, value) ?: return
+        traces.event(modId, name, value)
     }
 
     suspend fun start(modId: String) {
@@ -239,6 +254,7 @@ internal class ModRuntime(
     private inner class Session(val modId: String, val sandbox: Sandbox) : IsolateOutbox {
         val started = CompletableDeferred<Unit>()
         private val calls = ConcurrentHashMap<Int, CompletableDeferred<JsonElement>>()
+        private val causes = ConcurrentHashMap<Int, TraceCause>()
         private val requests = ConcurrentHashMap<Long, Request>()
         private val nextCall = AtomicInteger(1)
         private val lastUsed = AtomicLong(now())
@@ -253,6 +269,7 @@ internal class ModRuntime(
             calls.values.forEach { it.completeExceptionally(cause) }
             calls.clear()
             cancelRequests()
+            traces.sessionEnded(modId)
         }
 
         fun cancelRequests() {
@@ -264,10 +281,11 @@ internal class ModRuntime(
             sandbox.deliver(modId, "event", buildJsonObject { put("name", name); put("value", value) }.toString())
         }
 
-        suspend fun invoke(name: String, value: JsonElement, ownRequests: Boolean): JsonElement {
+        suspend fun invoke(name: String, value: JsonElement, ownRequests: Boolean, cause: TraceCause): JsonElement {
             val id = nextCall.getAndIncrement()
             val answer = CompletableDeferred<JsonElement>()
             calls[id] = answer
+            causes[id] = cause
             try {
                 sandbox.deliver(modId, "invoke", buildJsonObject {
                     put("id", id)
@@ -280,6 +298,7 @@ internal class ModRuntime(
                 throw left
             } finally {
                 calls.remove(id)
+                causes.remove(id)
                 touch()
             }
         }
@@ -345,9 +364,12 @@ internal class ModRuntime(
                 settle(id, null, IOException("too many concurrent requests"))
                 return
             }
+            val input = message["value"] ?: JsonNull
+            val cause = causeOf(message)
             val job = scope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    settle(id, broker.handle(modId, operation, message["value"] ?: JsonNull), null)
+                    val permission = broker.permissionOf(operation)
+                    settle(id, traces.request(modId, operation, permission, input, cause) { broker.handle(modId, operation, input) }, null)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -373,6 +395,12 @@ internal class ModRuntime(
         private fun dropAbandoned() {
             val oldest = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }.minByOrNull { it.key }
             if (oldest != null) requests.remove(oldest.key)?.job?.cancel()
+        }
+
+        /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
+        private fun causeOf(message: JsonObject): TraceCause? {
+            val call = message.long("call") ?: return causes.values.singleOrNull()
+            return causes[call.toInt()]
         }
 
         private fun isCurrent(): Boolean = sessions[modId] === this
@@ -415,7 +443,7 @@ internal class ModRuntime(
         fun codeOf(error: Throwable?): String? = when (error) {
             is ModDeniedException -> ModCallException.DENIED + error.permission.id
             is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
-            is ModDeclinedException -> ModCallException.DECLINED
+            is ModRefusedException -> ModCallException.DECLINED.takeIf { error.byUser }
             else -> null
         }
     }

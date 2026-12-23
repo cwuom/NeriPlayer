@@ -102,6 +102,24 @@ class WorkshopToolsTest {
         assertEquals(source(), call("mod_read", "id" to ModTestHarness.ID).text)
     }
 
+    /** AI 看得到自己写的模组真正做了什么，看不到内容，也不能借它打听歌单叫什么 */
+    @Test
+    fun theActivityShowsWhatReallyHappened() = runBlocking {
+        val code = "neri.menu({ id: 'go', title: 'Go', onClick: async (song) => { await neri.library.add('2', [song]); await neri.ui.toast('SECRET').catch(() => {}) } })"
+        call("mod_write", "source" to ModTestHarness.neri(code, "permission ui.menu", "permission library.write", "permission ui.toast"))
+        workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.LibraryWrite))
+        call("mod_run", "id" to ModTestHarness.ID, "part" to "menu.go")
+        val all = call("mod_trace", "id" to ModTestHarness.ID)
+        val added = all.structured!!["trace"]!!.jsonArray.map { it.jsonObject }.single { it["name"]!!.jsonPrimitive.content == "library.add" }
+        assertEquals("menu.go" to "1", added["during"]!!.jsonPrimitive.content to added["songs"]!!.jsonPrimitive.content)
+        assertFalse(all.text, "SECRET" in all.text || "歌单 2" in all.text)
+        val refused = call("mod_trace", "id" to ModTestHarness.ID, "only" to "refused").structured!!["trace"]!!.jsonArray.single().jsonObject
+        assertEquals("ui.toast" to "refused", refused["name"]!!.jsonPrimitive.content to refused["result"]!!.jsonPrimitive.content)
+        assertThrows(WorkshopArgumentException::class.java) { runBlocking { call("mod_trace", "id" to ModTestHarness.ID, "only" to "everything") } }
+        val run = harness.manager.traces.view(ModTestHarness.ID).refresh().orEmpty().single { it.name == "menu.go" }
+        assertTrue("a run by a tool is not a tap", run.trial)
+    }
+
     /** 接口名写错的脚本跑起来必然出错，不该拿去问用户 */
     @Test
     fun codeThatCannotRunNeverReachesTheUser() = runBlocking {
@@ -239,7 +257,7 @@ class WorkshopToolsTest {
         assertEquals(
             listOf(
                 "mod_guide", "mod_api", "mod_icon", "mod_texts", "mod_list", "mod_read", "mod_check", "mod_write", "mod_edit", "mod_undo",
-                "mod_run", "mod_logs", "mod_preview", "mod_settings", "mod_storage"
+                "mod_run", "mod_logs", "mod_trace", "mod_preview", "mod_settings", "mod_storage"
             ), WorkshopTools.NAMES
         )
         val writing = tools.filter { it["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.content == "false" }

@@ -146,6 +146,7 @@ claude mcp add --transport http neriplayer http://192.168.1.20:8765/mcp --header
 | `mod_undo` | 换回上一次更新之前的源码 |
 | `mod_run` | 试运行某一部分，返回结果、用时和日志。可以换一首歌、换一种情况来试 |
 | `mod_logs` | 读日志 |
+| `mod_trace` | 读执行轨迹：真正做了哪些请求、各用了多久、哪些被拒绝。可以只看联网、改动或被拒绝的 |
 | `mod_preview` | 把背景、动效和图标画成一张图给 AI 看，可以指定秒数、深浅色和日期 |
 | `mod_settings` | 看设置项，改成用户能选的另一个值 |
 | `mod_storage` | 看模组存下的数据，改一项、删一项或者清空，用来试第一次使用的情况 |

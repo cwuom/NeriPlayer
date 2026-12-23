@@ -47,7 +47,7 @@
 4. **Check before you write.** When `mod_check` reports no errors, submit the file with `mod_write`. A new mod, a new permission or a new host needs the user's approval on the phone, so remind them.
 5. **Try every part.** Run the parts that `mod_list` names with `mod_run` and compare the result with what the user asked for. Try what can go wrong too: use `input` for another song, another `reason` or an empty search text.
 6. **Look at the looks.** After changing a background, an effect or an icon, see it with `mod_preview`, in light and dark and at different seconds.
-7. **Fix what the log says.** Read the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again.
+7. **Fix what the log says.** Read the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again. When there is no error but the result is wrong or slow, `mod_trace` shows which requests the mod really made, how long each took and what was refused. Remove the ones it does not need.
 8. **Be honest with the user.** Say what it does, which permissions it asks for, what you tried, what you could not try (signing in or really playing a song, for example) and where it appears in the app.
 
 <!-- mistakes -->

@@ -62,7 +62,8 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
         val origin = originOf(request.url) ?: return chain.proceed(request)
         val builder = request.newBuilder().tag(Passage::class.java, Passage(origin, request.url))
         origin.headers.forEach { (name, value) -> builder.header(name, value) }
-        return chain.proceed(builder.build())
+        val traces = manager?.traces ?: return chain.proceed(builder.build())
+        return traces.media(origin.modId, request.url) { chain.proceed(builder.build()) }
     }
 
     private fun originOf(url: HttpUrl): Origin? =
@@ -77,6 +78,7 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
         val moved = passage.origin.listed || request.url.host != passage.url.host || request.url.port != passage.url.port
         val home = LocalAddress.isLocalLiteral(request.url.host) || local.isLocal(checkNotNull(chain.connection()))
         if (moved || home) requireAllowed(passage.origin.modId, request.url, moved, home)
+        if (moved) manager?.traces?.moved(passage.origin.modId, request.url)
         chain.proceed(withoutAppCredentials(request, passage.origin.headers.keys, moved))
     }
 

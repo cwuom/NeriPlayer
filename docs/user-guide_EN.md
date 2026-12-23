@@ -276,6 +276,7 @@ If an update asks for more permissions, it waits for your answer first.
 - A mod that only changes the look does not need network access. If it asks for it, find out why
 - "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
 - Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
+- To see what a mod has done since you installed it, open **Activity** on its page. It lists the sites it reached, the playlists it changed and what was refused, in order of time
 
 **Ordering sources**
 

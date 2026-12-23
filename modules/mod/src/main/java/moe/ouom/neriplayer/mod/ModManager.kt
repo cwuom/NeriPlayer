@@ -82,6 +82,8 @@ import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
 import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
+import moe.ouom.neriplayer.mod.trace.ModTraces
+import moe.ouom.neriplayer.mod.trace.TraceFile
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import okhttp3.OkHttpClient
@@ -130,7 +132,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     val logs = ModLogs(environment.now)
     val mods: StateFlow<List<InstalledMod>> get() = registry.mods
-    val accounts: ModAccounts = ModAccounts(registry, environment.vault, logs, environment.now) { modId, method, input, timeout ->
+
+    /** 每个模组做过什么，给用户看 */
+    val traces = ModTraces(TraceFile(store) { registry.find(it) != null }, scope, registry::find, ::playlistTitle, environment.now)
+    val accounts: ModAccounts = ModAccounts(registry, environment.vault, logs, traces, environment.now) { modId, method, input, timeout ->
         call(modId, method, input, ModPermission.Account, timeout)
     }
 
@@ -155,9 +160,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 servers.operations,
                 SoundOperations { sound }.all,
                 live.all
-            )
+            ),
+            traces::moved
         ),
         events = RuntimeEvents(),
+        traces = traces,
         loadBoot = ::loadBoot,
         idleMillis = ::idleMillis,
         now = environment.now
@@ -180,6 +187,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     /** 各个模组的效果链合成的一条。播放器只跟着它走，不需要启动任何模组 */
     val sound = ModSound(registry.mods, scope, environment.services.sound)
+
+    /** 内置平台的标识对应的名字，跟随界面语言 */
+    suspend fun platformNames(): Map<String, String> = platforms.all().associate { it.id to it.name }
+
+    private suspend fun playlistTitle(id: String): String? =
+        environment.services.library.playlists().firstOrNull { it.id.toString() == id }?.title
 
     /** 只读一份索引，不启动任何模组。读盘，需在后台线程调用 */
     fun load() {
@@ -411,10 +424,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun install(
         preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, check: (InstalledMod?) -> Unit = {}
     ): InstalledMod {
+        val known = registry.find(preview.manifest.id) != null
         val mod = runtime.replace(preview.manifest.id, { check(registry.find(preview.manifest.id)) }) {
             withContext(Dispatchers.IO) { commit(preview, grants, assisted) }
         }
         faults.reset(mod.id)
+        traces.note(mod.id, if (known) ModTraces.UPDATED else ModTraces.INSTALLED, subject = mod.manifest.version, items = mod.grants.size)
         // 导入洛雪脚本就是想用它，总开关关着的话一起打开
         if (mod.manifest.kind == ModKind.Lx && registry.find(BundledMods.LX_HOST)?.enabled == false) {
             setEnabled(BundledMods.LX_HOST, true)
@@ -466,13 +481,18 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         registry.change(modId) {
             it.copy(enabled = enabled, halt = null, haltMessage = "", activatedAt = if (enabled) activatedAt else it.activatedAt)
         }
-        if (enabled) tryOut(modId) else managedBy(modId).forEach { runtime.stop(it, "disabled") }
+        traces.note(modId, if (enabled) ModTraces.ENABLED else ModTraces.DISABLED)
+        if (enabled) tryOut(modId) else managedBy(modId).forEach {
+            runtime.stop(it, "disabled")
+            traces.save(it)
+        }
     }
 
     suspend fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         registry.change(modId) {
             it.copy(grants = if (granted) it.grants + permission.id else it.grants - permission.id)
         }
+        traces.note(modId, if (granted) ModTraces.GRANTED else ModTraces.REVOKED, permission)
         if (!granted) managedBy(modId).forEach(runtime::cancelRequests)
     }
 
@@ -492,6 +512,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         withContext(Dispatchers.IO) { servers.forget(modId) }
         accounts.forget(modId)
         logs.clear(modId)
+        traces.forget(modId)
         withContext(Dispatchers.IO) {
             store.delete(modId)
             effects.forget(modId)
@@ -601,6 +622,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             runtime.start(modId)
         } catch (failure: ModCallException) {
             registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = failure.message.orEmpty().take(MAX_HALT_CHARS)) }
+            traces.note(modId, ModTraces.HALTED)
         } catch (error: IOException) {
             logs.append(modId, 'e', error.message ?: "failed")
         }
@@ -692,6 +714,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             logs.append(modId, 'e', message)
             if (failure == ScriptFailure.Script || !faults.record(modId)) return
             registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = message.take(MAX_HALT_CHARS)) }
+            traces.note(modId, ModTraces.HALTED)
         }
     }
 

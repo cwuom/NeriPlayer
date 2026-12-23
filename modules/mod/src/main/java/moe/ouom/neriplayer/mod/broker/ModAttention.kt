@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.mod.broker
 
-import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
@@ -50,7 +49,7 @@ internal class ModAttention(private val now: () -> Long) {
         // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
         if (isRunning(modId, ModTrigger.Tap) || (!trying && isUsing(modId, ModTrigger.Tap))) return
         if (trying && !silent) return
-        throw IOException(
+        throw ModRefusedException(
             if (trying) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
             else "this only works right after the user tapped a menu item or a button of this mod"
         )
@@ -59,7 +58,7 @@ internal class ModAttention(private val now: () -> Long) {
     /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做 */
     fun requirePerson(modId: String) {
         if (isUsing(modId, ModTrigger.Trial) && !isUsing(modId, ModTrigger.Tap)) {
-            throw IOException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
+            throw ModRefusedException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
         }
     }
 

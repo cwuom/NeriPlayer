@@ -94,7 +94,8 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
         .addNetworkInterceptor(::rejectLocalConnection)
         .build()
 
-    suspend fun fetch(scope: NetworkScope, input: JsonElement): JsonElement {
+    /** 每次转去别的地址，在连过去之前先告诉 [onMoved] */
+    suspend fun fetch(scope: NetworkScope, input: JsonElement, onMoved: (HttpUrl) -> Unit = {}): JsonElement {
         val message = json.decodeFromJsonElement<HttpFetchRequest>(input)
         val timeout = (message.timeout ?: DEFAULT_TIMEOUT_MILLIS).toLong().coerceIn(1L, MAX_TIMEOUT_MILLIS)
         val callClient = client.newBuilder().callTimeout(timeout, TimeUnit.MILLISECONDS).build()
@@ -106,6 +107,7 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
                 is Step.Done -> return json.encodeToJsonElement(step.response)
                 is Step.Redirect -> {
                     scope.requireAllowed(step.request.url)
+                    if (step.request.url.host != request.url.host) onMoved(step.request.url)
                     request = step.request
                     redirectedTo = step.request.url
                 }

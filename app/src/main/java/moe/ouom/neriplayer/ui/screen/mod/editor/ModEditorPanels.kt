@@ -14,7 +14,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -32,6 +35,7 @@ import moe.ouom.neriplayer.mod.authoring.OutlineItem
 import moe.ouom.neriplayer.mod.authoring.OutlineKind
 import moe.ouom.neriplayer.mod.authoring.scriptLine
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
+import moe.ouom.neriplayer.ui.screen.mod.trace.ModTraceHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorSession
@@ -60,17 +64,27 @@ private fun ModLogsPanel(modId: String?, page: ModEditorPageState) {
     val logs = AppContainer.mods.manager.logs
     val revision by logs.revision.collectAsStateWithLifecycle()
     val lines = remember(revision, modId) { logs.of(modId).asReversed() }
-    if (lines.isEmpty()) return ModPanelNote(stringResource(CoreCommonR.string.mod_logs_hint))
     val context = LocalContext.current
     Column {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), horizontalArrangement = Arrangement.End) {
-            MiuixSettingsTextButton({
+            ModTraceButton(modId, page)
+            if (lines.isNotEmpty()) MiuixSettingsTextButton({
                 context.getSystemService(ClipboardManager::class.java)?.copyPlainTextSafely("mod_logs", lines.joinToString("\n", transform = ::modLogText))
             }) { Text(stringResource(CoreCommonR.string.mod_logs_copy)) }
-            MiuixSettingsTextButton({ logs.clear(modId) }) { Text(stringResource(CoreCommonR.string.mod_logs_clear)) }
+            if (lines.isNotEmpty()) MiuixSettingsTextButton({ logs.clear(modId) }) { Text(stringResource(CoreCommonR.string.mod_logs_clear)) }
         }
-        LazyColumn { items(lines, key = ModLogLine::sequence) { ModLogRow(it, page) } }
+        if (lines.isEmpty()) ModPanelNote(stringResource(CoreCommonR.string.mod_logs_hint)) else LazyColumn { items(lines, key = ModLogLine::sequence) { ModLogRow(it, page) } }
     }
+}
+
+/** 日志是脚本自己写的，执行轨迹是应用记的：真正发了哪些请求、各用了多久 */
+@Composable
+private fun ModTraceButton(modId: String, page: ModEditorPageState) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    MiuixSettingsTextButton({ open = true }) { Text(stringResource(CoreCommonR.string.mod_trace)) }
+    if (!open) return
+    val mods by AppContainer.mods.manager.mods.collectAsStateWithLifecycle()
+    mods.firstOrNull { it.id == modId }?.let { ModTraceHost(it, page.viewModel) { open = false } }
 }
 
 @Composable

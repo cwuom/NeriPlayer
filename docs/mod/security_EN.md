@@ -17,6 +17,7 @@ Mods are written by the community, and NeriPlayer has no way to review each one.
 | Resources | Memory, execution time and the number of concurrent requests are limited. A mod that times out or runs out of memory 3 times within 10 minutes is turned off automatically |
 | Interruptions | Dialogs, copying, sharing and opening pages only work when the user has just tapped a menu item or button of this mod, and closing a dialog ends it. A mod left alone cannot pop up by itself or quietly replace the clipboard. The full address is always shown before a page opens. A run started by an AI tool can show dialogs but cannot copy or share |
 | Drawing | Shaders have to be drawn in the app's own process, so they go through a trial run first. If the app crashes during the trial, the effect is not enabled at the next launch |
+| Visibility | The app records every request in the **Activity** of the mod: which permission it used, which site it reached, which playlist it changed, what was refused. A mod can neither read nor change it |
 
 Turning off a permission takes effect immediately. Requests that are already under way are cancelled too.
 
@@ -67,6 +68,20 @@ Permissions marked "High" are not ticked for the user at install time.
 **Signing in on a web page.** The page opens in a separate process and shares no cookies with the rest of the app or with other sign-ins: they are cleared before the page opens and when it closes. The top of the window always shows which site it is on, so that the user can check. The sign-in page must use https, and its host must be in the manifest and allowed by the user. The mod only receives the cookies of hosts written out in the manifest, not those of other sites visited on the way. With `network *` it only gets those of the host of the sign-in page.
 
 **Accounts of the built-in platforms.** The app sends every request of `neri.platform`. The mod gets playlists and songs, but no cookies and no tokens. Changes are made one at a time, and all of them are written to the log of the mod. New playlists are private, and playlists cannot be deleted. Before songs are removed or unliked, the app opens its own dialog with the names of the songs. The mod cannot change that text or confirm it for the user.
+
+## What the activity contains
+
+**Activity** on the details page lists what a mod did, in order of time. The app records it as each request passes, so it does not depend on what the mod says about itself.
+
+| Recorded | Never recorded |
+|---|---|
+| Time, count, duration, result, the permission used, and the menu item, button, hook or task that caused it | The contents of requests and answers |
+| The domain of a site, including sites a request was redirected to, and when it was first contacted | Full addresses, parameters, headers, bodies, cookies |
+| Playlist names, song titles, the platform and the number of songs | Search texts, lyrics, texts of dialogs and messages, copied text |
+| Which permissions you allowed or took back, and when you signed in or out | Account names, passwords, credentials, data the mod saved |
+| Why something failed and the line of a script error | The text of a script error, because it may contain any of the above |
+
+It stays on this device and is not part of backups or sync. It normally lives in memory only, with a little over two hundred entries per mod, where the oldest make room for new ones. Changes, refusals, new sites and permission changes are written to disk when the app goes to the background or the mod stops, 100 at most, so they survive a restart. Turning a mod off frees the memory, uninstalling it deletes everything, and you can clear it at any time. An AI tool on a computer that you let work on a mod can read the same entries.
 
 ## What isolation cannot stop
 

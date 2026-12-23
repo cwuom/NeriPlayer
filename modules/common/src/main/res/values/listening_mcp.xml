@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">改源码</string>
     <string name="mcp_action_run">试运行</string>
     <string name="mcp_action_logs">看日志</string>
+    <string name="mcp_action_trace">看执行轨迹</string>
     <string name="mcp_action_api">查接口</string>
     <string name="mcp_action_icon">找图标</string>
     <string name="mcp_action_texts">查界面文字</string>

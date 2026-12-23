@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.ui.screen.mod.create.ModCreateHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModEditorHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.modLogText
 import moe.ouom.neriplayer.ui.screen.mod.reference.ModReferenceHost
+import moe.ouom.neriplayer.ui.screen.mod.trace.ModTraceHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -51,6 +52,7 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
             ModDialog.Url -> ModUrlDialog(state, close)
             ModDialog.Uninstall -> if (mod != null) ModUninstallDialog(mod, close) { state.viewModel.uninstall(mod.id) }
             ModDialog.Logs -> if (mod != null) ModLogsDialog(mod, close)
+            ModDialog.Trace -> if (mod != null) ModTraceHost(mod, state.editor, close)
             ModDialog.Login -> if (mod != null) ModLoginDialog(mod, onDismiss = close)
             null -> Unit
         }

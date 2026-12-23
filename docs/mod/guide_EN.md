@@ -905,6 +905,10 @@ The standard `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and 
 
 **Read the log.** **Log** on the details page contains the output of `console.log`, `console.warn` and `console.error`, along with uncaught errors and their line numbers. It keeps the last 300 lines, each up to 4096 characters, and is cleared when the app exits.
 
+**Read the activity.** **Activity** on the details page is recorded by the app, without any code of yours: when your mod was asked to do something, which requests it made meanwhile, which site it reached, which permission it used, how long it took, what was refused and why. Look here first when something is slow or does not react. Needless requests stand out at once. Repeated events share one entry with a count and an average time. The **Log** panel of the editor opens it too.
+
+Users see the same page, so do only what your `@description` says. It holds no contents, address parameters, form values or sign-in data, and no error text of your script, only the line number. A script can neither read nor change it.
+
 **Write on a computer.** Put [neri-mod.d.ts](./neri-mod.d.ts) next to your script and create a `jsconfig.json`. VS Code then offers completion and type checking:
 
 ```json
@@ -950,5 +954,6 @@ try {
 | [Sound effects](./audio-effects_EN.md) | 16 nodes per mod, 2 of them reverbs, and 32 nodes for all mods together |
 | Text to copy or share | 100,000 characters |
 | Log | 300 lines of 4096 characters each |
+| Activity | The latest 200 entries, plus up to 60 changes, refusals, new sites and permission changes. At most 100 are written to disk |
 
 When several mods change the same part of the appearance, the one turned on last takes effect.
