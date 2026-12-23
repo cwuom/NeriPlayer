@@ -76,6 +76,10 @@ class LanTogetherTest {
         var loudness = 1f
         var isBroken = false
 
+        /** 定位要多久，出声以后多久才说自己在放 */
+        var cueMs = 15L
+        var reportsLateMs = 0L
+
         /** 进度为 0 的那一刻在时钟上的位置，两台设备一样就是齐的 */
         var origin: Double? = null
             private set
@@ -95,7 +99,7 @@ class LanTogetherTest {
             pause()
             base = positionMs.toDouble()
             scope.launch {
-                delay(15)
+                delay(cueMs)
                 onReady(true)
             }
         }
@@ -129,7 +133,7 @@ class LanTogetherTest {
             this.rate = rate
         }
         override fun setGain(gain: Float) { loudness = gain }
-        override fun isPlaying(): Boolean = since?.let { SystemClock.elapsedRealtime() >= it } == true
+        override fun isPlaying(): Boolean = since?.let { SystemClock.elapsedRealtime() >= it + reportsLateMs } == true
         override fun exactPositionMs(): Double = base + (since?.let { (SystemClock.elapsedRealtime() - it).coerceAtLeast(0) * rate } ?: 0f)
         override fun bufferedMs(): Long = durationMs
         override fun durationMs(): Long = durationMs
@@ -243,7 +247,7 @@ class LanTogetherTest {
     /** 走进一台真的设备开的房间，`NERI_LAN_ROOM` 是它屏幕上的地址和端口 */
     @Test
     fun visitsARealDevice() = runBlocking {
-        val address = testEnvironment("NERI_LAN_ROOM") ?: return@runBlocking
+        val address = testEnvironment("NERI_LAN_ROOM")?.takeIf { it.isNotBlank() } ?: return@runBlocking
         val guest = Phone("访客", 200_000)
         guest.act { guest.together.join(address, "Visitor") }
         guest.waitUntil("进房间") { guest.state.isSynced && guest.state.people.size > 1 }
@@ -264,7 +268,7 @@ class LanTogetherTest {
     /** 开一个房间等真的设备进来，`NERI_LAN_AUDIO` 是一首 200 秒的歌 */
     @Test
     fun hostsForARealDevice() = runBlocking {
-        val audio = testEnvironment("NERI_LAN_AUDIO") ?: return@runBlocking
+        val audio = testEnvironment("NERI_LAN_AUDIO")?.takeIf { it.isNotBlank() } ?: return@runBlocking
         val host = Phone("主人", 200_000).also { it.audio = File(audio); it.mimeType = "audio/mp4" }
         host.act { host.player.play(songs(3), 0, shuffle = false) }
         open(host)
@@ -307,8 +311,11 @@ class LanTogetherTest {
 
         guest.act { guest.player.pause() }
         host.waitUntil("成员按了暂停") { host.status == PlaybackStatus.PAUSED && guest.status == PlaybackStatus.PAUSED }
+        // 拖完马上按播放，这时还在定位；播放器出声也比约好的时刻晚一点才报
+        guest.output!!.cueMs = 300
+        guest.output!!.reportsLateMs = 60
         guest.act { guest.player.seekTo(120_000) }
-        host.waitUntil("成员拖了进度") { abs(host.player.positionMs() - 120_000) < 50 }
+        host.waitUntil("成员拖了进度") { host.state.isPreparing && !host.player.current.wantsToPlay }
         host.act { host.player.resume() }
         assertInSync(host, guest)
         assertTrue(guest.act { guest.player.positionMs() } in 119_900..125_000)
@@ -432,6 +439,7 @@ class LanTogetherTest {
         guest.waitUntil("在云端房间里") { guest.state.problem == "CLOUD_ACTIVE" && !guest.state.isActive }
         guest.isInCloud = false
         connect(host, guest)
+        assertInSync(host, guest)
         host.act { host.together.leaveForCloud() }
         assertFalse(host.state.isActive)
         guest.waitUntil("房间没了", seconds = 40) { !guest.state.isActive }

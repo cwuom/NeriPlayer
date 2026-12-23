@@ -130,11 +130,12 @@ internal class LanAudio(
         resetPace()
         output.start(plan.positionMs, (plan.atMs - now()).coerceAtLeast(0))
         delay((plan.atMs - now()).coerceAtLeast(0))
+        // 播放器有时晚几毫秒才说自己在放。这里说没出声，整个房间都会停下来
+        val isSounding = withTimeoutOrNull(START_GRACE_MS) { while (mine == ticket && !output.isPlaying()) delay(START_POLL_MS) } != null
         if (mine != ticket) return false
+        if (!isSounding) halt()
         events.onAudioChanged()
-        if (output.isPlaying()) return true
-        halt()
-        return false
+        return isSounding
     }
 
     /** 轮到自己时整首都过去了，当作听完 */
@@ -287,6 +288,8 @@ internal class LanAudio(
     private companion object {
         const val READY = "READY"
         const val PREPARE_MS = 20_000L
+        const val START_GRACE_MS = 400L
+        const val START_POLL_MS = 10L
         const val NUDGE_SETTLE_MS = 150L
         const val NUDGE_LEAD_MS = 100L
         const val SETTLE_MS = 1_000L
