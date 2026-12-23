@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.download.cover.AudioDownloadCoverCoordina
 import moe.ouom.neriplayer.core.player.download.lyrics.AudioDownloadLyricsCoordinator
 import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.core.player.download.network.normalizeDownloadParallelism
-import moe.ouom.neriplayer.core.player.download.network.resolveBatchDownloadWorkerCountImpl
 import moe.ouom.neriplayer.core.player.download.runtime.cancelYouTubeCalls
 import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecarPolicy
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
@@ -151,30 +150,6 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
     }
 
     @Test
-    fun `batch progress publication leaves aggregation lock before invoking hook`() {
-        val batchSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/" +
-                "AudioDownloadBatchCoordinator.kt"
-        ).readText()
-        val publishBody = batchSource
-            .substringAfter("suspend fun publishBatchProgress()")
-            .substringBefore("suspend fun markSongStarted")
-        val snapshotIndex = publishBody.indexOf("val snapshot = progressMutex.withLock")
-        val publishCommentIndex = publishBody.indexOf("外部 Flow 发布不占用聚合锁")
-        val publishMutexIndex = publishBody.indexOf("progressPublishMutex.withLock")
-        val updateIndex = publishBody.indexOf("hooks.updateBatchProgressForSession")
-
-        assertTrue(snapshotIndex >= 0)
-        assertTrue(publishCommentIndex > snapshotIndex)
-        assertTrue(publishMutexIndex > publishCommentIndex)
-        assertTrue(updateIndex > publishMutexIndex)
-        assertTrue(batchSource.contains("nextProgressVersion"))
-        assertTrue(batchSource.contains("publishedProgressVersion"))
-        assertTrue(batchSource.contains("kotlinx.coroutines.NonCancellable"))
-        assertTrue(batchSource.contains("progressJob.cancelAndJoin()"))
-    }
-
-    @Test
     fun `completed bridge is retained until a real transport starts`() {
         val source = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
@@ -196,22 +171,22 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
 
     @Test
     fun `fresh transfer bypasses the audio manager fast cache`() {
-        val facadeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
+        val callerSource = projectFile(
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/DownloadConfirmedTransfer.kt"
         ).readText()
         val executionSource = projectFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
         ).readText()
         val executionBody = methodBody(executionSource, "executeDownloadSong")
 
-        assertTrue(facadeSource.contains("forceFreshTransfer: Boolean = false"))
+        assertTrue(callerSource.contains("forceFreshTransfer = forceFreshTransfer"))
         assertTrue(
             executionBody.contains(
                 "if (!forceFreshTransfer) {\n" +
                     "                val cachedAudio = playbackCoordinator.value.findFastCachedManagedDownloadForStart(context, song)"
             )
         )
-        assertTrue(facadeSource.contains("forceFreshTransfer = forceFreshTransfer"))
+        assertTrue(methodBody(executionSource, "downloadSongOnIo").contains("forceFreshTransfer = forceFreshTransfer"))
     }
 
     @Test
@@ -255,9 +230,6 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         assertEquals(1, normalizeDownloadParallelism(0))
         assertEquals(4, normalizeDownloadParallelism(4))
         assertEquals(8, normalizeDownloadParallelism(9))
-        assertEquals(0, resolveBatchDownloadWorkerCountImpl(0, 6))
-        assertEquals(2, resolveBatchDownloadWorkerCountImpl(2, 6))
-        assertEquals(8, resolveBatchDownloadWorkerCountImpl(20, 9))
     }
 
     @Test

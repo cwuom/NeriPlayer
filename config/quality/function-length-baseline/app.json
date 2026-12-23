@@ -134,7 +134,7 @@
     "XiaomiSuperIslandSettingsBody(XiaomiSuperIslandSettings,(XiaomiSuperIslandSettings)->Unit,Boolean,Boolean,()->Unit)": 235
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/settings/component/backup/SettingsBackupRestoreSection.kt": {
-    "SettingsBackupRestoreSection(Int,BackupRestoreUiState,ConfigTransferUiState,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,AutoSettingsRepository,kotlinx.coroutines.CoroutineScope,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Int?)": 819
+    "SettingsBackupRestoreSection(Int,BackupRestoreUiState,ConfigTransferUiState,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,()->Unit,AutoSettingsRepository,kotlinx.coroutines.CoroutineScope,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Int?)": 276
   },
   "app/src/main/java/moe/ouom/neriplayer/ui/util/CoverUrlState.kt": {
     "rememberSongDisplayCoverUrl(SongItem?,Boolean,Int,Boolean,String?)": 228
