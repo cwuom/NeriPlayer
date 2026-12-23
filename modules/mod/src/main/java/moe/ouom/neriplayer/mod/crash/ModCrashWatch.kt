@@ -4,11 +4,13 @@ import java.io.File
 import java.io.IOException
 import java.util.Collections
 import java.util.IdentityHashMap
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -64,8 +66,12 @@ object ModCrashWatch {
     /** 同一个模组可能有几处同时显示，最后一处离开才算没有了 */
     fun leave(work: ModWork, modId: String) = active.update { it + (work to it[work].orEmpty() - modId) }
 
-    /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上 */
-    fun join(work: ModWork, modIds: Collection<String>) = active.update { it + (work to (it[work].orEmpty() + modIds).distinct()) }
+    /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上。返回时已经写进磁盘，之后才能真的开始 */
+    suspend fun join(work: ModWork, modIds: Collection<String>) {
+        if (active.value[work].orEmpty().containsAll(modIds)) return
+        active.update { it + (work to (it[work].orEmpty() + modIds).distinct()) }
+        withContext(Dispatchers.IO) { synchronized(gate) { files?.let { save(it, ModCrashClues(written(active.value))) } } }
+    }
 
     inline fun <T> during(work: ModWork, modId: String, block: () -> T): T {
         enter(work, modId)
@@ -88,15 +94,19 @@ object ModCrashWatch {
      * 界面内容只会引起 Kotlin 这边的异常，到时候再写。它随着滚动一直在变，不能每次都写磁盘
      */
     internal suspend fun keep(directory: File) {
-        val current = ModCrashFiles(directory)
-        synchronized(gate) { files = current }
-        active.map { (it - ModWork.View).asSets() }.distinctUntilChanged().dropWhile { it.isEmpty() }.collect { write(current, ModCrashClues(it)) }
+        val current = open(ModCrashFiles(directory))
+        active.map(::written).distinctUntilChanged().dropWhile { it.isEmpty() }.collect {
+            // 崩溃时写下的更完整，不能再被平时的盖掉。排队的时候可能又有变化，写最新的
+            synchronized(gate) { if (files === current) save(current, ModCrashClues(written(active.value))) }
+        }
     }
 
-    private fun write(target: ModCrashFiles, clues: ModCrashClues) = synchronized(gate) {
-        // 崩溃时写下的更完整，不能再被平时的盖掉
-        if (files === target) save(target, clues)
-    }
+    /** 从现在起记得下来了。不碰磁盘 */
+    internal fun open(target: ModCrashFiles): ModCrashFiles =
+        synchronized(gate) { files?.takeIf { it.directory == target.directory } ?: target.also { files = it } }
+
+    /** 平时要写进磁盘的那些 */
+    private fun written(all: Map<ModWork, List<String>>): Map<ModWork, Set<String>> = (all - ModWork.View).asSets()
 
     /** 应用马上要因为 [error] 退出了 */
     fun crashed(error: Throwable, onMain: Boolean) = synchronized(gate) {
@@ -120,6 +130,8 @@ object ModCrashWatch {
         target.clues = clues
     } catch (error: IOException) {
         NPLogger.w(TAG, "the mods in use could not be written down", error)
+        // 旧的那份说的是别的模组，留着会怪错人
+        target.clues = null
     }
 
     private fun Map<ModWork, List<String>>.asSets(): Map<ModWork, Set<String>> = filterValues { it.isNotEmpty() }.mapValues { it.value.toSet() }

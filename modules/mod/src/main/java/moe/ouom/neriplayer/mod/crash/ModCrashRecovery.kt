@@ -16,16 +16,24 @@ import moe.ouom.neriplayer.mod.store.ModStore
 internal class ModCrashRecovery(private val directory: File, private val store: ModStore = ModStore(directory)) {
     private val files = ModCrashFiles(directory)
 
-    /** 返回 true 表示已经停用了让应用崩溃的模组，可以照常启动。[report] 为空表示上次没有留下崩溃报告 */
-    fun settle(report: ModCrashReport?): Boolean = try {
+    /** [report] 为空表示上次没有留下崩溃报告，可能是没有崩溃，也可能是没写成 */
+    fun settle(report: ModCrashReport?): ModCrashOutcome {
         val clues = files.clues ?: ModCrashClues()
-        val crash = report ?: unreported(clues)
-        val settled = crash != null && judge(crash, clues)
+        val crash = report ?: unreported(clues) ?: return ModCrashOutcome.None.also { forget() }
+        val settled = try {
+            judge(crash, clues)
+        } catch (error: IOException) {
+            NPLogger.e(TAG, "the mods that crashed the app could not be turned off", error)
+            return ModCrashOutcome.Open
+        }
+        // 没有报告时只有这份记录说明崩溃过，留到用户在安全模式里决定照常启动
+        if (settled || report != null) forget()
+        return if (settled) ModCrashOutcome.Settled else ModCrashOutcome.Open
+    }
+
+    /** 上次的事到此为止。留着的话，以后会算到早就不在运行的模组头上 */
+    fun forget() {
         files.clues = null
-        settled
-    } catch (error: IOException) {
-        NPLogger.e(TAG, "the mods that crashed the app could not be turned off", error)
-        false
     }
 
     /** 报告没写成时，模组这边在崩溃那一刻记下的仍然算数 */
@@ -35,7 +43,8 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
     private fun judge(report: ModCrashReport, clues: ModCrashClues): Boolean {
         // 停在安全模式里又重新打开时，还是同一份报告，已经查过了
         if (report.kind == ModCrashKind.Other || report.name.isNotEmpty() && known()?.report == report.name) return false
-        val verdict = ModCrashVerdict.of(report, clues, EffectLedger(File(directory, EFFECTS)).trying())
+        val trials = if (report.kind == ModCrashKind.Native) EffectLedger(File(directory, EFFECTS)).trying() else emptySet()
+        val verdict = ModCrashVerdict.of(report, clues, trials)
         // 先记下来再停用。空间满了停用不成时，安全模式里还说得出是谁
         remember(ModSuspects(report.name, verdict.suspects + setOfNotNull(verdict.guilty)))
         if (turnOff(setOfNotNull(verdict.guilty)) { it.haltedBy(ModHalt.Crashed, report.describe(clues), news = true) } == 0) return false

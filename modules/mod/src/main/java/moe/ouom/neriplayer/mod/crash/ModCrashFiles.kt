@@ -14,12 +14,12 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 internal data class ModSuspects(val report: String, val mods: Set<String>)
 
 /** 模组目录里和崩溃有关的两个文件。读写磁盘 */
-internal class ModCrashFiles(directory: File) {
+internal open class ModCrashFiles(val directory: File) {
     private val running = File(directory, "running.json")
     private val doubted = File(directory, "suspects.json")
 
     /** 每次启动读一次就删，留着的话下次崩溃会算到早就不在运行的模组头上 */
-    var clues: ModCrashClues?
+    open var clues: ModCrashClues?
         get() = read(running, ModCrashClues.serializer())
         set(value) = write(running, ModCrashClues.serializer(), value)
 

@@ -30,6 +30,13 @@ class ModCrashVerdictTest {
         assertEquals("a trial has nothing to do with Kotlin code", ModCrashVerdict(), judge(kotlin, trials = setOf("a.b")))
     }
 
+    /** 内存用完时，正好轮到谁谁就出错 */
+    @Test
+    fun runningOutOfMemoryIsNobodysFault() {
+        val full = ModCrashReport("native.log", ModCrashKind.Native, "=== Native Crash Report ===\nReason: std::bad_alloc\nThread: AudioTrack\nMod work: sound effects\n")
+        assertEquals(ModCrashVerdict(), judge(full, using(ModWork.Sound, "a.b")))
+    }
+
     @Test
     fun soundEffectsAnswerForACrashInTheirChain() {
         assertEquals(guilty("a.b"), judge(sound, using(ModWork.Sound, "a.b")))
@@ -40,7 +47,7 @@ class ModCrashVerdictTest {
     @Test
     fun aShaderAnswersForACrashDuringItsTrial() {
         assertEquals(guilty("a.b"), judge(drawing, using(ModWork.Shader, "a.b"), trials = setOf("a.b")))
-        assertEquals("the list on the disk may lag behind", guilty("a.b"), judge(drawing, trials = setOf("a.b")))
+        assertEquals("left over from an earlier run or not drawn yet", suspects("a.b"), judge(drawing, trials = setOf("a.b")))
         assertEquals("another one was drawn as well", suspects("a.b", "c.d"), judge(drawing, using(ModWork.Shader, "a.b", "c.d"), trials = setOf("a.b")))
         assertEquals("either of them could be it", suspects("a.b", "c.d"), judge(drawing, trials = setOf("a.b", "c.d")))
         assertEquals("it drew well before", suspects("a.b"), judge(drawing, using(ModWork.Shader, "a.b")))

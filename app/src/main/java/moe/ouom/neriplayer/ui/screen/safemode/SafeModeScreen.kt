@@ -417,7 +417,7 @@ private fun SafeModeModsCard(report: File?, busy: Boolean, onBusyChange: (Boolea
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var suspects by remember { mutableStateOf(emptyList<String>()) }
-    LaunchedEffect(report) { suspects = report?.let { SafeModeManager.suspectedMods(context, it) }.orEmpty() }
+    LaunchedEffect(report) { suspects = SafeModeManager.suspectedMods(context, report) }
     // 只有写得进磁盘才算停用了，写不进时说明原因
     fun turnOff(action: suspend () -> String) {
         onBusyChange(true)
