@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModTimeoutException
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -287,7 +288,7 @@ class ModQuestionsTest {
         volume.await()
         harness.waitFor("the queued question") { "search denied:player.control" in harness.log(ID) }
         assertEquals("no second question", listOf("player.volume"), asked)
-        assertTrue(manager.find(ID)!!.isGranted(ModPermission.PlayerVolume))
+        assertTrue(manager.find(ID)!!.isGranted(ModPermission.Volume))
         assertFalse(manager.find(ID)!!.isGranted(ModPermission.PlayerControl))
     }
 
