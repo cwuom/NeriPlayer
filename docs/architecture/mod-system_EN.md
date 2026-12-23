@@ -95,7 +95,17 @@ Which call caused a request is told by the call number the script sends. Without
 
 The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off, and its page shows why.
 
-`eval`, `new Function` and dynamic `import()` are removed when the engine is created, so the script a user sees at installation is all the code that will ever run.
+`eval` and `new Function` are removed when the engine is created, and `import` only finds files of the same package, so what a user sees at installation is all the code that will ever run.
+
+### Mods made of several files
+
+[Mods made of several files](../mod/packages_EN.md) describes how they are written, the code is in `pack`. The idea is that checks, memory and start time must not get worse because more can be installed:
+
+- **Nothing is unpacked to the disk.** The ZIP from the user is read once in memory. When all paths, kinds and sizes are fine, the app writes a new ZIP and keeps that one. A path is never more than a name, so nothing can be "unpacked somewhere else", and nothing odd about the original archive is kept.
+- **Digests come in two layers.** Every file has a SHA-256 in the `.index` of the package, and the digest of that table is in the installation record. A start only checks the table and the files it needs, without reading every picture. Names that begin with a dot are skipped at installation, so a mod cannot bring an `.index` of its own.
+- **Only code and short texts go to the isolated process.** They travel with the start message, and `import` takes them from memory there without asking back. Pictures and large data stay in the main process until `neri.assets` asks for them, within its limits.
+- **Pictures on screen do not pass through the script.** A page says `assets/cover.webp`, the app turns it into an address that only means something inside the app, and `ModMedia` reads the file from the package when the picture is loaded. The address holds the digest of the content, so an update never shows the old picture.
+- **The engine uses standard ES modules.** When a file is not found, the error says whether an extension is missing or the case is wrong. Single scripts still run as plain scripts and behave exactly as before.
 
 ### Trial runs for shaders
 

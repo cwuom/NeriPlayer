@@ -1,8 +1,7 @@
 /**
  * NeriPlayer 模组接口，第 1 级
  *
- * 只用于编辑器补全和类型检查，不参与运行。把这个文件放在脚本旁边，再新建一个 jsconfig.json：
- *   { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+ * 只用于编辑器补全和类型检查，不参与运行。和 docs/mod/tools/jsconfig.json 一起放在模组的文件夹里，打包和安装时会略过
  */
 
 declare namespace Neri {
@@ -1496,3 +1495,12 @@ declare class TextDecoder {
   constructor(encoding?: string)
   decode(data?: ArrayBuffer | ArrayBufferView): string
 }
+
+// 模组包里的文件：import look from './looks/wave.agsl' 得到文字，.json 得到解析好的内容
+declare module '*.agsl' { const text: string; export default text }
+declare module '*.glsl' { const text: string; export default text }
+declare module '*.html' { const text: string; export default text }
+declare module '*.css' { const text: string; export default text }
+declare module '*.svg' { const text: string; export default text }
+declare module '*.txt' { const text: string; export default text }
+declare module '*.json' { const value: any; export default value }

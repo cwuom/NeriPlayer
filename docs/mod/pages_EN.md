@@ -100,7 +100,7 @@ Each block is an object with a `type`. The array may also contain plain text, an
 
 A `list` and controls that follow each other share one card. Put a `heading` or `space` between them to separate them.
 
-Icons are SVG paths on a 24×24 canvas, see [section 10 of the manual](./guide_EN.md#10-icons). Hosts of pictures and covers belong in `@permission network`. `data:` pictures work too.
+Icons are SVG paths on a 24×24 canvas, see [section 10 of the manual](./guide_EN.md#10-icons). Hosts of pictures and covers belong in `@permission network`. [Paths in the package](./packages_EN.md#5-pictures-data-and-large-files) such as `assets/cover.webp` work too.
 
 Later versions will have more kinds. An older app skips a `type` it does not know, writes a line to the log and shows the rest of the page.
 
