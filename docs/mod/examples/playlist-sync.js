@@ -81,14 +81,14 @@ async function chooseSide(title) {
   return name ? { place, id: await placeOf(place).create(name), title: name } : null
 }
 
-neri.settings.onClick('choose', async () => {
+async function choose() {
   const first = await chooseSide('第一个歌单')
   const second = first && await chooseSide('第二个歌单')
   if (!second) return
   if (first.place === second.place && first.id === second.id) return neri.ui.toast('两次选的是同一个歌单')
   await neri.storage.set('pair', { sides: [first, second], links: [], missed: [] })
   await neri.ui.toast(`「${first.title}」和「${second.title}」会保持一样，点“现在同步”开始`)
-})
+}
 
 // ---------- 比较 ----------
 
@@ -209,17 +209,22 @@ async function sync(asking) {
   else if (plan) console.log(plan)
 }
 
-/** 按钮和定时任务可能碰到一起，同一时间只做一次 */
+/**
+ * 按钮和定时任务可能碰到一起，同一时间只做一样
+ *
+ * 选歌单也要排队：同步到一半换了歌单，同步完存下来的还是旧的那两个
+ */
 let busy = false
-async function once(asking) {
+async function alone(run, asking = true) {
   if (busy) return asking ? neri.ui.toast('正在同步，请等一下') : undefined
   busy = true
   try {
-    await sync(asking)
+    await run()
   } finally {
     busy = false
   }
 }
 
-neri.settings.onClick('sync', () => once(true))
-neri.every({ id: 'sync', hours: 12, run: () => (neri.settings.get('auto') ? once(false) : undefined) })
+neri.settings.onClick('choose', () => alone(choose))
+neri.settings.onClick('sync', () => alone(() => sync(true)))
+neri.every({ id: 'sync', hours: 12, run: () => (neri.settings.get('auto') ? alone(() => sync(false), false) : undefined) })
