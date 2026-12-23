@@ -282,6 +282,48 @@ class ModPagesTest {
         harness.waitFor("the last cleanup") { harness.log(ID).split("cleaned").size == 3 }
     }
 
+    /** 慢的一次还没载入完就换成了新的一次，它后来登记的定时、收尾和改动都不能混进新的页面 */
+    @Test
+    fun aLoadThatWasReplacedLeavesNothingBehind() = run(
+        """
+        let loads = 0
+        neri.ui.page({ id: 'a', title: 'A', load: async (params, page) => {
+          const mine = ++loads
+          console.log('started ' + mine)
+          if (mine === 2) await new Promise((done) => setTimeout(done, 300))
+          page.interval(1, () => console.log('tick ' + mine))
+          page.cleanup(() => console.log('clean ' + mine))
+          if (mine === 2) {
+            await page.update('n', { text: 'too late' })
+            await page.show(['too late'])
+          }
+          console.log('done ' + mine)
+          return [
+            { type: 'text', id: 'n', text: 'page ' + mine },
+            { type: 'button', title: 'Again', onClick: async () => { await page.refresh(); await page.update('n', { text: 'changed' }) } },
+          ]
+        } })
+        """
+    ) { harness ->
+        fun count(line: String) = harness.log(ID).split(line).size - 1
+        val view = harness.open("a")
+        val slow = async { view.load() }
+        harness.waitFor("the slow load") { count("started 2") == 1 }
+        view.load()
+        slow.await()
+        harness.waitFor("the end of the slow load") { count("done 2") == 1 }
+        assertEquals("its cleanup has nobody else to run it", 1, count("clean 2"))
+        val before = count("tick 3")
+        harness.waitFor("the timer of the page") { count("tick 3") >= before + 2 }
+        assertEquals("a replaced load has no timer", 0, count("tick 2"))
+        assertEquals("page 3", view.first<TextBlock>().text)
+        view.tap("Again")
+        harness.waitFor("a change after loading again") { view.first<TextBlock>().text == "changed" }
+        view.close()
+        harness.waitFor("the last cleanup") { count("clean 4") == 1 }
+        assertEquals(listOf(1, 1, 1), listOf(count("clean 1"), count("clean 2"), count("clean 3")))
+    }
+
     /** 用户走得比 load 快时，它后来登记的也要收拾 */
     @Test
     fun cleaningUpStillHappensWhenTheUserLeftEarly() = run(

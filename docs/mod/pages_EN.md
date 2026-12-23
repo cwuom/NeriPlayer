@@ -154,6 +154,8 @@ load: (params, page) => {
 }
 ```
 
+When a page loads several times in a row, only the last load counts. If a load that was replaced is still running, its changes to the content are ignored, its timers do not start and its `cleanup` runs right away, so a script does not have to check for this. The `page` given to `load` belongs to that one load; a button that calls `refresh()` and then starts a timer uses the `page` passed to its own function.
+
 Updates that come faster than the screen are merged and only the last state is drawn, so there is no need to slow down. Functions of a page expire when its content is replaced. There is nothing to clean up.
 
 With `refreshOnShow: true` the page loads again whenever the user returns to it.
