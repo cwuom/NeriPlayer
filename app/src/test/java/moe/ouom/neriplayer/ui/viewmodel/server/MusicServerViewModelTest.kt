@@ -103,6 +103,21 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    @Test fun `starred artists get their artwork as soon as it is known`() = runTest(dispatcher) {
+        `when`(repository.catalog(profile.id, ServerLibraryCategory.FAVORITE_ARTISTS, false)).thenReturn(ServerBrowsePage(
+            artists = listOf(ServerArtist(profile.id, "raw-artist", "Artist", null, 2)), savedAtMs = System.currentTimeMillis()))
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.FAVORITE_ARTISTS)
+            runCurrent()
+            resolveArtwork = { it.copy(fallbackCoverUrl = "https://example.test/last-song.jpg") }
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals("https://example.test/last-song.jpg", vm.state.value.artists.single().imageUrl)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     @After fun tearDown() { Dispatchers.resetMain() }
 
     @Test fun `only the page that shows changed server content reloads`() = runTest(dispatcher) {

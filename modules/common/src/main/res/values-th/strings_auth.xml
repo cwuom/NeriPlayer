@@ -147,7 +147,7 @@
     <string name="settings_server_favorite_sync_desc">ให้เพลงโปรดของฉันกับเพลงที่ติดดาวบนเซิร์ฟเวอร์ตรงกันเสมอ เปลี่ยนฝั่งหนึ่ง อีกฝั่งจะเปลี่ยนตาม เพลงจากแหล่งอื่นจะไม่เปลี่ยน</string>
     <string name="settings_server_favorite_sync_running">กำลังซิงค์รายการโปรด…</string>
     <string name="settings_server_favorite_sync_failed">การซิงค์ครั้งล่าสุดล้มเหลว จะลองใหม่เมื่อเปิดแอปอีกครั้งหรือเปลี่ยนรายการโปรด</string>
-    <string name="settings_server_favorite_sync_held">รายการโปรดหายไปจากฝั่งหนึ่งพร้อมกันจำนวนมาก จึงยังไม่ได้ลบอะไร หากต้องการนำกลับมาทั้งหมด ให้ปิดแล้วเปิดตัวเลือกนี้อีกครั้ง หากไม่ต้องการแล้ว ให้นำออกจากอีกฝั่งด้วย</string>
+    <string name="settings_server_favorite_sync_held">เพลงจำนวนมากบนเซิร์ฟเวอร์ถูกเอาดาวออกพร้อมกัน จึงเก็บทุกเพลงไว้ที่นี่ก่อน หากต้องการติดดาวอีกครั้ง ให้ปิดแล้วเปิดตัวเลือกนี้ หากไม่ต้องการแล้ว ให้นำออกจากรายการโปรดที่นี่</string>
     <string name="settings_netease_playlist_sync">ซิงค์เพลย์ลิสต์ NetEase</string>
     <string name="settings_netease_playlist_sync_desc">เพิ่มหรือนำเพลย์ลิสต์ออกจากรายการโปรดใน NetEase ด้วย</string>
     <string name="netease_playlist_sync_failed">บันทึกที่นี่แล้ว แต่ NetEase ไม่ยืนยันการเปลี่ยนแปลง</string>

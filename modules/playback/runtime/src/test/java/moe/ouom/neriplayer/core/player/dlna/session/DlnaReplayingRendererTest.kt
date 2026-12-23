@@ -9,6 +9,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.player.dlna.audio.LosslessSourceResolver
 import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpControlClient
 import moe.ouom.neriplayer.core.player.dlna.protocol.UpnpXmlParser
@@ -101,8 +102,8 @@ class DlnaReplayingRendererTest {
     @After
     fun tearDown() {
         monitor.cancelPolling()
-        // 轮询在后台线程，没停稳就撤掉主线程调度器的话，异常会算到后面别的测试头上
-        runBlocking { session.scope.coroutineContext.job.cancelAndJoin() }
+        // 轮询停稳了才能撤掉主线程，否则它的异常会算到后面的测试头上
+        runBlocking { withTimeout(10_000) { session.scope.coroutineContext.job.cancelAndJoin() } }
         Dispatchers.resetMain()
         audioFile.delete()
     }

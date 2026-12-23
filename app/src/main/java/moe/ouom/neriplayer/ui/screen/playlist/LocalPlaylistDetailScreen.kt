@@ -65,7 +65,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -147,6 +146,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortAlbumOf
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -433,7 +433,7 @@ fun LocalPlaylistDetailScreen(
             val favoriteSongLookup = remember(favoriteSongs) {
                 FavoriteSongLookup(favoriteSongs)
             }
-            val scope = rememberCoroutineScope()
+            val scope = rememberStorageSafeScope()
             var syncInProgress by remember { mutableStateOf(false) }
             var showNeteaseSyncConfirm by remember { mutableStateOf(false) }
             var showNeteaseSyncPreview by remember { mutableStateOf(false) }
@@ -512,17 +512,18 @@ fun LocalPlaylistDetailScreen(
             // 阻断 VM->UI 同步; 同时用 pendingOrderIdentities 兼容重排和批删
             var blockSync by remember(playlistId) { mutableStateOf(false) }
             var pendingOrderIdentities by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
-            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities) {
-                val wanted = pendingOrderIdentities
+            var removedIdentities by remember(playlistId) { mutableStateOf<Set<SongIdentity>>(emptySet()) }
+            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities, removedIdentities) {
                 if (!blockSync) {
                     if (localSongs.toList() != playlist.songs) {
                         localSongs.clear()
                         localSongs.addAll(playlist.songs)
                     }
-                } else if (wanted != null && wanted == playlist.songs.map { it.identity() }) {
+                } else if (isLocalPlaylistChangeShown(playlist.songs.map { it.identity() }, pendingOrderIdentities, removedIdentities)) {
                     localSongs.clear()
                     localSongs.addAll(playlist.songs)
                     pendingOrderIdentities = null
+                    removedIdentities = emptySet()
                     blockSync = false
                 }
             }
@@ -537,7 +538,7 @@ fun LocalPlaylistDetailScreen(
                     localSongs.addAll(previousSongs)
                     pendingOrderIdentities = null
                     blockSync = false
-                }
+                } else if (blockSync) removedIdentities = deleteResults.map { it.song.identity() }.toSet()
                 scope.showPlaylistSongDeleteResult(
                     context = context,
                     snackbarHostState = snackbarHostState,

@@ -40,6 +40,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
+import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.RadioButton
 import moe.ouom.neriplayer.ui.component.control.TextButton
@@ -181,7 +182,7 @@ internal fun rememberKaraokeModelActions(controller: KaraokeController, thenEnab
     return KaraokeModelActions(
         onDownload = { controller.install(thenEnable = thenEnable()) },
         onCancel = controller::cancelInstall,
-        onImport = { importer.launch(AnyFile) },
+        onImport = { importer.launchOrShowUnavailable(context, AnyFile) },
         onSelect = { id -> controller.updateSettings { it.copy(preferredModelId = id) } },
         onDelete = controller::deleteModel
     )

@@ -437,7 +437,7 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             )
         )
 
-        val deleteResults = repository.clearPlaylistSongsWithResult(playlistId)
+        val deleteResults = repository.removeSongsFromPlaylistByIdentityWithResult(playlistId, listOf(third, first, second))
 
         assertEquals(listOf(first.id, second.id, third.id), deleteResults.map { it.song.id })
         assertEquals(listOf(0, 1, 2), deleteResults.map { it.index })

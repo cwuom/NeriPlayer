@@ -94,7 +94,10 @@ class SettingsPageTest {
             SettingsCard.LyricsSource,
             "setting:prefer_word_timed_lyrics", "setting:default_lyric_source", "setting:amll_lyrics_enabled"
         )
-        assertCard(SettingsCard.AiWordAlignment, "setting:lyric_word_alignment_enabled")
+        assertCard(
+            SettingsCard.AiWordAlignment,
+            "setting:lyric_word_alignment_enabled", "setting:lyric_word_alignment_always_calibrate"
+        )
         assertCard(SettingsCard.LyricSourceOffsets, "setting:cloud_music_lyric_default_offset_ms")
     }
     @Test

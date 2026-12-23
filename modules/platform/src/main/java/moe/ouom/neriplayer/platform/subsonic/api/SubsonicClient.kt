@@ -63,12 +63,12 @@ class SubsonicClient(private val client: OkHttpClient) {
         }
     }
 
-    /** 读取第三方地址上的一小段文本，不带任何账号信息；太大说明不是播放列表，返回 null */
-    internal suspend fun smallText(url: String): String? = try {
+    /** 读取第三方地址上的一小段文本，不带任何账号信息；太大说明不是播放列表，返回 null。一起给出跳转之后的地址 */
+    internal suspend fun smallText(url: HttpUrl): Pair<HttpUrl, String>? = try {
         client.newCall(Request.Builder().url(url).build()).awaitResponse { response ->
             if (!response.isSuccessful) throw SubsonicException.http(response.code, response.header("Retry-After"))
             val source = response.body.source()
-            if (source.request(SMALL_TEXT_BYTES + 1)) null else source.readUtf8()
+            if (source.request(SMALL_TEXT_BYTES + 1)) null else response.request.url to source.readUtf8()
         }
     } catch (error: IOException) {
         throw SubsonicException.transport(error)

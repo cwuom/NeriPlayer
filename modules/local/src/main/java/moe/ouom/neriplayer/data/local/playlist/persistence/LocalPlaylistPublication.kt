@@ -5,14 +5,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStorage
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationStore
+import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryHint
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
 
@@ -27,7 +30,8 @@ internal class LocalPlaylistPublication(
     lazySyncMutationStore: Lazy<LocalPlaylistSyncMutationStore>,
     private val outbox: LocalPlaylistOutbox,
     private val autoSyncEnabled: Boolean,
-    private val history: LocalPlaylistHistoryRecorder?
+    private val history: LocalPlaylistHistoryRecorder?,
+    private val serverFavorites: ServerFavoriteRecords?
 ) {
     private val syncMutationStore by lazySyncMutationStore
 
@@ -50,7 +54,6 @@ internal class LocalPlaylistPublication(
             return
         }
 
-        val currentDomainDigest = LocalPlaylistRoomStore.domainDigest(state.playlists.value)
         val nextDomainDigest = LocalPlaylistRoomStore.domainDigest(normalized)
         val legacyPrimaryText = if (!writePolicy.roomStorageEnabled) {
             storage.readPrimary()
@@ -60,7 +63,7 @@ internal class LocalPlaylistPublication(
         val roomWasEnabledBeforeOutbox = writePolicy.roomStorageEnabled
         val pendingOutbox = try {
             val prepared = outbox.preparePendingSyncMutationUpdate(
-                currentDomainDigest = currentDomainDigest,
+                currentDomainDigest = { LocalPlaylistRoomStore.domainDigest(state.playlists.value) },
                 legacyPrimaryText = legacyPrimaryText,
                 nextDomainDigest = nextDomainDigest,
                 syncMutation = syncMutation
@@ -104,9 +107,13 @@ internal class LocalPlaylistPublication(
         }
         if (stateChanged) {
             val previous = state.playlists.value
+            val hint = currentCoroutineContext()[LocalPlaylistHistoryHint]
+            runCatching {
+                serverFavorites?.record(previous, normalized, byUser = markLocalMutation && hint?.fromSync != true &&
+                    hint?.action != LocalPlaylistHistoryAction.IMPORT_BACKUP)
+            }.logFailure("LocalPlaylistRepo") { "Could not note the favorite change for the server sync" }
             state.publishPlaylists(normalized)
             // 记录本机操作和云同步合并；元数据自动补全这类后台整理不进记录
-            val hint = currentCoroutineContext()[LocalPlaylistHistoryHint]
             logPublishedPlaylists(previous, normalized, committedToRoom, markLocalMutation, hint)
             if (markLocalMutation || hint?.fromSync == true) {
                 history?.record(

@@ -86,11 +86,11 @@ private fun wordTimings(line: TimedLine, offset: Long, lineEndMs: Long): List<Wo
     return words
 }
 
-/** `byteEnd` 指向词的最后一个字节；有的服务器给的是词后面那个字节。没有这个字段时一直算到下一个词 */
+/** `byteEnd` 指向词的最后一个字节；有的服务器给的是词后面那个字节。没有这个字段时一直算到下一个词，盖住下一个词的位置不可信 */
 private fun String.cueEnd(cue: JSONObject, next: Int): Int? {
     if (!cue.has("byteEnd")) return next
     val last = cue.optInt("byteEnd", -1)
-    return (charIndexOfByte(last + 1) ?: charIndexOfByte(last))?.coerceAtMost(next)
+    return listOfNotNull(charIndexOfByte(last + 1), charIndexOfByte(last)).firstOrNull { it <= next }
 }
 
 /** 正好落在字符边界上才有结果，允许落在末尾 */

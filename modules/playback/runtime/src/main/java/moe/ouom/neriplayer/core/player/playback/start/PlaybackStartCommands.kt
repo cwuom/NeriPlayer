@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
@@ -132,7 +133,7 @@ internal class PlaybackStartCommands(
     ) {
         lifecycle.ensureInitialized()
         if (!playerReadyForCommand()) return
-        val songs = videoInfo.pages.map { page -> buildBiliPartSong(page, videoInfo, coverUrl) }
+        val songs = videoInfo.pages.map { page -> buildBiliPartSong(page, videoInfo, coverUrl) }.withSavedInfo()
         NPLogger.d(
             "NERI-PlayerManager",
             "playBiliVideoParts: bvid=${videoInfo.bvid}, pages=${songs.size}, requestedStart=$startIndex, title=${videoInfo.title}"
@@ -147,7 +148,7 @@ internal class PlaybackStartCommands(
             NPLogger.w("NERI-Player", "playBiliVideoAsAudio called with EMPTY list")
             return
         }
-        val songs = videos.map { it.toSongItem() }
+        val songs = videos.map { it.toSongItem() }.withSavedInfo()
         playPlaylistImpl(songs, startIndex)
     }
 

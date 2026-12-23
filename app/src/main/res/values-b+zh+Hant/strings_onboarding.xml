@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">點按或上滑下方的迷你播放器，開啟和應用程式裡一模一樣的播放頁，調整會即時生效</string>
     <string name="onboarding_preview_hint_lyrics_desc">點按下方的迷你播放器會直接進入歌詞頁，和應用程式裡一模一樣，調整會即時生效</string>
     <string name="onboarding_preview_hint_open">開啟</string>
+    <string name="onboarding_preview_button_notice">完成引導後就能使用「%1$s」</string>
     <string name="onboarding_controls_preview_lyric_1">昨夜小樓又東風</string>
     <string name="onboarding_controls_preview_lyric_2">恰似一江春水向東流</string>
     <string name="onboarding_controls_preview_lyric_3">問君能有幾多愁</string>

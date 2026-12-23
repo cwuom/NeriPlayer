@@ -160,12 +160,15 @@ class MusicServerViewModel(
             NPLogger.fallback(TAG, "Cached favorites unavailable", error)
             return
         }
-        if (state.value === shown && saved != null && saved.savedAtMs > shown.savedAtMs) load()
+        val now = state.value
+        // 读缓存时只改了搜索草稿不算离开这一页
+        val samePage = now.profileId == shown.profileId && now.category == shown.category && now.album == null && !now.loading
+        if (samePage && saved != null && saved.savedAtMs > now.savedAtMs) load()
     }
 
     private suspend fun updateArtistArtwork() {
         val snapshot = state.value
-        if (snapshot.category != ServerLibraryCategory.ARTISTS || snapshot.artists.isEmpty()) return
+        if (snapshot.artists.isEmpty()) return
         val revision = selectedRevision
         val artists = try { repository.cachedArtists(snapshot.profileId ?: return, snapshot.artists) }
         catch (cancelled: CancellationException) { throw cancelled }

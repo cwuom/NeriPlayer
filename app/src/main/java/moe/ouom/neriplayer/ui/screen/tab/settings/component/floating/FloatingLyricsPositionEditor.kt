@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +46,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
@@ -379,8 +382,9 @@ private fun EditorPanel(
         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f),
         tonalElevation = 6.dp
     ) {
+        // 只有“完成”会保存位置，矮窗口放不下时要能滚到它
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -421,18 +425,22 @@ private fun EditorPanel(
                 TextButton(onClick = onCancel) {
                     Text(stringResource(CoreCommonR.string.action_cancel))
                 }
-                Box(Modifier.weight(1f))
-                OutlinedButton(onClick = onCenter) {
-                    Text(
-                        stringResource(CoreCommonR.string.settings_floating_lyrics_editor_center),
-                        textAlign = TextAlign.Center
-                    )
-                }
-                OutlinedButton(onClick = onReset) {
-                    Text(stringResource(CoreCommonR.string.action_reset))
-                }
-                Button(onClick = onDone) {
-                    Text(stringResource(CoreCommonR.string.action_done))
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    OutlinedButton(onClick = onCenter) {
+                        Text(
+                            stringResource(CoreCommonR.string.settings_floating_lyrics_editor_center),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                    OutlinedButton(onClick = onReset) {
+                        Text(stringResource(CoreCommonR.string.action_reset))
+                    }
+                    Button(onClick = onDone) {
+                        Text(stringResource(CoreCommonR.string.action_done))
+                    }
                 }
             }
         }

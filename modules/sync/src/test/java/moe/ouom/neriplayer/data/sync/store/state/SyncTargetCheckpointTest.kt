@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.store.state
 
+import java.io.IOException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -13,6 +14,7 @@ import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -84,6 +86,43 @@ class SyncTargetCheckpointTest {
         assertEquals("names-b", webdav.playlistCheckpoint())
         assertEquals("fingerprint-a", webdav.getLastRemoteFingerprint())
         assertEquals(200L, webdav.getLastCompletedSyncTime())
+    }
+
+    @Test
+    fun `a target that could not be saved is not used by later syncs`() {
+        val memory = MemorySyncPreferences()
+        val webdav = WebDavStorage(memory.preferences)
+        webdav.saveConfiguration("https://dav.example.com/dav", "alice", "secret", "music")
+        webdav.saveLastRemoteFingerprint("fingerprint-a")
+        webdav.saveLastSyncTime(50L)
+        webdav.setAutoSyncEnabled(false)
+        val saved = webdav.snapshot()
+        val guard = webdav.captureSyncMetadataGuard()
+
+        memory.failNextCommit = true
+        assertThrows(IOException::class.java) {
+            webdav.saveConfiguration("https://other.example.com/dav", "bob", "other", "elsewhere")
+        }
+
+        assertEquals(saved, webdav.snapshot())
+        assertEquals("fingerprint-a", webdav.getLastRemoteFingerprint())
+        assertEquals(50L, webdav.getLastSyncTime())
+        assertFalse(webdav.isAutoSyncEnabled())
+        assertEquals(saved, WebDavStorage(memory.restart().preferences).snapshot())
+        // 失败前开始的同步仍然作废，不会拿旧快照覆盖
+        assertFalse(guard { throw AssertionError("a session captured before the edit cannot publish") })
+    }
+
+    @Test
+    fun `a first target that could not be saved leaves sync unconfigured`() {
+        val memory = MemorySyncPreferences()
+        val webdav = WebDavStorage(memory.preferences)
+        memory.failNextCommit = true
+        assertThrows(IOException::class.java) {
+            webdav.saveConfiguration("https://dav.example.com/dav", "alice", "secret", "music")
+        }
+        assertNull(webdav.getServerUrl())
+        assertNull(webdav.getPassword())
     }
 
     @Test

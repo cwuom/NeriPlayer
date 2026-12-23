@@ -147,7 +147,7 @@
     <string name="settings_server_favorite_sync_desc">Hält „Meine Lieblingsmusik“ und die auf dem Server markierten Songs gleich: Änderungen auf einer Seite gelten auch auf der anderen. Songs aus anderen Quellen bleiben unverändert</string>
     <string name="settings_server_favorite_sync_running">Favoriten werden abgeglichen …</string>
     <string name="settings_server_favorite_sync_failed">Der letzte Abgleich ist fehlgeschlagen. Beim nächsten Öffnen der App oder Ändern eines Favoriten wird es erneut versucht.</string>
-    <string name="settings_server_favorite_sync_held">Auf einer Seite sind viele Favoriten auf einmal verschwunden, deshalb wurde nichts entfernt. Um alle zurückzuholen, schalte dies aus und wieder ein. Wenn du sie nicht mehr möchtest, entferne sie auch auf der anderen Seite.</string>
+    <string name="settings_server_favorite_sync_held">Auf dem Server haben viele Songs auf einmal ihre Markierung verloren, deshalb bleiben hier alle erhalten. Um sie wieder zu markieren, schalte dies aus und wieder ein. Wenn du sie nicht mehr möchtest, entferne sie hier aus deinen Favoriten.</string>
     <string name="settings_netease_playlist_sync">NetEase-Playlist-Sync</string>
     <string name="settings_netease_playlist_sync_desc">Fügt Playlists auch deinen NetEase-Favoriten hinzu oder entfernt sie</string>
     <string name="netease_playlist_sync_failed">Hier gespeichert, aber von NetEase nicht bestätigt</string>

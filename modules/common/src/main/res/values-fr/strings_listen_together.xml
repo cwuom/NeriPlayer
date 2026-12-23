@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Connexion perdue. Reconnexion…</string>
     <string name="listen_together_error_rejoining">Session expirée. Reconnexion au salon…</string>
     <string name="listen_together_error_reconnect_exhausted">Serveur injoignable, vous avez quitté le salon</string>
+    <string name="listen_together_error_server_unconfirmed">L’adresse du serveur Écoute ensemble a été perdue. Vérifiez-la dans les paramètres et touchez Appliquer. Laissez vide pour le serveur par défaut.</string>
     <string name="listen_together_status_joining">Connexion à Écoute ensemble</string>
     <string name="listen_together_status_syncing">Synchro d’Écoute ensemble</string>
     <string name="listen_together_status_active">Écoute ensemble active</string>

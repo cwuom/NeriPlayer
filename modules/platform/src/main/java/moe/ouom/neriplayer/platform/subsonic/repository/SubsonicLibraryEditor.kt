@@ -14,9 +14,16 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicFailureKind
+import okhttp3.HttpUrl
 
 /** 服务器上刚改过的目录；[playlistId] 只在某个歌单里的歌曲有增减时给出 */
 data class ServerLibraryChange(val profileId: String, val category: ServerLibraryCategory, val playlistId: String? = null)
+
+/** 没能改动星标的歌曲：[unknown] 已经不在服务器上，[refused] 是服务器这次没让改 */
+data class ServerStarResult(val unknown: Set<String> = emptySet(), val refused: Set<String> = emptySet())
+
+/** 单独问一首歌时服务器的答复；[GONE] 是歌已经不在，[UNCLEAR] 是服务器没说清 */
+enum class ServerSongStar { STARRED, UNSTARRED, GONE, UNCLEAR }
 
 /** 歌单每一行的歌曲 ID，按服务器顺序并保留重复项；[countsHidden] 表示移除时的行号可能把没有给出的歌也算进去 */
 internal class ServerPlaylistRows(val songIds: List<String>, val countsHidden: Boolean)
@@ -27,32 +34,94 @@ class SubsonicLibraryEditor internal constructor(private val repository: Subsoni
     val changes: SharedFlow<ServerLibraryChange> = mutableChanges.asSharedFlow()
     private val playlistChanges = ConcurrentHashMap<Pair<String, String>, Mutex>()
 
-    suspend fun setStarred(profileId: String, songIds: Collection<String>, starred: Boolean) {
-        val ids = songIds.distinct()
-        if (ids.isEmpty()) return
+    /**
+     * 断网、账号失效这类和歌曲无关的问题直接抛出，已经写进去的部分保留
+     *
+     * 每次请求前用 [stillWanted] 留下还要写的歌；服务器一收下就调用 [accepted]，不等后面的歌，也不等重读目录
+     */
+    suspend fun setStarred(
+        profileId: String,
+        songIds: Collection<String>,
+        starred: Boolean,
+        stillWanted: (List<String>) -> List<String> = { it },
+        accepted: (Set<String>) -> Unit = {}
+    ): ServerStarResult {
+        if (songIds.isEmpty()) return ServerStarResult()
+        suspend fun write(ids: List<String>): Map<String, SubsonicFailureKind> {
+            val wanted = stillWanted(ids).ifEmpty { return emptyMap() }
+            val failure = try { tryStar(profileId, wanted, starred) } catch (error: SubsonicException) {
+                if (error.httpStatus != ADDRESS_TOO_LONG) throw error
+                // 服务器前面的代理限得更短，对半分开再写；只剩一首还太长就跳过它，别耽误其他的
+                if (wanted.size == 1) return mapOf(wanted.single() to SubsonicFailureKind.FORBIDDEN)
+                return wanted.chunked((wanted.size + 1) / 2).map { write(it) }.fold(emptyMap()) { all, some -> all + some }
+            }
+            if (failure == null) accepted(wanted.toSet())
+            return failure?.let { kind -> wanted.associateWith { kind } }.orEmpty()
+        }
+        val failures = mutableMapOf<String, SubsonicFailureKind>()
         try {
-            for (part in ids.chunked(SONGS_PER_REQUEST)) star(profileId, part, if (starred) "star" else "unstar")
+            for (part in requestParts(songIds.distinct())) {
+                val failed = write(part)
+                failures += if (failed.size <= 1) failed else oneByOne(failed.keys, ::write)
+            }
         } finally {
             published(ServerLibraryChange(profileId, ServerLibraryCategory.FAVORITES))
         }
-        NPLogger.i(TAG, "已更新服务器喜欢: profile=$profileId, starred=$starred, songs=${ids.size}")
+        val (unknown, refused) = failures.keys.partition { failures[it] == SubsonicFailureKind.NOT_FOUND }
+        NPLogger.i(TAG, "已更新服务器喜欢: profile=$profileId, starred=$starred, songs=${songIds.size}, " +
+            "unknown=${unknown.size}, refused=${refused.size}")
+        return ServerStarResult(unknown.toSet(), refused.toSet())
     }
 
-    /** 有的服务器遇到一首已不在曲库里的歌，就不管它后面的了；这时逐首重写，跳过没有的 */
-    private suspend fun star(profileId: String, songIds: List<String>, method: String) {
-        try {
-            repository.call(profileId, method, lists = mapOf("id" to songIds))
-        } catch (error: SubsonicException) {
-            if (error.code != SONG_NOT_FOUND) throw error
-            if (songIds.size > 1) songIds.forEach { star(profileId, listOf(it), method) }
+    /** 有的服务器遇到一首不能标星的歌，就不管同一批里它后面的了；逐首重写后，一首有问题不影响其他的 */
+    private suspend fun oneByOne(
+        songIds: Set<String>,
+        write: suspend (List<String>) -> Map<String, SubsonicFailureKind>
+    ): Map<String, SubsonicFailureKind> {
+        val failures = linkedMapOf<String, SubsonicFailureKind>()
+        // 每次换个顺序，前面总有不让改的歌时，后面的迟早也能轮到
+        for ((index, id) in songIds.shuffled().withIndex()) {
+            failures += write(listOf(id))
+            // 开头连着很多首都不让改，多半和歌无关，这一批不再逐首试下去
+            if (index + 1 == MAX_REFUSED_IN_A_ROW && failures.count { it.value != SubsonicFailureKind.NOT_FOUND } == index + 1) {
+                return songIds.associateWith { failures[it] ?: SubsonicFailureKind.FORBIDDEN }
+            }
         }
+        return failures
     }
 
-    /** 歌还在服务器上，而且确实没有星标。文件暂时读不到的歌不出现在喜欢列表里，但星标还在 */
-    suspend fun isUnstarred(ref: ServerSongRef): Boolean = try {
-        !repository.fetchSong(ref).has("starred")
+    /** 歌曲 ID 都写在请求地址里，有的服务器用的 ID 很长，按编码后的长度分批 */
+    private fun requestParts(songIds: List<String>): List<List<String>> {
+        val parts = mutableListOf<MutableList<String>>()
+        var length = Int.MAX_VALUE
+        for (id in songIds) {
+            val added = 1 + HttpUrl.Builder().scheme("https").host("a").addQueryParameter("id", id).build().encodedQuery.orEmpty().length
+            if (length > MAX_ID_LENGTH - added || parts.last().size == SONGS_PER_REQUEST) {
+                parts += mutableListOf<String>()
+                length = 0
+            }
+            parts.last() += id
+            length += added
+        }
+        return parts
+    }
+
+    /** 成功时为空，否则是服务器拒绝这几首歌的原因 */
+    private suspend fun tryStar(profileId: String, songIds: List<String>, starred: Boolean): SubsonicFailureKind? = try {
+        repository.call(profileId, if (starred) "star" else "unstar", lists = mapOf("id" to songIds))
+        null
     } catch (error: SubsonicException) {
-        if (error.kind == SubsonicFailureKind.NOT_FOUND) false else throw error
+        // 只认服务器按协议给出的答复。反向代理在服务器停下时也会答 404，那不是歌的问题
+        if (error.kind !in SONG_FAILURES || error.httpStatus != null || error.code < 0) throw error
+        error.kind
+    }
+
+    /** 文件暂时读不到的歌不出现在喜欢列表里，但单独问时星标还在 */
+    suspend fun starOf(ref: ServerSongRef): ServerSongStar = try {
+        if (repository.fetchSong(ref).has("starred")) ServerSongStar.STARRED else ServerSongStar.UNSTARRED
+    } catch (error: SubsonicException) {
+        if (error.kind !in SONG_FAILURES || error.httpStatus != null) throw error
+        if (error.kind == SubsonicFailureKind.NOT_FOUND) ServerSongStar.GONE else ServerSongStar.UNCLEAR
     }
 
     suspend fun isStarred(album: ServerAlbum): Boolean =
@@ -248,8 +317,15 @@ class SubsonicLibraryEditor internal constructor(private val repository: Subsoni
     companion object {
         private const val TAG = "NERI-SubsonicEdit"
         const val MAX_RATING = 5
-        private const val SONG_NOT_FOUND = 70
+        private const val MAX_REFUSED_IN_A_ROW = 10
+
+        // 服务器答复了，只是这首歌不行；其余的错误说明现在不适合继续写
+        private val SONG_FAILURES =
+            setOf(SubsonicFailureKind.NOT_FOUND, SubsonicFailureKind.FORBIDDEN, SubsonicFailureKind.INVALID_RESPONSE)
         // 参数都在地址里，每个 ID 约 30 字节，100 首不会超过常见反向代理的 8 KB 上限
         internal const val SONGS_PER_REQUEST = 100
+        // 有的反向代理只接受 2 KB 的参数，留出账号参数的位置
+        private const val MAX_ID_LENGTH = 1_500
+        private const val ADDRESS_TOO_LONG = 414
     }
 }

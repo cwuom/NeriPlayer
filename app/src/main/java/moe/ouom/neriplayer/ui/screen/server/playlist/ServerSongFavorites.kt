@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -21,6 +20,7 @@ import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 把服务器歌曲加入或移出「我喜欢的音乐」并提示结果；同一首处理完之前不重复提交 */
 internal class ServerSongFavorites(
@@ -59,7 +59,7 @@ internal class ServerSongFavorites(
 
 @Composable
 internal fun rememberServerSongFavorites(repository: LocalPlaylistRepository, snackbar: SnackbarHostState): ServerSongFavorites {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val context = LocalContext.current
     val resources = LocalResources.current
     return remember(scope, context, resources, repository, snackbar) {

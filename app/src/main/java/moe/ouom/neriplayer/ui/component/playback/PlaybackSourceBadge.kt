@@ -24,14 +24,15 @@ package moe.ouom.neriplayer.ui.component.playback
  */
 
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Extension
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.Icon
@@ -40,8 +41,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -61,6 +66,7 @@ fun PlaybackSourceBadge(
     modifier: Modifier = Modifier,
     modName: String? = null
 ) {
+    val shownModName = modName.takeIf { source == PlaybackSourceType.MOD }
     Row(
         modifier = modifier
             .background(
@@ -68,79 +74,62 @@ fun PlaybackSourceBadge(
                 shape = RoundedCornerShape(10.dp)
             )
             .padding(horizontal = 8.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        when (source) {
-            PlaybackSourceType.NETEASE -> {
-                Icon(
-                    painter = painterResource(id = CoreCommonR.drawable.ic_netease_cloud_music),
-                    contentDescription = stringResource(CoreCommonR.string.cd_netease),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = stringResource(CoreCommonR.string.nowplaying_netease_cloud),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+        Icon(
+            painter = playbackSourceIcon(source),
+            contentDescription = shownModName ?: stringResource(playbackSourceDescription(source)),
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(16.dp)
+        )
+        Text(
+            text = shownModName ?: stringResource(playbackSourceLabel(source)),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.hideWhenTooWide().padding(start = 6.dp)
+                // 模组名由作者起，可能很长，不能盖住封面
+                .then(if (shownModName != null) Modifier.widthIn(max = 160.dp) else Modifier)
+        )
+    }
+}
 
-            PlaybackSourceType.BILIBILI -> {
-                Icon(
-                    painter = painterResource(id = CoreCommonR.drawable.ic_bilibili),
-                    contentDescription = stringResource(CoreCommonR.string.cd_bilibili),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = stringResource(CoreCommonR.string.nowplaying_bilibili),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+@Composable
+private fun playbackSourceIcon(source: PlaybackSourceType): Painter = when (source) {
+    PlaybackSourceType.NETEASE -> painterResource(CoreCommonR.drawable.ic_netease_cloud_music)
+    PlaybackSourceType.BILIBILI -> painterResource(CoreCommonR.drawable.ic_bilibili)
+    PlaybackSourceType.YOUTUBE_MUSIC -> painterResource(CoreCommonR.drawable.ic_youtube)
+    PlaybackSourceType.LOCAL -> rememberVectorPainter(Icons.Outlined.LibraryMusic)
+    PlaybackSourceType.SUBSONIC -> rememberVectorPainter(Icons.Outlined.Dns)
+    PlaybackSourceType.MOD -> rememberVectorPainter(Icons.Outlined.Extension)
+}
 
-            PlaybackSourceType.YOUTUBE_MUSIC -> {
-                Icon(
-                    painter = painterResource(id = CoreCommonR.drawable.ic_youtube),
-                    contentDescription = stringResource(CoreCommonR.string.common_youtube),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = stringResource(CoreCommonR.string.nowplaying_youtube_music),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
+@StringRes
+private fun playbackSourceDescription(source: PlaybackSourceType): Int = when (source) {
+    PlaybackSourceType.NETEASE -> CoreCommonR.string.cd_netease
+    PlaybackSourceType.BILIBILI -> CoreCommonR.string.cd_bilibili
+    PlaybackSourceType.YOUTUBE_MUSIC -> CoreCommonR.string.common_youtube
+    else -> playbackSourceLabel(source)
+}
 
-            PlaybackSourceType.SUBSONIC -> {
-                Icon(imageVector = Icons.Outlined.LibraryMusic,
-                    contentDescription = null, modifier = Modifier.size(16.dp))
-                Text(stringResource(CoreCommonR.string.server_source),
-                    style = MaterialTheme.typography.labelSmall)
-            }
-            PlaybackSourceType.MOD -> {
-                Icon(imageVector = Icons.Outlined.Extension,
-                    contentDescription = null, modifier = Modifier.size(16.dp))
-                Text(modName ?: stringResource(CoreCommonR.string.mod_source),
-                    // 名字由模组作者起，可能很长，不能盖住封面
-                    modifier = Modifier.widthIn(max = 160.dp),
-                    style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            PlaybackSourceType.LOCAL -> {
-                Icon(
-                    imageVector = Icons.Outlined.LibraryMusic,
-                    contentDescription = stringResource(CoreCommonR.string.local_files),
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(16.dp)
-                )
-                Text(
-                    text = stringResource(CoreCommonR.string.local_files),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
+@StringRes
+private fun playbackSourceLabel(source: PlaybackSourceType): Int = when (source) {
+    PlaybackSourceType.NETEASE -> CoreCommonR.string.nowplaying_netease_cloud
+    PlaybackSourceType.BILIBILI -> CoreCommonR.string.nowplaying_bilibili
+    PlaybackSourceType.YOUTUBE_MUSIC -> CoreCommonR.string.nowplaying_youtube_music
+    PlaybackSourceType.LOCAL -> CoreCommonR.string.local_files
+    PlaybackSourceType.SUBSONIC -> CoreCommonR.string.server_source
+    PlaybackSourceType.MOD -> CoreCommonR.string.mod_source
+}
+
+/** 小封面放不下整行文字时只留图标，不把文字挤成竖排 */
+private fun Modifier.hideWhenTooWide(): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+    if (placeable.width > constraints.maxWidth) {
+        layout(0, 0) {}
+    } else {
+        layout(placeable.width, placeable.height) { placeable.placeRelative(0, 0) }
     }
 }

@@ -147,7 +147,7 @@
     <string name="settings_server_favorite_sync_desc">‘내가 좋아하는 음악’과 서버에서 별표한 곡을 똑같이 유지합니다. 한쪽을 바꾸면 다른 쪽도 바뀝니다. 다른 곳의 곡에는 영향이 없습니다</string>
     <string name="settings_server_favorite_sync_running">즐겨찾기 동기화 중…</string>
     <string name="settings_server_favorite_sync_failed">마지막 동기화에 실패했습니다. 앱을 다시 열거나 즐겨찾기를 바꾸면 다시 시도합니다</string>
-    <string name="settings_server_favorite_sync_held">한쪽의 즐겨찾기가 한꺼번에 많이 줄어들어 실수로 지우지 않도록 삭제하지 않았습니다. 모두 되찾으려면 이 스위치를 껐다가 다시 켜고, 필요 없다면 다른 쪽에서도 해제하세요</string>
+    <string name="settings_server_favorite_sync_held">서버에서 별표한 곡이 한꺼번에 많이 줄어들어 여기서는 모두 그대로 두었습니다. 서버에 다시 추가하려면 이 스위치를 껐다가 다시 켜고, 필요 없다면 여기에서 즐겨찾기를 해제하세요</string>
     <string name="settings_netease_playlist_sync">NetEase 재생목록 동기화</string>
     <string name="settings_netease_playlist_sync_desc">NetEase 즐겨찾기에서도 재생목록 추가·삭제</string>
     <string name="netease_playlist_sync_failed">여기에는 저장했지만 NetEase에서 변경을 확인하지 못했습니다</string>

@@ -148,7 +148,7 @@
     <string name="settings_server_favorite_sync_desc">Keeps My Favorite Music and the songs starred on your server the same: a change on one side also changes the other. Songs from other sources stay as they are</string>
     <string name="settings_server_favorite_sync_running">Syncing favorites…</string>
     <string name="settings_server_favorite_sync_failed">The last sync failed. It tries again when you reopen the app or change a favorite.</string>
-    <string name="settings_server_favorite_sync_held">Many favorites disappeared from one side at once, so nothing was removed. To bring them all back, turn this off and on again. If you don\'t want them, remove them on the other side too.</string>
+    <string name="settings_server_favorite_sync_held">Many songs lost their star on the server at once, so they were all kept here. To star them again, turn this off and on. If you don\'t want them, remove them from your favorites here.</string>
     <string name="settings_netease_playlist_sync">NetEase playlist sync</string>
     <string name="settings_netease_playlist_sync_desc">Also adds or removes playlists in your NetEase favorites</string>
     <string name="netease_playlist_sync_failed">Saved here, but NetEase didn\'t confirm the change</string>
