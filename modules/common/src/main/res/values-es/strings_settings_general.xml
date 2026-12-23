@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Controles de reproducción</string>
     <string name="settings_personalization_playback_controls_section_desc">Pantalla encendida, estilo dock y pestañas.</string>
     <string name="settings_lyrics_appearance_section">Letra y fuentes</string>
-    <string name="settings_lyrics_appearance_section_desc">Ajusta la traducción de letra y tamaños.</string>
+    <string name="settings_lyrics_appearance_section_desc">Ajusta la traducción de letra, los tamaños y el interlineado.</string>
     <string name="settings_personalization_background_section">Imagen de fondo</string>
     <string name="settings_personalization_background_section_desc">Elige un fondo y su intensidad.</string>
     <string name="settings_display">Ajustes de pantalla</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Tipografía de traducción en portada</string>
     <string name="settings_lyrics_page_lyric_font_size">Tipografía de la letra</string>
     <string name="settings_lyrics_page_translation_font_size">Tipografía de la traducción</string>
+    <string name="settings_lyrics_line_spacing">Interlineado de la letra</string>
+    <string name="settings_lyrics_line_spacing_desc">En la portada, la letra a pantalla completa y la letra flotante</string>
     <string name="settings_lyrics_font_scale_value">Actual: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Letra %1$d%% · Traducción %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Ajusta el tamaño de cada página por separado</string>

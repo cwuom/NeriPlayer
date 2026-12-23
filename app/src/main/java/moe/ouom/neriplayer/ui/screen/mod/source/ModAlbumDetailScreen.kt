@@ -39,7 +39,8 @@ internal fun ModAlbumDetailScreen(
 ) {
     val key = "mod-album:${album.modId}:${album.id}"
     val vm: ModBrowseViewModel = viewModel(key = key)
-    LaunchedEffect(album) { vm.show(ModBrowseRequest.Album(album)) }
+    val owner = rememberModContentOwner(album.modId, mods)
+    LaunchedEffect(album, owner) { vm.show(ModBrowseRequest.Album(album), owner) }
     val state by vm.state.collectAsStateWithLifecycle()
     val shown = state.album ?: album
     val target = remember(shown) { ModTarget.of(shown) }

@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Error
+import androidx.compose.material.icons.outlined.FormatLineSpacing
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
@@ -209,6 +210,7 @@ private fun autoSettingSpecIconVector(icon: AutoSettingIcon): ImageVector? {
         AutoSettingIcon.Colorize -> Icons.Outlined.Colorize
         AutoSettingIcon.Download -> Icons.Outlined.Download
         AutoSettingIcon.Error -> Icons.Outlined.Error
+        AutoSettingIcon.FormatLineSpacing -> Icons.Outlined.FormatLineSpacing
         AutoSettingIcon.FormatSize -> Icons.Outlined.FormatSize
         AutoSettingIcon.Home -> Icons.Outlined.Home
         AutoSettingIcon.Info -> Icons.Outlined.Info

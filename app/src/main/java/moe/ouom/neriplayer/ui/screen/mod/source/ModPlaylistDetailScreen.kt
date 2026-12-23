@@ -41,7 +41,8 @@ internal fun ModPlaylistDetailScreen(
 ) {
     val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
-    LaunchedEffect(opened) { vm.show(ModBrowseRequest.Songs(opened)) }
+    val owner = rememberModContentOwner(opened.modId, mods)
+    LaunchedEffect(opened, owner) { vm.show(ModBrowseRequest.Songs(opened), owner) }
     val state by vm.state.collectAsStateWithLifecycle()
     // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单
     var renamed by remember(opened) { mutableStateOf<ModPlaylist?>(null) }

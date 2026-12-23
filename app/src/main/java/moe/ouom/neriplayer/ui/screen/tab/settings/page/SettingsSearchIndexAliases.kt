@@ -267,6 +267,7 @@ private val SettingSearchAliases = mapOf(
     "nowplaying_progress_show_audio_codec" to listOf("codec", "aac", "flac", "bianma"),
     "nowplaying_progress_show_audio_spec" to listOf("sample rate", "bit depth", "guige"),
     "lyric_font_scale" to listOf("font", "size", "geci daxiao", "ziti"),
+    "lyric_line_spacing_scale" to listOf("lyric gap", "line spacing", "line height", "歌词行距", "geci hangju"),
     "nowplaying_cover_lyric_font_scale" to listOf("cover lyric font", "font", "size", "fengmian geci"),
     "nowplaying_cover_translation_font_scale" to listOf("cover translation font", "translation", "fanyi"),
     "lyrics_page_lyric_font_scale" to listOf("lyrics page font", "full screen lyric", "geciye"),

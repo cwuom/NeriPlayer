@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.library
 
 import android.app.Application
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -10,7 +11,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import org.junit.Assert.assertEquals
@@ -44,7 +50,7 @@ class LibraryModTabReturnTest {
             pager = rememberPagerState(libraryTabPageOf(shown, selected)) { shown.size }
             keepPagerOnTabAcrossReorder(pager, shown, holdTab = selected != null)
             LibraryPagerTabSync(pager, tabs, selected) { selected = it }
-            HorizontalPager(pager) { Text(shown[it].storageKey) }
+            HorizontalPager(pager, Modifier.testTag("pages")) { Text(shown[it].storageKey, Modifier.fillMaxSize()) }
         }
     }
 
@@ -68,6 +74,34 @@ class LibraryModTabReturnTest {
 
         assertEquals(music, selected)
         assertEquals(music, tabs.tabs[pager.currentPage])
+    }
+
+    /** 模组的标签一直不来的时候，用户先去了别处，它再出现也不能把人拉走 */
+    private fun leavesWhileWaiting(leave: () -> Unit) {
+        openPlaylistAndComeBack()
+        leave()
+        rule.waitForIdle()
+        assertEquals(LibraryTab.FAVORITE, selected)
+        rule.runOnIdle { tabs = order(builtIn + music, loaded = true) }
+        rule.waitForIdle()
+        assertEquals(LibraryTab.FAVORITE, selected)
+        assertEquals(LibraryTab.FAVORITE, tabs.tabs[pager.currentPage])
+    }
+
+    @Test
+    fun `another tab swiped to while waiting is kept`() = leavesWhileWaiting {
+        rule.onNodeWithTag("pages").performTouchInput { swipeLeft() }
+    }
+
+    @Test
+    fun `another tab tapped while waiting is kept`() = leavesWhileWaiting {
+        rule.runOnIdle { tabs.chooseEarly(1) { selected = it } }
+    }
+
+    @Test
+    fun `a tap is left to the pager once everything is known`() {
+        order(builtIn, loaded = true).chooseEarly(1) { selected = it }
+        assertEquals(music, selected)
     }
 
     @Test

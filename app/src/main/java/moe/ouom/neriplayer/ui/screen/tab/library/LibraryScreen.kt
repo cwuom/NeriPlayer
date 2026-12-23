@@ -29,6 +29,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import moe.ouom.neriplayer.ui.region.rememberInternationalSetting
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -62,8 +63,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -77,6 +80,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -195,6 +200,11 @@ internal fun rememberHotPlaylists(
     return hotPlaylists
 }
 
+/** 标签还没读全的时候外层记着的可能是没出现的那个。点了别的不说一声的话，它一出现就把人拉走 */
+internal fun LibraryTabOrder.chooseEarly(index: Int, onTabChange: (LibraryTab) -> Unit) {
+    if (!loaded) onTabChange(tabs[index])
+}
+
 /**
  * 让分页跟着选中的标签走，并把用户切到的标签回报给宿主。
  * 顺序刚变化时分页还停在旧下标，那一轮不回报，否则会把旧下标上的别的标签当成用户选择；
@@ -218,6 +228,13 @@ internal fun LibraryPagerTabSync(
         if (pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
         }
+    }
+    // 还在等的时候自己滑到了别处，就留在那里
+    val choose by rememberUpdatedState { page: Int -> orderedTabs.getOrNull(page)?.let(onTabChange) }
+    LaunchedEffect(pagerState, waiting) {
+        if (!waiting) return@LaunchedEffect
+        pagerState.interactionSource.interactions.first { it is DragInteraction.Start }
+        choose(snapshotFlow { pagerState.settledPage }.drop(1).first())
     }
     var reportedTabs by remember { mutableStateOf(orderedTabs) }
     LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded, missing) {
@@ -409,6 +426,7 @@ fun LibraryScreen(
                     tabs = orderedTabs,
                     selectedTabIndex = orderedTabs.indexOf(shownTab),
                     onTabSelected = { index ->
+                        tabOrder.chooseEarly(index, onTabChange)
                         scope.launch {
                             pagerState.animateScrollToPage(index)
                         }

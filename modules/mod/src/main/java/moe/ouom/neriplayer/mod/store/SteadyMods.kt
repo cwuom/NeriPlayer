@@ -11,8 +11,8 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformLatest
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 
-/** 够一个模组重新启动，又不会让早就坏掉的标签一直留着 */
-private val RESTART_WAIT = 5.seconds
+/** 比启动的时限长一点。启动失败的会被停用，标签马上就走，不用等到这个时候 */
+private val RESTART_WAIT = 25.seconds
 
 /** 一个模组上一次有内容时的样子。[until] 是最多沿用到什么时候，还没开始重新启动时为空 */
 private class LastContent(mod: InstalledMod) {

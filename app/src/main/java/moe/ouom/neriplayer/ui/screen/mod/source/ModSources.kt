@@ -36,6 +36,9 @@ internal data class ModSourceEntry(
     val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null, val icon: ModIcon? = null,
     val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val version: String = ""
 ) {
+    /** 和 [moe.ouom.neriplayer.ui.viewmodel.mod.contentOwner] 一样，哪个版本、哪个账号 */
+    val owner: String get() = "$version/$account"
+
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
 
