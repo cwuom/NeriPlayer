@@ -33,7 +33,9 @@ class ModQualityForOneSongTest {
         val before = manager.engine.applicationForTest
         manager.engine.installForTest(player = manager.engine.playerForTest, application = mock(Application::class.java))
         try {
-            val quality = TrafficAwarePlaybackQuality(manager.engine, manager.playerPreferences, manager.playbackQualityOwner, { casting }) { gate }
+            val quality = TrafficAwarePlaybackQuality(
+                manager.engine, manager.playerPreferences, manager.playbackQualityOwner, casting = { casting }, modGate = { gate }
+            )
             val usual = quality.effectiveYouTubeQuality()
             quality.chooseFor(SongItem(1L, "song", "artist", "Netease", 1L, 200_000L, null), asks = true)
             assertNotEquals("very_high", usual)
