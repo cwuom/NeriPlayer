@@ -52,7 +52,7 @@ class ModCreateFlowTest {
         rule.setContent {
             MaterialTheme {
                 val state = ModStarterPageState(rememberLazyGridState(), remember { ModEntrance() })
-                ModCreateContent(create, { _, source -> written = source }) { ModStarterGrid(create.starters, state, create::choose) }
+                ModCreateContent(create, { _, code -> written = code.script }) { ModStarterGrid(create.starters, state, create::choose) }
             }
         }
         tapInList(starter)
