@@ -3,9 +3,11 @@ package moe.ouom.neriplayer.core.player.lifecycle.settings
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
@@ -19,6 +21,7 @@ import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricS
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
@@ -166,10 +169,10 @@ internal class LyricSettingsObservers(
             }
         }
         session.mainScope.launch {
-            combine(status.positionMs, status.isPlaying, ::Pair).collect { (positionMs, isPlaying) ->
-                val speed = if (engine.isPlayerInitialized()) engine.player.playbackParameters.speed else 1f
-                FloatingLyricsOverlayManager.updateLyricClock(positionMs, isPlaying, speed)
-            }
+            observeLyricClock(
+                status.positionMs, status.isPlaying, session.playbackSoundOwner.state,
+                FloatingLyricsOverlayManager::updateLyricClock
+            )
         }
         session.mainScope.launch {
             combine(
@@ -293,6 +296,16 @@ internal class LyricSettingsObservers(
             }
         }
     }
+}
+
+internal suspend fun observeLyricClock(
+    position: Flow<Long>,
+    playing: Flow<Boolean>,
+    sound: Flow<PlaybackSoundState>,
+    update: (positionMs: Long, isPlaying: Boolean, speed: Float) -> Unit
+) {
+    combine(position, playing, sound.map { it.speed }.distinctUntilChanged(), ::Triple)
+        .collect { (positionMs, isPlaying, speed) -> update(positionMs, isPlaying, speed) }
 }
 
 internal suspend fun persistSideIslandPlacements(
