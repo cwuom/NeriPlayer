@@ -18,7 +18,7 @@ struct SongRow: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if isSelecting { summary(app.player.isCurrent(song)) } else { interactive }
+        if isSelecting { summary(app.player.isCurrent(song)).padding(.trailing, 12) } else { interactive }
     }
 
     private func summary(_ isCurrent: Bool) -> some View {

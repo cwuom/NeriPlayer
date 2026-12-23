@@ -292,7 +292,6 @@ private struct LocalPlaylists: View {
                 let title = name
                 app.perform { _ = try await app.core.createPlaylist(name: title) }
             }
-            .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .alert("重命名歌单", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { playlist in
             TextField("最多 10 个字", text: $name)

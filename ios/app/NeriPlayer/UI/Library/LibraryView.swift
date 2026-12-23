@@ -346,7 +346,7 @@ private struct ServerShelf: View {
             }
             ForEach(app.accounts.servers, id: \.id) { server in
                 NavigationLink(value: Route.server(id: server.id, name: server.name)) {
-                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text(verbatim: server.address) }
+                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text("专辑、歌手和收藏") }
                 }
                 .buttonStyle(.plain)
                 RemoteRows(key: "server-\(server.id)", zoom: zoom) { try await $0.remotePlaylists(platform: .subsonic, serverId: server.id) }

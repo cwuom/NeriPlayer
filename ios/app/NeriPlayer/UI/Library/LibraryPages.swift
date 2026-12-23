@@ -406,15 +406,14 @@ struct AddToPlaylistSheet: View {
                 TextField("最多 10 个字", text: $name)
                 Button("取消", role: .cancel) {}
                 Button("创建并添加") {
-                    let title = name
+                    let wanted = name
+                    // 太长、重名、没填都由核心换成能用的名字，选好的歌不会白选
                     app.perform {
-                        let id = try await app.core.createPlaylist(name: title)
-                        _ = try await app.core.addToPlaylist(id: id.int64Value, songs: songs)
+                        let title = try await app.core.savePlaylist(name: wanted, songs: songs)
                         app.show("已添加到「\(title)」")
                     }
                     dismiss()
                 }
-                .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty)
             }
         }
         .presentationDetents([.medium, .large])
