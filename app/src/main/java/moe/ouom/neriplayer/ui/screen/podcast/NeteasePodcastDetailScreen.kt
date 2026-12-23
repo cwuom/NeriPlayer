@@ -95,6 +95,7 @@ fun NeteasePodcastDetailScreen(
 ) {
     val context = LocalContext.current
     val vm: NeteasePodcastDetailViewModel = viewModel(
+        key = "netease_podcast_detail_${radio.id}",
         factory = viewModelFactory {
             initializer {
                 NeteasePodcastDetailViewModel(context.applicationContext as Application)
@@ -152,9 +153,10 @@ fun NeteasePodcastDetailScreen(
                     programs = ui.programs,
                     subscribed = ui.subscribed,
                     subscribing = ui.subscribing,
+                    loadingAll = ui.loadingMore,
                     offlineMode = offlineMode,
                     onSubscribe = { vm.setSubscribed(ui.subscribed.not()) },
-                    onPlayAll = { onSongClick(ui.programs, 0) }
+                    onPlayAll = { vm.loadAllPrograms { programs -> onSongClick(programs, 0) } }
                 )
             }
             if (ui.programs.isNotEmpty()) {
@@ -204,6 +206,7 @@ private fun PodcastDetailHeader(
     programs: List<NeteasePodcastProgram>,
     subscribed: Boolean,
     subscribing: Boolean,
+    loadingAll: Boolean,
     offlineMode: Boolean,
     onSubscribe: () -> Unit,
     onPlayAll: () -> Unit
@@ -287,14 +290,14 @@ private fun PodcastDetailHeader(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = onPlayAll,
-                    enabled = programs.isNotEmpty(),
+                    enabled = programs.isNotEmpty() && !loadingAll,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(stringResource(CoreCommonR.string.podcast_play_all))
                 }
                 OutlinedButton(
                     onClick = onSubscribe,
-                    enabled = !subscribing,
+                    enabled = !subscribing && !offlineMode,
                     modifier = Modifier.weight(1f)
                 ) {
                     Text(

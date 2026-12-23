@@ -62,6 +62,7 @@ class NeteasePodcastDetailViewModel(
 
     private var loadJob: Job? = null
     private var moreJob: Job? = null
+    private var playAllJob: Job? = null
     private var startedRadioId: Long = 0L
 
     fun start(radio: NeteasePodcastRadio, offlineMode: Boolean) {
@@ -78,6 +79,7 @@ class NeteasePodcastDetailViewModel(
         )
         loadJob?.cancel()
         moreJob?.cancel()
+        playAllJob?.cancel()
         if (offlineMode) return
         loadJob = viewModelScope.launch {
             try {
@@ -146,9 +148,55 @@ class NeteasePodcastDetailViewModel(
         }
     }
 
+    /** 播放全部前补齐剩余分页，避免队列只包含首屏节目。 */
+    fun loadAllPrograms(onComplete: (List<NeteasePodcastProgram>) -> Unit) {
+        val state = _uiState.value
+        val radioId = state.radio?.id ?: return
+        if (state.loading || state.offlineMode) return
+        if (!state.hasMore) {
+            onComplete(state.programs)
+            return
+        }
+        moreJob?.cancel()
+        playAllJob?.cancel()
+        playAllJob = viewModelScope.launch {
+            _uiState.update { it.copy(loadingMore = true, error = null) }
+            try {
+                var programs = _uiState.value.programs
+                var offset = programs.size
+                var hasMore = _uiState.value.hasMore
+                while (hasMore) {
+                    val page = repo.programs(radioId, offset = offset, limit = DETAIL_PAGE_SIZE)
+                    if (startedRadioId != radioId || _uiState.value.radio?.id != radioId) return@launch
+                    val knownIds = programs.mapTo(HashSet()) { it.id }
+                    programs = programs + page.items.filter { knownIds.add(it.id) }
+                    offset += page.items.size
+                    hasMore = page.hasMore && page.items.isNotEmpty()
+                }
+                _uiState.update {
+                    it.copy(programs = programs, hasMore = false, loadingMore = false, error = null)
+                }
+                val currentRadio = _uiState.value.radio
+                if (currentRadio != null && _uiState.value.subscribed) {
+                    readStateRepo.markRead(currentRadio, programs.map { it.id })
+                }
+                onComplete(programs)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (startedRadioId == radioId && _uiState.value.radio?.id == radioId) {
+                    NPLogger.w("NERI-PodcastDetail", "load all failed for radio $radioId", error)
+                    _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                }
+            }
+        }
+    }
+
     fun setSubscribed(subscribed: Boolean) {
-        val radio = _uiState.value.radio ?: return
-        val previous = _uiState.value.subscribed
+        val state = _uiState.value
+        if (state.offlineMode) return
+        val radio = state.radio ?: return
+        val previous = state.subscribed
         _uiState.update { it.copy(subscribing = true, subscribed = subscribed) }
         viewModelScope.launch {
             val success = repo.setSubscribed(radio.id, subscribed)

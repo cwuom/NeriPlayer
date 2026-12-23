@@ -59,8 +59,9 @@ class PodcastReadStateRepository private constructor(context: Context) {
         val validIds = programIds.filterTo(mutableSetOf()) { it > 0L }
         val newlyViewed = validIds - previous.viewedProgramIds
         val total = radio.programCount.coerceAtLeast(0)
-        val programCount = (previous.programCount + newlyViewed.size).coerceAtMost(total)
-        val viewedProgramIds = if (programCount >= total) {
+        val advancedCount = (previous.programCount + newlyViewed.size).coerceAtMost(total)
+        val programCount = maxOf(previous.programCount, advancedCount)
+        val viewedProgramIds = if (total >= previous.programCount && programCount >= total) {
             emptySet()
         } else {
             previous.viewedProgramIds + newlyViewed
