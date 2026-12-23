@@ -94,6 +94,8 @@ class SyncTargetCheckpointTest {
         val webdav = WebDavStorage(memory.preferences)
         webdav.saveConfiguration("https://dav.example.com/dav", "alice", "secret", "music")
         webdav.saveLastRemoteFingerprint("fingerprint-a")
+        webdav.saveLastSyncTime(50L)
+        webdav.setAutoSyncEnabled(false)
         val saved = webdav.snapshot()
         val guard = webdav.captureSyncMetadataGuard()
 
@@ -104,6 +106,8 @@ class SyncTargetCheckpointTest {
 
         assertEquals(saved, webdav.snapshot())
         assertEquals("fingerprint-a", webdav.getLastRemoteFingerprint())
+        assertEquals(50L, webdav.getLastSyncTime())
+        assertFalse(webdav.isAutoSyncEnabled())
         assertEquals(saved, WebDavStorage(memory.restart().preferences).snapshot())
         // 失败前开始的同步仍然作废，不会拿旧快照覆盖
         assertFalse(guard { throw AssertionError("a session captured before the edit cannot publish") })
