@@ -52,6 +52,8 @@ data class ModMenuEntry(val modId: String, val itemId: String, val title: String
 /** 模组的安装、开关、设置和日志。播放、歌词和外观各有自己的入口 */
 class Mods internal constructor(
     private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
+    /** 播放和下载从这里拿模组给的地址 */
+    internal val sounds: ModSounds,
     private val work: CoroutineScope, private val main: CoroutineDispatcher
 ) {
     private val ui = CoroutineScope(SupervisorJob() + main)

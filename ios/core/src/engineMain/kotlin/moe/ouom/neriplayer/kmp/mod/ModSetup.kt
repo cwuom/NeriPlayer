@@ -11,9 +11,12 @@ import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.isTunnelled
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.mod.ModHost
+import moe.ouom.neriplayer.mod.audio.ModAudio
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
 import okhttp3.OkHttpClient
@@ -25,7 +28,8 @@ internal fun createMods(
 ): Mods {
     val work = scope + Dispatchers.Default
     val songs = SongBridge(library)
-    val screen = HostScreen(main, { Clock.System.now().toEpochMilliseconds() }) { action -> work.launch { action() } }
+    val now = { Clock.System.now().toEpochMilliseconds() }
+    val screen = HostScreen(main, now) { action -> work.launch { action() } }
     // 模组的请求和应用自己的登录信息分开，这个客户端里没有任何 Cookie
     val client = OkHttpClient.Builder().build()
     val manager = createModManager(
@@ -41,8 +45,10 @@ internal fun createMods(
             httpClient = client,
             directory = File(config.homePath),
             readAsset = { name -> File(config.assetsPath, name).readBytes().decodeToString() },
-            installStamp = config.installStamp
+            installStamp = config.installStamp,
+            tunnelled = ::isTunnelled
         )
     )
-    return Mods(manager, screen, ScriptLoader(client), songs, work, main)
+    val audio = ModAudio(manager, HostLxPlatforms(songs, netease), ModMedia(::isTunnelled))
+    return Mods(manager, screen, ScriptLoader(client), songs, ModSounds(audio, songs, now), work, main)
 }

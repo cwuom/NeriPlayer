@@ -559,7 +559,7 @@ class MusicCore internal constructor(
         Platform.BILIBILI -> bili.resolve(song, quality)
         Platform.YOUTUBE -> youtube.resolve(song, quality)
         Platform.SUBSONIC -> subsonic.resolve(song)
-        Platform.MOD -> throw NeriException(ErrorKind.UNAVAILABLE, "mod songs come from their mod")
+        Platform.MOD -> mods.sounds.resolve(song, quality)
         Platform.LOCAL -> throw NeriException(ErrorKind.UNAVAILABLE, "local songs are already on this device")
     }
 

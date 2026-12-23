@@ -93,7 +93,7 @@ data class ModLogEntry(val id: Long, val timeMs: Long, val isError: Boolean, val
 
 /** iOS 版还没有接上的权限，确认页和详情里直接写明，不让用户以为开了就有用。接好一项就从这里拿掉一项 */
 internal val unsupportedOnApple = setOf(
-    ModPermission.Server, ModPermission.LanServer, ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify,
+    ModPermission.Server, ModPermission.LanServer, ModPermission.PlaybackModify, ModPermission.LyricsModify,
     ModPermission.SearchModify, ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.Text
 )
 
