@@ -367,6 +367,34 @@ class SongUrlResolverNeteaseRetryTest {
     }
 
     @Test
+    fun `playback takes what the prefetch got from a preferred mod instead of asking again`() = runTest {
+        modAudio.beforePlatform = STREAM
+        val ready = requireNotNull(mods.replacement(SONG, unavailable = false))
+        val otherQuality = completeCopy(CachedSongPlayback(CACHED, playNow = true, yieldsToMods = true))
+        suspend fun playAfterPrefetching(prefetched: SongUrlResult): SongUrlResult {
+            val prefetch = prefetchOwner(FakeGenericUrlPrefetchPort(this).apply {
+                playlist = listOf(SONG.copy(id = 2L), SONG)
+                cacheKeyOf = { CACHE_KEY }
+                resolve = { prefetched }
+            })
+            prefetch.prefetchNextTrack()
+            runCurrent()
+            modAudio.asked.clear()
+            return resolver(prefetch, otherQuality).resolveSongUrl(SONG)
+        }
+
+        assertEquals(ready, playAfterPrefetching(ready))
+        assertTrue(modAudio.asked.isEmpty())
+
+        val official = SongUrlResult.Success("https://cdn.example/official.mp3", audioInfo = CACHED.audioInfo)
+        assertEquals("the mod was turned on after the prefetch", ready, playAfterPrefetching(official))
+        assertEquals(listOf(false), modAudio.asked)
+
+        modAudio.beforePlatform = null
+        assertSame("the mod was turned off after the prefetch", CACHED, playAfterPrefetching(ready))
+    }
+
+    @Test
     fun `a song of a missing mod is reported once and never sent to netease`() = runTest {
         modAudio.own = { throw ModUnavailableException() }
 

@@ -34,11 +34,13 @@ class CompletePlaybackCacheTest {
     private val readKeys = mutableListOf<String>()
     private var siblings = listOf("sibling-a", "sibling-b")
     private var lowerSiblings = emptyList<String>()
+    private var reachesSelectedQuality = true
     private val items = mock(PlaybackMediaItems::class.java, Answer<Any?> { invocation ->
         when {
             invocation.method.name.startsWith("reusableCacheKeys") ->
                 if (invocation.getArgument(2)) siblings + lowerSiblings else siblings
             invocation.method.name.startsWith("computeCacheKey") -> "normal-youtube"
+            invocation.method.name.startsWith("reachesSelectedQuality") -> reachesSelectedQuality
             else -> RETURNS_DEFAULTS.answer(invocation)
         }
     })
@@ -130,16 +132,31 @@ class CompletePlaybackCacheTest {
     }
 
     @Test
-    fun `a lower copy of a mod song only fills in when the mod has nothing`() = runTest {
-        val ref = ModSongRef("com.example.demo", "1")
-        val song = SONG.copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+    fun `a lower copy of a mod song gives way only to a better one`() = runTest {
         lowerSiblings = listOf("lower")
         cached("lower", source = PlaybackAudioSource.MOD)
 
-        val found = requireNotNull(find(song = song))
+        val found = requireNotNull(find(song = MOD_SONG))
 
         assertFalse(found.playNow)
-        assertEquals("standard", resolvedQuality(found, resolved("standard", PlaybackAudioSource.MOD)))
+        assertTrue("one attempt is enough with audio at hand", found.awaitsBetterQuality)
+        for (notBetter in listOf("standard", "exhigh")) {
+            assertSame(found.result, cache.chooseAfterResolve(PRIMARY, found, resolved(notBetter, PlaybackAudioSource.MOD)))
+        }
+        assertEquals("lossless", resolvedQuality(found, resolved("lossless", PlaybackAudioSource.MOD)))
+    }
+
+    @Test
+    fun `a mod copy that is worse than its key says is only the fallback while online`() = runTest {
+        cached("sibling-a", source = PlaybackAudioSource.MOD)
+        reachesSelectedQuality = false
+
+        val found = requireNotNull(find(song = MOD_SONG))
+        assertFalse(found.playNow)
+        assertEquals("sibling-a", found.result.cacheKeyOverride)
+
+        online = false
+        assertTrue(requireNotNull(find(song = MOD_SONG)).playNow)
     }
 
     @Test
@@ -235,5 +252,8 @@ class CompletePlaybackCacheTest {
     private companion object {
         const val PRIMARY = "netease-1-exhigh"
         val SONG = SongItem(1L, "Song", "Artist", "Album", 1L, 1_000L, null)
+        val MOD_SONG = ModSongRef("com.example.demo", "1").let { ref ->
+            SONG.copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+        }
     }
 }
