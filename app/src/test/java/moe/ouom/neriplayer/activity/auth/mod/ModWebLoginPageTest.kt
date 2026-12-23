@@ -27,13 +27,29 @@ class ModWebLoginPageTest {
             listOf("https://sso.other.com/auth?x=1", "https://m.example.net/home#top", "https://example.com/done")
         )
         assertEquals(
-            listOf("https://example.com/", "https://m.example.net/", "https://www.example.net/", "https://api.example.org:8443/"), addresses
+            listOf(
+                "https://example.com/", "https://m.example.net/", "https://www.example.net/", "https://api.example.org:8443/",
+                "https://example.com/login", "https://m.example.net/home", "https://example.com/done"
+            ),
+            addresses
         )
     }
 
     @Test
+    fun aCookieOfOnePathIsAskedForWithThatPath() {
+        val page = page("example.com", url = "https://example.com/auth/login?next=1", done = listOf("sid"))
+        val jar = mapOf("https://example.com/" to "lang=zh; id=site", "https://example.com/auth/login" to "sid=x; id=path; lang=zh")
+        val cookies = readCookies(page.cookieAddresses(emptyList()).mapNotNull(jar::get))
+        assertTrue(page.isDone(cookies))
+        assertEquals("what is valid for the whole site wins", mapOf("lang" to "zh", "id" to "site", "sid" to "x"), cookies)
+    }
+
+    @Test
     fun aModThatMayReachEverythingStillGetsOnlyTheSignInPage() {
-        assertEquals(listOf("https://example.com/"), page("*").cookieAddresses(listOf("https://sso.other.com/", "https://example.com/a")))
+        assertEquals(
+            listOf("https://example.com/", "https://example.com/login", "https://example.com/a"),
+            page("*").cookieAddresses(listOf("https://sso.other.com/", "https://sso.other.com/login", "https://example.com/a"))
+        )
     }
 
     @Test
