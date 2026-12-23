@@ -1484,16 +1484,12 @@ object PlayerManager {
         lyricPersistence.updateSongLyricsImpl(songToUpdate, newLyrics)
 
     @Suppress("unused")
-    suspend fun updateSongTranslatedLyrics(
-        songToUpdate: SongItem,
-        newTranslatedLyrics: String?
-    ): Boolean = lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
+    suspend fun updateSongTranslatedLyrics(songToUpdate: SongItem, newTranslatedLyrics: String?): Boolean =
+        lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
 
     /** 批量嵌入词图专用：文件写入可与其他歌曲并行，只有状态发布进入元数据锁 */
-    suspend fun embedLocalSongAssets(
-        song: SongItem,
-        embedding: LocalSongAssetEmbedding
-    ): LocalMediaMetadataWriteOutcome = localAssets.embedLocalSongAssetsImpl(song, embedding)
+    suspend fun embedLocalSongAssets(song: SongItem, embedding: LocalSongAssetEmbedding): LocalMediaMetadataWriteOutcome =
+        localAssets.embedLocalSongAssetsImpl(song, embedding)
 
     suspend fun updateSongLyricsAndTranslation(
         songToUpdate: SongItem,
