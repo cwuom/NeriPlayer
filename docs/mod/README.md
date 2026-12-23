@@ -60,13 +60,13 @@ neri.menu({
 | 文件 | 演示什么 | 权限 |
 |---|---|---|
 | [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
-| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、播放、歌词、设置项 | 音源、联网、账号 |
+| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、播放、试听和放不了的提示、自己的音质档位、歌词、设置项 | 音源、联网、账号 |
 | [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
 | [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
 | [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
 | [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | 改写歌词 | 修改歌词 |
 | [search-filter.js](./examples/search-filter.js) | 过滤和排序搜索结果 | 调整搜索结果 |
-| [smart-queue.js](./examples/smart-queue.js) | 决定放不放一首歌，重新安排播放队列 | 决定怎么播放 |
+| [smart-queue.js](./examples/smart-queue.js) | 决定放不放一首歌，跳过只能试听的，重新安排播放队列 | 决定怎么播放 |
 | [endless-queue.js](./examples/endless-queue.js) | 队列放完接着放同一个歌手的歌，流量下降低音质 | 决定怎么播放、查看平台账号 |
 | [car-lyrics.js](./examples/car-lyrics.js) | 接蓝牙时在车机和锁屏上显示正在唱的一句 | 修正歌曲信息 |
 | [cover-gestures.js](./examples/cover-gestures.js) | 拖动封面切歌，可以选八种过渡；长按封面看大图，双击歌词暂停 | 接管播放页手势、控制播放、添加动效 |
@@ -97,11 +97,12 @@ neri.menu({
 | 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
 | 让用户用表单、网页或扫码登录这个平台，到期自动续期 | `neri.source` 的 `login`、`neri.account` | `account` |
 | 让用户在应用里新建、添加、移出这个平台的歌单 | `neri.source` 的 `create`、`add`、`remove` | `source` |
+| 只有试听时提示，说明为什么放不了并带一个按钮，用自己的音质档位 | `neri.source` 的 `url` 和 `qualities`、`neri.source.refused` | `source` |
 | 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |
 | 改写歌词、补翻译 | `neri.hook('lyrics.load')` | `lyrics.modify` |
 | 过滤、排序搜索结果，改写要搜的文字 | `neri.hook('search.results')`、`neri.hook('search.query')` | `search.modify` |
 | 决定放不放、下一首放什么，重新安排播放队列 | `neri.hook('player.beforePlay')`、`neri.hook('player.beforeNext')`、`neri.hook('queue.transform')` | `playback.modify` |
-| 队列放完接着放，放不了时怎么办，每首歌用什么音质 | `neri.hook('queue.ending')`、`neri.hook('player.recover')`、`neri.hook('playback.quality')` | `playback.modify` |
+| 队列放完接着放，放不了、只有试听时怎么办，每首歌用什么音质 | `neri.hook('queue.ending')`、`neri.hook('player.recover')`、`neri.hook('playback.limited')`、`neri.hook('playback.quality')` | `playback.modify` |
 | 整理歌单和首页推荐 | `neri.hook('playlist.load')`、`neri.hook('recommend.results')` | `lists.modify` |
 | 修正歌名、歌手和封面 | `neri.hook('metadata.load')`、`neri.hook('cover.load')` | `metadata.modify` |
 | 决定通知、锁屏和车机上写什么 | `neri.hook('notification.text')` | `metadata.modify` |

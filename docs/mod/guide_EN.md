@@ -215,7 +215,7 @@ Each mod can have at most one source. Everything except `name` can be left out. 
 | `explore()` | The Explore page | A list of sections |
 | `playlists()` | Its own tab in Library. With several sources, they share the "Mod" tab | A list of playlists |
 | `playlist(id, page)` | An opened playlist | A list of songs |
-| `url(song, quality)` | Playback, downloads, preloading | A stream address |
+| `url(song, quality, request)` | Playback, downloads, preloading | A stream address |
 | `lyric(song)` | The player page | Lyrics |
 | `create(title)`, `add(id, songs)`, `remove(id, songs)` | Library, the menu of a song, the playlist page | See [Letting the user edit playlists](#letting-the-user-edit-playlists) |
 | `login` | Settings → Third-party Sign-in | See [Sign-in](#sign-in) |
@@ -271,10 +271,77 @@ You can return the address as a string, or return an object:
 | `mimeType` | For example `audio/flac`. Set it if you can, as it saves one round of detection |
 | `quality` | The quality actually provided. Always set it when it differs from what the user asked for. The interface shows the value you give |
 | `durationMs` | The actual duration |
+| `preview`, `notice` | Only a clip, and what to tell the user. See [Clips, memberships and songs that cannot be played](#clips-memberships-and-songs-that-cannot-be-played) |
+| `available` | The qualities this song has, for example `['standard', 'high']`. The quality panel on the player page then lists only these |
+| `expiresInMs` | How long the address works, in milliseconds. The app asks for a new one in time, so playback does not break off |
+| `fileId` | An id of the file. When the address changes and the id does not, the cache and a half finished download can still be used |
+| `size`, `md5` | Size of the file in bytes and its MD5, checked after a download. Leave them out when unsure, as a wrong value makes the download fail |
+| `codec`, `bitrateKbps`, `sampleRateHz`, `bitDepth` | Codec, bit rate, sample rate and bit depth, only shown |
 
-The stream address may expire. The app asks again every time the song is played.
+The stream address may expire. The app asks again every time the song is played. The third parameter says why it asks this time:
+
+```js
+async url(song, quality, { reason, network, rejected }) {
+  // reason: play now, next (the next song in advance), refresh (a new address), download, cast
+  // network: wifi, cellular, offline, or null when unknown
+  // rejected: the address that did not work, { url, status }, or null
+  const skip = rejected && new URL(rejected.url).hostname
+  return pickServer(await serversOf(song, quality), skip)
+}
+```
+
+When a server refuses an address, the app first tries the ones in `urls` and then asks once more with `rejected`. If the new one fails too, the song counts as unplayable and the app stops asking, so give another address and do not repeat the old one. When the connection fails or the server drops it, the app tries several times by itself, as it does for the built-in platforms. Your script needs no retries of its own.
+
+Casting and listening together on the local network need the address of a whole file. For a song that only has `.m3u8` addresses the user is told that it cannot be played there.
 
 `.m3u8` playlists can be played too. The hosts of the segments and keys inside the playlist must also be in the list of allowed hosts. Others are refused, and the log names the host. `headers` are sent only for the address of the playlist itself. Downloads can only join plain audio segments (AAC, MP3) without encryption. If you have the address of a whole file, add it to `urls`: downloads prefer it.
+
+### Clips, memberships and songs that cannot be played
+
+The app knows nothing about the rules of your platform. Whether a song may be played, why not, and where to sort it out is for you to say. The app shows what you write.
+
+When there is only a clip, add `preview`:
+
+```js
+return {
+  url: clip.url,
+  preview: { startMs: 60000, endMs: 90000 },     // true when you do not know which part of the song it is
+  notice: { text: 'A 30 second clip. Members hear the whole song', action: { title: 'Become a member', page: 'member' } },
+}
+```
+
+`notice` is shown when it starts. It can be a plain text, and without it the app uses its own words. A clip is cached on its own, so it is not played once the whole song is available, and it is never downloaded as the song.
+
+When a song cannot be played, throw `neri.source.refused` and do not return an empty address:
+
+```js
+throw neri.source.refused({
+  reason: 'member',                               // login, member, purchase, region, unavailable, limit, or a word of your own
+  message: 'This song is for members',            // shown to the user as it is
+  action: { title: 'Become a member', page: 'member', params: { from: song.id } },
+  tryLower: true,                                 // ask for the next lower quality, and show the message only when none works
+})
+```
+
+`action` is the button in the message. Use one of three forms: `{ title, page, params }` opens a [page](./pages_EN.md) of yours (needs the permission for pages), `{ title, url }` opens a web page after the user has seen its address, `{ title, login: true }` opens your sign-in. `login` is the only `reason` the app knows: without a button of your own it adds the one for signing in. When a sign-in has expired, throw `neri.account.expired()` as before. If it cannot be renewed, the app asks the user to sign in.
+
+Throwing a plain error still works. Its text is shown to the user, and the app tries once more. Songs with a reason are not tried again.
+
+### Quality levels of your own
+
+When the levels of your platform do not match the four common ones, name your own, lowest first:
+
+```js
+qualities: [
+  'standard',
+  { id: 'hq', title: 'High quality', 'title:zh': '高品质', detail: '320 kbps', like: 'high' },
+  { id: 'master', title: 'Master', 'title:zh': '母带', detail: '192 kHz / 24 bit', like: 'hires' },
+]
+```
+
+The user finds your source in the quality settings, with separate choices for streaming, mobile data and downloads, and sees the same names in the quality panel on the player page. The chosen `id` is handed to `url` as it is. Until the user picks one, the app follows the common setting and uses `like` to find the closest level. An `id` may only have letters, digits, dots, dashes and underscores. It is stored in the user's settings, so never change it. At most 16 levels.
+
+In the `quality` returned by `url`, write the `id` of the level you really give. Sources with only the four common levels do not add these choices.
 
 ### Lyrics
 
@@ -424,9 +491,9 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // another line began
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // another word is being sung
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // tempo, mood and climaxes
-neri.on('player.error', ({ song, reason }) => {})                                      // cannot be played. reason is login, unavailable or playback
+neri.on('player.error', ({ song, reason, message }) => {})                             // cannot be played. reason is login, unavailable or playback, or a word of a mod source
 neri.on('player.seeked', ({ song, positionMs }) => {})                                 // jumped to another position
-const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
+const { song, playing, positionMs, durationMs, repeat, shuffle, speed, preview } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // the queue and the position in it
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }, all LRC text
 
@@ -474,7 +541,7 @@ neri.on('app.theme', ({ dark }) => {})                                          
 
 These events send the current state first and then every change, so there is no need to ask for it separately. When mods are added or removed, those that were already listening receive the state once more, so react to what it says and do not count events. While the app is neither open nor playing, nothing is sent until it is used again.
 
-They tell you the kind, never which one: no device names, no Wi-Fi name and no battery level. `quality` only exists on platforms with quality levels, and the other values are `null` when unknown. The app does not listen to the system for events that no mod subscribes to.
+They tell you the kind, never which one: no device names, no Wi-Fi name and no battery level. `quality` only exists on platforms with quality levels, and the other values are `null` when unknown. `level` is a quality a mod source made up. While only a clip is playing, `preview` in `player.quality` and `neri.player.current()` is `{ startMs, endMs }`, and `reason` and `message` are what the source says. Otherwise all three are `null`. The app does not listen to the system for events that no mod subscribes to.
 
 ### The user's playlists
 
@@ -689,12 +756,13 @@ With a hook, the app waits for your answer. Return new content to replace the or
 | `queue.ending` | When the last song of the queue starts | The songs to add | `playback.modify` | 15 seconds |
 | `player.recover` | When a song cannot be played | `'retry'`, `'skip'` or `'stop'` | `playback.modify` | 5 seconds |
 | `playback.quality` | Before the address of a song is looked up | A quality | `playback.modify` | 2 seconds |
+| `playback.limited` | When a song is only a clip or its source refuses it | `'play'`, `'skip'` or `'stop'` | `playback.modify` | 3 seconds |
 | `history.record` | Before a song goes into Recent | `false` to leave it out, the position in a long track is then not kept either | `history.modify` | 5 seconds |
 | `notification.text` | When the song, the line or the output device changes | `{ title, subtitle }` | `metadata.modify` | 2 seconds |
 | `share.text` | When the user shares a song | The text to share | `ui.share` | 3 seconds |
 | `download.tags` | Before the title is written into a downloaded file | `{ title, artist }` | `downloads` | 10 seconds |
 
-No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. Some hooks can only have one answer, and the first one wins: `playback.resolve`, `player.beforePlay`, `player.beforeNext`, `queue.ending`, `player.recover`, `playback.quality`, `notification.text`, `history.record` and `download.before`. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
+No answer in time, or an error, counts as no change. When several mods register the same hook, each one sees what the one before it returned. Some hooks can only have one answer, and the first one wins: `playback.resolve`, `player.beforePlay`, `player.beforeNext`, `queue.ending`, `player.recover`, `playback.quality`, `playback.limited`, `notification.text`, `history.record` and `download.before`. When a song is skipped or not downloaded, the app tells the user which mod did it. A hook that no mod registers costs no time at all.
 
 ### playback.resolve
 
@@ -767,12 +835,15 @@ neri.hook('player.recover', ({ song, reason, attempt }) => {
 })
 
 neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+
+neri.hook('playback.limited', ({ song, kind, reason, message, preview }) => kind === 'preview' ? 'skip' : undefined)   // play, skip or stop
 ```
 
 - `queue.ending` is asked about two seconds after the last song starts. The songs you return are added to the end, and songs already in the queue are left out. It is not asked while repeating, while controlling another device, or when the sleep timer ends with the queue.
 - `player.recover` is asked before the app skips the song or stops. A song is retried at most 3 times, and `attempt` counts how often you were asked.
 - `playback.quality` applies to this playback only and changes no setting. `quality` is what the settings would give. You can return `standard`, `high`, `lossless` or `hires`, and without that level the closest one is used. A quality the user picks on the player page wins. It is not asked for local files, songs of self-hosted servers and while casting. It is asked for every song, so do not use the network in it.
-- None of the three is called in a shared room.
+- `playback.limited` is asked when a song is only a clip (`kind` is `preview`) or its source will not play it (`refused`), on the built-in platforms too. `play` goes on, and a song that cannot be played is handled as usual. `skip` moves on without a message. `stop` stops and shows the message. It is not asked while casting.
+- None of the four is called in a shared room.
 
 `queue.ending` may return songs the app never gave you. See [Handing songs back to the app](#handing-songs-back-to-the-app).
 
@@ -1357,12 +1428,14 @@ try {
 | Handed to the app at once | What a handler returns and what a call is given, 8 MB as JSON. Past that, only this one call fails |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |
 | One call | 20 seconds. 5 minutes for menu items, buttons, gestures you took over and scheduled tasks. For hooks see the table in [section 8](#8-hooks-stepping-in-before-the-app-acts) |
-| Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred |
+| Idle time before shutdown | 2 minutes, or 10 minutes with a subscription to events and for LX scripts that are preferred. A mod is kept while its song is playing or comes next |
 | Turned off automatically | After 3 timeouts or out-of-memory failures within 10 minutes |
 | Network | 32 at the same time, 2 MB per request, 8 MB per response, 5 redirects, timeout of at most 60 seconds |
 | Open port | 1 per mod, 12 connections at a time, 2 MB per request, 5 MB per answer within 20 seconds. See [Opening a port](./server_EN.md#limits) |
 | Stored data | 1 MB |
 | Settings | 64 |
+| Quality levels | 16, names 40 characters, small text 80 |
+| Message for a song that cannot be played | 300 characters, button 40 |
 | Songs or playlists on one page | 1000 |
 | Sections on the Explore page | 20 |
 | Titles, artists and other text | 512 characters |
