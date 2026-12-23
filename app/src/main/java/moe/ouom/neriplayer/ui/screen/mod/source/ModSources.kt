@@ -89,7 +89,7 @@ internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
 @Composable
 internal fun rememberOrderedModSources(vararg methods: String): List<ModSourceEntry>? {
     val sources = rememberModSources(*methods)
-    val order by AppContainer.settingsRepo.modSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
+    val order by AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
     return remember(sources, order) { order?.let { modSourcesInOrder(sources, it) } }
 }
 
@@ -106,8 +106,8 @@ internal fun modSourceOrderAfterReorder(installed: List<String>, order: List<Str
 internal suspend fun saveModSourceOrder(visible: List<String>): Boolean = saveTabOrder("ModSourceOrder") {
     val mods = AppContainer.mods.manager.mods.value
     val installed = mods.map { it.id } + LxPlatform.entries.map { it.sourceId } + modPageTabs(mods).map { it.id }
-    val order = AppContainer.settingsRepo.modSourceOrderFlow.first()
-    AppContainer.settingsRepo.setModSourceOrder(modSourceOrderAfterReorder(installed, order, visible))
+    val order = AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.first()
+    AppContainer.settingsRepo.sourceOrders.setModSourceOrder(modSourceOrderAfterReorder(installed, order, visible))
 }
 
 /** 来源都出自同一个模组时，标签直接用它的名字；不止一个模组才合成一个标签 */
