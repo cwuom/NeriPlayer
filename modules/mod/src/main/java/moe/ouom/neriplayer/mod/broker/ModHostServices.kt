@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.live.ModLive
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
 class ModHostServices(
@@ -114,6 +115,12 @@ interface ModScreen {
     /** 问用户要不要打开一项权限或选项 */
     suspend fun consent(question: ModConsent): ModConsentAnswer
     fun toast(modName: String, message: String)
+
+    /** 屏幕底部的一条提示，等它没了才返回。没有开在用户眼前时不显示 */
+    suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd = ModSnackbarEnd.Dismissed
+
+    /** 首页现在有哪些部分，按用户排的先后 */
+    suspend fun homeSections(): List<ModHomeSection> = emptyList()
 
     /** 打开应用自己的一页 */
     fun show(page: AppPage) = Unit

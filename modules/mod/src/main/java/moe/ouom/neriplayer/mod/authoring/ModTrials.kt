@@ -57,6 +57,7 @@ class ModTrials(
     private val songs = ConcurrentHashMap<String, JsonObject>()
     private val playlists = ConcurrentHashMap<String, String>()
     private val samples = HookSamples(manager.book)
+    private val subjects = SubjectSamples(manager, sampleSong)
 
     fun of(mod: InstalledMod): List<ModTrial> {
         val declared = mod.contributions
@@ -128,28 +129,18 @@ class ModTrials(
         ModTrial.Kind.Live -> playSamples(modId, given)
         ModTrial.Kind.Button -> JsonNull.also { manager.pressSetting(modId, trial.key.removePrefix("button."), trigger) }
         ModTrial.Kind.Gesture -> gesture(modId, trial, given, trigger)
-        ModTrial.Kind.Bar -> JsonNull.also { manager.pressBar(modId, trial.key.removePrefix("bar."), trigger) }
-        ModTrial.Kind.Page -> manager.pages.look(modId, trial.key.removePrefix("page."), given, trigger)
-        else -> {
-            val song = chosen(modId, given) ?: playing ?: sampleSong
-            if (trial.kind == ModTrial.Kind.Menu) manager.runMenuItem(modId, trial.key.removePrefix("menu."), song, trigger)
-            else ask(modId, trial, text, song, JsonObject(given - "song"), trigger)
+        ModTrial.Kind.Bar -> trial.key.removePrefix("bar.").let { id ->
+            JsonNull.also { manager.pressBar(modId, id, subjects.forBar(modId, id, given, playing), trigger) }
         }
+        ModTrial.Kind.Menu -> trial.key.removePrefix("menu.").let { manager.runMenuItem(modId, it, subjects.forMenu(modId, it, given, playing), trigger) }
+        ModTrial.Kind.Page -> manager.pages.look(modId, trial.key.removePrefix("page."), given, trigger)
+        else -> ask(modId, trial, text, subjects.song(modId, given) ?: playing ?: sampleSong, JsonObject(given - "song"), trigger)
     }
 
     private suspend fun gesture(modId: String, trial: ModTrial, given: JsonObject, trigger: ModTrigger): JsonElement {
         val spot = checkNotNull(manager.find(modId)?.contributions?.gestures?.mapNotNull(GestureSpot::of)?.find { it.handler == trial.key })
         val direction = (given["direction"] as? JsonPrimitive)?.content ?: "next"
         return manager.runGesture(modId, spot, direction.takeIf { spot.kind == GestureKind.Drag }, trigger)
-    }
-
-    /** 写了平台和编号的，和模组自己把歌交给应用时一样认 */
-    private suspend fun chosen(modId: String, given: JsonObject): SongItem? {
-        val song = given["song"] as? JsonObject ?: return null
-        val mod = manager.find(modId) ?: return null
-        return manager.book.find(mod, listOf(song)) { emptyList() }.firstOrNull() ?: throw IOException(
-            "that song is not usable, it needs source (netease, bilibili or youtube), id and title"
-        )
     }
 
     /** 事件平时只管通知，在这里和别的一样等它处理完，出错的话日志里已经有了 */

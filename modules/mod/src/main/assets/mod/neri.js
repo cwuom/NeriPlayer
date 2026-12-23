@@ -45,6 +45,7 @@
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
+    'ui.snackbar', 'ui.home', 'ui.homeSections', 'ui.card', 'ui.blocks', 'ui.dialog.blocks', 'menu.targets',
   ])
 
   const listeners = new Map()
@@ -72,6 +73,7 @@
     ui,
     gestures: [...gestures.values()],
     ...screens.snapshot(),
+    ...surfaces.snapshot(),
   })
   let publishing = false
   const publish = () => {
@@ -327,14 +329,20 @@
     : { layers: layersOf(value) }
   const iconsOf = (icons) => Object.fromEntries(Object.entries({ ...icons }).map(([slot, value]) => [slot, iconOf(value)]))
 
-  // ---------- 歌曲菜单 ----------
-  const addMenuItem = ({ id, title, icon, sources, onClick }) => {
+  // ---------- 菜单 ----------
+  // 不写 targets 时只在歌曲的菜单里
+  const TARGETS = ['song', 'songs', 'playlist', 'album', 'artist']
+  const addMenuItem = ({ id, title, icon, sources, targets, onClick }) => {
     requireText(id, 'menu id')
     requireFunction(onClick, 'onClick')
+    const wanted = [targets ?? 'song'].flat()
+    const unknown = wanted.filter((target) => !TARGETS.includes(target))
+    if (unknown.length) console.warn(`a menu has no target '${unknown.join("', '")}' in this version, use ${TARGETS.join(', ')}`)
     menu.set(id, {
       id, title: requireText(title, 'menu title'), icon: icon == null ? null : iconOf(icon), sources: [sources ?? []].flat().map(String),
+      targets: wanted.map(String),
     })
-    handlers.set(`menu.${id}`, ({ song }) => onClick(song))
+    handlers.set(`menu.${id}`, (on) => (targets == null ? onClick(on.song) : onClick(on[on.target], on.target)))
     publish()
   }
 
@@ -566,6 +574,9 @@
     }
   }
 
+  // ---------- 提示条、首页和弹窗里的内容块，见 surfaces.js ----------
+  const surfaces = core.surfaces({ call, publish, screens, drawnBy, requireText, requireFunction })
+
   /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
   const listOf = (songs) => (Array.isArray(songs) ? songs : songs?.items ?? [songs])
   /** 给的是一首歌时只还一个结果，给一组就还一组 */
@@ -753,7 +764,10 @@
     },
     ui: {
       toast: (message) => call('ui.toast', { message: String(message) }),
-      dialog: (definition) => call('ui.dialog', dialogOf(definition)),
+      /** 'action'、'dismissed' 或者 'timeout' */
+      snackbar: surfaces.snackbar,
+      /** 写了 blocks 时中间是内容块，按了确认以后得到写了 id 的控件的值 */
+      dialog: (definition) => surfaces.dialog(dialogOf(definition)),
       progress: progressOf,
       copy: (text) => call('ui.copy', { text: String(text) }),
       open: (url) => call('ui.open', { url: String(url) }),
@@ -798,6 +812,11 @@
       openPage: screens.openPage,
       button: screens.button,
       tab: screens.tab,
+      /** { page } 换掉整个首页，{ order, hidden } 只排一排应用自己的，null 还回去 */
+      home: surfaces.home,
+      /** [{ id, title, visible }]，order 和 hidden 里写的就是这里的 id */
+      homeSections: surfaces.homeSections,
+      card: surfaces.card,
     },
     crypto: {
       md5: (data) => bytes.toString(bytes.digest('md5', data), 'hex'),
