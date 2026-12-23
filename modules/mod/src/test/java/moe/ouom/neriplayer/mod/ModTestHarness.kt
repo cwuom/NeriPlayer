@@ -392,7 +392,13 @@ internal class FakePlatforms(private val calls: MutableList<String>) : ModPlatfo
         return songs.map { (id, songs) -> ModPlatformPlaylist(id, "歌单 $id", songs.size, liked = id == "5") }
     }
 
-    override suspend fun songs(platform: String, playlistId: String) = songs[playlistId] ?: throw IOException("no such playlist")
+    /** 读歌单时先等这个，测试用它停在读到一半的时候 */
+    var beforeReading: suspend () -> Unit = {}
+
+    override suspend fun songs(platform: String, playlistId: String): List<SongItem> {
+        beforeReading()
+        return songs[playlistId] ?: throw IOException("no such playlist")
+    }
     override suspend fun find(platform: String, playlistId: String, songs: List<SongItem>): List<SongItem> {
         val wanted = songs.map { it.audioId ?: "${it.id}" }
         return songs(platform, playlistId).filter { it.audioId in wanted }

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod.examples
 import java.io.File
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -455,6 +456,27 @@ class ModExamplesTest {
         host.calls.clear()
         manager.runTask(mod.id, "sync")
         assertEquals("nobody had to press a button", listOf("add:netease:6:稻香"), host.calls.toList())
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun playlistSyncDoesNotPutTheOldPlaylistsBackAfterOthersWereChosen() = runBlocking {
+        val mod = install("playlist-sync.js")
+        val host = harness.services
+        choosePair(mod.id)
+        val (reading, goOn) = List(2) { CompletableDeferred<Unit>() }
+        host.platforms.beforeReading = { reading.complete(Unit); goOn.await() }
+        val syncing = launch(Dispatchers.Default) { manager.pressSetting(mod.id, "sync") }
+        reading.await()
+        manager.pressSetting(mod.id, "choose")
+        assertEquals("toast:歌单同步:正在同步，请等一下", host.calls.last())
+        goOn.complete(Unit)
+        syncing.join()
+
+        host.platforms.beforeReading = {}
+        listOf(JsonPrimitive("local"), JsonPrimitive(0), JsonPrimitive("netease"), JsonPrimitive(0)).forEach(host.answers::add)
+        manager.pressSetting(mod.id, "choose")
+        assertTrue(host.calls.last(), "「歌单 5」" in host.calls.last())
         assertNoErrors(mod.id)
     }
 

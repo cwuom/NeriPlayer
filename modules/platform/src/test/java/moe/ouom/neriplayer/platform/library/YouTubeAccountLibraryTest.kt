@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicCall
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicTestHttp
 import moe.ouom.neriplayer.platform.youtube.api.client.bootstrapPage
+import moe.ouom.neriplayer.platform.youtube.api.client.browseTab
 import moe.ouom.neriplayer.platform.youtube.api.client.json
 import moe.ouom.neriplayer.platform.youtube.api.client.libraryPage
 import moe.ouom.neriplayer.platform.youtube.api.client.searchPage
@@ -73,6 +74,19 @@ class YouTubeAccountLibraryTest {
     fun `the playlists of the account are listed and the liked one is marked`(): Unit = runBlocking {
         answers["browse"] = libraryPage("VLLM" to "Liked", "VLPLmine" to "Mine")
         assertEquals(listOf("LM" to true, "PLmine" to false), library.playlists().map { it.id to it.liked })
+    }
+
+    @Test
+    fun `playlists of other people are left out`(): Unit = runBlocking {
+        fun card(id: String, menu: String) =
+            """{"musicTwoRowItemRenderer":{"navigationEndpoint":{"browseEndpoint":{"browseId":"VL$id"}},"title":{"simpleText":"$id"},""" +
+                """"menu":{"menuRenderer":{"items":[{"menuNavigationItemRenderer":{"navigationEndpoint":{$menu}}}]}}}}"""
+        fun editor(id: String) = """"playlistEditorEndpoint":{"playlistId":"$id"}"""
+        val other = """"watchPlaylistEndpoint":{"playlistId":"PLother"}"""
+        answers["browse"] = browseTab(
+            """{"gridRenderer":{"items":[${card("LM", other)},${card("PLmine", editor("PLmine"))},${card("PLother", other)},${card("PLodd", editor("PLmine"))}]}}"""
+        )
+        assertEquals(listOf("LM", "PLmine"), library.playlists().map { it.id })
     }
 
     @Test

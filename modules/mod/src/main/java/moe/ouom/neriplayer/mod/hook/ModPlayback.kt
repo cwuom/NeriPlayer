@@ -145,18 +145,20 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
 
     /** 整个队列换成模组排好的样子。没有改动时返回传进来的那个列表 */
     suspend fun arrange(songs: List<SongItem>, index: Int): List<SongItem> {
-        val playing = songs[index]
+        // 模组自己音源的歌交回来以后是重新认出来的，收藏时间之类的不一样，所以不比整首
+        val playing = ModSongs.identity(songs[index])
+        fun placeIn(queue: List<SongItem>) = queue.indexOfFirst { ModSongs.identity(it) == playing }
         return manager.hooks.fold(ModHook.ArrangeQueue, songs, QUEUE_MILLIS, { current ->
             buildJsonObject {
                 put("songs", manager.book.describe(current))
                 // 点的那首歌已经在放了，前一个模组动过顺序以后要重新找它
-                put("index", current.indexOf(playing))
+                put("index", placeIn(current))
             }
         }) { modId, current, answer ->
             val chosen = answeredItems(answer, "songs") ?: throw IOException("expected a list of songs")
             val arranged = manager.songsOf(modId, chosen.take(MAX_SONGS)).ifEmpty { current }
             // 模组可以不写正在放的歌。马上放回最前面，下一个模组才找得到它
-            if (playing in arranged) arranged else listOf(playing) + arranged
+            if (placeIn(arranged) >= 0) arranged else listOf(songs[index]) + arranged
         }
     }
 
