@@ -578,8 +578,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             assertTrue(manager.currentPlaylist.isEmpty())
             assertNull(manager.currentSongFlow.value)
             val update = mockingDetails(repositoryField.get(null)).invocations
-                .single { it.method.name == "updateSongMetadata" }
-            assertEquals(listOf(song, hydrated), update.arguments.take(2))
+                .single { it.method.name == "updateSongsMetadata" }
+            assertEquals(listOf(song to hydrated), update.arguments.first())
         }
     }
 
@@ -659,7 +659,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     private fun metadataRepositoryWrites(): Int = mockingDetails(repositoryField.get(null)).invocations
-        .count { it.method.name == "updateSongMetadata" }
+        .count { it.method.name == "updateSongMetadata" || it.method.name == "updateSongsMetadata" }
 
     @Test
     fun `unchanged app-only cover is included in a later explicit file write without replacing its baseline`() = runTest {

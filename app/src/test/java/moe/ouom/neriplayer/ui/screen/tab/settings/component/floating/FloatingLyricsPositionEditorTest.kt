@@ -26,6 +26,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -166,6 +167,28 @@ class FloatingLyricsPositionEditorTest {
         assertEquals(2, handles.size)
         val gap = handles[1].boundsInRoot.left - handles[0].boundsInRoot.right
         assertEquals(300f * appDensity, gap, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "de-rDE-w360dp-h260dp-mdpi")
+    fun `done can be reached in a shallow window with long labels`() {
+        var done = 0
+        composeRule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, fontScale = 1.3f)) {
+                MaterialTheme {
+                    FloatingLyricsPositionEditor(
+                        preferences = FloatingLyricsPreferences(),
+                        landscape = true,
+                        onChange = {},
+                        onCancel = {},
+                        onDone = { done++ },
+                        onOverlayHiddenChange = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_done)).performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(1, done) }
     }
 
     @Test

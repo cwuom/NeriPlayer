@@ -23,13 +23,15 @@ import kotlin.math.abs
 import moe.ouom.neriplayer.util.platform.isCarUiMode
 
 private val ShortCarWindowHeight = 400.dp
-private val CarTitleRowHeight = 48.dp
+private val ShortWindowHeight = 480.dp
+private val CompactTitleRowHeight = 48.dp
 
+/** 横屏手机、分屏和矮车机上，大标题栏会占去近一半高度 */
 @Composable
-internal fun useCompactCarHeader(): Boolean =
-    isCarUiMode(LocalConfiguration.current.uiMode) && with(LocalDensity.current) {
-        LocalWindowInfo.current.containerSize.height.toDp() <= ShortCarWindowHeight
-    }
+internal fun useCompactHeader(): Boolean {
+    val shortHeight = if (isCarUiMode(LocalConfiguration.current.uiMode)) ShortCarWindowHeight else ShortWindowHeight
+    return with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() <= shortHeight }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -41,10 +43,10 @@ internal fun NeriLargeTopAppBar(
     actions: @Composable RowScope.() -> Unit = {},
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets
 ) {
-    // 矮车机上两行标题各留一个触控区，避免搜索框和列表被迷你播放器挡住
-    val compactCar = useCompactCarHeader()
-    val collapsedHeight = if (compactCar) CarTitleRowHeight else TopAppBarDefaults.LargeAppBarCollapsedHeight
-    val expandedHeight = if (compactCar) CarTitleRowHeight * 2 else TopAppBarDefaults.LargeAppBarExpandedHeight
+    // 矮窗口里两行标题各留一个触控区，避免搜索框和列表被迷你播放器挡住
+    val compact = useCompactHeader()
+    val collapsedHeight = if (compact) CompactTitleRowHeight else TopAppBarDefaults.LargeAppBarCollapsedHeight
+    val expandedHeight = if (compact) CompactTitleRowHeight * 2 else TopAppBarDefaults.LargeAppBarExpandedHeight
     LargeTopAppBar(
         title = {
             if (isExpandedTitleSlot()) {

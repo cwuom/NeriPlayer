@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -92,7 +93,7 @@ object PlayerScriptPort {
      * 从 [index] 开始放 [songs]，真的要放之前调用 [onStarting]。房间不让换歌、交给了别的设备时不调用，要先确认音量时等确认了才调用
      */
     fun startQueue(songs: List<SongItem>, index: Int, onStarting: () -> Unit) {
-        PlayerManager.playbackStartCommands.playPlaylistImpl(songs, index, onStarting = onStarting)
+        PlayerManager.playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), index, onStarting = onStarting)
     }
 
     /** 队列里这首歌的歌名、歌手和封面显示成 [shown] 的样子。只拿来显示，保存时仍是原来的，见 [SongLabels] */

@@ -117,7 +117,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -207,6 +206,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.util.saveSafely
 
 private const val SEARCH_INPUT_DEBOUNCE_MS = 300L
 
@@ -465,7 +466,7 @@ fun ExploreScreen(
     )
     val ui by vm.uiState.collectAsStateWithLifecycle()
     val focusManager = LocalFocusManager.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val searchHistoryRepository = remember(context) {
         ExploreSearchHistoryRepository(context)
     }
@@ -643,7 +644,8 @@ fun ExploreScreen(
 
     LaunchedEffect(pendingSearchHistoryRecord) {
         val keyword = pendingSearchHistoryRecord ?: return@LaunchedEffect
-        searchHistoryRepository.record(keyword)
+        // 没存下来时，同一个词下次搜索还要能再记
+        if (!saveSafely { searchHistoryRepository.record(keyword) }) lastRecordedSearchKeyword = null
         if (pendingSearchHistoryRecord == keyword) {
             pendingSearchHistoryRecord = null
         }
@@ -871,7 +873,7 @@ fun ExploreScreen(
                         onSearch = { submitExploreSearch() }
                     )
                     // only the search field stays pinned; everything below scrolls with the list
-                    Column(Modifier.fillMaxWidth().exploreCollapsingHeader(collapsingHeader)) {
+                    Column(Modifier.fillMaxWidth().exploreCollapsingHeader(collapsingHeader, miniPlayerHeight)) {
                     Spacer(Modifier.height(10.dp))
                     ExploreSourceTabs(
                         sources = orderedSearchSources,

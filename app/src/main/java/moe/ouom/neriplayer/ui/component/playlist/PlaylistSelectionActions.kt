@@ -34,8 +34,8 @@ internal fun PlaylistSelectionActions(
     onSync: (() -> Unit)? = null,
     canInsert: Boolean = false,
     onInsert: (() -> Unit)? = null,
-    canCurateLocalAssets: Boolean = false,
-    onCurateLocalAssets: (() -> Unit)? = null
+    canCurate: Boolean = false,
+    onCurate: (() -> Unit)? = null
 ) {
     Row {
         HapticIconButton(onClick = onToggleSelectAll) {
@@ -60,14 +60,14 @@ internal fun PlaylistSelectionActions(
                 contentDescription = stringResource(CoreCommonR.string.cd_export_playlist)
             )
         }
-        if (onInsert != null || onCurateLocalAssets != null || onSync != null) {
+        if (onInsert != null || onCurate != null || onSync != null) {
             PlaylistSelectionMoreMenu(
                 canSync = canSync,
                 onSync = onSync,
                 canInsert = canInsert,
                 onInsert = onInsert,
-                canCurateLocalAssets = canCurateLocalAssets,
-                onCurateLocalAssets = onCurateLocalAssets
+                canCurate = canCurate,
+                onCurate = onCurate
             )
         }
     }
@@ -79,8 +79,8 @@ private fun PlaylistSelectionMoreMenu(
     onSync: (() -> Unit)?,
     canInsert: Boolean,
     onInsert: (() -> Unit)?,
-    canCurateLocalAssets: Boolean,
-    onCurateLocalAssets: (() -> Unit)?
+    canCurate: Boolean,
+    onCurate: (() -> Unit)?
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -99,14 +99,14 @@ private fun PlaylistSelectionMoreMenu(
                     }
                 )
             }
-            if (onCurateLocalAssets != null) {
+            if (onCurate != null) {
                 DropdownMenuItem(
-                    text = { Text(stringResource(AppR.string.local_curation_entry)) },
+                    text = { Text(stringResource(AppR.string.song_completion_choose_title)) },
                     leadingIcon = { Icon(Icons.Outlined.AutoAwesome, contentDescription = null) },
-                    enabled = canCurateLocalAssets,
+                    enabled = canCurate,
                     onClick = {
                         expanded = false
-                        onCurateLocalAssets()
+                        onCurate()
                     }
                 )
             }

@@ -122,7 +122,9 @@
     "moe/ouom/neriplayer/ui/settings/owner/AppUsbExclusiveSettingsActions.kt",
     "moe/ouom/neriplayer/core/di/player/**/*.kt",
     "moe/ouom/neriplayer/core/di/ltw/**/*.kt",
-    "moe/ouom/neriplayer/core/integration/download/**/*.kt"
+    "moe/ouom/neriplayer/core/integration/download/**/*.kt",
+    "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionModels.kt",
+    "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionPolicy.kt"
   ],
   "method_scopes": [
     {

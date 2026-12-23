@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">서버의 아티스트, 앨범, 곡 목록(오디오 제외)</string>
     <string name="server_tab_artists">아티스트</string>
     <string name="server_search_artists_hint">아티스트 검색</string>
+    <string name="server_tab_playlists">재생목록</string>
+    <string name="server_tab_favorites">즐겨찾기</string>
+    <string name="server_search_playlists_hint">재생목록 검색</string>
     <string name="server_search_artist_albums_hint">이 아티스트의 앨범 검색</string>
     <string name="server_explore_all">모든 서버</string>
     <string name="server_explore_filter">서버 필터</string>

@@ -63,6 +63,9 @@
     <string name="storage_desc_server_browse_cache">伺服器藝人、專輯目錄和曲目快照，不包含離線音訊。</string>
     <string name="server_tab_artists">藝人</string>
     <string name="server_search_artists_hint">搜尋藝人</string>
+    <string name="server_tab_playlists">播放清單</string>
+    <string name="server_tab_favorites">喜歡</string>
+    <string name="server_search_playlists_hint">搜尋播放清單</string>
     <string name="server_search_artist_albums_hint">搜尋此藝人的專輯</string>
     <string name="server_explore_all">全部伺服器</string>
     <string name="server_explore_filter">篩選伺服器</string>

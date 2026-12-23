@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
+import moe.ouom.neriplayer.ui.screen.nowplaying.previewNoticeBottomPadding
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenSleepTimerAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
 import androidx.compose.ui.draw.alpha
@@ -62,7 +63,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -126,6 +126,7 @@ import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.insight.SongMoodSummary
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 播放页更多菜单。可用的歌曲操作取决于当前音源。 */
 @Composable
@@ -251,7 +252,7 @@ internal fun BoxScope.NeteaseCollectionFeedbackHost(
     LaunchedEffect(feedback, host, resources) {
         feedback.display { host.showNeriSnackbar(it.resolve(resources)) }
     }
-    if (!menuOpen) NeriOverlaySnackbarHost(host)
+    if (!menuOpen) NeriOverlaySnackbarHost(host, bottomPadding = previewNoticeBottomPadding())
 }
 
 /** 选择器只在提交被接受时收起更多菜单。 */
@@ -589,7 +590,7 @@ internal fun rememberShareSongAction(
 ): () -> Unit {
     val context = LocalContext.current
     val composeResources = LocalResources.current
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = rememberStorageSafeScope()
     val mods = LocalSongMenuMods.current
     return share@{
         if (song == null) return@share
@@ -703,7 +704,7 @@ private fun DislikeSongAction(song: SongItem) {
     val dislikedKeys by AppContainer.dislikedSongRepo.dislikedKeysFlow
         .collectAsStateWithLifecycle(initialValue = emptySet())
     val isDisliked = songKey in dislikedKeys
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     MoreOptionsItem(
         title = stringResource(
             if (isDisliked) {
@@ -770,7 +771,7 @@ private fun DislikeArtistAction(song: SongItem) {
     if (choices.isEmpty()) return
     val artistKeys by rememberDislikedArtistKeys()
     val disliked = choices.filter { it.isMarked(artistKeys) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var showPicker by remember { mutableStateOf(false) }
     val toggle: (DislikeArtistChoice) -> Unit = { choice -> scope.launch { toggleArtistDislike(choice, artistKeys) } }
     MoreOptionsItem(

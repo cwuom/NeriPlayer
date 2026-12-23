@@ -102,7 +102,7 @@ private fun DrawScope.drawFlatTrack(frame: SeekTrackFrame, ink: SeekTrackInk, ch
     if (frame.waiting) drawWaitingSheen(frame.phase, half, ink.active)
     if (progressPx > 0f) {
         // 矩形裁剪按整像素对齐, 慢速推进时边缘会跳格; 直接画到小数坐标让抗锯齿负责亚像素移动
-        val end = progressPx.coerceIn(half * 2f, size.width)
+        val end = progressPx.coerceAtLeast(half * 2f).coerceAtMost(size.width)
         buildSlab(paths.moving, 0f, end, chorus, halfAt)
         drawPath(paths.moving, chorus?.activeBrush ?: SolidColor(ink.active))
     }
@@ -284,6 +284,8 @@ private inline fun capRadius(longest: Float, halfAtJoint: (Float) -> Float): Flo
 
 private fun DrawScope.drawWaveThumb(progressPx: Float, heightPx: Float, color: Color) {
     val widthPx = WaveThumbWidth.toPx()
+    // 过渡动画里进度条可能只剩几个像素宽，放不下拖动条
+    if (size.width <= widthPx) return
     val x = progressPx.coerceIn(widthPx / 2f, size.width - widthPx / 2f)
     drawRoundRect(
         color = color,

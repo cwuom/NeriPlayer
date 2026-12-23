@@ -9,7 +9,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +63,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberSettingsStorag
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsStorageCacheDetailsItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.settingsAppUpdatePageItems
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostBindings
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** The controllers behind the detail pages. They outlive any single page, so leaving one keeps its work going. */
 @Stable
@@ -98,7 +98,7 @@ internal fun rememberSettingsDetailPages(
     onOpenDownloadManager: () -> Unit
 ): SettingsDetailPages {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val message = remember(context) { SettingsMessages { AppFeedback.show(context = context, message = it) } }
     val downloadDirectory = rememberDownloadDirectorySettingsController(
         downloadDirectoryUri = bindings.state.other.storage.downloadDirectoryUri,

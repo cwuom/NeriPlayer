@@ -88,6 +88,13 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 <p>Playlists, favorites, and stats are the same on your phone and computer, kept in your own storage.</p>
 </td>
 </tr>
+<tr>
+<td width="46%"><a href="#mods-add-something-of-your-own"><img src="docs/images/readme/highlight-mods-en.webp" width="100%" alt="The progress bar of the player page with sky lanterns rising behind it" /></a></td>
+<td width="54%">
+<h3>Mods</h3>
+<p>Make it snow, dress the icons for a festival, or add a music source of your own. You decide what each mod may touch.</p>
+</td>
+</tr>
 </table>
 
 <p><a href="#install">How to install</a> &nbsp;·&nbsp; <a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
@@ -306,7 +313,7 @@ Clean has a translucent liquid-glass bottom bar. Material You takes its colours 
 
 Let snow fall on the player page, put festival icons in the navigation bar, or plug in a music source you wrote yourself. Mods do all of this. A mod is a single `.js` file, and one switch turns it on.
 
-<img src="docs/images/readme/mods-en.webp" width="100%" alt="Three phone screenshots: the built-in mods, a player page with snow and an aurora, and the source of a mod opened for editing on the phone" />
+<img src="docs/images/readme/mods-en.webp" width="100%" alt="Three player pages, each with one built-in mod switched on: aurora, sky lanterns, and starfield" />
 
 - **Eleven are built in**: snowfall, aurora, starry sky, falling petals, fireworks, sky lanterns, and Festivals, which changes the icons on festival days. Amount and colour are adjustable
 - **LX Music source scripts work**: import custom sources written for LX Music from a file or a link. The app ships and recommends none

@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.runtime.LaunchedEffect
@@ -460,7 +461,7 @@ internal fun SavedCookieActionDialog(
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
-        text = { Text(message) },
+        text = { DialogMessage(message) },
         confirmButton = {
             MiuixSettingsTextButton(onClick = onContinueLogin) {
                 Text(stringResource(CoreCommonR.string.settings_saved_cookie_continue))

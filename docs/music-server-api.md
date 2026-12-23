@@ -111,6 +111,7 @@
 
 - 错误显示使用本地描述，不展示服务器错误原文或完整认证 URL。
 - JSON 响应上限 4 MiB，曲库较大时依靠分页，单个超大专辑会明确失败，上限暂不可配置。
+- `getPlaylist` 与 `getStarred2` 没有分页参数，上限放宽到 16 MiB，约可容纳一万首以上。
 - 仓库为每次 JSON 调用设置 15 秒预算，SubsonicClient 本身不配置该预算。
 - 连接检查超时由账号 UI 单独处理。
 - 曲库、歌曲、歌词请求的内部超时转为 TIMEOUT，外部取消继续传播。
@@ -175,6 +176,9 @@
 | getArtists | 无 | artists.index[].artist[] | 按 ID3 歌手分类，保留原始歌手 ID |
 | getArtist | id | artist，artist.album[] | 指定歌手的专辑，不预取各专辑的歌曲 |
 | search3 | query；专辑：albumCount/albumOffset；单曲：songCount/songOffset；歌手：artistCount/artistOffset；其余两类 count=0 | searchResult3.album[]、song[] 或 artist[] | 提供分页仓库入口，页面的单曲目录使用空 query |
+| getPlaylists | 无 | playlists.playlist[] | 当前账号可见的歌单，包括其他用户公开的歌单；`owner` 显示为所有者 |
+| getPlaylist | id | playlist，playlist.entry[] | 歌单完整曲目，保留服务器顺序，重复歌曲只显示一次 |
+| getStarred2 | 无 | starred2.song[] | 当前账号在服务器上收藏的歌曲，保留服务器顺序；收藏的专辑和歌手暂不展示 |
 | getSong | id | song | 读取服务器声明的音频元数据，forceRefresh 绕过进程缓存 |
 | stream | id、format=raw | 二进制音频 | Media3 在线播放 |
 | download | id、format=raw | 二进制音频 | 原文件下载，遵循服务器下载权限 |
@@ -197,7 +201,9 @@
 | 单曲目录 | search3，query 为空串、songCount=500、songOffset；albumCount=0、artistCount=0 | 自动遍历全部页，完成后保存完整快照 |
 | 歌手目录 | getArtists | 保存完整 ID3 歌手列表，同名不同 ID 不合并 |
 | 歌手专辑 | getArtist，id 为原始歌手 ID | 按需加载专辑元数据，点击专辑后使用共享歌单详情 |
-| 分类内搜索 | 无额外搜索请求 | 对完整目录按名称、歌手或专辑文本筛选，歌手分类按名称筛选 |
+| 歌单目录 | getPlaylists | 一次返回全部歌单，点击后用 getPlaylist 读取曲目，使用共享歌单详情 |
+| 喜欢 | getStarred2 | 一次返回全部收藏歌曲，操作与单曲目录相同 |
+| 分类内搜索 | 无额外搜索请求 | 对完整目录按名称、歌手或专辑文本筛选，歌手分类按名称筛选，歌单分类按名称或所有者筛选 |
 | 专辑详情筛选 | 无新增网络请求 | 对当前专辑已取得的曲目按名称/歌手/专辑文本即时筛选 |
 
 - [OpenSubsonic search3](https://opensubsonic.netlify.app/docs/endpoints/search3/) 要求支持空 query 返回曲库数据。
@@ -361,8 +367,8 @@ fragment 的解析与认证：
 | --- | --- | --- |
 | 音频 | Media3 播放缓存，完整引用 + raw 表示 | 普通播放和预取共用，认证 salt 不改变缓存键 |
 | 图片 | Coil/系统封面链路，配置 + coverArt ID + 引用版本 | 请求固定 600 像素 |
-| 完整曲库 | SubsonicBrowseCache + PlatformPlaylistCacheRoomStore | 按 profile/revision 保存专辑、单曲、歌手三类完整快照，复用 24 小时 |
-| 普通分页与详情 | 同一缓存与 Room 存储 | 内存页最多 64 页/20000 项，持久记录最多 128 条/20000 项；分页、探索发现（`discover-*` 仅存内存）与专辑曲目 60 秒，歌手专辑 24 小时 |
+| 完整曲库 | SubsonicBrowseCache + PlatformPlaylistCacheRoomStore | 按 profile/revision 保存专辑、单曲、歌手、歌单、喜欢五类完整快照；前三类复用 24 小时，歌单与喜欢会在其他客户端改动，只复用 60 秒 |
+| 普通分页与详情 | 同一缓存与 Room 存储 | 内存页最多 64 页/20000 项，持久记录最多 128 条/20000 项；分页、探索发现（`discover-*` 仅存内存）、专辑曲目与歌单曲目 60 秒，歌手专辑 24 小时 |
 | 搜索 | 页面筛选完整目录；仓库保留分页搜索 | 页面搜索不发额外请求，仓库搜索页只存内存 |
 | 音频元数据 | getSong / 曲目映射的短期缓存 | 最多 256 项，5 分钟，按配置 revision，forceRefresh 绕过 |
 | 歌词 | SubsonicLyricsCache，完整歌曲引用 + revision | 最多 32 首，非空成功 10 分钟，确定的空结果 60 秒 |
@@ -399,7 +405,7 @@ fragment 的解析与认证：
 
 目录刷新：
 
-- 页面先展示完整缓存快照，再按新鲜度刷新，首次打开预热其余两个分类。
+- 页面先展示完整缓存快照，再按新鲜度刷新，首次打开预热其余分类。
 - 服务器页可手动刷新当前分类，刷新失败时保留旧完整目录。
 - 扫描中已完成的短期分页可被普通重试复用。
 - 没有同键进行中的扫描时，手动强制刷新重取所有页，在途同键请求按共享规则复用。
@@ -475,7 +481,7 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 
 ## 7. 本地操作与能力边界
 
-- 收藏和添加歌单只修改音理本地数据，不调用服务端 star/歌单写接口，也不上传播放统计。
+- 服务器上的歌单和收藏只读展示；在音理里收藏和添加歌单只修改本地数据，不调用服务端 star/歌单写接口，也不上传播放统计。
 - GitHub/WebDAV 同步携带无凭据歌曲引用，不携带服务器配置和密码。
 - 另一设备缺少相同配置 ID 时不可播放，不按同名服务器自动重绑定。
 - 本地下载复用持久队列、工作文件、受管目录和 SAF 提交流程。
@@ -497,7 +503,8 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 | addAccount | label、address、username、password | ping 成功后保存，失败不保存 |
 | updateAccount | original profile、label、address、password | address 规范化后须与原地址一致；空密码沿用原密码；ping 成功后保留 ID、增加 revision，并检查并发修改 |
 | browseKey / browse | profileId、albumId/query、category、offset、size；force | ServerBrowseKey / ServerBrowsePage，绑定配置 revision，支持缓存及强制刷新 |
-| catalogKey / catalog | profileId、category；force | 完整分类快照键 / ServerBrowsePage，复用 24 小时，默认 500 条自动遍历 |
+| catalogKey / catalog | profileId、category；force | 完整分类快照键 / ServerBrowsePage，专辑与单曲默认 500 条自动遍历；歌单目录的摘要放在 albums 并带 `playlist` 标记 |
+| playlistKey / songsKey | profileId、playlistId / 专辑或歌单摘要 | 歌单曲目快照键 / 按摘要类型选择专辑或歌单曲目键，同 ID 的专辑与歌单互不覆盖 |
 | artistAlbumsKey / artistAlbums | profileId、artistId；force | 歌手专辑快照键 / ServerBrowsePage，含专辑与服务器歌手信息，缓存 24 小时 |
 | cachedArtist / cachedArtists | 歌手摘要 / profileId、歌手摘要列表 | 只读缓存，合并服务器头像与歌曲封面，批量读取不逐歌手请求网络或 Room |
 | albums | profileId、offset、size=30 | `List<ServerAlbum>`，根专辑目录 |

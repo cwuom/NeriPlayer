@@ -48,6 +48,7 @@ import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -223,7 +224,7 @@ class PlayHistoryRepositoryPersistenceTest {
             val storage = assertRejectedSecureHistoryChange(
                 fail = { storage ->
                     doAnswer { throw SyncStorageUnavailableException() }.`when`(storage)
-                        .recordLyricOverride(any(SyncSong::class.java) ?: SyncSong())
+                        .recordLyricOverrides(anyList())
                 },
                 change = { repository ->
                     val song = entry(1).toSongItem()
@@ -231,7 +232,34 @@ class PlayHistoryRepositoryPersistenceTest {
                         lyricSyncRevision = 10L, matchedLyric = "edited lyric"), triggerSync = false)
                 }
             )
-            verify(storage).recordLyricOverride(any(SyncSong::class.java) ?: SyncSong())
+            verify(storage).recordLyricOverrides(anyList())
+        } finally {
+            CoverUrlMapper.installForTest(null)
+        }
+    }
+
+    @Test
+    fun `songs edited together are written to the history once`() = runTest {
+        CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
+        try {
+            val room = mockPlayHistoryRoomStore()
+            var primary = listOf(entry(3), entry(2), entry(1))
+            `when`(room.readIfRoomPrimary()).thenAnswer { primary }
+            var writes = 0
+            doAnswer { primary = it.getArgument(1); writes++; Unit }.`when`(room).writeIncremental(anyList(), anyList(), anyLong())
+            Fixture(room, this).use { fixture ->
+                val edits = listOf(1L, 3L, 9L).map { id ->
+                    entry(id).toSongItem().let { it to it.copy(customName = "edited $id", lyricSyncEdited = true, lyricSyncRevision = id, matchedLyric = "lyric $id") }
+                }
+                fixture.repository.updateSongsMetadata(edits, triggerSync = false)
+                runCurrent()
+
+                assertEquals(listOf("edited 3", null, "edited 1"), primary.map { it.customName })
+                assertEquals(1, writes)
+                val recorded = mockingDetails(fixture.storage).invocations.single { it.method.name == "recordLyricOverrides" }
+                assertEquals("also for songs that were never played", listOf("lyric 1", "lyric 3", "lyric 9"),
+                    recorded.getArgument<List<SyncSong>>(0).map { it.matchedLyric })
+            }
         } finally {
             CoverUrlMapper.installForTest(null)
         }

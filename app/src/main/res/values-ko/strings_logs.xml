@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">이전 ANR 감지</string>
     <string name="startup_crash_report_desc">지난번에 앱이 비정상 종료되었거나 멈췄습니다. 로그 일부입니다.\n파일: %1$s</string>
     <string name="startup_crash_report_truncated">처음 64 KB만 표시합니다. 전체 로그는 복사하거나 내보내세요.</string>
+    <string name="storage_full_not_saved">저장 공간이 가득 차 마지막 변경 사항을 저장하지 못했습니다</string>
     <string name="safe_mode_title">안전 모드</string>
     <string name="safe_mode_subtitle">지난번에 앱이 비정상 종료되었거나 멈춰 안전 모드로 시작했습니다.</string>
+    <string name="safe_mode_database_newer">데이터가 더 최신 버전의 앱에서 저장되었습니다. 사라진 데이터는 없으며, 최신 버전을 설치하면 열 수 있습니다.</string>
+    <string name="safe_mode_database_unreadable">지금은 로컬 데이터를 읽을 수 없습니다. 삭제된 데이터는 없습니다. 휴대전화를 다시 시작하거나 로그를 내보내 문제를 알려 주세요.</string>
     <string name="safe_mode_component_lock">로그, 내보내기, 로그인 및 설정 초기화, 일반 시작만 사용할 수 있습니다.</string>
     <string name="safe_mode_log_preview">비정상 종료 로그 미리보기</string>
     <string name="safe_mode_log_file">로그 파일: %1$s</string>

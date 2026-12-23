@@ -589,6 +589,60 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `running out of memory while separating turns the model off instead of crashing`() {
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertTrue(engine.stepOrDisableModel())
+        factory.created.single().onSeparate = { throw OutOfMemoryError("test") }
+
+        assertFalse(engine.stepOrDisableModel())
+        assertFalse(engine.stepOrDisableModel())
+
+        assertTrue(factory.created.single().closed)
+        assertEquals(1, factory.attempts)
+        assertEquals(listOf(model), listener.memoryShort)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
+    fun `running out of memory while loading leaves the model chosen meanwhile alone`() {
+        val (loading, chosen) = switchModelWhileLoading { throw OutOfMemoryError("test") }
+
+        assertFalse(engine.stepOrDisableModel())
+        assertEquals(listOf(loading), listener.memoryShort)
+
+        factory.onCreate = {}
+        assertTrue(engine.stepOrDisableModel())
+        assertEquals(chosen, snapshot.model)
+        assertEquals(listOf(loading), listener.memoryShort)
+    }
+
+    @Test
+    fun `a crash while loading turns off the loading model and not the one chosen meanwhile`() {
+        val (loading, _) = switchModelWhileLoading { throw IllegalStateException("test") }
+
+        assertFalse(engine.stepOrDisableModel())
+        assertEquals(listOf(loading), listener.failures)
+
+        factory.onCreate = {}
+        assertTrue(engine.stepOrDisableModel())
+        assertEquals(listOf(loading), listener.failures)
+    }
+
+    /** 已经载入一个模型后换第二个，载入第二个的途中又选了第三个 */
+    private fun switchModelWhileLoading(fail: () -> Unit): Pair<KaraokeModelSpec, KaraokeModelSpec> {
+        attachWithAudio(frames = 4 * layout.windowFrames)
+        assertTrue(engine.stepOrDisableModel())
+        val loading = model.copy(id = "loading")
+        val chosen = model.copy(id = "chosen")
+        factory.onCreate = {
+            snapshot = wanted(spec = chosen)
+            fail()
+        }
+        snapshot = wanted(spec = loading)
+        return loading to chosen
+    }
+
+    @Test
     fun `silence is boosted no further than the floor and loud audio is brought to the target`() {
         assertEquals(100f, loudnessGain(FloatArray(8), validFrames = 4), 1e-3f)
         assertEquals(0.2f, loudnessGain(FloatArray(8) { 0.5f }, validFrames = 4), 1e-6f)
@@ -737,11 +791,13 @@ class KaraokeEngineTest {
         var constant: Float? = null
         var hasRoom = true
         var onSeparate: () -> Unit = {}
+        var onCreate: () -> Unit = {}
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean = hasRoom
 
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             attempts++
+            onCreate()
             if (failing) return null
             return FakeSeparator(spectrumFrames, threads).also(created::add).also {
                 it.constant = constant

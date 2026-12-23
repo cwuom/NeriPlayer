@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.effectiveProtectionHz
 import moe.ouom.neriplayer.data.model.playback.pitchToSemitoneOffset
 import moe.ouom.neriplayer.data.model.playback.semitoneOffsetToPitch
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
@@ -259,7 +260,7 @@ internal fun AudioEffectsAdvancedCard(settings: AudioEffectsSettings, route: Aud
         MiuixSettingsDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text(stringResource(AppR.string.audio_effects_reset_all)) },
-            text = { Text(stringResource(AppR.string.audio_effects_reset_all_confirm)) },
+            text = { DialogMessage(stringResource(AppR.string.audio_effects_reset_all_confirm)) },
             confirmButton = {
                 MiuixSettingsTextButton(onClick = {
                     editor.profile { AudioEffectsProfile() }

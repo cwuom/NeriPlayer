@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.util.crash.AnrWatchdog
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.player.service.lyrics.XiaomiPushRecovery
 import moe.ouom.neriplayer.core.startup.logging.DiagnosticLogCoordinator
 import moe.ouom.neriplayer.util.crash.NativeCrashHandler
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
@@ -125,6 +126,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
         if (runningInMainProcess) DiagnosticLogCoordinator.start(this)
 
         if (!startupPlan.shouldInitializeNormalComponents) {
+            if (runningInMainProcess) XiaomiPushRecovery.restoreInBackground(this)
             return
         }
         initializeNormalComponents()

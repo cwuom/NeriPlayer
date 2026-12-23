@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">Se detectó un ANR anterior</string>
     <string name="startup_crash_report_desc">La app falló o se congeló la última vez. Parte del registro:\nArchivo: %1$s</string>
     <string name="startup_crash_report_truncated">Se muestran los primeros 64 KB. Copia o exporta para verlo todo.</string>
+    <string name="storage_full_not_saved">Almacenamiento lleno. No se guardó tu último cambio.</string>
     <string name="safe_mode_title">Modo seguro</string>
     <string name="safe_mode_subtitle">La app falló o se congeló, así que arrancó en modo seguro.</string>
+    <string name="safe_mode_database_newer">Tus datos se guardaron con una versión más reciente de la app. No se perdió nada: instala la última versión para abrirlos.</string>
+    <string name="safe_mode_database_unreadable">Ahora no se pueden leer los datos locales. No se borró nada. Reinicia el teléfono, o exporta el registro e informa del problema.</string>
     <string name="safe_mode_component_lock">Solo están disponibles registros, exportación, restablecer sesiones y ajustes, y el arranque normal.</string>
     <string name="safe_mode_log_preview">Vista previa del registro del fallo</string>
     <string name="safe_mode_log_file">Archivo de registro: %1$s</string>

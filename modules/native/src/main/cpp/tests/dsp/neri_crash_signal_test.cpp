@@ -58,7 +58,7 @@ void testPreviousHandlerReceivesOriginalArguments() {
 }
 
 void testOnlyOneCallerClaimsCrashLog() {
-    std::atomic<int> handlingCrash{0};
+    neri::crash::ActiveFaults faults;
     std::atomic<int> ready{0};
     std::atomic<bool> start{false};
     bool firstWon = false;
@@ -68,7 +68,7 @@ void testOnlyOneCallerClaimsCrashLog() {
         while (!start.load(std::memory_order_acquire)) {
             std::this_thread::yield();
         }
-        won = neri::crash::tryClaimCrashLog(handlingCrash);
+        won = faults.enter();
     };
     std::thread first([&] { claimCrashLog(firstWon); });
     std::thread second([&] { claimCrashLog(secondWon); });
@@ -80,12 +80,80 @@ void testOnlyOneCallerClaimsCrashLog() {
     second.join();
 
     assert(firstWon != secondWon);
-    assert(!neri::crash::tryClaimCrashLog(handlingCrash));
+    assert(!faults.enter());
 }
+
+void testCrashFlagStaysWhileAnotherThreadIsStillFaulting() {
+    neri::crash::ActiveFaults faults;
+    assert(faults.enter());
+    assert(faults.isOnlyOne());
+    assert(!faults.leave());
+
+    // 第一个能恢复、第二个要让进程退出：第一个离开时必须知道还有别的故障
+    assert(faults.enter());
+    assert(!faults.enter());
+    assert(!faults.isOnlyOne());
+    assert(faults.leave());
+    assert(faults.isOnlyOne());
+
+    // 第二个也恢复了，之后的故障重新写报告
+    assert(!faults.leave());
+    assert(faults.enter());
+}
+
+void testFaultIsRetriedOnceBeforeItCountsAsFatal() {
+    neri::crash::FaultRetryGuard guard;
+    int first = 0;
+    int second = 0;
+
+    assert(!guard.isRepeat(1, &first));
+    assert(guard.tryRetry(1, &first));
+    assert(guard.isRepeat(1, &first));
+    assert(!guard.tryRetry(1, &first));
+    // 恢复之后另一处故障仍有自己的一次机会
+    assert(!guard.isRepeat(1, &second));
+    assert(!guard.isRepeat(2, &first));
+    assert(guard.tryRetry(1, &second));
+}
+
+void testAlternatingFaultsCannotRetryForever() {
+    neri::crash::FaultRetryGuard guard;
+    int first = 0;
+    int second = 0;
+    int retries = 0;
+    for (int attempt = 0; attempt < 100; ++attempt) {
+        const bool even = attempt % 2 == 0;
+        if (guard.tryRetry(even ? 1 : 2, even ? &first : &second)) ++retries;
+    }
+    assert(retries > 0 && retries < 10);
+}
+
+#ifdef __linux__
+void testKernelTellsARecoveredFaultFromAFatalOne() {
+    struct sigaction action {};
+    struct sigaction original {};
+    action.sa_handler = capturePlainSignal;
+    sigemptyset(&action.sa_mask);
+    assert(sigaction(SIGUSR1, &action, &original) == 0);
+    assert(neri::crash::isHandlerStillInstalled(SIGUSR1));
+
+    action.sa_handler = SIG_DFL;
+    assert(sigaction(SIGUSR1, &action, nullptr) == 0);
+    assert(!neri::crash::isHandlerStillInstalled(SIGUSR1));
+    assert(!neri::crash::isHandlerStillInstalled(-1));
+    sigaction(SIGUSR1, &original, nullptr);
+}
+#endif
 
 }
 
 int main() {
     testPreviousHandlerReceivesOriginalArguments();
     testOnlyOneCallerClaimsCrashLog();
+    testCrashFlagStaysWhileAnotherThreadIsStillFaulting();
+    testFaultIsRetriedOnceBeforeItCountsAsFatal();
+    testAlternatingFaultsCannotRetryForever();
+#ifdef __linux__
+    testKernelTellsARecoveredFaultFromAFatalOne();
+#endif
 }

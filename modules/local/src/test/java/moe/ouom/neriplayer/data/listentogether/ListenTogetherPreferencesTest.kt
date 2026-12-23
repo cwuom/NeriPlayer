@@ -1,11 +1,14 @@
 package moe.ouom.neriplayer.data.listentogether
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.api.ltw.http.DEFAULT_LISTEN_TOGETHER_BASE_URL
+import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.api.ltw.http.configuredListenTogetherBaseUrlOrNull
 import moe.ouom.neriplayer.data.model.config.ListenTogetherConfigSnapshot
 import org.junit.Assert.assertEquals
@@ -29,9 +32,6 @@ class ListenTogetherPreferencesTest {
         assertEquals(ListenTogetherConfigSnapshot(), preferences.snapshot())
         assertEquals("", preferences.workerBaseUrlFlow.first())
         assertEquals("", preferences.workerBaseUrlInputFlow.first())
-        assertTrue(preferences.allowMemberControlFlow.first())
-        assertTrue(preferences.autoPauseOnMemberChangeFlow.first())
-        assertTrue(preferences.shareAudioLinksFlow.first())
     }
 
     @Test
@@ -118,6 +118,74 @@ class ListenTogetherPreferencesTest {
         )
         assertEquals("", preferences.snapshot().workerBaseUrl)
         assertEquals(SERVER_B, preferences.snapshot().workerBaseUrlInput)
+    }
+
+    @Test
+    fun `a corrupted file keeps the host permissions closed until the host opens them again`() = runTest {
+        val file = File(Files.createTempDirectory("listen-together-corrupt").toFile(), "broken.preferences_pb")
+        file.writeBytes(ByteArray(64) { 0x7F })
+        val store = PreferenceDataStoreFactory.create(listenTogetherCorruptionHandler, scope = backgroundScope) { file }
+
+        val recovered = store.data.first()
+
+        assertEquals(false, recovered[ListenTogetherPreferenceKeys.ALLOW_MEMBER_CONTROL])
+        assertEquals(false, recovered[ListenTogetherPreferenceKeys.SHARE_AUDIO_LINKS])
+        assertTrue(recovered.serverUnconfirmed())
+        assertEquals(3, recovered.asMap().size)
+    }
+
+    @Test
+    fun `the default server is used only after the user confirms it when the saved address was lost`() = runTest {
+        preferences.requireConfirmedServer(null, "")
+        loseServerAddress()
+
+        val refused = runCatching { preferences.requireConfirmedServer(null, "", "half typed") }.exceptionOrNull()
+        assertEquals(LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON, refused?.message)
+        // 邀请里带了地址，或者自己填了地址，就不会落到默认服务器
+        preferences.requireConfirmedServer(SERVER_A, "")
+        preferences.requireConfirmedServer(null, DEFAULT_LISTEN_TOGETHER_BASE_URL)
+
+        // 房间面板保存设置时会顺带写入地址，不能算作确认
+        preferences.setWorkerBaseUrl("")
+        assertTrue(runCatching { preferences.requireConfirmedServer("") }.isFailure)
+
+        preferences.saveConfirmedServer("")
+        preferences.requireConfirmedServer("")
+
+        loseServerAddress()
+        preferences.restore(ListenTogetherConfigSnapshot())
+        preferences.requireConfirmedServer("")
+    }
+
+    @Test
+    fun `a backup made before the server was confirmed still asks after it is restored`() = runTest {
+        loseServerAddress()
+        val backup = preferences.snapshot()
+
+        preferences.saveConfirmedServer("")
+        preferences.restore(backup)
+        assertTrue(runCatching { preferences.requireConfirmedServer("") }.isFailure)
+
+        // 备份里有自己的服务器时，不需要再确认
+        preferences.restore(backup.copy(workerBaseUrl = SERVER_A))
+        preferences.requireConfirmedServer("")
+    }
+
+    @Test
+    fun `the snapshot flow delivers every saved setting at once`() = runTest {
+        val saved = ListenTogetherConfigSnapshot(
+            workerBaseUrl = normalizedA,
+            workerBaseUrlInput = normalizedA,
+            allowMemberControl = false,
+            shareAudioLinks = false
+        )
+        preferences.restore(saved)
+
+        assertEquals(saved, preferences.snapshotFlow.first())
+    }
+
+    private suspend fun loseServerAddress() {
+        sharedContext.listenTogetherDataStore.edit { it[ListenTogetherPreferenceKeys.SERVER_UNCONFIRMED] = true }
     }
 
     private val normalizedA: String get() = checkNotNull(configuredListenTogetherBaseUrlOrNull(SERVER_A))
