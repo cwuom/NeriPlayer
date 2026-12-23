@@ -94,6 +94,7 @@ internal fun SettingsPageTransitionHost(
     modifier: Modifier = Modifier,
     backEnabled: Boolean = false,
     onBack: () -> Unit = {},
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     var displayedPage by remember { mutableStateOf(activePage) }
@@ -103,9 +104,9 @@ internal fun SettingsPageTransitionHost(
     val pageTransition = rememberHostPredictiveBackTransition(
         targetState = displayedPage,
         backEnabled = backEnabled && displayedPage == activePage,
-        backTargetState = activePage?.backTargetPage(),
+        backTargetState = activePage?.let(backTargetOf),
         onBack = { seekedToBackTarget ->
-            val backTarget = currentActivePage?.backTargetPage()
+            val backTarget = currentActivePage?.let(backTargetOf)
             onBack()
             if (seekedToBackTarget) displayedPage = backTarget
         },
@@ -172,6 +173,7 @@ internal fun PhoneSettingsPageTransitionHost(
     isolateAdvancedGlassTransitions: Boolean,
     backEnabled: Boolean,
     onBack: () -> Unit,
+    backTargetOf: (SettingsPage) -> SettingsPage? = SettingsPage::backTargetPage,
     content: @Composable (SettingsPage?) -> Unit
 ) {
     // 自定义背景图要透出来，不能给页面垫纯色底，此时保留整页横移
@@ -180,7 +182,7 @@ internal fun PhoneSettingsPageTransitionHost(
     val pageTransition = rememberHostPredictiveBackTransition(
         targetState = activePage,
         backEnabled = backEnabled,
-        backTargetState = activePage?.backTargetPage(),
+        backTargetState = activePage?.let(backTargetOf),
         onBack = { onBack() },
         label = "settings_page_switch",
         previewEasing = if (iosPush) IOS_PUSH_GESTURE_EASING else LinearEasing
@@ -189,7 +191,7 @@ internal fun PhoneSettingsPageTransitionHost(
     pageTransition.AnimatedContent(
         modifier = Modifier.fillMaxSize(),
         transitionSpec = {
-            val forward = isForwardSettingsPageTransition(initialState, targetState)
+            val forward = isForwardSettingsPageTransition(initialState, targetState, backTargetOf)
             val transform = if (iosPush) {
                 iosPushContentTransform(forward, zOrder.targetZIndex(initialState, targetState, forward))
             } else {
@@ -201,7 +203,8 @@ internal fun PhoneSettingsPageTransitionHost(
         val underlayDim = if (iosPush) {
             val forward = isForwardSettingsPageTransition(
                 pageTransition.segment.initialState,
-                pageTransition.segment.targetState
+                pageTransition.segment.targetState,
+                backTargetOf
             )
             transition.animateFloat(
                 transitionSpec = { tween(IOS_PUSH_OPEN_DURATION_MS, easing = IOS_PUSH_EASING) },
