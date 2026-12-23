@@ -60,6 +60,24 @@ class ModStoreTest {
         assertEquals(listOf(JsonObject(strange + ("enabled" to JsonPrimitive(false)))), records())
     }
 
+    /** 一时读不出来不等于没有模组，写回去就真的没有了 */
+    @Test
+    fun anIndexThatCouldNotBeReadIsLeftAlone() {
+        store.saveAll(listOf(mod))
+        val saved = index.readText()
+        index.delete()
+        File(index, "occupied").mkdirs()
+        val next = ModStore(folder.root)
+        assertEquals(emptyList<InstalledMod>(), next.loadAll())
+        index.deleteRecursively()
+        index.writeText(saved)
+        assertThrows(IOException::class.java) { next.saveAll(emptyList()) }
+        assertEquals(saved, index.readText())
+        assertEquals(listOf(mod.id), next.loadAll().map(InstalledMod::id))
+        next.saveAll(emptyList())
+        assertEquals("it could be read this time", emptyList<JsonObject>(), records())
+    }
+
     @Test
     fun aBrokenIndexIsKeptAsACopy() {
         index.writeText("not json")

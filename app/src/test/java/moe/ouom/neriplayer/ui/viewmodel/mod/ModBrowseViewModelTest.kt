@@ -188,6 +188,20 @@ class ModBrowseViewModelTest {
         assertEquals(2, shown())
     }
 
+    /** 页面拆掉重搭、模组还没读出来，都不是换了版本 */
+    @Test
+    fun anotherVersionOrAccountLoadsTheSameListAgain() = runTest {
+        val catalog = mock(ModCatalog::class.java)
+        var asked = 0
+        `when`(catalog.playlists("a.b")).thenAnswer { listOf(ModPlaylist("a.b", "1", "我的")).also { asked++ } }
+        val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow(), mock(ModCollections::class.java))
+        val loads = listOf(null, "1/me", null, "1/me", "2/me", "2/you", "2/you").map { owner ->
+            vm.show(ModBrowseRequest.Playlists("a.b"), owner)
+            asked
+        }
+        assertEquals(listOf(1, 1, 1, 1, 2, 3, 3), loads)
+    }
+
     @Test
     fun savedAlbumsAreLoadedPageByPage() {
         fun album(id: String) = ModTarget("a.b", ModTargetKind.Album, id, "album $id")

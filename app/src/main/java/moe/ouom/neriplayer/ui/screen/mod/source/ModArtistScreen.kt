@@ -91,6 +91,8 @@ internal class ModArtistActions(
 internal fun ModArtistScreen(artist: ModArtist, actions: ModArtistActions, mods: AppMods = AppContainer.mods) {
     val key = "mod-artist:${artist.modId}:${artist.id}"
     val vm = viewModel(key = key) { ModArtistViewModel(artist, mods.catalog) }
+    val owner = rememberModContentOwner(artist.modId, mods)
+    LaunchedEffect(vm, owner) { vm.show(owner) }
     val state by vm.state.collectAsStateWithLifecycle()
     val tabs = state.page.tabs
     var selectedId by rememberSaveable(key) { mutableStateOf<String?>(null) }
@@ -133,7 +135,8 @@ private class ArtistWorks(val vm: ModBrowseViewModel, val state: ModBrowseState)
 @Composable
 private fun rememberArtistWorks(key: String, artist: ModArtist, tab: ModListKind, mods: AppMods): ArtistWorks {
     val vm = rememberModBrowse("$key:${tab.id}", mods)
-    LaunchedEffect(vm) { vm.show(ModBrowseRequest.ArtistTab(artist, tab)) }
+    val owner = rememberModContentOwner(artist.modId, mods)
+    LaunchedEffect(vm, owner) { vm.show(ModBrowseRequest.ArtistTab(artist, tab), owner) }
     val state by vm.state.collectAsStateWithLifecycle()
     return ArtistWorks(vm, state)
 }

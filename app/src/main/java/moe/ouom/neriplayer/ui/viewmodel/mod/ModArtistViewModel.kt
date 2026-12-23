@@ -26,9 +26,15 @@ internal class ModArtistViewModel(
     private val mutableState = MutableStateFlow(ModArtistState(ModArtistPage(artist)))
     val state = mutableState.asStateFlow()
     private var job: Job? = null
+    private val owner = ModContentOwner()
 
     init {
         load()
+    }
+
+    /** [from] 见 [contentOwner] */
+    fun show(from: String?) {
+        if (owner.moveTo(from)) load()
     }
 
     fun load() {

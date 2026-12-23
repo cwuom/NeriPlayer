@@ -9,10 +9,14 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
@@ -217,6 +221,19 @@ class ModManagerTest {
         restarted.refreshLanguage()
         assertEquals("ok", who(restarted))
         harness.waitFor("the list for the tabs") { restarted.steadyMods.value.orEmpty().any { it.id == ID } }
+    }
+
+    /** 更新写进了磁盘，新脚本还没说自己有什么，应用就关了 */
+    @Test
+    fun aModThatNeverSaidWhatItHasIsStartedAgain() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions") }
+        assertFalse("Who" in "$records")
+        index.writeText(JsonArray(records).toString())
+        val restarted = harness.create()
+        harness.waitFor("its menu") { restarted.find(ID)?.contributions?.menu?.singleOrNull()?.title == "Who" }
     }
 
     @Test

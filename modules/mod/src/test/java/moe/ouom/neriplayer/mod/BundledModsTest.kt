@@ -171,6 +171,28 @@ class BundledModsTest {
         assertEquals("Festivals", harness.manager.find(FESTIVAL)?.manifest?.name)
     }
 
+    /** 换到一半出错，剩下的下次再换。先换好的那个也还没有重新运行过 */
+    @Test
+    fun aSyncThatStoppedHalfwayStillRestartsWhatItReplaced() = runBlocking {
+        val (first, second) = listOf("neri.first", "neri.second")
+        fun script(id: String, title: String) = "/**\n * @neri 1\n * @id $id\n * @name x\n * @permission ui.menu\n */\nneri.menu({ id: 'm', title: '$title', onClick: () => 1 })"
+        fun title(harness: ModTestHarness) = harness.manager.find(first)?.contributions?.menu?.singleOrNull()?.title
+        fun start(bundle: BundledMods) = ModTestHarness(folder.root, bundle).also(opened::add)
+
+        val before = start(BundledMods("1", listOf(first, second)) { script(it, "old") })
+        before.manager.setEnabled(first, true)
+        before.waitFor("the old menu on disk") { "old" in folder.root.resolve("index.json").readText() }
+        var full = true
+        val after = start(BundledMods("2", listOf(first, second)) { id ->
+            if (id == second && full) throw IOException("no space left")
+            script(id, "new")
+        })
+        assertEquals("not run yet", "old", title(after))
+        full = false
+        after.manager.refreshLanguage()
+        after.waitFor("the new menu") { title(after) == "new" }
+    }
+
     @Test
     fun importedLxScriptsObeyTheirHost() = runBlocking {
         val harness = open()

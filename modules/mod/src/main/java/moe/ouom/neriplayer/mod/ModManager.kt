@@ -136,7 +136,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val dialogs = ModDialogReader { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")) }
 
     /** 页面上每个图标都可能是名字，不能每次都读一遍 */
-    private val glyphs by lazy { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")).associate { it.key to ModIcon(listOf(ModIconLayer(it.outline))) } }
+    private val glyphs = lazy { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")).associate { it.key to ModIcon(listOf(ModIconLayer(it.outline))) } }
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
@@ -232,6 +232,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     @Volatile
     private var syncedStamp: String? = null
 
+    /** 同步没做完时，开始以前是什么样 */
+    private var unsynced: List<InstalledMod>? = null
+
     /** 背景、动效和文字的合成结果，模组开关或授权变化后立即更新 */
     val appearance: StateFlow<ModAppearance> = combine(registry.mods, effects.stopped, today, ModAppearance::of)
         .distinctUntilChanged()
@@ -255,7 +258,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         refreshToday()
         val changed = syncOrKeep { syncedStamp = store.bundleStamp }
         loaded.complete(Unit)
-        changed.forEach { id -> scope.launch { activate(id) } }
+        // 更新写好了、新脚本还没说自己有什么，应用就关了。不再启动一次的话，它的标签和页面就一直不在
+        val undeclared = registry.mods.value.filter { it.running && it.contributions == ModContributions() }.map(InstalledMod::id)
+        (changed + undeclared).distinct().forEach { id -> scope.launch { activate(id) } }
     }
 
     /** 名称、说明和设置项的文字跟着界面语言走。语言没变时只比较一次字符串 */
@@ -288,10 +293,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val language = environment.language()
         val stamp = "${environment.bundle.stamp}/$language"
         if (syncedStamp == stamp) return emptyList()
-        val before = registry.mods.value
+        // 上次没做完的话，那时已经换掉的也还没有重新运行
+        val before = unsynced ?: registry.mods.value.also { unsynced = it }
         // 菜单标题这类内容由脚本自己按语言给出，清单没变也要重新运行
         val relocalized = syncedStamp?.substringAfterLast('/') != language
-        for (mod in before) {
+        for (mod in registry.mods.value) {
             if (mod.bundled && !mod.edited) {
                 if (mod.id !in environment.bundle.ids) registry.remove(mod.id)
                 continue
@@ -302,6 +308,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         environment.bundle.ids.forEach { syncBundled(it, language) }
         store.bundleStamp = stamp
         syncedStamp = stamp
+        unsynced = null
         val known = before.associateBy(InstalledMod::id)
         return registry.mods.value.filter { mod ->
             val old = known[mod.id]
@@ -916,7 +923,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override suspend fun during(modId: String, trigger: ModTrigger, action: suspend () -> JsonElement) = attention.during(modId, trigger, action)
         override fun log(modId: String, message: String) = logs.append(modId, 'w', message)
         override fun open(modId: String, target: ModPageTarget) = environment.services.screen.openPage(modId, target)
-        override fun glyph(name: String) = glyphs[name]
+
+        // 名单有几百 KB，页面在主线程上，不能让它来读
+        override suspend fun glyphs() = if (glyphs.isInitialized()) glyphs.value else withContext(Dispatchers.IO) { glyphs.value }
         override fun frames(modId: String, target: ModPageTarget) =
             PageFrames(store, modId, "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}", scope)
     }
