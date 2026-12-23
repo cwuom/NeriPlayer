@@ -39,7 +39,7 @@ class ModStartersTest {
     fun everyStarterIsCleanInBothLanguages() {
         for (key in ModStarter.KEYS) for (chinese in listOf(true, false)) {
             val starter = starter(key, chinese)
-            val source = starter.build(if (chinese) identity else ModIdentity("my.mod-abc", "Mine"))
+            val source = starter.build(if (chinese) identity else ModIdentity("my.mod-abc", "Mine")).script
             val name = "$key ${if (chinese) "zh" else "en"}"
             assertEquals(name, emptyList<String>(), ScriptInspector(ScriptCompletionTest.api).inspect(source, ScriptCompletionTest.read(source)).map { "${it.line} ${it.kind} ${it.detail}" })
             assertFalse("$name still has marks", "//zh" in source || "//en" in source || "{{" in source)
@@ -55,7 +55,7 @@ class ModStartersTest {
             val starter = starter(key, chinese)
             assertTrue("$key says what to expect", starter.result.isNotBlank())
             for (text in starter.needs + starter.result) assertEquals("$key: $text", chinese, Regex("\\p{IsHan}").containsMatchIn(text))
-            val source = starter.build(identity)
+            val source = starter.build(identity).script
             assertFalse(key, "@result" in source || "@needs" in source || "//icons" in source || "//end" in source)
         }
         assertEquals("one text per language", starter("source").needs.size, starter("source", chinese = false).needs.size)
@@ -65,13 +65,13 @@ class ModStartersTest {
     @Test
     fun theChosenIconAndColorReplaceTheOnesOfTheStarter() {
         val line = SvgIcon.read("<svg viewBox='0 0 24 24' fill='none' stroke='red' stroke-width='1.5'><path d='M4 4H20'/></svg>")
-        val manifest = ModManifestParser.parse(starter("menu").build(identity.copy(icon = line.manifestText, color = "#336699")))
+        val manifest = ModManifestParser.parse(starter("menu").build(identity.copy(icon = line.manifestText, color = "#336699")).script)
         assertEquals("stroke=1.5 M4 4H20", manifest.icon)
         assertEquals("#336699", manifest.color)
         assertEquals(ModIconLayer("M4 4H20", stroke = 1.5f), ModIcon.ofManifest(manifest.icon).layers.single())
-        val plain = ModManifestParser.parse(starter("menu").build(identity.copy(icon = "", color = "")))
+        val plain = ModManifestParser.parse(starter("menu").build(identity.copy(icon = "", color = "")).script)
         assertEquals("nothing chosen shows the first letter", "" to "", plain.icon to plain.color)
-        assertEquals("left alone it keeps its own", starter("menu").manifest.icon, ModManifestParser.parse(starter("menu").build(identity)).icon)
+        assertEquals("left alone it keeps its own", starter("menu").manifest.icon, ModManifestParser.parse(starter("menu").build(identity).script).icon)
     }
 
     @Test
@@ -79,7 +79,7 @@ class ModStartersTest {
         HostEngine.require()
         val glyph = ModGlyphTest.glyphs().first { it.key == "Home" }
         val own = ModIconChoice(SvgIcon.read("<svg viewBox='0 0 24 24'><path fill-rule='evenodd' d='M4 4H20'/><path fill='none' stroke='red' d='M0 0H9'/></svg>").shapes)
-        val source = starter("icons").build(identity.copy(icons = linkedMapOf("nav.home" to ModIconChoice(glyph), "home.title" to own)))
+        val source = starter("icons").build(identity.copy(icons = linkedMapOf("nav.home" to ModIconChoice(glyph), "home.title" to own))).script
         assertFalse("the example is gone", "M4 11L12 4L20 11V20H4Z" in source)
         ModTestHarness(folder.root).use { harness ->
             val mod = harness.install(source)
@@ -92,13 +92,13 @@ class ModStartersTest {
     @Test
     fun theExampleIconOnlyStaysWhenNobodyWasAsked() {
         val example = "M4 11L12 4L20 11V20H4Z"
-        assertTrue(example in starter("icons").build(identity))
-        assertFalse("every icon was taken away again", example in starter("icons").build(identity.copy(icons = emptyMap())))
+        assertTrue(example in starter("icons").build(identity).script)
+        assertFalse("every icon was taken away again", example in starter("icons").build(identity.copy(icons = emptyMap())).script)
     }
 
     @Test
     fun theAnswersEndUpInTheHeader() {
-        val source = starter("source").build(identity)
+        val source = starter("source").build(identity).script
         val manifest = ModManifestParser.parse(source)
         assertEquals("my.mod-abc", manifest.id)
         assertEquals("a name cannot end the comment early", "我的 模组 第二行", manifest.name)
@@ -107,7 +107,7 @@ class ModStartersTest {
         assertTrue("https://music.example.org'" in source)
         assertTrue(starter("source").asksForHosts)
         assertFalse(starter("login").asksForHosts)
-        assertEquals("", ModManifestParser.parse(starter("menu").build(ModIdentity("my.a", "A"))).author)
+        assertEquals("", ModManifestParser.parse(starter("menu").build(ModIdentity("my.a", "A")).script).author)
     }
 
     @Test
@@ -116,7 +116,7 @@ class ModStartersTest {
         ModTestHarness(folder.root).use { harness ->
             for (key in ModStarter.KEYS) for (chinese in listOf(true, false)) {
                 val starter = starter(key, chinese)
-                val source = starter.build(ModIdentity("my.$key", key))
+                val source = starter.build(ModIdentity("my.$key", key)).script
                 assertNull(key, harness.manager.checkSyntax(source))
                 val mod = harness.install(source)
                 val declared = mod.contributions

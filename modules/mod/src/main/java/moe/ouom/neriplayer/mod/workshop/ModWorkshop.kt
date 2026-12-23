@@ -28,7 +28,7 @@ import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
-import moe.ouom.neriplayer.mod.authoring.scriptLine
+import moe.ouom.neriplayer.mod.authoring.syntaxProblem
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
@@ -106,7 +106,7 @@ class ModWorkshop(
         // 中文标点和写错的清单先改，语法检查只会把同一处再说一遍
         if (problems.any { it.kind == ScriptProblemKind.WidePunctuation }) return problems
         val failure = manager.checkSyntax(script) ?: return problems
-        return listOf(ScriptProblem(ScriptProblemKind.Syntax, failure.lineSequence().first(), scriptLine(failure) ?: 1)) + problems
+        return listOf(syntaxProblem(failure)) + problems
     }
 
     /** 一处或几处一起改，全部对得上才会写进去 */

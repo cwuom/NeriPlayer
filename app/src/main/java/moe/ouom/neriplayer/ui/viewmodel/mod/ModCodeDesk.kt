@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.mod.authoring.ScriptGlance
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
-import moe.ouom.neriplayer.mod.authoring.scriptLine
+import moe.ouom.neriplayer.mod.authoring.syntaxProblem
 
 /** [revision] 是分析的那一版代码，编辑框据此判断有没有过期 */
 internal class ModCodeGlance(val revision: Int, val result: ScriptGlance)
@@ -97,9 +97,6 @@ internal class ModCodeDesk(
         tools = it
         withContext(Dispatchers.Main) { reference = it }
     }
-
-    private fun syntaxProblem(failure: String): ScriptProblem =
-        ScriptProblem(ScriptProblemKind.Syntax, failure.lineSequence().first().removePrefix("SyntaxError: "), scriptLine(failure) ?: 1)
 
     private companion object {
         const val TYPING_MILLIS = 25L

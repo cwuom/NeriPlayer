@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.pack.PackPaths
+
 enum class SuggestionKind { Call, Value, Key, Word, Local, Keyword, Snippet }
 
 /** 接受以后把 [from] 到 [to] 换成 [text]，光标放在 [caret] */
@@ -18,18 +20,24 @@ class ScriptSuggestion internal constructor(
 
 /** 根据光标处的内容给出补全。[explicit] 表示用户主动要，这时什么都没输入也给 */
 class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean) {
-    fun suggest(text: String, reading: ScriptReading, caret: Int, explicit: Boolean = false): List<ScriptSuggestion> {
+    fun suggest(text: String, reading: ScriptReading, caret: Int, explicit: Boolean = false): List<ScriptSuggestion> =
+        suggest(text, reading, caret, explicit, null)
+
+    /** [around] 是同一个模组里别的文件，只有一个文件时为空 */
+    internal fun suggest(text: String, reading: ScriptReading, caret: Int, explicit: Boolean, around: ScriptSurroundings?): List<ScriptSuggestion> {
         val place = reading.place
-        if (place == ScriptPlace.Nowhere) return emptyList()
-        val request = if (place is ScriptPlace.Header) header(text, reading, caret)
-        else Request(text, place.from, caret, candidates(place, reading), joined = if (place is ScriptPlace.Quoted) WORD_JOINERS else "")
+        val request = around?.let { import(text, caret, it) } ?: when (place) {
+            ScriptPlace.Nowhere -> null
+            is ScriptPlace.Header -> header(text, reading, caret, around)
+            is ScriptPlace.Quoted -> Request(text, place.from, caret, quoted(place, reading, around), joined = if (place.list == ScriptApi.FILES) PATH_JOINERS else WORD_JOINERS)
+            else -> Request(text, place.from, caret, candidates(place, reading))
+        }
         if (request == null || (!explicit && request.isIdle)) return emptyList()
         return request.ranked()
     }
 
     private fun candidates(place: ScriptPlace, reading: ScriptReading): Sequence<Candidate> = when (place) {
-        ScriptPlace.Nowhere, is ScriptPlace.Header -> emptySequence()
-        is ScriptPlace.Quoted -> quoted(place, reading)
+        ScriptPlace.Nowhere, is ScriptPlace.Header, is ScriptPlace.Quoted -> emptySequence()
         is ScriptPlace.Member -> members(place, reading)
         is ScriptPlace.Key -> keys(place)
         is ScriptPlace.Word -> words(place, reading)
@@ -37,10 +45,31 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
     // ---------- 各处能写什么 ----------
 
-    private fun quoted(place: ScriptPlace.Quoted, reading: ScriptReading): Sequence<Candidate> {
+    private fun quoted(place: ScriptPlace.Quoted, reading: ScriptReading, around: ScriptSurroundings?): Sequence<Candidate> {
         val options = place.options.asSequence().map { Candidate(it, SuggestionKind.Word, it.name) }
-        return if (place.list != ScriptApi.SETTINGS) options
-        else options + reading.settingKeys.asSequence().map { Candidate(ApiEntry(it), SuggestionKind.Word, it) }
+        return options + when (place.list) {
+            ScriptApi.SETTINGS -> (reading.settingKeys + around?.settingKeys.orEmpty()).map(::word)
+            ScriptApi.FILES -> around?.paths.orEmpty().map(::word)
+            // 键的名字不一定看得出是哪一句，把写好的文字也显示出来
+            ScriptApi.TEXTS -> around?.words().orEmpty().map { (key, text) -> Candidate(ApiEntry(key, zh = text, en = text), SuggestionKind.Word, key) }
+            else -> emptyList()
+        }
+    }
+
+    private fun word(text: String) = Candidate(ApiEntry(text), SuggestionKind.Word, text)
+
+    /** 正在写 `import { 名字 } from '路径'` 的哪一半。都不是时为空 */
+    private fun import(text: String, caret: Int, around: ScriptSurroundings): Request? {
+        val before = text.substring(maxOf(0, caret - IMPORT_REACH), caret)
+        IMPORT_PATH.find(before)?.let { found ->
+            val files = around.paths.filter { PackPaths.extension(it) in PackPaths.IMPORTABLE }
+            return Request(text, caret - found.groupValues[1].length, caret, files.asSequence().map { word(PackPaths.relative(around.path, it)) }, eager = true, joined = PATH_JOINERS)
+        }
+        val names = IMPORT_NAMES.find(before) ?: return null
+        val source = IMPORT_SOURCE.find(text, caret)?.takeIf { it.range.first == caret } ?: return null
+        val used = names.groupValues[1].split(',').dropLast(1).map { it.trim().substringBefore(' ') }
+        val exports = around.exports(source.groupValues[1]) - ScriptLinks.DEFAULT - used.toSet()
+        return Request(text, caret - names.groupValues[2].length, caret, exports.asSequence().map(::word), eager = true)
     }
 
     private fun members(place: ScriptPlace.Member, reading: ScriptReading): Sequence<Candidate> {
@@ -97,7 +126,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
     // ---------- 清单 ----------
 
-    private fun header(text: String, reading: ScriptReading, caret: Int): Request? {
+    private fun header(text: String, reading: ScriptReading, caret: Int, around: ScriptSurroundings?): Request? {
         val line = text.substring(text.lastIndexOf('\n', caret - 1) + 1, caret)
         val match = HEADER_LINE.matchEntire(line) ?: return null
         val (tag, space, value) = match.destructured
@@ -107,7 +136,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
         val word = value.substringAfterLast(' ')
         val from = caret - word.length
         return when (tag) {
-            "permission" -> Request(text, from, caret, permissions(value, reading), eager = true, joined = WORD_JOINERS)
+            "permission" -> Request(text, from, caret, permissions(value, reading.hosts.map(ScriptMention::name) + around?.hosts.orEmpty()), eager = true, joined = WORD_JOINERS)
             "setting" -> if (value.isNotEmpty()) null else Request(text, from, caret, api.settings.asSequence().map {
                 Candidate(it, SuggestionKind.Snippet, it.insert.orEmpty())
             }, eager = true)
@@ -116,11 +145,10 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
     }
 
     /** 权限名后面接着写主机，给出代码里用到但还没写上的 */
-    private fun permissions(value: String, reading: ScriptReading): Sequence<Candidate> {
+    private fun permissions(value: String, hosts: List<String>): Sequence<Candidate> {
         if (!value.startsWith("network ")) return api.permissions().asSequence().map { Candidate(it, SuggestionKind.Word, it.insert ?: it.name) }
         val written = value.split(' ')
-        return reading.hosts.asSequence().map(ScriptMention::name).distinct().filterNot { it in written.dropLast(1) }
-            .map { Candidate(ApiEntry(it), SuggestionKind.Word, it) }
+        return hosts.asSequence().distinct().filterNot { it in written.dropLast(1) }.map(::word)
     }
 
     private class Candidate(val entry: ApiEntry, val kind: SuggestionKind, val insert: String, val label: String = entry.name, val unlikely: Boolean = false)
@@ -182,6 +210,13 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
         /** 权限、事件和主机名里除了字母还会有的字符 */
         const val WORD_JOINERS = ".-:"
+        const val PATH_JOINERS = "./-_ "
+
+        /** 只往回看这么多，一句 import 不会更长 */
+        const val IMPORT_REACH = 2_000
+        val IMPORT_PATH = Regex("""(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"\n]*)$""")
+        val IMPORT_NAMES = Regex("""\b(?:import|export)\b[^{};'"]*\{([^{}]*?([\w$]*))$""")
+        val IMPORT_SOURCE = Regex("""[^{}'"]*\}\s*from\s*['"]([^'"\n]+)['"]""")
 
         /** 不写 new 就会报错的几个 */
         val CONSTRUCTORS = setOf("URL", "URLSearchParams", "TextEncoder", "TextDecoder", "Uint8Array", "Map", "Set")

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -7,12 +8,25 @@ import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 enum class ScriptProblemKind(val severity: Severity) {
     WidePunctuation(Severity.Error),
     Syntax(Severity.Error),
     Manifest(Severity.Error),
     UnknownCall(Severity.Error),
+
+    /** 引用或者读取的文件不在模组里 */
+    MissingFile(Severity.Error),
+
+    /** 这种文件不能用 import，要用 `neri.assets` 读 */
+    NotImportable(Severity.Error),
+
+    /** 那个文件没有导出这个名字 */
+    MissingExport(Severity.Error),
+
+    /** `neri.t` 要的文字，哪种语言里都没有写 */
+    UnknownText(Severity.Warning),
     MissingPermission(Severity.Warning),
     MissingHost(Severity.Warning),
     UndeclaredSetting(Severity.Warning),
@@ -22,91 +36,116 @@ enum class ScriptProblemKind(val severity: Severity) {
     enum class Severity { Error, Warning, Hint }
 }
 
-/** 把 [from] 到 [to] 换成 [text] */
-class ScriptEdit(val from: Int, val to: Int, val text: String)
+/** 把 [file] 里的 [from] 到 [to] 换成 [text] */
+class ScriptEdit(val from: Int, val to: Int, val text: String, val file: String = PackPaths.ENTRY)
 
-/** [line] 从 1 开始。[fix] 不为空时可以一键改好 */
+/** 在 [file] 的第 [line] 行，从 1 开始。[fix] 不为空时可以一键改好，改的可能是另一个文件：少要的权限要加在清单里 */
 class ScriptProblem(
     val kind: ScriptProblemKind,
     val detail: String,
     val line: Int,
     val fix: ScriptEdit? = null,
-    val manifest: ManifestException? = null
+    val manifest: ManifestException? = null,
+    val file: String = PackPaths.ENTRY
 )
+
+/** 引擎核对语法以后给出的说明，变成一条问题 */
+fun syntaxProblem(failure: String): ScriptProblem {
+    val at = ScriptPosition.find(failure)
+    val message = failure.lineSequence().first().removePrefix("SyntaxError: ")
+    return ScriptProblem(ScriptProblemKind.Syntax, message, at?.line ?: 1, file = at?.file ?: PackPaths.ENTRY)
+}
 
 /** 不运行代码就能看出来的问题：清单写错、少要了权限、主机没写进名单、接口名字拼错 */
 class ScriptInspector(private val api: ScriptApi, private val language: String = "") {
-    fun inspect(text: String, reading: ScriptReading): List<ScriptProblem> = widePunctuation(text, reading) + parts(text, reading)
+    fun inspect(text: String, reading: ScriptReading): List<ScriptProblem> =
+        inspect(ScriptProject.of(text), listOf(ScriptFile(PackPaths.ENTRY, text, reading)))
+
+    /** [files] 是 [project] 里通读过的全部脚本 */
+    internal fun inspect(project: ScriptProject, files: List<ScriptFile>): List<ScriptProblem> {
+        val entry = files.firstOrNull { it.path == PackPaths.ENTRY } ?: return emptyList()
+        return files.mapNotNull(::widePunctuation) + Whole(project, entry, files).inspect().sortedBy { it.kind.severity }
+    }
 
     /** 从网页或聊天里粘贴来的代码经常带着中文标点，一次全部换掉 */
-    private fun widePunctuation(text: String, reading: ScriptReading): List<ScriptProblem> {
-        val fix = WidePunctuation.fix(text, reading.tokens) ?: return emptyList()
-        return listOf(ScriptProblem(ScriptProblemKind.WidePunctuation, text[fix.from].toString(), lineAt(text, fix.from), fix))
+    private fun widePunctuation(file: ScriptFile): ScriptProblem? {
+        val fix = WidePunctuation.fix(file.text, file.reading.tokens, file.path) ?: return null
+        return ScriptProblem(ScriptProblemKind.WidePunctuation, file.text[fix.from].toString(), lineAt(file.text, fix.from), fix, file = file.path)
     }
 
-    private fun parts(text: String, reading: ScriptReading): List<ScriptProblem> {
-        val header = Header(text, reading.headerEnd)
-        val manifest = try {
-            ModManifestParser.parse(text, language)
-        } catch (error: ManifestException) {
-            return listOf(ScriptProblem(ScriptProblemKind.Manifest, error.detail, header.lineOf(error), manifest = error)) + typos(header)
+    /** 清单只有一份，用到的权限和主机却散在各个文件里，所以要放在一起看 */
+    private inner class Whole(private val project: ScriptProject, entry: ScriptFile, private val files: List<ScriptFile>) {
+        private val header = Header(entry.text, entry.reading.headerEnd)
+        private val settingKeys = entry.reading.settingKeys
+
+        fun inspect(): List<ScriptProblem> {
+            val links = LinkInspector(project, files).inspect()
+            val manifest = try {
+                ModManifestParser.parse(project.entry, language, words = project.words(language))
+            } catch (error: ManifestException) {
+                return listOf(ScriptProblem(ScriptProblemKind.Manifest, error.detail, header.lineOf(error), manifest = error)) + typos(header) + links
+            }
+            // 洛雪脚本没有权限声明，接口也不归这里管
+            if (manifest.kind != ModKind.Neri) return emptyList()
+            return typos(header) + files.flatMap(::unknownCalls) + links + permissions(manifest) + hosts(manifest) + settings() + unused(manifest)
         }
-        // 洛雪脚本没有权限声明，接口也不归这里管
-        if (manifest.kind != ModKind.Neri) return emptyList()
-        return (typos(header) + unknownCalls(text, reading) + permissions(text, reading, header, manifest) + hosts(text, reading, header, manifest) +
-            settings(text, reading, header) + unused(reading, header, manifest)).sortedBy { it.kind.severity }
-    }
 
-    private fun unknownCalls(text: String, reading: ScriptReading) = reading.unknown.map { mention ->
-        val owner = text.substring(0, mention.offset).trimEnd('.', '?').takeLastWhile { it.isLetterOrDigit() || it == '.' }
-        val nearest = nearest(mention.name, api.membersOf(owner).map { it.name.substringAfterLast('.') })
-        ScriptProblem(
-            ScriptProblemKind.UnknownCall, "$owner.${mention.name}", lineAt(text, mention.offset),
-            nearest?.let { ScriptEdit(mention.offset, mention.offset + mention.name.length, it) }
-        )
-    }
+        private fun unknownCalls(file: ScriptFile) = file.reading.unknown.map { mention ->
+            val owner = file.text.substring(0, mention.offset).trimEnd('.', '?').takeLastWhile { it.isLetterOrDigit() || it == '.' }
+            val fix = nearest(mention.name, api.membersOf(owner).map { it.name.substringAfterLast('.') })
+                ?.let { ScriptEdit(mention.offset, mention.offset + mention.name.length, it, file.path) }
+            problem(ScriptProblemKind.UnknownCall, "$owner.${mention.name}", file, mention.offset, fix)
+        }
 
-    private fun permissions(text: String, reading: ScriptReading, header: Header, manifest: ModManifest) =
-        reading.needs
-            // 工具函数写了但没有人调用，里面的内容不会执行
-            .filter { it.name !in manifest.permissions && reading.names[it.owner] != 1 }
-            .distinctBy(ScriptMention::name)
-            .map { need ->
-                val hosts = if (need.name == ModPermission.Network.id) reading.hosts.map(ScriptMention::name).distinct() else emptyList()
+        private fun permissions(manifest: ModManifest) = each { it.reading.needs }
+            .filter { (file, need) -> need.name !in manifest.permissions && isReached(file, need.owner) }
+            .distinctBy { (_, need) -> need.name }
+            .map { (file, need) ->
+                val hosts = if (need.name == ModPermission.Network.id) each { it.reading.hosts }.map { it.second.name }.distinct() else emptyList()
                 val line = (listOf("@permission", need.name) + hosts).joinToString(" ")
-                ScriptProblem(ScriptProblemKind.MissingPermission, need.name, lineAt(text, need.offset), header.add(line))
+                problem(ScriptProblemKind.MissingPermission, need.name, file, need.offset, header.add(line))
             }
 
-    private fun hosts(text: String, reading: ScriptReading, header: Header, manifest: ModManifest): List<ScriptProblem> {
-        if (ModPermission.Network.id !in manifest.permissions) return emptyList()
-        val rules = manifest.networkHosts.mapNotNull(NetworkRule::parse)
-        return reading.hosts.distinctBy(ScriptMention::name).filterNot { mention -> rules.any { it.covers(mention.name) } }.map { mention ->
-            ScriptProblem(ScriptProblemKind.MissingHost, mention.name, lineAt(text, mention.offset), header.append("@permission network", mention.name))
+        /** 工具函数写了但没有人调用，里面的内容不会执行。默认导出在别处叫什么都行，不去猜 */
+        private fun isReached(file: ScriptFile, owner: String?): Boolean =
+            owner == null || ScriptLinks.DEFAULT in file.links.exports || files.sumOf { it.reading.names[owner] ?: 0 } != 1
+
+        private fun hosts(manifest: ModManifest): List<ScriptProblem> {
+            if (ModPermission.Network.id !in manifest.permissions) return emptyList()
+            val rules = manifest.networkHosts.mapNotNull(NetworkRule::parse)
+            return each { it.reading.hosts }.distinctBy { it.second.name }.filterNot { (_, mention) -> rules.any { it.covers(mention.name) } }.map { (file, mention) ->
+                problem(ScriptProblemKind.MissingHost, mention.name, file, mention.offset, header.append("@permission network", mention.name))
+            }
         }
+
+        private fun settings() = each { it.reading.calls }
+            .filter { (_, call) -> (call.path == "neri.settings.get" || call.path == "neri.settings.request") && call.first != null && call.first !in settingKeys }
+            .distinctBy { it.second.first }
+            .map { (file, call) ->
+                val declaration = """@setting {"key":"${call.first}","type":"switch","title":"${call.first}","default":true}"""
+                problem(ScriptProblemKind.UndeclaredSetting, call.first.orEmpty(), file, call.offset, header.add(declaration))
+            }
+
+        /** 只看名字有没有出现过：换个变量名来调用也算用到，宁可漏报 */
+        private fun unused(manifest: ModManifest): List<ScriptProblem> {
+            // 刚写好清单、代码还没开始写
+            if (files.all { it.reading.calls.isEmpty() }) return emptyList()
+            val used = each { it.reading.needs }.mapTo(HashSet()) { it.second.name }
+            // 音源和钩子只给出播放地址时不用自己请求，主机照样要在名单里
+            if (files.any { it.reading.hosts.isNotEmpty() }) used += ModPermission.Network.id
+            return manifest.permissions.filterNot { it in used || it == ModPermission.LocalNetwork.id || mentions(it) }.map { id ->
+                ScriptProblem(ScriptProblemKind.UnusedPermission, id, header.lineOf("@permission $id"), header.remove("@permission $id"))
+            }
+        }
+
+        private fun mentions(permission: String): Boolean =
+            api.namesNeeding(permission).any { name -> files.any { name in it.reading.names || name in it.reading.properties } }
+
+        private fun <T> each(found: (ScriptFile) -> List<T>): List<Pair<ScriptFile, T>> = files.flatMap { file -> found(file).map { file to it } }
+
+        private fun problem(kind: ScriptProblemKind, detail: String, file: ScriptFile, offset: Int, fix: ScriptEdit?) =
+            ScriptProblem(kind, detail, lineAt(file.text, offset), fix, file = file.path)
     }
-
-    private fun settings(text: String, reading: ScriptReading, header: Header) = reading.calls
-        .filter { (it.path == "neri.settings.get" || it.path == "neri.settings.request") && it.first != null && it.first !in reading.settingKeys }
-        .distinctBy(ScriptCall::first)
-        .map { call ->
-            val declaration = """@setting {"key":"${call.first}","type":"switch","title":"${call.first}","default":true}"""
-            ScriptProblem(ScriptProblemKind.UndeclaredSetting, call.first.orEmpty(), lineAt(text, call.offset), header.add(declaration))
-        }
-
-    /** 只看名字有没有出现过：换个变量名来调用也算用到，宁可漏报 */
-    private fun unused(reading: ScriptReading, header: Header, manifest: ModManifest): List<ScriptProblem> {
-        // 刚写好清单、代码还没开始写
-        if (reading.calls.isEmpty()) return emptyList()
-        val used = reading.needs.mapTo(HashSet(), ScriptMention::name)
-        // 音源和钩子只给出播放地址时不用自己请求，主机照样要在名单里
-        if (reading.hosts.isNotEmpty()) used += ModPermission.Network.id
-        return manifest.permissions.filterNot { it in used || it == ModPermission.LocalNetwork.id || mentions(reading, it) }.map { id ->
-            ScriptProblem(ScriptProblemKind.UnusedPermission, id, header.lineOf("@permission $id"), header.remove("@permission $id"))
-        }
-    }
-
-    private fun mentions(reading: ScriptReading, permission: String): Boolean =
-        api.namesNeeding(permission).any { it in reading.names || it in reading.properties }
 
     private fun typos(header: Header): List<ScriptProblem> = header.tags().mapNotNull { (name, offset) ->
         val base = name.substringBefore(':')

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.pack.PackPaths
+
 /** 通读一遍得到的结果。[suggestions] 只在知道光标位置时才有 */
 class ScriptGlance(val text: String, val reading: ScriptReading, val suggestions: List<ScriptSuggestion>, val columns: Int)
 
@@ -11,18 +13,26 @@ class ScriptReview(val problems: List<ScriptProblem>, val outline: List<OutlineI
  *
  * 分成两步：打字时只做 [glance]，着色和补全要跟得上手；停下来以后再做 [review]。都不访问界面，应在后台线程调用
  */
-class ScriptDesk(val api: ScriptApi, private val chinese: Boolean, language: String) {
+class ScriptDesk(val api: ScriptApi, private val chinese: Boolean, private val language: String) {
     private val completion = ScriptCompletion(api, chinese)
     private val inspector = ScriptInspector(api, language)
+    private val shelf = ScriptShelf { text -> ScriptReader(text, api).read(ScriptScanner(text).scan()) }
 
-    fun glance(text: String, caret: Int = -1, explicit: Boolean = false): ScriptGlance {
+    /** 正在写的是 [project] 里的 [path] 时，补全还会给出别的文件里的内容 */
+    fun glance(text: String, caret: Int = -1, explicit: Boolean = false, project: ScriptProject? = null, path: String = PackPaths.ENTRY): ScriptGlance {
         val reading = ScriptReader(text, api).read(ScriptScanner(text).scan(), caret)
-        val suggestions = if (caret < 0) emptyList() else completion.suggest(text, reading, caret, explicit)
+        val suggestions = if (caret < 0) emptyList() else {
+            val around = project?.let { ScriptSurroundings(path, it, language, shelf.open(it)) }
+            completion.suggest(text, reading, caret, explicit, around)
+        }
         return ScriptGlance(text, reading, suggestions, longestLine(text))
     }
 
     fun review(glance: ScriptGlance): ScriptReview =
         ScriptReview(inspector.inspect(glance.text, glance.reading), ScriptOutline.of(glance.text))
+
+    /** 整个模组一起查，文件之间对不上的地方也会说。没改过的文件不会重新读 */
+    fun review(project: ScriptProject): List<ScriptProblem> = inspector.inspect(project, shelf.open(project))
 }
 
 /** 最长一行占多少个半角字符的宽度，汉字按两个算 */

@@ -15,6 +15,13 @@ neri.menu
 neri.gesture
 neri.http
 neri.http.fetch
+neri.t
+neri.assets
+neri.assets.list
+neri.assets.has
+neri.assets.text
+neri.assets.json
+neri.assets.bytes
 neri.storage
 neri.storage.get
 neri.storage.set
@@ -275,6 +282,9 @@ feature audio.balance
 feature audio.pan
 feature audio.channels
 feature audio.crossfeed
+feature packages
+feature assets
+feature t
 
 permission network
 permission network.lan

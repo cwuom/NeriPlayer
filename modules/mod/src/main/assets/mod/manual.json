@@ -969,6 +969,50 @@
    ]
   },
   {
+   "name": "package",
+   "title": "{{分文件和素材|Files and assets}}",
+   "about": "{{把代码分成几个文件，用 import 互相引用；随包带上图片、声音、数据和各种语言的文字|Split the code into files that import each other, and ship pictures, sounds, data and texts in several languages}}",
+   "topics": [
+    {
+     "name": "neri.t",
+     "more": "{{文字写在 i18n/zh.json、i18n/en.json 这样的文件里，可以一层套一层，用点连起来。当前语言没有的键从英语或第一个文件里补。{name} 会换成 values 里的内容。清单里的 @name、@description 和设置项标题写 %键% 也从这里取。|Texts live in files such as i18n/zh.json and i18n/en.json. They may be nested, join the levels with a dot. A key the language lacks comes from English or the first file. {name} becomes the value of that name. @name, @description and setting titles in the header take a text from here with %key%.}}",
+     "code": "console.log(neri.t('hello', { name: neri.mod.name }))",
+     "files": { "i18n/zh.json": "{ \"hello\": \"你好，{name}\" }", "i18n/en.json": "{ \"hello\": \"Hello, {name}\" }" }
+    },
+    {
+     "name": "neri.assets.list",
+     "more": "{{路径从包的根目录算起，文件夹之间用 /。只能看到自己包里的文件。|Paths start at the root of the package with / between folders. A mod only sees its own files.}}",
+     "code": "console.log(neri.assets.list('data/').join(', '))",
+     "files": { "data/stations.json": "[]" }
+    },
+    {
+     "name": "neri.assets.has",
+     "code": "if (neri.assets.has('data/stations.json')) console.log('{{有电台列表|there is a list of stations}}')",
+     "files": { "data/stations.json": "[]" }
+    },
+    {
+     "name": "neri.assets.text",
+     "more": "{{用到时才读，每次最多 4 MB。js、json、agsl、glsl、svg、html、css 和 txt 也能直接 import，得到的就是内容；经常用的小文件用 import，大的或者不一定用到的用这个。|Files are read only when asked for, up to 4 MB each. js, json, agsl, glsl, svg, html, css and txt can also be imported, which gives their content. Import small files you always need, and read large or rarely used ones with this.}}",
+     "code": "const notes = await neri.assets.text('notes.txt')\nconsole.log(notes)",
+     "run": true,
+     "files": { "notes.txt": "{{随模组带的说明|Notes shipped with the mod}}" }
+    },
+    {
+     "name": "neri.assets.json",
+     "code": "const stations = await neri.assets.json('data/stations.json')\nconsole.log(stations.length)",
+     "run": true,
+     "files": { "data/stations.json": "[{ \"id\": \"demo\", \"title\": \"{{示例电台|Sample station}}\" }]" }
+    },
+    {
+     "name": "neri.assets.bytes",
+     "more": "{{得到的是 Uint8Array，可以交给 neri.bytes、neri.crypto 和 neri.http.fetch 的 body。|Gives a Uint8Array for neri.bytes, neri.crypto and the body of neri.http.fetch.}}",
+     "code": "const data = await neri.assets.bytes('data/key.bin')\nconsole.log(neri.bytes.toString(data, 'hex'))",
+     "run": true,
+     "files": { "data/key.bin": "neri" }
+    }
+   ]
+  },
+  {
    "name": "storage",
    "title": "{{保存数据|Storage}}",
    "about": "{{记住计数、历史、缓存，脚本关闭以后还在|Keep counters, history and caches after the script is closed}}",

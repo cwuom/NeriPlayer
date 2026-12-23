@@ -66,7 +66,8 @@ class ModCreateViewModelTest {
     @Test
     fun nothingHasToBeFilledIn() {
         open("menu")
-        val (name, source) = checkNotNull(create.build())
+        val (name, code) = checkNotNull(create.build())
+        val source = code.script
         assertEquals(authoring.starter("menu").manifest.name, name)
         assertEquals("my.mod-tro8w0", ModManifestParser.parse(source).id)
         assertTrue(create.todos().isNotEmpty())

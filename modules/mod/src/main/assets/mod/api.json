@@ -33,6 +33,13 @@
     {"name": "neri.storage.set", "call": "(key, value)", "insert": "('$0', )", "needs": "storage", "zh": "保存能转成 JSON 的内容", "en": "Save anything that can become JSON"},
     {"name": "neri.storage.remove", "call": "(key)", "insert": "('$0')", "needs": "storage", "zh": "删除一项", "en": "Delete a value"},
     {"name": "neri.storage.keys", "call": "()", "needs": "storage", "zh": "全部键名", "en": "All keys"},
+    {"name": "neri.t", "call": "(key, values?)", "insert": "('$0')", "args": ["#texts"], "zh": "取 i18n 文件夹里写好的文字，跟着界面语言走", "en": "Take a text from the i18n folder in the interface language"},
+    {"name": "neri.assets", "zh": "模组包里的文件", "en": "Files inside the mod package"},
+    {"name": "neri.assets.list", "call": "(folder?)", "insert": "('$0')", "zh": "包里有哪些文件，可以只看一个文件夹", "en": "Paths of the files in the package, or in one folder"},
+    {"name": "neri.assets.has", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "包里有没有这个文件", "en": "Whether the package has this file"},
+    {"name": "neri.assets.text", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "把文件读成文字", "en": "Read a file as text"},
+    {"name": "neri.assets.json", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "读取 JSON 文件", "en": "Read a JSON file"},
+    {"name": "neri.assets.bytes", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "把文件读成字节，图片和声音用它", "en": "Read a file as bytes, for pictures and sounds"},
     {"name": "neri.settings", "zh": "清单里 @setting 声明的设置项", "en": "Settings declared with @setting"},
     {"name": "neri.settings.get", "call": "(key)", "insert": "('$0')", "args": ["#settings"], "zh": "读取一个设置", "en": "Read one setting"},
     {"name": "neri.settings.all", "call": "()", "zh": "全部设置", "en": "All settings"},
@@ -1132,6 +1139,8 @@
       {"name": "share.text", "needs": "ui.share", "input": "ShareInput", "zh": "改一下分享歌曲时带的文字", "en": "Change the text that is shared with a song"},
       {"name": "download.tags", "needs": "downloads", "input": "SongInfo", "returns": "TagDetails", "zh": "下载的文件里写什么标签", "en": "Correct the tags written into a downloaded file"}
     ],
+    "#files": [],
+    "#texts": [],
     "#features": [
       {"name": "player.track"}, {"name": "player.state"}, {"name": "player.finished"}, {"name": "player.completed"}, {"name": "queue.changed"}, {"name": "lyrics.line"}, {"name": "lyrics.word"}, {"name": "audio.analysis"},
       {"name": "library.changed"}, {"name": "library.favorite"}, {"name": "download.finished"}, {"name": "settings.changed"},
@@ -1146,7 +1155,7 @@
       {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"},
       {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.button"}, {"name": "ui.tab"},
-      {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}
+      {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"}, {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"}, {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"}, {"name": "audio.crossfeed"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},

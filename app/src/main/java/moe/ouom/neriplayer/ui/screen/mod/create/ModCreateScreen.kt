@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.server.MusicServerDialogSystemBars
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -63,9 +64,9 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
 @Composable
 internal fun ModCreateHost(create: ModCreateViewModel, editor: ModEditorViewModel) {
     if (!create.open) return
-    val start = { name: String, source: String ->
+    val start = { name: String, code: ModPackage ->
         create.close()
-        editor.create(name, source)
+        editor.create(name, code)
     }
     val starters = ModStarterPageState(rememberLazyGridState(), remember { ModEntrance() })
     Dialog(create::back, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -76,8 +77,8 @@ internal fun ModCreateHost(create: ModCreateViewModel, editor: ModEditorViewMode
 
 /** 每一步都长一个样：上面是进度，中间是内容，下面是上一步和下一步，单手就能走完 */
 @Composable
-internal fun ModCreateContent(create: ModCreateViewModel, onStart: (String, String) -> Unit, starters: @Composable () -> Unit) {
-    val finish = { create.build()?.let { (name, source) -> onStart(name, source) } ?: Unit }
+internal fun ModCreateContent(create: ModCreateViewModel, onStart: (String, ModPackage) -> Unit, starters: @Composable () -> Unit) {
+    val finish = { create.build()?.let { (name, code) -> onStart(name, code) } ?: Unit }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             ModCreateBar(create, finish)

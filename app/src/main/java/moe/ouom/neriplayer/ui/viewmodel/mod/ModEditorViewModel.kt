@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.authoring.scriptLine
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModDrafts
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -116,8 +117,9 @@ internal class ModEditorViewModel(
         ModEditorSession(mod.id, mod.manifest.name, draft ?: saved, ++loads) to (draft != null)
     }
 
-    /** 从新建引导进来，[source] 已经填好名字和权限 */
-    fun create(name: String, source: String) = begin {
+    /** 从新建引导进来，[code] 已经填好名字和权限 */
+    fun create(name: String, code: ModPackage) = begin {
+        val source = code.script
         val draft = ModDrafts.newKey(System.currentTimeMillis())
         withContext(Dispatchers.IO) { drafts.write(draft, source) }
         ModEditorSession(null, name, source, ++loads, guided = true, draft) to false

@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.authoring.ModStarter
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.server.MusicServerDialogSystemBars
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
@@ -44,14 +45,14 @@ private const val DOCUMENTATION_URL = "https://github.com/cwuom/NeriPlayer/tree/
 
 /** 全部接口和每个接口下面能做什么，从模组页和新建页都能打开，不用联网。挑中一个例子就用它新建模组 */
 @Composable
-internal fun ModReferenceHost(editor: ModEditorViewModel, onStart: (name: String, source: String) -> Unit, onClose: () -> Unit) {
+internal fun ModReferenceHost(editor: ModEditorViewModel, onStart: (name: String, code: ModPackage) -> Unit, onClose: () -> Unit) {
     val state = rememberModReferenceState()
     val manual = rememberApiManual(editor)
     val use = remember(onStart, onClose) {
         ModReferenceUse(CoreCommonR.string.mod_reference_use, ApiTopic::runnable) { from, topic ->
-            val source = from.build(topic, ModStarter.newId(System.currentTimeMillis())) ?: return@ModReferenceUse
+            val code = from.build(topic, ModStarter.newId(System.currentTimeMillis())) ?: return@ModReferenceUse
             onClose()
-            onStart(topic.entry.name, source)
+            onStart(topic.entry.name, code)
         }
     }
     Dialog({ if (!state.back()) onClose() }, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {

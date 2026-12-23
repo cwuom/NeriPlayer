@@ -26,7 +26,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
 
     fun example(key: String): String {
         if (key !in EXAMPLES) throw WorkshopRefusal("There is no example \"$key\". Available: ${EXAMPLES.joinToString()}.")
-        return authoring.starter(key).build(ModIdentity(EXAMPLE_ID, key))
+        return authoring.starter(key).build(ModIdentity(EXAMPLE_ID, key)).script
     }
 
     // ---------- 接口 ----------
@@ -61,7 +61,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
 
     /** 例子换成能直接安装的整个文件，清单怎么写也就看到了 */
     private fun complete(manual: ApiManual, topic: ApiTopic): String =
-        manual.describe(topic, manual.build(topic, EXAMPLE_ID) ?: topic.code)
+        manual.describe(topic, manual.build(topic, EXAMPLE_ID)?.script ?: topic.code)
 
     private fun whole(manual: ApiManual, group: ApiGroup): String =
         "# ${group.title}\n${group.about}\n\n" + group.topics.joinToString("\n\n---\n\n", transform = manual::describe)

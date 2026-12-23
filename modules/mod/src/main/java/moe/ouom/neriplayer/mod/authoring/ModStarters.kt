@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 
 /** 新建页里按想做的事分组 */
 enum class ModStarterGroup { Music, Behaviour, Looks, Empty }
@@ -55,12 +56,14 @@ class ModStarter internal constructor(val key: String, private val source: Strin
         return source.substring(0, headerEnd(source)).lines().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
     }
 
-    fun build(identity: ModIdentity): String {
+    /** 新模组默认就是一个包，随时能往里加文件。洛雪脚本只能是单个文件 */
+    fun build(identity: ModIdentity): ModPackage {
         val end = headerEnd(source)
         val hosts = identity.hosts.map { it.substringAfter("://").substringBefore('/').trim() }.filter(String::isNotEmpty)
         val body = localize(withIcons(source.substring(end), identity.icons))
         val header = if (manifest.kind == ModKind.Lx) lxHeader(identity) else neriHeader(source.substring(0, end), identity, hosts)
-        return header + if (hosts.isEmpty()) body else body.replace(EXAMPLE_HOST, hosts.first())
+        val code = ModPackage.ofScript(header + if (hosts.isEmpty()) body else body.replace(EXAMPLE_HOST, hosts.first()))
+        return if (manifest.kind == ModKind.Neri) code.asPackage() else code
     }
 
     /** 保留权限、设置和图标，换掉名字和标识 */

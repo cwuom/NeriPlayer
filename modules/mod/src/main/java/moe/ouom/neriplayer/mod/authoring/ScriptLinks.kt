@@ -1,0 +1,143 @@
+package moe.ouom.neriplayer.mod.authoring
+
+/** 从别的文件引用。[path] 是引号里写的，[offset] 是它开始的位置，[names] 是要的名字，默认导出叫 `default` */
+class ScriptImport internal constructor(val path: String, val offset: Int, val names: List<ScriptMention>)
+
+/** 一个文件从别处拿什么、给别人什么。[exports] 在转手导出另一个文件的全部内容时不完整，这时 [passesOn] 是那些文件 */
+class ScriptLinks internal constructor(val imports: List<ScriptImport>, val exports: Set<String>, val passesOn: Set<String>) {
+    companion object {
+        const val DEFAULT = "default"
+
+        internal fun of(text: String, tokens: ScriptTokens): ScriptLinks = LinkReader(text, tokens).read()
+    }
+}
+
+/** 只认 import 和 export 两种语句，其余的一概跳过 */
+private class LinkReader(private val text: String, tokens: ScriptTokens) {
+    private class Token(val style: ScriptStyle, val start: Int, val text: String)
+
+    private val tokens = (0 until tokens.size).filter { tokens.style(it) != ScriptStyle.Comment && tokens.style(it) != ScriptStyle.Tag }
+        .map { Token(tokens.style(it), tokens.start(it), text.substring(tokens.start(it), tokens.end(it))) }
+    private var at = 0
+    private val imports = ArrayList<ScriptImport>()
+    private val exports = LinkedHashSet<String>()
+    private val passesOn = LinkedHashSet<String>()
+
+    fun read(): ScriptLinks {
+        while (at < tokens.size) {
+            val token = tokens[at++]
+            if (token.style != ScriptStyle.Keyword) continue
+            when (token.text) {
+                "import" -> import()
+                "export" -> export()
+            }
+        }
+        return ScriptLinks(imports, exports, passesOn)
+    }
+
+    private fun peek(): String? = tokens.getOrNull(at)?.text
+
+    private fun import() = when (peek()) {
+        "." -> Unit
+        "(" -> {
+            at++
+            source(emptyList())
+        }
+        else -> source(clause())
+    }
+
+    /** 引号里的路径。写到一半还没有路径时什么都不记 */
+    private fun source(names: List<ScriptMention>): String? {
+        val token = tokens.getOrNull(at)?.takeIf { it.style == ScriptStyle.Text && it.text.length > 1 && it.text[0] != '`' } ?: return null
+        at++
+        val path = token.text.substring(1).removeSuffix(token.text.take(1))
+        imports += ScriptImport(path, token.start + 1, names)
+        return path
+    }
+
+    /** `import` 和路径之间的部分：`a`、`* as a`、`{ a, b as c }`，以及它们的组合 */
+    private fun clause(): List<ScriptMention> {
+        val names = ArrayList<ScriptMention>()
+        while (at < tokens.size) {
+            val token = tokens[at]
+            when {
+                token.style == ScriptStyle.Text -> return names
+                token.text == "{" -> list().forEach { names += it.first }
+                token.text == "*" -> at += 2
+                token.text == "from" || token.text == "," -> Unit
+                token.style == ScriptStyle.Name -> names += ScriptMention(ScriptLinks.DEFAULT, token.start)
+                else -> return names
+            }
+            at++
+        }
+        return names
+    }
+
+    /** 花括号里的每一项：在那边叫什么，到这边叫什么。读完停在右括号上 */
+    private fun list(): List<Pair<ScriptMention, String>> {
+        val items = ArrayList<Pair<ScriptMention, String>>()
+        at++
+        while (at < tokens.size && peek() != "}") {
+            val token = tokens[at]
+            if (token.style != ScriptStyle.Name && token.style != ScriptStyle.Keyword) {
+                at++
+                continue
+            }
+            // 拆对象时写成 `a: b`
+            val renamed = tokens.getOrNull(at + 1)?.text in setOf("as", ":")
+            items += ScriptMention(token.text, token.start) to if (renamed) tokens.getOrNull(at + 2)?.text.orEmpty() else token.text
+            at += if (renamed) 3 else 1
+        }
+        return items
+    }
+
+    private fun export() {
+        when (peek()) {
+            "default" -> exports += ScriptLinks.DEFAULT
+            "{" -> reexport()
+            "*" -> all()
+            "const", "let", "var" -> variables()
+            // `function`、`async function`、`class`，生成器还多一个星号
+            else -> tokens.asSequence().drop(at).take(MAX_BEFORE_NAME).firstOrNull { it.style == ScriptStyle.Name }?.let { exports += it.text }
+        }
+    }
+
+    private fun reexport() {
+        val items = list()
+        items.mapTo(exports) { it.second }
+        at++
+        if (peek() != "from") return
+        at++
+        source(items.map { it.first })
+    }
+
+    private fun all() {
+        val name = tokens.getOrNull(at + 2)?.text.takeIf { tokens.getOrNull(at + 1)?.text == "as" }
+        if (name != null) exports += name
+        at += if (name == null) 2 else 4
+        val path = source(emptyList()) ?: return
+        if (name == null) passesOn += path
+    }
+
+    /** `const a = 1, b = 2`，也认 `const { a, b } = c`。读到这一句结束为止 */
+    private fun variables() {
+        at++
+        if (peek() == "{") return list().forEach { exports += it.second }
+        var depth = 0
+        var expecting = true
+        while (at < tokens.size) {
+            val token = tokens[at]
+            if (depth == 0 && (token.text == ";" || token.style == ScriptStyle.Keyword && startsLine(token))) return
+            if (expecting && token.style == ScriptStyle.Name) exports += token.text
+            if (token.text.last() in "([{") depth++ else if (token.text[0] in ")]}") depth--
+            expecting = depth == 0 && token.text == ","
+            at++
+        }
+    }
+
+    private fun startsLine(token: Token): Boolean = token.start == 0 || text[token.start - 1] == '\n'
+
+    private companion object {
+        const val MAX_BEFORE_NAME = 4
+    }
+}

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 
@@ -78,7 +79,5 @@ private fun isScript(text: String): Boolean = text.trimStart().startsWith("/*") 
 
 private val CODE_BLOCK = Regex("""```[A-Za-z]*[ \t]*\r?\n(.*?)\r?\n[ \t]*```""", RegexOption.DOT_MATCHES_ALL)
 
-private val SCRIPT_POSITION = Regex("""mod\.js:(\d+)""")
-
 /** 报错里第一个落在模组脚本里的行号，应用自己的脚本不算 */
-fun scriptLine(failure: String): Int? = SCRIPT_POSITION.find(failure)?.groupValues?.get(1)?.toIntOrNull()
+fun scriptLine(failure: String): Int? = ScriptPosition.find(failure)?.line

@@ -27,6 +27,7 @@ declare namespace Neri {
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
     | 'gesture' | 'ui.show'
     | 'ui.page' | 'ui.button' | 'ui.tab'
+    | 'packages' | 'assets' | 't'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -1210,6 +1211,17 @@ declare namespace Neri {
       push(channel: string, data: unknown): Promise<number>
     }
     readonly http: { fetch(url: string, options?: RequestOptions): Promise<Response> }
+    /** 取 i18n 文件夹里写好的文字，跟着界面语言走。{name} 换成 values.name，键没有写过时原样返回 */
+    t(key: string, values?: Record<string, unknown>): string
+    /** 模组包里的文件。路径从包的根目录算起，用到时才读，每次最多 4 MB */
+    readonly assets: {
+      list(folder?: string): string[]
+      has(path: string): boolean
+      text(path: string): Promise<string>
+      json(path: string): Promise<any>
+      /** 图片、声音和字体用这个 */
+      bytes(path: string): Promise<Uint8Array>
+    }
     /** 一共 1 MB，卸载时删除 */
     readonly storage: {
       get(key: string): Promise<any>

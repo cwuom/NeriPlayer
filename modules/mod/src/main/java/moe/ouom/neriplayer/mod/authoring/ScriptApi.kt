@@ -87,6 +87,10 @@ class ScriptApi private constructor(file: ApiFile) {
     companion object {
         const val PERMISSIONS = "#permissions"
         const val SETTINGS = "#settings"
+
+        /** 包里的文件，和 i18n 里写过的文字。每个模组不一样，不在这份清单里 */
+        const val FILES = "#files"
+        const val TEXTS = "#texts"
         const val LIST = "[]"
         private val json = Json { ignoreUnknownKeys = false }
 

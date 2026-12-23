@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import moe.ouom.neriplayer.mod.pack.PackPaths
+
 /**
  * 中文输入法打出来的标点，写在代码里就是语法错误
  *
@@ -34,7 +36,7 @@ object WidePunctuation {
     }
 
     /** 把代码里的中文标点全部换掉，没有时为空 */
-    internal fun fix(text: String, tokens: ScriptTokens): ScriptEdit? {
+    internal fun fix(text: String, tokens: ScriptTokens, file: String = PackPaths.ENTRY): ScriptEdit? {
         val result = StringBuilder(text)
         var known = tokens
         var first = text.length
@@ -48,7 +50,7 @@ object WidePunctuation {
             // 网址里的 // 会让一行剩下的代码被当成注释，引号换好以后要重新看一遍
             known = ScriptScanner(result.toString()).scan()
         }
-        return if (last < 0) null else ScriptEdit(first, last + 1, result.substring(first, last + 1))
+        return if (last < 0) null else ScriptEdit(first, last + 1, result.substring(first, last + 1), file)
     }
 
     private fun find(text: String, tokens: ScriptTokens): List<Int> {

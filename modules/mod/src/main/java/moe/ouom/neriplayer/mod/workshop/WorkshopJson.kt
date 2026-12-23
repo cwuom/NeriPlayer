@@ -58,6 +58,7 @@ internal fun problems(found: List<ScriptProblem>): JsonArray = buildJsonArray {
     found.forEach { problem ->
         add(buildJsonObject {
             put("severity", problem.kind.severity.name.lowercase())
+            put("file", problem.file)
             put("line", problem.line)
             put("message", message(problem))
         })
@@ -73,6 +74,10 @@ private fun message(problem: ScriptProblem): String = when (problem.kind) {
         else -> ""
     }
     ScriptProblemKind.UnknownCall -> "${problem.detail} does not exist" + problem.fix?.let { ", did you mean ${it.text}?" }.orEmpty()
+    ScriptProblemKind.MissingFile -> "There is no file \"${problem.detail}\" in this mod" + problem.fix?.let { ", did you mean \"${it.text}\"?" }.orEmpty()
+    ScriptProblemKind.NotImportable -> "\"${problem.detail}\" cannot be imported, read it with neri.assets"
+    ScriptProblemKind.MissingExport -> "The imported file does not export \"${problem.detail}\"" + problem.fix?.let { ", did you mean ${it.text}?" }.orEmpty()
+    ScriptProblemKind.UnknownText -> "No file in i18n/ has the key \"${problem.detail}\""
     ScriptProblemKind.MissingPermission -> "The code needs \"@permission ${problem.detail}\" in the header"
     ScriptProblemKind.MissingHost -> "Add the host ${problem.detail} to \"@permission network\""
     ScriptProblemKind.UndeclaredSetting -> "The setting \"${problem.detail}\" has no @setting line in the header"

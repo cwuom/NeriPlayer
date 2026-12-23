@@ -72,7 +72,7 @@ class AssistantPromptTest {
 
     @Test
     fun findsTheLineOfAFailure() {
-        assertEquals(12, scriptLine("TypeError: x is not a function\n    at get (neri.js:40)\n    at apply (mod.js:12:5)\n    at mod.js:90"))
+        assertEquals(12, scriptLine("TypeError: x is not a function\n    at get (neri:neri.js:40)\n    at apply (mod.js:12:5)\n    at mod.js:90"))
         assertNull(scriptLine("out of memory"))
     }
 }
