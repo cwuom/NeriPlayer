@@ -103,9 +103,11 @@ internal class HomeModSettings(
         homeOrderAfterReorder(saved, reordered) { modOfHomeKey(it) in installed }
 }
 
-private fun HomeModSettings.rows(): Map<String, HomeMajorRow> = sections.associate {
-    val icon = it.icon?.let(::modIconVector) ?: Icons.Outlined.Extension
-    it.key to HomeMajorRow(UiText.Literal(it.title), icon, it.key !in hidden, owner = it.owner.takeUnless(it.title::equals))
+private fun HomeModSettings.rows(): Map<String, HomeMajorRow> = sections.associate { it.key to rowOf(it) }
+
+private fun HomeModSettings.rowOf(section: HomeModSection): HomeMajorRow {
+    val icon = section.icon?.let(::modIconVector) ?: Icons.Outlined.Extension
+    return HomeMajorRow(UiText.Literal(section.title), icon, section.key !in hidden, owner = section.owner.takeUnless(section.title::equals))
 }
 
 private fun HomeModSettings.editor(saved: List<String>, save: (List<String>) -> Unit) =
@@ -166,7 +168,7 @@ internal fun SettingsPersonalizationHomeCard(
     homeStartAvailable: Boolean,
     state: AppHomeCardsSettingsState,
     actions: HomeSectionSettingsActions,
-    mods: HomeModSettings = NoHomeModSettings
+    mods: HomeModSettings
 ) {
     val layout = state.homeSectionLayout(internationalEnabled, actions, mods)
     Column(Modifier.fillMaxWidth()) {
@@ -178,15 +180,18 @@ internal fun SettingsPersonalizationHomeCard(
             HomeSectionSettingsRow(layout, index, id, isDragging, actions)
         }
 
-        LazyAnimatedVisibility(visible = !homeStartAvailable) {
-            Text(
-                text = stringResource(CoreCommonR.string.settings_home_hidden_notice),
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        HomeHiddenNotice(homeStartAvailable)
     }
+}
+
+@Composable
+private fun HomeHiddenNotice(homeStartAvailable: Boolean) = LazyAnimatedVisibility(visible = !homeStartAvailable) {
+    Text(
+        text = stringResource(CoreCommonR.string.settings_home_hidden_notice),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable
