@@ -43,7 +43,8 @@ internal fun ModAskBox(state: ModAskState) {
                 ModAskByline(state.ask.modName, dialog.owner, dialog.icon.takeIf { top != null }, Modifier.padding(bottom = 12.dp), centered)
                 ModAskContent(
                     state, if (blocks == null) ModAskCards.Box else ModAskCards.box(PageInset), scroll,
-                    Modifier.then(if (blocks == null) Modifier else Modifier.outset(PageInset)).heightIn(max = 420.dp).dialogEdgeFade({ scroll.canScrollBackward }, { scroll.canScrollForward }),
+                    Modifier.then(if (blocks == null) Modifier else Modifier.outset(PageInset)).heightIn(max = 420.dp)
+                        .dialogEdgeFade({ scroll.canScrollBackward }, { scroll.canScrollForward }),
                     picture = dialog.image?.takeIf { !state.plain }, centered = centered
                 ) { state.ask.reply(it.answer) }
             }
