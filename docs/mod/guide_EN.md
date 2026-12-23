@@ -700,7 +700,8 @@ neri.hook('queue.transform', ({ songs, index }) => [songs[index], ...arrange(son
 - The song the user tapped starts right away. The queue from `queue.transform` takes over a moment later without interrupting it. If you leave out the song that is playing, the app puts it back in front.
 - `queue.transform` is only asked when the user starts a playlist. Queues that a mod starts with `neri.player.playSongs` are not asked about, so there is no endless loop.
 - When every song in the queue is refused, playback stops and the user is told.
-- In a shared room the queue belongs to everyone, so the last two hooks are not called. `player.beforeNext` is not asked while one song repeats, and `player.beforePlay` is not asked while casting.
+- In a shared room the queue belongs to everyone, so the last two hooks are not called. `player.beforeNext` is not asked while one song repeats.
+- `player.beforePlay` is also asked while casting. When a mod wants to be asked, the app does not hand the next song to the speaker ahead of time, so there is a slightly longer pause between songs.
 
 `player.beforeNext` and `queue.transform` may return songs the app never gave you. See [Handing songs back to the app](#handing-songs-back-to-the-app).
 
