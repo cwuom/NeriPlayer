@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.ImportTrackCandidate
 import moe.ouom.neriplayer.platform.youtube.api.client.FakeYouTubeAuth
 import moe.ouom.neriplayer.platform.youtube.api.client.GUEST_AUTH
 import moe.ouom.neriplayer.platform.youtube.api.client.LOGIN_AUTH
+import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicCall
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicTestHttp
 import moe.ouom.neriplayer.platform.youtube.api.client.bootstrapPage
@@ -26,7 +27,9 @@ import org.junit.Test
 class YouTubeAccountLibraryTest {
     private val answers = HashMap<String, String>()
     private val auth = FakeYouTubeAuth(LOGIN_AUTH)
+    private var onAsk: (YouTubeMusicCall) -> Unit = {}
     private val http = YouTubeMusicTestHttp { call ->
+        onAsk(call)
         when {
             call.isBootstrap -> bootstrapPage(loggedIn = true)
             call.payload?.has("continuation") == true -> json(answers.getValue("next"))
@@ -154,6 +157,37 @@ class YouTubeAccountLibraryTest {
         answers["browse/edit_playlist"] = """{"status":"STATUS_FAILED"}"""
         assertRefused("STATUS_FAILED") { library.add("PLmine", listOf(song("a"))) }
         assertEquals(1, http.innertubeCalls("browse/edit_playlist").size)
+    }
+
+    @Test
+    fun `an edit does not go on in another account`(): Unit = runBlocking {
+        answers["browse"] = playlist(row("a", "1"), row("b", "2"))
+        fun switchOn(endpoint: String) {
+            auth.auth = LOGIN_AUTH
+            http.calls.clear()
+            onAsk = { if (it.endpoint == endpoint) auth.auth = LOGIN_AUTH.copy(cookieHeader = "SAPISID=other; SID=other") }
+        }
+        switchOn("browse")
+        assertRefused("account changed") { library.add("PLmine", listOf(song("c"))) }
+        switchOn("browse")
+        assertRefused("account changed") { library.remove("PLmine", listOf(song("a"))) }
+        assertTrue(http.innertubeCalls("browse/edit_playlist").isEmpty())
+        switchOn("browse/edit_playlist")
+        assertEquals("what the first account got counts", 100, library.add("PLmine", (1..150).map { song("v$it") }))
+        assertEquals(1, http.innertubeCalls("browse/edit_playlist").size)
+        switchOn("like/like")
+        assertEquals(1, library.add("LM", listOf(song("c"), song("d"))))
+        assertEquals(1, http.innertubeCalls("like/like").size)
+        switchOn("like/removelike")
+        assertEquals(1, library.remove("LM", listOf(song("a"), song("b"))))
+        assertEquals("the next edit belongs to the new account", 1, library.add("PLmine", listOf(song("c"))))
+    }
+
+    @Test
+    fun `a renewed login is still the same account`(): Unit = runBlocking {
+        answers["browse"] = playlist()
+        onAsk = { auth.auth = LOGIN_AUTH.copy(cookieHeader = "${LOGIN_AUTH.cookieHeader}; __Secure-1PSIDTS=${http.calls.size}") }
+        assertEquals(150, library.add("PLmine", (1..150).map { song("v$it") }))
     }
 
     @Test

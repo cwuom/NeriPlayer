@@ -18,6 +18,7 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 
 class NeteaseAccountLibraryTest {
     private val client = mock(NeteaseClient::class.java)
@@ -115,6 +116,28 @@ class NeteaseAccountLibraryTest {
         verify(session).setLiked(1L, false)
         verify(session).setLiked(2L, false)
         verify(session, never()).removeFromPlaylist(91L, listOf(1L, 2L))
+    }
+
+    @Test
+    fun `an edit does not go on in another account`(): Unit = runBlocking {
+        val other = mock(NeteaseClient.FavoriteSession::class.java)
+        var current = session
+        `when`(client.openFavoriteSession(once = true)).thenAnswer { current }
+        `when`(client.getSongDetail(listOf(4L))).thenReturn("""{"code":200,"songs":[{"id":4,"name":"song 4","ar":[{"name":"artist"}],"dt":200000}]}""")
+        `when`(client.createSongLiker(once = true)).thenReturn { """{"code":200}""" }
+        likedPlaylistIs(91L)
+        // 读歌单的时候用户换了账号
+        fun detail(ids: String) = """{"code":200,"playlist":{"trackIds":[$ids]}}""".also { current = other }
+        `when`(client.getPlaylistDetailCancellable(91L)).thenAnswer { detail("""{"id":1}""") }
+        `when`(client.getPlaylistDetail(91L)).thenAnswer { detail("") }
+        val changed = IllegalStateException("NetEase account changed")
+        doAnswer { if (current !== session) throw changed else null }.`when`(session).setLiked(1L, false)
+        `when`(session.addToPlaylist(91L, listOf(4L))).thenAnswer { if (current !== session) throw changed else """{"code":200}""" }
+
+        assertRefused("account changed") { library.remove("91", listOf(song(1L))) }
+        current = session
+        assertRefused("did not confirm") { library.add("91", listOf(song(4L))) }
+        verifyNoInteractions(other)
     }
 
     @Test

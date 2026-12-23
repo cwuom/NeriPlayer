@@ -17,7 +17,8 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailU
 private const val PLATFORM = "YouTube Music"
 
 class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val pauseMs: Long = WRITE_PAUSE_MS) : AccountLibrary {
-    private val edits = YouTubeMusicPlaylistEdits(client::signedInRequest)
+    /** 一次修改从读歌单到最后一批写入都用同一份，只认开始时的那个账号 */
+    private fun edits() = YouTubeMusicPlaylistEdits(client.signedInRequests())
 
     override val signedIn: Boolean get() = client.signedIn
 
@@ -47,9 +48,10 @@ class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val 
     override suspend fun match(wanted: ImportTrackCandidate): AccountSongMatch? =
         bestMatch(wanted, ::search, { entry, song -> scoreImportTrack(entry, song.asCandidate()).score }, { it })
 
-    override suspend fun create(title: String): String = ask { edits.create(title) }
+    override suspend fun create(title: String): String = ask { edits().create(title) }
 
     override suspend fun add(playlistId: String, songs: List<SongItem>): Int = ask {
+        val edits = edits()
         val present = edits.rows(playlistId).mapTo(HashSet(), YouTubeMusicPlaylistRow::videoId)
         val wanted = songs.map(::videoId).distinct().filterNot(present::contains)
         if (playlistId == YOUTUBE_MUSIC_LIKED_PLAYLIST) inSteps(wanted, 1, pauseMs) { edits.setLiked(it.single(), true) }
@@ -58,6 +60,7 @@ class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val 
 
     /** 加过几遍就删几遍 */
     override suspend fun remove(playlistId: String, songs: List<SongItem>): Int = ask {
+        val edits = edits()
         val unwanted = songs.map(::videoId).toHashSet()
         val rows = edits.rows(playlistId).filter { it.videoId in unwanted }
         val done = if (playlistId == YOUTUBE_MUSIC_LIKED_PLAYLIST) inSteps(rows, 1, pauseMs) { edits.setLiked(it.single().videoId, false) }
@@ -65,7 +68,7 @@ class YouTubeAccountLibrary(private val client: YouTubeMusicClient, private val 
         rows.take(done).distinctBy(YouTubeMusicPlaylistRow::videoId).size
     }
 
-    override suspend fun setLiked(song: SongItem, liked: Boolean) = ask { edits.setLiked(videoId(song), liked) }
+    override suspend fun setLiked(song: SongItem, liked: Boolean) = ask { edits().setLiked(videoId(song), liked) }
 
     private fun videoId(song: SongItem): String = song.audioId.orEmpty()
 

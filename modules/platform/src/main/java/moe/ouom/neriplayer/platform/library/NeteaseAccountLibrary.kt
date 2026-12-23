@@ -62,14 +62,14 @@ class NeteaseAccountLibrary(private val client: NeteaseClient, private val pause
         result.added
     }
 
-    /** “我喜欢的音乐”不能当普通歌单删，要一首首取消喜欢 */
+    /** “我喜欢的音乐”不能当普通歌单删，要一首首取消喜欢。先定下是哪个账号再去读，读的时候换了账号就写不进去 */
     override suspend fun remove(playlistId: String, songs: List<SongItem>): Int = ask {
+        val session = session()
         val playlist = playlistNumber(playlistId)
         val present = songIds(playlist).toHashSet()
         val ids = songs.map(::songId).distinct().filter(present::contains)
         if (ids.isEmpty()) return@ask 0
         val liked = resolveLikedNeteasePlaylistId(client) ?: throw IOException("the list of liked songs could not be found, try again later")
-        val session = session()
         if (liked == playlist) inSteps(ids, 1, pauseMs) { session.setLiked(it.single(), false) }
         else inSteps(ids, NETEASE_PLAYLIST_ADD_BATCH_SIZE, pauseMs) { session.removeFromPlaylist(playlist, it) }
     }
