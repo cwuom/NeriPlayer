@@ -260,6 +260,7 @@ internal class FloatingLyricsOverlayController {
             startedActivityCount = 0
             playbackActive = false
             playedSongKey = null
+            lyricClock = LyricClock()
             positionChangeListener = null
             sideIslandChangeListener = null
             sideIsland = null

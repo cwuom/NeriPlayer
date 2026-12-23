@@ -23,7 +23,7 @@ class LyricClockObserverTest {
         fun elapsedMs() = 1_000L + currentTime
         fun sungTo() = clock.positionAt(elapsedMs())
         backgroundScope.launch {
-            observeLyricClock(position, MutableStateFlow(true), sound) { positionMs, isPlaying, speed ->
+            observeLyricClock(position, MutableStateFlow(true), sound, { false }) { positionMs, isPlaying, speed ->
                 updates++
                 clock = clock.next(positionMs, isPlaying, speed, elapsedMs())
             }
@@ -45,5 +45,22 @@ class LyricClockObserverTest {
         advanceTimeBy(BUFFERED_AUDIO_MS)
         runCurrent()
         assertEquals("other sound settings leave the clock alone", settled, updates)
+    }
+
+    @Test
+    fun `casting runs at normal speed because the receiver ignores the local setting`() = runTest {
+        val sound = MutableStateFlow(PlaybackSoundState(speed = 1.5f))
+        val position = MutableStateFlow(10_000L)
+        val speeds = mutableListOf<Float>()
+        var casting = true
+        backgroundScope.launch {
+            observeLyricClock(position, MutableStateFlow(true), sound, { casting }) { _, _, speed -> speeds += speed }
+        }
+        runCurrent()
+        casting = false
+        position.value = 11_000L
+        runCurrent()
+
+        assertEquals(listOf(1f, 1.5f), speeds)
     }
 }

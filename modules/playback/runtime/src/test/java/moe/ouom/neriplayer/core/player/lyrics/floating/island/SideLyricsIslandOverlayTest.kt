@@ -277,6 +277,18 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
+    fun `restarting the player at the beginning does not carry over the old progress`() {
+        controller.updateLyricClock(0L, isPlaying = true, speed = 1f)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        controller.release()
+        controller.initialize(app)
+        controller.updateLyricClock(0L, isPlaying = false, speed = 1f)
+        show(FloatingLyricsSideIsland(enabled = true))
+
+        assertEquals(0L, island().clock.positionAt(SystemClock.elapsedRealtime()))
+    }
+
+    @Test
     fun `a wide card dragged to the other side stays open`() {
         show(FloatingLyricsSideIsland(enabled = true), lyric = "I keep on falling in love with you")
 

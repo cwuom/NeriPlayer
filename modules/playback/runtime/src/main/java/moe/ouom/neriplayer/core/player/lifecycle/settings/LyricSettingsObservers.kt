@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.logFallback
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricS
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.DEFAULT_PLAYBACK_SPEED
 import moe.ouom.neriplayer.data.model.playback.PlaybackSoundState
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
@@ -175,7 +177,7 @@ internal class LyricSettingsObservers(
         session.mainScope.launch {
             observeLyricClock(
                 status.positionMs, status.isPlaying, session.playbackSoundOwner.state,
-                FloatingLyricsOverlayManager::updateLyricClock
+                DlnaCastManager::isCastingActive, FloatingLyricsOverlayManager::updateLyricClock
             )
         }
         session.mainScope.launch {
@@ -310,14 +312,17 @@ internal suspend fun observeLyricClock(
     position: Flow<Long>,
     playing: Flow<Boolean>,
     sound: Flow<PlaybackSoundState>,
+    casting: () -> Boolean,
     update: (positionMs: Long, isPlaying: Boolean, speed: Float) -> Unit
 ) {
     val audibleSpeed = sound.map { it.speed }.distinctUntilChanged().withIndex().mapLatest { (index, speed) ->
         if (index > 0) delay(BUFFERED_AUDIO_MS)
         speed
     }
-    combine(position, playing, audibleSpeed, ::Triple)
-        .collect { (positionMs, isPlaying, speed) -> update(positionMs, isPlaying, speed) }
+    // 投屏时由接收端按正常速度播放，本机设置的倍速不生效
+    combine(position, playing, audibleSpeed, ::Triple).collect { (positionMs, isPlaying, speed) ->
+        update(positionMs, isPlaying, if (casting()) DEFAULT_PLAYBACK_SPEED else speed)
+    }
 }
 
 internal suspend fun persistSideIslandPlacements(
