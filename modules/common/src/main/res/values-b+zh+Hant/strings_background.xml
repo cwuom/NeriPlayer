@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">自訂背景圖</string>
+    <string name="background_clear">清除背景圖</string>
+    <string name="background_blur">背景模糊度</string>
+    <string name="background_opacity">背景透明度</string>
+</resources>

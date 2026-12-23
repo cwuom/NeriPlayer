@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Estatísticas</string>
+    <string name="stats_previous_page">Página anterior</string>
+    <string name="stats_next_page">Próxima página</string>
+    <string name="stats_load_failed">Falha ao ler as estatísticas. Tente de novo.</string>
+    <string name="stats_play_page">Tocar esta página</string>
+    <string name="stats_empty">Nada por aqui\nOuça músicas para ver estatísticas</string>
+    <string name="stats_period_empty">Sem estatísticas neste período</string>
+    <string name="stats_period_missing_breakdown">Dados antigos não têm detalhe por dia\nAtualize o app no outro aparelho e sincronize</string>
+    <string name="stats_period_compat_notice">Mostra só o que os dados antigos informam com exatidão</string>
+    <string name="stats_total_plays">Reproduções</string>
+    <string name="stats_total_time">Tempo ouvido</string>
+    <string name="stats_track_count">Músicas</string>
+    <string name="stats_top_tracks">Mais tocadas</string>
+    <string name="stats_period_day">Dia</string>
+    <string name="stats_period_week">Semana</string>
+    <string name="stats_period_month">Mês</string>
+    <string name="stats_period_year">Ano</string>
+    <string name="stats_period_all">Tudo</string>
+    <string name="stats_sort_play_count">Por reproduções</string>
+    <string name="stats_sort_listen_time">Por tempo ouvido</string>
+    <string name="stats_sort_recent">Por mais recentes</string>
+    <string name="stats_sort_first_played">Por primeira reprodução</string>
+    <string name="stats_clear_title">Limpar estatísticas</string>
+    <string name="stats_clear_message">Limpar todas as estatísticas? Não dá para desfazer.</string>
+    <string name="stats_song_first_played">Primeira reprodução</string>
+    <string name="stats_song_total_listen">Total ouvido</string>
+    <string name="stats_song_play_count_label">Reproduções</string>
+</resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Ana sayfa</string>
+    <string name="nav_explore">Keşfet</string>
+    <string name="nav_library">Kitaplık</string>
+    <string name="nav_settings">Ayarlar</string>
+    <string name="nav_debug">Hata ayıklama</string>
+    <string name="launcher_shortcut_continue_short">Devam et</string>
+    <string name="launcher_shortcut_continue_long">Çalmaya devam et</string>
+    <string name="launcher_shortcut_explore_short">Keşfet</string>
+    <string name="launcher_shortcut_explore_long">Keşfet\'i aç</string>
+    <string name="launcher_shortcut_library_short">Kitaplık</string>
+    <string name="launcher_shortcut_library_long">Kitaplık\'ı aç</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">Karıştır</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">Favorileri karışık çal</string>
+    <string name="launcher_shortcut_no_resumable_queue">Devam edilecek bir şey yok</string>
+    <string name="launcher_shortcut_favorites_empty">Henüz çalınabilir favori şarkı yok</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">Başa dön</string>
+</resources>

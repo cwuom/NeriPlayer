@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="one">Host offline. La stanza chiude tra circa %1$d minuto.</item>
+        <item quantity="other">Host offline. La stanza chiude tra circa %1$d minuti.</item>
+    </plurals>
+</resources>

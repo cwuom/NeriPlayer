@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Cari lagu, video, atau kreator di Bilibili</string>
+    <string name="explore_offline_disabled">Anda offline. Jelajahi kembali saat tersambung lagi.</string>
+    <string name="tag_all">Semua</string>
+    <string name="tag_pop">Pop</string>
+    <string name="tag_soundtrack">Soundtrack</string>
+    <string name="tag_chinese">Mandarin</string>
+    <string name="tag_nostalgia">Nostalgia</string>
+    <string name="tag_rock">Rock</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">Barat</string>
+    <string name="tag_fresh">Segar</string>
+    <string name="tag_night">Malam</string>
+    <string name="tag_children">Anak-anak</string>
+    <string name="tag_folk">Folk</string>
+    <string name="tag_japanese">Jepang</string>
+    <string name="tag_romantic">Romantis</string>
+    <string name="tag_study">Belajar</string>
+    <string name="tag_korean">Korea</string>
+    <string name="tag_work">Kerja</string>
+    <string name="tag_electronic">Elektronik</string>
+    <string name="tag_cantonese">Kanton</string>
+    <string name="tag_dance">Dansa</string>
+    <string name="tag_sad">Sedih</string>
+    <string name="tag_game">Game</string>
+    <string name="tag_afternoon_tea">Teh sore</string>
+    <string name="tag_healing">Menenangkan</string>
+    <string name="tag_rap">Rap</string>
+    <string name="tag_light_music">Musik santai</string>
+    <string name="explore_exit_selection">Keluar pilihan</string>
+    <string name="explore_select_all">Pilih semua</string>
+    <string name="explore_deselect_all">Batal pilih semua</string>
+    <string name="explore_export_to_playlist">Ekspor ke playlist</string>
+</resources>

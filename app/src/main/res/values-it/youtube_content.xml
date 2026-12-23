@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">Lingua predefinita dei contenuti</string>
+    <string name="youtube_content_country">Paese o regione dei contenuti</string>
+    <string name="youtube_content_automatic">Automatico (%1$s)</string>
+    <string name="youtube_content_hide_explicit">Nascondi contenuti espliciti</string>
+    <string name="youtube_content_hide_videos">Nascondi video musicali</string>
+</resources>

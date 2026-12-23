@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">YouTube Music이 꺼져 있는 동안 일시중지됨</string>
+    <string name="youtube_session_incomplete">로그인 정보가 불완전합니다. 브라우저에서 다시 로그인하세요.</string>
+    <string name="youtube_session_waiting">자동 갱신됩니다. 첫 확인 대기 중.</string>
+    <string name="youtube_session_checked">자동 갱신됩니다. 마지막 확인: %1$s</string>
+    <string name="youtube_session_failed">마지막 확인 실패(%1$s). 다시 시도합니다. 계속 실패하면 다시 로그인하세요.</string>
+</resources>

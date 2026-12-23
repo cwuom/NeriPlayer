@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">ハッピー</string>
+    <string name="music_mood_energetic">エネルギッシュ</string>
+    <string name="music_mood_euphoric">高揚</string>
+    <string name="music_mood_passionate">情熱的</string>
+    <string name="music_mood_confident">自信</string>
+    <string name="music_mood_sweet">甘い</string>
+    <string name="music_mood_romantic">ロマンチック</string>
+    <string name="music_mood_healing">癒し</string>
+    <string name="music_mood_relaxed">リラックス</string>
+    <string name="music_mood_calm">穏やか</string>
+    <string name="music_mood_dreamy">夢心地</string>
+    <string name="music_mood_longing">恋しい</string>
+    <string name="music_mood_lonely">孤独</string>
+    <string name="music_mood_sad">切ない</string>
+    <string name="music_mood_heartbroken">失恋</string>
+    <string name="music_mood_melancholy">憂鬱</string>
+    <string name="music_mood_tense">緊張感</string>
+    <string name="track_insight_jump_to_chorus">サビに移動</string>
+    <string name="track_insight_mood_title">曲の雰囲気</string>
+    <string name="track_insight_mood_coverage">%2$s曲中%1$s曲を判定</string>
+    <string name="track_insight_mood_tags">ジャンルとタグ</string>
+    <string name="track_insight_mood_spectrum">雰囲気の分布：%1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">情報源：%1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">情報源：サビは%1$s、雰囲気は%2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">サビ %1$s</string>
+</resources>

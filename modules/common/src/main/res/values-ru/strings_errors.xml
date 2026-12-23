@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Скопировано</string>
+    <string name="toast_copy_truncated">Слишком длинный текст: скопирована только безопасная часть</string>
+    <string name="toast_copy_failed">Не удалось скопировать</string>
+    <string name="error_cannot_open_output">Не удаётся открыть выходной поток</string>
+    <string name="error_no_play_url">Нет адреса воспроизведения</string>
+    <string name="toast_cache_clear_error">Ошибка очистки: %s</string>
+    <string name="toast_playback_stopped">Несколько треков не запустились, воспроизведение остановлено</string>
+    <string name="toast_save_failed">Ошибка сохранения: %s</string>
+    <string name="snackbar_cookie_empty">Cookie не найден. Вы вошли в аккаунт?</string>
+    <string name="snackbar_read_failed">Ошибка чтения: %s</string>
+    <string name="error_bilibili_search">Ошибка поиска Bilibili: %s</string>
+    <string name="error_netease_search">Ошибка поиска NetEase: %s</string>
+    <string name="error_netease_risk_control">NetEase требует проверку безопасности (%1$d). Отключите прокси или VPN либо используйте сеть в материковом Китае. Вход тоже помогает.</string>
+    <string name="error_netease_throttled">Слишком много запросов (%1$d). Повторите позже</string>
+    <string name="error_netease_api_code">Сервер вернул код ошибки %1$d</string>
+    <string name="error_youtube_search">Ошибка поиска YouTube: %s</string>
+    <string name="error_link_recognition">Ссылка не распознана: %s</string>
+    <string name="error_load_playlist">Ошибка загрузки плейлиста: %s</string>
+    <string name="error_search_failed">Ошибка поиска: %s</string>
+    <string name="error_get_user_id">Не найден ID пользователя. Импортируйте полный cookie с DedeUserID или войдите снова.</string>
+    <string name="error_api_code">API вернул код ошибки %d</string>
+    <string name="error_missing_node">Отсутствует узел %s</string>
+    <string name="exception_title">Ошибка приложения</string>
+    <string name="exception_occurred">Произошло исключение:</string>
+    <string name="exception_source">Источник: %s</string>
+    <string name="exception_type">Тип: %s</string>
+    <string name="exception_message">Сообщение: %s</string>
+    <string name="exception_no_detail">Нет подробностей</string>
+    <string name="exception_logged">Подробности ошибки записаны в файл.</string>
+    <string name="exception_contact">Если повторяется, перезапустите приложение или напишите разработчику.</string>
+    <string name="error_no_app_for_action">Нет приложения для этого действия</string>
+</resources>

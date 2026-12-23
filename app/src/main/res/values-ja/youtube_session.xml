@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">YouTube Musicがオフのため停止中</string>
+    <string name="youtube_session_incomplete">ログイン情報が不完全です。ブラウザでもう一度ログインしてください。</string>
+    <string name="youtube_session_waiting">自動更新されます。初回確認待ちです。</string>
+    <string name="youtube_session_checked">自動更新されます。最終確認：%1$s</string>
+    <string name="youtube_session_failed">前回の確認に失敗（%1$s）。再試行します。続く場合は再ログインしてください。</string>
+</resources>

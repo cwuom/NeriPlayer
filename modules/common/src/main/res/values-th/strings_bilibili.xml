@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">เนื้อเพลงจากคำบรรยาย CC ของ Bilibili</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">ใช้คำบรรยายวิดีโอเป็นเนื้อเพลง ต้องเข้าสู่ระบบ Bilibili</string>
+    <string name="settings_bili_cc_subtitle_language">แทร็กคำบรรยาย CC</string>
+    <string name="settings_bili_cc_subtitle_language_desc">เปลี่ยนได้จากตัวเลือกเพิ่มเติมด้วย</string>
+    <string name="settings_bili_cc_subtitle_ai_only">ใช้คำบรรยาย AI เป็นตัวสำรอง</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">ใช้คำบรรยายที่สร้างอัตโนมัติเมื่อไม่มีแบบอื่น</string>
+</resources>

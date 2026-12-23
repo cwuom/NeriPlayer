@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_confirm_delete">삭제 확인</string>
+    <string name="dialog_confirm_clear">지우기 확인</string>
+    <string name="dialog_hint">알림</string>
+</resources>

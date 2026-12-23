@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">Testar o tema de prévia?</string>
+    <string name="preview_theme_prompt_message">Teste o novo visual, com layouts mais simples. Volte quando quiser em Configurações → Tema e tela.</string>
+    <string name="preview_theme_prompt_enable">Ativar agora</string>
+    <string name="preview_theme_prompt_decline">Agora não</string>
+    <string name="preview_theme_prompt_save_failed">Falha ao salvar sua escolha. Tente de novo.</string>
+</resources>

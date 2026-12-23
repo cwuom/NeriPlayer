@@ -67,7 +67,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -119,10 +118,8 @@ import moe.ouom.neriplayer.ui.viewmodel.album.isNeteaseAlbumNavigationSource
 import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
 import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
+import moe.ouom.neriplayer.util.format.formatDateTime
 import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
@@ -647,10 +644,9 @@ private fun PlaybackStatsAction(song: SongItem) {
     )
     if (!showDialog) return
 
-    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
-    val dateFormat = remember(locale) { SimpleDateFormat("yyyy/MM/dd HH:mm", locale) }
-    val firstPlayedText = remember(resolvedTrackStat.firstPlayedAt, dateFormat) {
-        dateFormat.format(Date(resolvedTrackStat.firstPlayedAt))
+    val context = LocalContext.current
+    val firstPlayedText = remember(resolvedTrackStat.firstPlayedAt, context) {
+        formatDateTime(context, resolvedTrackStat.firstPlayedAt)
     }
     val totalSeconds = resolvedTrackStat.totalListenMs / 1000
     val hours = totalSeconds / 3600

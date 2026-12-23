@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="bili_web_login">Bilibili-Webanmeldung</string>
+    <string name="bili_qr_login">Bilibili-QR-Anmeldung</string>
+    <string name="bili_qr_login_title">Bilibili-Konto verbinden</string>
+    <string name="bili_qr_login_subtitle">Mit der Bilibili-App scannen und zurückkommen</string>
+    <string name="bili_qr_login_loading">QR-Code wird erstellt…</string>
+    <string name="bili_qr_login_waiting">Mit der Bilibili-App scannen</string>
+    <string name="bili_qr_login_scanned">Gescannt. Bestätige die Anmeldung am Handy</string>
+    <string name="bili_qr_login_expired">QR-Code abgelaufen. Neu laden</string>
+    <string name="bili_qr_login_failed">Bilibili-QR-Anmeldung fehlgeschlagen: %1$s</string>
+    <string name="bili_qr_login_retry">QR-Code neu laden</string>
+    <string name="bili_qr_login_web_fallback">Ersatzweise im Web anmelden</string>
+    <string name="bili_qr_login_cookie_incomplete">Anmeldung unvollständig. Versuch es erneut.</string>
+    <string name="bili_qr_login_hint">Der Code kommt von Bilibili. Nach dem Bestätigen bist du angemeldet.</string>
+    <string name="bili_loading_favorites">Favoriten werden geladen…</string>
+    <string name="bili_loading_watch_later">„Später ansehen“ wird geladen…</string>
+    <string name="bili_watch_later_account_changed">Dein Bilibili-Konto hat gewechselt. Öffne „Später ansehen“ neu.</string>
+    <string name="bili_favorites_incomplete">Einige Favoriten nicht geladen. Später aktualisieren.</string>
+    <string name="bili_get_parts_failed">Teile nicht geladen</string>
+    <string name="bili_cc_subtitle_manage">CC-Untertitel</string>
+    <string name="bili_cc_subtitle_auto">Automatisch (Chinesisch zuerst)</string>
+    <string name="bili_cc_subtitle_auto_desc">Die vom Video angebotene Spur automatisch wählen</string>
+    <string name="bili_cc_subtitle_ai_badge">KI-Untertitel</string>
+    <string name="bili_cc_subtitle_current">Aktuell: %1$s</string>
+    <string name="bili_cc_subtitle_empty">Dieses Video hat keine CC-Untertitel</string>
+    <string name="bili_cc_subtitle_login_required">Für CC-Untertitel bei Bilibili anmelden</string>
+    <string name="bili_cc_subtitle_load_failed">Untertitelspuren nicht lesbar</string>
+    <string name="bili_cc_subtitle_language_dialog_title">Standard-CC-Untertitelspur wählen</string>
+    <string name="bili_cc_subtitle_lang_zh_hans">Chinesisch (vereinfacht)</string>
+    <string name="bili_cc_subtitle_lang_zh_hant">Chinesisch (traditionell)</string>
+    <string name="bili_cc_subtitle_lang_zh_ai">Chinesisch (automatisch erzeugt)</string>
+    <string name="bili_cc_subtitle_lang_en">Englisch</string>
+    <string name="bili_cc_subtitle_lang_ja">Japanisch</string>
+    <string name="bili_cc_subtitle_lang_ko">Koreanisch</string>
+    <string name="settings_bili_cc_subtitle_group">Bilibili-CC-Untertitel</string>
+    <string name="settings_bili_cc_subtitle_group_enabled">An · %1$s</string>
+    <string name="settings_bili_cc_subtitle_group_disabled">Aus</string>
+    <string name="bili_cc_subtitle_off">CC-Untertitel ausschalten</string>
+    <string name="bili_cc_subtitle_off_desc">Video-Untertitel nicht als Songtext nutzen</string>
+    <string name="bili_cc_subtitle_ai_fallback">KI-Untertitel als Ersatz</string>
+</resources>

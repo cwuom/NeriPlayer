@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Artiste inconnu</string>
+    <string name="music_get_detail_failed">Impossible d’obtenir les détails</string>
+    <string name="music_edit_info">Modifier les infos</string>
+    <string name="music_edit_cover">Modifier la pochette</string>
+    <string name="music_edit_title">Modifier le titre</string>
+    <string name="music_edit_artist">Modifier l’artiste</string>
+    <string name="music_cover_url">URL de la pochette</string>
+    <string name="music_cover_url_hint">Saisissez l’URL de l’image</string>
+    <string name="music_auto_fill">Remplissage auto</string>
+    <string name="music_auto_fill_custom_title">Titre personnalisé</string>
+    <string name="music_auto_fill_custom_title_hint">Titre à utiliser pour la recherche automatique</string>
+    <string name="music_save_changes">Enregistrer</string>
+    <string name="music_select_result">Choisir un résultat</string>
+    <string name="music_edit_lyrics">Modifier les paroles</string>
+    <string name="music_auto_fill_select">Choisir quoi remplir</string>
+    <string name="music_auto_fill_lyrics">Remplir les paroles</string>
+    <string name="music_auto_fill_cover">Remplir la pochette</string>
+    <string name="music_auto_fill_title">Remplir le titre</string>
+    <string name="music_auto_fill_artist">Remplir l’artiste</string>
+    <string name="cover_download_unavailable">Aucune pochette à télécharger</string>
+    <string name="cover_download_success">Pochette enregistrée : %s</string>
+    <string name="cover_download_failed">Pochette non enregistrée : %s</string>
+    <string name="music_cover_import_failed">Impossible d’importer l’image</string>
+    <string name="cover_download_permission_required">Autorisez le stockage avant d’enregistrer des pochettes</string>
+    <string name="cover_preview_unavailable">Aucune pochette à prévisualiser</string>
+    <string name="cover_preview_title">Pochette</string>
+    <string name="cover_preview_image_content_description">Pochette en taille réelle</string>
+    <string name="cover_preview_image_content_description_named">Pochette en grand de %s</string>
+    <string name="cover_preview_zoom_hint">Pincez pour zoomer · Glissez pour explorer</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Réinitialiser le zoom</string>
+    <string name="music_view_album">Voir l’album %s</string>
+</resources>

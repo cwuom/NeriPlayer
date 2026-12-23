@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="artist_song_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="one">%d albüm</item>
+        <item quantity="other">%d albüm</item>
+    </plurals>
+    <plurals name="library_song_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
+    <plurals name="library_video_count">
+        <item quantity="one">%d video</item>
+        <item quantity="other">%d video</item>
+    </plurals>
+    <plurals name="library_delete_selected_confirm">
+        <item quantity="one">%d çalma listesi silinsin mi? Hemen ardından geri alabilirsiniz.</item>
+        <item quantity="other">%d çalma listesi silinsin mi? Hemen ardından geri alabilirsiniz.</item>
+    </plurals>
+</resources>

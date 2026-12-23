@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.settings.route
 
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.settings.appearance.DEFAULT_ENHANCED_ADVANCED_BLUR_RADIUS_DP
@@ -151,7 +152,8 @@ internal data class AppPlaybackSettingsState(
 internal data class AppOtherSettingsState(
     val homeCards: AppHomeCardsSettingsState,
     val storage: AppStorageSettingsState,
-    val internationalizationEnabled: Boolean
+    val internationalizationEnabled: Boolean,
+    val contentRegion: ContentRegion = ContentRegion.AUTOMATIC
 )
 
 private data class AppPlaybackSettingsCore(
@@ -417,9 +419,10 @@ internal fun appSettingsRouteStateFlow(repo: SettingsRepository): Flow<AppSettin
         )
     }
     val other = combine(
-        homeCardsSettingsFlow(repo), storageSettingsFlow(repo), repo.internationalizationEnabledFlow
-    ) { homeCards, storage, internationalizationEnabled ->
-        AppOtherSettingsState(homeCards, storage, internationalizationEnabled)
+        homeCardsSettingsFlow(repo), storageSettingsFlow(repo),
+        repo.internationalizationEnabledFlow, repo.contentRegionFlow
+    ) { homeCards, storage, internationalizationEnabled, contentRegion ->
+        AppOtherSettingsState(homeCards, storage, internationalizationEnabled, contentRegion)
     }
     return combine(appearance, lyrics, playback, other) { appearance, lyrics, playback, other ->
         AppSettingsRouteState(appearance, lyrics, playback, other)

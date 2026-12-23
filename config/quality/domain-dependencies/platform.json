@@ -2502,6 +2502,7 @@
       "moe.ouom.neriplayer.platform.search.api.SearchApi",
       "moe.ouom.neriplayer.platform.search.api.client.QQMusicSearchApi",
       "moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient",
+      "moe.ouom.neriplayer.common.locale.LocalizedPlaceholders",
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.lyrics.parser.LyricCreditFilterKt",
       "moe.ouom.neriplayer.lyrics.parser.LyricEntryTransformsKt",
@@ -2541,6 +2542,9 @@
     "descriptor_only": [],
     "excluded_packages": [
       "moe.ouom.neriplayer.platform.lyrics.api."
-    ]
+    ],
+    "reasons": {
+      "moe.ouom.neriplayer.common.locale.LocalizedPlaceholders": "歌手名可能是任一界面语言的“未知艺术家”，匹配歌词时都要当作没有歌手"
+    }
   }
 ]

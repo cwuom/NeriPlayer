@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webdav_cleartext_warning">HTTP không mã hóa. Người khác có thể đọc mật khẩu và dữ liệu đồng bộ. Nên dùng HTTPS.</string>
+    <string name="webdav_cleartext_confirm_title">Dùng kết nối HTTP không an toàn?</string>
+    <string name="webdav_cleartext_confirm_message">Mật khẩu WebDAV sẽ được gửi không mã hóa và người khác trong mạng có thể đọc được. Nên dùng HTTPS.</string>
+    <string name="webdav_cleartext_confirm">Vẫn xác minh và lưu</string>
+    <string name="webdav_cleartext_cancel">Quay lại sửa</string>
+</resources>

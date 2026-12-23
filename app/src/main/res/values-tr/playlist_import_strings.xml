@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">Çalma listesi içe aktar</string>
+    <string name="playlist_import_entry">Panodan çalma listesi içe aktar</string>
+    <string name="playlist_import_default_name">İçe aktarılan liste</string>
+    <string name="playlist_import_status_uncertain">Onaylanacak</string>
+    <string name="playlist_import_pick">Seç</string>
+    <string name="playlist_import_input_placeholder">Her satıra bir şarkı: Ad - Sanatçı\nListe bağlantıları da olur</string>
+    <string name="playlist_import_paste">Panodan yapıştır</string>
+    <string name="playlist_import_clear">Temizle</string>
+    <string name="playlist_import_clipboard_empty">Panoda metin yok</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="one">%1$d satır</item>
+        <item quantity="other">%1$d satır</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">Şarkı tanınamadı. Metnin biçimini kontrol edin.</string>
+    <string name="playlist_import_parsing">Tanınıyor</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="one">%1$d şarkı</item>
+        <item quantity="other">%1$d şarkı</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="one">%1$d liste bağlantısı</item>
+        <item quantity="other">%1$d liste bağlantısı</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="one">%1$d yinelenen kaldırıldı</item>
+        <item quantity="other">%1$d yinelenen kaldırıldı</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="one">Sınır aşıldı. Son %1$d şarkı içe aktarılmayacak.</item>
+        <item quantity="other">Sınır aşıldı. Son %1$d şarkı içe aktarılmayacak.</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="one">%1$d tane daha</item>
+        <item quantity="other">%1$d tane daha</item>
+    </plurals>
+    <string name="playlist_import_link_hint">Bağlantılardaki şarkılar eşleştirme başlayınca yüklenir</string>
+    <string name="playlist_import_order_title">Satırdaki sıra</string>
+    <string name="playlist_import_order_auto">Otomatik</string>
+    <string name="playlist_import_order_title_first">Önce şarkı adı</string>
+    <string name="playlist_import_order_artist_first">Önce sanatçı</string>
+    <string name="playlist_import_start">Eşleştirmeyi başlat</string>
+    <string name="playlist_import_resolving">Liste bağlantıları yükleniyor</string>
+    <string name="playlist_import_matching">Şarkılar eşleştiriliyor</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">İptal</string>
+    <string name="playlist_import_name_label">Çalma listesi adı</string>
+    <string name="playlist_import_name_append">Bu liste zaten var. Şarkılar ona eklenecek.</string>
+    <string name="playlist_import_fetch_lyrics">Bilibili şarkılarına söz ekle</string>
+    <string name="playlist_import_fetch_lyrics_hint">Önce Kugou, sonra QQ Music kullanılır</string>
+    <string name="playlist_import_select_all">Tümünü seç</string>
+    <string name="playlist_import_filter_empty">Şarkı yok</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">Eşleşen kaynak bulunamadı</string>
+    <string name="playlist_import_original_text">Özgün metin: %1$s</string>
+    <string name="playlist_import_include">Bu şarkıyı içe aktar</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="one">%1$d bağlantı yüklenemedi. Gizli veya süresi dolmuş olabilir.</item>
+        <item quantity="other">%1$d bağlantı yüklenemedi. Gizli veya süresi dolmuş olabilirler.</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="one">Platform listedeki %1$d şarkıyı döndürmedi</item>
+        <item quantity="other">Platform listedeki %1$d şarkıyı döndürmedi</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="one">NetEase kullanılamıyor. %1$d şarkı yalnızca Bilibili\'de arandı.</item>
+        <item quantity="other">NetEase kullanılamıyor. %1$d şarkı yalnızca Bilibili\'de arandı.</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">Kaynak seçin</string>
+    <string name="playlist_import_candidates_empty">Kaynak bulunamadı</string>
+    <string name="playlist_import_candidates_skip">Bu şarkıyı içe aktarma</string>
+    <string name="playlist_import_importing">Kapaklar ve sözler ekleniyor</string>
+    <string name="playlist_import_importing_plain">Çalma listesi kaydediliyor</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="one">%1$d şarkı zaten listedeydi</item>
+        <item quantity="other">%1$d şarkı zaten listedeydi</item>
+    </plurals>
+    <string name="playlist_import_done_open">Listeyi aç</string>
+    <string name="playlist_import_done_again">Başka bir tane aktar</string>
+    <string name="playlist_import_error_nothing_found">İçe aktarılacak şarkı bulunamadı</string>
+    <string name="playlist_import_error_links_failed">Bağlantı yüklenemedi. Gizli veya süresi dolmuş olabilir.</string>
+    <string name="playlist_import_error_nothing_selected">İçe aktarılacak şarkıları seçin</string>
+    <string name="playlist_import_error_name_reserved">Bu ad ayrılmış. Başka bir ad deneyin.</string>
+    <string name="playlist_import_error_save_failed">İçe aktarılamadı. Daha sonra tekrar deneyin.</string>
+    <string name="playlist_import_leave_title">İçe aktarmadan vazgeçilsin mi?</string>
+    <string name="playlist_import_leave_message">Tamamlanan eşleştirmeler saklanmaz.</string>
+    <string name="playlist_import_leave_confirm">Vazgeç</string>
+    <string name="playlist_import_leave_stay">Devam et</string>
+    <string name="playlist_import_first_line_as_name">İlk satırı liste adı olarak kullan</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">Tümü</string>
+    <string name="playlist_import_filter_uncertain">Kontrol edilecek</string>
+    <string name="playlist_import_filter_unmatched">Eşleşme yok</string>
+    <string name="playlist_import_action">İçe aktar</string>
+    <string name="playlist_import_stop">Durdur</string>
+    <string name="playlist_import_preview">Önizle</string>
+    <string name="playlist_import_preview_stop">Önizlemeyi durdur</string>
+    <string name="playlist_import_error_preview_failed">Önizlenemedi. Daha sonra tekrar deneyin.</string>
+    <string name="playlist_import_error_preview_blocked">Birlikte dinlerken önizleme kullanılamaz</string>
+    <string name="playlist_import_done_stat_added">Aktarılan</string>
+    <string name="playlist_import_done_stat_lyrics">Sözler</string>
+    <string name="playlist_import_done_finish">Bitti</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="one">%1$d şarkı seçildi</item>
+        <item quantity="other">%1$d şarkı seçildi</item>
+    </plurals>
+    <string name="playlist_import_review_ready">Eşleştirme tamamlandı</string>
+    <string name="playlist_import_section_tracks">Şarkılar</string>
+    <string name="playlist_import_select_none">Hiçbirini seçme</string>
+    <string name="playlist_import_name_new">Yeni bir çalma listesi oluşturulacak</string>
+    <string name="playlist_import_done_title">İçe aktarma tamamlandı</string>
+    <string name="playlist_import_done_created">“%1$s” oluşturuldu</string>
+    <string name="playlist_import_done_appended">“%1$s” listesine eklendi</string>
+</resources>

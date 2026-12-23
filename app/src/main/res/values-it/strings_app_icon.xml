@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Icona dell\'app</string>
+    <string name="app_icon_search_desc">Icona per schermata Home, notifiche e widget</string>
+    <string name="app_icon_change">Cambia icona dell\'app</string>
+    <string name="app_icon_classic">Classica</string>
+    <string name="app_icon_classic_desc">L\'icona predefinita di NeriPlayer</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_sakura_desc">Il simbolo di Neri su rosa ciliegio</string>
+    <string name="app_icon_minimal">Minimale</string>
+    <string name="app_icon_minimal_desc">La lettera N poggiata su una nota</string>
+    <string name="app_icon_wave">Ritmo</string>
+    <string name="app_icon_wave_desc">Cinque barre di equalizzatore che formano una N</string>
+    <string name="app_icon_ribbon">Fiocco</string>
+    <string name="app_icon_ribbon_desc">Il fiocco di Neri, con due tasti play come ali</string>
+    <string name="app_icon_gold">Oro</string>
+    <string name="app_icon_gold_desc">Anello di avanzamento, tasto play e gatto</string>
+    <string name="app_icon_vinyl">Vinile</string>
+    <string name="app_icon_vinyl_desc">Un disco con Neri sull\'etichetta</string>
+    <string name="app_icon_cassette">Cassetta</string>
+    <string name="app_icon_cassette_desc">Un vecchio nastro con il gatto seduto sopra</string>
+    <string name="app_icon_ink">Colline</string>
+    <string name="app_icon_ink_desc">Il gatto guarda un disco tramontare dietro le colline</string>
+    <string name="app_icon_custom">Personale</string>
+    <string name="app_icon_custom_desc">Un\'immagine dalla galleria</string>
+    <string name="app_icon_note_preset">Cambia schermata Home, splash screen, notifiche e widget. Se l\'icona sparisce dalla Home, aggiungila di nuovo dall\'elenco app.</string>
+    <string name="app_icon_note_custom">La tua immagine è usata nell\'app, nei widget e nelle card da condividere. Android non la accetta come icona, ma puoi aggiungere una scorciatoia.</string>
+    <string name="app_icon_replace_image">Cambia immagine</string>
+    <string name="app_icon_add_to_home">Aggiungi alla schermata Home</string>
+    <string name="app_icon_apply">Usa questa icona</string>
+    <string name="app_icon_in_use">In uso</string>
+    <string name="app_icon_applied">Icona dell\'app cambiata</string>
+    <string name="app_icon_launcher_failed">Android non ha consentito di cambiare l\'icona nella Home. È cambiata ovunque altrove.</string>
+    <string name="app_icon_save_failed">Impossibile salvare l\'icona. Riprova.</string>
+    <string name="app_icon_image_failed">Immagine non utilizzabile. Provane un\'altra.</string>
+    <string name="app_icon_crop_title">Regola area dell\'icona</string>
+    <string name="app_icon_crop_hint">Trascina per spostare, pizzica per zoomare</string>
+    <string name="app_icon_crop_confirm">Usa</string>
+</resources>

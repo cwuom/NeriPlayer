@@ -148,7 +148,7 @@ private fun StartupPrivacyPrincipleCard(
     OnboardingGlassSurface(
         modifier = modifier,
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -209,7 +209,7 @@ private fun StartupPrivacyPolicyCard(onClick: () -> Unit, modifier: Modifier = M
             .clip(OnboardingCardShape)
             .clickable(role = Role.Button, onClick = onClick),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh,
+        color = onboardingCardColor(),
         border = if (clean) BorderStroke(0.5.dp, colors.outlineVariant) else null
     ) {
         Row(

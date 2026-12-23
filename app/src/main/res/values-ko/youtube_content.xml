@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">기본 콘텐츠 언어</string>
+    <string name="youtube_content_country">기본 콘텐츠 국가/지역</string>
+    <string name="youtube_content_automatic">자동(%1$s)</string>
+    <string name="youtube_content_hide_explicit">선정적인 콘텐츠 숨기기</string>
+    <string name="youtube_content_hide_videos">뮤직비디오 숨기기</string>
+</resources>
