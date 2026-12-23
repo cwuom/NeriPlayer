@@ -115,7 +115,9 @@ class AppMods internal constructor(
         if (!manager.hooks.isActive(ModHook.RecordHistory)) return history.record(song)
         // 长音频边放边记位置，没有回答之前也不能先替它记下
         history.withhold(song)
-        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song) } }
+        // 回答有快有慢，按开始放的时间记，先放的才不会排到后放的前面
+        val startedAt = System.currentTimeMillis()
+        scope.launch { if (playback.mayRemember(song)) withContext(Dispatchers.Main) { history.record(song, startedAt) } }
     }
 
     private fun playlistFlow() = LocalPlaylistRepository.getInstance(context).playlists.map { playlists ->
