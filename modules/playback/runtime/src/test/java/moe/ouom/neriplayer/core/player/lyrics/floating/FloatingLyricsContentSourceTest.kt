@@ -27,8 +27,22 @@ class FloatingLyricsContentSourceTest {
         }
 
         assertEquals(8_000L, silenceAt(2_000L))
+        assertEquals(2_000L, silenceAt(38_000L))
         assertEquals(20_000L, silenceAt(20_000L))
+        assertEquals(19_000L, silenceAt(21_000L))
         assertNull(silenceAt(60_000L))
+    }
+
+    @Test
+    fun `blank rows also count down and a long break stays folded until the next line`() {
+        val lines = listOf(LyricEntry("first", 0, 1_000), LyricEntry(" ", 1_000, 5_000), LyricEntry("last", 5_000, 6_000))
+        source.update("song", lines, emptyMap(), 500, 0)
+        source.update("song", lines, emptyMap(), 2_000, 0)
+        assertEquals(3_000L, source.content.value.silenceMs)
+        assertNull(source.content.value.islandLine)
+        source.update("song", lines, emptyMap(), 4_000, 0)
+        assertEquals(1_000L, source.content.value.silenceMs)
+        assertNull(source.content.value.islandLine)
     }
 
     @Test
@@ -121,5 +135,6 @@ class FloatingLyricsContentSourceTest {
         assertNull(source.content.value.lyric)
         source.update("song", lyrics, emptyMap(), Long.MIN_VALUE, -1000L)
         assertNull(source.content.value.lyric)
+        assertEquals(Long.MAX_VALUE, source.content.value.silenceMs)
     }
 }

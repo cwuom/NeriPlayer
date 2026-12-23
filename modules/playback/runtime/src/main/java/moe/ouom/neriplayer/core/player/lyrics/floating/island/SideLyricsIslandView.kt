@@ -66,9 +66,9 @@ internal class SideLyricsIslandView(
     context: Context,
     private val onBlurReady: () -> Unit = {}
 ) : View(context) {
-    private val density = resources.displayMetrics.density
+    private var density = resources.displayMetrics.density
     private val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SIZE_SP, resources.displayMetrics)
+        textSize = resolveTextSize()
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
     }
     private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -77,8 +77,8 @@ internal class SideLyricsIslandView(
     private val body = RectF()
     private val textArea = RectF()
     private val bodyPath = Path()
-    private val emPx = textPaint.textSize
-    private val verticalLayout = VerticalLyricsLayout(emPx, textPaint::measureText)
+    private val emPx get() = textPaint.textSize
+    private var verticalLayout = VerticalLyricsLayout(emPx, textPaint::measureText)
     private val icon: Drawable? =
         ContextCompat.getDrawable(context, AppIconStore.notificationIconRes(context))?.mutate()
     private var blur: SideIslandBlur? = null
@@ -116,10 +116,19 @@ internal class SideLyricsIslandView(
         }
 
     val canBlur: Boolean get() = blur != null
-    val marginPx = ISLAND_MARGIN_DP * density
-    val shadowRoomPx = SHADOW_ROOM_DP * density
-    val handleWindowWidth = (HANDLE_TOUCH_WIDTH_DP * density).toInt()
-    val handleWindowHeight = ((HANDLE_HEIGHT_DP + 2 * HANDLE_TOUCH_PADDING_DP) * density).toInt()
+    val marginPx get() = ISLAND_MARGIN_DP * density
+    val shadowRoomPx get() = SHADOW_ROOM_DP * density
+    val handleWindowWidth get() = (HANDLE_TOUCH_WIDTH_DP * density).toInt()
+    val handleWindowHeight get() = ((HANDLE_HEIGHT_DP + 2 * HANDLE_TOUCH_PADDING_DP) * density).toInt()
+
+    private fun resolveTextSize(): Float =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, TEXT_SIZE_SP, resources.displayMetrics)
+
+    fun refreshMetrics() {
+        density = resources.displayMetrics.density
+        textPaint.textSize = resolveTextSize()
+        verticalLayout = VerticalLyricsLayout(emPx, textPaint::measureText)
+    }
 
     fun setLine(nextLine: SideIslandLine, maxHeight: Float) {
         line = nextLine
@@ -130,7 +139,6 @@ internal class SideLyricsIslandView(
         } else {
             ColumnLyrics(verticalLayout.layout(text, (maxHeight - chromeHeight()).coerceAtLeast(emPx)), emPx)
         }
-        if (next == lyrics) return
         if (next.text != lyrics.text) {
             previousLyrics = lyrics
             textProgress = 0f

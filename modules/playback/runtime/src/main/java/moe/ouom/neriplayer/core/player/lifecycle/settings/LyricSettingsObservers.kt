@@ -2,12 +2,15 @@ package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.appicon.AppIconStore
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
@@ -136,7 +139,7 @@ internal class LyricSettingsObservers(
         val placements = Channel<FloatingLyricsSideIsland>(Channel.CONFLATED)
         FloatingLyricsOverlayManager.setSideIslandChangeListener { placements.trySend(it) }
         session.ioScope.launch {
-            for (placement in placements) settingsRepo().setFloatingLyricsSideIslandPlacement(placement)
+            persistSideIslandPlacements(placements) { settingsRepo().setFloatingLyricsSideIslandPlacement(it) }
         }
         observeSideIslandColor()
         session.ioScope.launch {
@@ -289,5 +292,15 @@ internal class LyricSettingsObservers(
                 externalLyricOutput.updateLyriconLyricOffset()
             }
         }
+    }
+}
+
+internal suspend fun persistSideIslandPlacements(
+    placements: ReceiveChannel<FloatingLyricsSideIsland>,
+    save: suspend (FloatingLyricsSideIsland) -> Unit
+) {
+    for (placement in placements) {
+        runCatchingNonCancellation { save(placement) }
+            .logFailure("SideLyricsIsland") { "save side lyrics island position failed" }
     }
 }

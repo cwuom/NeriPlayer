@@ -66,6 +66,7 @@ internal class FloatingLyricsOverlayController {
     private var displayedContent = FloatingLyricsContent()
     private var pendingContent = FloatingLyricsContent()
     private var playbackActive = false
+    private var playedSongKey: String? = null
     private var longPressDragController: FloatingLyricsLongPressDragController? = null
     private var longPressDragInProgress = false
     private var positionChangeListener: ((Float, Float, Boolean) -> Unit)? = null
@@ -204,6 +205,14 @@ internal class FloatingLyricsOverlayController {
     internal fun updateContent(content: FloatingLyricsContent) {
         runOnMain {
             if (pendingContent == content) return@runOnMain
+            if (content.songKey != pendingContent.songKey) {
+                playedSongKey = content.songKey.takeIf { playbackActive }
+            } else if (pendingContent.silenceMs != null && content.silenceMs != null &&
+                pendingContent.islandLine == content.islandLine
+            ) {
+                // 间隔倒计时不需要每次都刷新悬浮窗
+                return@runOnMain
+            }
             pendingContent = content
             scheduleContentUpdate()
         }
@@ -215,6 +224,7 @@ internal class FloatingLyricsOverlayController {
                 return@runOnMain
             }
             playbackActive = isPlaying
+            if (isPlaying) playedSongKey = pendingContent.songKey
             if (preferences.sideIsland.enabled) syncOverlay()
             lyricTextView?.setPlaybackActive(isPlaying)
             translationTextView?.setPlaybackActive(isPlaying)
@@ -242,6 +252,7 @@ internal class FloatingLyricsOverlayController {
             layoutUpdateScheduled = false
             startedActivityCount = 0
             playbackActive = false
+            playedSongKey = null
             positionChangeListener = null
             sideIslandChangeListener = null
             sideIsland = null
@@ -326,8 +337,7 @@ internal class FloatingLyricsOverlayController {
     /** 小岛在没有歌词时收成细线，但打开应用后还没播放过就不该冒出来 */
     private fun hasContentToShow(): Boolean {
         if (!displayedContent.lyric.isNullOrBlank()) return true
-        val hasSong = preferences.sideIsland.enabled && displayedContent.songKey != null
-        return hasSong && (playbackActive || sideIsland?.isShown == true)
+        return preferences.sideIsland.enabled && playedSongKey != null && playedSongKey == displayedContent.songKey
     }
 
     private fun isHiddenWhileAppIsVisible(): Boolean =

@@ -587,6 +587,22 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `a seek clears the held line even inside the same short break`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        val first = LyricEntry("first", 0, 1_000)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), listOf(first, LyricEntry("second", 5_000, 6_000)))
+        owner.updateLine(500)
+        owner.updateLine(3_000)
+        assertNull(owner.floatingLyricsContent.value.lyric)
+        assertEquals(first, owner.floatingLyricsContent.value.islandLine)
+
+        owner.updateLine(3_500, fromSeek = true)
+        owner.updateLine(3_600)
+        assertNull(owner.floatingLyricsContent.value.islandLine)
+    }
+
+    @Test
     fun `realtime cadence needs a realtime surface and a lyric payload`() {
         owner.replaceLoadedLyricsForTest(song.stableKey(), lyrics)
         val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP

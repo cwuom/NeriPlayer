@@ -16,8 +16,15 @@ internal data class FloatingLyricsContent(
     val secondNextLyric: String? = null,
     val line: LyricEntry? = null,
     val offsetMs: Long = 0L,
-    val silenceMs: Long? = null
-)
+    val silenceMs: Long? = null,
+    private val heldLine: LyricEntry? = null
+) {
+    /** 横排和预览仍然留空，只有小岛在自然播放的短间隔里延续上一句 */
+    val islandLine: LyricEntry?
+        get() = line ?: heldLine?.takeIf { silenceMs != null && silenceMs in 0 until MIN_FOLDED_MS }
+}
+
+private const val MIN_FOLDED_MS = 3_000L
 
 /** Owns an atomic lyric window. Immutable timeline inputs are cached until the active index changes. */
 internal class FloatingLyricsContentSource {
@@ -35,24 +42,32 @@ internal class FloatingLyricsContentSource {
         lyrics: List<LyricEntry>,
         translations: Map<Int, LyricEntry>,
         positionMs: Long,
-        offsetMs: Long
+        offsetMs: Long,
+        fromSeek: Boolean = false
     ) {
         val targetMs = externalLyricTimeMs(positionMs, offsetMs)
         val index = findCurrentExternalBluetoothLyricIndex(lyrics, targetMs)
-        val startedIndex = lastStartedLyricIndex(lyrics, targetMs)
-        val slot = if (index >= 0) index else -startedIndex - 2
-        if (cachedLyrics === lyrics && cachedTranslations === translations &&
-            cachedIndex == slot && cachedSongKey == songKey && cachedOffsetMs == offsetMs
-        ) return
+        val sameTimeline = cachedLyrics === lyrics && cachedSongKey == songKey && cachedOffsetMs == offsetMs
+        if (index >= 0 && cachedIndex == index && sameTimeline && cachedTranslations === translations) return
+        val current = lyrics.getOrNull(index)?.text.visibleText()
         cachedLyrics = lyrics
         cachedTranslations = translations
-        cachedIndex = slot
+        cachedIndex = if (current == null) -1 else index
         cachedSongKey = songKey
         cachedOffsetMs = offsetMs
-        val current = lyrics.getOrNull(index)?.text.visibleText()
         mutableContent.value = if (current == null) {
+            val startedIndex = lastStartedLyricIndex(lyrics, targetMs)
             val nextLine = lyrics.getOrNull(nextVisibleIndex(lyrics, startedIndex + 1))
-            FloatingLyricsContent(songKey = songKey, silenceMs = nextLine?.let { it.startTimeMs - targetMs })
+            val prior = mutableContent.value.islandLine.takeIf { sameTimeline && !fromSeek }
+            FloatingLyricsContent(
+                songKey = songKey,
+                silenceMs = nextLine?.let { next ->
+                    val remaining = next.startTimeMs - targetMs
+                    if (remaining < 0) Long.MAX_VALUE else remaining
+                },
+                heldLine = prior,
+                offsetMs = offsetMs
+            )
         } else {
             val nextIndex = nextVisibleIndex(lyrics, index + 1)
             val secondIndex = nextVisibleIndex(lyrics, nextIndex.takeIf { it >= 0 }?.plus(1) ?: lyrics.size)

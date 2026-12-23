@@ -226,7 +226,7 @@ internal class PlaybackSeek(
         if (playerPreferences.lyricOutput.lyriconEnabled) {
             LyriconManager.setPosition(positionMs)
         }
-        externalLyricOutput.updateLine(positionMs)
+        externalLyricOutput.updateLine(positionMs, fromSeek = true)
         runtimeSession.playbackStatsOwner.onManualSeek(positionMs)
         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, positionMs)
     }

@@ -40,7 +40,7 @@ internal class SideLyricsIslandWindow(
     private val windowManager: WindowManager,
     private val onStateChanged: (FloatingLyricsSideIsland) -> Unit
 ) {
-    private val density = context.resources.displayMetrics.density
+    private var density = context.resources.displayMetrics.density
     private var view: SideLyricsIslandView? = null
     private var params: WindowManager.LayoutParams? = null
     private var touchListener: SideLyricsIslandTouchListener? = null
@@ -55,7 +55,6 @@ internal class SideLyricsIslandWindow(
     private var added = false
     private var appliedGravity = Gravity.NO_GRAVITY
     private val folded: Boolean get() = state.collapsed || line.text.isEmpty()
-    val isShown: Boolean get() = view != null
     private var blurListener: Consumer<Boolean>? = null
 
     fun show(nextLine: SideIslandLine, nextState: FloatingLyricsSideIsland): Boolean {
@@ -63,9 +62,8 @@ internal class SideLyricsIslandWindow(
             line = nextLine
             return attach(nextState)
         }
-        val shownLine = if (nextLine.isShortPause) line else nextLine
-        if (shownLine == line && nextState == state) return true
-        line = shownLine
+        if (nextLine == line && nextState == state) return true
+        line = nextLine
         if (dragging) return true
         state = nextState
         applyEdge()
@@ -117,8 +115,10 @@ internal class SideLyricsIslandWindow(
     }
 
     fun onConfigurationChanged() {
-        if (view == null) return
+        val island = view ?: return
         touchListener?.cancel()
+        density = context.resources.displayMetrics.density
+        island.refreshMetrics()
         settle(animate = false)
         updateColors(animate = true)
     }

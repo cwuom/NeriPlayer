@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.lyrics.floating.island
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
@@ -15,6 +16,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayController
 import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContent
+import moe.ouom.neriplayer.core.player.lyrics.floating.FloatingLyricsContentSource
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import org.junit.After
@@ -24,8 +27,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadow.api.Shadow
 import org.robolectric.shadows.ShadowSettings
 import org.robolectric.shadows.ShadowWindowManagerImpl
@@ -137,14 +143,28 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
-    fun `a short pause keeps the last lyric open`() {
-        show(FloatingLyricsSideIsland(enabled = true), lyric = "上一句")
-
-        controller.updateContent(FloatingLyricsContent(songKey = "song", silenceMs = 1_200L))
-        idle()
-
+    fun `only a natural short pause keeps the last lyric open`() {
+        val source = FloatingLyricsContentSource()
+        val lines = listOf(LyricEntry("上一句", 0, 1_000), LyricEntry("下一句", 5_000, 7_000))
+        fun playAt(time: Long, fromSeek: Boolean = false) {
+            source.update("song", lines, emptyMap(), time, 0, fromSeek)
+            controller.updateContent(source.content.value)
+            idle()
+        }
+        controller.updatePreferences(preferences(FloatingLyricsSideIsland(enabled = true)))
+        controller.updatePlaybackState(true)
+        playAt(500)
+        playAt(3_800)
         assertEquals(1f, island().frame.expansion)
         assertEquals("上一句", island().lyrics.text)
+
+        playAt(6_000)
+        controller.updatePlaybackState(false)
+        playAt(3_800, fromSeek = true)
+        assertEquals(0f, island().frame.expansion)
+        playAt(5_000)
+        assertEquals("下一句", island().lyrics.text)
+        assertEquals(1f, island().frame.expansion)
     }
 
     @Test
@@ -174,6 +194,24 @@ class SideLyricsIslandOverlayTest {
         assertEquals(1, views().size)
 
         controller.updateContent(FloatingLyricsContent())
+        idle()
+        assertTrue(views().isEmpty())
+    }
+
+    @Test
+    fun `a paused handle returns after leaving the app but does not follow an unplayed song`() {
+        controller.updatePreferences(preferences(FloatingLyricsSideIsland(enabled = true)).copy(hideInApp = true))
+        controller.updateContent(FloatingLyricsContent(songKey = "one"))
+        controller.updatePlaybackState(true)
+        idle()
+        controller.updatePlaybackState(false)
+        val activity = Robolectric.buildActivity(Activity::class.java).setup()
+        assertTrue(views().none { it is SideLyricsIslandView })
+        activity.pause().stop().destroy()
+        idle()
+        assertEquals(0f, island().frame.expansion)
+
+        controller.updateContent(FloatingLyricsContent(songKey = "two"))
         idle()
         assertTrue(views().isEmpty())
     }
@@ -301,6 +339,29 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `font scale changes remeasure both layouts without waiting for another line`() {
+        val scale = RuntimeEnvironment.getFontScale()
+        fun changeScale(value: Float) {
+            RuntimeEnvironment.setFontScale(value)
+            app.onConfigurationChanged(Configuration(app.resources.configuration))
+            idle()
+        }
+        try {
+            for (text in listOf("短句", "Hi 世界")) {
+                changeScale(1f)
+                show(FloatingLyricsSideIsland(enabled = true), lyric = text)
+                val height = params().height
+                changeScale(1.5f)
+                assertEquals(text, island().lyrics.text)
+                assertTrue(text, params().height > height)
+            }
+        } finally {
+            changeScale(scale)
+        }
+    }
+
+    @Test
     fun `rotation keeps it on screen`() {
         show(FloatingLyricsSideIsland(enabled = true, positionY = 1f))
 
@@ -315,7 +376,8 @@ class SideLyricsIslandOverlayTest {
 
     private fun show(island: FloatingLyricsSideIsland, lyric: String = "微微笑小时候的梦我知道") {
         controller.updatePreferences(preferences(island))
-        controller.updateContent(lyric, null)
+        controller.updatePlaybackState(true)
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = lyric))
         idle()
     }
 

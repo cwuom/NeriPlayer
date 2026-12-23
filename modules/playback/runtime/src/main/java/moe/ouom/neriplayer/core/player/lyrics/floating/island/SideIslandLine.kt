@@ -8,12 +8,8 @@ import moe.ouom.neriplayer.lyrics.parser.calculateLineProgress
 internal data class SideIslandLine(
     val text: String = "",
     val entry: LyricEntry? = null,
-    val offsetMs: Long = 0L,
-    val silenceMs: Long? = null
+    val offsetMs: Long = 0L
 ) {
-    /** 间隔很短时收起马上又要展开，不如留着上一句 */
-    val isShortPause: Boolean get() = text.isEmpty() && silenceMs != null && silenceMs < MIN_FOLDED_MS
-
     val wordTimed: Boolean get() = !entry?.words.isNullOrEmpty()
 
     fun sungCharacters(positionMs: Long): Float {
@@ -25,13 +21,14 @@ internal data class SideIslandLine(
 
     companion object {
         const val ALL_SUNG = Float.MAX_VALUE
-        private const val MIN_FOLDED_MS = 3_000L
 
-        fun from(content: FloatingLyricsContent) = SideIslandLine(
-            text = content.lyric.orEmpty().trim(),
-            entry = content.line,
-            offsetMs = content.offsetMs,
-            silenceMs = content.silenceMs
-        )
+        fun from(content: FloatingLyricsContent): SideIslandLine {
+            val entry = content.islandLine
+            return SideIslandLine(
+                text = (content.lyric ?: entry?.text).orEmpty().trim(),
+                entry = entry,
+                offsetMs = content.offsetMs
+            )
+        }
     }
 }
