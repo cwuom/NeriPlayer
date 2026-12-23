@@ -274,7 +274,8 @@ internal class DownloadBatchStartup(
             context = selection.appContext,
             requests = reusedRequests,
             admissionTicket = admissionTicket,
-            userInitiated = selection.userInitiated
+            userInitiated = selection.userInitiated,
+            requiresWifiNetwork = preflight.requiresWifiNetwork
         )
         if (selection.requestedSongs.isEmpty()) {
             selection.logStartupPhase("preflight_done", 0)

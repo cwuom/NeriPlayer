@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeW
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.download.DownloadTask
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
@@ -32,18 +33,21 @@ internal object AutomaticDownloadQueue {
         }
         // 收藏连续变化会取消上一次提交；写进队列却没来得及唤醒的歌曲会一直停在那里
         return withContext(NonCancellable) {
+            val previousTasks = GlobalDownloadManager.taskStore.currentTasks().associateBy { it.song.stableKey() }
             var staged: StagedPendingDownloadQueue? = null
             admission.admitDownloadMutationForStableKeys(context, ticket, songKeys) {
                 staged = stage(context, pending, songKeys)
             }
             val queued = staged?.operationIds?.size ?: 0
             NPLogger.i(TAG, "自动下载已排队: requested=${songs.size}, queued=$queued")
-            staged?.let { queue -> start(context, pending.filter { it.stableKey() in queue.operationIdsBySongKey }) }
+            staged?.let { queue ->
+                start(context, pending.filter { it.stableKey() in queue.operationIdsBySongKey }, previousTasks)
+            }
             staged?.skippedSongKeys?.isEmpty() == true
         }
     }
 
-    private suspend fun start(context: Context, queued: List<SongItem>) {
+    private suspend fun start(context: Context, queued: List<SongItem>, previousTasks: Map<String, DownloadTask>) {
         val onWifi = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI
         // 先全部列到下载页，否则几百首歌里只看得到正在下载的几首
         // 前面的歌曲可能在写入后面几页时就已经结束，重新查一遍才不会把它们又显示成排队中
@@ -53,11 +57,12 @@ internal object AutomaticDownloadQueue {
             states = HOST_ADMISSION_HANDOFF_STATES,
             excludeUserStoppedOperations = true
         )
-        GlobalDownloadManager.taskStore.ensureDownloadTasks(
+        GlobalDownloadManager.taskStore.listQueuedDownloads(
             songs = queued.filter { it.stableKey() in unfinished },
             status = if (onWifi) DownloadStatus.QUEUED else DownloadStatus.WAITING_NETWORK,
             // 沿用旧任务的尝试编号，编号对不上时传输会被拒绝
-            durableAttemptIds = unfinished.mapNotNull { (key, request) -> request.attemptId?.let { key to it } }.toMap()
+            durableAttemptIds = unfinished.mapNotNull { (key, request) -> request.attemptId?.let { key to it } }.toMap(),
+            previous = previousTasks
         )
         if (onWifi) {
             GlobalDownloadManager.scheduling.wakeDownloadExecutionPump(context, reason = "automatic_download_queued")

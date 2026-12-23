@@ -451,7 +451,8 @@ internal class DownloadAdmission(
                 waitingBatch = DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult(
                     operationIds = pageRequests.map(DownloadExecutionRequest::operationId),
                     requestsByOperationId = pageRequests.associateBy(DownloadExecutionRequest::operationId)
-                )
+                ),
+                requiresWifiNetwork = requiresWifiNetwork
             )
             if (batchIdentity != null && stagedPage.operationIds.isNotEmpty()) {
                 val bindingRequests = resolveOperationRequestsForBatchBinding(
@@ -558,7 +559,8 @@ internal class DownloadAdmission(
         context: Context,
         songs: List<SongItem>,
         userInitiated: Boolean,
-        waitingBatch: DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult
+        waitingBatch: DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult,
+        requiresWifiNetwork: Boolean
     ): StagedPendingDownloadQueue {
         val distinctSongs = songs.distinctBy(SongItem::stableKey)
         if (distinctSongs.isEmpty()) {
@@ -574,7 +576,7 @@ internal class DownloadAdmission(
             .toSet()
         val recoveryStore = DownloadRecoveryRoomStore(context.applicationContext)
         val effectiveExistingReusableOperationsBySongKey = findReusablePageOperations(
-            context, distinctSongs, excludedOperationIds, userInitiated
+            context, distinctSongs, excludedOperationIds, userInitiated, requiresWifiNetwork
         )
         val existingReusableOperationIds = effectiveExistingReusableOperationsBySongKey.values
             .map(DownloadExecutionRequest::operationId)
@@ -692,7 +694,8 @@ internal class DownloadAdmission(
         context: Context,
         distinctSongs: List<SongItem>,
         excludedOperationIds: Set<String>,
-        userInitiated: Boolean
+        userInitiated: Boolean,
+        requiresWifiNetwork: Boolean
     ): Map<String, DownloadExecutionRequest> {
         val existingReusableOperationsBySongKey = DownloadExecutionRoomStore
             .findReadableOperationsBySongKeys(
@@ -712,7 +715,8 @@ internal class DownloadAdmission(
                 promoted[songKey] = promoteUserInitiatedInFlightRequests(
                     context = context.applicationContext,
                     requests = listOf(request),
-                    userInitiated = true
+                    userInitiated = true,
+                    requiresWifiNetwork = requiresWifiNetwork
                 ).singleOrNull() ?: request
             }
             promoted

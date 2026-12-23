@@ -17,8 +17,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.favorite.downloadExistingFavorites
 import moe.ouom.neriplayer.core.download.favorite.notDownloaded
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.withoutLocalCopies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
@@ -85,6 +85,5 @@ private suspend fun loadFavoritesToDownload(context: Context): List<SongItem> = 
     val repository = LocalPlaylistRepository.getInstance(context)
     if (!repository.awaitInitialized()) return@withContext emptyList()
     val playlists = repository.playlists.value
-    val copies = NeteaseLibraryCopies.load(context, playlists)
-    FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty().notDownloaded().filterNot(copies::contains)
+    FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty().notDownloaded().withoutLocalCopies(context, playlists)
 }

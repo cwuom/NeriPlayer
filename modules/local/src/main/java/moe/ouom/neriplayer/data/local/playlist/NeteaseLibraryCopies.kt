@@ -53,27 +53,42 @@ class NeteaseLibraryCopies private constructor(
             playlists: Flow<List<LocalPlaylist>>,
             scope: CoroutineScope
         ): StateFlow<NeteaseLibraryCopies> {
-            val isAvailable = localFileCheck(context)
+            val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
             return playlists
-                .map { current -> of(current, isAvailable) }
+                .map { current ->
+                    of(current) { song ->
+                        // 下载目录里有没有这首歌由下载管理回答，歌单里的旧条目不能替它作主
+                        !LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, song) &&
+                            probe.stateOf(song) != LocalLibraryFileState.MISSING
+                    }
+                }
                 .flowOn(Dispatchers.IO)
                 .stateIn(scope, SharingStarted.Eagerly, EMPTY)
         }
-
-        /** 现查一遍；[observe] 的结果在启动后可能还没算完，那时看起来像一首都没有 */
-        suspend fun load(context: Context, playlists: List<LocalPlaylist>): NeteaseLibraryCopies =
-            withContext(Dispatchers.IO) { of(playlists, localFileCheck(context)) }
-
-        private fun localFileCheck(context: Context): (SongItem) -> Boolean {
-            val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
-            return { song ->
-                // 下载目录里有没有这首歌由下载管理回答，歌单里的旧条目不能替它作主
-                !LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, song) &&
-                    probe.stateOf(song) != LocalLibraryFileState.MISSING
-            }
-        }
     }
 }
+
+/**
+ * 去掉本地已经有文件的网易云歌曲，剩下的才需要下载
+ *
+ * 只认此刻确实读得到的文件：[NeteaseLibraryCopies] 里可能有删掉或暂时读不到的旧条目，照它跳过就再也不会下载了
+ */
+suspend fun List<SongItem>.withoutLocalCopies(context: Context, playlists: List<LocalPlaylist>): List<SongItem> =
+    withContext(Dispatchers.IO) {
+        val wantedIds = mapNotNullTo(HashSet()) { it.remoteNeteaseSongIdOrNull() }
+        val localIds = HashSet<Long>()
+        val localFiles = LocalFilesPlaylist.firstOrNull(playlists)
+        val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
+        for (playlist in playlists) {
+            for (song in playlist.songs) {
+                val songId = song.libraryNeteaseIdOrNull()?.takeIf { it in wantedIds && it !in localIds } ?: continue
+                val downloaded = playlist !== localFiles &&
+                    LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, song)
+                if (!downloaded && probe.isReadable(song)) localIds += songId
+            }
+        }
+        filterNot { it.remoteNeteaseSongIdOrNull() in localIds }
+    }
 
 /** 「已下载的歌曲」里的内容：下载目录里的歌曲，加上导入进来、下载目录里还没有的网易云歌曲 */
 fun mergeDownloadedSongs(downloads: List<SongItem>, imported: List<SongItem>): List<SongItem> {

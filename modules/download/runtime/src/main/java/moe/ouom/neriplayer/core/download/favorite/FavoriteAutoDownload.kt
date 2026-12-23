@@ -19,8 +19,8 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.withoutLocalCopies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 
@@ -44,7 +44,7 @@ class FavoriteAutoDownload internal constructor(
         favorites = loadedFavoriteSongs(repository.initializationReadyFlow, repository.playlists),
         pending = StoredPendingFavoriteKeys(context.applicationContext),
         withoutLocalCopies = { songs ->
-            songs.filterNot(NeteaseLibraryCopies.load(context.applicationContext, repository.playlists.value)::contains)
+            songs.withoutLocalCopies(context.applicationContext, repository.playlists.value)
         },
         download = { songs -> AutomaticDownloadQueue.enqueue(context.applicationContext, songs) }
     )

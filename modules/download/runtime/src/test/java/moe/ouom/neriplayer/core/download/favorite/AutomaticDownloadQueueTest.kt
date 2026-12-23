@@ -29,7 +29,11 @@ import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import moe.ouom.neriplayer.core.download.manager.runtime.captureNetworkPolicyBatchIdentities
+import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -335,6 +339,44 @@ class AutomaticDownloadQueueTest {
         assertEquals(false, request?.wifiOnly)
         // 用户是在流量下点的，不能再被自动下载留下的 WIFI 限制拦住
         assertEquals(false, request?.requiresWifiNetwork)
+    }
+
+    @Test
+    fun `songs chosen on wifi keep waiting for wifi when mobile data comes up before they are saved`() = runBlocking {
+        val single = testSong(92_020L)
+        val inBatch = testSong(92_021L)
+        withTimeout(10_000L) { assertTrue(AutomaticDownloadQueue.enqueue(context, listOf(single, inBatch))) }
+        val requests = fixture.operationDao.findAll().mapNotNull { fixture.read(it.operationId) }
+        val ticket = manager.admission.awaitDownloadAdmissionTicketForStableKeys(context, listOf(inBatch.stableKey()))
+        val audio = buildAudioDownloadCollaborators()
+        val wiring = GlobalDownloadManagerRuntimeWiring(
+            audio, DownloadRuntimeDependencies(audio, DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog))
+        )
+
+        try {
+            withTimeout(10_000L) {
+                manager.admission.stageAndPromotePendingDownloadQueue(
+                    context, listOf(single), userInitiated = true, requiresWifiNetworkOverride = true
+                )
+                wiring.downloadBatchHostScheduling.resumeOwnedBatchDownloadRequests(
+                    context = context,
+                    requests = requests.filter { it.song.stableKey() == inBatch.stableKey() },
+                    admissionTicket = ticket,
+                    userInitiated = true,
+                    requiresWifiNetwork = true
+                )
+            }
+
+            assertEquals(2, requests.size)
+            requests.map { checkNotNull(fixture.read(it.operationId)) }.forEach { request ->
+                assertEquals(true, request.userInitiated)
+                assertEquals(false, request.wifiOnly)
+                assertEquals(true, request.requiresWifiNetwork)
+            }
+            verifyNoInteractions(sources)
+        } finally {
+            manager.networkPolicy.dismissInterruptionRequest()
+        }
     }
 
     @Test
