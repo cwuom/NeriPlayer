@@ -160,7 +160,7 @@ struct ModRow: View {
                         if mod.haltReason != nil {
                             Text("多次出错，已自动停用").font(.footnote).foregroundStyle(.red)
                         } else if mod.isIdleHere {
-                            Text("iOS 版还用不了，以后的版本会支持").font(.footnote).foregroundStyle(.secondary)
+                            Text("它只能调手机的音量，iOS 不让应用这么做").font(.footnote).foregroundStyle(.secondary)
                         } else {
                             Text(verbatim: mod.isBundled ? mod.summary : mod.byline).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                         }
@@ -277,7 +277,7 @@ struct ModRightRows: View {
                                 Text(text.title)
                                 if right.isNew { Text("新增").font(.caption2.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 6).padding(.vertical, 2).background(.orange, in: .capsule) }
                             }
-                            Text(right.isUnsupported ? "iOS 版暂时不支持，这一项不会生效" : text.detail(hosts: hosts)).font(.footnote).foregroundStyle(.secondary)
+                            Text(text.detail(hosts: hosts)).font(.footnote).foregroundStyle(.secondary)
                             if text == .network { sites }
                         }
                     }
