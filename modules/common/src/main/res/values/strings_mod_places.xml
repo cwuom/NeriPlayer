@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Where it shows up</string>
+    <string name="mod_permission_menu_desc">Adds actions to the menus of songs, playlists, albums and artists</string>
+    <string name="mod_permission_bar">Add buttons, tabs and cards to the app</string>
+    <string name="mod_permission_bar_desc">Can put buttons in title bars, tabs in Library and Explore, and small cards in Home, playlists, the player\'s More panel and other pages. Extra buttons move into a menu and never push out the app\'s own</string>
+</resources>

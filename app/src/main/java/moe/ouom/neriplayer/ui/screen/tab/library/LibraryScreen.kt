@@ -121,6 +121,8 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardColumn
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
 
 /** [storageKey] 是持久化排序用的稳定标识，枚举改名时不能跟着改。 */
 enum class LibraryTab(val labelResId: Int, val storageKey: String) {
@@ -515,7 +517,7 @@ fun LibraryScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            Column(Modifier.fillMaxSize()) {
+            ModCardColumn(ModCardPlaces.LIBRARY, canScroll = { activeListState()?.canScrollForward != false }) {
                 val currentTab = orderedTabs.getOrNull(pagerState.currentPage)
                 LibraryMainTabs(
                     tabs = orderedTabs,

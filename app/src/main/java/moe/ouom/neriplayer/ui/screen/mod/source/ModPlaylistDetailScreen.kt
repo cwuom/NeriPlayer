@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollection
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollectionScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -53,7 +54,8 @@ internal fun ModPlaylistDetailScreen(
             onLoadMore = if (state.hasMore) vm::loadMore else null,
             onRefresh = vm::refresh,
             onRemove = if (canRemove) ({ songs, onAgreed -> removing = ModSongRemoval(songs, onAgreed) }) else null,
-            shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title)
+            shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title),
+            subject = playlist.modSubject()
         ),
         onBack, onSongClick, offlineMode
     )

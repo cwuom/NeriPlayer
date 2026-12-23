@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Nerede görünür</string>
+    <string name="mod_permission_menu_desc">Şarkı, çalma listesi, albüm ve sanatçı menülerine işlemler ekler</string>
+    <string name="mod_permission_bar">Uygulamaya düğme, sekme ve kart ekleme</string>
+    <string name="mod_permission_bar_desc">Başlık çubuklarına düğme, Kitaplık ve Keşfet\'e sekme, ana sayfaya, çalma listelerine, Şimdi Çalıyor\'daki Diğer paneline ve başka sayfalara küçük kartlar koyabilir. Fazla düğmeler bir menüye taşınır ve hiçbir zaman uygulamanın kendi düğmelerini dışarı itmez</string>
+</resources>

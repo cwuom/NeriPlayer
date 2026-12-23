@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +46,8 @@ import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.util.rememberLocalArtistDisplayCoverUrl
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 internal fun localArtistGridMinCellSize(windowWidth: Dp): Dp =
     if (windowWidth >= 720.dp) 156.dp else 120.dp
@@ -153,7 +154,7 @@ internal fun LocalArtistGridCard(
     Column(
         modifier = Modifier
             .clip(neriRoundedShape(12.dp))
-            .clickable(onClick = onClick)
+            .modClickable({ artist.modSubject() }, onClick = onClick)
     ) {
         if (!coverUrl.isNullOrBlank()) {
             AsyncImage(

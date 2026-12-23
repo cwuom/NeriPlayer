@@ -615,7 +615,7 @@ internal fun resolveYouTubeMusicPlaylistTrackCoverUrl(
         .ifBlank { playlist.coverUrl }
 }
 
-private fun YouTubeMusicPlaylist.isYouTubeMusicAlbum(): Boolean {
+internal fun YouTubeMusicPlaylist.isYouTubeMusicAlbum(): Boolean {
     return browseId.startsWith(YOUTUBE_MUSIC_ALBUM_BROWSE_PREFIX) ||
         playlistId.startsWith(YOUTUBE_MUSIC_ALBUM_PLAYLIST_PREFIX) ||
         browseId.removePrefix("VL").startsWith(YOUTUBE_MUSIC_ALBUM_PLAYLIST_PREFIX)

@@ -119,6 +119,10 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModHome
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.place.homeGridTop
+import moe.ouom.neriplayer.ui.screen.mod.place.homeModCards
+import moe.ouom.neriplayer.ui.screen.mod.place.rememberHasModCards
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
@@ -353,7 +357,8 @@ fun HomeScreen(
         }
     }
     val majorOrder = ui.layout.majorOrder
-    val hasVisibleSections = if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
+    val hasModCards = rememberHasModCards(ModCardPlaces.HOME)
+    val hasVisibleSections = hasModCards || if (isInternational) internationalLayout.visibleSections.isNotEmpty() else
         showContinue || hasVisibleBiliMusicSections ||
             (showOnlineFeeds && (showNeteaseTrending || showNeteaseRadar || showRecommendedCard))
 
@@ -471,19 +476,21 @@ fun HomeScreen(
                     onPlaylistSectionMore = onNeteasePlaylistSectionMore
                 )
 
+                val rowSpacing = if (cleanStyle && !isTabletLayout) 10.dp else gridSpacing
                 LazyVerticalGrid(
                     state = gridState,
                     columns = gridColumns,
                     contentPadding = PaddingValues(
                         start = gridContentPadding,
                         end = gridContentPadding,
-                        top = gridContentPadding,
+                        top = homeGridTop(gridContentPadding, rowSpacing, hasModCards),
                         bottom = gridContentPadding + miniPlayerHeight + 4.dp
                     ),
-                    verticalArrangement = Arrangement.spacedBy(if (cleanStyle && !isTabletLayout) 10.dp else gridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(rowSpacing),
                     horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     modifier = Modifier.fillMaxSize()
                 ) {
+                    homeModCards(hasModCards, ::registerGridItemKey, offlineMode)
                     if (isInternational) {
                         addInternationalHome(
                             env = majorEnv, shelves = shelves, recommendations = feed,

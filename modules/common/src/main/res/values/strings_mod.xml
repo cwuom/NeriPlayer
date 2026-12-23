@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Adjust search results</string>
     <string name="mod_permission_search_desc">Sees what you search for, and may change the words and filter or reorder the results. A mod with network access can send these to its server</string>
     <string name="mod_permission_menu">Add menu items</string>
-    <string name="mod_permission_menu_desc">Adds actions to the player\'s More menu</string>
     <string name="mod_permission_toast">Show messages</string>
     <string name="mod_permission_toast_desc">Shows short messages labelled with the mod\'s name</string>
     <string name="mod_permission_background">Change the dynamic background</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Open page</string>
     <string name="mod_permission_page">Add pages</string>
     <string name="mod_permission_page_desc">Can have pages of its own. The mod decides what is on them and the app draws them. Titles are written by the mod, so never enter a password of another app there</string>
-    <string name="mod_permission_bar">Add entries to Home, Library and Explore</string>
-    <string name="mod_permission_bar_desc">Can put buttons in the title bar of these pages and tabs in Library and Explore. Extra ones move into a menu and never push out the app\'s own buttons</string>
     <string name="mod_page_password_note">What you type goes to %1$s. Do not enter a password of another app</string>
 </resources>

@@ -196,6 +196,7 @@ import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMenuOverlay
 
 private const val STARTUP_SETTINGS_READ_TIMEOUT_MS = 3_000L
 private const val STATE_NOW_PLAYING_OPEN = "nowPlayingOpen"
@@ -1156,6 +1157,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
                 ModProposalHost()
                 ModAskHost()
+                ModMenuOverlay()
             }
         ) }
         val startupDialogsAvailable = externalStartupDialogsAvailable &&

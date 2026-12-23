@@ -35,6 +35,8 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTrans
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModPlayerButton
+import moe.ouom.neriplayer.ui.screen.mod.place.hasRoomForModButton
 
 internal data class NowPlayingFavoritePresentation(
     val icon: ImageVector,
@@ -116,7 +118,8 @@ internal fun NowPlayingCoverTopBar(
                 onFavorite = onFavorite,
                 onComment = onComment,
                 onMoreOptions = onMoreOptions,
-                modifier = Modifier.align(Alignment.CenterEnd)
+                modifier = Modifier.align(Alignment.CenterEnd),
+                fitsModButton = hasRoomForModButton(maxWidth, resolvedButtonSize, if (commentAvailable) 4 else 3)
             )
         }
     }
@@ -167,10 +170,13 @@ internal fun NowPlayingCoverTopActions(
     onFavorite: () -> Unit,
     onComment: () -> Unit,
     onMoreOptions: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fitsModButton: Boolean = false
 ) {
     with(sharedTransitionScope) {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+            // 整排靠右对齐，多出来的一格在最左边，应用自己的按钮位置不动
+            ModPlayerButton(fitsModButton, buttonSize)
             NowPlayingFavoriteButton(
                 isFavorite = isFavorite,
                 enabled = favoriteEnabled,

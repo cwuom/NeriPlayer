@@ -16,8 +16,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
@@ -30,11 +30,11 @@ internal data class ModMenuEntry(
     val modId: String, val modName: String, val itemId: String?, val title: String, val icon: ImageVector? = null
 )
 
-/** [source] 是这首歌的来源，模组可以只在某些平台的歌上加菜单 */
-internal fun modMenuEntries(mods: List<InstalledMod>, source: String): List<ModMenuEntry> = mods
+/** [subject] 是说哪首歌、哪几首歌或者哪个歌单。模组可以只在某几种东西、某些平台的内容上加菜单 */
+internal fun modMenuEntries(mods: List<InstalledMod>, subject: ModSubject): List<ModMenuEntry> = mods
     .filter { it.running && it.isGranted(ModPermission.Menu) }
     .flatMap { mod ->
-        mod.contributions.menu.filter { it.appliesTo(source) }.map { item ->
+        mod.contributions.menu.filter { it.appliesTo(subject) }.map { item ->
             ModMenuEntry(mod.id, mod.manifest.name, item.id, item.title, item.icon?.let(::modIconVector))
         }
     }
@@ -46,27 +46,35 @@ internal fun modPlaylistTargets(mods: List<InstalledMod>): List<InstalledMod> = 
         (source.login == null || mod.accountName != null && !mod.accountExpired)
 }
 
-/** 模组给这首歌加的操作，点了以后做什么由 [draw] 接到各自的菜单上 */
+/** 能加进模组歌单里的歌。歌单、专辑和歌手不是歌，没有这一项 */
+private fun songsOf(subject: ModSubject): List<SongItem> = when (subject) {
+    is ModSubject.Song -> listOf(subject.song)
+    is ModSubject.Songs -> subject.songs
+    is ModSubject.Collection -> emptyList()
+}
+
+/** 模组给 [subject] 加的操作，点了以后做什么由 [draw] 接到各自的菜单上 */
 @Composable
-private fun WithModMenu(song: SongItem, draw: @Composable (List<ModMenuEntry>, run: (ModMenuEntry) -> Unit) -> Unit) {
+private fun WithModMenu(subject: ModSubject, draw: @Composable (List<ModMenuEntry>, run: (ModMenuEntry) -> Unit) -> Unit) {
     val owner = LocalSongMenuMods.current ?: return
     val mods by owner.manager.mods.collectAsStateWithLifecycle()
     val resources = LocalResources.current
-    val entries = remember(mods, song, resources) {
-        modMenuEntries(mods, ModSongs.sourceOf(song)) + modPlaylistTargets(mods).map {
+    val songs = songsOf(subject)
+    val entries = remember(mods, subject, resources) {
+        modMenuEntries(mods, subject) + modPlaylistTargets(mods).filter { songs.isNotEmpty() }.map {
             val title = resources.getString(CoreCommonR.string.mod_playlist_add, it.contributions.source?.name.orEmpty())
             ModMenuEntry(it.id, it.manifest.name, itemId = null, title, Icons.AutoMirrored.Outlined.PlaylistAdd)
         }
     }
     if (entries.isNotEmpty()) draw(entries) { entry ->
-        if (entry.itemId == null) owner.editPlaylists(entry.modId) { add(entry.modId, listOf(song)) }
-        else owner.runMenuItem(entry.modId, entry.itemId, song)
+        if (entry.itemId == null) owner.editPlaylists(entry.modId) { add(entry.modId, songs) }
+        else owner.runMenuItem(entry.modId, entry.itemId, subject)
     }
 }
 
 /** 播放页更多菜单里模组添加的操作，副标题写明来自哪个模组 */
 @Composable
-internal fun ModMenuActions(song: SongItem, onDismissSheet: (() -> Unit) -> Unit) = WithModMenu(song) { entries, run ->
+internal fun ModMenuActions(song: SongItem, onDismissSheet: (() -> Unit) -> Unit) = WithModMenu(ModSubject.Song(song)) { entries, run ->
     MoreOptionsGroup {
         entries.forEach { entry ->
             MoreOptionsItem(
@@ -81,7 +89,16 @@ internal fun ModMenuActions(song: SongItem, onDismissSheet: (() -> Unit) -> Unit
 
 /** 列表里每首歌的下拉菜单也有同样的操作，放在应用自己的后面 */
 @Composable
-internal fun ModMenuItems(song: SongItem, onDismiss: () -> Unit) = WithModMenu(song) { entries, run ->
+internal fun ModMenuItems(song: SongItem, onDismiss: () -> Unit) = ModContributedItems(ModSubject.Song(song), onDismiss)
+
+/** 选中的几首歌，或者歌单、专辑和歌手的下拉菜单 */
+@Composable
+internal fun ModMenuItems(subject: ModSubject?, onDismiss: () -> Unit) {
+    if (subject != null) ModContributedItems(subject, onDismiss)
+}
+
+@Composable
+private fun ModContributedItems(subject: ModSubject, onDismiss: () -> Unit) = WithModMenu(subject) { entries, run ->
     entries.forEach { entry -> DropdownMenuItem(
         text = {
             Column {

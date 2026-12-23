@@ -184,7 +184,7 @@ internal fun LocalSongCollectionScreen(
         header = PlaylistModernDetailHeader(
             key = location, headerKey = "local-library-header:$location", title = collection.title,
             coverUrl = coverUrl, subtitle = collection.subtitle, offlineMode = offlineMode,
-            hasCustomBackground = background != null, metaItems = collection.metaItems
+            hasCustomBackground = background != null, metaItems = collection.metaItems, subject = collection.subject
         ),
         search = PlaylistModernDetailSearch(
             showSearch, { showSearch = it; searchRestored = false }, query,
@@ -210,7 +210,7 @@ internal fun LocalSongCollectionScreen(
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs },
+                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }, selectedSongs = { selectedSongs },
                 canInsert = collection.canMove(selectedSongs),
                 onInsert = if (canReorder) { { ordering.showInsertDialog = true } } else null
             )

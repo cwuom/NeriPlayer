@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">显示在哪里</string>
+    <string name="mod_permission_menu_desc">在歌曲、歌单、专辑和歌手的菜单里添加操作</string>
+    <string name="mod_permission_bar">在应用里添加按钮、标签和卡片</string>
+    <string name="mod_permission_bar_desc">能在顶栏放按钮，在媒体库和探索页里放标签，在首页、歌单、播放页的更多面板等地方放小卡片。按钮放多了会收进菜单，不会挤走应用自己的</string>
+</resources>

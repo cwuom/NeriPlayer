@@ -103,6 +103,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -367,12 +369,8 @@ fun BiliPlaylistDetailScreen(
                             }) { Icon(Icons.Filled.Search, contentDescription = stringResource(CoreCommonR.string.search_video)) }
 
                             HapticIconButton(onClick = { vm.refresh() }) {
-                                Icon(
-                                    Icons.Filled.Refresh,
-                                    contentDescription = stringResource(CoreCommonR.string.action_refresh)
-                                )
+                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(CoreCommonR.string.action_refresh))
                             }
-
                             // 收藏按钮
                             if (!accountEntry) HapticIconButton(onClick = {
                                 scope.launch {
@@ -413,6 +411,7 @@ fun BiliPlaylistDetailScreen(
                                     )
                                 }
                             }
+                            ModSubjectActions((ui.header ?: playlist).modSubject())
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -456,8 +455,8 @@ fun BiliPlaylistDetailScreen(
                                 onToggleSelectAll = {
                                     if (allSelected) clearSelection() else selectAll()
                                 },
-                                canExport = selectedIds.isNotEmpty(),
-                                onExport = { showExportSheet = true }
+                                canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
+                                selectedSongs = { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } }
                             )
                         },
                         windowInsets = WindowInsets.statusBars,
@@ -539,7 +538,7 @@ fun BiliPlaylistDetailScreen(
                         val actionsBlock: @Composable () -> Unit = {
                             PlaylistModernActionSheet(
                                 coverUrl = displayHeaderCoverUrl,
-                                offlineMode = offlineMode,
+                                offlineMode = offlineMode, subject = (ui.header ?: playlist).modSubject(),
                                 hasCustomBackground = chrome.hasCustomBackground
                             ) {
                                     PlaylistModernPlaybackActions(

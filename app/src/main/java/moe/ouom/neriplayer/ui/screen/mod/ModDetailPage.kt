@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
+import moe.ouom.neriplayer.ui.screen.mod.place.modWhereaboutsCard
 import moe.ouom.neriplayer.ui.screen.mod.server.ModServerCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
@@ -75,6 +76,7 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
             ) { ModChevron() }
         }
     }
+    modWhereaboutsCard(mod)
     if (mod.contributions.source?.login != null) modCard("account") {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })
     }

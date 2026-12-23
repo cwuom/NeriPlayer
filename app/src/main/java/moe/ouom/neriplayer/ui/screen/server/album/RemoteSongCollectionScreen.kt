@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
@@ -86,7 +87,9 @@ internal class RemoteSongCollection(
     /** 这个列表能改时不为空，多选以后可以移出。用户确认了才调用 `onAgreed` 退出多选 */
     val onRemove: ((songs: List<SongItem>, onAgreed: () -> Unit) -> Unit)? = null,
     /** 模组整理歌单时看到的来源和标识 */
-    val shown: ShownPlaylist = ShownPlaylist("server", key, title)
+    val shown: ShownPlaylist = ShownPlaylist("server", key, title),
+    /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
+    val subject: ModSubject.Collection? = null
 )
 
 @Composable
@@ -200,7 +203,7 @@ internal fun RemoteSongCollectionScreen(
             key = location, headerKey = "header:$location", title = collection.title,
             coverUrl = collection.coverUrl,
             subtitle = listOfNotNull(collection.subtitle.ifBlank { null }, albumSummary).joinToString(" · "),
-            offlineMode = offlineMode, hasCustomBackground = background != null
+            offlineMode = offlineMode, hasCustomBackground = background != null, subject = collection.subject
         ),
         search = PlaylistModernDetailSearch(
             showSearch, { showSearch = it }, query,
@@ -230,7 +233,7 @@ internal fun RemoteSongCollectionScreen(
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }
+                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }, selectedSongs = { selectedSongs }
             )
         },
         beforeList = {

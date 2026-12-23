@@ -117,6 +117,8 @@ import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -661,7 +663,7 @@ internal fun FavoritePlaylistList(
                                             )
                                         }
                                     }
-                                }
+                                } else ModMoreButton { favorite.modSubject() }
                             }
                         )
                     }
