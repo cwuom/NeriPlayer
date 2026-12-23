@@ -7,7 +7,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -21,6 +20,7 @@ import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 歌曲菜单里的收藏和分享，结果用页面自己的提示条告知 */
 internal class LocalCollectionSongActions(
@@ -72,7 +72,7 @@ internal fun rememberLocalCollectionSongActions(
 ): LocalCollectionSongActions {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     return remember(context, resources, repository, snackbar) {
         LocalCollectionSongActions(context, resources, repository, snackbar, scope)
     }

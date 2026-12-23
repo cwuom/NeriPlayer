@@ -163,6 +163,9 @@ android {
             }
         }
     }
+    // NewPipeExtractor 会调用 Android 13 才有的编解码方法，旧系统靠脱糖库补上，否则免登录解析必定失败
+    compileOptions.isCoreLibraryDesugaringEnabled = true
+
     buildFeatures {
         buildConfig = true
     }
@@ -466,6 +469,7 @@ androidComponents {
 }
 
 dependencies {
+    coreLibraryDesugaring(libs.desugar.jdk.libs.nio)
     testImplementation(testFixtures(project(":common")))
     ownedLibraryPaths.forEach { module ->
         implementation(project(module))

@@ -50,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +64,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatDuration
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 
@@ -92,7 +92,7 @@ internal fun YouTubeMusicSongRow(
     val context = LocalContext.current
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var showMenu by remember { mutableStateOf(false) }
     val displayName = song.displayName()
     val displayArtist = song.displayArtist()

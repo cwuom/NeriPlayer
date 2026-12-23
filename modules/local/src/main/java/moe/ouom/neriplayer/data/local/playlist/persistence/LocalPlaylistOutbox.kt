@@ -33,7 +33,7 @@ internal class LocalPlaylistOutbox(
     private val syncStorage by lazySyncStorage
     private val syncMutationStore by lazySyncMutationStore
 
-    fun recoverPendingSyncMutation(committedDomainDigest: String): Boolean {
+    fun recoverPendingSyncMutation(committedDomainDigest: () -> String): Boolean {
         try {
             runBlocking {
                 flushPendingSyncMutation(committedDomainDigest)
@@ -46,7 +46,7 @@ internal class LocalPlaylistOutbox(
         }
     }
 
-    suspend fun flushPendingSyncMutation(committedDomainDigest: String): Boolean {
+    suspend fun flushPendingSyncMutation(committedDomainDigest: () -> String): Boolean {
         state.setSyncMutationPending(true)
         val committedOutbox = readPendingSyncMutationOutbox(
             committedDomainDigest = committedDomainDigest,
@@ -62,7 +62,7 @@ internal class LocalPlaylistOutbox(
     }
 
     suspend fun preparePendingSyncMutationUpdate(
-        currentDomainDigest: String,
+        currentDomainDigest: () -> String,
         legacyPrimaryText: String?,
         nextDomainDigest: String,
         syncMutation: LocalPlaylistSyncMutation
@@ -81,8 +81,9 @@ internal class LocalPlaylistOutbox(
         return LocalPlaylistSyncMutationOutbox(committedMutations + nextMutation)
     }
 
+    /** 摘要要遍历整个曲库，只在确实有待确认的操作时才计算 */
     private suspend fun readPendingSyncMutationOutbox(
-        committedDomainDigest: String,
+        committedDomainDigest: () -> String,
         legacyPrimaryText: String?
     ): LocalPlaylistSyncMutationOutbox? {
         try {
@@ -92,14 +93,14 @@ internal class LocalPlaylistOutbox(
             if (roomOutbox != null) {
                 return trimCommittedSyncMutationOutbox(
                     outbox = roomOutbox,
-                    committedDomainDigest = committedDomainDigest,
+                    committedDomainDigest = committedDomainDigest(),
                     legacyPrimaryText = legacyPrimaryText
                 )
             }
             val pendingText = storage.readPendingSyncMutation() ?: return null
             return decodeCommittedSyncMutationOutbox(
                 text = pendingText,
-                committedDomainDigest = committedDomainDigest,
+                committedDomainDigest = committedDomainDigest(),
                 legacyPrimaryText = legacyPrimaryText
             )
         } catch (error: Exception) {

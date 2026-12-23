@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">偵測到上次 ANR</string>
     <string name="startup_crash_report_desc">應用程式上次啟動時發生當機或 ANR，下面是日誌預覽。\n日誌檔案：%1$s</string>
     <string name="startup_crash_report_truncated">日誌內容較長，這裡只顯示前 64 KB。你可以複製完整內容或匯出原始檔案。</string>
+    <string name="storage_full_not_saved">儲存空間不足，剛才的變更沒有儲存</string>
     <string name="safe_mode_title">安全模式</string>
     <string name="safe_mode_subtitle">偵測到上次啟動時當機或 ANR，已略過所有應用程式元件的載入。</string>
+    <string name="safe_mode_database_newer">播放清單等資料由較新版本的應用程式儲存，目前版本無法開啟。資料仍完整保留在手機上，請安裝最新版本後再開啟。</string>
+    <string name="safe_mode_database_unreadable">暫時無法讀取本機資料，為避免損壞已停止載入，資料仍保留在手機上。請重新啟動手機後再試，仍不行請匯出日誌並回報。</string>
     <string name="safe_mode_component_lock">目前只開放檢視與匯出日誌、匯出設定與播放清單、清除 Cookie、重設登入與設定，以及恢復正常啟動。</string>
     <string name="safe_mode_log_preview">異常日誌預覽</string>
     <string name="safe_mode_log_file">日誌檔案：%1$s</string>

@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.scheduling.deadline.DownloadRetryDeadlineWakeCoordinator
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
+import moe.ouom.neriplayer.core.download.execution.worker.InProcessTransfers
 import moe.ouom.neriplayer.core.download.execution.worker.WifiBoundDownloadWakeWorker
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
@@ -505,8 +506,10 @@ internal class DownloadExecutionHostPump(
             val execution = scope.async(Dispatchers.IO) {
                 try {
                     executePumpCandidateIsolated(request.operationId) {
-                        runner.executeWithRecoveryObserver(appContext, request.operationId) {
-                            recoveryRequired.set(true)
+                        InProcessTransfers.track {
+                            runner.executeWithRecoveryObserver(appContext, request.operationId) {
+                                recoveryRequired.set(true)
+                            }
                         }.also { result ->
                             if (requiresPumpRetry(result)) recoveryRequired.set(true)
                         }

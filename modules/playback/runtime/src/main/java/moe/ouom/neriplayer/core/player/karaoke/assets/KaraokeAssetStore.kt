@@ -254,7 +254,8 @@ internal class KaraokeAssetStore(
 
     private fun extractLibraries(input: InputStream, libraries: List<KaraokeRuntimeLibrary>, staging: File) {
         val wanted = libraries.map { it.fileName }.toSet()
-        ZipInputStream(input.buffered()).use { zip ->
+        // 要找的文件名都是 ASCII；按单字节解码，压缩包里夹着 GBK 文件名时不会抛异常
+        ZipInputStream(input.buffered(), Charsets.ISO_8859_1).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val name = entry.name.substringAfterLast('/')

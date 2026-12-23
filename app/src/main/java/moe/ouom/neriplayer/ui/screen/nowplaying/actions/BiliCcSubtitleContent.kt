@@ -30,7 +30,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +48,7 @@ import moe.ouom.neriplayer.data.model.bilibili.subtitle.BILI_SUBTITLE_LANGUAGE_A
 import moe.ouom.neriplayer.data.model.bilibili.subtitle.BiliSubtitleTrack
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyricsLoader
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** CC 字幕选择面板的加载结果 */
 internal sealed interface BiliCcSubtitleState {
@@ -75,7 +75,7 @@ internal fun BiliCcSubtitleContent(
     onDismiss: () -> Unit
 ) {
     val settingsRepo = AppContainer.settingsRepo
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val selectedLanguage by settingsRepo.biliCcSubtitleLanguageFlow
         .collectAsStateWithLifecycle(initialValue = BILI_SUBTITLE_LANGUAGE_AUTO)
     val lyricsEnabled by settingsRepo.biliCcSubtitleLyricsEnabledFlow

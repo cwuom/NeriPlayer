@@ -38,6 +38,7 @@ internal class PlaybackStateWriter(
                 legacyStore = legacyStore,
                 queueState = null,
                 playbackState = snapshot.playback,
+                shuffleRestoreIndex = snapshot.shuffleRestoreIndex,
                 shouldWriteQueueState = write != PlaybackStateWrite.UPDATE_PLAYBACK,
                 shouldWritePlaybackState = true,
                 onRoomFailure = onRoomFailure,

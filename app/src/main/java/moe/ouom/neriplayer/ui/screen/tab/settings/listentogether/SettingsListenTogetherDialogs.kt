@@ -14,6 +14,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSheetTextField
@@ -47,7 +48,7 @@ private fun SettingsListenTogetherResetUuidDialog(controller: SettingsListenToge
     MiuixSettingsDialog(
         onDismissRequest = controller.dismissResetUuidAction,
         title = { Text(stringResource(CoreCommonR.string.listen_together_reset_uuid)) },
-        text = { Text(stringResource(CoreCommonR.string.listen_together_reset_uuid_confirm)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.listen_together_reset_uuid_confirm)) },
         confirmButton = {
             MiuixSettingsTextButton(onClick = controller::resetUuid) {
                 Text(stringResource(CoreCommonR.string.action_confirm))

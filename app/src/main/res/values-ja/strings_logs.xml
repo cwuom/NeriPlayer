@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">前回のANRを検出しました</string>
     <string name="startup_crash_report_desc">前回アプリがクラッシュまたはフリーズしました。ログの一部です。\nファイル：%1$s</string>
     <string name="startup_crash_report_truncated">最初の64 KBを表示中。全文はコピーか書き出しで確認できます。</string>
+    <string name="storage_full_not_saved">ストレージの空きがないため、直前の変更は保存されませんでした</string>
     <string name="safe_mode_title">セーフモード</string>
     <string name="safe_mode_subtitle">前回クラッシュまたはフリーズしたため、セーフモードで起動しました。</string>
+    <string name="safe_mode_database_newer">データは新しいバージョンのアプリで保存されたものです。失われてはいません。最新版をインストールすると開けます。</string>
+    <string name="safe_mode_database_unreadable">現在、端末内のデータを読み込めません。削除はされていません。端末を再起動するか、ログを書き出して報告してください。</string>
     <string name="safe_mode_component_lock">使えるのはログ、書き出し、ログインと設定のリセット、通常起動のみです。</string>
     <string name="safe_mode_log_preview">異常終了ログのプレビュー</string>
     <string name="safe_mode_log_file">ログファイル：%1$s</string>

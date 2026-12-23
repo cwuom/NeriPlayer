@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 
 /** 升级后第一次打开「已下载的歌曲」时，告诉用户原来手动添加的歌曲去哪了 */
@@ -19,7 +20,7 @@ internal fun MovedLocalSongsDialog(notice: MovedLocalSongsNotice) {
     AlertDialog(
         onDismissRequest = notice::dismiss,
         title = { Text(stringResource(AppR.string.moved_local_songs_title)) },
-        text = { Text(pluralStringResource(AppR.plurals.moved_local_songs_message, movedSongCount, movedSongCount)) },
+        text = { DialogMessage(pluralStringResource(AppR.plurals.moved_local_songs_message, movedSongCount, movedSongCount)) },
         confirmButton = {
             HapticTextButton(onClick = notice::dismiss) { Text(stringResource(AppR.string.moved_local_songs_confirm)) }
         }

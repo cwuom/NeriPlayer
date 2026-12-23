@@ -6,7 +6,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +23,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.neteaseLibraryCopies
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 平台搜索结果与音乐服务器标签共用这三个动作，避免两份实现各自漂移 */
 @Stable
@@ -93,7 +93,7 @@ internal fun rememberExploreSongActionHandlers(
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     return remember(context, resources, clipboard, scope, repo, snackbarHostState, localPlaylistsReady) {
         ExploreSongActionHandlers(context, resources, clipboard, scope, repo, snackbarHostState, localPlaylistsReady)
     }
