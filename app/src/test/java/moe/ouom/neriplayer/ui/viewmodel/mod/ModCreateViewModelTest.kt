@@ -21,7 +21,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModCreateViewModelTest {
     private val authoring = ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "zh-CN" })
-    private val create = ModCreateViewModel(authoring) { 1_800_000_000_000 }
+    private val create = ModCreateViewModel(authoring, Dispatchers.Unconfined) { 1_800_000_000_000 }
 
     @Before
     fun useOneThread() = Dispatchers.setMain(UnconfinedTestDispatcher())
