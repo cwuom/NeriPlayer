@@ -229,7 +229,7 @@ class ModManagerTest {
         harness.install(neri(answers.format("ok"), "permission ui.menu"))
         val index = folder.root.resolve("index.json")
         harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
-        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions") }
+        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions" - "declaredBy") }
         assertFalse("Who" in "$records")
         index.writeText(JsonArray(records).toString())
         val restarted = harness.create()
