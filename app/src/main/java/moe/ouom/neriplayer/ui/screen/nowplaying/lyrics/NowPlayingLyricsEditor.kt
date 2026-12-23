@@ -71,7 +71,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -120,6 +119,7 @@ import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.ui.screen.nowplaying.edit.EditSongLyricsDraft
 import moe.ouom.neriplayer.ui.i18n.failureReason
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal class NowPlayingLyricsEditorOwner(
     private val song: SongItem,
@@ -383,7 +383,7 @@ fun LyricsEditorSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = rememberStorageSafeScope()
     val clipboard = LocalClipboard.current
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current

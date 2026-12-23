@@ -77,7 +77,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -157,6 +156,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal const val BLANK_COVER_MODEL = "about:blank"
 
@@ -430,7 +430,7 @@ fun LocalPlaylistDetailScreen(
             val favoriteSongLookup = remember(favoriteSongs) {
                 FavoriteSongLookup(favoriteSongs)
             }
-            val scope = rememberCoroutineScope()
+            val scope = rememberStorageSafeScope()
             var syncInProgress by remember { mutableStateOf(false) }
             var showNeteaseSyncConfirm by remember { mutableStateOf(false) }
             var showNeteaseSyncPreview by remember { mutableStateOf(false) }

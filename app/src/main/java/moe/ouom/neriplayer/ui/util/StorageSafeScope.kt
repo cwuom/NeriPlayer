@@ -28,3 +28,12 @@ private val storageFailureHandler = CoroutineExceptionHandler { _, error ->
         thread.uncaughtExceptionHandler?.uncaughtException(thread, error)
     }
 }
+
+/** 在 LaunchedEffect 里直接写存储时用：存不下只提示并返回 false，其余异常照常抛出 */
+internal suspend fun saveSafely(write: suspend () -> Unit): Boolean = try {
+    write()
+    true
+} catch (error: Exception) {
+    if (!ExceptionHandler.containStorageFailure(Thread.currentThread().name, error)) throw error
+    false
+}

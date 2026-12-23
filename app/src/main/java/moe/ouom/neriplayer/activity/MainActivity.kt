@@ -195,6 +195,7 @@ import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val STARTUP_SETTINGS_READ_TIMEOUT_MS = 3_000L
 private const val STATE_NOW_PLAYING_OPEN = "nowPlayingOpen"
@@ -592,7 +593,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         nowPlayingVisibleState: MutableState<Boolean>,
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
-        val startupScope = rememberCoroutineScope()
+        val startupScope = rememberStorageSafeScope()
         val clipboardManager = remember {
             getSystemService(ClipboardManager::class.java)
         }
@@ -954,7 +955,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         var errorTitle by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf("") }
         val lifecycleOwner = LocalLifecycleOwner.current
-        val scope = rememberCoroutineScope()
+        val scope = rememberStorageSafeScope()
         val loudPlaybackConfirmation by PlayerManager
             .usbExclusiveLoudPlaybackConfirmationFlow
             .collectAsStateWithLifecycle()

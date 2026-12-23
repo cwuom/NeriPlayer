@@ -28,7 +28,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +55,7 @@ import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportNotice
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportPreview
 import moe.ouom.neriplayer.ui.viewmodel.playlist.importer.PlaylistImportSession
@@ -209,7 +209,7 @@ private fun ImportPages(
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     AnimatedContent(
         targetState = state.stage.page(),
         modifier = modifier,

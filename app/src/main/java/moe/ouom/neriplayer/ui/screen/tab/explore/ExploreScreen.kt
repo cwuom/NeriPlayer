@@ -210,6 +210,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.util.saveSafely
 
 private const val SEARCH_INPUT_DEBOUNCE_MS = 300L
 
@@ -669,7 +670,8 @@ fun ExploreScreen(
 
     LaunchedEffect(pendingSearchHistoryRecord) {
         val keyword = pendingSearchHistoryRecord ?: return@LaunchedEffect
-        searchHistoryRepository.record(keyword)
+        // 没存下来时，同一个词下次搜索还要能再记
+        if (!saveSafely { searchHistoryRepository.record(keyword) }) lastRecordedSearchKeyword = null
         if (pendingSearchHistoryRecord == keyword) {
             pendingSearchHistoryRecord = null
         }

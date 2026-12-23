@@ -83,7 +83,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -138,6 +137,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,7 +154,7 @@ fun RecentScreen(
 
     val context = LocalContext.current
     val mini = LocalMiniPlayerHeight.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)

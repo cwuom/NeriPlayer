@@ -24,7 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
-import androidx.compose.runtime.rememberCoroutineScope
 import android.content.ClipData
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -34,6 +33,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun ServerAlbumSongMenu(
@@ -49,7 +49,7 @@ internal fun ServerAlbumSongMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     Box {
         IconButton(onClick = { expanded = true }) {
             Icon(
