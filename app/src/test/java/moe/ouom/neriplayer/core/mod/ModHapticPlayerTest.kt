@@ -75,17 +75,12 @@ class ModHapticPlayerTest {
 
     /** 调不了强弱的马达只有开和关，全是 0 的曲线不能变成全程用力震 */
     @Test
-    @Config(sdk = [35])
-    fun aSilentCurveStaysSilentOnEveryMotor() = runTest {
-        fun strengths(vararg points: Float): Set<Float> {
-            player().play(ModVibration.Curve(points.map { HapticPoint(it, 0.5f, 60L) }))
-            return Regex("amplitude=([-0-9.]+)").findAll(vibrator.vibrationEffectSegments.toString()).map { it.groupValues[1].toFloat() }.toSet()
-        }
-        vibrator.setHasAmplitudeControl(false)
-        assertEquals(setOf(0f), strengths(0f, 0f))
-        assertEquals("on where it is strong, off where it is weak", 2, strengths(0f, 1f).size)
-        vibrator.setHasAmplitudeControl(true)
-        assertEquals(setOf(0f), strengths(0f, 0f))
+    fun aSilentCurveStaysSilentOnEveryMotor() {
+        val on = VibrationEffect.DEFAULT_AMPLITUDE
+        assertEquals(listOf(0, 0), ModHapticPlayer.levels(listOf(0f, 0f), adjustable = false).toList())
+        assertEquals("on where it is strong", listOf(0, 0, on, on), ModHapticPlayer.levels(listOf(0f, 0.1f, 0.5f, 1f), adjustable = false).toList())
+        assertEquals("a gentle one is still felt", listOf(on, on), ModHapticPlayer.levels(listOf(0.1f, 0.1f), adjustable = false).toList())
+        assertEquals(listOf(0, 128, 255), ModHapticPlayer.levels(listOf(0f, 0.5f, 1f), adjustable = true).toList())
     }
 
     /** 能拼接的马达一次拿到整段，间隔由它自己掌握 */
