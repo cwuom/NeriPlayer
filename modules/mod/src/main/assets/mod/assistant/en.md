@@ -82,6 +82,7 @@
 | Hard-coding what `neri.platform.collections` can read per platform | Look at `neri.platform.offers` first. Asking for something a platform does not have throws |
 | A setting changes but the looks do not | Put the declarations in a function, call it once at the top level and pass it to `neri.settings.onChange` |
 | Calling `page.refresh()` again and again from a timer in a page | `page.interval` with `page.update('id', { … })`, which changes only that block and stops while the page cannot be seen |
+| `page.interval` or a string of `page.update` calls for an animation in a page | A `view` with `animate: true` and one `page.update('id', { style: { … } })`. The app draws the motion |
 | A fixed `value` on a switch in a page, so it jumps back | Read `value` from `neri.storage` and save it in `onChange`, or leave `value` out when nothing has to be remembered |
 | `new Date()` or a daily timer for holidays | `neri.ui.schedule`, the app switches on the right day by itself |
 | Shaders in GLSL: `gl_FragCoord`, `texture2D`, `void main()` | AGSL starts at `half4 main(float2 position)`. Declare every `uniform` you use, such as `time` and `resolution`, and keep loop counts constant |

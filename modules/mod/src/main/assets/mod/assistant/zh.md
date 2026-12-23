@@ -82,6 +82,7 @@
 | 按平台写死 `neri.platform.collections` 能读的内容 | 先用 `neri.platform.offers` 看这个平台有没有，没有的会抛出错误 |
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 页面里用定时器反复 `page.refresh()` | 用 `page.interval` 定时、`page.update('id', { … })` 只改那一块，看不见时会自动停下 |
+| 页面里用 `page.interval` 或一连串 `page.update` 做动画 | 给 `view` 写 `animate: true`，用一次 `page.update('id', { style: { … } })`，动画由应用来画 |
 | 页面里开关的 `value` 写死，改了又弹回去 | `value` 从 `neri.storage` 读，在 `onChange` 里存；不需要记住时就不写 `value` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |
