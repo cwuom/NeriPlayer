@@ -184,7 +184,10 @@ fun ListenTogetherRoomPanel(
         scope.launch {
             runCatching {
                 runCatchingNonCancellation { persistRoomSettings(preferences, updated) }
-                    .onFailure { if (pendingRoomSettings == updated) pendingRoomSettings = null }
+                    .onFailure {
+                        if (pendingRoomSettings == updated) pendingRoomSettings = null
+                        if (roomSettingsDraft == updated) roomSettingsDraft = savedRoomSettings
+                    }
                     .getOrThrow()
                 if (hosting) {
                     val result = sessionManager.updateRoomSettings(updated)
@@ -930,7 +933,7 @@ internal fun rememberPendingRoomSettings(
     return pending
 }
 
-/** 补发请求最长要 28 秒才知道成败 */
+/** 补发时连接最多等 8 秒、读取最多等 20 秒 */
 private val ROOM_SETTINGS_CONFIRM_TIMEOUT = 30.seconds
 private val IDENTITY_RETRY_INTERVAL = 5.seconds
 
