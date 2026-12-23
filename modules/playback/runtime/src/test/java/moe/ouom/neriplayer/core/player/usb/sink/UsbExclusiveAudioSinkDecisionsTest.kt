@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.policy.usb.shouldSuppressSystemFallbackForUsbExclusiveFailure
 import moe.ouom.neriplayer.core.player.usb.transport.isRecoverableTransportFailure
 import moe.ouom.neriplayer.core.player.usb.transport.requiresFreshNativeOpen
 import moe.ouom.neriplayer.core.player.usb.transport.usbRuntimeMetrics
@@ -213,6 +214,19 @@ class UsbExclusiveAudioSinkDecisionsTest {
             nativeFormatWarningMessageResId("channel_count_unsupported:8")
         )
         assertNull(nativeFormatWarningMessageResId("native_open_failed"))
+    }
+
+    @Test
+    fun `a format warning is never followed by a stop that shows a second dialog`() {
+        listOf(
+            "sample_rate_unsupported:requested=44100",
+            "bit_depth_unsupported:requested=8 native=16,24,32",
+            "channel_count_unsupported:input=6 supported=[2]"
+        ).forEach { reason ->
+            assertTrue(reason, nativeFormatWarningMessageResId(reason) != null)
+            assertFalse(reason, shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))
+            assertFalse(reason, shouldRetryNativeFailure(reason))
+        }
     }
 
     private fun legacyFullQueueReport(): String =
