@@ -69,6 +69,7 @@ import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.navigation.AppInteractionQuiet
 import moe.ouom.neriplayer.ui.navigation.rememberAppMainTabRetention
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingPreparation
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 
 /**
  * 主界面场景：背景层、导航层、播放页覆盖层、主题揭示和全局弹窗按层级叠放，
@@ -471,7 +472,8 @@ internal fun AppNowPlayingLayer(
             colorSpec = sceneTheme.palette.colorSpec,
             uiStyle = style.uiStyle,
             liquidGlass = sceneTheme.glass.controller.isLiquidGlassEnabled,
-            enhancedEffects = sceneTheme.glass.enhancedVisualEffectsActive
+            enhancedEffects = sceneTheme.glass.enhancedVisualEffectsActive,
+            mod = LocalModVisuals.current?.appearance?.theme
         ),
         background = NowPlayingOverlayBackground(
             blurEnabled = prefs.nowPlayingCoverBlurBackgroundEnabled,
