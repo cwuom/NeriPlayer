@@ -169,6 +169,9 @@ class PlaybackServicePresentationOwnerTest {
         fun shown(text: NowPlayingText?): Pair<String, String> {
             PlayerModSignals.nowPlayingText.value = text
             owner.updateNotification(true, true, StatusBarLyricNotificationState(false, null), false)
+            // 连着来的通知隔半秒才发下一条
+            advanceTimeBy(500L)
+            runCurrent()
             val inputs = mockingDetails(port).invocations.last { it.method.name == "publishNotification" }.arguments[0]
             return (inputs as PlaybackServiceNotificationRenderInputs).let { it.title to it.text }
         }
