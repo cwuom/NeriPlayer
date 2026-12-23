@@ -39,7 +39,8 @@ internal object SafeModeManager {
         this is DatabaseVersionState.NewerThanApp || this is DatabaseVersionState.Unreadable
 
     suspend fun readPendingCrashReport(context: Context): CrashReportStore.PendingCrashReport? {
-        return SafeModeCrashReports(context).readPendingReport()
+        val reports = SafeModeCrashReports(context)
+        return reports.readPendingReport() ?: databaseProblem(context)?.let { reports.describeDatabaseProblem(it) }
     }
 
     suspend fun readFullCrashReport(reportFile: File): String? {

@@ -76,6 +76,7 @@ fun SafeModeScreen(
     var showResetSettingsDialog by remember { mutableStateOf(false) }
     var exportReport by remember { mutableStateOf<CrashReportStore.PendingCrashReport?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val databaseProblem = remember(context) { SafeModeManager.databaseProblem(context) }
 
     fun showMessage(
         message: String,
@@ -221,7 +222,7 @@ fun SafeModeScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                SafeModeHeader(SafeModeManager.databaseProblem(context))
+                SafeModeHeader(databaseProblem)
 
                 if (loading) {
                     Box(
@@ -269,6 +270,7 @@ fun SafeModeScreen(
 
                 SafeModeExportCard(
                     busy = busy,
+                    playlistsReadable = databaseProblem == null,
                     onShowMessage = ::showMessage
                 )
 
