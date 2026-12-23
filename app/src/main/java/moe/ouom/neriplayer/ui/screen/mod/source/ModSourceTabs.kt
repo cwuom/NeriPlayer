@@ -177,7 +177,7 @@ private fun ColumnScope.ModSourceContent(
         if (wasExpired && !expired) vm.refresh()
         wasExpired = expired
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val state = vm.shownTo(selected.owner)
     val opener = rememberModOpener()
     ModSourceLoginNotice(selected, look.library)
     look.shelf?.let { ModShelfTabs(selected, it) }

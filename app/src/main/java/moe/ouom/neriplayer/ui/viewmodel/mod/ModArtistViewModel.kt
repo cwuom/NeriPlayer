@@ -39,6 +39,9 @@ internal class ModArtistViewModel(
         load()
     }
 
+    /** [from] 能看的样子。换了账号的那一帧还没轮到 [show]，只留打开时就知道的 */
+    fun shownTo(from: String?, now: ModArtistState): ModArtistState = if (owner.differsFrom(from)) ModArtistState(ModArtistPage(artist)) else now
+
     fun load() {
         job?.cancel()
         mutableState.update { it.copy(loading = true, error = null) }
