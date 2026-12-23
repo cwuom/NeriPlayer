@@ -560,6 +560,7 @@
     <string name="mod_consent_more">%1$d tane daha</string>
     <string name="mod_permission_vibrate">Titreşim</string>
     <string name="mod_permission_vibrate_desc">Tıklama, kalp atışı, giderek güçlenme ve hissedebileceğiniz başka titreşimler. En fazla bir saniye sürer, sürekli titretemez</string>
+    <string name="mod_reference_feel">Hissetmek için dokunun</string>
     <string name="mod_permission_volume">Ses düzeyini değiştirme</string>
     <string name="mod_permission_volume_desc">Telefonun medya ses düzeyini okuyup değiştirebilir. Ses saniyede en fazla bir küçük adım artar, hiçbir zaman birden yükselmez</string>
     <string name="mod_consent_title">“%1$s” modu bir izin istiyor</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">Bunlar kapalı ve mod artık bunları sormuyor</string>
     <string name="mod_muted_option">Bu modun bir seçeneği</string>
     <string name="mod_muted_restore">Yeniden sor</string>
+    <string name="mod_dialog_search">Seçeneklerde ara</string>
+    <string name="mod_dialog_pick_least">En az %1$d tane seçin</string>
+    <string name="mod_dialog_picked">%1$d seçildi</string>
+    <string name="mod_dialog_picked_of">%1$d seçildi, en fazla %2$d</string>
+    <string name="mod_progress_percent">%%%1$d</string>
+    <string name="mod_permission_device">Telefonun durumunu bilme</string>
+    <string name="mod_permission_device_desc">Wi-Fi mi mobil veri mi kullandığınızı, telefonun şarj olup olmadığını, uygulamanın açık olup olmadığını ve ekranın koyu modda olup olmadığını bilir. Wi-Fi adını da pil düzeyini de öğrenmez</string>
+    <string name="mod_permission_history">Son çalınanlar\'a ne gireceğine karar verme</string>
+    <string name="mod_permission_history_desc">Bir şarkı Son çalınanlar\'a girmeden önce ona sorulur ve şarkıyı dışarıda bırakabilir. Orada zaten olanları ne görebilir ne de değiştirebilir</string>
+    <string name="mod_permission_gesture">Şimdi Çalıyor\'da dokunma hareketlerini devralma</string>
+    <string name="mod_permission_gesture_desc">Şimdi Çalıyor sayfasında, kapakta ve sözlerde çift dokunma, uzun basma, kaydırma ve kapağı sürükleme hareketlerini uygulama yerine mod işleyebilir. Hangi dokunma hareketini yaptığınızı öğrenir, parmağınızın nerede olduğunu öğrenmez</string>
+    <string name="mod_pages_title">Sayfalar</string>
+    <string name="mod_page_gone">Bu sayfa artık yok. Mod kapalı olabilir veya artık sayfa ekleyemiyor olabilir</string>
+    <string name="mod_page_failed">Bu sayfa açılamadı</string>
+    <string name="mod_page_more_failed">Geri kalanı yüklenemedi</string>
+    <string name="mod_page_preview">Sayfayı aç</string>
+    <string name="mod_permission_page">Sayfa ekleme</string>
+    <string name="mod_permission_page_desc">Kendi sayfaları olabilir. İçeriğe mod karar verir, sayfayı uygulama çizer. Başlıkları mod yazar, bu yüzden oraya asla başka bir uygulamanın şifresini girmeyin</string>
+    <string name="mod_permission_bar">Ana sayfa, Kitaplık ve Keşfet\'e öğe ekleme</string>
+    <string name="mod_permission_bar_desc">Bu sayfaların başlık çubuğuna düğme, Kitaplık ve Keşfet\'e sekme koyabilir. Fazlası bir menüye taşınır ve hiçbir zaman uygulamanın kendi düğmelerini dışarı itmez</string>
+    <string name="mod_page_password_note">Yazdıklarınız %1$s moduna gider. Başka bir uygulamanın şifresini girmeyin</string>
 </resources>

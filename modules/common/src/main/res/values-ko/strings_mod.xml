@@ -560,6 +560,7 @@
     <string name="mod_consent_more">%1$d곡 더</string>
     <string name="mod_permission_vibrate">진동</string>
     <string name="mod_permission_vibrate_desc">클릭, 심장 박동, 점점 강해지는 진동 등 손끝으로 느끼는 반응을 줍니다. 한 번에 최대 1초이며 계속 진동할 수 없습니다</string>
+    <string name="mod_reference_feel">탭해 느껴 보기</string>
     <string name="mod_permission_volume">음량 변경</string>
     <string name="mod_permission_volume_desc">휴대전화의 미디어 음량을 읽고 바꿀 수 있습니다. 음량은 1초에 한 단계씩 조금만 올라가며 갑자기 커지지 않습니다</string>
     <string name="mod_consent_title">\"%1$s\" 모드가 권한을 요청합니다</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">이 항목은 꺼져 있으며 모드가 더 이상 묻지 않습니다</string>
     <string name="mod_muted_option">이 모드의 옵션</string>
     <string name="mod_muted_restore">다시 묻기</string>
+    <string name="mod_dialog_search">선택지 검색</string>
+    <string name="mod_dialog_pick_least">%1$d개 이상 선택하세요</string>
+    <string name="mod_dialog_picked">%1$d개 선택됨</string>
+    <string name="mod_dialog_picked_of">%1$d개 선택됨(최대 %2$d개)</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">휴대전화 상태 확인</string>
+    <string name="mod_permission_device_desc">Wi-Fi와 모바일 데이터 중 무엇을 쓰는지, 충전 중인지, 앱이 열려 있는지, 다크 모드인지 압니다. Wi-Fi 이름과 배터리 잔량은 알 수 없습니다</string>
+    <string name="mod_permission_history">최근 재생에 남길 곡 결정</string>
+    <string name="mod_permission_history_desc">곡을 최근 재생에 넣기 전에 매번 모드에 묻고, 모드는 곡을 제외할 수 있습니다. 이미 있는 기록은 보거나 바꿀 수 없습니다</string>
+    <string name="mod_permission_gesture">지금 재생 중 화면의 제스처 대신 처리</string>
+    <string name="mod_permission_gesture_desc">지금 재생 중 화면, 커버, 가사에서 두 번 탭하기, 길게 누르기, 밀기, 커버 드래그를 앱 대신 모드가 처리할 수 있습니다. 어떤 제스처를 했는지는 알지만 손가락 위치는 알 수 없습니다</string>
+    <string name="mod_pages_title">페이지</string>
+    <string name="mod_page_gone">이 페이지는 더 이상 사용할 수 없습니다. 모드가 꺼져 있거나 페이지 추가가 더 이상 허용되지 않을 수 있습니다</string>
+    <string name="mod_page_failed">이 페이지를 열 수 없습니다</string>
+    <string name="mod_page_more_failed">나머지를 불러올 수 없습니다</string>
+    <string name="mod_page_preview">페이지 열기</string>
+    <string name="mod_permission_page">페이지 추가</string>
+    <string name="mod_permission_page_desc">자체 페이지를 가질 수 있습니다. 내용은 모드가 정하고 화면은 앱이 그립니다. 제목은 모드가 작성한 것이므로 다른 앱의 비밀번호를 절대 입력하지 마세요</string>
+    <string name="mod_permission_bar">홈, 보관함, 탐색에 항목 추가</string>
+    <string name="mod_permission_bar_desc">이 화면들의 제목 표시줄에 버튼을, 보관함과 탐색에 탭을 넣을 수 있습니다. 많으면 메뉴로 모이며 앱의 버튼을 밀어내지 않습니다</string>
+    <string name="mod_page_password_note">입력한 내용은 %1$s에 전달됩니다. 다른 앱의 비밀번호를 입력하지 마세요</string>
 </resources>

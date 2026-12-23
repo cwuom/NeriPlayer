@@ -560,6 +560,7 @@
     <string name="mod_consent_more">還有 %1$d 首</string>
     <string name="mod_permission_vibrate">震動</string>
     <string name="mod_permission_vibrate_desc">輕點、心跳、漸強和其他感受得到的觸感。每次最長 1 秒，而且無法持續震動</string>
+    <string name="mod_reference_feel">點按感受一下</string>
     <string name="mod_permission_volume">調整音量</string>
     <string name="mod_permission_volume_desc">可以讀取和調整手機的媒體音量。調高時每秒只會增加一小格，不會突然變大聲</string>
     <string name="mod_consent_title">模組「%1$s」要求一項權限</string>
@@ -574,4 +575,25 @@
     <string name="mod_muted_note">這些都已關閉，模組也不會再詢問</string>
     <string name="mod_muted_option">這個模組的選項</string>
     <string name="mod_muted_restore">重新詢問</string>
+    <string name="mod_dialog_search">搜尋選項</string>
+    <string name="mod_dialog_pick_least">請至少選擇 %1$d 項</string>
+    <string name="mod_dialog_picked">已選擇 %1$d 項</string>
+    <string name="mod_dialog_picked_of">已選擇 %1$d 項，最多 %2$d 項</string>
+    <string name="mod_progress_percent">%1$d%%</string>
+    <string name="mod_permission_device">得知手機狀態</string>
+    <string name="mod_permission_device_desc">知道你使用 Wi-Fi 還是行動數據、手機是否正在充電、應用程式是否開啟，以及是否為深色模式。它不會知道 Wi-Fi 的名稱，也不會知道電量</string>
+    <string name="mod_permission_history">決定最近播放要記錄什麼</string>
+    <string name="mod_permission_history_desc">歌曲加入最近播放前會先詢問它，它可以決定不記錄。它看不到也無法修改已有的記錄</string>
+    <string name="mod_permission_gesture">接管播放頁的手勢</string>
+    <string name="mod_permission_gesture_desc">你在播放頁、封面和歌詞上點兩下、長按、滑動或拖曳封面時，可以由它代替應用程式處理。它知道你做了哪種手勢，但不知道手指的位置</string>
+    <string name="mod_pages_title">頁面</string>
+    <string name="mod_page_gone">這個頁面已無法使用。模組可能已關閉，或不再獲准加入頁面</string>
+    <string name="mod_page_failed">無法開啟這個頁面</string>
+    <string name="mod_page_more_failed">無法載入其餘內容</string>
+    <string name="mod_page_preview">開啟頁面</string>
+    <string name="mod_permission_page">加入頁面</string>
+    <string name="mod_permission_page_desc">可以擁有自己的頁面，內容由模組決定，畫面由應用程式繪製。標題是模組寫的，所以絕對不要在這些頁面輸入其他應用程式的密碼</string>
+    <string name="mod_permission_bar">在首頁、媒體庫和探索加入入口</string>
+    <string name="mod_permission_bar_desc">可以在這些頁面的標題列加入按鈕，並在媒體庫和探索中加入標籤。放不下的會收進選單，不會擠掉應用程式自己的按鈕</string>
+    <string name="mod_page_password_note">你輸入的內容會傳給「%1$s」，請勿輸入其他應用程式的密碼</string>
 </resources>
