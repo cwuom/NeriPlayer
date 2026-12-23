@@ -49,6 +49,7 @@ class SoundTapTest {
         tap.onPosition(500_000, 1f)
         assertEquals(24_000L, tap.audible())
         tap.close()
+        assertEquals("nothing is kept any more", -1L, tap.audible())
         tap.open()
         assertEquals(-1L, tap.audible())
         tap.onPosition(500_000, 1f)
