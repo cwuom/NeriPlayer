@@ -54,7 +54,7 @@ class HomeOrderExampleTest {
     @Test
     fun theButtonListsTheSections() = runBlocking {
         harness.manager.pressSetting(ID, "list")
-        val rows = harness.dialogs.single().items
+        val rows = harness.services.dialogs.single().items
         assertEquals(listOf("继续播放" to "continue", "私人雷达" to "radar，已经关掉"), rows.map { it.title to it.detail })
     }
 

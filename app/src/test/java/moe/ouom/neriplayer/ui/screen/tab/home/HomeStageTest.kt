@@ -57,6 +57,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -73,7 +74,8 @@ class HomeStageTest {
     private val fake = FakeModPages()
     private val stage = HomeStageState()
     private val feeds = mock(HomeViewModel::class.java)
-    private var replaced: Boolean? = null
+    private val answers = mutableListOf<Boolean?>()
+    private val replaced get() = answers.last()
     private var settingsOpened = 0
     private var drawn = 0
     private val grid = LazyGridState()
@@ -108,7 +110,7 @@ class HomeStageTest {
         rule.setContent {
             CompositionLocalProvider(LocalSongMenuMods provides fake.mods.takeIf { mods }) {
                 theme {
-                    replaced = rememberHomeReplaced()
+                    answers += rememberHomeReplaced()
                     HomeStage(stage, offlineMode = false, onOpenSettings = { settingsOpened++ }, pageModifier = Modifier.fillMaxSize()) { Native() }
                 }
             }
@@ -162,6 +164,17 @@ class HomeStageTest {
         assertNative()
         assertEquals(false, replaced)
         assertNull("the page is gone, so is the way to scroll it", stage.scroller)
+    }
+
+    @Test
+    fun nothingIsDrawnBeforeItIsKnownWhoHasHome() {
+        `when`(fake.manager.isLoaded).thenReturn(false)
+        wants(taking)
+        fake.state.value = ready()
+        show()
+        assertNull("the app does not guess", answers.first())
+        rule.onNodeWithText("早上好").assertIsDisplayed()
+        assertEquals("the app's own Home did not flash", 0, drawn)
     }
 
     @Test
