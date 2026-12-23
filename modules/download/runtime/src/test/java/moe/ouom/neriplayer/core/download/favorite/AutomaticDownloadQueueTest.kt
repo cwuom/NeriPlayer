@@ -7,8 +7,10 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -71,6 +73,7 @@ class AutomaticDownloadQueueTest {
     private var previousHosts: DownloadHostBindings? = null
     private var previousManagerJobs = emptySet<Job>()
     private var previousSnapshotJobs = emptySet<Job>()
+    private var onNetworkCheck: () -> Unit = {}
     private lateinit var context: Context
 
     @Before
@@ -86,7 +89,7 @@ class AutomaticDownloadQueueTest {
             override fun getFilesDir(): File = files
             override fun getExternalFilesDir(type: String?): File = external
             override fun getSystemService(name: String): Any? =
-                if (name == CONNECTIVITY_SERVICE) connectivity else super.getSystemService(name)
+                if (name == CONNECTIVITY_SERVICE) connectivity.also { onNetworkCheck() } else super.getSystemService(name)
         }
         previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             environment = object : DownloadEnvironment {
@@ -419,6 +422,35 @@ class AutomaticDownloadQueueTest {
     }
 
     @Test
+    fun `songs whose submission was cleared before it was saved are not submitted again`() = runBlocking {
+        val song = testSong(92_046L)
+        manager.downloadedSongDeletes.beginDeletion(song.stableKey())
+        val submission = async(start = CoroutineStart.UNDISPATCHED) { AutomaticDownloadQueue.enqueue(context, listOf(song)) }
+        clearAllTasks()
+        manager.downloadedSongDeletes.endDeletion(song.stableKey())
+
+        assertTrue(withTimeout(10_000L) { submission.await() })
+        assertEquals(emptyList<String>(), fixture.operationDao.findAll().map { it.stableKey })
+    }
+
+    @Test
+    fun `tasks cleared right after they were saved are not listed again`() = runBlocking {
+        val song = testSong(92_047L)
+        var cleared = false
+        onNetworkCheck = {
+            if (!cleared && runBlocking { fixture.operationDao.findAll() }.any { it.state == "QUEUED" }) {
+                cleared = true
+                clearAllTasks()
+            }
+        }
+
+        assertTrue(withTimeout(10_000L) { AutomaticDownloadQueue.enqueue(context, listOf(song)) })
+
+        assertTrue(cleared)
+        assertNull(manager.taskStore.findTask(song.stableKey()))
+    }
+
+    @Test
     fun `a download the user already started on mobile data is left alone`() = runBlocking {
         val song = testSong(92_007L)
         val started = request(song, requiresWifiNetwork = false)
@@ -444,6 +476,12 @@ class AutomaticDownloadQueueTest {
         }
 
         assertEquals(listOf(song.stableKey()), fixture.operationDao.findAll().map { it.stableKey })
+    }
+
+    /** 清空开始时只作废旧票据，不等正在进行的提交 */
+    private fun clearAllTasks() {
+        val gate = manager.downloadAdmissionGate
+        gate.releaseFailedClear(gate.beginClear())
     }
 
     private fun managerJobs(): Set<Job> = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()

@@ -99,19 +99,22 @@ class NeteaseLibraryCopiesTest {
         val unknown = localFile("/storage/0000-0000/Music/card.mp3", neteaseId = 3)
         val inMix = localFile(File(tempFolder.root, "mix.mp3").apply { writeText("x") }.absolutePath, neteaseId = 4)
         val download = localFile(File(tempFolder.root, "download.mp3").apply { writeText("x") }.absolutePath, neteaseId = 5)
+        // 播放时用「本地文件」里的那一份，它删掉以后歌单里另一份能读也派不上用场
+        val replaced = localFile("${context.filesDir}/replaced.mp3", neteaseId = 7)
+        val spare = localFile(File(tempFolder.root, "spare.mp3").apply { writeText("x") }.absolutePath, neteaseId = 7)
         val downloads = mock(LocalMediaDownloadAccess::class.java)
         doReturn(true).`when`(downloads).isLikelyManagedDownloadSong(context, download)
         val previous = LocalMediaHostAccess.replaceForTest(
             LocalMediaHostAccess.Binding(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
         )
         try {
-            val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf(inMix, download))
-            val playlists = listOf(localFiles(readable, deleted, unknown), mix)
+            val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf(inMix, download, spare))
+            val playlists = listOf(localFiles(readable, deleted, unknown, replaced), mix)
             val other = netease(1).copy(channelId = "bilibili", album = "Bilibili")
 
             assertEquals(
-                listOf(netease(2), netease(3), netease(5), netease(6), other),
-                ((1L..6L).map(::netease) + other).withoutLocalCopies(context, playlists)
+                listOf(netease(2), netease(3), netease(5), netease(6), netease(7), other),
+                ((1L..7L).map(::netease) + other).withoutLocalCopies(context, playlists)
             )
         } finally {
             LocalMediaHostAccess.replaceForTest(previous)
