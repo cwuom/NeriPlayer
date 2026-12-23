@@ -90,7 +90,7 @@ class ModServersTest {
 
     @Test
     fun aHeadRequestGoesToItsOwnRouteFirst() = runBlocking {
-        open("'GET /a': () => ({ html: 'x', headers: { 'X-By': 'get' } }), 'HEAD /a': () => ({ headers: { 'X-By': 'head' } }), 'GET /b': () => ({ html: 'x', headers: { 'X-By': 'get' } })")
+        open("'GET /a': () => ({ html: 'x', headers: { 'X-By': 'get' } }), 'HEAD /a': () => ({ status: 200, headers: { 'X-By': 'head' } }), 'GET /b': () => ({ html: 'x', headers: { 'X-By': 'get' } })")
         assertEquals(listOf("head", "get"), listOf("/a", "/b").map { path -> send(path) { head() }.use { it.header("X-By") } })
     }
 
