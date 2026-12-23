@@ -29,12 +29,12 @@ class AppModPlatformsTest {
         override suspend fun playlists() = listOf(AccountPlaylist("5", "喜欢", 2, liked = true, coverUrl = "https://c"))
         override suspend fun songs(playlistId: String) = listOf(song)
         override suspend fun find(playlistId: String, songs: List<SongItem>) = songs.also { calls += "find:$playlistId" }
-        override suspend fun search(query: String) = listOf(song)
+        override suspend fun search(query: String) = listOf(song).also { calls += "search:$query" }
         override suspend fun match(wanted: ImportTrackCandidate) =
             AccountSongMatch(song, 71).also { calls += "match:${wanted.title}:${wanted.artist}" }
-        override suspend fun create(title: String) = "9"
-        override suspend fun add(playlistId: String, songs: List<SongItem>) = songs.size
-        override suspend fun remove(playlistId: String, songs: List<SongItem>) = songs.size
+        override suspend fun create(title: String) = "9".also { calls += "create:$title" }
+        override suspend fun add(playlistId: String, songs: List<SongItem>) = 7.also { calls += "add:$playlistId:${songs.map { it.name }}" }
+        override suspend fun remove(playlistId: String, songs: List<SongItem>) = 8.also { calls += "remove:$playlistId:${songs.map { it.name }}" }
         override suspend fun setLiked(song: SongItem, liked: Boolean) { calls += "liked:$liked" }
     }
     private var youtube = false
@@ -61,12 +61,14 @@ class AppModPlatformsTest {
         assertEquals("网易云音乐" to true, platform.name to platform.signedIn)
         val playlist = platforms.playlists("netease").single()
         assertEquals(listOf("5", "喜欢", 2, true, "https://c"), listOf(playlist.id, playlist.title, playlist.songCount, playlist.liked, playlist.coverUrl))
-        assertEquals(listOf(song), platforms.songs("netease", "5") + platforms.search("netease", "x").drop(1))
-        assertEquals("9", platforms.create("netease", "x"))
+        assertEquals(listOf(song), platforms.songs("netease", "5"))
+        assertEquals(listOf(song), platforms.search("netease", "x"))
+        assertEquals("9", platforms.create("netease", "跑步"))
         assertEquals(listOf(song), platforms.find("netease", "5", listOf(song)))
-        assertEquals(2, platforms.add("netease", "5", listOf(song)) + platforms.remove("netease", "5", listOf(song)))
+        assertEquals(7, platforms.add("netease", "6", listOf(song)))
+        assertEquals(8, platforms.remove("netease", "7", listOf(song)))
         platforms.setLiked("netease", song, false)
-        assertEquals(listOf("find:5", "liked:false"), library.calls)
+        assertEquals(listOf("search:x", "create:跑步", "find:5", "add:6:[晴天]", "remove:7:[晴天]", "liked:false"), library.calls)
     }
 
     @Test

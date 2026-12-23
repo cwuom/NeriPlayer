@@ -17,10 +17,17 @@ internal class EventStreams(private val limit: Int, private val alive: () -> Uni
     @Volatile
     private var closed = false
 
-    /** [first] 是接上以后马上发出去的一条。连接太多时返回空 */
+    /**
+     * [first] 是接上以后马上发出去的一条。连接太多时返回空
+     *
+     * [recheck] 不会和 [drop] 同时进行：要么这里先发现授权已经失效，要么接上以后被 [drop] 断开
+     */
     @Synchronized
-    fun join(channel: String, first: String?): InputStream? =
-        if (closed || open.size >= limit) null else Stream(channel, first?.let(::format) ?: BEAT).also(open::add)
+    fun join(channel: String, first: String?, recheck: () -> Unit = {}): InputStream? {
+        if (closed || open.size >= limit) return null
+        recheck()
+        return Stream(channel, first?.let(::format) ?: BEAT).also(open::add)
+    }
 
     /** 返回有多少个连接在听 */
     fun push(channel: String, data: String): Int {

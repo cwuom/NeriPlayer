@@ -47,15 +47,22 @@ internal class ModTasks(private val file: File, private val now: () -> Long) {
         }
     }
 
-    /** 同一个模组的事一件一件做，不同的模组互不等待。别的模组装上或停用时，正在做的照常做完 */
+    /** 同一个模组的事一件一件做，不同的模组互不等待。别的模组装上或停用时，正在做的照常做完。到了时间上一次还没做完的，这一次就不做了 */
     suspend fun follow(mods: Flow<List<InstalledMod>>, run: suspend (modId: String, taskId: String) -> Unit) = coroutineScope {
         val turns = HashMap<String, Mutex>()
+        val unfinished = ConcurrentHashMap.newKeySet<String>()
         mods.map { all -> all.filter(InstalledMod::running).flatMap { mod -> mod.contributions.tasks.take(MAX_TASKS).map { Due(mod.id, it) } } }
             .distinctUntilChanged()
             .collectLatest { tasks ->
                 if (tasks.isNotEmpty()) keepTime(tasks) { due ->
                     val turn = turns.getOrPut(due.modId, ::Mutex)
-                    launch { turn.withLock { run(due.modId, due.task.id) } }
+                    if (unfinished.add(due.key)) launch {
+                        try {
+                            turn.withLock { run(due.modId, due.task.id) }
+                        } finally {
+                            unfinished -= due.key
+                        }
+                    }
                 }
             }
     }

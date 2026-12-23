@@ -246,6 +246,8 @@ class NeteasePlaylistSync(
         songs: List<SongItem>
     ): NeteaseLikeSyncResult {
         return withContext(Dispatchers.IO) {
+            // 比对以前就定下是哪个账号，比对的时候换了账号就写不进去
+            val session = if (once) client.openFavoriteSession(once = true) ?: throw IOException(message(NeteasePlaylistSyncMessage.LOGIN_REQUIRED)) else null
             val plan = prepareNeteasePlaylistSyncPlan(client, targetPlaylistId, songs)
             if (songs.isEmpty()) {
                 return@withContext plan.toLikeSyncResult(targetPlaylistId)
@@ -261,8 +263,7 @@ class NeteasePlaylistSync(
                 return@withContext plan.toLikeSyncResult(targetPlaylistId)
             }
 
-            val addSession = if (once) {
-                val session = client.openFavoriteSession(once = true) ?: throw IOException(message(NeteasePlaylistSyncMessage.LOGIN_REQUIRED))
+            val addSession = if (session != null) {
                 NeteasePlaylistAddSession(client, targetPlaylistId, pause, once = true) { session.addToPlaylist(targetPlaylistId, it) }
             } else {
                 NeteasePlaylistAddSession(client, targetPlaylistId, pause)
