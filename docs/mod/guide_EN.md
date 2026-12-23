@@ -200,6 +200,8 @@ You can store anything that can be turned into JSON, up to 1 MB in total. A key 
 
 Permission: `source`, and usually `network` too. For a complete example see [platform-source.js](./examples/platform-source.js). For a real one that works right away see [internet-archive.js](./examples/internet-archive.js).
 
+This section says how to write each field. For the reasons behind it, and for how to make a platform feel built in, read [Making a platform that feels built in](./native-platform_EN.md). Its example is [native-platform.js](./examples/native-platform.js).
+
 ```js
 neri.source({
   name: 'Example Platform',
