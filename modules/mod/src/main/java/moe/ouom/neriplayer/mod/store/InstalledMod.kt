@@ -62,6 +62,10 @@ data class InstalledMod(
     val assisted: Boolean = false,
     /** 每一项权限或选项被拒绝过几次，第三次起才给“不再提示” */
     val asked: Map<String, Int> = emptyMap(),
+    /** 由几个文件组成时，包里的全部路径。单个脚本时为空 */
+    val files: List<String> = emptyList(),
+    /** 解开以后一共多大 */
+    val sizeBytes: Long = 0L,
     /** 用户选了“不再提示”的，自己打开它或在详情页恢复以前都不再问 */
     val muted: Set<String> = emptySet(),
     /** 洛雪脚本归自带的“洛雪音源”管，那边关掉或收回权限，这里同样失效 */
@@ -73,6 +77,9 @@ data class InstalledMod(
 ) {
     val id: String get() = manifest.id
     val running: Boolean get() = switchedOn && group?.running != false
+
+    /** 有别的文件，是一个包 */
+    val isPackage: Boolean get() = files.isNotEmpty()
 
     /** 用户自己拨的那个开关。它所属的总开关关着时，这里仍然是打开的 */
     val switchedOn: Boolean get() = enabled && halt == null

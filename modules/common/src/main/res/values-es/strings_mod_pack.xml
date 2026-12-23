@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">Este archivo ZIP está dañado o no se puede leer</string>
+    <string name="mod_problem_entry">Este ZIP no es un mod: falta mod.js</string>
+    <string name="mod_problem_path">No se puede usar un archivo del mod. %1$s</string>
+    <string name="mod_problem_words">Un archivo de idioma no es válido. %1$s</string>
+    <string name="mod_problem_pack_size">El mod es demasiado grande. Puede tener hasta %1$d archivos y %2$d MB en total</string>
+    <string name="mod_check_file">No hay ningún archivo «%1$s» en este mod</string>
+    <string name="mod_check_import">«%1$s» no se puede importar. Léelo con neri.assets</string>
+    <string name="mod_check_export">Ese archivo no exporta «%1$s»</string>
+    <string name="mod_check_text">Ningún archivo de idioma tiene el texto «%1$s»</string>
+</resources>

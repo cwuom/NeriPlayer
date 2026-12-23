@@ -44,7 +44,7 @@
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
     'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
-    'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
+    'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections', 'packages', 'assets', 't',
   ])
 
   const listeners = new Map()
@@ -599,6 +599,18 @@
     }
   }
   const history = (operation) => (query = {}) => call(operation, { ...query })
+
+  // ---------- 包里的文件和文字 ----------
+  const files = Object.freeze([...(boot.files ?? [])])
+  const words = boot.words ?? {}
+  const pathOf = (path) => {
+    const wanted = requireText(path, 'path').replace(/^(\.?\/)+/, '')
+    if (!files.includes(wanted)) throw new Error(`there is no file '${wanted}' in this mod`)
+    return wanted
+  }
+  /** 键没有写过时原样还回去，一眼就看得出漏了哪一句 */
+  const translate = (key, values = {}) =>
+    (words[key] ?? String(key)).replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole))
   /** 歌单、专辑或歌手，只留下应用要的几项 */
   const collectionOf = ({ platform, kind, id, title, creator, songCount, coverUrl }) =>
     ({ platform: String(platform), kind: String(kind), id: String(id), title, creator, songCount, coverUrl })
@@ -633,6 +645,16 @@
       push: (channel, data) => call('server.push', { channel: String(channel), data: textOf(data) }),
     },
     http: { fetch },
+    /** 包里 i18n 的文字，按界面语言取。{name} 换成 values.name */
+    t: translate,
+    assets: {
+      /** 包里全部文件的路径，folder 只看这个文件夹下面的 */
+      list: (folder = '') => files.filter((path) => path.startsWith(String(folder).replace(/^(\.?\/)+/, ''))),
+      has: (path) => files.includes(String(path).replace(/^(\.?\/)+/, '')),
+      text: async (path) => call('assets.text', { path: pathOf(path) }),
+      json: async (path) => JSON.parse(await call('assets.text', { path: pathOf(path) })),
+      bytes: async (path) => bytes.from(await call('assets.bytes', { path: pathOf(path) }), 'base64'),
+    },
     storage: {
       get: (key) => call('storage.get', { key: String(key) }),
       set: (key, value) => call('storage.set', { key: String(key), value: value ?? null }),

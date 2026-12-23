@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.manifest.ModWebLogin
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginWay
@@ -35,7 +36,7 @@ class ModManagementRulesTest {
         InstalledMod(manifest(*permissions), sha256 = "", enabled = true, grants = grants, contributions = contributions)
 
     private fun preview(vararg permissions: String, installed: InstalledMod? = null) =
-        ModInstallPreview(manifest(*permissions), script = "", sha256 = "new", installed = installed)
+        ModInstallPreview(manifest(*permissions), ModPackage.ofScript(""), installed)
 
     @Test
     fun highRiskPermissionsAreNeverTickedForTheUser() {
@@ -57,7 +58,7 @@ class ModManagementRulesTest {
         val lx = ModManifestParser.parse("/*!\n * @name demo\n */")
         assertEquals(ModPermissionRisk.High, modPermissionRisk(lx, ModPermission.Network))
         assertEquals(ModPermissionRisk.Medium, modPermissionRisk(manifest("network a.com"), ModPermission.Network))
-        assertEquals(lx.requestedPermissions, defaultModGrants(ModInstallPreview(lx, "", "", null)))
+        assertEquals(lx.requestedPermissions, defaultModGrants(ModInstallPreview(lx, ModPackage.ofScript(""), null)))
     }
 
     @Test

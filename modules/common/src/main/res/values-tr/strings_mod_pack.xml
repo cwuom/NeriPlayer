@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">Bu ZIP dosyası bozuk veya okunamıyor</string>
+    <string name="mod_problem_entry">Bu ZIP bir mod değil: mod.js eksik</string>
+    <string name="mod_problem_path">Moddaki bir dosya kullanılamıyor. %1$s</string>
+    <string name="mod_problem_words">Bir dil dosyası geçersiz. %1$s</string>
+    <string name="mod_problem_pack_size">Mod çok büyük. En fazla %1$d dosya ve toplam %2$d MB olabilir</string>
+    <string name="mod_check_file">Bu modda “%1$s” dosyası yok</string>
+    <string name="mod_check_import">“%1$s” içe aktarılamaz. neri.assets ile okuyun</string>
+    <string name="mod_check_export">O dosya “%1$s” dışa aktarmıyor</string>
+    <string name="mod_check_text">Hiçbir dil dosyasında “%1$s” metni yok</string>
+</resources>

@@ -57,8 +57,8 @@ class SandboxPartsTest {
         val stuck = CountDownLatch(1)
         val watchdog = TurnWatchdog(20, clock::get) { stuck.countDown() }
         val engine = object : ScriptEngine {
-            override fun check(source: String, fileName: String, budgetMillis: Long) = Unit
-            override fun evaluate(source: String, fileName: String, budgetMillis: Long) = Unit
+            override fun check(source: String, fileName: String, budgetMillis: Long, isModule: Boolean) = Unit
+            override fun evaluate(source: String, fileName: String, budgetMillis: Long, isModule: Boolean) = Unit
             override fun dispatch(type: String, payload: String?, budgetMillis: Long): String? = null
             override fun cancel() = Unit
             override fun collectGarbage() = Unit

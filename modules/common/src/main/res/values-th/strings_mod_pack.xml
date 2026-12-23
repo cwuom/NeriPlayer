@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">ไฟล์ ZIP นี้เสียหายหรืออ่านไม่ได้</string>
+    <string name="mod_problem_entry">ZIP นี้ไม่ใช่ม็อด: ไม่มี mod.js</string>
+    <string name="mod_problem_path">ใช้ไฟล์หนึ่งในม็อดไม่ได้ %1$s</string>
+    <string name="mod_problem_words">ไฟล์ภาษาไม่ถูกต้อง %1$s</string>
+    <string name="mod_problem_pack_size">ม็อดใหญ่เกินไป มีได้ไม่เกิน %1$d ไฟล์ และรวมกันไม่เกิน %2$d MB</string>
+    <string name="mod_check_file">ไม่มีไฟล์ “%1$s” ในม็อดนี้</string>
+    <string name="mod_check_import">import “%1$s” ไม่ได้ ให้อ่านด้วย neri.assets</string>
+    <string name="mod_check_export">ไฟล์นั้นไม่ได้ export “%1$s”</string>
+    <string name="mod_check_text">ไม่มีไฟล์ภาษาใดมีข้อความ “%1$s”</string>
+</resources>

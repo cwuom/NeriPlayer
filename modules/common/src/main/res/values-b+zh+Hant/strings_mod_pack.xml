@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">這個 ZIP 檔案損毀了，或者無法開啟</string>
+    <string name="mod_problem_entry">這個 ZIP 不是模組：裡面沒有 mod.js</string>
+    <string name="mod_problem_path">模組裡有個檔案無法使用。%1$s</string>
+    <string name="mod_problem_words">有個語言檔案寫得不對。%1$s</string>
+    <string name="mod_problem_pack_size">模組太大了。最多 %1$d 個檔案，加起來不超過 %2$d MB</string>
+    <string name="mod_check_file">模組裡沒有「%1$s」這個檔案</string>
+    <string name="mod_check_import">「%1$s」不能用 import，要用 neri.assets 讀取</string>
+    <string name="mod_check_export">那個檔案沒有匯出「%1$s」</string>
+    <string name="mod_check_text">語言檔案裡沒有「%1$s」這句文字</string>
+</resources>

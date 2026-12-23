@@ -48,7 +48,10 @@ internal val trialTools = listOf(
         answer(failed = result.error != null) {
             result.value?.let { put("value", it) }
             result.error?.let { put("error", it) }
-            result.line?.let { put("line", it) }
+            result.at?.let {
+                put("file", it.file)
+                put("line", it.line)
+            }
             put("millis", result.millis)
             put("logs", logs(lines))
         }

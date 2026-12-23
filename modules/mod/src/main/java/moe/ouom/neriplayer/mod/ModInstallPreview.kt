@@ -2,15 +2,17 @@ package moe.ouom.neriplayer.mod
 
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 安装前给用户看的内容。确认安装时用的就是这份 [script]，不会重新下载 */
+/** 安装前给用户看的内容。确认安装时用的就是这份 [code]，不会重新下载 */
 class ModInstallPreview(
     val manifest: ModManifest,
-    val script: String,
-    val sha256: String,
+    val code: ModPackage,
     val installed: InstalledMod?
 ) {
+    val script: String get() = code.script
+    val sha256: String get() = code.sha256
     val isUpdate: Boolean get() = installed != null
     val isUnchanged: Boolean get() = installed?.sha256 == sha256
 

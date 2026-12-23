@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">이 ZIP 파일은 손상되었거나 읽을 수 없습니다</string>
+    <string name="mod_problem_entry">이 ZIP은 모드가 아닙니다. mod.js가 없습니다</string>
+    <string name="mod_problem_path">모드 안의 파일을 사용할 수 없습니다. %1$s</string>
+    <string name="mod_problem_words">언어 파일이 올바르지 않습니다. %1$s</string>
+    <string name="mod_problem_pack_size">모드가 너무 큽니다. 파일은 최대 %1$d개, 합계 %2$d MB까지입니다</string>
+    <string name="mod_check_file">이 모드에 ‘%1$s’ 파일이 없습니다</string>
+    <string name="mod_check_import">‘%1$s’은(는) import할 수 없습니다. neri.assets로 읽으세요</string>
+    <string name="mod_check_export">그 파일은 ‘%1$s’을(를) 내보내지 않습니다</string>
+    <string name="mod_check_text">언어 파일에 ‘%1$s’ 문구가 없습니다</string>
+</resources>

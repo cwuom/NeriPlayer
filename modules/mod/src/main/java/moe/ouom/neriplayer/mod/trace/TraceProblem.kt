@@ -9,6 +9,7 @@ import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
+import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 
 /**
@@ -33,7 +34,7 @@ object TraceProblem {
     /** 用户没有点过它，它不能自己做 */
     const val UNASKED = "@unasked"
 
-    /** 后面跟着第几行，不知道时没有 */
+    /** 后面跟着第几行，不在入口脚本里时是 `文件:第几行`，不知道时没有 */
     const val SCRIPT = "@script"
 
     /** 后面跟着网站返回的状态码 */
@@ -46,7 +47,7 @@ object TraceProblem {
     internal fun of(error: Throwable): String? = when (error) {
         is CancellationException, is ModDeniedException -> null
         is ModRefusedException -> if (error.byUser) DECLINED else UNASKED
-        is ModCallException -> SCRIPT + error.line?.let { ":$it" }.orEmpty()
+        is ModCallException -> SCRIPT + error.at?.let { ":${if (it.file == PackPaths.ENTRY) it.line else it}" }.orEmpty()
         is InterruptedIOException -> TIMEOUT
         is UnknownHostException -> HOST
         is ConnectException, is NoRouteToHostException -> CONNECT

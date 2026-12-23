@@ -21,7 +21,9 @@ import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.ModHalt
+import moe.ouom.neriplayer.mod.store.ModStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -207,7 +209,7 @@ class ModManagerTest {
         harness.install(first)
         harness.install(old)
         harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
-        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, new, installed = old)
+        ModStore(folder.root).run { writeCode(ID, ModPackage.ofScript(new), findCode(ID, ModPackage.ofScript(old).sha256)) }
         val restarted = harness.create()
         assertEquals("old", who(restarted))
         assertEquals("the version before it is still known", first, restarted.previousSource(ID))

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">Tệp ZIP này bị hỏng hoặc không đọc được</string>
+    <string name="mod_problem_entry">Tệp ZIP này không phải mod: thiếu mod.js</string>
+    <string name="mod_problem_path">Không dùng được một tệp trong mod. %1$s</string>
+    <string name="mod_problem_words">Một tệp ngôn ngữ không hợp lệ. %1$s</string>
+    <string name="mod_problem_pack_size">Mod quá lớn. Tối đa %1$d tệp và tổng cộng %2$d MB</string>
+    <string name="mod_check_file">Mod này không có tệp “%1$s”</string>
+    <string name="mod_check_import">Không thể import “%1$s”. Hãy đọc bằng neri.assets</string>
+    <string name="mod_check_export">Tệp đó không export “%1$s”</string>
+    <string name="mod_check_text">Không tệp ngôn ngữ nào có chuỗi “%1$s”</string>
+</resources>

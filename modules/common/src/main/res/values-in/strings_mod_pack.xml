@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">Berkas ZIP ini rusak atau tidak dapat dibaca</string>
+    <string name="mod_problem_entry">ZIP ini bukan mod: mod.js tidak ada</string>
+    <string name="mod_problem_path">Sebuah berkas dalam mod tidak dapat digunakan. %1$s</string>
+    <string name="mod_problem_words">Sebuah berkas bahasa tidak valid. %1$s</string>
+    <string name="mod_problem_pack_size">Mod terlalu besar. Maksimal %1$d berkas dan total %2$d MB</string>
+    <string name="mod_check_file">Tidak ada berkas “%1$s” di mod ini</string>
+    <string name="mod_check_import">“%1$s” tidak bisa diimpor. Baca dengan neri.assets</string>
+    <string name="mod_check_export">Berkas itu tidak mengekspor “%1$s”</string>
+    <string name="mod_check_text">Tidak ada berkas bahasa yang memuat teks “%1$s”</string>
+</resources>

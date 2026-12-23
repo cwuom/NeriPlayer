@@ -58,6 +58,7 @@ import moe.ouom.neriplayer.mod.haptic.ModVibration
 import moe.ouom.neriplayer.mod.live.SteadySound
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.ModIsolate
@@ -325,8 +326,10 @@ internal class ModTestHarness(
     /** 和应用里一样让端口跟着模组走，不调用它就不会真的监听 */
     fun keepServers(manager: ModManager = this.manager) = scope.launch { manager.keepServers() }
 
-    suspend fun install(script: String, grants: Set<ModPermission>? = null): InstalledMod {
-        val preview = manager.inspect(script)
+    suspend fun install(script: String, grants: Set<ModPermission>? = null): InstalledMod = install(ModPackage.ofScript(script), grants)
+
+    suspend fun install(code: ModPackage, grants: Set<ModPermission>? = null): InstalledMod {
+        val preview = manager.inspect(code)
         return manager.install(preview, grants ?: preview.manifest.requestedPermissions)
     }
 

@@ -115,7 +115,7 @@ class ModHooks internal constructor(
     private suspend fun <T> guarded(modId: String, hook: ModHook, call: suspend () -> T): T? = try {
         call()
     } catch (error: IOException) {
-        val position = (error as? ModCallException)?.line?.let { " (mod.js:$it)" }.orEmpty()
+        val position = (error as? ModCallException)?.at?.let { " ($it)" }.orEmpty()
         logs.append(modId, 'w', "${hook.id} failed: ${error.message}$position")
         null
     }

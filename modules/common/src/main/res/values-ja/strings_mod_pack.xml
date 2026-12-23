@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_problem_archive">このZIPファイルは破損しているか、読み込めません</string>
+    <string name="mod_problem_entry">このZIPはModではありません。mod.jsがありません</string>
+    <string name="mod_problem_path">Mod内のファイルを使用できません。%1$s</string>
+    <string name="mod_problem_words">言語ファイルが正しくありません。%1$s</string>
+    <string name="mod_problem_pack_size">Modが大きすぎます。ファイルは%1$d個まで、合計%2$d MBまでです</string>
+    <string name="mod_check_file">「%1$s」というファイルはこのModにありません</string>
+    <string name="mod_check_import">「%1$s」はimportできません。neri.assetsで読み込んでください</string>
+    <string name="mod_check_export">そのファイルは「%1$s」をエクスポートしていません</string>
+    <string name="mod_check_text">言語ファイルに「%1$s」がありません</string>
+</resources>

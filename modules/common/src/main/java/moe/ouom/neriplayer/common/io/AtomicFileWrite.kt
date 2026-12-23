@@ -14,6 +14,10 @@ fun File.writeTextAtomically(text: String) {
     writeAtomically { output -> output.write(text.toByteArray(Charsets.UTF_8)) }
 }
 
+fun File.writeBytesAtomically(bytes: ByteArray) {
+    writeAtomically { output -> output.write(bytes) }
+}
+
 fun File.writeUtf8Atomically(write: (Writer) -> Unit) {
     writeAtomically { output ->
         val writer = output.bufferedWriter(Charsets.UTF_8)
