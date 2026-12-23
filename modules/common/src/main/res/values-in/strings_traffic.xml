@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">Pengelolaan trafik</string>
+    <string name="settings_traffic_management_desc">Pemakaian data dan peringatan data seluler</string>
+    <string name="settings_mobile_data_high_risk_prompt">Peringatkan tindakan boros di data seluler</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">Tanya sebelum mengunduh di data seluler atau saat Wi-Fi terputus</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">Ikuti setelan kualitas yang ada di data seluler</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Pakai kualitas yang sama seperti di Wi-Fi</string>
+    <string name="settings_mobile_data_netease_audio_quality">Kualitas data seluler NetEase</string>
+    <string name="settings_mobile_data_youtube_audio_quality">Kualitas data seluler YouTube</string>
+    <string name="settings_mobile_data_bili_audio_quality">Kualitas data seluler Bilibili</string>
+    <string name="settings_mobile_data_downgrade_quality">Penurunan kualitas data seluler</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">Pakai kualitas lebih rendah di data seluler atau roaming</string>
+    <string name="traffic_period_empty">Belum ada statistik trafik di periode ini</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">Data seluler</string>
+    <string name="traffic_roaming">Roaming</string>
+    <string name="traffic_playback_network">Trafik jaringan pemutaran</string>
+    <string name="traffic_download_network">Trafik jaringan unduhan</string>
+    <string name="traffic_cache_hit_bytes">Byte dari cache</string>
+    <string name="traffic_cache_hit_rate">Rasio cache hit</string>
+    <string name="traffic_total_network">Total trafik jaringan</string>
+    <string name="traffic_stats_clear">Hapus statistik trafik</string>
+    <string name="traffic_stats_clear_title">Hapus statistik trafik?</string>
+    <string name="traffic_stats_clear_message">Hapus semua statistik pemakaian data?</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">data seluler</string>
+    <string name="traffic_risk_network_roaming">jaringan roaming</string>
+    <string name="traffic_risk_download_title">Konfirmasi unduhan</string>
+    <string name="traffic_risk_download_single_message">Anda memakai %1$s. Mengunduh “%2$s” bisa menghabiskan banyak data.</string>
+    <string name="traffic_risk_download_confirm">Lanjutkan unduhan</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi terputus</string>
+    <string name="mobile_data_download_wait_wifi">Tunggu Wi-Fi</string>
+    <string name="mobile_data_download_cancel_all">Batalkan semua tugas</string>
+</resources>

@@ -24,8 +24,9 @@
 | --- | --- |
 | [README](README.md) | 面向普通用户的首页：下载安装、第一次怎么用、主要功能和常见问题。写给没有技术背景的人看，细节放进使用手册。 |
 | [使用手册](docs/user-guide.md) | 每项功能的详细说明：平台支持范围、音乐服务器、同步、已知问题、隐私和其他安装方式。 |
-| [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
+| [实现概览](docs/implementation.md) | 构建版本、16 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
 | [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
+| [模组开发](docs/mod/README.md) | 模组脚本的写法、接口、示例、安全模板和兼容性约定；[设计说明](docs/architecture/mod-system.md)写给修改模组系统本身的人。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
@@ -200,7 +201,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 自有库的入口与完整职责见 [docs/implementation.md](docs/implementation.md#模块结构)。
 
-- 15 个库由 `gradle/owned-modules.txt` 统一登记，构建、lint 和结构检查读取同一份登记。
+- 16 个库由 `gradle/owned-modules.txt` 统一登记，构建、lint 和结构检查读取同一份登记。
 - 覆盖率只收集包含 Kotlin / Java 生产源码的库。
 - `:native` 使用独立的 host 测试与四 ABI 编译。
 - 一级目录表达业务领域，远程来源集中在 `:platform`。
@@ -240,7 +241,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 业务通过宿主接口接入播放器、资源和 Android 服务。
 - **局域网一起听**：`:ltwlan` 维护房间发现、音源共享和 BeatSync 同步调度。
 - **应用与工具**：`:app` 维护 Android 入口、Compose 页面和依赖组装。
-  - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 15 个库。
+  - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 16 个库。
   - Miuix 的上游源码与文档树不参与主应用构建。
   - `:baselineprofile` 是 Baseline Profile 生成与启动基准的测试模块，同样不计入。
 
@@ -553,7 +554,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 首页、搜索与平台
 
 - `Explore` 由网易精选歌单、YouTube Music 歌单，以及网易 / Bilibili / YouTube Music 的按平台独立搜索组成，不做混合聚合搜索。
-- `Home` 在中文默认模式下展示本地继续播放、网易云全部可用推荐源和雷达歌单，国际化模式下优先展示 YouTube Music 首页货架。
+- `Home` 在中文默认模式下展示本地继续播放、网易云全部可用推荐源和雷达歌单，使用地区为海外时优先展示 YouTube Music 首页货架。
 - `Library` 中的 QQ 音乐入口仍是占位。
 - 本地艺术家分类由本地已导入 / 已保存歌曲的展示艺术家聚合而成，不是在线艺术家资料库。
 - 网易云艺术家详情依赖网易云 artist 元数据和接口。
@@ -747,7 +748,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `SettingsPlaybackControlLayout.kt`：播放控件位置和尺寸的对话框状态与偏好变更决策。
    - `SettingsPersonalizationContent.kt`：个性化和歌词外观卡片，按卡片独立订阅设置流。
 7. 新增或改名设置时，同步补齐：
-   - 中英文字符串
+   - 全部 15 种语言的字符串。`values/` 是英文，简体中文在 `values-zh/`，缺任何一种语言 lint 都不会通过。只在调试版出现的文字放进文件名带 `debug` 的资源文件，只写中英文
    - `SettingsSearchIndex.kt` 搜索关键词
    - 设置页可见性 / 过滤测试
    - `AutoSettingsGeneratedTest`
@@ -925,7 +926,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
 2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
-4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
+4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、各语言字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。
 6. 歌单批量导出、删除撤销和同步删除记录相互关联。修改任一项时，同时检查：
    - `PlaylistExportSheetTest`

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.identity
 
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 /*
@@ -50,6 +51,7 @@ fun SongItem.stableKey(): String = stableKeyOnce(::resolveSongIdentity)
 
 private fun resolveSongIdentity(song: SongItem): SongIdentity {
     ServerSongRef.from(song)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+    ModSongRef.from(song)?.let { return SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
     song.normalizedSourceStableIdentity()?.let { return it }
     song.normalizedRemoteIdentity()?.let { return it }
     return SongIdentity(
@@ -164,6 +166,7 @@ fun SongItem.remoteSourceIdentityOrNull(): SongIdentity? =
  */
 fun SongItem.remoteDownloadIdentityOrNull(): SongIdentity? {
     ServerSongRef.from(this)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+    ModSongRef.from(this)?.let { return SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
     remoteSourceIdentityOrNull()?.let { return it }
     val sourceChannel = remoteChannelOrNull(channelId)?.let {
         normalizedChannelId(

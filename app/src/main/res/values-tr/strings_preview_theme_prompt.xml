@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">Önizleme teması denensin mi?</string>
+    <string name="preview_theme_prompt_message">Daha sade düzenli yeni görünümü deneyin. Ayarlar → Tema ve ekran\'dan istediğiniz zaman geri dönebilirsiniz.</string>
+    <string name="preview_theme_prompt_enable">Şimdi aç</string>
+    <string name="preview_theme_prompt_decline">Şimdi değil</string>
+    <string name="preview_theme_prompt_save_failed">Seçiminiz kaydedilemedi. Tekrar deneyin.</string>
+</resources>

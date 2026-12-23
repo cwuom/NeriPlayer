@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">ป้อนหมายเลขโทรศัพท์ 11 หลัก</string>
+    <string name="auth_phone_invalid">หมายเลขโทรศัพท์ไม่ถูกต้อง</string>
+    <string name="auth_captcha_required">ป้อนรหัสยืนยัน</string>
+    <string name="auth_captcha_sent">ส่งรหัสยืนยันแล้ว</string>
+    <string name="auth_captcha_send_failed">ส่งรหัสไม่ได้: %1$s</string>
+    <string name="auth_login_failed">เข้าสู่ระบบไม่สำเร็จ: %1$s</string>
+    <string name="auth_login_retry">ลองวิธีเข้าสู่ระบบอื่น</string>
+    <string name="auth_network_error">เชื่อมต่อไม่ได้ ตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง</string>
+    <string name="auth_password_required">ป้อนรหัสผ่าน</string>
+    <string name="auth_netease_verify_unavailable">NetEase ต้องตรวจสอบเพิ่มเติม ใช้การเข้าสู่ระบบด้วย QR แทน</string>
+    <string name="auth_netease_risk_control">NetEase บล็อกเครือข่ายนี้ (%1$d) ปิดพร็อกซีหรือ VPN ใช้เครือข่ายในจีนแผ่นดินใหญ่ หรือเข้าสู่ระบบด้วยคิวอาร์โค้ด</string>
+</resources>

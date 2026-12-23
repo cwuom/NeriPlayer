@@ -305,11 +305,7 @@ internal class DownloadedSongCatalogRoomStore(
         songs: List<DownloadedSong>
     ): Boolean {
         val file = managedCatalogBackupFile()
-        val written = writeManagedCatalogBackupFile(
-            file = file,
-            rootKey = rootKey,
-            songs = songs
-        )
+        val written = replaceManagedCatalogBackup(file, rootKey, songs)
         if (!written) {
             NPLogger.w(
                 loggerTag,
@@ -317,8 +313,6 @@ internal class DownloadedSongCatalogRoomStore(
             )
         }
         backupPace.onBackupWritten(rootKey, written)
-        // 新备份已包含这些变化，删不掉也会因为标识不符而不再生效
-        if (written) runCatching { pendingCatalogBackupFile(file).delete() }
         return written
     }
 

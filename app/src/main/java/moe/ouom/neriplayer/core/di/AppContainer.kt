@@ -81,6 +81,11 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVid
 import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor
 import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstrapCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.mod.AppLxPlatforms
+import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.builtInPlatforms
+import moe.ouom.neriplayer.core.mod.isVpnActive
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
 import moe.ouom.neriplayer.core.startup.logging.resubscribeOnFailure
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -400,6 +405,14 @@ object AppContainer {
     }
 
 
+    private val modMedia = ModMedia(tunnelled = { isVpnActive(application) })
+    val mods by lazy {
+        val platforms = AppLxPlatforms({ searchManager }, { qqMusicSearchApi }, { kugouLyricsClient }) { query, offset, limit ->
+            neteaseClient.searchSongsCancellable(query, limit, offset)
+        }
+        AppMods(application, scope, platforms, builtInPlatforms({ neteaseClient }, { biliClient }, { youtubeMusicClient }), modMedia)
+    }
+
     // 共享 OkHttpClient: 受 DynamicProxySelector 管理
     val sharedOkHttpClient by lazy {
         val clientBuilder = OkHttpClient.Builder()
@@ -407,6 +420,8 @@ object AppContainer {
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .addInterceptor(SubsonicResourceInterceptor { subsonicAccounts })
+            .addInterceptor(modMedia)
+            .addNetworkInterceptor(modMedia.connections)
             .addInterceptor { chain ->
                 val request = chain.request()
                 val host = request.url.host.lowercase()
@@ -416,7 +431,7 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
-                if (!shouldApplyYouTubeRequestAuth(host)) {
+                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(host)) {
                     return@addInterceptor chain.proceed(request)
                 }
 
@@ -716,6 +731,7 @@ object AppContainer {
         moe.ouom.neriplayer.data.local.database.maintenance.LegacyJsonCleanupRequests.bind(
             moe.ouom.neriplayer.core.startup.LegacyJsonCleanupScheduler::schedule
         )
+        mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
         warmBiliVideoSkipRepository()

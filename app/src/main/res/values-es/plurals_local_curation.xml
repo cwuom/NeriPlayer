@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="one">%d canción local</item>
+        <item quantity="other">%d canciones locales</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="one">%d seleccionada</item>
+        <item quantity="other">%d seleccionadas</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="one">Escribir %d canción</item>
+        <item quantity="other">Escribir %d canciones</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="one">¿Escribir %d canción?</item>
+        <item quantity="other">¿Escribir %d canciones?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="one">%d canción escrita</item>
+        <item quantity="other">%d canciones escritas</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="one">Sin acceso a la carpeta de %d canción; no se pueden leer sus imágenes de portada</item>
+        <item quantity="other">Sin acceso a las carpetas de %d canciones; no se pueden leer sus imágenes de portada</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="one">%d fallida</item>
+        <item quantity="other">%d fallidas</item>
+    </plurals>
+</resources>

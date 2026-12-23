@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Gaya antarmuka</string>
+    <string name="settings_ui_style_desc">Beralih antara Material You dan gaya clean baru</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3, diwarnai wallpaper atau sampul</string>
+    <string name="ui_style_clean">Clean</string>
+    <string name="ui_style_clean_desc">Warna netral, sudut halus, dan kaca</string>
+    <string name="ui_style_preview_badge">Pratinjau</string>
+    <string name="settings_predictive_back_preview">Pratinjau kembali prediktif</string>
+    <string name="settings_predictive_back_preview_desc">Intip halaman sebelumnya saat menggeser kembali</string>
+    <string name="settings_liquid_glass">Liquid glass</string>
+    <string name="settings_liquid_glass_desc">Refraksi dan kilau di bilah bawah dan mini player. Dikurangi di perangkat lambat dan saat Penghemat Baterai.</string>
+    <string name="settings_liquid_glass_requires_clean">Perlu gaya clean</string>
+    <string name="settings_enhanced_visual_effects">Efek visual yang ditingkatkan</string>
+    <string name="settings_enhanced_visual_effects_desc">Menu kenyal, dialog buram, dan kaca lebih dalam. Dikurangi di perangkat lambat dan saat Penghemat Baterai.</string>
+    <string name="settings_nowplaying_immersive_mode">Mode imersif</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Sampul selebar layar tanpa lirik. Tekan lama tombol putar untuk beralih.</string>
+    <string name="nowplaying_immersive_mode_on">Mode imersif aktif</string>
+    <string name="nowplaying_immersive_mode_off">Mode imersif nonaktif</string>
+    <string name="settings_page_language">Bahasa dan konten</string>
+    <string name="settings_page_language_desc">Bahasa, wilayah, dan konten</string>
+    <string name="settings_page_home_start">Beranda dan koleksi</string>
+    <string name="settings_page_home_start_desc">Halaman awal, bagian Beranda, dan urutan tab Koleksi</string>
+    <string name="settings_home_card_bilibili">Musik Bilibili</string>
+    <string name="settings_page_now_playing">Sedang Diputar</string>
+    <string name="settings_page_now_playing_desc">Sampul, bilah progres, tata letak tombol, dan latar</string>
+    <string name="settings_page_lyrics">Lirik</string>
+    <string name="settings_page_lyrics_desc">Ukuran teks, terjemahan, dan sumber lirik</string>
+    <string name="settings_page_external_lyrics">Lirik mengambang dan eksternal</string>
+    <string name="settings_page_external_lyrics_desc">Lirik mengambang, bilah status, island, dan Bluetooth</string>
+    <string name="home_reorder_section">Urutkan ulang %1$s</string>
+    <string name="home_move_up">Naikkan</string>
+    <string name="home_move_down">Turunkan</string>
+</resources>

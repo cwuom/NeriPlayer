@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">単語ごとに歌詞を同期</string>
+    <string name="settings_lyric_word_alignment_desc">端末で曲を聴き取り、全単語のタイミングを付けます。モデルのダウンロードは一度だけです。ストリーミング曲は通信量がやや増えます。</string>
+    <string name="lyric_word_alignment_ready">単語のタイミングがない曲は、再生時に処理します</string>
+    <string name="lyric_word_alignment_waiting">曲の読み込み後に開始します</string>
+    <string name="lyric_word_alignment_listening">曲を聴き取り中 %1$d%%</string>
+    <string name="lyric_word_alignment_reading">曲を読み込み中</string>
+    <string name="lyric_word_alignment_done">%2$d行中%1$d行を同期</string>
+    <string name="lyric_word_alignment_native">この歌詞は単語のタイミング付きです</string>
+    <string name="lyric_word_alignment_no_lyrics">この曲には歌詞がありません</string>
+    <string name="lyric_word_alignment_no_match">歌詞がこの音源と一致しません</string>
+    <string name="lyric_word_alignment_language">中国語、英語、日本語の歌詞に対応</string>
+    <string name="lyric_word_alignment_failed">音声を読み込めないため、歌詞は変更していません。</string>
+    <string name="lyric_word_alignment_device">この端末は非対応です</string>
+    <string name="lyric_word_alignment_not_published">モデルは未公開です。ファイルから読み込めます。</string>
+    <string name="lyric_word_alignment_installed">インストール済みのモデルが容量を使っています</string>
+    <string name="lyric_word_alignment_recalibrate">歌声に合わせて再調整</string>
+    <string name="lyric_word_alignment_restore">元に戻す</string>
+    <string name="lyric_word_alignment_recalibrated">歌声に合わせました。%2$d行中%1$d行を更新。</string>
+    <string name="lyric_offset_calibrate">自動調整</string>
+    <string name="lyric_offset_calibrate_desc">曲を聴き取って歌詞を合わせます</string>
+    <string name="lyric_offset_calibrate_model">先に聴き取りモデルのダウンロードが必要です</string>
+    <string name="lyric_offset_calibrated">歌声と同期しました</string>
+    <string name="lyric_offset_uneven">一定のずれでは直せません。上の単語同期歌詞をお試しください。</string>
+    <string name="lyric_offset_no_match">歌詞が音源と一致しないため、変更していません。</string>
+    <string name="lyric_offset_failed">音声を読み込めないため、変更していません</string>
+</resources>

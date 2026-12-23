@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Style de l’interface</string>
+    <string name="settings_ui_style_desc">Choisir entre Material You et le nouveau style Clean</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3, teinté par le fond d’écran ou la pochette</string>
+    <string name="ui_style_clean">Clean</string>
+    <string name="ui_style_clean_desc">Couleurs neutres, angles lisses et verre</string>
+    <string name="ui_style_preview_badge">Avant-première</string>
+    <string name="settings_predictive_back_preview">Aperçu du retour prédictif</string>
+    <string name="settings_predictive_back_preview_desc">Voir la page précédente en glissant pour revenir</string>
+    <string name="settings_liquid_glass">Verre liquide</string>
+    <string name="settings_liquid_glass_desc">Réfraction et reflets sur barre du bas et mini-lecteur. Réduit sur appareils lents et en économie de batterie.</string>
+    <string name="settings_liquid_glass_requires_clean">Nécessite le style Clean</string>
+    <string name="settings_enhanced_visual_effects">Effets visuels améliorés</string>
+    <string name="settings_enhanced_visual_effects_desc">Menus élastiques, dialogues floutés, verre profond. Réduit sur appareils lents et en économie de batterie.</string>
+    <string name="settings_nowplaying_immersive_mode">Mode immersif</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Pochette pleine largeur sans paroles. Appui long sur Lecture pour changer.</string>
+    <string name="nowplaying_immersive_mode_on">Mode immersif activé</string>
+    <string name="nowplaying_immersive_mode_off">Mode immersif désactivé</string>
+    <string name="settings_page_language">Langue et contenu</string>
+    <string name="settings_page_language_desc">Langue, région et contenu</string>
+    <string name="settings_page_home_start">Accueil et bibliothèque</string>
+    <string name="settings_page_home_start_desc">Page de démarrage, sections d’accueil et onglets</string>
+    <string name="settings_home_card_bilibili">Musique Bilibili</string>
+    <string name="settings_page_now_playing">Écran de lecture</string>
+    <string name="settings_page_now_playing_desc">Pochette, progression, boutons et arrière-plan</string>
+    <string name="settings_page_lyrics">Paroles</string>
+    <string name="settings_page_lyrics_desc">Taille du texte, traduction et sources</string>
+    <string name="settings_page_external_lyrics">Paroles flottantes et externes</string>
+    <string name="settings_page_external_lyrics_desc">Paroles flottantes, barre d’état, îlot et Bluetooth</string>
+    <string name="home_reorder_section">Déplacer %1$s</string>
+    <string name="home_move_up">Monter</string>
+    <string name="home_move_down">Descendre</string>
+</resources>

@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.resolve.BiliPlaybackUrls
 import moe.ouom.neriplayer.core.player.url.resolve.LocalPlaybackUrls
+import moe.ouom.neriplayer.core.player.url.resolve.ModPlaybackUrls
 import moe.ouom.neriplayer.core.player.url.resolve.NeteasePlaybackUrls
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
@@ -66,9 +67,13 @@ internal object PlayerManagerUrlWiring {
         neteaseFallbackResolver: NeteaseFallbackResolver,
         listenTogetherStreams: ListenTogetherStreams
     ): PlatformPlaybackUrls {
+        val mods = ModPlaybackUrls(
+            { PlayerDependencies.repositories.modAudio }, trafficAwarePlaybackQuality::effectiveNeteaseQuality,
+            PlayerManagerPlaybackUrlEventsPort
+        )
         val netease = NeteasePlaybackUrls(
             engine, { PlayerManager.neteaseClient }, trafficAwarePlaybackQuality,
-            neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort
+            neteaseFallbackResolver, listenTogetherStreams, PlayerManagerPlaybackUrlEventsPort, mods
         )
         val bili = BiliPlaybackUrls(
             engine, runtimeSession, { PlayerManager.biliClient }, { PlayerManager.biliRepo },
@@ -84,7 +89,8 @@ internal object PlayerManagerUrlWiring {
             ),
             qualityRecheck = CachedQualityRecheck(
                 PlatformQualityRecheckPort(engine, runtimeSession, nowPlaying, trafficAwarePlaybackQuality, netease, bili)
-            )
+            ),
+            mods = mods
         )
     }
 
@@ -141,7 +147,8 @@ internal object PlayerManagerUrlWiring {
             serverPlayback = serverPlayback,
             netease = sources.netease,
             bili = sources.bili,
-            youtube = sources.youtube
+            youtube = sources.youtube,
+            mods = sources.mods
         )
     }
 
@@ -257,5 +264,6 @@ internal class PlatformPlaybackUrls(
     val netease: NeteasePlaybackUrls,
     val bili: BiliPlaybackUrls,
     val youtube: YouTubePlaybackUrls,
-    val qualityRecheck: CachedQualityRecheck
+    val qualityRecheck: CachedQualityRecheck,
+    val mods: ModPlaybackUrls
 )

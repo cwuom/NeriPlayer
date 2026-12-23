@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_update_every_minutes">
+        <item quantity="one">Alle %1$d Minute aktualisieren</item>
+        <item quantity="other">Alle %1$d Minuten aktualisieren</item>
+    </plurals>
+</resources>

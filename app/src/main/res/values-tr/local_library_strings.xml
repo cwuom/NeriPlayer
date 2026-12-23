@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Albümler</string>
+    <string name="local_library_tab_folders">Klasörler</string>
+    <string name="local_library_album_search_hint">Albüm, sanatçı veya şarkı ara</string>
+    <string name="local_library_folder_search_hint">Klasör ara</string>
+    <string name="local_library_album_empty">Henüz yerel albüm yok</string>
+    <string name="local_library_album_hint">Albümleri burada görmek için Klasörler\'de müzik ekleyin</string>
+    <string name="local_library_folder_empty">Henüz yerel klasör yok</string>
+    <string name="local_library_folder_hint">Şarkılarına buradan göz atmak için bir müzik klasörü ekleyin</string>
+    <string name="local_library_search_empty">Eşleşme yok</string>
+    <string name="local_library_search_empty_hint">Farklı bir anahtar kelime deneyin</string>
+    <string name="local_library_sort">Sırala</string>
+    <string name="local_library_folder_menu">Klasör ekle ve sırala</string>
+    <string name="local_library_sort_name">Ada göre sırala</string>
+    <string name="local_library_sort_artist">Sanatçıya göre sırala</string>
+    <string name="local_library_sort_year">Çıkış yılına göre sırala</string>
+    <string name="local_library_sort_count">Şarkı sayısına göre sırala</string>
+    <string name="local_library_sort_recent">Eklenme tarihine göre sırala</string>
+    <string name="local_library_indexing">Şarkı bilgileri okunuyor %1$d / %2$d</string>
+    <string name="local_album_unknown">Bilinmeyen albüm</string>
+    <string name="local_album_various_artists">Çeşitli sanatçılar</string>
+    <string name="local_album_disc">%1$d. disk</string>
+    <string name="local_album_search_hint">Bu albümde ara</string>
+    <string name="local_album_empty">Bu albümde artık yerel şarkı yok</string>
+    <string name="local_folder_search_hint">Bu klasörde ara</string>
+    <string name="local_folder_empty">Bu klasörde artık yerel şarkı yok</string>
+    <string name="local_folder_internal_storage">Dahili depolama</string>
+    <string name="local_folder_removable_storage">SD kart %1$s</string>
+    <string name="local_folder_all_storage">Tüm konumlar</string>
+    <string name="local_folder_other_locations">Diğer konumlar</string>
+    <string name="local_folder_other_locations_hint">Klasörü belirlenemeyen şarkılar</string>
+    <string name="local_folder_section_folders">Klasörler</string>
+    <string name="local_folder_section_songs">Şarkılar</string>
+    <string name="local_audio_import_undone">İçe aktarma geri alındı</string>
+    <string name="local_audio_import_undo_failed">İçe aktarma geri alınamadı</string>
+    <string name="local_library_remove">Kitaplıktan kaldır</string>
+    <string name="local_library_remove_action">Kaldır</string>
+    <string name="local_library_remove_from_playlists">Bu şarkılar başka çalma listelerinde de var. Oralardan da kaldırın.</string>
+    <string name="local_songs_already_downloaded">Zaten bu cihazda, yeniden indirmeye gerek yok</string>
+    <string name="moved_local_songs_title">Elle eklenen şarkılar Klasörler\'e taşındı</string>
+    <string name="moved_local_songs_confirm">Anladım</string>
+    <string name="local_song_view_artist">Sanatçıya git</string>
+    <string name="local_song_view_album">Albüme git</string>
+    <string name="local_song_view_folder">Klasöre git</string>
+    <plurals name="local_folder_count">
+        <item quantity="one">%1$d klasör</item>
+        <item quantity="other">%1$d klasör</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="one">%1$d şarkı</item>
+        <item quantity="other">%1$d şarkı</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="one">Bu şarkı kaldırılsın mı? Ses dosyası silinmez.</item>
+        <item quantity="other">%1$d şarkı kaldırılsın mı? Ses dosyaları silinmez.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="one">“%2$s” içindeki %1$d şarkı kitaplığınızdan çıkarılacak. Klasör ve dosya cihazınızda kalır.</item>
+        <item quantity="other">“%2$s” içindeki %1$d şarkı kitaplığınızdan çıkarılacak. Klasör ve dosyalar cihazınızda kalır.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="one">%1$d şarkı kitaplıktan kaldırıldı</item>
+        <item quantity="other">%1$d şarkı kitaplıktan kaldırıldı</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="one">%1$d şarkı kaldırıldı. %2$d şarkı başka listelerde duruyor.</item>
+        <item quantity="other">%1$d şarkı kaldırıldı. %2$d şarkı başka listelerde duruyor.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="one">İçe aktarılan %1$d şarkı yalnızca kitaplıktan çıkar. Dosyası silinmez.</item>
+        <item quantity="other">İçe aktarılan %1$d şarkı yalnızca kitaplıktan çıkar. Dosyaları silinmez.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="one">Eklediğiniz şarkı artık Kitaplık → Yerel → Klasörler\'de. Dosyası değiştirilmedi.\n\nBu liste artık yalnızca indirilenleri gösterir; NetEase ile eşleştirilen eklenmiş şarkılar da buna dahildir.</item>
+        <item quantity="other">Eklediğiniz %1$d şarkı artık Kitaplık → Yerel → Klasörler\'de. Dosyaları değiştirilmedi.\n\nBu liste artık yalnızca indirilenleri gösterir; NetEase ile eşleştirilen eklenmiş şarkılar da buna dahildir.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Varsayılan sıraya dönüldü</string>
+    <string name="local_library_sort_switched">Özel sıraya geçildi</string>
+    <string name="local_library_sort_save_failed">Sıra kaydedilemedi. Tekrar deneyin</string>
+</resources>

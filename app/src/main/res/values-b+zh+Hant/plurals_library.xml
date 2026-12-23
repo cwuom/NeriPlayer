@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="artist_song_count">
+        <item quantity="other">%d 首歌曲</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="other">%d 張專輯</item>
+    </plurals>
+    <plurals name="library_song_count">
+        <item quantity="other">%d 首</item>
+    </plurals>
+    <plurals name="library_video_count">
+        <item quantity="other">%d 個影片</item>
+    </plurals>
+    <plurals name="library_delete_selected_confirm">
+        <item quantity="other">確定要刪除所選的 %d 個播放清單嗎？刪除後可透過提示復原。</item>
+    </plurals>
+</resources>

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_app_footer">NeriPlayer • GPLv3 • Ditenagai oleh Anda</string>
+    <string name="about_tagline">Musik, sesuai gaya Anda</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">Build</string>
+    <string name="about_section_project">Proyek</string>
+    <string name="about_source_code">Kode sumber</string>
+    <string name="about_releases">Rilis dan log perubahan</string>
+    <string name="about_releases_desc">Build rilis dan nightly</string>
+    <string name="about_issues">Laporkan masalah</string>
+    <string name="about_issues_desc">Buat isu atau saran di GitHub</string>
+    <string name="about_license">Lisensi</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">Lisensi pihak ketiga</string>
+    <string name="about_third_party_desc">Komponen open source dan lisensinya</string>
+    <string name="about_copyright">© Pengembang NeriPlayer</string>
+</resources>

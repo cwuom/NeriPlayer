@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Konfiguration exportieren</string>
+    <string name="settings_config_export_options_description">Wähle Inhalt und Schutz der Datei. Anmeldungen sind standardmäßig nicht enthalten.</string>
+    <string name="settings_config_include_login_state">Anmeldestatus einschließen</string>
+    <string name="settings_config_include_login_state_description">Plattform-Cookies, GitHub-Tokens und WebDAV-Passwörter. Nur für deine eigenen Geräte.</string>
+    <string name="settings_config_encrypt_file">Mit Passwort verschlüsseln</string>
+    <string name="settings_config_encrypt_file_description">Zum Importieren nötig. Ein verlorenes Passwort ist nicht wiederherstellbar.</string>
+    <string name="settings_config_plaintext_login_warning">Anmeldungen werden als Klartext gespeichert. Wer die Datei hat, kann auf deine Konten zugreifen.</string>
+    <string name="settings_config_password">Passwort</string>
+    <string name="settings_config_confirm_password">Passwort bestätigen</string>
+    <string name="settings_config_password_requirements">8–1024 Zeichen, nicht nur Leerzeichen</string>
+    <string name="settings_config_password_mismatch">Passwörter stimmen nicht überein</string>
+    <string name="settings_config_import_password_title">Konfigurationspasswort eingeben</string>
+    <string name="settings_config_import_password_description">Die Datei ist verschlüsselt. Gib das beim Export verwendete Passwort ein.</string>
+    <string name="settings_config_password_invalid">Falsches Passwort oder beschädigte Datei</string>
+    <string name="settings_config_export_options_expired">Exportoptionen abgelaufen. Wähle sie neu.</string>
+</resources>

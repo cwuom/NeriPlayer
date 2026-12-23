@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Ищите на Bilibili треки, видео и авторов</string>
+    <string name="explore_offline_disabled">Нет сети. «Обзор» вернётся после подключения.</string>
+    <string name="tag_all">Все</string>
+    <string name="tag_pop">Поп</string>
+    <string name="tag_soundtrack">Саундтреки</string>
+    <string name="tag_chinese">Китайская</string>
+    <string name="tag_nostalgia">Ностальгия</string>
+    <string name="tag_rock">Рок</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">Западная</string>
+    <string name="tag_fresh">Свежее</string>
+    <string name="tag_night">Ночь</string>
+    <string name="tag_children">Детская</string>
+    <string name="tag_folk">Фолк</string>
+    <string name="tag_japanese">Японская</string>
+    <string name="tag_romantic">Романтика</string>
+    <string name="tag_study">Для учёбы</string>
+    <string name="tag_korean">Корейская</string>
+    <string name="tag_work">Для работы</string>
+    <string name="tag_electronic">Электроника</string>
+    <string name="tag_cantonese">Кантонская</string>
+    <string name="tag_dance">Танцевальная</string>
+    <string name="tag_sad">Грусть</string>
+    <string name="tag_game">Игры</string>
+    <string name="tag_afternoon_tea">К чаю</string>
+    <string name="tag_healing">Исцеляющая</string>
+    <string name="tag_rap">Рэп</string>
+    <string name="tag_light_music">Лёгкая музыка</string>
+    <string name="explore_exit_selection">Выйти из выбора</string>
+    <string name="explore_select_all">Выбрать все</string>
+    <string name="explore_deselect_all">Снять выделение</string>
+    <string name="explore_export_to_playlist">Экспорт в плейлист</string>
+</resources>

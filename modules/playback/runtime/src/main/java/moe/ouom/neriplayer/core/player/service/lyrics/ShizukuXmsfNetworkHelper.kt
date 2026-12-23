@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.lyrics
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.shizuku.ShizukuPermissionHelper
 import kotlinx.coroutines.Dispatchers
@@ -39,9 +40,10 @@ internal object ShizukuXmsfNetworkHelper {
     suspend fun setXmsfNetworkingEnabled(context: Context, enabled: Boolean): Boolean {
         val appContext = context.applicationContext
         val uid = runCatching { appContext.packageManager.getPackageUid(XMSF_PACKAGE, 0) }
-            .getOrElse {
-                NPLogger.i(TAG, "XMSF is not installed")
-                markBlocked(appContext, false)
+            .getOrElse { error ->
+                NPLogger.i(TAG, "XMSF uid is unavailable: ${error.javaClass.simpleName}")
+                // Any other failure says nothing about the rule, which may still be in place.
+                if (error is PackageManager.NameNotFoundException) markBlocked(appContext, false)
                 return false
             }
         // Playback must never open a permission dialog. The settings sheet is the explicit
@@ -58,9 +60,16 @@ internal object ShizukuXmsfNetworkHelper {
         appContext: Context,
         uid: Int,
         enabled: Boolean,
+        isDenied: (Int) -> Boolean? = ShizukuHook::isPackageNetworkingDenied,
         applyRule: (Int, Boolean) -> Unit = ShizukuHook::setPackageNetworkingEnabled
     ): Boolean {
         return withContext(Dispatchers.IO) {
+            // The marker means the rule is ours. A restriction set by another app is neither
+            // taken over nor lifted, otherwise the next restore would silently undo it.
+            if (!isMarkedBlocked(appContext) && (enabled || isDenied(uid) == true)) {
+                NPLogger.d(TAG, "XMSF firewall rule left alone for uid=$uid, enabled=$enabled")
+                return@withContext true
+            }
             if (!enabled && !markBlocked(appContext, true)) {
                 // Without the marker a killed process could never restore Xiaomi push.
                 NPLogger.w(TAG, "XMSF stays online because the recovery marker could not be saved")

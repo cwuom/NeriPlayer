@@ -310,12 +310,11 @@ internal object DownloadExecutionRoomStore {
 
     /** 用户重新点击下载时，只提升可恢复 operation 的意图，不重置租约或进度 */
     suspend fun promoteUserInitiatedOperation(
-        context: Context,
-        operationId: String,
-        stableKey: String,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+        context: Context, operationId: String, stableKey: String,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
+        requiresWifiNetwork: Boolean? = null
     ): DownloadExecutionRequest? =
-        writes.promoteUserInitiatedOperationImpl(context, operationId, stableKey, database)
+        writes.promoteUserInitiatedOperationImpl(context, operationId, stableKey, requiresWifiNetwork, database)
 
     /** 为没有进度身份的旧记录持久化新生成的尝试编号 */
     suspend fun ensureAttemptId(

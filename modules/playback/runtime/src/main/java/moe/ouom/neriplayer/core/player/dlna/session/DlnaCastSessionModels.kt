@@ -15,7 +15,9 @@ internal data class PendingCastRequest(
     val song: SongItem,
     val startPositionMs: Long,
     val autoPlay: Boolean,
-    val trackGen: Long
+    val trackGen: Long,
+    /** 设备连上以后，开始投送前再问一次能不能放 */
+    val admit: suspend () -> Boolean = { true }
 )
 
 internal data class PendingVolumeCommand(

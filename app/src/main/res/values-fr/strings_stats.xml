@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">Statistiques de lecture</string>
+    <string name="stats_previous_page">Page précédente</string>
+    <string name="stats_next_page">Page suivante</string>
+    <string name="stats_load_failed">Impossible de lire les statistiques. Réessayez.</string>
+    <string name="stats_play_page">Lire cette page</string>
+    <string name="stats_empty">Rien pour l’instant\nÉcoutez de la musique pour voir vos stats</string>
+    <string name="stats_period_empty">Aucune statistique sur cette période</string>
+    <string name="stats_period_missing_breakdown">Anciennes données sans détail par jour\nMettez à jour l’autre appareil et resynchronisez</string>
+    <string name="stats_period_compat_notice">Seul ce que les anciennes données indiquent avec précision</string>
+    <string name="stats_total_plays">Lectures</string>
+    <string name="stats_total_time">Temps d’écoute</string>
+    <string name="stats_track_count">Titres</string>
+    <string name="stats_top_tracks">Les plus écoutés</string>
+    <string name="stats_period_day">Jour</string>
+    <string name="stats_period_week">Semaine</string>
+    <string name="stats_period_month">Mois</string>
+    <string name="stats_period_year">An</string>
+    <string name="stats_period_all">Tout</string>
+    <string name="stats_sort_play_count">Par lectures</string>
+    <string name="stats_sort_listen_time">Par temps d’écoute</string>
+    <string name="stats_sort_recent">Par date récente</string>
+    <string name="stats_sort_first_played">Par première lecture</string>
+    <string name="stats_clear_title">Effacer les stats</string>
+    <string name="stats_clear_message">Effacer toutes les statistiques d’écoute ? Action irréversible.</string>
+    <string name="stats_song_first_played">Première lecture</string>
+    <string name="stats_song_total_listen">Écoute totale</string>
+    <string name="stats_song_play_count_label">Nombre de lectures</string>
+</resources>

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Создать отчёт</string>
+    <string name="report_month">Отчёт за месяц</string>
+    <string name="report_year">Отчёт за год</string>
+    <string name="report_period">%1$s – %2$s</string>
+    <string name="report_summary">Вы слушали %1$s: %2$s, %3$s и %4$s.</string>
+    <string name="report_favorite">Чаще всего вы слушали трек %1$s.</string>
+    <string name="report_tracks">Треки по времени прослушивания</string>
+    <string name="report_artists">Исполнители по времени прослушивания</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">В итогах есть старые записи без дат, в активных днях — нет.</string>
+    <string name="report_summary_without_days">Вы слушали %1$s: %2$s и %3$s.</string>
+    <string name="report_at_least">не менее %1$s</string>
+    <string name="report_old">Некоторые старые записи без даты здесь не учтены.</string>
+    <string name="report_export">Экспорт в Markdown</string>
+    <string name="report_saved">Отчёт сохранён</string>
+    <string name="report_save_failed">Не удалось сохранить отчёт. Повторите.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d активный день</item>
+        <item quantity="few">%d активных дня</item>
+        <item quantity="many">%d активных дней</item>
+        <item quantity="other">%d активного дня</item>
+    </plurals>
+    <string name="report_day">Отчёт за день</string>
+    <string name="report_week">Отчёт за неделю</string>
+    <string name="report_range">Отчёт о прослушивании</string>
+    <string name="report_all">Отчёт за всё время</string>
+    <string name="stats_custom_days">Своё число дней</string>
+    <string name="stats_days_count">Число дней (1–%1$d)</string>
+    <string name="report_active_day_average">В среднем за активный день: %1$s</string>
+    <string name="report_play_average">В среднем за прослушивание: %1$s</string>
+    <string name="report_peak_weekdays">Самые активные дни: %1$s</string>
+    <string name="report_active_day_average_partial">В среднем за известный активный день: %1$s</string>
+    <string name="report_peak_weekdays_partial">Активные дни среди записей с датами: %1$s</string>
+    <string name="report_peak_hours">Часы пик: %1$s</string>
+    <string name="report_peak_hours_partial">Часы пик среди записей со временем: %1$s</string>
+    <string name="report_first_track_listen">Первое прослушивание похожего трека: %1$s</string>
+</resources>

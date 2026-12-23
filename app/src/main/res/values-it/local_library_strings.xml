@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">Album</string>
+    <string name="local_library_tab_folders">Cartelle</string>
+    <string name="local_library_album_search_hint">Cerca album, artisti o brani</string>
+    <string name="local_library_folder_search_hint">Cerca cartelle</string>
+    <string name="local_library_album_empty">Ancora nessun album locale</string>
+    <string name="local_library_album_hint">Aggiungi musica in Cartelle per vedere gli album</string>
+    <string name="local_library_folder_empty">Ancora nessuna cartella locale</string>
+    <string name="local_library_folder_hint">Aggiungi una cartella di musica per sfogliarne i brani</string>
+    <string name="local_library_search_empty">Nessun risultato</string>
+    <string name="local_library_search_empty_hint">Prova un\'altra parola</string>
+    <string name="local_library_sort">Ordina</string>
+    <string name="local_library_folder_menu">Aggiungi cartella e ordina</string>
+    <string name="local_library_sort_name">Ordina per nome</string>
+    <string name="local_library_sort_artist">Ordina per artista</string>
+    <string name="local_library_sort_year">Ordina per anno di uscita</string>
+    <string name="local_library_sort_count">Ordina per numero di brani</string>
+    <string name="local_library_sort_recent">Ordina per aggiunta recente</string>
+    <string name="local_library_indexing">Lettura info brani %1$d / %2$d</string>
+    <string name="local_album_unknown">Album sconosciuto</string>
+    <string name="local_album_various_artists">Artisti vari</string>
+    <string name="local_album_disc">Disco %1$d</string>
+    <string name="local_album_search_hint">Cerca in questo album</string>
+    <string name="local_album_empty">Questo album non ha più brani locali</string>
+    <string name="local_folder_search_hint">Cerca in questa cartella</string>
+    <string name="local_folder_empty">Questa cartella non ha più brani locali</string>
+    <string name="local_folder_internal_storage">Memoria interna</string>
+    <string name="local_folder_removable_storage">Scheda SD %1$s</string>
+    <string name="local_folder_all_storage">Tutte le posizioni</string>
+    <string name="local_folder_other_locations">Altre posizioni</string>
+    <string name="local_folder_other_locations_hint">Brani di cui non si può individuare la cartella</string>
+    <string name="local_folder_section_folders">Cartelle</string>
+    <string name="local_folder_section_songs">Brani</string>
+    <string name="local_audio_import_undone">Importazione annullata</string>
+    <string name="local_audio_import_undo_failed">Impossibile annullare l\'importazione</string>
+    <string name="local_library_remove">Rimuovi dalla libreria</string>
+    <string name="local_library_remove_action">Rimuovi</string>
+    <string name="local_library_remove_from_playlists">Questi brani sono in altre playlist. Rimuovili da lì.</string>
+    <string name="local_songs_already_downloaded">Già sul dispositivo, non serve riscaricarlo</string>
+    <string name="moved_local_songs_title">Brani aggiunti a mano spostati in Cartelle</string>
+    <string name="moved_local_songs_confirm">Ho capito</string>
+    <string name="local_song_view_artist">Vai all\'artista</string>
+    <string name="local_song_view_album">Vai all\'album</string>
+    <string name="local_song_view_folder">Vai alla cartella</string>
+    <plurals name="local_folder_count">
+        <item quantity="one">%1$d cartella</item>
+        <item quantity="other">%1$d cartelle</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="one">%1$d brano</item>
+        <item quantity="other">%1$d brani</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="one">Rimuovere questo brano? Il file audio resta.</item>
+        <item quantity="other">Rimuovere %1$d brani? I file audio restano.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="one">%1$d brano in “%2$s” uscirà dalla libreria. La cartella e il file restano sul dispositivo.</item>
+        <item quantity="other">%1$d brani in “%2$s” usciranno dalla libreria. La cartella e i file restano sul dispositivo.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="one">%1$d brano rimosso dalla libreria</item>
+        <item quantity="other">%1$d brani rimossi dalla libreria</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="one">%1$d brano rimosso. %2$d ancora in altre playlist.</item>
+        <item quantity="other">%1$d brani rimossi. %2$d ancora in altre playlist.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="one">%1$d brano importato esce solo dalla libreria. Il file resta.</item>
+        <item quantity="other">%1$d brani importati escono solo dalla libreria. I file restano.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="one">Il brano che hai aggiunto ora è in Libreria → Locali → Cartelle. Il file non è stato modificato.\n\nQuesto elenco ora mostra solo i download, inclusi i brani aggiunti abbinati a NetEase.</item>
+        <item quantity="other">I %1$d brani che hai aggiunto ora sono in Libreria → Locali → Cartelle. I file non sono stati modificati.\n\nQuesto elenco ora mostra solo i download, inclusi i brani aggiunti abbinati a NetEase.</item>
+    </plurals>
+    <string name="local_library_sort_reset">Torna all\'ordine predefinito</string>
+    <string name="local_library_sort_switched">Passato all\'ordine personalizzato</string>
+    <string name="local_library_sort_save_failed">Impossibile salvare l\'ordine. Riprova</string>
+</resources>

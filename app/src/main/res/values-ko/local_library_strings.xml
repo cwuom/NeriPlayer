@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">앨범</string>
+    <string name="local_library_tab_folders">폴더</string>
+    <string name="local_library_album_search_hint">앨범, 아티스트, 곡 검색</string>
+    <string name="local_library_folder_search_hint">폴더 검색</string>
+    <string name="local_library_album_empty">로컬 앨범 없음</string>
+    <string name="local_library_album_hint">폴더에 음악을 추가하면 여기에 앨범이 표시됩니다</string>
+    <string name="local_library_folder_empty">로컬 폴더 없음</string>
+    <string name="local_library_folder_hint">음악 폴더를 추가하면 여기에서 곡을 둘러볼 수 있습니다</string>
+    <string name="local_library_search_empty">일치하는 항목 없음</string>
+    <string name="local_library_search_empty_hint">다른 검색어를 입력해 보세요</string>
+    <string name="local_library_sort">정렬</string>
+    <string name="local_library_folder_menu">폴더 추가 및 정렬</string>
+    <string name="local_library_sort_name">이름순 정렬</string>
+    <string name="local_library_sort_artist">아티스트순 정렬</string>
+    <string name="local_library_sort_year">발매 연도순 정렬</string>
+    <string name="local_library_sort_count">곡 수순 정렬</string>
+    <string name="local_library_sort_recent">최근 추가순 정렬</string>
+    <string name="local_library_indexing">곡 정보 읽는 중 %1$d / %2$d</string>
+    <string name="local_album_unknown">알 수 없는 앨범</string>
+    <string name="local_album_various_artists">여러 아티스트</string>
+    <string name="local_album_disc">디스크 %1$d</string>
+    <string name="local_album_search_hint">앨범에서 검색</string>
+    <string name="local_album_empty">이 앨범에는 더 이상 로컬 곡이 없습니다</string>
+    <string name="local_folder_search_hint">폴더에서 검색</string>
+    <string name="local_folder_empty">이 폴더에는 더 이상 로컬 곡이 없습니다</string>
+    <string name="local_folder_internal_storage">내부 저장소</string>
+    <string name="local_folder_removable_storage">SD 카드 %1$s</string>
+    <string name="local_folder_all_storage">모든 위치</string>
+    <string name="local_folder_other_locations">기타 위치</string>
+    <string name="local_folder_other_locations_hint">폴더를 확인할 수 없는 곡</string>
+    <string name="local_folder_section_folders">폴더</string>
+    <string name="local_folder_section_songs">곡</string>
+    <string name="local_audio_import_undone">가져오기 취소됨</string>
+    <string name="local_audio_import_undo_failed">가져오기를 취소할 수 없습니다</string>
+    <string name="local_library_remove">보관함에서 삭제</string>
+    <string name="local_library_remove_action">삭제</string>
+    <string name="local_library_remove_from_playlists">다른 재생목록에 있는 곡입니다. 해당 재생목록에서 삭제하세요.</string>
+    <string name="local_songs_already_downloaded">이미 기기에 있어 다시 다운로드할 필요가 없습니다</string>
+    <string name="moved_local_songs_title">직접 추가한 곡이 폴더로 이동됨</string>
+    <string name="moved_local_songs_confirm">확인</string>
+    <string name="local_song_view_artist">아티스트로 이동</string>
+    <string name="local_song_view_album">앨범으로 이동</string>
+    <string name="local_song_view_folder">폴더로 이동</string>
+    <plurals name="local_folder_count">
+        <item quantity="other">폴더 %1$d개</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d곡</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">%1$d곡을 삭제할까요? 오디오 파일은 유지됩니다.</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">“%2$s” 폴더의 %1$d곡이 보관함에서 삭제됩니다. 폴더와 파일은 기기에 남습니다.</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">보관함에서 %1$d곡을 삭제했습니다</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">%1$d곡을 삭제했습니다. %2$d곡은 다른 재생목록에 남아 있습니다.</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">가져온 %1$d곡은 보관함에서만 삭제됩니다. 파일은 유지됩니다.</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">추가한 %1$d곡은 이제 보관함 → 로컬 → 폴더에 있습니다. 파일은 변경되지 않았습니다.\n\n이 목록에는 이제 다운로드한 곡만 표시되며, NetEase와 매칭된 추가 곡도 포함됩니다.</item>
+    </plurals>
+    <string name="local_library_sort_reset">기본 순서로 복원됨</string>
+    <string name="local_library_sort_switched">사용자 지정 순서로 전환됨</string>
+    <string name="local_library_sort_save_failed">순서를 저장할 수 없습니다. 다시 시도하세요</string>
+</resources>

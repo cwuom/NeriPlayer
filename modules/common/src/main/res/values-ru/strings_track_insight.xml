@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">Радостное</string>
+    <string name="music_mood_energetic">Энергичное</string>
+    <string name="music_mood_euphoric">Эйфория</string>
+    <string name="music_mood_passionate">Страстное</string>
+    <string name="music_mood_confident">Уверенное</string>
+    <string name="music_mood_sweet">Нежное</string>
+    <string name="music_mood_romantic">Романтика</string>
+    <string name="music_mood_healing">Исцеляющая</string>
+    <string name="music_mood_relaxed">Расслабленное</string>
+    <string name="music_mood_calm">Спокойное</string>
+    <string name="music_mood_dreamy">Мечтательное</string>
+    <string name="music_mood_longing">Тоска по кому-то</string>
+    <string name="music_mood_lonely">Одинокое</string>
+    <string name="music_mood_sad">Грусть</string>
+    <string name="music_mood_heartbroken">Разбитое сердце</string>
+    <string name="music_mood_melancholy">Меланхолия</string>
+    <string name="music_mood_tense">Напряжённое</string>
+    <string name="track_insight_jump_to_chorus">К припеву</string>
+    <string name="track_insight_mood_title">Настроение музыки</string>
+    <string name="track_insight_mood_coverage">Распознано треков: %1$s из %2$s</string>
+    <string name="track_insight_mood_tags">Жанры и теги</string>
+    <string name="track_insight_mood_spectrum">Настроения: %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">Источник: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">Источники: припев — %1$s, настроения — %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">Припев на %1$s</string>
+</resources>

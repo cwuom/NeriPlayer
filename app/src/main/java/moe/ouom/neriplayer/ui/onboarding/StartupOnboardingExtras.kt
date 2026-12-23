@@ -75,7 +75,7 @@ internal val OnboardingControlShape: Shape
 internal fun OnboardingGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = OnboardingCardShape,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    color: Color = onboardingCardColor(),
     content: @Composable BoxScope.() -> Unit
 ) {
     AdvancedGlassSurface(
@@ -150,7 +150,7 @@ internal fun StartupPlaybackSourceContent(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -298,7 +298,7 @@ private fun StartupUpdateCheckItem(option: StartupUpdateCheckOption) {
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier
@@ -343,7 +343,7 @@ private fun PermissionGuidanceItem(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

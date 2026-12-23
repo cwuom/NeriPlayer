@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">Coba tema pratinjau?</string>
+    <string name="preview_theme_prompt_message">Coba tampilan baru dengan tata letak lebih sederhana. Bisa kembali kapan saja di Setelan → Tema dan tampilan.</string>
+    <string name="preview_theme_prompt_enable">Aktifkan sekarang</string>
+    <string name="preview_theme_prompt_decline">Jangan sekarang</string>
+    <string name="preview_theme_prompt_save_failed">Tidak bisa menyimpan pilihan. Coba lagi.</string>
+</resources>

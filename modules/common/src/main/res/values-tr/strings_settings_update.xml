@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">Uygulama güncellemeleri</string>
+    <string name="settings_app_update_desc">Otomatik kontrol, kanallar ve fark güncellemeleri</string>
+    <string name="settings_app_update_check">Otomatik kontrol et</string>
+    <string name="settings_app_update_check_desc">Açılışta yeni sürümleri kontrol eder</string>
+    <string name="settings_app_update_channel">Güncelleme kanalı</string>
+    <string name="settings_app_update_channel_desc">Hangi derlemeleri alacağınız</string>
+    <string name="settings_app_update_delta">Fark güncellemeleri</string>
+    <string name="settings_app_update_delta_desc">Yalnızca değişen kısmı indirir</string>
+</resources>

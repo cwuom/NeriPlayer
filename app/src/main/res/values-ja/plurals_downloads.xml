@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="other">処理済み %1$d / %2$d件</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="other">%1$d件のファイルを移動し、保存先を切り替えました</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="other">%1$d件を移動しましたが、%2$d件を削除できず残っています</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="other">%1$d件を移動しました。途中で変更された%2$d件は元のフォルダに残っています。</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="other">%1$d件を移動できなかったため、元のフォルダを維持しました</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="other">タスク%d件</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="other">%d件のダウンロードに失敗</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="other">%d件のダウンロードは操作が必要です</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="other">スキャン失敗：%d件</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="other">%d曲の削除を確認中…</item>
+    </plurals>
+</resources>

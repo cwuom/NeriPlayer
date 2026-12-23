@@ -156,6 +156,14 @@ internal object CrashReportStore {
         } ?: error("Cannot open SAF output stream")
     }
 
+    /** 报告没能存成文件时，导出内存里的内容 */
+    fun exportCrashReport(context: Context, report: PendingCrashReport, destination: Uri) {
+        if (report.file.isFile) return exportCrashReport(context, report.file, destination)
+        context.contentResolver.openOutputStream(destination)?.use { outputStream ->
+            outputStream.write(report.previewContent.toByteArray(Charsets.UTF_8))
+        } ?: error("Cannot open SAF output stream")
+    }
+
     fun clearPendingCrashReport(context: Context) = synchronized(pendingMarkerLock) {
         deletePendingMarker(context)
     }

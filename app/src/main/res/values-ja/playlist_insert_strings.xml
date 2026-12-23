@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">移動先を指定…</string>
+    <string name="playlist_insert_title">指定位置に移動</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="other">選択した%1$d曲を今の順序のまま新しい位置に移動します</item>
+    </plurals>
+    <string name="playlist_insert_position_label">移動後の開始位置</string>
+    <string name="playlist_insert_position_summary">開始位置：%1$d番目</string>
+    <string name="playlist_insert_edit_position">位置を変更</string>
+    <string name="playlist_insert_position_hint">1～%1$dを入力</string>
+    <string name="playlist_insert_position_help">移動後のリストでの位置（1～%1$d）</string>
+    <string name="playlist_insert_invalid_position">1～%1$dの整数を入力してください</string>
+    <string name="playlist_insert_preview_action">位置をプレビュー</string>
+    <string name="playlist_insert_confirm_action">移動を確定</string>
+    <string name="playlist_insert_preview_title">移動後の順序</string>
+    <string name="playlist_insert_preview_range">選択した曲は%1$d～%2$d番目になります</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="other">移動する曲・%1$d曲</item>
+    </plurals>
+    <string name="playlist_insert_section_before">挿入位置の前</string>
+    <string name="playlist_insert_section_after">挿入位置の後</string>
+    <string name="playlist_insert_at_start">リストの先頭</string>
+    <string name="playlist_insert_at_end">リストの末尾</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="other">前にほか%1$d曲</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="other">後にほか%1$d曲</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">選択内容が変わりました。閉じて選び直してください。</string>
+    <string name="playlist_insert_stale">リストが変わりました。もう一度プレビューしてください</string>
+    <string name="playlist_insert_failed">移動できませんでした。もう一度お試しください。</string>
+    <string name="playlist_insert_success">%1$d番目に移動しました</string>
+    <string name="playlist_insert_undone">移動を取り消しました</string>
+    <string name="playlist_insert_undo_stale">リストが変わったため、取り消せません</string>
+    <string name="playlist_insert_undo_failed">移動を取り消せませんでした</string>
+</resources>

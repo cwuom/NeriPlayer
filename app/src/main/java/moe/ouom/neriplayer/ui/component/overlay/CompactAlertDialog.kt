@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -28,10 +29,16 @@ import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.window.DialogProperties
 
 private val CompactWindowHeight = 480.dp
+// 再矮的话，上下排时标题和按钮会占满弹窗，正文一行都看不到，窄一些也只能分左右
+private val ShallowWindowHeight = 360.dp
 
 @Composable
-internal fun useCompactAlertLayout(): Boolean = LocalWindowInfo.current.containerDpSize.run {
-    isSpecified && height > 0.dp && height < CompactWindowHeight && width >= CompactWindowHeight
+internal fun useCompactAlertLayout(): Boolean {
+    // 字越大，标题和按钮换行越多，留给正文的就越少
+    val shallow = ShallowWindowHeight * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    return LocalWindowInfo.current.containerDpSize.run {
+        isSpecified && height > 0.dp && height < CompactWindowHeight && (width >= CompactWindowHeight || height < shallow)
+    }
 }
 
 @Composable

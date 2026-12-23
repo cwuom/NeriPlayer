@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">เพลย์ลิสต์</string>
+    <string name="playlist_create">เพลย์ลิสต์ใหม่</string>
+    <string name="playlist_create_name">ชื่อเพลย์ลิสต์ใหม่</string>
+    <string name="playlist_detail">รายละเอียดเพลย์ลิสต์</string>
+    <string name="playlist_local_detail">รายละเอียดเพลย์ลิสต์ในเครื่อง</string>
+    <string name="playlist_no_favorite">ไม่มีรายการโปรด</string>
+    <string name="playlist_count">จำนวนเพลย์ลิสต์</string>
+    <string name="playlist_add_to">เพิ่มลงในเพลย์ลิสต์</string>
+    <string name="playlist_song_already_added">อยู่ในเพลย์ลิสต์นี้แล้ว</string>
+    <string name="playlist_export">ส่งออกเพลย์ลิสต์</string>
+    <string name="playlist_import">นำเข้าเพลย์ลิสต์</string>
+    <string name="playlist_export_desc">ส่งออกเป็นข้อมูลสำรอง</string>
+    <string name="playlist_import_desc">คืนค่าจากข้อมูลสำรอง</string>
+    <string name="playlist_export_success">ส่งออกแล้ว</string>
+    <string name="playlist_export_failed">ส่งออกไม่สำเร็จ</string>
+    <string name="playlist_import_failed">นำเข้าไม่สำเร็จ</string>
+    <string name="playlist_export_progress">ความคืบหน้าการส่งออก</string>
+    <string name="playlist_import_progress">ความคืบหน้าการนำเข้า</string>
+    <string name="playlist_importing">กำลังนำเข้าเพลย์ลิสต์…</string>
+    <string name="playlist_import_complete">นำเข้าเสร็จแล้ว!</string>
+    <string name="playlist_export_to_local">ส่งออกไปยังในเครื่อง</string>
+    <string name="playlist_multi_select">เลือก</string>
+    <string name="playlist_playback_more_options">ตัวเลือกการเล่นเพิ่มเติม</string>
+    <string name="playlist_mode_order">โหมดเรียงตามลำดับ</string>
+    <string name="playlist_mode_shuffle">โหมดสุ่ม</string>
+    <string name="playlist_mode_repeat_off">ปิดเล่นซ้ำ</string>
+    <string name="playlist_mode_repeat_all">เล่นซ้ำทั้งหมด</string>
+    <string name="playlist_mode_repeat_one">เล่นซ้ำเพลงเดียว</string>
+    <string name="playlist_create_and_export">สร้างและส่งออก</string>
+    <string name="playlist_create_and_add">สร้างและเพิ่ม</string>
+    <string name="playlist_batch_export_confirm_title">ยืนยันการส่งออก</string>
+    <string name="playlist_batch_export_confirm_button">ส่งออก</string>
+    <string name="playlist_batch_export_undo">เลิกทำ</string>
+    <string name="playlist_batch_export_undone">เลิกทำการส่งออกไปยัง \"%s\" แล้ว</string>
+    <string name="playlist_batch_export_undo_failed">เลิกทำการส่งออกไม่ได้</string>
+    <string name="local_playlist_delete_failed">ลบเพลย์ลิสต์ไม่ได้</string>
+    <string name="local_playlist_delete_undo_failed">กู้คืนเพลย์ลิสต์ไม่ได้</string>
+    <string name="local_playlist_delete_songs_failed">ลบเพลงไม่ได้</string>
+    <string name="local_playlist_delete_songs_undo_failed">กู้คืนเพลงไม่ได้</string>
+    <string name="playlist_name_empty">ชื่อต้องไม่ว่าง</string>
+    <string name="playlist_enter_name">ป้อนชื่อเพลย์ลิสต์</string>
+    <string name="playlist_queue">คิวการเล่น</string>
+    <string name="playlist_add_to_end">เพิ่มท้ายคิว</string>
+    <string name="playlist_search_hint">ค้นหาเพลงในเพลย์ลิสต์</string>
+    <string name="playlist_favorite_hint">แตะรูปหัวใจในเพลย์ลิสต์ หรือกดเพลย์ลิสต์ค้างในหน้าแรก</string>
+    <string name="playlist_play_count_format" formatted="false">เล่น %1$s ครั้ง · %2$d เพลง</string>
+    <string name="collection_track_count_format" formatted="false">%d เพลง</string>
+    <string name="playlist_meta_play_count">เล่น %1$s ครั้ง</string>
+    <string name="playlist_loading_content">กำลังโหลดเนื้อหาเพลย์ลิสต์…</string>
+    <string name="youtube_music_playlist_partial_loaded">บางเพลงโหลดไม่ได้</string>
+    <string name="youtube_music_playlist_wait_full_load">ยังโหลดอยู่ ลองอีกครั้งภายหลังหรือรีเฟรช</string>
+    <string name="youtube_music_playlist_tracks_unavailable">โหลดเพลงไม่ได้ รีเฟรชแล้วลองอีกครั้ง</string>
+    <string name="playlist_load_failed_format">โหลดไม่สำเร็จ: %s</string>
+    <string name="local_playlist_initialization_failed">โหลดเพลย์ลิสต์ในเครื่องไม่ได้ รีสตาร์ทแอป</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="other">%d เพลง</item>
+    </plurals>
+</resources>

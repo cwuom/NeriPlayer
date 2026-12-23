@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 只给开发者看，除中文外不翻译 -->
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="listen_together_debug_probe">Probe</string>
+    <string name="listen_together_debug_probe_result">Server probe: %1$s</string>
+    <string name="listen_together_debug_entry_desc">Inspect rooms, connections and messages</string>
+    <string name="listen_together_debug_desc">For testing rooms, connections and sync messages</string>
+    <string name="listen_together_debug_probe_reachable">Server reachable</string>
+    <string name="listen_together_debug_ws_unavailable">WebSocket unavailable</string>
+    <string name="listen_together_debug_ping">Ping</string>
+    <string name="listen_together_debug_ping_sent">Ping sent</string>
+    <string name="listen_together_debug_ping_failed">Ping failed</string>
+    <string name="listen_together_debug_reconnect_ws">Reconnect WS</string>
+    <string name="listen_together_debug_disconnect_ws">Disconnect WS</string>
+    <string name="listen_together_debug_copy_ws_url">Copy WS URL</string>
+    <string name="listen_together_debug_ws_url_copied">WebSocket URL copied</string>
+    <string name="listen_together_debug_session_title">Debug session</string>
+    <string name="listen_together_debug_track_payload_title">Track payload</string>
+    <string name="listen_together_debug_base_url">Base URL</string>
+    <string name="listen_together_debug_ws_url">Resolved WS URL</string>
+    <string name="listen_together_debug_token">Token</string>
+    <string name="listen_together_debug_schema">Schema</string>
+    <string name="listen_together_debug_expected_position">Expected position</string>
+    <string name="listen_together_debug_playback_base_position">Playback base position</string>
+    <string name="listen_together_debug_playback_base_time">Playback base time</string>
+    <string name="listen_together_debug_playback_rate">Playback rate</string>
+    <string name="listen_together_debug_controller_uuid">Controller UUID</string>
+    <string name="listen_together_debug_controller_user_id">Controller UserId</string>
+    <string name="listen_together_debug_controller_heartbeat">Controller Heartbeat</string>
+    <string name="listen_together_debug_controller_offline_since">Controller offline since</string>
+    <string name="listen_together_debug_updated_at">Updated At</string>
+    <string name="listen_together_debug_closed_reason">Closed reason</string>
+    <string name="listen_together_debug_raw_notice">Raw notice</string>
+    <string name="listen_together_debug_stable_key">Stable key</string>
+    <string name="listen_together_debug_track_name">Track name</string>
+    <string name="listen_together_debug_channel">Channel</string>
+    <string name="listen_together_debug_audio_id">Audio ID</string>
+    <string name="listen_together_debug_sub_audio_id">Sub audio ID</string>
+    <string name="listen_together_debug_playlist_context">Playlist context</string>
+    <string name="listen_together_debug_media_uri">Media URI</string>
+    <string name="listen_together_debug_stream_url">Stream URL</string>
+    <string name="listen_together_debug_duration">Duration</string>
+    <string name="listen_together_debug_cover">Cover</string>
+    <string name="listen_together_debug_member_role">Member role</string>
+    <string name="listen_together_debug_member_user_id">Member UserId</string>
+    <string name="listen_together_debug_member_joined">Joined At</string>
+    <string name="listen_together_version">Heartbeat</string>
+</resources>

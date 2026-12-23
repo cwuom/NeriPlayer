@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="storage_details_download_index_record_count">
+        <item quantity="one">%1$d Indexeintrag</item>
+        <item quantity="other">%1$d Indexeinträge</item>
+    </plurals>
+    <plurals name="storage_details_download_index_record_and_file_count">
+        <item quantity="one">%1$d Indexeintrag · Indexdateien: %2$d</item>
+        <item quantity="other">%1$d Indexeinträge · Indexdateien: %2$d</item>
+    </plurals>
+    <plurals name="storage_details_file_count">
+        <item quantity="one">%1$d Datei</item>
+        <item quantity="other">%1$d Dateien</item>
+    </plurals>
+</resources>

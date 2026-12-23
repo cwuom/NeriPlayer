@@ -287,6 +287,29 @@ class PlayerQueueEditOwnerTest {
         assertEquals(1, resolveQueueCurrentIndexAfterReorder(songs, second, -1, 0, identity = TestQueueSongIdentity))
     }
 
+    @Test
+    fun `rearranging swaps the whole queue without touching the song that is playing`() {
+        val original = queue(listOf(first, second, third), 1)
+        val asked = original.playlist
+
+        val shuffled = editOwner.rearrange(original, asked, listOf(third, fourth, second.copy(name = "Old name")), second)
+        assertEquals(listOf(third, fourth, second), shuffled?.playlist)
+        assertEquals(2, shuffled?.currentIndex)
+
+        val dropped = editOwner.rearrange(original, asked, listOf(third), null)
+        assertEquals("the playing song stays, in front", listOf(second, third), dropped?.playlist)
+        assertEquals(0, dropped?.currentIndex)
+    }
+
+    @Test
+    fun `an answer that comes after the queue changed is dropped`() {
+        val original = queue(listOf(first, second, third), 1)
+
+        assertNull(editOwner.rearrange(original, listOf(first, second), listOf(second, first), second))
+        assertNull(editOwner.rearrange(original, original.playlist, emptyList(), second))
+        assertNull(editOwner.rearrange(queue(listOf(first), -1), listOf(first), listOf(first), null))
+    }
+
     private fun queue(songs: List<SongItem>, index: Int): PlayerQueueSnapshot =
         PlayerQueueSnapshot.from(songs, index)
 

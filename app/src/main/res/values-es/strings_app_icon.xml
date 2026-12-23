@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Icono de la app</string>
+    <string name="app_icon_search_desc">Icono de inicio, notificaciones y widgets</string>
+    <string name="app_icon_change">Cambiar icono de la app</string>
+    <string name="app_icon_classic">Clásico</string>
+    <string name="app_icon_classic_desc">El icono original de NeriPlayer</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_sakura_desc">La marca de Neri sobre rosa cerezo</string>
+    <string name="app_icon_minimal">Mínimo</string>
+    <string name="app_icon_minimal_desc">La letra N sobre una nota</string>
+    <string name="app_icon_wave">Ritmo</string>
+    <string name="app_icon_wave_desc">Cinco barras de ecualizador que forman una N</string>
+    <string name="app_icon_ribbon">Lazo</string>
+    <string name="app_icon_ribbon_desc">El lazo de Neri, con dos botones de reproducir como alas</string>
+    <string name="app_icon_gold">Oro</string>
+    <string name="app_icon_gold_desc">Anillo de progreso, botón de reproducir y el gato</string>
+    <string name="app_icon_vinyl">Vinilo</string>
+    <string name="app_icon_vinyl_desc">Un disco con Neri en la etiqueta</string>
+    <string name="app_icon_cassette">Casete</string>
+    <string name="app_icon_cassette_desc">Una cinta vieja con el gato encima</string>
+    <string name="app_icon_ink">Colinas</string>
+    <string name="app_icon_ink_desc">El gato ve ponerse un disco tras las colinas</string>
+    <string name="app_icon_custom">Propio</string>
+    <string name="app_icon_custom_desc">Una imagen de tu galería</string>
+    <string name="app_icon_note_preset">Cambia la pantalla de inicio, la de arranque, las notificaciones y los widgets. Si el icono desaparece del inicio, añádelo desde la lista de apps.</string>
+    <string name="app_icon_note_custom">Tu imagen se usa en la app, los widgets y las tarjetas para compartir. Android no permite usarla como icono de inicio, pero puedes crear un acceso directo.</string>
+    <string name="app_icon_replace_image">Cambiar imagen</string>
+    <string name="app_icon_add_to_home">Añadir a la pantalla de inicio</string>
+    <string name="app_icon_apply">Usar este icono</string>
+    <string name="app_icon_in_use">En uso</string>
+    <string name="app_icon_applied">Icono de la app cambiado</string>
+    <string name="app_icon_launcher_failed">Android no permitió cambiar el icono de inicio. Se cambió en todo lo demás.</string>
+    <string name="app_icon_save_failed">No se pudo guardar el icono. Reinténtalo.</string>
+    <string name="app_icon_image_failed">No se puede usar esta imagen. Prueba con otra.</string>
+    <string name="app_icon_crop_title">Ajustar área del icono</string>
+    <string name="app_icon_crop_hint">Arrastra para mover, pellizca para ampliar</string>
+    <string name="app_icon_crop_confirm">Usar</string>
+</resources>

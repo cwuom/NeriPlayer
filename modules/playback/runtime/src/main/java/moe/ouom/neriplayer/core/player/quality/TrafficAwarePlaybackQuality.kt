@@ -56,7 +56,7 @@ internal class TrafficAwarePlaybackQuality(
                 qualityOwner.biliPreferredQuality,
                 normalizeMobileDataBiliAudioQuality(playerPreferences.quality.mobileDataBiliAudioQuality)
             )
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> return emptyList()
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> return emptyList()
         }
         val selectedRank = listenTogetherQualityRank(source, selected) ?: return emptyList()
         return chosen.filter { quality ->

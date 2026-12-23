@@ -19,7 +19,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -43,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
 
 @Composable
@@ -51,7 +51,7 @@ internal fun MusicServerAccountEditorDialog(
     onDismiss: () -> Unit,
     onSave: suspend (label: String, address: String, username: String, password: String) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var label by remember(profile) { mutableStateOf(profile?.label.orEmpty()) }
     var address by remember(profile) { mutableStateOf(profile?.baseUrl.orEmpty()) }
     var username by remember(profile) { mutableStateOf(profile?.username.orEmpty()) }

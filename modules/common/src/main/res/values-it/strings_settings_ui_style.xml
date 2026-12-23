@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Stile interfaccia</string>
+    <string name="settings_ui_style_desc">Passa da Material You al nuovo stile Clean</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3, con i colori dello sfondo o della copertina</string>
+    <string name="ui_style_clean">Clean</string>
+    <string name="ui_style_clean_desc">Colori neutri, angoli morbidi e vetro</string>
+    <string name="ui_style_preview_badge">Anteprima</string>
+    <string name="settings_predictive_back_preview">Anteprima indietro predittivo</string>
+    <string name="settings_predictive_back_preview_desc">Mostra la pagina precedente mentre scorri indietro</string>
+    <string name="settings_liquid_glass">Vetro liquido</string>
+    <string name="settings_liquid_glass_desc">Rifrazione e riflessi su barra e mini player. Ridotti su dispositivi lenti e col risparmio energetico.</string>
+    <string name="settings_liquid_glass_requires_clean">Richiede lo stile Clean</string>
+    <string name="settings_enhanced_visual_effects">Effetti visivi avanzati</string>
+    <string name="settings_enhanced_visual_effects_desc">Menu elastici, finestre sfocate e vetro più profondo. Ridotti su dispositivi lenti e col risparmio energetico.</string>
+    <string name="settings_nowplaying_immersive_mode">Modalità immersiva</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Copertina a tutta larghezza senza testo. Tieni premuto play per cambiare.</string>
+    <string name="nowplaying_immersive_mode_on">Modalità immersiva attiva</string>
+    <string name="nowplaying_immersive_mode_off">Modalità immersiva disattivata</string>
+    <string name="settings_page_language">Lingua e contenuti</string>
+    <string name="settings_page_language_desc">Lingua, regione e contenuti</string>
+    <string name="settings_page_home_start">Home e Libreria</string>
+    <string name="settings_page_home_start_desc">Pagina iniziale, sezioni Home e schede della Libreria</string>
+    <string name="settings_home_card_bilibili">Musica Bilibili</string>
+    <string name="settings_page_now_playing">In riproduzione</string>
+    <string name="settings_page_now_playing_desc">Copertina, barra, disposizione dei pulsanti e sfondo</string>
+    <string name="settings_page_lyrics">Testi</string>
+    <string name="settings_page_lyrics_desc">Dimensione testo, traduzione e fonti</string>
+    <string name="settings_page_external_lyrics">Testi mobili ed esterni</string>
+    <string name="settings_page_external_lyrics_desc">Testi mobili, in barra di stato, Island e Bluetooth</string>
+    <string name="home_reorder_section">Riordina %1$s</string>
+    <string name="home_move_up">Sposta su</string>
+    <string name="home_move_down">Sposta giù</string>
+</resources>

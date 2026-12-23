@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">หน้าแรก</string>
+    <string name="nav_explore">สำรวจ</string>
+    <string name="nav_library">คลังเพลง</string>
+    <string name="nav_settings">การตั้งค่า</string>
+    <string name="nav_debug">ดีบัก</string>
+    <string name="launcher_shortcut_continue_short">ฟังต่อ</string>
+    <string name="launcher_shortcut_continue_long">เล่นต่อจากคิวเดิม</string>
+    <string name="launcher_shortcut_explore_short">สำรวจ</string>
+    <string name="launcher_shortcut_explore_long">เปิดสำรวจ</string>
+    <string name="launcher_shortcut_library_short">คลังเพลง</string>
+    <string name="launcher_shortcut_library_long">เปิดคลังเพลง</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">สุ่มเพลง</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">สุ่มเพลงโปรด</string>
+    <string name="launcher_shortcut_no_resumable_queue">ไม่มีรายการให้เล่นต่อ</string>
+    <string name="launcher_shortcut_favorites_empty">ยังไม่มีเพลงโปรดที่เล่นได้</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">เลื่อนขึ้นบนสุด</string>
+</resources>

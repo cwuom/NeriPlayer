@@ -420,6 +420,23 @@ internal class DownloadTaskStore(
         )[songKey]
     }
 
+    /** 给刚排队的歌曲补上卡片；和 [previous] 不同的已结束卡片是这次下载留下的结果，不能退回排队中 */
+    fun listQueuedDownloads(
+        songs: List<SongItem>,
+        status: DownloadStatus,
+        durableAttemptIds: Map<String, Long>,
+        previous: Map<String, DownloadTask>
+    ) = synchronized(mutationLock) {
+        val unfinished = songs.filterNot { song ->
+            val task = findTask(song.stableKey())
+            task != null && task != previous[song.stableKey()] && (
+                task.status == DownloadStatus.COMPLETED || task.status == DownloadStatus.FAILED ||
+                    task.status == DownloadStatus.CANCELLED
+                )
+        }
+        ensureDownloadTasks(unfinished, status, durableAttemptIds)
+    }
+
     fun ensureDownloadTasks(
         songs: List<SongItem>,
         status: DownloadStatus = DownloadStatus.QUEUED,

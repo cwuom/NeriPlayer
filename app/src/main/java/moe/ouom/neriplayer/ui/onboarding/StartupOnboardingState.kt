@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import java.util.Locale
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -140,6 +142,7 @@ internal class StartupOnboardingState(
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
                     personalization.saveScale()
+                    if (Locale.getDefault().language != Locale.CHINESE.language) repo.hideLyricTranslationUnlessChosen()
                     repo.setStartupOnboardingCompleted(true)
                 }.logFailure("StartupOnboarding") { "Save onboarding completion failed" }
             }
@@ -166,6 +169,8 @@ internal fun rememberStartupOnboardingState(
         reading = navigator.current == StartupStep.Privacy
     )
     val languageCode = rememberSaveable { mutableStateOf(LanguageManager.getCurrentLanguage(context).code) }
+    val languageChanges by LanguageManager.changes.collectAsStateWithLifecycle()
+    LaunchedEffect(languageChanges) { languageCode.value = LanguageManager.getCurrentLanguage(context).code }
     val languageChanged = rememberUpdatedState(onLanguageChanged)
     val appearance = StartupAppearance.remember(initialUiStyle, reveal)
     val autoSettings = remember(context) { AutoSettingsRepository(context.applicationContext) }

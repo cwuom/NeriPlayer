@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">已複製</string>
+    <string name="toast_copy_truncated">內容過長，僅複製了可安全寫入剪貼簿的部分</string>
+    <string name="toast_copy_failed">無法複製到剪貼簿</string>
+    <string name="error_cannot_open_output">無法開啟輸出串流</string>
+    <string name="error_no_play_url">無法取得播放位址</string>
+    <string name="toast_cache_clear_error">清理發生錯誤：%s</string>
+    <string name="toast_playback_stopped">多首歌曲無法播放，已停止</string>
+    <string name="toast_save_failed">儲存失敗：%s</string>
+    <string name="snackbar_cookie_empty">未讀取到 Cookie，請確認已完成登入</string>
+    <string name="snackbar_read_failed">讀取失敗：%s</string>
+    <string name="error_bilibili_search">Bilibili 搜尋失敗：%s</string>
+    <string name="error_netease_search">網易雲搜尋失敗：%s</string>
+    <string name="error_netease_risk_control">網易雲要求安全驗證（%1$d），通常由代理、VPN、中國大陸以外的網路或機房網路觸發。請關閉代理或切換到中國大陸的網路後重試，登入帳號後也不易觸發</string>
+    <string name="error_netease_throttled">請求過於頻繁（%1$d），請稍後再試</string>
+    <string name="error_netease_api_code">伺服器傳回錯誤碼 %1$d</string>
+    <string name="error_youtube_search">YouTube 搜尋失敗：%s</string>
+    <string name="error_link_recognition">連結辨識失敗：%s</string>
+    <string name="error_load_playlist">載入播放清單失敗：%s</string>
+    <string name="error_search_failed">搜尋失敗：%s</string>
+    <string name="error_get_user_id">無法取得使用者 ID，Cookie 需要包含 DedeUserID，請匯入完整 Cookie 或重新登入</string>
+    <string name="error_api_code">API 傳回異常 code=%d</string>
+    <string name="error_missing_node">缺少 %s 節點</string>
+    <string name="exception_title">應用程式異常</string>
+    <string name="exception_occurred">發生錯誤：</string>
+    <string name="exception_source">來源：%s</string>
+    <string name="exception_type">類型：%s</string>
+    <string name="exception_message">資訊：%s</string>
+    <string name="exception_no_detail">無詳細資訊</string>
+    <string name="exception_logged">詳細錯誤資訊已寫入日誌檔案。</string>
+    <string name="exception_contact">如果問題持續存在，請重新啟動應用程式或聯絡開發者。</string>
+    <string name="error_no_app_for_action">沒有可以完成此操作的應用程式</string>
+</resources>

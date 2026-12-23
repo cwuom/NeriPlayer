@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">Joyeux</string>
+    <string name="music_mood_energetic">Énergique</string>
+    <string name="music_mood_euphoric">Euphorique</string>
+    <string name="music_mood_passionate">Passionné</string>
+    <string name="music_mood_confident">Confiant</string>
+    <string name="music_mood_sweet">Tendre</string>
+    <string name="music_mood_romantic">Romantique</string>
+    <string name="music_mood_healing">Apaisant</string>
+    <string name="music_mood_relaxed">Détendu</string>
+    <string name="music_mood_calm">Calme</string>
+    <string name="music_mood_dreamy">Rêveur</string>
+    <string name="music_mood_longing">Nostalgique</string>
+    <string name="music_mood_lonely">Solitaire</string>
+    <string name="music_mood_sad">Triste</string>
+    <string name="music_mood_heartbroken">Cœur brisé</string>
+    <string name="music_mood_melancholy">Mélancolique</string>
+    <string name="music_mood_tense">Tendu</string>
+    <string name="track_insight_jump_to_chorus">Aller au refrain</string>
+    <string name="track_insight_mood_title">Ambiance musicale</string>
+    <string name="track_insight_mood_coverage">%1$s titres reconnus sur %2$s</string>
+    <string name="track_insight_mood_tags">Genres et tags</string>
+    <string name="track_insight_mood_spectrum">Répartition des ambiances : %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">Source : %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">Sources : refrain de %1$s, ambiances de %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">Refrain à %1$s</string>
+</resources>

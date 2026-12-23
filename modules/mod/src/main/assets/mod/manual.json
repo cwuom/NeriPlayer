@@ -1,0 +1,1101 @@
+{
+ "groups": [
+  {
+   "name": "source",
+   "title": "{{音源|Music sources}}",
+   "about": "{{接入一个平台：搜索、播放、歌词、登录、歌单和推荐|Connect a platform: search, playback, lyrics, sign-in, playlists and recommendations}}",
+   "topics": [
+    {
+     "name": "neri.source",
+     "more": "{{除了 name 都可以不写。写了哪个函数，界面上就出现对应的入口：search 和 explore 在探索页，playlists 在媒体库，login 在第三方平台登录，url 管播放和下载，lyric 管歌词。每个模组最多一个音源，一页最多 1000 首。|Only name is required. Each function adds its own place in the app: search and explore in Explore, playlists in Library, login under third-party sign-in, url for playback and downloads, lyric for lyrics. One source per mod, at most 1000 songs per page.}}",
+     "code": "const songs = [{ id: 'demo-1', title: '{{示例歌曲|Sample song}}', artist: 'NeriPlayer', durationMs: 180000 }]\n\nneri.source({\n  name: '{{示例音源|Sample source}}',\n  search: async (query, page) => songs.filter((song) => song.title.includes(query)),\n  url: async (song, quality) => ({ url: `https://media.example.com/${song.id}.mp3`, quality: 'high' }),\n  lyric: async (song) => '[00:01.00]{{第一句|First line}}',\n})",
+     "header": [
+      "permission network media.example.com"
+     ]
+    },
+    {
+     "name": "neri.account.session",
+     "more": "{{用户在你的音源里登录以后才有内容。session 由应用加密保存，退出登录或卸载时删除。|Available after the user signed in to your source. The app stores it encrypted and deletes it on sign-out or uninstall.}}",
+     "code": "neri.source({\n  name: '{{要登录的音源|Source with sign-in}}',\n  login: {\n    fields: [\n      { key: 'user', title: '{{用户名|User name}}' },\n      { key: 'password', title: '{{密码|Password}}', type: 'password' },\n    ],\n    submit: async ({ user, password }) => ({ name: user, session: { token: neri.crypto.sha256(password) } }),\n  },\n  search: async (query, page) => {\n    const session = await neri.account.session()\n    if (!session) throw new Error('{{请先登录|Please sign in first}}')\n    return []\n  },\n})"
+    },
+    {
+     "name": "neri.account.expired",
+     "more": "{{对方说登录失效时抛出它。应用先调用 login.refresh 换新的 session，再把刚才的事重做一遍；同时来的几个请求只续期一次。写了 refreshHours 的，到时间会在下一次使用前先续好。续不上时账号标为“需要重新登录”。音源的 create、add 和 remove 续期以后不会重做，免得写进去两次，这一次算失败，用户再点一下就好。|Throw it when the server says the sign-in is no longer valid. The app calls login.refresh for a new session and repeats what failed. Requests that arrive together share one renewal. With refreshHours, the session is renewed before its next use once the time is up. When it cannot be renewed, the account is marked as needing a new sign-in. After a renewal, create, add and remove of the source are not repeated, so that nothing is written twice. That one call fails and the user tries again.}}",
+     "code": "const host = 'https://api.example.com'\nconst ask = async (path, token) => {\n  const response = await neri.http.fetch(host + path, { headers: { authorization: `Bearer ${token}` } })\n  if (response.status === 401) throw neri.account.expired()\n  return response.json()\n}\n\nneri.source({\n  name: '{{会续期的音源|Source that renews}}',\n  login: {\n    fields: [{ key: 'token', title: '{{访问令牌|Access token}}', type: 'password' }],\n    submit: async ({ token }) => ({ name: (await ask('/me', token)).name, session: { token } }),\n    refresh: async ({ token }) => ({ session: { token: (await ask('/renew', token)).token } }),\n    refreshHours: 24,\n  },\n  search: async (query) => ask(`/search?q=${encodeURIComponent(query)}`, (await neri.account.session()).token),\n})",
+     "header": [
+      "permission network api.example.com"
+     ]
+    },
+    {
+     "name": "neri.account.use",
+     "more": "{{菜单、事件和定时任务里要用登录信息时用它，失效了会自动续期再重做一次。音源的方法本来就是这样，不用再套一层。|For menus, events and tasks that need the account. An expired sign-in is renewed and the work repeated. Source methods already work this way.}}",
+     "code": "neri.menu({\n  id: 'mark',\n  title: '{{标记为已听|Mark as heard}}',\n  onClick: (song) => neri.account.use(async (session) => {\n    console.log(session?.token ? '{{已登录|Signed in}}' : '{{没有登录|Signed out}}', song.title)\n  }),\n})",
+     "header": [
+      "permission account"
+     ]
+    },
+    {
+     "name": "neri.account.renew",
+     "code": "const state = await neri.account.state()\nif (state && Date.now() - state.at > 24 * 60 * 60 * 1000) await neri.account.renew()",
+     "run": true
+    },
+    {
+     "name": "neri.account.state",
+     "more": "{{at 是登录或上次续期的时刻。用户退出或换了账号以后，还没做完的续期会作废，不会盖掉新的账号。|at is when the account was signed in or last renewed. Once the user signs out or changes the account, a renewal still under way is dropped and never overwrites the new one.}}",
+     "code": "const account = await neri.account.state()\nconsole.log(account ? `${account.name} ${new Date(account.at).toLocaleString()}` : '{{没有登录|Signed out}}')",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "platform",
+   "title": "{{平台账号和同步|Platform accounts and sync}}",
+   "about": "{{读取用户登录的内置平台，把歌单搬到另一个平台，建歌单、加歌、收藏|Read the built-in platforms the user signed in to, carry playlists from one to another, create playlists, add and like songs}}",
+   "topics": [
+    {
+     "name": "neri.platform.list",
+     "more": "{{模组看不到登录信息，请求都由应用发出。除了这一个，其他调用都要用户先登录那个平台。|A mod never sees the sign-in. The app sends every request. Every call but this one needs the user to be signed in to the platform.}}",
+     "code": "for (const { id, name, signedIn } of await neri.platform.list()) console.log(id, name, signedIn)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.playlists",
+     "more": "{{bilibili 的歌单是收藏夹，没有“我喜欢的音乐”。|Playlists on bilibili are favorite folders. It has no liked songs.}}",
+     "code": "for (const { title, songCount, liked } of await neri.platform.playlists('netease')) console.log(liked ? '♥' : ' ', title, songCount)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.songs",
+     "code": "const [first] = await neri.platform.playlists('netease')\nconst songs = first ? await neri.platform.songs('netease', first.id) : []\nconsole.log(songs.length)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.search",
+     "code": "const found = await neri.platform.search('youtube', '{{晴天 周杰伦|Yellow Coldplay}}')\nconsole.log(found.slice(0, 5).map((song) => `${song.title} - ${song.artist}`).join('\\n'))",
+     "run": true
+    },
+    {
+     "name": "neri.platform.match",
+     "more": "{{按歌名、歌手、专辑和时长打分。sure 为 false 的很像但没有把握，最好让用户挑，或者跳过。一次最多 200 首，其中有的没查成时，那一首是 { song: null, sure: false, error }。|Compares title, artist, album and length. When sure is false it looks right but may be another version, so let the user choose or skip it. Up to 200 songs at once. One that could not be looked up is { song: null, sure: false, error }.}}",
+     "code": "const { song } = await neri.player.current()\nconst match = song && await neri.platform.match('youtube', song)\nif (match) console.log(match.sure, match.score, match.song.title)",
+     "run": true
+    },
+    {
+     "name": "neri.platform.add",
+     "more": "{{只收这个平台的歌，别处的歌先用 match 找到对应的那首。已有的不会重复。一次最多 1000 首，做过什么会写进日志，用户看得到。|Takes songs of this platform only. Look up the others with match first. Songs already there are not repeated. Up to 1000 at once, and everything done is written to the log the user can read.}}",
+     "code": "neri.menu({\n  id: 'copy',\n  title: '{{把队列存到 YouTube|Save the queue to YouTube}}',\n  onClick: async () => {\n    const { items } = await neri.player.queue()\n    const matches = await neri.platform.match('youtube', items.slice(0, 200))\n    const songs = matches.filter((match) => match?.sure).map((match) => match.song)\n    if (!songs.length) return\n    const id = await neri.platform.create('youtube', '{{从手机带来的|From my phone}}')\n    console.log(await neri.platform.add('youtube', id, songs), items.length)\n  },\n})"
+    },
+    {
+     "name": "neri.platform.create",
+     "code": "neri.menu({\n  id: 'new-playlist',\n  title: '{{用这首歌新建歌单|New playlist with this song}}',\n  sources: 'netease',\n  onClick: async (song) => neri.platform.add('netease', await neri.platform.create('netease', song.title), song),\n})"
+    },
+    {
+     "name": "neri.platform.remove",
+     "more": "{{没法撤销，所以只能在用户点了菜单或按钮以后用，应用每次都会列出要移出的歌让用户确认。歌单要是用户自己的，每一首都要在里面，否则什么都不会动。用户没同意时 error.code 是 declined。|It cannot be undone, so it only works after the user tapped a menu item or a button, and the app lists the songs and asks each time. It has to be one of the user's own playlists and every song has to be in it, or nothing is changed. When the user does not agree, error.code is declined.}}",
+     "code": "neri.menu({\n  id: 'unsave',\n  title: '{{从第一个歌单移出|Remove from the first playlist}}',\n  sources: 'netease',\n  onClick: async (song) => {\n    const [first] = await neri.platform.playlists('netease')\n    if (first) await neri.platform.remove('netease', first.id, song)\n  },\n})"
+    },
+    {
+     "name": "neri.platform.setLiked",
+     "more": "{{bilibili 没有“喜欢”，调用会失败。取消喜欢要用户确认。|bilibili has no liked songs, so the call fails there. The user confirms an unlike.}}",
+     "code": "neri.menu({\n  id: 'like',\n  title: '{{在网易云也喜欢|Like on NetEase too}}',\n  onClick: async (song) => {\n    const match = await neri.platform.match('netease', song)\n    if (match?.sure) await neri.platform.setLiked('netease', match.song, true)\n  },\n})"
+    },
+    {
+     "name": "neri.songs.closest",
+     "more": "{{只比较文字和时长，不联网，也不需要权限。适合在自己平台的搜索结果里认出同一首歌。|Compares texts and length without using the network or any permission. Useful for recognising a song among the search results of your own platform.}}",
+     "code": "const wanted = { title: '晴天', artist: '周杰伦', durationMs: 269000 }\nconst results = [\n  { title: '晴天 (Live)', artist: '周杰伦', durationMs: 301000 },\n  { title: '晴天', artist: '周杰伦', durationMs: 269000 },\n]\nconsole.log(await neri.songs.closest(wanted, results))",
+     "run": true
+    },
+    {
+     "name": "neri.every",
+     "more": "{{只在应用开着时计时，不会唤醒手机。错过的下次打开应用时补做一次。最多 10 件，每次最多运行 5 分钟。|Counts only while the app is open and never wakes the phone. A missed run is made up for once the app opens again. Up to 10 tasks, each may run for 5 minutes.}}",
+     "code": "neri.every({\n  id: 'backup',\n  hours: 12,\n  run: async () => {\n    const liked = (await neri.platform.playlists('netease')).find((playlist) => playlist.liked)\n    if (liked) await neri.storage.set('liked', (await neri.platform.songs('netease', liked.id)).map((song) => song.id))\n  },\n})"
+    }
+   ]
+  },
+  {
+   "name": "server",
+   "title": "{{开放端口|Open a port}}",
+   "about": "{{让浏览器、快捷指令、电脑或别的程序访问你的模组，例如用电脑遥控播放|Let browsers, shortcuts, computers or other programs use your mod, for example to control playback from a computer}}",
+   "topics": [
+    {
+     "name": "neri.server.listen",
+     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。请求最多 2 MB，回答最多 5 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. A request may have 2 MB, an answer 5 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
+     "code": "const page = `<!doctype html><meta name=\"viewport\" content=\"width=device-width\">\n<h1 id=\"title\"></h1><button onclick=\"fetch('/next', { method: 'POST' })\">{{下一首|Next}}</button>\n<script>\n  fetch('/now').then((it) => it.json()).then((it) => { title.textContent = it.title })\n</script>`\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /': () => ({ html: page }),\n    'GET /now': async () => ({ json: { title: (await neri.player.current()).song?.title ?? '' } }),\n    'POST /next': () => neri.player.next(),\n  },\n})"
+    },
+    {
+     "name": "neri.server.stop",
+     "more": "{{关掉模组、收回权限或卸载时，应用会自己关上端口，不用写它。|The app closes the port by itself when the mod is turned off, loses the permission or is uninstalled.}}",
+     "code": "function apply() {\n  if (neri.settings.get('sharing')) neri.server.listen({ port: 8790, onRequest: () => '{{你好|Hello}}' })\n  else neri.server.stop()\n}\n\napply()\nneri.settings.onChange(apply)",
+     "header": [
+      "setting {\"key\":\"sharing\",\"type\":\"switch\",\"title\":\"{{开放端口|Open the port}}\",\"default\":false}"
+     ]
+    },
+    {
+     "name": "neri.server.address",
+     "more": "{{地址里带着密钥，只给用户自己看，不要发到网上。problem 说明没有开成的原因：in-use 是端口被占用，reserved 是应用自己要用，换一个端口就好。|The address contains the key, show it to the user only and never send it anywhere. problem says why the port did not open: in-use means something else has it, reserved means the app needs it. Pick another port then.}}",
+     "code": "neri.server.listen({ port: 8790, onRequest: () => '{{你好|Hello}}' })\n\nneri.menu({\n  id: 'address',\n  title: '{{遥控地址|Address of the port}}',\n  onClick: async () => {\n    const address = await neri.server.address()\n    if (address?.problem) console.warn('port', address.problem)\n    else await neri.ui.dialog({ title: '{{用浏览器打开|Open in a browser}}', message: address?.lan ?? address?.local ?? '' })\n  },\n})"
+    },
+    {
+     "name": "neri.server.push",
+     "more": "{{网页用 new EventSource('/events') 接着收，不用反复来问。同时最多 4 个连接在听，收得太慢的会被断开，浏览器会自己重新连上。data 是对象时会转成 JSON。|A page receives it with new EventSource('/events') instead of asking again and again. Up to 4 connections may listen, one that does not keep up is disconnected and the browser connects again. Objects are sent as JSON.}}",
+     "code": "const now = (song) => ({ title: song?.title ?? '', artist: song?.artist ?? '' })\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /events': async () => ({ stream: 'now', data: now((await neri.player.current()).song) }),\n  },\n})\n\nneri.on('player.track', ({ song }) => neri.server.push('now', now(song)))"
+    }
+   ]
+  },
+  {
+   "name": "hooks",
+   "title": "{{改写和监听|Rewrite and listen}}",
+   "about": "{{换播放地址、决定下一首、整理歌单和首页、修正歌名、改歌词，或者在换歌、换行时做点什么|Replace stream addresses, choose the next song, arrange playlists and Home, correct names, change lyrics, or react when songs and lines change}}",
+   "topics": [
+    {
+     "name": "neri.hook",
+     "more": "{{钩子会让应用等你的回答。返回新内容表示替换，返回 undefined 或 null 表示不改。同一个钩子每个模组只能登记一次。|The app waits for the answer of a hook. Return new content to replace it, undefined or null to leave it alone. Each hook can be set once per mod.}}",
+     "code": "neri.hook('lyrics.load', ({ lyric, kind }) => {\n  if (kind !== 'original') return undefined\n  return lyric.replace(/\\(.*?\\)/g, '')\n})"
+    },
+    {
+     "name": "playback.resolve",
+     "more": "{{对网易云、哔哩哔哩和 YouTube 的歌有效，最多等 15 秒。正常播放前和原平台放不了时都会来问，一定要按 reason 区分，不然每首歌都要多等一次。几个模组都登记时按顺序问，第一个能用的地址算数。|Works for NetEase, bilibili and YouTube songs and may take up to 15 seconds. It is asked before normal playback and when the platform cannot play the song. Check reason, or every song has to wait. With several mods the first usable address wins.}}",
+     "code": "neri.hook('playback.resolve', async ({ song, quality, reason }) => {\n  if (reason !== 'unavailable') return undefined\n  return { url: `https://media.example.com/${song.id}.mp3`, quality: 'high' }\n})",
+     "header": [
+      "permission network media.example.com"
+     ]
+    },
+    {
+     "name": "lyrics.load",
+     "more": "{{歌词显示之前调用，原文、翻译、注音各一次，最多等 15 秒。返回改好的 LRC 文本。|Called before lyrics are shown, once each for the original, the translation and the romanization. May take up to 15 seconds. Return the changed LRC text.}}",
+     "code": "neri.hook('lyrics.load', ({ lyric, kind }) => {\n  if (kind !== 'original') return undefined\n  return lyric.split('\\n').filter((line) => !/作词|作曲|编曲|Lyrics by/.test(line)).join('\\n')\n})"
+    },
+    {
+     "name": "search.results",
+     "more": "{{只能从给你的歌里挑选、排序或改写显示的歌名，不能加进新的歌。最多等 5 秒，超时就显示原来的结果。|You can pick, reorder or relabel the songs you were given, but not add new ones. After 5 seconds the original results are shown.}}",
+     "code": "neri.hook('search.results', ({ query, items }) => items.filter((song) => !/伴奏|DJ|karaoke/i.test(song.title)))"
+    },
+    {
+     "name": "search.query",
+     "more": "{{每次搜索前都会来问，搜其他模组的音源时也问，返回要拿去搜的文字。输入框里仍然是用户写的那一句。最多等 3 秒。|Asked before every search, including searches in the sources of other mods. Return the words to search for. The search box keeps what the user typed. Waits at most 3 seconds.}}",
+     "code": "neri.hook('search.query', ({ query }) => query.replace(/[【】《》]/g, ' ').trim())"
+    },
+    {
+     "name": "player.beforePlay",
+     "more": "{{返回 false 就跳过这首歌，应用会告诉用户是哪个模组跳过的，其他任何回答都算允许。应用一边问一边找播放地址，最多等 3 秒。整个队列都不让放时会停下来并提示。打开应用后恢复的那首、投屏和一起听时不问。|Return false to skip the song, and the app tells the user which mod did it. Any other answer lets it play. The app looks up the address while it waits, for at most 3 seconds. When the whole queue is refused, playback stops with a message. Not asked for the song restored at launch, while casting or in a shared room.}}",
+     "code": "neri.hook('player.beforePlay', ({ song }) => song.durationMs === 0 || song.durationMs > 30000)"
+    },
+    {
+     "name": "player.beforeNext",
+     "more": "{{一首歌开始播放大约一秒后来问，有 15 秒可以想，所以两首歌之间不会断开。返回一首歌就把它排在下一首。单曲循环和一起听时不问。|Asked about a second after a song starts, with 15 seconds to answer, so there is no gap between songs. The song you return is played next. Not asked while repeating one song or in a shared room.}}",
+     "code": "neri.hook('player.beforeNext', async ({ song, next }) => {\n  const { items } = await neri.player.queue()\n  return items.find((other) => other.artist === song.artist && other.id !== song.id && other.id !== next?.id)\n})",
+     "header": [
+      "permission player.read"
+     ]
+    },
+    {
+     "name": "queue.transform",
+     "more": "{{用户点了一个歌单、开始播放以后来问。点的那首不会断，排好以后换上新的队列。可以少几首，也可以加进新的歌，写法和 neri.player.playSongs 一样。最多等 10 秒，期间用户改了队列就作废。模组自己放的队列不会再来问。|Asked after the user started a playlist. The tapped song keeps playing while the queue is replaced. You may drop songs and add new ones, written as for neri.player.playSongs. Waits at most 10 seconds, and the answer is dropped when the user changed the queue meanwhile. Queues started by a mod are not asked about.}}",
+     "code": "neri.hook('queue.transform', ({ songs, index }) => {\n  const played = songs[index]\n  return [played, ...songs.filter((song) => song !== played).sort((a, b) => a.durationMs - b.durationMs)]\n})"
+    },
+    {
+     "name": "playlist.load",
+     "more": "{{打开歌单、收藏夹和专辑时来问。先显示原来的样子，你答了再换上。只能从给你的歌里挑选和排序，自己存的歌单不会被改动。除了本地歌单和视频收藏夹，还可以改写显示的歌名和歌手。最多等 10 秒。|Asked when a playlist or an album is opened. The original is shown first and replaced when you answer. You can only pick and reorder the songs you were given, and nothing is written to the playlist. Except in local playlists and video folders you can relabel songs too. Waits at most 10 seconds.}}",
+     "code": "neri.hook('playlist.load', ({ source, items }) => {\n  if (source === 'local') return undefined\n  return items.filter((song) => !/伴奏|karaoke/i.test(song.title))\n})"
+    },
+    {
+     "name": "recommend.results",
+     "more": "{{首页的每一组推荐各问一次，同样的内容不重复问。返回空数组，这一组连标题一起不显示。最多等 5 秒。|Asked once for each group on Home, and not again for the same content. Return an empty array to hide the group with its title. Waits at most 5 seconds.}}",
+     "code": "neri.hook('recommend.results', ({ section, items }) => section === 'private_fm' ? [] : items.slice(0, 10))"
+    },
+    {
+     "name": "metadata.load",
+     "more": "{{开始播放时来问，下一首也会提前问好。只改播放队列里显示的内容，通知、桌面歌词和找歌词时用的都是改过的名字，歌单里存的不动，模组关掉就恢复。用户自己改过的名字优先。同一首歌不重复问，最多等 15 秒。|Asked when a song starts, and ahead of time for the next one. It only changes what the queue shows. Notifications, floating lyrics and lyric searches use the new names, playlists stay as they are, and turning the mod off restores everything. Names edited by the user win. Asked once per song, waits at most 15 seconds.}}",
+     "code": "neri.hook('metadata.load', ({ song }) => ({\n  title: song.title.replace(/\\s*[(\\[](official|mv|lyric)[^)\\]]*[)\\]]/gi, ''),\n  artist: song.artist.replace(/ - Topic$/, ''),\n}))"
+    },
+    {
+     "name": "cover.load",
+     "more": "{{和 metadata.load 同一时间来问，只能换封面。可以直接返回地址，主机要写在 network 权限后面，网易云、哔哩哔哩和 YouTube 自己的图片不用写。|Asked at the same moment as metadata.load, but can only change the cover. You can return the address itself. List its host after the network permission. Pictures of NetEase, Bilibili and YouTube themselves need no entry.}}",
+     "code": "neri.hook('cover.load', ({ song }) => song.coverUrl ? undefined : `https://covers.example.com/${encodeURIComponent(song.title)}.jpg`)",
+     "header": [
+      "permission network covers.example.com"
+     ]
+    },
+    {
+     "name": "download.before",
+     "more": "{{用户点下载时来问，返回 false 就不下载，应用会说明是哪个模组拦下的。批量下载时逐首问，重试和继续下载不再问。最多等 5 秒。|Asked when the user downloads something. Return false to refuse, and the app tells the user which mod did it. A batch is asked song by song. Retries and resumed downloads are not asked about. Waits at most 5 seconds.}}",
+     "code": "neri.hook('download.before', ({ song }) => song.durationMs < 20 * 60 * 1000)"
+    },
+    {
+     "name": "neri.on",
+     "more": "{{事件只是通知，不能改变结果，也不会让播放等你。订阅了事件的模组闲置 10 分钟才会关闭。|Events only inform you. They cannot change anything and playback never waits for them. A mod with events is closed after 10 idle minutes instead of 2.}}",
+     "code": "const stop = neri.on('player.track', ({ song }) => {\n  console.log(song?.title)\n  stop()\n})"
+    },
+    {
+     "name": "player.track",
+     "more": "{{换到另一首歌时收到，song 在没有歌时是 null。|Sent when another song starts. song is null when there is none.}}",
+     "code": "neri.on('player.track', ({ song, durationMs }) => {\n  if (song) console.log(song.title, song.artist, durationMs)\n})"
+    },
+    {
+     "name": "player.state",
+     "more": "{{开始播放或暂停时收到。|Sent when playback starts or pauses.}}",
+     "code": "neri.on('player.state', ({ playing, positionMs }) => console.log(playing ? 'playing' : 'paused', positionMs))"
+    },
+    {
+     "name": "player.finished",
+     "more": "{{听完一首，或者没听完就换了歌时收到。playedMs 是真正听了多久，暂停和拖动不算，适合做统计。不到 1 秒的不算听过，不会通知。|Sent when a song ends or is skipped. playedMs is the time it was really played, without pauses and seeking, which suits statistics. Less than 1 second does not count and is not sent.}}",
+     "code": "neri.on('player.finished', async ({ song, playedMs, completed }) => {\n  if (!completed) return\n  const count = (await neri.storage.get('count')) ?? 0\n  await neri.storage.set('count', count + 1)\n})"
+    },
+    {
+     "name": "player.completed",
+     "more": "{{一首歌自己放到了结尾，单曲循环的每一遍都算。手动切歌、拖到结尾之前离开都不算。要统计听了多久请用 player.finished。|A song played to its end, counting every round while it repeats. Skipping does not count. For listening time use player.finished.}}",
+     "code": "neri.on('player.completed', ({ song }) => console.log('completed', song.title))"
+    },
+    {
+     "name": "queue.changed",
+     "more": "{{只告诉你数量和位置，要看里面有什么用 neri.player.queue()。连续的改动合成一次。|Tells you the size and the position only. Read the songs with neri.player.queue(). Changes in a row are sent once.}}",
+     "code": "neri.on('queue.changed', ({ size, index }) => console.log(`${index + 1} / ${size}`))"
+    },
+    {
+     "name": "lyrics.line",
+     "more": "{{每换一行收到一次，时刻都是歌曲里的位置，用户调过的歌词偏移已经算进去。没有在唱时 index 是 -1，text 是空的。订阅以后，应用会为每首歌加载歌词。|Sent once per line. Times are positions in the song and include the lyric offset set by the user. Between lines index is -1 and text is empty. While you listen, the app loads lyrics for every song.}}",
+     "code": "neri.on('lyrics.line', ({ text, translation, startMs }) => {\n  if (text) console.log(startMs, text, translation ?? '')\n})"
+    },
+    {
+     "name": "lyrics.word",
+     "more": "{{每唱到一个字收到一次。应用每行只送来一次时刻表，由脚本自己计时，所以很省电，拖动和变速后会重新对准。歌词没有逐字时间时收不到。|Sent for every word. The app hands over the times once per line and the script counts by itself, which costs little power. Seeking and speed changes are followed. Not sent when the lyrics have no times for words.}}",
+     "code": "neri.on('lyrics.word', ({ text, index, line }) => console.log(index, text, line))"
+    },
+    {
+     "name": "audio.analysis",
+     "more": "{{节拍、情绪和高潮位置算好以后收到，有新的结论会再送一次。用户在设置里关掉了高潮或情绪时，那一项是空的。|Sent when tempo, mood and climaxes are known, and again when they improve. A part the user turned off in the settings stays empty.}}",
+     "code": "neri.on('audio.analysis', ({ bpm, climaxes, moods }) => {\n  console.log(bpm, moods[0]?.name, climaxes.map((part) => Math.round(part.startMs / 1000)))\n})"
+    },
+    {
+     "name": "library.changed",
+     "more": "{{新建、删除歌单或增减歌曲以后收到，连续的改动合成一次。不说改了什么，需要时用 neri.library 重新读取。|Sent after playlists were created, deleted or edited. Changes in a row are sent once. It does not say what changed, so read it again with neri.library.}}",
+     "code": "neri.on('library.changed', async () => console.log((await neri.library.playlists()).length))"
+    },
+    {
+     "name": "library.favorite",
+     "more": "{{收藏有变化后约 1 秒收到，每首一次，模组自己用 neri.library.setFavorite 改的也算。一次变了超过 20 首（同步、导入）时不逐首通知。适合把收藏同步到别的平台。|Sent about a second after the favorites change, once per song, also for changes made with neri.library.setFavorite. When more than 20 change at once (sync, import), they are not reported one by one. Handy for copying favorites to another platform.}}",
+     "code": "neri.on('library.favorite', async ({ song, favorite }) => {\n  if (!favorite) return\n  const match = await neri.platform.match('netease', song)\n  if (match?.sure) await neri.platform.setLiked('netease', match.song, true)\n})"
+    },
+    {
+     "name": "download.finished",
+     "more": "{{每下载好一首收到一次，不会给出文件的位置。|Sent for every finished download. It does not tell where the file is.}}",
+     "code": "neri.on('download.finished', ({ song }) => console.log('downloaded', song.title))"
+    },
+    {
+     "name": "settings.changed",
+     "more": "{{和 neri.settings.onChange 是同一件事，参数是全部设置。不需要权限。|The same as neri.settings.onChange, with all settings as the argument. No permission needed.}}",
+     "code": "neri.on('settings.changed', (settings) => console.log(JSON.stringify(settings)))"
+    }
+   ]
+  },
+  {
+   "name": "menu",
+   "title": "{{菜单和弹窗|Menus and dialogs}}",
+   "about": "{{在歌曲菜单里加一项，问用户问题，提示、复制、分享和打开网页|Add an item to song menus, ask the user, show messages, copy, share and open web pages}}",
+   "topics": [
+    {
+     "name": "neri.menu",
+     "more": "{{出现在播放页的更多菜单，以及歌单、最近播放、首页和探索页里每首歌的菜单中。函数最多运行 5 分钟，出错时用户会看到提示，原因在日志里。|Shown in the menu of every song: the player, playlists, recently played, Home and Explore. The function may run for 5 minutes. When it fails the user sees a message and the reason goes to the log.}}",
+     "code": "neri.menu({\n  id: 'length',\n  title: '{{看看多长|How long is it}}',\n  sources: ['netease', 'local'],\n  onClick: async (song) => {\n    await neri.ui.toast(`${song.title}: ${Math.round(song.durationMs / 1000)} s`)\n  },\n})"
+    },
+    {
+     "name": "neri.ui.dialog",
+     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }。用户关掉时一律得到 null，这一次点击就不能再弹下一个。最多 500 个选项或 20 个字段。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }. Closing it always gives null, and that tap cannot open another one. At most 500 items or 20 fields.}}",
+     "code": "const pick = await neri.ui.dialog({\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', value: 'loud' },\n  ],\n})\nconsole.log(pick)",
+     "run": true
+    },
+    {
+     "name": "neri.ui.toast",
+     "more": "{{最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。播放事件和定时器里也能用。|At most 200 characters. The name of the mod is put in front, so the user knows who sent it. Works in events and timers too.}}",
+     "code": "await neri.ui.toast('{{已完成|Done}}')",
+     "run": true
+    },
+    {
+     "name": "neri.ui.copy",
+     "more": "{{最多 10 万个字符。模组不能读取剪贴板。|At most 100,000 characters. A mod cannot read the clipboard.}}",
+     "code": "const { song } = await neri.player.current()\nif (song) await neri.ui.copy(`${song.title} - ${song.artist}`)",
+     "run": true
+    },
+    {
+     "name": "neri.ui.open",
+     "more": "{{只能打开 http 和 https 网页。先给用户看网址，同意了才打开。|Opens http and https pages only. The user sees the address first and has to agree.}}",
+     "code": "const opened = await neri.ui.open('https://example.com/')\nconsole.log(opened)",
+     "run": true
+    },
+    {
+     "name": "neri.ui.share",
+     "more": "{{最多 10 万个字符。只能在用户点了菜单或按钮以后用。|At most 100,000 characters. Only after the user tapped a menu item or a button.}}",
+     "code": "const { song } = await neri.player.current()\nif (song) await neri.ui.share(`${song.title} - ${song.artist}`)",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "looks",
+   "title": "{{外观|Looks}}",
+   "about": "{{动态背景、动效、图标、主题色、界面文字和节日外观|Live background, effects, icons, theme colour, texts and holiday looks}}",
+   "topics": [
+    {
+     "name": "neri.ui.background",
+     "more": "{{不写 shader 时只调整内置背景。写了就整个换成自己的画面，需要 Android 13。着色器里可以用 resolution、time、level、beat、accent、dark。|Without shader it only tunes the built-in background. With one it replaces the picture, which needs Android 13. The shader can read resolution, time, level, beat, accent and dark.}}",
+     "code": "neri.ui.background({\n  speed: 0.6,\n  reactivity: 1.5,\n  saturation: 0.1,\n  colors: ['#2193B0', '#6DD5ED', '#1B4F72'],\n})"
+    },
+    {
+     "name": "neri.ui.effect",
+     "more": "{{需要 Android 13。着色器返回预乘过透明度的颜色。播放页上所有模组加起来最多三层，封面一个。持续掉帧时应用先降低画布精度，再停掉它，原因写进日志。|Needs Android 13. The shader returns a colour multiplied by its alpha. The player shows at most three layers from all mods, the cover one. When frames keep dropping the app lowers the resolution first and then stops it, with a line in the log.}}",
+     "code": "neri.ui.effect('glow', {\n  slot: 'player.backdrop',\n  alpha: 0.6,\n  uniforms: { strength: 0.5 },\n  shader: `\n    uniform float2 resolution;\n    uniform float beat;\n    uniform float strength;\n    uniform half4 accent;\n\n    half4 main(float2 position) {\n      float2 uv = position / resolution;\n      float light = smoothstep(0.9, 0.0, distance(uv, float2(0.5, 1.0)));\n      return half4(accent.rgb, 1.0) * half(light * strength * (0.4 + 0.6 * beat));\n    }`,\n})"
+    },
+    {
+     "name": "neri.ui.icon",
+     "more": "{{画布是 24×24，每套最多 64 层。不写 color 时颜色跟着主题走，深色浅色都看得清。选中和未选中可以各画一套。编辑器的图标面板可以直接挑现成的，也能把 SVG 文件转成这种写法。|The canvas is 24×24 with at most 64 layers. Without color it follows the theme and stays readable in light and dark. Selected and unselected can differ. The icon panel of the editor has ready-made ones and converts SVG files.}}",
+     "code": "neri.ui.icon('nav.home', {\n  layers: [{ path: 'M3 11L12 3L21 11V21H3Z', stroke: 1.6 }],\n  selected: [{ path: 'M3 11L12 3L21 11V21H3Z' }],\n})"
+    },
+    {
+     "name": "neri.ui.theme",
+     "more": "{{只给一个颜色，浅色和深色下的深浅由应用算。停用模组后，用户原来的颜色马上回来。|One colour is enough, the app derives the light and dark shades. The user's own colour returns as soon as the mod is off.}}",
+     "code": "neri.ui.theme({ color: '#2E7D6B', followCover: true })"
+    },
+    {
+     "name": "neri.ui.text",
+     "more": "{{键是应用里的字符串名。占位符要和原文一致，最多 500 个字符。越具体的语言越优先。mod_ 开头的不能改，它们用在权限和登录页面。|The keys are names of the app's string resources. Placeholders must match the original, at most 500 characters. The more specific language wins. Names starting with mod_ are locked, they belong to the permission and sign-in pages.}}",
+     "code": "neri.ui.text('zh', { home_greeting_evening: '晚上好呀' })\nneri.ui.text('*', { home_greeting_evening: 'Good evening' })"
+    },
+    {
+     "name": "neri.ui.schedule",
+     "more": "{{由应用按当天日期挑选，到了那天自动换上，过后换回，不需要运行模组。日期写成 '12-25' 每年都算，'2027-02-06' 只算那一年。再次调用会整个替换。|The app picks by today's date, switches on that day and back afterwards without running the mod. '12-25' counts every year, '2027-02-06' only once. Another call replaces the whole list.}}",
+     "code": "neri.ui.schedule([\n  { dates: ['12-25', ['12-30', '01-01']], theme: '#B23A3A', texts: { '*': { home_greeting_evening: '{{节日快乐|Happy holidays}}' } } },\n])"
+    }
+   ]
+  },
+  {
+   "name": "player",
+   "title": "{{播放器|Player}}",
+   "about": "{{读取正在播放的歌、队列和歌词，控制播放|Read the current song, queue and lyrics, and control playback}}",
+   "topics": [
+    {
+     "name": "neri.player.current",
+     "more": "{{只读一次。想在换歌时收到通知，用 player.track 事件。|Reads once. To hear about every new song use the player.track event.}}",
+     "code": "const { song, playing, positionMs, durationMs } = await neri.player.current()\nconsole.log(song?.title, playing, positionMs, durationMs)",
+     "run": true
+    },
+    {
+     "name": "neri.player.queue",
+     "code": "const { items, index } = await neri.player.queue()\nconsole.log(items.length, items[index]?.title)",
+     "run": true
+    },
+    {
+     "name": "neri.player.lyrics",
+     "more": "{{三项都是 LRC 文本，没有的那项是 null。|All three are LRC text, null when missing.}}",
+     "code": "const lyrics = await neri.player.lyrics()\nconsole.log(lyrics?.lyric ?? '{{没有歌词|No lyrics}}')",
+     "run": true
+    },
+    {
+     "name": "neri.player.play",
+     "code": "await neri.player.play()",
+     "run": true
+    },
+    {
+     "name": "neri.player.pause",
+     "code": "await neri.player.pause()",
+     "run": true
+    },
+    {
+     "name": "neri.player.toggle",
+     "code": "await neri.player.toggle()",
+     "run": true
+    },
+    {
+     "name": "neri.player.next",
+     "code": "await neri.player.next()",
+     "run": true
+    },
+    {
+     "name": "neri.player.previous",
+     "code": "await neri.player.previous()",
+     "run": true
+    },
+    {
+     "name": "neri.player.seek",
+     "code": "const { positionMs } = await neri.player.current()\nawait neri.player.seek(positionMs + 15000)",
+     "run": true
+    },
+    {
+     "name": "neri.player.setRepeat",
+     "code": "await neri.player.setRepeat('one')",
+     "run": true
+    },
+    {
+     "name": "neri.player.setShuffle",
+     "code": "await neri.player.setShuffle(true)",
+     "run": true
+    },
+    {
+     "name": "neri.player.setSpeed",
+     "code": "await neri.player.setSpeed(1.25)",
+     "run": true
+    },
+    {
+     "name": "neri.player.playSongs",
+     "more": "{{原来的队列会被换掉。可以传应用给过的歌、自己音源里的歌，或者只有平台编号的歌，一次最多 5000 首。认不出来的会跳过，一首都认不出来时报错。|Replaces the queue. Takes songs the app gave you, songs of your own source, or songs with just a platform id, at most 5000 at once. Unknown ones are skipped, and it fails when none is known.}}",
+     "code": "const { items } = await neri.player.queue()\nif (items.length > 0) await neri.player.playSongs([...items].reverse(), 0)",
+     "run": true
+    },
+    {
+     "name": "neri.player.enqueue",
+     "more": "{{能传的歌和 playSongs 一样，返回加进去的数量。|Takes the same songs as playSongs and returns how many were added.}}",
+     "code": "const added = await neri.player.enqueue(\n  { source: 'netease', id: '186016', title: '{{晴天|Sunny Day}}', artist: '{{周杰伦|Jay Chou}}' },\n  { next: true },\n)\nconsole.log(added)",
+     "run": true
+    },
+    {
+     "name": "neri.player.skipTo",
+     "code": "await neri.player.skipTo(0)",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "library",
+   "title": "{{歌单和收藏|Playlists and favorites}}",
+   "about": "{{读取用户的本地歌单，新建歌单，添加、移出和收藏|Read the user's local playlists, create new ones, add, remove and favorite songs}}",
+   "topics": [
+    {
+     "name": "neri.library.playlists",
+     "more": "{{只有本地歌单，不包括各平台账号里的歌单。favorites 为 true 的那个是“我喜欢的音乐”。|Local playlists only, not the ones in platform accounts. The one with favorites set to true is the favorites list.}}",
+     "code": "for (const { title, songCount } of await neri.library.playlists()) console.log(title, songCount)",
+     "run": true
+    },
+    {
+     "name": "neri.library.songs",
+     "code": "const [first] = await neri.library.playlists()\nconst songs = first ? await neri.library.songs(first.id) : []\nconsole.log(songs.map((song) => song.title).join(', '))",
+     "run": true
+    },
+    {
+     "name": "neri.library.isFavorite",
+     "code": "const { song } = await neri.player.current()\nif (song) console.log(await neri.library.isFavorite(song))",
+     "run": true
+    },
+    {
+     "name": "neri.library.setFavorite",
+     "code": "const { song } = await neri.player.current()\nif (song) await neri.library.setFavorite(song, true)",
+     "run": true
+    },
+    {
+     "name": "neri.library.create",
+     "more": "{{模组可以新建歌单，不能删除，也不能改名。|A mod can create playlists, but not delete or rename them.}}",
+     "code": "const { items } = await neri.player.queue()\nconst id = await neri.library.create('{{今天听的|Today}}', items)\nconsole.log(id)",
+     "run": true
+    },
+    {
+     "name": "neri.library.add",
+     "code": "const { song } = await neri.player.current()\nconst playlist = (await neri.library.playlists()).find((item) => !item.favorites)\nif (song && playlist) console.log(await neri.library.add(playlist.id, song))",
+     "run": true
+    },
+    {
+     "name": "neri.library.remove",
+     "code": "const { song } = await neri.player.current()\nconst playlist = (await neri.library.playlists()).find((item) => !item.favorites)\nif (song && playlist) await neri.library.remove(playlist.id, song)",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "settings",
+   "title": "{{设置项|Settings}}",
+   "about": "{{让用户调整你的模组，用的是应用自己的开关、滑块和按钮|Let the user tune your mod with the app's own switches, sliders and buttons}}",
+   "topics": [
+    {
+     "name": "neri.settings.get",
+     "more": "{{设置项先在清单里用 @setting 声明。开关得到布尔，滑块得到数字，其余是文字。不需要权限。|Declare the setting with @setting in the header first. A switch gives a boolean, a slider a number, the others text. No permission needed.}}",
+     "code": "neri.ui.background({ speed: neri.settings.get('speed') })",
+     "header": [
+      "setting {\"key\":\"speed\",\"type\":\"slider\",\"title\":\"{{速度|Speed}}\",\"min\":0,\"max\":3,\"step\":0.1,\"default\":1}"
+     ]
+    },
+    {
+     "name": "neri.settings.all",
+     "code": "console.log(JSON.stringify(neri.settings.all()))",
+     "header": [
+      "setting {\"key\":\"speed\",\"type\":\"slider\",\"title\":\"{{速度|Speed}}\",\"min\":0,\"max\":3,\"step\":0.1,\"default\":1}"
+     ]
+    },
+    {
+     "name": "neri.settings.onChange",
+     "more": "{{用户改设置时，应用会启动脚本运行这个函数。设置决定外观时一定要写，否则要等脚本下次运行才生效。返回取消订阅的函数。|The app starts the script and runs this function when the user changes a setting. Needed whenever a setting decides the looks, or the change waits until the script runs again. Returns a function that unsubscribes.}}",
+     "code": "function apply() {\n  neri.ui.background({ speed: neri.settings.get('speed') })\n}\n\napply()\nneri.settings.onChange(apply)",
+     "header": [
+      "setting {\"key\":\"speed\",\"type\":\"slider\",\"title\":\"{{速度|Speed}}\",\"min\":0,\"max\":3,\"step\":0.1,\"default\":1}"
+     ]
+    },
+    {
+     "name": "neri.settings.onClick",
+     "more": "{{适合放清空记录、导出、测试连接这类不针对某一首歌的操作。函数里可以用弹窗、复制和分享，最多运行 5 分钟。|For actions that are not about one song, such as clearing records, exporting or testing a connection. The function can use dialogs, copy and share, and may run for 5 minutes.}}",
+     "code": "neri.settings.onClick('clear', async () => {\n  await neri.storage.remove('history')\n})",
+     "header": [
+      "setting {\"key\":\"clear\",\"type\":\"button\",\"title\":\"{{清空记录|Clear records}}\"}"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "network",
+   "title": "{{联网|Network}}",
+   "about": "{{请求接口，拆开和拼接网址|Send requests, take addresses apart and build them}}",
+   "topics": [
+    {
+     "name": "neri.http.fetch",
+     "more": "{{主机要先写在 @permission network 后面，每次跳转都会重新核对，最多跳 5 次。请求最多 2 MB，响应最多 8 MB，同时最多 32 个，超时最长 60 秒。不会带上任何平台的 Cookie。访问路由器、NAS 还要 network.lan。|Write the host after @permission network first. Every redirect is checked again, at most 5. Requests up to 2 MB, responses up to 8 MB, 32 at a time, 60 seconds at most. No platform cookies are sent. Routers and NAS also need network.lan.}}",
+     "code": "const response = await neri.http.fetch('https://api.github.com/repos/cwuom/NeriPlayer')\nif (!response.ok) throw new Error(`HTTP ${response.status}`)\nconst { stargazers_count } = response.json()\nconsole.log(stargazers_count)",
+     "run": true
+    },
+    {
+     "name": "URL",
+     "code": "const address = new URL('/search', 'https://example.com')\naddress.searchParams.set('q', '{{晴天|sunny day}}')\nconsole.log(address.toString())"
+    },
+    {
+     "name": "URLSearchParams",
+     "code": "const form = new URLSearchParams({ page: '1', keyword: '{{晴天|sunny day}}' })\nconsole.log(form.toString())"
+    },
+    {
+     "name": "encodeURIComponent",
+     "code": "console.log(encodeURIComponent('{{晴天|sunny day}}'))"
+    },
+    {
+     "name": "decodeURIComponent",
+     "code": "console.log(decodeURIComponent('%E6%99%B4%E5%A4%A9'))"
+    }
+   ]
+  },
+  {
+   "name": "storage",
+   "title": "{{保存数据|Storage}}",
+   "about": "{{记住计数、历史、缓存，脚本关闭以后还在|Keep counters, history and caches after the script is closed}}",
+   "topics": [
+    {
+     "name": "neri.storage.get",
+     "more": "{{没有存过的键得到 null。数据不加密，也不会同步到其他设备，登录凭证请交给音源的 login。|A key that was never stored gives null. The data is not encrypted and not synced. Leave sign-in tokens to login of your source.}}",
+     "code": "const count = (await neri.storage.get('count')) ?? 0\nconsole.log(count)",
+     "run": true
+    },
+    {
+     "name": "neri.storage.set",
+     "more": "{{能存任何可以转成 JSON 的内容，全部加起来最多 1 MB，超过时报错。|Stores anything that can become JSON. All of it together may be 1 MB, more fails.}}",
+     "code": "const count = (await neri.storage.get('count')) ?? 0\nawait neri.storage.set('count', count + 1)",
+     "run": true
+    },
+    {
+     "name": "neri.storage.remove",
+     "code": "await neri.storage.remove('count')",
+     "run": true
+    },
+    {
+     "name": "neri.storage.keys",
+     "code": "console.log((await neri.storage.keys()).join(', '))",
+     "run": true
+    }
+   ]
+  },
+  {
+   "name": "crypto",
+   "title": "{{加密和编码|Encryption and encoding}}",
+   "about": "{{签名、加密、压缩，字节和文本互相转换，由应用用原生代码计算|Sign, encrypt, compress and convert bytes, computed by native code in the app}}",
+   "topics": [
+    {
+     "name": "neri.crypto.md5",
+     "code": "console.log(neri.crypto.md5('abc'))"
+    },
+    {
+     "name": "neri.crypto.sha1",
+     "code": "console.log(neri.crypto.sha1('abc'))"
+    },
+    {
+     "name": "neri.crypto.sha256",
+     "code": "console.log(neri.crypto.sha256('abc'))"
+    },
+    {
+     "name": "neri.crypto.sha512",
+     "code": "console.log(neri.crypto.sha512('abc'))"
+    },
+    {
+     "name": "neri.crypto.hmacSha256",
+     "code": "console.log(neri.crypto.hmacSha256('secret', 'abc'))"
+    },
+    {
+     "name": "neri.crypto.hmac",
+     "code": "console.log(neri.crypto.hmac('sha1', 'secret', 'abc'))"
+    },
+    {
+     "name": "neri.crypto.aesEncrypt",
+     "more": "{{模式写成 aes-128-cbc 这样，后一段可以是 cbc、ecb、ctr 或 gcm。gcm 的 16 字节校验值接在密文后面。|The mode looks like aes-128-cbc, ending in cbc, ecb, ctr or gcm. The 16-byte tag of gcm follows the cipher text.}}",
+     "code": "const key = '0123456789abcdef'\nconst iv = 'fedcba9876543210'\nconst secret = neri.crypto.aesEncrypt('aes-128-cbc', '{{晴天|sunny day}}', key, iv)\nconsole.log(neri.bytes.toString(secret, 'base64'))"
+    },
+    {
+     "name": "neri.crypto.aesDecrypt",
+     "code": "const key = '0123456789abcdef'\nconst iv = 'fedcba9876543210'\nconst secret = neri.crypto.aesEncrypt('aes-128-cbc', '{{晴天|sunny day}}', key, iv)\nconsole.log(neri.bytes.toString(neri.crypto.aesDecrypt('aes-128-cbc', secret, key, iv)))"
+    },
+    {
+     "name": "neri.crypto.rsaEncrypt",
+     "more": "{{公钥可以是整段 PEM，也可以只有中间那段。不写填充方式时用 pkcs1。|The key may be a whole PEM block or only its middle part. The padding is pkcs1 unless you name another.}}",
+     "code": "const publicKey = `-----BEGIN PUBLIC KEY-----\nMIGfMA0GCSqGSIb3DQEBAQUAA4GNADCBiQKBgQDD4G+35c+imccHqTSwLgYI9fsK\nU3k0QeGIznVRl1A5QoHewRYlogRv3gDur1h0OqlNg5EawbmJWlmLuPrz8EDLwO2o\n4nEaTn99DKjMWxu9R2nFcpBu/SjH3kBjVXgMO1VGoVMbVzqRaJ4MtatbwAUmw8Vk\nlfn4cxbeDzT+2G1SiwIDAQAB\n-----END PUBLIC KEY-----`\nconst secret = neri.crypto.rsaEncrypt(publicKey, 'abc', 'oaep')\nconsole.log(neri.bytes.toString(secret, 'base64'))"
+    },
+    {
+     "name": "neri.crypto.randomBytes",
+     "code": "console.log(neri.bytes.toString(neri.crypto.randomBytes(16), 'hex'))"
+    },
+    {
+     "name": "neri.bytes.from",
+     "code": "console.log(neri.bytes.from('aGk=', 'base64').length)"
+    },
+    {
+     "name": "neri.bytes.toString",
+     "code": "console.log(neri.bytes.toString(neri.bytes.from('hi'), 'hex'))"
+    },
+    {
+     "name": "neri.zlib.deflate",
+     "code": "console.log(neri.zlib.deflate('a'.repeat(1000)).length)"
+    },
+    {
+     "name": "neri.zlib.inflate",
+     "code": "const packed = neri.zlib.deflate('{{晴天|sunny day}}')\nconsole.log(neri.bytes.toString(neri.zlib.inflate(packed)))"
+    },
+    {
+     "name": "atob",
+     "code": "console.log(atob('aGk='))"
+    },
+    {
+     "name": "btoa",
+     "code": "console.log(btoa('hi'))"
+    },
+    {
+     "name": "TextEncoder",
+     "code": "console.log(new TextEncoder().encode('{{晴天|sunny day}}').length)"
+    },
+    {
+     "name": "TextDecoder",
+     "code": "console.log(new TextDecoder().decode(new Uint8Array([104, 105])))"
+    }
+   ]
+  },
+  {
+   "name": "app",
+   "title": "{{应用信息和调试|App and debugging}}",
+   "about": "{{写日志，定时执行，查询应用版本和有没有某项能力|Write to the log, run things later, look up the app version and what it supports}}",
+   "topics": [
+    {
+     "name": "console.log",
+     "more": "{{日志在模组详情页和编辑器的日志面板里。保留最近 300 行，每行最多 4096 个字符，应用退出后清空。|The log is on the page of the mod and in the log panel of the editor. It keeps 300 lines of up to 4096 characters until the app closes.}}",
+     "code": "console.log('{{准备好了|Ready}}', { count: 3 })"
+    },
+    {
+     "name": "console.warn",
+     "code": "console.warn('{{接口返回了空内容|The server sent nothing}}')"
+    },
+    {
+     "name": "console.error",
+     "code": "console.error('{{没有登录|Not signed in}}')"
+    },
+    {
+     "name": "setTimeout",
+     "more": "{{脚本闲置 2 分钟后会关闭，还没到时间的计时器也一起取消。同时最多 256 个。|A script is closed after 2 idle minutes and its waiting timers are cancelled. At most 256 at a time.}}",
+     "code": "setTimeout(() => console.log('{{一秒以后|One second later}}'), 1000)"
+    },
+    {
+     "name": "setInterval",
+     "more": "{{脚本关闭时停止。想长期统计或者按日期换外观，用事件和 neri.ui.schedule。|Stops when the script is closed. For long-term counting or looks by date use events and neri.ui.schedule.}}",
+     "code": "let left = 3\nconst timer = setInterval(() => {\n  console.log(left)\n  if (--left === 0) clearInterval(timer)\n}, 500)"
+    },
+    {
+     "name": "clearTimeout",
+     "code": "const timer = setTimeout(() => console.log('late'), 5000)\nclearTimeout(timer)"
+    },
+    {
+     "name": "clearInterval",
+     "code": "const timer = setInterval(() => console.log('tick'), 1000)\nclearInterval(timer)"
+    },
+    {
+     "name": "neri.has",
+     "more": "{{新版应用增加的能力，在旧版上可能没有。先查一下，模组在两种版本上都能用。|Newer versions of the app can do more. Ask first and the mod works on old and new ones.}}",
+     "code": "if (neri.has('ui.icon')) neri.ui.icon('home.title', { path: 'M12 2L22 20H2Z', color: '#F4B63C' })"
+    },
+    {
+     "name": "neri.api",
+     "code": "console.log(neri.api)"
+    },
+    {
+     "name": "neri.app.version",
+     "code": "console.log(neri.app.version)"
+    },
+    {
+     "name": "neri.app.language",
+     "code": "console.log(neri.app.language.startsWith('zh') ? '你好' : 'Hello')"
+    },
+    {
+     "name": "neri.mod.id",
+     "code": "console.log(neri.mod.id)"
+    },
+    {
+     "name": "neri.mod.name",
+     "code": "console.log(neri.mod.name)"
+    },
+    {
+     "name": "neri.mod.version",
+     "code": "console.log(neri.mod.version)"
+    }
+   ]
+  },
+  {
+   "name": "js",
+   "title": "{{JavaScript 自带|Built into JavaScript}}",
+   "about": "{{语言自己的常用工具。支持 ES2023，没有网页里的 DOM，也没有 Node.js|Common tools of the language. ES2023 is supported, the DOM of web pages and Node.js are not}}",
+   "topics": [
+    {
+     "name": "JSON.parse"
+    },
+    {
+     "name": "JSON.stringify"
+    },
+    {
+     "name": "Object.keys"
+    },
+    {
+     "name": "Object.values"
+    },
+    {
+     "name": "Object.entries"
+    },
+    {
+     "name": "Object.assign"
+    },
+    {
+     "name": "Object.fromEntries"
+    },
+    {
+     "name": "Array.isArray"
+    },
+    {
+     "name": "Array.from"
+    },
+    {
+     "name": "Promise.all"
+    },
+    {
+     "name": "Promise.race"
+    },
+    {
+     "name": "Promise.allSettled"
+    },
+    {
+     "name": "Promise.resolve"
+    },
+    {
+     "name": "Promise.reject"
+    },
+    {
+     "name": "Math.max"
+    },
+    {
+     "name": "Math.min"
+    },
+    {
+     "name": "Math.round"
+    },
+    {
+     "name": "Math.floor"
+    },
+    {
+     "name": "Math.ceil"
+    },
+    {
+     "name": "Math.abs"
+    },
+    {
+     "name": "Math.random"
+    },
+    {
+     "name": "Date.now"
+    },
+    {
+     "name": "Number.parseInt"
+    },
+    {
+     "name": "Number.isFinite"
+    },
+    {
+     "name": "String"
+    },
+    {
+     "name": "Number"
+    },
+    {
+     "name": "Boolean"
+    },
+    {
+     "name": "Error"
+    },
+    {
+     "name": "Map"
+    },
+    {
+     "name": "Set"
+    },
+    {
+     "name": "RegExp"
+    },
+    {
+     "name": "Uint8Array"
+    },
+    {
+     "name": "isNaN"
+    },
+    {
+     "name": "parseInt"
+    },
+    {
+     "name": "parseFloat"
+    }
+   ]
+  },
+  {
+   "name": "lx",
+   "title": "{{洛雪脚本|LX scripts}}",
+   "about": "{{洛雪音源脚本能用的接口。这类脚本导入以后归“洛雪音源”管|What LX Music scripts can use. Imported scripts are managed by the LX source mod}}",
+   "topics": [
+    {
+     "name": "lx.on",
+     "more": "{{脚本最外层登记，返回 Promise。info.type 是音质，例如 320k、flac。|Set it at the top level and return a promise. info.type is the quality, for example 320k or flac.}}",
+     "code": "lx.on(lx.EVENT_NAMES.request, async ({ source, action, info }) => {\n  if (action !== 'musicUrl') throw new Error('unsupported')\n  return `https://media.example.com/${source}/${info.musicInfo.songmid}?type=${info.type}`\n})"
+    },
+    {
+     "name": "lx.send",
+     "more": "{{最外层运行完以后要发一次 inited，写明支持哪些平台和音质，否则脚本不会被使用。|Send inited once from the top level with the platforms and qualities you support, or the script is never used.}}",
+     "code": "lx.send(lx.EVENT_NAMES.inited, {\n  sources: { kw: { name: 'kw', type: 'music', actions: ['musicUrl'], qualitys: ['128k', '320k'] } },\n})"
+    },
+    {
+     "name": "lx.request",
+     "code": "const cancel = lx.request('https://api.example.com/', { method: 'GET', timeout: 10000 }, (error, response) => {\n  console.log(error ?? response.statusCode)\n})"
+    },
+    {
+     "name": "lx.EVENT_NAMES.request"
+    },
+    {
+     "name": "lx.EVENT_NAMES.inited"
+    },
+    {
+     "name": "lx.EVENT_NAMES.updateAlert"
+    },
+    {
+     "name": "lx.utils.crypto.aesEncrypt"
+    },
+    {
+     "name": "lx.utils.crypto.rsaEncrypt"
+    },
+    {
+     "name": "lx.utils.crypto.randomBytes"
+    },
+    {
+     "name": "lx.utils.crypto.md5"
+    },
+    {
+     "name": "lx.utils.buffer.from"
+    },
+    {
+     "name": "lx.utils.buffer.bufToString"
+    },
+    {
+     "name": "lx.utils.zlib.inflate"
+    },
+    {
+     "name": "lx.utils.zlib.deflate"
+    },
+    {
+     "name": "lx.currentScriptInfo"
+    },
+    {
+     "name": "lx.version"
+    },
+    {
+     "name": "lx.env"
+    }
+   ]
+  },
+  {
+   "name": "header",
+   "title": "{{清单|Header}}",
+   "about": "{{文件开头那段注释能写的内容，以及五种设置项|What the comment at the top of the file can hold, and the five kinds of settings}}",
+   "topics": [
+    {
+     "name": "@neri",
+     "more": "{{第一行，没有它就不会被当成 NeriPlayer 的模组。|The first line. Without it the file is not seen as a NeriPlayer mod.}}",
+     "code": "@neri 1"
+    },
+    {
+     "name": "@id",
+     "more": "{{像 com.example.my-mod 这样的小写名字。应用靠它认出更新，改了就是另一个模组。|A lower-case name like com.example.my-mod. The app recognizes updates by it, another id is another mod.}}",
+     "code": "@id com.example.my-mod"
+    },
+    {
+     "name": "@name",
+     "code": "@name {{我的模组|My mod}}"
+    },
+    {
+     "name": "@name:en",
+     "code": "@name:en My mod"
+    },
+    {
+     "name": "@version",
+     "code": "@version 1.0.0"
+    },
+    {
+     "name": "@author",
+     "code": "@author neri"
+    },
+    {
+     "name": "@description",
+     "code": "@description {{在歌曲菜单里加一项|Adds an item to the song menu}}"
+    },
+    {
+     "name": "@description:en",
+     "code": "@description:en Adds an item to the song menu"
+    },
+    {
+     "name": "@homepage",
+     "code": "@homepage https://example.com/"
+    },
+    {
+     "name": "@update",
+     "more": "{{只在用户点检查更新时去取，标识必须相同。|Read only when the user checks for updates. The id has to be the same.}}",
+     "code": "@update https://example.com/my-mod.js"
+    },
+    {
+     "name": "@permission",
+     "more": "{{每行一项。network 后面写主机名，用空格分开，*.example.com 代表全部子域名。没有写进来的权限一定用不了。|One per line. After network name the hosts, separated by spaces, *.example.com stands for all subdomains. What is not listed can never be used.}}",
+     "code": "@permission player.read\n@permission network api.example.com *.example.org"
+    },
+    {
+     "name": "@setting",
+     "more": "{{每行一个，值是一行 JSON，不能换行。最多 64 个。|One per line, the value is JSON on that line. At most 64.}}",
+     "code": "@setting {\"key\":\"notify\",\"type\":\"switch\",\"title\":\"{{完成后提示我|Tell me when done}}\",\"default\":true}"
+    },
+    {
+     "name": "@icon",
+     "more": "{{24×24 画布上的 SVG 路径，写在一行里。线条图标在前面加 stroke=线宽。|An SVG path on a 24×24 canvas, on one line. For a line icon put stroke=width in front.}}",
+     "code": "@icon M12 3L20 7V17L12 21L4 17V7Z"
+    },
+    {
+     "name": "@color",
+     "code": "@color #2E7D6B"
+    },
+    {
+     "name": "@setting switch",
+     "code": "@setting {\"key\":\"notify\",\"type\":\"switch\",\"title\":\"{{完成后提示我|Tell me when done}}\",\"default\":true}"
+    },
+    {
+     "name": "@setting select",
+     "more": "{{选项超过 4 个时排成几行按钮。|More than 4 options are laid out in several rows.}}",
+     "code": "@setting {\"key\":\"region\",\"type\":\"select\",\"title\":\"{{地区|Region}}\",\"default\":\"cn\",\"options\":[{\"value\":\"cn\",\"title\":\"{{中国大陆|China}}\"},{\"value\":\"global\",\"title\":\"{{全球|Worldwide}}\"}]}"
+    },
+    {
+     "name": "@setting slider",
+     "code": "@setting {\"key\":\"speed\",\"type\":\"slider\",\"title\":\"{{速度|Speed}}\",\"min\":0,\"max\":3,\"step\":0.1,\"default\":1}"
+    },
+    {
+     "name": "@setting text",
+     "code": "@setting {\"key\":\"server\",\"type\":\"text\",\"title\":\"{{备用地址|Other address}}\",\"default\":\"\"}"
+    },
+    {
+     "name": "@setting button",
+     "code": "@setting {\"key\":\"clear\",\"type\":\"button\",\"title\":\"{{清空记录|Clear records}}\"}"
+    }
+   ]
+  },
+  {
+   "name": "permissions",
+   "title": "{{权限|Permissions}}",
+   "about": "{{每项权限管什么，哪些接口要用到。用户可以随时关掉其中任何一项|What each permission covers and which functions need it. The user can take any of them away at any time}}",
+   "topics": [
+    {
+     "name": "@permission network"
+    },
+    {
+     "name": "@permission network.lan"
+    },
+    {
+     "name": "@permission storage"
+    },
+    {
+     "name": "@permission source"
+    },
+    {
+     "name": "@permission account"
+    },
+    {
+     "name": "@permission player.read"
+    },
+    {
+     "name": "@permission player.control"
+    },
+    {
+     "name": "@permission playback.modify"
+    },
+    {
+     "name": "@permission lyrics.modify"
+    },
+    {
+     "name": "@permission search.modify"
+    },
+    {
+     "name": "@permission lists.modify"
+    },
+    {
+     "name": "@permission metadata.modify"
+    },
+    {
+     "name": "@permission downloads"
+    },
+    {
+     "name": "@permission library.read"
+    },
+    {
+     "name": "@permission library.write"
+    },
+    {
+     "name": "@permission platform.read"
+    },
+    {
+     "name": "@permission platform.write"
+    },
+    {
+     "name": "@permission server"
+    },
+    {
+     "name": "@permission server.lan"
+    },
+    {
+     "name": "@permission ui.menu"
+    },
+    {
+     "name": "@permission ui.toast"
+    },
+    {
+     "name": "@permission ui.dialog"
+    },
+    {
+     "name": "@permission ui.share"
+    },
+    {
+     "name": "@permission ui.background"
+    },
+    {
+     "name": "@permission ui.effect"
+    },
+    {
+     "name": "@permission ui.icon"
+    },
+    {
+     "name": "@permission ui.theme"
+    },
+    {
+     "name": "@permission ui.text"
+    }
+   ]
+  }
+ ]
+}

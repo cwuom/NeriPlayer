@@ -7,9 +7,11 @@ import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
@@ -64,6 +66,15 @@ class ReusableCacheKeysTest {
             listOf("$prefix-medium-stable-m4a", "$prefix-very_high", "$prefix-very_high-stable-m4a"),
             keys(youtube, "$prefix-medium")
         )
+    }
+
+    @Test
+    fun `a song of a mod never borrows the keys of a platform`() {
+        `when`(quality.otherPlayableQualities(PlaybackAudioSource.NETEASE, "standard", false)).thenReturn(listOf("lossless"))
+        val ref = ModSongRef("com.example.demo", "1")
+        val song = song(ref.numericId).copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+
+        assertTrue(keys(song, items.computeCacheKey(song)).isEmpty())
     }
 
     private fun keys(song: SongItem, primary: String) = items.reusableCacheKeys(song, primary, lowerToo = false)

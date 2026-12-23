@@ -156,7 +156,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransi
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsExitTransition
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsFontSettings
-import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheetNavigation
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingFavoriteIconColor
@@ -205,6 +204,7 @@ fun LyricsScreen(
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedContentScope: AnimatedContentScope? = null,
     offlineMode: Boolean = false,
+    menu: LyricsPageMenu = LyricsPageMenu(),
     toolbarItems: List<PlaybackToolbarItem> = PlaybackToolbarItem.defaults,
     coverArtwork: (@Composable (Modifier) -> Unit)? = null,
     coverFlight: NowPlayingLyricsCoverFlight? = null,
@@ -620,12 +620,7 @@ fun LyricsScreen(
                     viewModel = nowPlayingViewModel,
                     originalSong = currentSong!!,
                     queue = queue,
-                    lyricContent = MoreOptionsLyricContent(
-                        lyrics = lyrics,
-                        translatedLyrics = translatedLyrics.orEmpty(),
-                        hasTranslation = hasTranslation,
-                        hasPhonetic = hasPhonetic
-                    ),
+                    lyricContent = menu.lyricContent(),
                     navigation = MoreOptionsSheetNavigation(
                         onDismiss = {
                             showMoreOptions = false
@@ -634,7 +629,11 @@ fun LyricsScreen(
                         onShowSongDetails = { detailSong = it },
                         onEnterAlbum = onEnterAlbum,
                         onNavigateUp = onExitNowPlaying,
-                        toolbar = if (layout.short) toolbarActions.withoutItems() else toolbarActions
+                        onShowQualitySwitch = menu.onShowQualitySwitch,
+                        toolbar = if (layout.short) toolbarActions.withoutItems() else toolbarActions,
+                        onEnterArtist = menu.onEnterArtist,
+                        onEnterPlaylist = menu.onEnterPlaylist,
+                        onOpenComments = { menu.onOpenComments() }
                     ),
                     snackbarHostState = snackbarHostState,
                     fontSettings = MoreOptionsFontSettings(
@@ -643,8 +642,8 @@ fun LyricsScreen(
                         onChange = onLyricFontScaleChange
                     ),
                     biliClient = AppContainer.biliClient,
-                    currentPlaybackAudioInfo = null,
-                    offlineMode = false
+                    currentPlaybackAudioInfo = menu.audioInfo,
+                    offlineMode = offlineMode
                 )
             }
         }

@@ -11,9 +11,6 @@
     <string name="settings_config_importing">正在导入配置文件…</string>
     <string name="settings_config_export_success">配置导出成功</string>
     <string name="settings_config_export_failed">配置导出失败</string>
-    <string name="settings_config_export_warning_title">导出配置前请注意</string>
-    <string name="settings_config_export_warning_message">配置文件包含登录凭证、授权 Cookie、Token 和同步配置，只能用于个人迁移，不能分享给任何人。</string>
-    <string name="settings_config_export_warning_confirm">我已了解，继续导出</string>
     <string name="settings_config_import_success">配置导入完成</string>
     <string name="settings_config_import_failed">配置导入失败</string>
     <string name="settings_config_import_warning_title">以下内容未能完整恢复</string>
@@ -52,7 +49,6 @@
     <string name="sync_auto">自动同步</string>
     <string name="sync_now">立即同步</string>
     <string name="sync_not_synced">尚未同步</string>
-    <string name="sync_upload_failed">上传失败</string>
     <string name="sync_send_cancelled">已取消发送</string>
     <string name="sync_initial_uploaded">初始数据已上传</string>
     <string name="sync_local_changes_pending">本地数据已变化，请稍后重新同步</string>
@@ -142,7 +138,6 @@
     <string name="github_sync_no_remind_countdown">不再提醒 (%d)</string>
     <string name="github_sync_no_remind">不再提醒</string>
     <string name="backup_export_success_file">歌单导出成功: %s</string>
-    <string name="backup_import_success_detail">歌单导入成功: %s</string>
     <string name="backup_playlist_no_update">歌单 \'%s\' 无需更新</string>
     <string name="github_sync_in_progress">同步正在进行中,已跳过</string>
     <string name="github_not_configured">GitHub未配置</string>

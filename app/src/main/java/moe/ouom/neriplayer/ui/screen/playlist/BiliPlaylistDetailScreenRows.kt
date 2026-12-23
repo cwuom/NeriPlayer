@@ -63,12 +63,14 @@ import moe.ouom.neriplayer.platform.bilibili.skip.resolver.resolveBiliVideoSkipT
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.BiliVideoSkipIntervalsSheet
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.copyMessageRes
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,7 +95,7 @@ internal fun VideoRow(
     val context = LocalContext.current
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val thumbnailUrl = remember(video.coverUrl) {
         buildBiliThumbnailUrl(
             imageUrl = video.coverUrl,
@@ -347,6 +349,7 @@ private fun VideoRowMoreMenu(
                     showMoreMenu = false
                 }
             )
+            ModMenuItems(songItem) { showMoreMenu = false }
         }
     }
     if (showVideoSkipSheet) {

@@ -2,7 +2,6 @@
 <resources>
     <!-- Search -->
     <string name="search_keyword">搜索关键词</string>
-    <string name="search_keywords">搜索关键字</string>
     <string name="search_video">搜索视频</string>
     <string name="search_playlist">搜索歌单内歌曲</string>
     <string name="search_artist_songs">搜索歌手歌曲</string>

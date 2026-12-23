@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">Özel arka plan</string>
+    <string name="background_clear">Temizle</string>
+    <string name="background_blur">Arka plan bulanıklığı</string>
+    <string name="background_opacity">Arka plan opaklığı</string>
+</resources>

@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">Eliminato %d brano scaricato e i suoi file locali</item>
+        <item quantity="other">Eliminati %d brani scaricati e i loro file locali</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">Eliminazione di %d brano. Pulizia dei file in corso.</item>
+        <item quantity="other">Eliminazione di %d brani. Pulizia dei file in corso.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">Importato %d brano locale</item>
+        <item quantity="other">Importati %d brani locali</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">Importazione non riuscita, %d brano fallito</item>
+        <item quantity="other">Importazione non riuscita, %d brani falliti</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">Rimuovere %d brano dalla playlist? Puoi annullare subito dopo.</item>
+        <item quantity="other">Rimuovere %d brani dalla playlist? Puoi annullare subito dopo.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">%d brano eliminato</item>
+        <item quantity="other">%d brani eliminati</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">%d brano ripristinato</item>
+        <item quantity="other">%d brani ripristinati</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">Playlist \"%2$s\" eliminata</item>
+        <item quantity="other">%1$d playlist eliminate</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">Playlist \"%2$s\" ripristinata</item>
+        <item quantity="other">%1$d playlist ripristinate</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Preparazione della scansione, attesa di %d secondo</item>
+        <item quantity="other">Preparazione della scansione, attesa di %d secondi</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">Lettura dell\'indice dei download, attesa di %d secondo</item>
+        <item quantity="other">Lettura dell\'indice dei download, attesa di %d secondi</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">Lettura della libreria multimediale, attesa di %d secondo</item>
+        <item quantity="other">Lettura della libreria multimediale, attesa di %d secondi</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Scansione completata, trovato %d brano</item>
+        <item quantity="other">Scansione completata, trovati %d brani</item>
+    </plurals>
+</resources>

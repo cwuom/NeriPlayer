@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_title">再生統計</string>
+    <string name="stats_previous_page">前のページ</string>
+    <string name="stats_next_page">次のページ</string>
+    <string name="stats_load_failed">再生統計を読み込めません。もう一度お試しください。</string>
+    <string name="stats_play_page">このページを再生</string>
+    <string name="stats_empty">まだ何もありません\n音楽を再生すると統計が表示されます</string>
+    <string name="stats_period_empty">この期間の再生統計はありません</string>
+    <string name="stats_period_missing_breakdown">古い同期データには日ごとの内訳がありません\n他の端末のアプリを更新して再同期してください</string>
+    <string name="stats_period_compat_notice">古いデータで正確にわかる内容のみ表示しています</string>
+    <string name="stats_total_plays">再生回数</string>
+    <string name="stats_total_time">再生時間</string>
+    <string name="stats_track_count">曲数</string>
+    <string name="stats_top_tracks">よく聴いた曲</string>
+    <string name="stats_period_day">日</string>
+    <string name="stats_period_week">週</string>
+    <string name="stats_period_month">月</string>
+    <string name="stats_period_year">年</string>
+    <string name="stats_period_all">全て</string>
+    <string name="stats_sort_play_count">再生回数順</string>
+    <string name="stats_sort_listen_time">再生時間順</string>
+    <string name="stats_sort_recent">最近の再生順</string>
+    <string name="stats_sort_first_played">初回再生順</string>
+    <string name="stats_clear_title">統計を消去</string>
+    <string name="stats_clear_message">すべての再生統計を消去しますか？元に戻せません。</string>
+    <string name="stats_song_first_played">初回再生</string>
+    <string name="stats_song_total_listen">合計再生時間</string>
+    <string name="stats_song_play_count_label">再生回数</string>
+</resources>

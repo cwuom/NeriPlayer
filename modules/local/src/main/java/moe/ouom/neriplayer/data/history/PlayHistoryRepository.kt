@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncWorker
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.io.File
 import java.io.IOException
@@ -482,7 +483,8 @@ class PlayHistoryRepository private constructor(
         }
     }
 
-    fun record(song: SongItem, now: Long = System.currentTimeMillis()) {
+    fun record(shown: SongItem, now: Long = System.currentTimeMillis()) {
+        val song = SongLabels.original(shown)
         launchHistoryMutation {
             historyMutex.withLock {
                 if (!ensureInitializedLocked()) return@withLock
@@ -537,10 +539,11 @@ class PlayHistoryRepository private constructor(
     }
 
     fun updateRememberedPlaybackPosition(
-        song: SongItem,
+        shown: SongItem,
         positionMs: Long,
         now: Long = System.currentTimeMillis()
     ) {
+        val song = SongLabels.original(shown)
         launchHistoryMutation {
             historyMutex.withLock {
                 writeRememberedPositionLocked(song, positionMs.coerceAtLeast(0L), now)
@@ -553,10 +556,11 @@ class PlayHistoryRepository private constructor(
      * 暂停、切歌和停止走 [updateRememberedPlaybackPosition]，这里条件不满足时也退回它。
      */
     fun checkpointRememberedPlaybackPosition(
-        song: SongItem,
+        shown: SongItem,
         positionMs: Long,
         now: Long = System.currentTimeMillis()
     ) {
+        val song = SongLabels.original(shown)
         val normalizedPositionMs = positionMs.coerceAtLeast(0L)
         launchHistoryMutation {
             historyMutex.withLock {
@@ -666,7 +670,7 @@ class PlayHistoryRepository private constructor(
                     return@withLock
                 }
 
-                val updatedEntry = current[existingIndex].mergeSongMetadata(updatedSong)
+                val updatedEntry = current[existingIndex].mergeSongMetadata(SongLabels.original(updatedSong))
                 if (updatedEntry == current[existingIndex]) {
                     return@withLock
                 }

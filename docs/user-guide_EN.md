@@ -8,6 +8,7 @@ The [home page](../README_EN.md) covers downloading the app and getting started.
 - [Features](#features)
 - [Platform support](#platform-support)
 - [Connecting a music server](#connecting-a-music-server)
+- [Using mods](#using-mods)
 - [Sync](#sync)
 - [Listen Together deployment](#listen-together-deployment)
 - [Known issues](#known-issues)
@@ -128,7 +129,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Custom directory**: SAF directory and filename templates; existing downloads migrate when you switch.
 - **Cache limit**: the audio cache is capped at 1 GB by default.
 - **Keep recent plays**: a 0–1000 track slider keeps recently played songs; the current track is always protected.
-- **Local import cache**: Settings → Storage & Cache → Clear Cache removes extracted covers with no remaining references and temporary scan indexes.
+- **Local import cache**: Settings → Storage and cache → Clear Cache removes extracted covers with no remaining references and temporary scan indexes.
 - **Cover retention**: covers still used by history, statistics, or other records are kept; covers used in the current session are reconsidered after the next cold start.
 
 ### 🔄 Sync, stats, and backup
@@ -149,7 +150,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
-- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme & Display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
+- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
 
@@ -192,8 +193,8 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### YouTube Music
 
-- Enable international mode in Settings → Language & Content to show YouTube Music recommendations on Home. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
-- You can change the app language at any time. With international mode on, select your content language and region on the same page. Under Content & discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
+- The app uses your SIM card, system language, and time zone to decide whether you are in mainland China. You can also choose under Settings → Language and content → Region. With International selected, Home shows YouTube Music recommendations, and NetEase and Bilibili stay out of the way until you sign in to them. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
+- You can change the app language at any time. With the region set to International, select your content language and region on the same page. Under Content and discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
 - Eligible signed-in sessions renew automatically. Account settings show the renewal status. Network settings support HTTP and SOCKS5 proxies and DNS over HTTPS (DoH).
 - Content access is subject to platform rules and account permissions.
 
@@ -250,6 +251,46 @@ See the [API contract](./music-server-api.md) for protocol and client behavior (
 
 ---
 
+## Using mods
+
+A mod is a single `.js` file. It can add a music source, change backgrounds and icons, add visual effects, and rewrite lyrics or app texts. Find them under Settings → Mods.
+
+**Bundled mods**
+
+They come with the app. LX Music sources and Festivals are on by default, the others are off:
+
+- **LX Music sources**: open its page to import custom source scripts for LX Music from a file or a link. Explore then gets a tab named after the script, where you can search the platforms it supports. The app ships no source scripts and recommends none
+- **Festivals**: on a festival the navigation icons change, a small ornament appears next to the Home title, and the greeting follows. Ordinary days look as usual. To keep the look of one festival all year, choose it under Always show
+- **Snowfall, Aurora** and others: an effect or a different background for the player page, with sliders for amount, color and so on
+
+**Installing a mod someone else wrote**
+
+1. Choose From a file or From a link.
+2. The sheet lists every permission it asks for and every website it can reach. Go through them and turn off what you do not want to give.
+3. Tap Install. You can change permissions, disable or uninstall the mod on its page at any time.
+
+If an update asks for more permissions, it waits for your answer first.
+
+**How to judge a mod**
+
+- A mod that only changes the look does not need network access. If it asks for it, find out why
+- "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
+- Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
+
+**Ordering sources**
+
+Long-press a source tab in Explore and drag it to change the order. Several mod sources can be ordered the same way. Explore opens on the first one. The same order is under Settings → Home & startup → Explore source order.
+
+**Editing the source**
+
+Every mod's page can open its source for editing, and changes apply as soon as you save. Bundled mods can be restored to the original. To write one from scratch, tap **New mod**. It guides you from the first choice to the finished mod, and an AI can write it for you, see [Writing mods on the phone](./mod/editor_EN.md). The full reference is in the [developer docs](./mod/README_EN.md).
+
+**When something goes wrong**
+
+A mod that fails three times is turned off, and its page shows why. If the app cannot start, it enters safe mode, where one button disables all mods.
+
+---
+
 ## Sync
 
 NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remote file. Repositories created in-app are private by default, and you can also attach an existing one.
@@ -258,7 +299,7 @@ NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remot
 
 ### Usage
 
-1. Open Settings → Backup & Restore.
+1. Open Settings → Backup and restore.
 2. For GitHub, create a Personal Access Token with the `repo` scope.
 3. Validate the token, then create the default private repository or attach an existing one.
 4. Enable automatic sync, or tap Sync now.

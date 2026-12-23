@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">맞춤 배경</string>
+    <string name="background_clear">지우기</string>
+    <string name="background_blur">배경 흐림</string>
+    <string name="background_opacity">배경 불투명도</string>
+</resources>

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AddPhotoAlternate
@@ -41,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -80,6 +81,7 @@ import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val COLUMNS = 5
 private const val TAG = "AppIconSheet"
@@ -91,7 +93,7 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
     val context = LocalContext.current
     val appliedMessage = stringResource(R.string.app_icon_applied)
     val current = rememberAppIconSelection()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var draftId by rememberSaveable { mutableStateOf<String?>(null) }
     var stagedPath by rememberSaveable { mutableStateOf<String?>(null) }
     var applying by remember { mutableStateOf(false) }
@@ -168,7 +170,7 @@ internal fun AppIconSheet(onDismiss: () -> Unit) {
 @Composable
 internal fun AppIconQuickPicker() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val current = rememberAppIconSelection()
     val pickImage = rememberCustomIconPicker(onStaged = { applyCustomIcon(context, it) })
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -312,7 +314,12 @@ private fun AppIconTile(
         }
         Text(
             text = stringResource(selection?.titleRes ?: R.string.app_icon_custom),
-            style = MaterialTheme.typography.labelMedium,
+            // 一排五个，格子窄，长的名字缩小一点而不是截断
+            autoSize = TextAutoSize.StepBased(
+                minFontSize = 8.sp,
+                maxFontSize = MaterialTheme.typography.labelMedium.fontSize
+            ),
+            style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
             color = if (selected) colors.primary else colors.onSurfaceVariant,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -372,7 +379,7 @@ private class CustomIconPicker(val open: () -> Unit, private val work: MutableIn
 @Composable
 private fun rememberCustomIconPicker(onStaged: suspend (File) -> Unit): CustomIconPicker {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var source by remember { mutableStateOf<Bitmap?>(null) }
     val work = remember { mutableIntStateOf(0) }
     val launcher = rememberLauncherForActivityResult(PickVisualMedia()) { uri ->

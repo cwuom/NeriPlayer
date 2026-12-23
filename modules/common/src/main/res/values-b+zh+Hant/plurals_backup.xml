@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="other">已匯入 %d 個播放清單</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">不喜歡名單 %d 筆</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="other">智慧合併：%d 個播放清單</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="other">略過重複：%d 個播放清單</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="other">%d 個播放清單</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="other">播放清單「%1$s」已合併，新增 %2$d 首歌曲</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="other">播放清單「%1$s」已建立，包含 %2$d 首歌曲</item>
+    </plurals>
+</resources>

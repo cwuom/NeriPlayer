@@ -92,6 +92,36 @@ class NeteaseLibraryCopiesTest {
     }
 
     @Test
+    fun `only files that can be read right now save a download`() = runTest {
+        val readable = localFile(File(tempFolder.root, "kept.mp3").apply { writeText("x") }.absolutePath, neteaseId = 1)
+        val deleted = localFile("${context.filesDir}/deleted.mp3", neteaseId = 2)
+        // 存储卡拔掉后查不出文件还在不在
+        val unknown = localFile("/storage/0000-0000/Music/card.mp3", neteaseId = 3)
+        val inMix = localFile(File(tempFolder.root, "mix.mp3").apply { writeText("x") }.absolutePath, neteaseId = 4)
+        val download = localFile(File(tempFolder.root, "download.mp3").apply { writeText("x") }.absolutePath, neteaseId = 5)
+        // 播放时用「本地文件」里的那一份，它删掉以后歌单里另一份能读也派不上用场
+        val replaced = localFile("${context.filesDir}/replaced.mp3", neteaseId = 7)
+        val spare = localFile(File(tempFolder.root, "spare.mp3").apply { writeText("x") }.absolutePath, neteaseId = 7)
+        val downloads = mock(LocalMediaDownloadAccess::class.java)
+        doReturn(true).`when`(downloads).isLikelyManagedDownloadSong(context, download)
+        val previous = LocalMediaHostAccess.replaceForTest(
+            LocalMediaHostAccess.Binding(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
+        )
+        try {
+            val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf(inMix, download, spare))
+            val playlists = listOf(localFiles(readable, deleted, unknown, replaced), mix)
+            val other = netease(1).copy(channelId = "bilibili", album = "Bilibili")
+
+            assertEquals(
+                listOf(netease(2), netease(3), netease(5), netease(6), netease(7), other),
+                ((1L..7L).map(::netease) + other).withoutLocalCopies(context, playlists)
+            )
+        } finally {
+            LocalMediaHostAccess.replaceForTest(previous)
+        }
+    }
+
+    @Test
     fun `several files of one song are listed once and nothing else allocates`() {
         val first = localFile("/music/a.flac", neteaseId = 5)
         val second = localFile("/music/a.mp3", neteaseId = 5)

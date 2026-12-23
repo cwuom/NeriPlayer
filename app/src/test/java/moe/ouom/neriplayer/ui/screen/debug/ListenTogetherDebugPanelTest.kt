@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.debug
 
+import java.io.IOException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.res.Configuration
@@ -10,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -26,7 +30,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
+import moe.ouom.neriplayer.data.ltw.ListenTogetherSessionManager
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherMember
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherPlaybackState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
@@ -41,6 +50,10 @@ import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.robolectric.Robolectric
 import java.util.Locale
 import moe.ouom.neriplayer.R as AppR
@@ -77,7 +90,7 @@ class ListenTogetherDebugPanelTest {
         controllerUserId = "host-id",
         controllerHeartbeatAt = 1_000L,
         members = listOf(
-            ListenTogetherMember(userUuid = "host-uuid", nickname = "Host", role = "controller", joinedAt = 1L),
+            ListenTogetherMember(userUuid = "host-uuid", nickname = "Mika", role = "controller", joinedAt = 1L),
             ListenTogetherMember(userUuid = "guest-uuid", nickname = "", role = "listener", joinedAt = 2L),
             ListenTogetherMember(userUuid = "", nickname = "", userId = "anon-id", role = "", joinedAt = 3L)
         ),
@@ -92,7 +105,7 @@ class ListenTogetherDebugPanelTest {
     private val session = ListenTogetherSessionState(
         roomId = "room1",
         userUuid = "host-uuid",
-        nickname = "Host",
+        nickname = "Mika",
         wsUrl = "wss://example.com/ws",
         connectionState = ListenTogetherConnectionState.CONNECTED,
         expectedPositionMs = 125_000L
@@ -190,6 +203,70 @@ class ListenTogetherDebugPanelTest {
             roomStatusLabelResId(ListenTogetherRoomStatuses.CLOSED)
         )
         assertEquals(CoreCommonR.string.listen_together_room_status_active, roomStatusLabelResId(null))
+    }
+
+    @Test
+    fun `changing a room permission writes neither the identity nor the server`() {
+        val preferences = mock(ListenTogetherPreferences::class.java)
+
+        runBlocking {
+            persistRoomSettings(preferences, ListenTogetherRoomSettings(allowMemberControl = false, shareAudioLinks = false))
+
+            verify(preferences).setAllowMemberControl(false)
+            verify(preferences).setAutoPauseOnMemberChange(true)
+            verify(preferences).setShareAudioLinks(false)
+        }
+        verifyNoMoreInteractions(preferences)
+    }
+
+    @Test
+    fun `a second permission change builds on the first one before the server answers`() {
+        val opened = ListenTogetherRoomSettings()
+        var confirmed by mutableStateOf(opened)
+        lateinit var pending: MutableState<ListenTogetherRoomSettings?>
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { pending = rememberPendingRoomSettings("room1", confirmed) }
+        fun shown() = pending.value ?: confirmed
+        fun change(millis: Long, action: () -> Unit) {
+            composeRule.runOnUiThread(action)
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeBy(millis)
+            composeRule.waitForIdle()
+        }
+
+        change(1_000L) { pending.value = shown().copy(shareAudioLinks = false) }
+        change(100L) { pending.value = shown().copy(allowMemberControl = false) }
+        val both = opened.copy(shareAudioLinks = false, allowMemberControl = false)
+        assertEquals(both, shown())
+
+        change(100L) { confirmed = opened.copy(shareAudioLinks = false) }
+        assertEquals(both, shown())
+        change(100L) { confirmed = both }
+        assertNull(pending.value)
+
+        // 服务器一直不照办时，显示要回到房间里真正的设置
+        change(31_000L) { pending.value = opened }
+        assertEquals(both, shown())
+    }
+
+    @Test
+    fun `the identity is created once storage is free again`() = runTest {
+        var attempts = 0
+
+        val created = createIdentity { if (++attempts < 3) throw IOException("disk full") else "uuid" }
+
+        assertEquals("uuid", created)
+        assertEquals(3, attempts)
+    }
+
+    @Test
+    fun `a room joined through an invite keeps using its own server`() {
+        val saved = "https://saved.example.com"
+        val invited = session.copy(baseUrl = "https://invited.example.com")
+        assertEquals("https://invited.example.com", invited.roomBaseUrl(saved))
+        assertEquals(saved, invited.copy(roomId = null).roomBaseUrl(saved))
+        assertEquals(saved, session.copy(baseUrl = " ").roomBaseUrl(saved))
+        assertEquals(saved, session.roomBaseUrl(saved))
     }
 
     @Test
@@ -413,7 +490,7 @@ class ListenTogetherDebugPanelTest {
 
         composeRule.onNodeWithText("Local Track").assertExists()
         composeRule.onNodeWithText(string(CoreCommonR.string.listen_together_notice)).assertDoesNotExist()
-        composeRule.onNodeWithText("Host").assertExists()
+        composeRule.onNodeWithText("Mika").assertExists()
         composeRule.onNodeWithText("guest-uuid").assertExists()
         composeRule.onNodeWithText("anon-id").assertExists()
         composeRule.onNodeWithText(string(CoreCommonR.string.listen_together_role_none)).assertExists()
@@ -498,5 +575,55 @@ class ListenTogetherDebugPanelTest {
         switches[0].assertIsNotEnabled()
         switches[0].performClick()
         assertEquals(3, changes.size)
+    }
+
+    @Test
+    fun `joining waits for the saved settings and for a confirmed server`() {
+        // 设置文件在整个测试进程里只读一次，这里直接给出“还没确认服务器”的结果，不受其他测试先后影响
+        val preferences = mock(ListenTogetherPreferences::class.java) { call ->
+            when (call.method.name) {
+                "requireConfirmedServer" -> error(LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON)
+                else -> "saved-identity"
+            }
+        }
+        context.getSystemService(ClipboardManager::class.java).setPrimaryClip(
+            ClipData.newPlainText("invite", "neriplayer://listen-together/join?roomId=GTV42X&secret=secret-value")
+        )
+        val sessionManager = mock(ListenTogetherSessionManager::class.java)
+        val messages = mutableListOf<String>()
+        var savedSettings by mutableStateOf<ListenTogetherRoomSettings?>(null)
+        composeRule.setContent {
+            RoomActions(
+                runningActionResId = null,
+                currentQueue = emptyList(),
+                currentSong = null,
+                isPlaying = false,
+                positionMs = 0L,
+                activity = LocalActivity.current as ComponentActivity,
+                userUuid = "",
+                nickname = "",
+                baseUrlInput = "",
+                effectiveBaseUrl = "https://neriplayer.hancat.work",
+                roomSettings = savedSettings,
+                sessionState = ListenTogetherSessionState(),
+                preferences = preferences,
+                sessionManager = sessionManager,
+                onRunningActionChange = {},
+                onShowMessage = { messages += it }
+            )
+        }
+        val join = composeRule.onNodeWithText(string(CoreCommonR.string.listen_together_join_and_connect))
+        join.assertIsNotEnabled()
+
+        savedSettings = ListenTogetherRoomSettings()
+        composeRule.waitForIdle()
+        join.performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.waitForIdle()
+            messages.isNotEmpty()
+        }
+
+        assertEquals(listOf(string(CoreCommonR.string.listen_together_error_server_unconfirmed)), messages)
+        verifyNoInteractions(sessionManager)
     }
 }

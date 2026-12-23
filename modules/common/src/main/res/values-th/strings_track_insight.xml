@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">มีความสุข</string>
+    <string name="music_mood_energetic">กระฉับกระเฉง</string>
+    <string name="music_mood_euphoric">ฟินสุดขีด</string>
+    <string name="music_mood_passionate">เร่าร้อน</string>
+    <string name="music_mood_confident">มั่นใจ</string>
+    <string name="music_mood_sweet">หวาน</string>
+    <string name="music_mood_romantic">โรแมนติก</string>
+    <string name="music_mood_healing">ฮีลใจ</string>
+    <string name="music_mood_relaxed">ผ่อนคลาย</string>
+    <string name="music_mood_calm">สงบ</string>
+    <string name="music_mood_dreamy">ชวนฝัน</string>
+    <string name="music_mood_longing">คิดถึง</string>
+    <string name="music_mood_lonely">เหงา</string>
+    <string name="music_mood_sad">เศร้า</string>
+    <string name="music_mood_heartbroken">อกหัก</string>
+    <string name="music_mood_melancholy">หม่นเศร้า</string>
+    <string name="music_mood_tense">ตึงเครียด</string>
+    <string name="track_insight_jump_to_chorus">ข้ามไปท่อนฮุก</string>
+    <string name="track_insight_mood_title">อารมณ์เพลง</string>
+    <string name="track_insight_mood_coverage">จดจำได้ %1$s จาก %2$s เพลง</string>
+    <string name="track_insight_mood_tags">แนวเพลงและแท็ก</string>
+    <string name="track_insight_mood_spectrum">การกระจายอารมณ์: %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">แหล่ง: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">แหล่ง: ท่อนฮุกจาก %1$s อารมณ์จาก %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">ท่อนฮุกที่ %1$s</string>
+</resources>

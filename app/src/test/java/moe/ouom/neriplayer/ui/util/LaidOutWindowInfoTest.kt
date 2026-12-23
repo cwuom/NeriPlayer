@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.IntSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -34,9 +35,14 @@ class LaidOutWindowInfoTest {
             assertTrue(info.isWindowFocused)
         }
 
+        val before = composeRule.runOnIdle { info }
         composeRule.runOnIdle { root.layout(0, 0, 900, 400) }
 
-        composeRule.runOnIdle { assertEquals(IntSize(900, 400), info.containerSize) }
+        composeRule.runOnIdle {
+            assertEquals(IntSize(900, 400), info.containerSize)
+            // 实例换掉的话，每次拖动分屏边界都会让整个界面重组
+            assertSame(before, info)
+        }
     }
 
     @Test

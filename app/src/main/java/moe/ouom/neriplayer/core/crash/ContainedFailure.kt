@@ -21,11 +21,4 @@ internal fun Throwable.isStorageFull(): Boolean = causes().any { cause ->
         cause.message?.contains("No space left on device") == true
 }
 
-/**
- * 协程没人接的异常由所在线程的处理器收尾，处理完线程照常运行；线程自己抛出的异常则会让它退出
- * 后者不能放过：主线程的消息循环已经断开，留下来只是一个卡死的界面
- */
-internal fun isCurrentThreadDying(stack: Array<StackTraceElement> = Throwable().stackTrace): Boolean =
-    stack.any { it.className == "java.lang.Thread" && it.methodName == "dispatchUncaughtException" }
-
 private fun Throwable.causes(): Sequence<Throwable> = generateSequence(this, Throwable::cause).take(MAX_CAUSE_DEPTH)

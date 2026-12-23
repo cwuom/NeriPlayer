@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="artist_song_count">
+        <item quantity="other">%d bài hát</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="other">%d album</item>
+    </plurals>
+    <plurals name="library_song_count">
+        <item quantity="other">%d bài hát</item>
+    </plurals>
+    <plurals name="library_video_count">
+        <item quantity="other">%d video</item>
+    </plurals>
+    <plurals name="library_delete_selected_confirm">
+        <item quantity="other">Xóa %d danh sách phát? Bạn có thể hoàn tác ngay sau đó.</item>
+    </plurals>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="listen_together_notice_controller_offline">
+        <item quantity="other">호스트가 오프라인입니다. 약 %1$d분 후 방이 닫힙니다.</item>
+    </plurals>
+</resources>

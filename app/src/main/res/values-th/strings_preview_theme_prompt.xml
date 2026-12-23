@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="preview_theme_prompt_title">ลองธีมพรีวิวไหม</string>
+    <string name="preview_theme_prompt_message">ลองหน้าตาใหม่ที่จัดวางเรียบง่ายกว่า เปลี่ยนกลับได้ทุกเมื่อในการตั้งค่า → ธีมและการแสดงผล</string>
+    <string name="preview_theme_prompt_enable">เปิดเลย</string>
+    <string name="preview_theme_prompt_decline">ไว้ทีหลัง</string>
+    <string name="preview_theme_prompt_save_failed">บันทึกตัวเลือกไม่ได้ ลองอีกครั้ง</string>
+</resources>

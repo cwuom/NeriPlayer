@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Taşı…</string>
+    <string name="playlist_insert_title">Bir konuma taşı</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="one">Seçili şarkıyı yeni bir konuma taşıyın</item>
+        <item quantity="other">Seçili %1$d şarkıyı mevcut sıralarıyla birlikte taşıyın</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Son başlangıç konumu</string>
+    <string name="playlist_insert_position_summary">Başlangıç konumu: %1$d</string>
+    <string name="playlist_insert_edit_position">Konumu düzenle</string>
+    <string name="playlist_insert_position_hint">1 ile %1$d arasında girin</string>
+    <string name="playlist_insert_position_help">Listedeki konum, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">1 ile %1$d arasında bir tam sayı girin</string>
+    <string name="playlist_insert_preview_action">Konumu önizle</string>
+    <string name="playlist_insert_confirm_action">Taşımayı onayla</string>
+    <string name="playlist_insert_preview_title">Yeni sıra</string>
+    <string name="playlist_insert_preview_range">Seçili şarkılar %1$d–%2$d arasındaki konumlarda olacak</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="one">Taşınan · %1$d şarkı</item>
+        <item quantity="other">Taşınan · %1$d şarkı</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Ekleme yerinden önce</string>
+    <string name="playlist_insert_section_after">Ekleme yerinden sonra</string>
+    <string name="playlist_insert_at_start">Liste başı</string>
+    <string name="playlist_insert_at_end">Liste sonu</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="one">Öncesinde %1$d şarkı daha</item>
+        <item quantity="other">Öncesinde %1$d şarkı daha</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="one">Sonrasında %1$d şarkı daha</item>
+        <item quantity="other">Sonrasında %1$d şarkı daha</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">Seçim değişti. Kapatıp yeniden seçin.</string>
+    <string name="playlist_insert_stale">Liste değişti. Konumu yeniden önizleyin</string>
+    <string name="playlist_insert_failed">Şarkılar taşınamadı. Tekrar deneyin.</string>
+    <string name="playlist_insert_success">%1$d. konuma taşındı</string>
+    <string name="playlist_insert_undone">Taşıma geri alındı</string>
+    <string name="playlist_insert_undo_stale">Liste değişti. Bu taşıma geri alınamaz</string>
+    <string name="playlist_insert_undo_failed">Taşıma geri alınamadı</string>
+</resources>

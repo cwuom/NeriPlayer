@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Gerar relatório de audição</string>
+    <string name="report_month">Relatório mensal de audição</string>
+    <string name="report_year">Relatório anual de audição</string>
+    <string name="report_period">%1$s a %2$s</string>
+    <string name="report_summary">Você ouviu por %1$s, em %2$s, %3$s e %4$s.</string>
+    <string name="report_favorite">A música que você mais ouviu foi %1$s.</string>
+    <string name="report_tracks">Músicas por tempo ouvido</string>
+    <string name="report_artists">Artistas por tempo ouvido</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Os totais incluem registros antigos sem data. Os dias ativos, não.</string>
+    <string name="report_summary_without_days">Você ouviu por %1$s, em %2$s e %3$s.</string>
+    <string name="report_at_least">pelo menos %1$s</string>
+    <string name="report_old">Alguns registros antigos não têm data e não são contados aqui.</string>
+    <string name="report_export">Exportar Markdown</string>
+    <string name="report_saved">Relatório salvo</string>
+    <string name="report_save_failed">Falha ao salvar o relatório. Tente de novo.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d dia ativo</item>
+        <item quantity="other">%d dias ativos</item>
+    </plurals>
+    <string name="report_day">Relatório diário de audição</string>
+    <string name="report_week">Relatório semanal de audição</string>
+    <string name="report_range">Relatório de audição</string>
+    <string name="report_all">Relatório de todo o período</string>
+    <string name="stats_custom_days">Número de dias personalizado</string>
+    <string name="stats_days_count">Número de dias (1–%1$d)</string>
+    <string name="report_active_day_average">Média por dia ativo: %1$s</string>
+    <string name="report_play_average">Média por reprodução: %1$s</string>
+    <string name="report_peak_weekdays">Dias em que mais ouviu: %1$s</string>
+    <string name="report_active_day_average_partial">Média por dia ativo conhecido: %1$s</string>
+    <string name="report_peak_weekdays_partial">Dias de pico (com data): %1$s</string>
+    <string name="report_peak_hours">Horários de pico: %1$s</string>
+    <string name="report_peak_hours_partial">Horários de pico (com hora): %1$s</string>
+    <string name="report_first_track_listen">Primeira audição registrada de uma música correspondente: %1$s</string>
+</resources>

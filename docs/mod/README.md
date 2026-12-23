@@ -1,0 +1,135 @@
+[English](./README_EN.md) | [中文](./README.md)
+
+# NeriPlayer 模组开发
+
+模组是一个 `.js` 文件。用户在手机上安装它，核对它要的权限，然后它就能给 NeriPlayer 增加音源、设置项、菜单操作、动态背景、动效，或者改写歌词、搜索结果和界面文字。
+
+不需要电脑，也不需要编译：手机上的 **设置 → 模组 → 新建模组** 就能从头写完一个，写的时候有补全、检查和试运行，也可以让 AI 来写。习惯用电脑的话，用任何文本编辑器写好文件，传到手机上安装。
+
+| 文档 | 内容 |
+|---|---|
+| 本页 | 五分钟写出第一个模组，示例目录，发布方法 |
+| [在手机上写模组，或者让 AI 帮你写](./editor.md) | 新建向导、编辑器、给 AI 的提示词、用 MCP 连接电脑上的 AI 工具 |
+| [开发手册](./guide.md) | 每一项接口的用法、参数、限制和例子 |
+| [开放端口](./server.md) | 让浏览器、快捷指令和其他设备访问你的模组 |
+| [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
+| [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
+| [neri-mod.d.ts](./neri-mod.d.ts) | 编辑器补全用的类型声明 |
+
+## 第一个模组
+
+新建 `hello.js`，写入下面的内容：
+
+```js
+/**
+ * @neri 1
+ * @id com.example.hello
+ * @name 你好
+ * @version 1.0.0
+ * @author 你的名字
+ * @description 在播放页的更多菜单里加一个操作
+ * @permission ui.menu
+ * @permission ui.toast
+ */
+
+neri.menu({
+  id: 'hello',
+  title: '打个招呼',
+  onClick: (song) => neri.ui.toast(`正在听《${song.title}》`),
+})
+```
+
+然后：
+
+1. 把文件传到手机，打开 **设置 → 模组 → 从文件安装**，选中它。也可以点 **新建模组**，直接在手机上写。
+2. 确认页会列出“添加菜单项”和“显示提示”两项权限，点 **安装**。
+3. 播放任意一首歌，点开播放页的更多菜单，最下面就是“打个招呼”。
+
+改代码有两种办法：在模组详情页点 **源码** 直接编辑，保存后立即生效；或者重新安装同一个文件覆盖。已保存的数据、设置和权限选择都会保留。出错时编辑页会指出是哪一行，详情页的 **日志** 里有 `console.log` 的内容。
+
+开头那段注释是清单，应用靠它知道模组叫什么、要哪些权限；`@neri 1` 表示使用第 1 级接口。清单的全部写法见[开发手册第 1 节](./guide.md#1-清单)。
+
+## 示例
+
+这些文件都可以直接安装，也都在自动测试里逐个运行，应用的改动如果会弄坏其中任何一个，就合并不进去。写新模组时，从最接近的一个改起最省事。
+
+应用自带的模组也是用同一套接口写的，[源码](../../modules/mod/src/main/assets/mod/bundled)可以当作进阶的例子：飘雪、落樱、细雨、萤火虫、烟花、孔明灯、极光、星空、封面水波、节日。在手机上点开任意一个的 **源码** 就能看，改坏了可以恢复原版。
+
+| 文件 | 演示什么 | 权限 |
+|---|---|---|
+| [safe-template.js](./examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
+| [platform-source.js](./examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，搜索、探索、媒体库、改歌单、播放、歌词、设置项 | 音源、联网、账号 |
+| [internet-archive.js](./examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
+| [webdav.js](./examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
+| [lx-source.js](./examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
+| [lyrics-cleaner.js](./examples/lyrics-cleaner.js) | 改写歌词 | 修改歌词 |
+| [search-filter.js](./examples/search-filter.js) | 过滤和排序搜索结果 | 调整搜索结果 |
+| [smart-queue.js](./examples/smart-queue.js) | 决定放不放一首歌，重新安排播放队列 | 决定怎么播放 |
+| [clean-names.js](./examples/clean-names.js) | 修正歌名和歌手，改写歌单里显示的名字 | 修正歌曲信息、整理歌单和首页推荐 |
+| [background-tuner.js](./examples/background-tuner.js) | 用设置项调整内置动态背景 | 动态背景 |
+| [aurora-background.js](./examples/aurora-background.js) | 用自己的着色器画背景 | 动态背景 |
+| [snow-effect.js](./examples/snow-effect.js) | 播放页上的飘雪动效 | 动效 |
+| [cover-ripple.js](./examples/cover-ripple.js) | 随节拍变形的封面 | 动效 |
+| [custom-text.js](./examples/custom-text.js) | 替换界面文字 | 界面文字 |
+| [birthday.js](./examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
+| [playlist-helper.js](./examples/playlist-helper.js) | 弹窗、表单、设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
+| [playlist-sync.js](./examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
+| [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
+| [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
+| [remote-control.js](./examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
+
+## 模组能做什么
+
+| 想做的事 | 用什么 | 权限 |
+|---|---|---|
+| 新增一个平台，出现在探索、媒体库、搜索和“第三方平台登录”里 | `neri.source` | `source`，需要登录时加 `account` |
+| 让用户用表单、网页或扫码登录这个平台，到期自动续期 | `neri.source` 的 `login`、`neri.account` | `account` |
+| 让用户在应用里新建、添加、移出这个平台的歌单 | `neri.source` 的 `create`、`add`、`remove` | `source` |
+| 某首歌放不了时换一个来源 | `neri.hook('playback.resolve')` | `playback.modify` |
+| 改写歌词、补翻译 | `neri.hook('lyrics.load')` | `lyrics.modify` |
+| 过滤、排序搜索结果，改写要搜的文字 | `neri.hook('search.results')`、`neri.hook('search.query')` | `search.modify` |
+| 决定放不放、下一首放什么，重新安排播放队列 | `neri.hook('player.beforePlay')`、`neri.hook('player.beforeNext')`、`neri.hook('queue.transform')` | `playback.modify` |
+| 整理歌单和首页推荐 | `neri.hook('playlist.load')`、`neri.hook('recommend.results')` | `lists.modify` |
+| 修正歌名、歌手和封面 | `neri.hook('metadata.load')`、`neri.hook('cover.load')` | `metadata.modify` |
+| 决定能不能下载，知道下载好了什么 | `neri.hook('download.before')`、`neri.on('download.finished')` | `downloads` |
+| 跟着歌词逐行、逐字做点什么 | `neri.on('lyrics.line')`、`neri.on('lyrics.word')` | `player.read` |
+| 知道这首歌的节拍、情绪和高潮 | `neri.on('audio.analysis')` | `player.read` |
+| 换歌、暂停、听完一首时做点什么 | `neri.on('player.track')`、`neri.on('player.state')`、`neri.on('player.finished')` | `player.read` |
+| 读取播放队列和歌词 | `neri.player.queue()`、`neri.player.lyrics()` | `player.read` |
+| 控制播放、改播放队列 | `neri.player` | `player.control` |
+| 开放一个端口，让浏览器、快捷指令和其他设备访问 | [`neri.server.listen`](./server.md) | `server`，开给局域网时加 `server.lan` |
+| 读取和整理本地歌单、收藏 | `neri.library` | `library.read`、`library.write` |
+| 读取用户在内置平台账号里的歌单，搜索，找同一首歌 | `neri.platform` | `platform.read` |
+| 往这些账号里建歌单、加歌、点喜欢，在平台之间同步 | `neri.platform` | `platform.write` |
+| 每隔几小时做一件事 | `neri.every` | 不需要 |
+| 新增设置项和按钮 | 清单里的 `@setting` | 不需要 |
+| 在歌曲的菜单里加操作 | `neri.menu` | `ui.menu` |
+| 用户点了以后弹出确认、列表或表单 | `neri.ui.dialog` | `ui.dialog` |
+| 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
+| 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
+| 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |
+| 换导航栏图标，在首页标题旁加小装饰 | `neri.ui.icon` | `ui.icon` |
+| 换主题色 | `neri.ui.theme` | `ui.theme` |
+| 改界面文字 | `neri.ui.text` | `ui.text` |
+| 只在某些日子换外观 | `neri.ui.schedule` | 按用到的内容算 |
+
+同一样东西被几个模组同时修改时，以最后打开的那个为准。
+
+模组**不能**做这些事，也没有权限可以申请：读取用户在网易云、哔哩哔哩、YouTube 或音乐服务器上的登录信息，读写手机上的文件，读取其他模组的数据，读取剪贴板，删除歌单，不经用户确认就从平台账号里移出歌曲，在用户没有点它的时候弹窗，下载新代码来执行，修改模组管理和授权页面。
+
+## 发布
+
+- 把 `.js` 文件放到任何能用 https 直接访问的地方，用户可以用 **从链接安装**。GitHub 的 Raw 地址就可以。
+- 清单里写上 `@update https://…`，用户点 **检查更新** 时会从那里取新版本。新版本要的权限或主机变多时，应用会标出来，用户重新确认后才生效。
+- 发布前对照[检查清单](./security.md#发布前检查清单)过一遍。
+- 请只提供你有权提供的内容。NeriPlayer 不内置、不推荐、也不审核任何音源。
+
+## 常见问题
+
+**装上了，但什么也没发生。** 先看模组详情页有没有红色提示，再看日志。权限没有勾选时对应的功能不会出现，日志里会写明缺哪一项。
+
+**播放页看不到动效。** 着色器需要 Android 13 或更高版本。持续掉帧时应用会自动停用动效，日志里会写 `it kept dropping frames`；在模组列表里关掉再打开会重新尝试。
+
+**变量里的内容过一会儿就没了。** 脚本闲置 2 分钟会被关闭（订阅了事件的是 10 分钟），下次用到时重新运行。要保留的内容请存进 `neri.storage`。
+
+**能不能用 npm 上的包？** 可以，用 esbuild 之类的工具打包成一个文件，并保证清单注释在最前面。运行环境是 QuickJS，没有浏览器的 DOM，也没有 Node.js 的内置模块。

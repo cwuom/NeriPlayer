@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">Sık dinlenenler</string>
+    <string name="stats_rank_description">Dinleme süresindeki pay</string>
+    <string name="stats_artist_tab">Sanatçılar · %1$s</string>
+    <string name="stats_album_tab">Albümler · %1$s</string>
+    <string name="stats_spotlight">En uzun dinlenen şarkı</string>
+    <string name="stats_weekday_mode">Haftanın günü</string>
+    <string name="stats_hour_mode">Saat</string>
+    <string name="stats_rhythm">Dinleme ritmi</string>
+    <string name="stats_peak">Zirve</string>
+    <string name="stats_previous_slot">Önceki zaman dilimi</string>
+    <string name="stats_next_slot">Sonraki zaman dilimi</string>
+    <string name="stats_active_days">Dinleme günleri</string>
+    <string name="stats_daily_average">Dinleme günü ortalaması</string>
+    <string name="stats_play_average">Çalma başına ortalama</string>
+    <string name="stats_share_label">Süre payı</string>
+    <string name="stats_exact_duration">%1$d sa %2$d dk %3$d sn</string>
+    <string name="stats_short_hour">%1$d sa %2$d dk</string>
+    <string name="stats_short_min">%1$d dk</string>
+    <string name="stats_short_sec">%1$d sn</string>
+    <string name="stats_rank_detail_close">Kapat</string>
+    <string name="stats_chart_selected">%1$s, %2$s dinlendi</string>
+    <string name="stats_rank_more">İlk %1$d öğeyi göster</string>
+    <string name="stats_rank_less">Daha az göster</string>
+    <string name="stats_top_track_action">Çal: %1$s</string>
+    <string name="stats_since_date">İlk kayıt: %1$s</string>
+    <string name="stats_exact_minutes">%1$d dk %2$d sn</string>
+    <string name="stats_album_rank">Albüm · %1$d. sıra</string>
+    <string name="stats_artist_rank">Sanatçı · %1$d. sıra</string>
+</resources>

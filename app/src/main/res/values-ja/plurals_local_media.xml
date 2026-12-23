@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="other">ダウンロード曲%d曲とローカルファイルを削除しました</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="other">%d曲を削除中。ファイルの整理は継続中です。</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="other">ローカル曲%d曲をインポートしました</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="other">インポート失敗：%d曲</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="other">プレイリストから%d曲を削除しますか？直後なら元に戻せます。</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="other">%d曲を削除しました</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="other">%d曲を復元しました</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="other">%1$d件のプレイリストを削除しました</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="other">%1$d件のプレイリストを復元しました</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="other">スキャンを準備中（%d秒経過）</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="other">ダウンロードフォルダの索引を読み込み中（%d秒経過）</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="other">端末のメディアライブラリを読み込み中（%d秒経過）</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="other">スキャン完了：%d曲</item>
+    </plurals>
+</resources>

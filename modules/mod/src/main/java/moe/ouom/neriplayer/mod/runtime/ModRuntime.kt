@@ -1,0 +1,423 @@
+package moe.ouom.neriplayer.mod.runtime
+
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.longOrNull
+import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.mod.broker.ModBroker
+import moe.ouom.neriplayer.mod.broker.ModDeclinedException
+import moe.ouom.neriplayer.mod.broker.ModDeniedException
+import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
+import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.engine.ScriptFailure
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
+import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
+import moe.ouom.neriplayer.mod.sandbox.IsolateScript
+import moe.ouom.neriplayer.mod.sandbox.Sandbox
+import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
+
+/** 模组代码自身报告的失败，[message] 来自脚本，只能当普通文本展示 */
+class ModCallException(
+    message: String,
+    /** 脚本里 error.code 的值。应用自己给出的那几种由界面换成用户看得懂的话 */
+    val code: String? = null,
+    /** 出错的是脚本的第几行，从 1 开始 */
+    val line: Int? = null
+) : IOException(message) {
+    /** 缺的是哪项权限 */
+    val missing: ModPermission? get() = after(DENIED)?.let(ModPermission::find)
+
+    /** 哪个内置平台还没有登录 */
+    val signedOut: String? get() = after(SIGNED_OUT)
+
+    private fun after(prefix: String): String? = code?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)
+
+    companion object {
+        internal const val DENIED = "denied:"
+        internal const val SIGNED_OUT = "signed-out:"
+
+        // 下面几个和 neri.js 里的一致
+        const val EXPIRED = "account-expired"
+        const val RENEWED = "account-renewed"
+        const val DECLINED = "declined"
+
+        /** 模组没有写明原因时的说明，写了的话照它写的显示 */
+        const val EXPIRED_MESSAGE = "the sign-in has expired, please sign in again"
+    }
+}
+
+/** 模组没有在运行：被关掉、卸载了，或者隔离进程没了 */
+class ModStoppedException(message: String = "mod is not running") : IOException(message)
+
+/** 模组没有按时回答 */
+class ModTimeoutException(message: String) : IOException(message)
+
+internal interface ModRuntimeEvents {
+    /** 模组声明的接入点，启动完成或运行中变化时触发 */
+    fun onContributions(modId: String, declared: JsonElement)
+    fun onUpdateNotice(modId: String, notice: JsonElement)
+    fun onLog(modId: String, level: Char, message: String)
+    fun onFault(modId: String, failure: ScriptFailure, message: String)
+}
+
+/**
+ * 管理隔离进程里的脚本会话
+ *
+ * 会话按需启动、闲置后关闭；没有任何会话时连隔离进程也一起释放。
+ * 没装模组或者模组没被用到时，这里不持有线程、连接和定时任务
+ */
+internal class ModRuntime(
+    private val scope: CoroutineScope,
+    private val connector: SandboxConnector,
+    private val broker: ModBroker,
+    private val events: ModRuntimeEvents,
+    private val loadBoot: suspend (modId: String) -> IsolateBoot,
+    private val idleMillis: (modId: String) -> Long,
+    private val now: () -> Long
+) {
+    private val sessions = ConcurrentHashMap<String, Session>()
+    private val lifecycle = Mutex()
+
+    /** 检查都用同一个沙箱，后一次会顶掉前一次，所以排队 */
+    private val checking = Mutex()
+    private var sandbox: Sandbox? = null
+    private var reaper: Job? = null
+
+    @Volatile
+    private var checkedAt = Long.MIN_VALUE
+
+    /** 检查 [source] 的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
+    suspend fun check(source: String): String? = checking.withLock {
+        val answer = CompletableDeferred<String?>()
+        val inbox = object : IsolateOutbox {
+            override fun message(method: String, payload: String?) {
+                answer.complete(null)
+            }
+
+            override fun fault(failure: ScriptFailure, message: String) {
+                answer.complete(message)
+            }
+        }
+        lifecycle.withLock {
+            checkedAt = now()
+            connected().start(CHECK_ID, IsolateBoot("", listOf(IsolateScript("mod.js", source))), inbox)
+            watchIdle()
+        }
+        withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
+    }
+
+    /** [ownRequests] 为 true 时，等不到结果就把这次调用发出的请求一起停掉 */
+    suspend fun invoke(
+        modId: String, name: String, value: JsonElement, timeoutMillis: Long, ownRequests: Boolean = false
+    ): JsonElement = withTimeoutOrNull(timeoutMillis) { ready(modId).invoke(name, value, ownRequests) }
+        ?: throw ModTimeoutException("no answer within ${timeoutMillis / 1000} s")
+
+    suspend fun emit(modId: String, name: String, value: JsonElement) = ready(modId).emit(name, value)
+
+    /** 只通知已经在运行的会话；没在运行的下次启动时自然会读到新值 */
+    fun emitIfRunning(modId: String, name: String, value: JsonElement) {
+        sessions[modId]?.takeIf { it.started.isCompleted }?.emit(name, value)
+    }
+
+    suspend fun start(modId: String) {
+        ready(modId)
+    }
+
+    suspend fun stop(modId: String, reason: String) = lifecycle.withLock {
+        sessions[modId]?.let { retire(it, reason) }
+        releaseIfUnused()
+    }
+
+    /**
+     * 停掉旧代码并完成 [change]，期间没有人能再启动这个模组，新的授权不会落到旧代码手里
+     *
+     * [check] 不同意时抛出，这时旧代码还在运行，正在等它回答的人不受影响
+     */
+    suspend fun <T> replace(modId: String, check: () -> Unit, change: suspend () -> T): T = lifecycle.withLock {
+        check()
+        sessions[modId]?.let { retire(it, "updating") }
+        change()
+    }
+
+    /** 权限被收回时，已经发出去的请求也要停下 */
+    fun cancelRequests(modId: String) {
+        sessions[modId]?.cancelRequests()
+    }
+
+    // 不用 toSet：它先看数量再取，唯一的一个正好在这中间关掉时会抛出异常
+    val activeModIds: Set<String> get() = HashSet(sessions.keys)
+
+    private suspend fun ready(modId: String): Session {
+        val session = sessions[modId] ?: lifecycle.withLock { sessions[modId] ?: launchSession(modId) }
+        session.touch()
+        withTimeoutOrNull(START_TIMEOUT_MILLIS) { session.started.await() }
+            ?: throw ModTimeoutException("mod did not finish starting")
+        return session
+    }
+
+    private suspend fun launchSession(modId: String): Session {
+        val boot = loadBoot(modId)
+        val connected = connected()
+        val session = Session(modId, connected)
+        sessions[modId] = session
+        connected.start(modId, boot, session)
+        watchIdle()
+        return session
+    }
+
+    private suspend fun connected(): Sandbox = sandbox ?: connector.connect(::onSandboxDied).also { sandbox = it }
+
+    private fun watchIdle() {
+        if (reaper?.isActive != true) reaper = scope.launch { reapIdleSessions() }
+    }
+
+    private suspend fun reapIdleSessions() {
+        while (true) {
+            delay(REAP_INTERVAL_MILLIS)
+            val finished = lifecycle.withLock {
+                val current = now()
+                sessions.values.filter { it.isIdle(current, idleMillis(it.modId)) }
+                    .forEach { retire(it, "idle") }
+                releaseIfUnused()
+                sandbox == null
+            }
+            if (finished) return
+        }
+    }
+
+    private fun retire(session: Session, reason: String) {
+        if (!sessions.remove(session.modId, session)) return
+        session.close(ModStoppedException("mod was stopped: $reason"))
+        session.sandbox.stop(session.modId)
+    }
+
+    /** 出错的会话已经摘掉。期间同一个模组可能又启动了新会话，那时旧的已被沙箱顶替，不能再按标识去停 */
+    private suspend fun discard(session: Session) = lifecycle.withLock {
+        if (!sessions.containsKey(session.modId)) session.sandbox.stop(session.modId)
+        releaseIfUnused()
+    }
+
+    private fun releaseIfUnused() {
+        if (sessions.isNotEmpty() || now() - CHECK_KEEP_MILLIS < checkedAt) return
+        sandbox?.close()
+        sandbox = null
+    }
+
+    private fun onSandboxDied() {
+        scope.launch {
+            lifecycle.withLock {
+                sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
+                sessions.clear()
+                sandbox?.close()
+                sandbox = null
+            }
+        }
+    }
+
+    private inner class Session(val modId: String, val sandbox: Sandbox) : IsolateOutbox {
+        val started = CompletableDeferred<Unit>()
+        private val calls = ConcurrentHashMap<Int, CompletableDeferred<JsonElement>>()
+        private val requests = ConcurrentHashMap<Long, Request>()
+        private val nextCall = AtomicInteger(1)
+        private val lastUsed = AtomicLong(now())
+
+        fun touch() = lastUsed.set(now())
+
+        fun isIdle(current: Long, limit: Long): Boolean =
+            calls.isEmpty() && requests.isEmpty() && current - lastUsed.get() >= limit
+
+        fun close(cause: IOException) {
+            started.completeExceptionally(cause)
+            calls.values.forEach { it.completeExceptionally(cause) }
+            calls.clear()
+            cancelRequests()
+        }
+
+        fun cancelRequests() {
+            requests.values.forEach { it.job.cancel() }
+        }
+
+        fun emit(name: String, value: JsonElement) {
+            touch()
+            sandbox.deliver(modId, "event", buildJsonObject { put("name", name); put("value", value) }.toString())
+        }
+
+        suspend fun invoke(name: String, value: JsonElement, ownRequests: Boolean): JsonElement {
+            val id = nextCall.getAndIncrement()
+            val answer = CompletableDeferred<JsonElement>()
+            calls[id] = answer
+            try {
+                sandbox.deliver(modId, "invoke", buildJsonObject {
+                    put("id", id)
+                    put("name", name)
+                    put("value", value)
+                }.toString())
+                return answer.await()
+            } catch (left: CancellationException) {
+                if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
+                throw left
+            } finally {
+                calls.remove(id)
+                touch()
+            }
+        }
+
+        override fun fault(failure: ScriptFailure, message: String) {
+            // 先记日志再告诉等它启动的人，他们收到以后马上就会去看原因
+            events.onFault(modId, failure, message)
+            started.completeExceptionally(ModCallException(message))
+            if (failure == ScriptFailure.Script) return
+            // 超时或内存耗尽后脚本内部状态已不可信，关掉这一个。先摘掉再清理，下一次调用才不会落到它上面
+            sessions.remove(modId, this)
+            close(IOException(message))
+            scope.launch { discard(this@Session) }
+        }
+
+        /** 运行在 Binder 线程上，内容完全不可信，解析失败只记日志 */
+        override fun message(method: String, payload: String?) {
+            // 已经结束的会话只剩日志有用，它迟到的声明和回答不能算到后来启动的那一个头上
+            if (method != "log" && !isCurrent()) return
+            touch()
+            try {
+                receive(method, payload)
+            } catch (error: SerializationException) {
+                events.onLog(modId, 'e', "malformed $method message: ${error.message}")
+            } catch (error: IllegalArgumentException) {
+                events.onLog(modId, 'e', "malformed $method message: ${error.message}")
+            }
+        }
+
+        private fun receive(method: String, payload: String?) {
+            when (method) {
+                "ready", "contribute" -> {
+                    events.onContributions(modId, parse(payload))
+                    started.complete(Unit)
+                }
+                "reply" -> reply(parse(payload))
+                "request" -> request(parse(payload))
+                "abort" -> payload?.toLongOrNull()?.let(requests::remove)?.job?.cancel()
+                "log" -> payload?.takeIf(String::isNotEmpty)?.let { events.onLog(modId, it[0], it.substring(1)) }
+                "rejection" -> events.onLog(modId, 'e', "unhandled rejection: ${payload.orEmpty()}")
+                "update" -> events.onUpdateNotice(modId, parse(payload))
+                else -> events.onLog(modId, 'e', "unknown message: ${method.take(64)}")
+            }
+        }
+
+        private fun reply(message: JsonObject) {
+            val answer = calls.remove(message.long("id")?.toInt() ?: return) ?: return
+            if (message.primitive("ok")?.booleanOrNull == true) {
+                answer.complete(message["value"] ?: JsonNull)
+            } else {
+                // 脚本没有处理的错误会原样传回来，界面据此告诉用户该打开哪一项、登录哪个平台
+                val code = message.primitive("code")?.contentOrNull?.takeIf(String::isNotEmpty)
+                val line = message.long("line")?.toInt()?.takeIf { it > 0 }
+                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", code, line))
+            }
+        }
+
+        private fun request(message: JsonObject) {
+            val id = message.long("id") ?: return
+            val operation = message.primitive("operation")?.contentOrNull ?: return
+            if (requests.size >= MAX_REQUESTS_PER_HOST) dropAbandoned()
+            if (requests.size >= MAX_CONCURRENT_REQUESTS) {
+                settle(id, null, IOException("too many concurrent requests"))
+                return
+            }
+            val job = scope.launch(start = CoroutineStart.LAZY) {
+                try {
+                    settle(id, broker.handle(modId, operation, message["value"] ?: JsonNull), null)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    // 应用这边出的差错也只算这一次请求失败，不能因为一个模组就整个退出
+                    if (error !is IOException) NPLogger.w(TAG, "$operation failed", error)
+                    settle(id, null, error)
+                }
+            }
+            requests[id] = Request(job, message.long("call")?.toInt() ?: 0)
+            // 还没开始执行就被取消时，协程体一行都不会运行，收尾只能放在这里
+            job.invokeOnCompletion { cause ->
+                requests.remove(id)
+                if (cause is CancellationException) settle(id, null, IOException("cancelled"))
+            }
+            job.start()
+        }
+
+        /**
+         * 停掉最早一个没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
+         *
+         * 同一台服务器的名额快用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次
+         */
+        private fun dropAbandoned() {
+            val oldest = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }.minByOrNull { it.key }
+            if (oldest != null) requests.remove(oldest.key)?.job?.cancel()
+        }
+
+        private fun isCurrent(): Boolean = sessions[modId] === this
+
+        /** 请求的编号每次启动都从头数，旧会话的结果不能交给新会话里同号的请求 */
+        private fun settle(id: Long, value: JsonElement?, error: Throwable?) {
+            if (isCurrent()) sandbox.deliver(modId, "settle", buildJsonObject {
+                put("id", id)
+                put("ok", error == null)
+                if (error == null) put("value", value ?: JsonNull)
+                else put("error", error.message ?: error.javaClass.simpleName)
+                codeOf(error)?.let { put("code", it) }
+            }.toString())
+        }
+    }
+
+    /** [call] 是发出这个请求的那次调用，0 表示不属于任何一次 */
+    private class Request(val job: Job, val call: Int)
+
+    private companion object {
+        const val TAG = "ModRuntime"
+        const val START_TIMEOUT_MILLIS = 20_000L
+        const val REAP_INTERVAL_MILLIS = 30_000L
+
+        /** 模组的标识至少有一个点，不会和它重名 */
+        const val CHECK_ID = "check"
+        const val CHECK_TIMEOUT_MILLIS = 10_000L
+        const val CHECK_KEEP_MILLIS = 60_000L
+        const val MAX_CONCURRENT_REQUESTS = 32
+        val json = Json { ignoreUnknownKeys = true }
+
+        fun parse(payload: String?): JsonObject =
+            json.parseToJsonElement(payload ?: "{}") as? JsonObject
+                ?: throw IllegalArgumentException("expected an object")
+
+        fun JsonObject.primitive(name: String): JsonPrimitive? = this[name] as? JsonPrimitive
+
+        fun JsonObject.long(name: String): Long? = primitive(name)?.longOrNull
+
+        fun codeOf(error: Throwable?): String? = when (error) {
+            is ModDeniedException -> ModCallException.DENIED + error.permission.id
+            is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
+            is ModDeclinedException -> ModCallException.DECLINED
+            else -> null
+        }
+    }
+}

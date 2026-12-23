@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="one">Importation réussie : %d playlist</item>
+        <item quantity="other">Importation réussie : %d playlists</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="one">%d entrée de liste noire</item>
+        <item quantity="other">%d entrées de liste noire</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="one">Fusion intelligente : %d playlist</item>
+        <item quantity="other">Fusion intelligente : %d playlists</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="one">Doublon ignoré : %d playlist</item>
+        <item quantity="other">Doublons ignorés : %d playlists</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="one">%d playlist</item>
+        <item quantity="other">%d playlists</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="one">Playlist \'%1$s\' fusionnée, %2$d titre ajouté</item>
+        <item quantity="other">Playlist \'%1$s\' fusionnée, %2$d titres ajoutés</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="one">Playlist \'%1$s\' créée avec %2$d titre</item>
+        <item quantity="other">Playlist \'%1$s\' créée avec %2$d titres</item>
+    </plurals>
+</resources>

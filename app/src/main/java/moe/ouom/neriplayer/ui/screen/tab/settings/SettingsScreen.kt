@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
+import moe.ouom.neriplayer.ui.screen.mod.ModOverlays
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.EnforceNowPlayingBackgroundExclusion
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingBackgroundExclusionPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButton
@@ -93,7 +94,8 @@ internal fun SettingsScreen(
             splitLayout = navigation.splitLayout,
             isolateAdvancedGlassTransitions = LocalAdvancedGlassController.current.isEnabled,
             backEnabled = navigation.canNavigateBack,
-            onBack = onBack
+            onBack = onBack,
+            backTargetOf = navigation.backTargetOf
         ) { requestedPage ->
             SettingsPageScaffold(
                 page = requestedPage,
@@ -186,7 +188,9 @@ private fun SettingsDetail(
             HeartbeatDislikeOverlays(
                 pages.heartbeat, shown == SettingsPage.HeartbeatDislike, Modifier.align(Alignment.BottomCenter)
             )
-        }
+            ModOverlays(pages.mods, shown)
+        },
+        backTargetOf = navigation.backTargetOf
     ) {
         content(page)
     }

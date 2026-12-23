@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">流量管理</string>
+    <string name="settings_traffic_management_desc">檢視播放、下載與快取命中流量，並管理行動網路風險提示</string>
+    <string name="settings_mobile_data_high_risk_prompt">使用行動數據時提示高風險操作</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">使用行動數據或漫遊時下載前確認；Wi-Fi 下載中中斷後詢問繼續、等待 Wi-Fi 或取消所有任務</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">使用流量時遵循現有音質設定</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">開啟後，行動數據和漫遊下繼續使用上方各平台音質</string>
+    <string name="settings_mobile_data_netease_audio_quality">網易雲流量音質</string>
+    <string name="settings_mobile_data_youtube_audio_quality">YouTube 流量音質</string>
+    <string name="settings_mobile_data_bili_audio_quality">Bilibili 流量音質</string>
+    <string name="settings_mobile_data_downgrade_quality">流量降級音質</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">行動數據或漫遊播放時自動使用更省流量的音質</string>
+    <string name="traffic_period_empty">目前時間範圍內還沒有流量統計</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">行動數據</string>
+    <string name="traffic_roaming">漫遊</string>
+    <string name="traffic_playback_network">播放網路流量</string>
+    <string name="traffic_download_network">下載網路流量</string>
+    <string name="traffic_cache_hit_bytes">快取命中流量</string>
+    <string name="traffic_cache_hit_rate">快取命中率</string>
+    <string name="traffic_total_network">總網路流量</string>
+    <string name="traffic_stats_clear">清空流量統計</string>
+    <string name="traffic_stats_clear_title">清空流量統計？</string>
+    <string name="traffic_stats_clear_message">這會刪除所有 Wi-Fi、行動數據、漫遊和快取命中統計。</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">行動數據</string>
+    <string name="traffic_risk_network_roaming">漫遊網路</string>
+    <string name="traffic_risk_download_title">確認下載</string>
+    <string name="traffic_risk_download_single_message">目前正在使用%1$s，下載「%2$s」可能消耗較多流量。</string>
+    <string name="traffic_risk_download_confirm">繼續下載</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi 已中斷</string>
+    <string name="mobile_data_download_wait_wifi">等待 Wi-Fi</string>
+    <string name="mobile_data_download_cancel_all">取消所有任務</string>
+</resources>

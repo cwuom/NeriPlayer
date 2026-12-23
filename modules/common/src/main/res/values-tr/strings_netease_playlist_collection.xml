@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">NetEase listesine ekle</string>
+    <string name="nowplaying_netease_playlist_adding">“%1$s” listesine ekleniyor</string>
+    <string name="nowplaying_netease_playlist_added">“%1$s” listesine eklendi</string>
+    <string name="nowplaying_netease_playlist_existing">Şarkı “%1$s” listesinde zaten var</string>
+    <string name="nowplaying_netease_playlist_failed">“%1$s” listesine eklenemedi. Daha sonra tekrar deneyin.</string>
+    <string name="nowplaying_netease_playlist_login_required">Listeye şarkı eklemek için NetEase\'te oturum açın</string>
+    <string name="nowplaying_netease_playlist_offline">Çevrimdışısınız. NetEase listesine şarkı eklemek için bağlanın.</string>
+</resources>

@@ -85,6 +85,8 @@ internal class KaraokeEngine(
     @Volatile
     private var resting = false
 
+    /** 这一步在用的模型；载入或推理途中可能又换了一个，出错时只能停用真正出错的那个 */
+    private var workingModel: KaraokeModelSpec? = null
     private var separator: VocalSeparator? = null
     private var loadedModel: KaraokeModelSpec? = null
     private var loadedThreads = 0
@@ -166,7 +168,7 @@ internal class KaraokeEngine(
     } catch (error: OutOfMemoryError) {
         // 模型和窗口缓冲都要大块内存，载入前的估算挡不住别处同时在申请
         NPLogger.w("NERI-Karaoke", "not enough memory for vocal separation", error)
-        (loadedModel ?: snapshot().model)?.let(::disableForMemory)
+        workingModel?.let(::disableForMemory)
         false
     }
 
@@ -202,6 +204,7 @@ internal class KaraokeEngine(
         val current = stream
         val state = snapshot()
         val model = state.model
+        workingModel = model
         if (current == null || model == null || !state.separates) {
             current?.setSeparating(false)
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
@@ -315,6 +318,9 @@ internal class KaraokeEngine(
     private fun fitWindowBuffers(windowFrames: Int) {
         val samples = windowFrames * MODEL_CHANNELS
         if (windowIn.size == samples) return
+        // 先放掉旧的，新旧四块不必同时占内存
+        windowIn = FloatArray(0)
+        windowOut = FloatArray(0)
         // 两块都申请到才换上：只换了一半就内存不足的话，重试时会以为大小已经对了
         val input = FloatArray(samples)
         val output = FloatArray(samples)
@@ -390,7 +396,7 @@ internal class KaraokeEngine(
     }
 
     private fun failCurrentModel(error: Throwable) {
-        val model = loadedModel ?: snapshot().model ?: return
+        val model = workingModel ?: return
         closeSeparator()
         markFailed(model, error)
     }

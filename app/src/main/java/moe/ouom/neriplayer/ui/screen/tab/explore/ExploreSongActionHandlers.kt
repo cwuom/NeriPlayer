@@ -6,7 +6,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.Clipboard
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -24,6 +23,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.neteaseLibraryCopies
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 平台搜索结果与音乐服务器标签共用这三个动作，避免两份实现各自漂移 */
 @Stable
@@ -36,6 +36,22 @@ internal class ExploreSongActionHandlers(
     private val snackbarHostState: SnackbarHostState,
     private val localPlaylistsReady: Boolean
 ) {
+    fun rowActions(
+        song: SongItem,
+        onClick: () -> Unit,
+        onPlayNow: (SongItem) -> Unit,
+        onPlayNext: (SongItem) -> Unit,
+        onAddToQueueEnd: (SongItem) -> Unit
+    ) = ExploreSongRowActions(
+        onClick = onClick,
+        onPlayNow = { onPlayNow(song) },
+        onPlayNext = { onPlayNext(song) },
+        onAddToQueueEnd = { onAddToQueueEnd(song) },
+        onDownload = { download(song) },
+        onToggleFavorite = { toggleFavorite(song) },
+        onCopyInfo = { copyInfo(song) }
+    )
+
     fun download(song: SongItem) {
         if (song in neteaseLibraryCopies().value) {
             scope.launch { snackbarHostState.showNeriSnackbar(resources.getString(AppR.string.local_songs_already_downloaded)) }
@@ -77,7 +93,7 @@ internal fun rememberExploreSongActionHandlers(
     val context = LocalContext.current
     val resources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     return remember(context, resources, clipboard, scope, repo, snackbarHostState, localPlaylistsReady) {
         ExploreSongActionHandlers(context, resources, clipboard, scope, repo, snackbarHostState, localPlaylistsReady)
     }

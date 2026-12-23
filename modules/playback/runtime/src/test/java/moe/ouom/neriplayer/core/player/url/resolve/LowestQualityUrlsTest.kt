@@ -134,7 +134,7 @@ class LowestQualityUrlsTest {
             serverPlayback = mock(ServerPlayback::class.java),
             netease = NeteasePlaybackUrls(
                 engine, { neteaseClient }, quality, mock(NeteaseFallbackResolver::class.java),
-                mock(ListenTogetherStreams::class.java), events
+                mock(ListenTogetherStreams::class.java), events, mock(ModPlaybackUrls::class.java)
             ),
             bili = BiliPlaybackUrls(
                 engine, mock(PlayerRuntimeSession::class.java), { biliSource.client },
@@ -142,7 +142,8 @@ class LowestQualityUrlsTest {
             ),
             youtube = YouTubePlaybackUrls(
                 engine, { youtubeRepository }, quality, mock(PlaybackProgressOwner::class.java), events
-            )
+            ),
+            mods = mock(ModPlaybackUrls::class.java)
         )
     }
 

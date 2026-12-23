@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.lyrics.matching
 
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.lyrics.parser.hasEditableLyricWordTiming
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricFormat
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchCandidate
@@ -268,18 +269,18 @@ fun scoreLyricMatchKeyword(keyword: String, candidate: EditableLyricMatchCandida
     return (48 - fuzzyScore / 2).coerceIn(12, 48)
 }
 
-internal fun hasPlaceholderLyricMetadata(value: String): Boolean {
-    return normalizeLyricMatchText(value) in setOf(
-        "unknown",
-        "unknown artist",
-        "unknown song",
-        "unknown title",
-        "未知",
-        "未知歌手",
-        "未知歌曲",
-        "未知标题"
-    )
-}
+private val PLACEHOLDER_LYRIC_METADATA = setOf(
+    "unknown",
+    "unknown song",
+    "unknown title",
+    "未知",
+    "未知歌手",
+    "未知歌曲",
+    "未知标题"
+) + LocalizedPlaceholders.unknownArtists.map(::normalizeLyricMatchText)
+
+internal fun hasPlaceholderLyricMetadata(value: String): Boolean =
+    normalizeLyricMatchText(value) in PLACEHOLDER_LYRIC_METADATA
 
 private fun hasCompatibleLyricVersion(expectedTitle: String, candidateTitle: String): Boolean {
     return lyricVersionSignature(expectedTitle) == lyricVersionSignature(candidateTitle)

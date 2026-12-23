@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">พื้นหลังกำหนดเอง</string>
+    <string name="background_clear">ล้าง</string>
+    <string name="background_blur">ความเบลอพื้นหลัง</string>
+    <string name="background_opacity">ความทึบพื้นหลัง</string>
+</resources>

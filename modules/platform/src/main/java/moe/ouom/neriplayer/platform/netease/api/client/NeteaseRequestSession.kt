@@ -26,6 +26,7 @@ import androidx.annotation.VisibleForTesting
 import java.security.SecureRandom
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.logHttpDiagnostics
+import moe.ouom.neriplayer.network.http.sendingOnce
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
 import okhttp3.Cookie
@@ -159,6 +160,9 @@ internal class NeteaseRequestSession(
     internal val http1RetryClient: OkHttpClient = okHttpClient.newBuilder()
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
+
+    /** 往账号里写又不能重复的请求用它 */
+    internal val onceClient: OkHttpClient by lazy { okHttpClient.sendingOnce() }
 
     @VisibleForTesting
     internal fun setOkHttpClientForTest(client: OkHttpClient) {

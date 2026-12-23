@@ -136,7 +136,7 @@ private fun GitHubSyncCard(
     onToggleAutoSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit
 ) {
-    SyncServiceCard(state.isConfigured) {
+    SyncServiceCard {
         SyncCardHeader(
             title = stringResource(AppR.string.onboarding_backup_restore_github_title),
             configured = state.isConfigured,
@@ -198,7 +198,7 @@ private fun WebDavSyncCard(
     onToggleAutoSync: (Boolean) -> Unit,
     onSyncNow: () -> Unit
 ) {
-    SyncServiceCard(state.isConfigured) {
+    SyncServiceCard {
         SyncCardHeader(
             title = stringResource(AppR.string.onboarding_backup_restore_webdav_title),
             configured = state.isConfigured,
@@ -268,13 +268,11 @@ private fun SyncLastTime(lastSyncTime: Long) {
 
 @Composable
 private fun SyncServiceCard(
-    configured: Boolean,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val colors = MaterialTheme.colorScheme
     OnboardingGlassSurface(
         shape = OnboardingCardShape,
-        color = if (configured) colors.secondaryContainer else colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Column(
             modifier = Modifier
@@ -303,7 +301,7 @@ private fun SyncCardHeader(
         Surface(
             modifier = Modifier.size(52.dp),
             shape = OnboardingControlShape,
-            color = colors.surface
+            color = colors.surfaceContainerHighest
         ) {
             Box(contentAlignment = Alignment.Center, content = { icon() })
         }
@@ -368,7 +366,7 @@ private fun SyncAutoToggle(
     onToggleAutoSync: (Boolean) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    Surface(shape = OnboardingControlShape, color = colors.surface) {
+    Surface(shape = OnboardingControlShape, color = colors.surfaceContainer) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

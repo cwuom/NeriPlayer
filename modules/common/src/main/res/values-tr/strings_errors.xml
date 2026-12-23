@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Kopyalandı</string>
+    <string name="toast_copy_truncated">İçerik çok uzundu; yalnızca güvenli bir kısmı kopyalandı</string>
+    <string name="toast_copy_failed">Panoya kopyalanamadı</string>
+    <string name="error_cannot_open_output">Çıkış akışı açılamıyor</string>
+    <string name="error_no_play_url">Çalma adresi alınamıyor</string>
+    <string name="toast_cache_clear_error">Temizleme hatası: %s</string>
+    <string name="toast_playback_stopped">Birkaç şarkı açılamadı, çalma durduruldu</string>
+    <string name="toast_save_failed">Kaydedilemedi: %s</string>
+    <string name="snackbar_cookie_empty">Çerez bulunamadı. Oturumunuz açık mı?</string>
+    <string name="snackbar_read_failed">Okunamadı: %s</string>
+    <string name="error_bilibili_search">Bilibili araması başarısız: %s</string>
+    <string name="error_netease_search">NetEase araması başarısız: %s</string>
+    <string name="error_netease_risk_control">NetEase güvenlik doğrulaması istiyor (%1$d). Proxy veya VPN\'i kapatın ya da Çin anakarasındaki bir ağ kullanın. Oturum açmak da yardımcı olur.</string>
+    <string name="error_netease_throttled">Çok fazla istek (%1$d). Daha sonra tekrar deneyin</string>
+    <string name="error_netease_api_code">Sunucu %1$d hata kodunu döndürdü</string>
+    <string name="error_youtube_search">YouTube araması başarısız: %s</string>
+    <string name="error_link_recognition">Bağlantı tanınamadı: %s</string>
+    <string name="error_load_playlist">Liste yüklenemedi: %s</string>
+    <string name="error_search_failed">Arama başarısız: %s</string>
+    <string name="error_get_user_id">Kullanıcı kimliğiniz bulunamıyor. DedeUserID dahil çerezin tamamını aktarın veya yeniden oturum açın.</string>
+    <string name="error_api_code">API hata kodu döndürdü: code=%d</string>
+    <string name="error_missing_node">%s düğümü eksik</string>
+    <string name="exception_title">Uygulama hatası</string>
+    <string name="exception_occurred">Bir hata oluştu:</string>
+    <string name="exception_source">Kaynak: %s</string>
+    <string name="exception_type">Tür: %s</string>
+    <string name="exception_message">İleti: %s</string>
+    <string name="exception_no_detail">Ayrıntı yok</string>
+    <string name="exception_logged">Ayrıntılı hata günlüğe kaydedildi.</string>
+    <string name="exception_contact">Sorun sürerse uygulamayı yeniden başlatın veya geliştiriciyle iletişime geçin.</string>
+    <string name="error_no_app_for_action">Bu işlemi yapabilecek uygulama yok</string>
+</resources>

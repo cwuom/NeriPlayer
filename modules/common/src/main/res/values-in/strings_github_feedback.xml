@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="other">Batas GitHub tercapai. Progres disimpan. Coba lagi dalam %1$d detik. %2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">Sinkronisasi akan dilanjutkan dari titik berhenti.</string>
+    <string name="github_rate_limit_paused">Percobaan ulang otomatis dijeda. Sinkronkan lagi nanti.</string>
+</resources>

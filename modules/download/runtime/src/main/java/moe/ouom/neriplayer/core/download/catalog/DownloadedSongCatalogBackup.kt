@@ -96,6 +96,41 @@ internal fun appendPendingCatalogBackup(
     return writeManagedCatalogBackupFile(pendingFile, cacheKey, merged.values.toList())
 }
 
+/** 整份重写备份；写不进去时恢复仍会读到旧备份和待写文件，所以待写文件要跟上 [songs] */
+internal fun replaceManagedCatalogBackup(
+    backupFile: File,
+    rootKey: String,
+    songs: List<DownloadedSong>
+): Boolean {
+    val written = writeManagedCatalogBackupFile(backupFile, rootKey, songs)
+    if (written) {
+        // 新备份已包含这些变化，删不掉也会因为标识不符而不再生效
+        runCatching { pendingCatalogBackupFile(backupFile).delete() }
+    } else {
+        syncPendingCatalogBackup(backupFile, rootKey, songs)
+    }
+    return written
+}
+
+/**
+ * 去掉待写文件里已经删除的歌，否则数据库打不开、只能靠文件恢复时它会重新出现
+ *
+ * 连这份小文件也改不了时保留原样：其他歌的完整信息只剩这一份，不能一起丢掉
+ */
+private fun syncPendingCatalogBackup(backupFile: File, rootKey: String, songs: List<DownloadedSong>) {
+    val pending = readPendingCatalogBackup(backupFile, rootKey)
+    if (pending.isEmpty()) return
+    val currentByKey = songs.associateBy(::downloadedSongCatalogEntryKey)
+    val current = pending.mapNotNull { song -> currentByKey[downloadedSongCatalogEntryKey(song)] }
+    if (current == pending) return
+    val pendingFile = pendingCatalogBackupFile(backupFile)
+    if (current.isEmpty()) {
+        runCatching { pendingFile.delete() }
+    } else {
+        writeManagedCatalogBackupFile(pendingFile, pendingCatalogCacheKey(backupFile, rootKey), current)
+    }
+}
+
 /** 完整备份加上尚未补写的变化；进程在两次整份写入之间退出时靠它恢复完整信息 */
 internal fun readManagedCatalogBackupWithPending(
     backupFile: File,

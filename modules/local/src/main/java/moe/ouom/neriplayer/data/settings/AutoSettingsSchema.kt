@@ -229,10 +229,19 @@ object AutoSettingsSchema {
             access = SettingAccessMode.KeyOnly
         )
         val internationalizationEnabled = autoSetting(
-            titleRes = CoreCommonR.string.settings_internationalization,
-            descriptionRes = CoreCommonR.string.settings_internationalization_desc,
+            titleRes = CoreCommonR.string.settings_content_region,
+            descriptionRes = CoreCommonR.string.settings_content_region_desc,
             iconRes = CoreCommonR.drawable.ic_i18n
         )
+
+        @AutoSetting(
+            key = "content_region_detection_ready",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 91,
+            access = SettingAccessMode.KeyOnly
+        )
+        val contentRegionDetectionReady = Unit
 
         @AutoSetting(
             order = 100
@@ -692,6 +701,28 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_library_tab_order,
             descriptionRes = CoreCommonR.string.settings_library_tab_order_desc
         )
+
+        @AutoSetting(
+            key = "explore_source_order",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 82,
+            ui = SettingUiType.Custom
+        )
+        val exploreSourceOrder = autoSetting(
+            titleRes = CoreCommonR.string.settings_explore_source_order,
+            descriptionRes = CoreCommonR.string.settings_explore_source_order_desc
+        )
+
+        // 在探索页或媒体库里长按模组音源拖动，没有单独的设置项
+        @AutoSetting(
+            key = "mod_source_order",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 83,
+            ui = SettingUiType.None
+        )
+        val modSourceOrder = autoSetting(titleRes = CoreCommonR.string.mod_source)
     }
 
     /*
@@ -1567,6 +1598,25 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.mcp_title,
             descriptionRes = CoreCommonR.string.mcp_desc,
             icon = AutoSettingIcon.Share
+        )
+
+        // 这台设备上的授权，不能从别的设备的备份带过来
+        @AutoSetting(order = 41, ui = SettingUiType.Custom, exportable = false)
+        val listeningMcpMods = autoSwitchSetting(
+            key = "listening_mcp_mods",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.mcp_mods,
+            descriptionRes = CoreCommonR.string.mcp_mods_desc,
+            icon = AutoSettingIcon.Layers
+        )
+
+        @AutoSetting(order = 42, ui = SettingUiType.Custom, exportable = false)
+        val listeningMcpUsbOnly = autoSwitchSetting(
+            key = "listening_mcp_usb_only",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.mcp_usb,
+            descriptionRes = CoreCommonR.string.mcp_usb_desc,
+            icon = AutoSettingIcon.Usb
         )
 
         @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)

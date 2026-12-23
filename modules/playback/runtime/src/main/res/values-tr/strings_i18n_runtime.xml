@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_playback">NeriPlayer çalma</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics">Xiaomi Super Island sözleri</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics_description">HyperOS Super Island söz güncellemeleri</string>
+    <string name="notification_xiaomi_super_island_play_pause">Çal/duraklat</string>
+</resources>

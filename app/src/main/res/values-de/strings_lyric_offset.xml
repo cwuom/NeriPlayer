@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Wert antippen zum Ändern</string>
+    <string name="lyric_offset_delay_limit">Verzögern −5 s</string>
+    <string name="lyric_offset_advance_limit">Vorziehen +5 s</string>
+    <string name="lyric_offset_input_hint">−5000 bis +5000 ms in 50er-Schritten. Positiv zeigt den Text früher, negativ später.</string>
+    <string name="lyric_offset_input_invalid">Gib eine ganze Zahl von −5000 bis +5000 ein</string>
+</resources>

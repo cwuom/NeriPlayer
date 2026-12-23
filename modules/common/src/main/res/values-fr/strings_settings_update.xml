@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">Mises à jour</string>
+    <string name="settings_app_update_desc">Recherche auto, canaux et mises à jour delta</string>
+    <string name="settings_app_update_check">Recherche automatique</string>
+    <string name="settings_app_update_check_desc">Chercher les nouvelles versions au lancement</string>
+    <string name="settings_app_update_channel">Canal de mise à jour</string>
+    <string name="settings_app_update_channel_desc">Les versions que vous recevez</string>
+    <string name="settings_app_update_delta">Mises à jour delta</string>
+    <string name="settings_app_update_delta_desc">Télécharger uniquement les changements</string>
+</resources>

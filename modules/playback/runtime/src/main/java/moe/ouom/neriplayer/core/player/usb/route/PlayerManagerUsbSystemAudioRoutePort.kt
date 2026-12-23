@@ -110,6 +110,10 @@ internal object PlayerManagerUsbSystemAudioRoutePort : UsbSystemAudioRoutePort {
         PlayerManager.usbInterruptedPlaybackOwner.resumeOnSystemRouteIfNeeded(reason)
     }
 
+    override fun continueOnSystemAudio(positionMs: Long?) {
+        PlayerManager.playbackTransport.playImpl(resumePositionOverrideMs = positionMs)
+    }
+
     override fun resetSystemAudioPlayer(
         mediaItemIndex: Int,
         positionMs: Long,

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">Zu NetEase-Playlist</string>
+    <string name="nowplaying_netease_playlist_adding">Wird zu „%1$s“ hinzugefügt</string>
+    <string name="nowplaying_netease_playlist_added">Zu „%1$s“ hinzugefügt</string>
+    <string name="nowplaying_netease_playlist_existing">Song ist schon in „%1$s“</string>
+    <string name="nowplaying_netease_playlist_failed">Nicht zu „%1$s“ hinzugefügt. Versuch es später.</string>
+    <string name="nowplaying_netease_playlist_login_required">Melde dich bei NetEase an, um Songs hinzuzufügen</string>
+    <string name="nowplaying_netease_playlist_offline">Du bist offline. Verbinde dich, um Songs hinzuzufügen.</string>
+</resources>

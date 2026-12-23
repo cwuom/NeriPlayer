@@ -89,7 +89,7 @@ class StartupPlatformAccountsGlassTest {
                             val background = rememberAdvancedGlassBackdrop()
                             val content = rememberAdvancedGlassBackdrop()
                             val materialFallback = MaterialTheme.colorScheme.surfaceContainerLow
-                            val accountFallback = MaterialTheme.colorScheme.surfaceContainer
+                            val accountFallback = onboardingCardColor()
                             AdvancedGlassHost(
                                 controller = controller,
                                 backgroundBackdrop = background,

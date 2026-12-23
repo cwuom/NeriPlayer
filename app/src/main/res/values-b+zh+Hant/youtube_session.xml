@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">YouTube Music 已關閉，背景登入續期已暫停。</string>
+    <string name="youtube_session_incomplete">已儲存的登入資訊不足以背景續期。請使用瀏覽器重新登入。</string>
+    <string name="youtube_session_waiting">自動續期已啟用，等待首次背景檢查。</string>
+    <string name="youtube_session_checked">自動續期已啟用。最近一次檢查成功（%1$s）。</string>
+    <string name="youtube_session_failed">最近一次續期檢查失敗（%1$s）。應用程式會自動重試。如果持續失敗，請重新登入。</string>
+</resources>

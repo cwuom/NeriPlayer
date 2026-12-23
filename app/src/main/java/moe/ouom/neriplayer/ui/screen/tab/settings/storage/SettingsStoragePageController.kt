@@ -13,7 +13,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +37,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DownloadDir
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.ManagedLibraryProcessingDetailsCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.settings.route.AppStorageSettingsActions
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** The cleanup sheet: whether it is open, what it is going to delete, and the deletion itself. */
 @Stable
@@ -75,7 +75,7 @@ internal fun rememberSettingsStorageControls(
     onOpenDetails: () -> Unit
 ): SettingsStorageControls {
     val usage = rememberSettingsStorageDetailsController(LocalContext.current)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val currentActions by rememberUpdatedState(actions)
     val openDetails by rememberUpdatedState(onOpenDetails)
     val options = rememberCleanupOptions()

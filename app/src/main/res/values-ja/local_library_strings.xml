@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="local_library_tab_albums">アルバム</string>
+    <string name="local_library_tab_folders">フォルダ</string>
+    <string name="local_library_album_search_hint">アルバム、アーティスト、曲を検索</string>
+    <string name="local_library_folder_search_hint">フォルダを検索</string>
+    <string name="local_library_album_empty">ローカルアルバムはありません</string>
+    <string name="local_library_album_hint">フォルダで音楽を追加すると、アルバムが表示されます</string>
+    <string name="local_library_folder_empty">ローカルフォルダはありません</string>
+    <string name="local_library_folder_hint">音楽フォルダを追加すると、曲を閲覧できます</string>
+    <string name="local_library_search_empty">一致する項目はありません</string>
+    <string name="local_library_search_empty_hint">別のキーワードをお試しください</string>
+    <string name="local_library_sort">並べ替え</string>
+    <string name="local_library_folder_menu">フォルダ追加と並べ替え</string>
+    <string name="local_library_sort_name">名前順</string>
+    <string name="local_library_sort_artist">アーティスト順</string>
+    <string name="local_library_sort_year">リリース年順</string>
+    <string name="local_library_sort_count">曲数順</string>
+    <string name="local_library_sort_recent">追加が新しい順</string>
+    <string name="local_library_indexing">曲情報を読み込み中 %1$d / %2$d</string>
+    <string name="local_album_unknown">不明なアルバム</string>
+    <string name="local_album_various_artists">さまざまなアーティスト</string>
+    <string name="local_album_disc">ディスク%1$d</string>
+    <string name="local_album_search_hint">このアルバム内を検索</string>
+    <string name="local_album_empty">このアルバムのローカル曲はなくなりました</string>
+    <string name="local_folder_search_hint">このフォルダ内を検索</string>
+    <string name="local_folder_empty">このフォルダのローカル曲はなくなりました</string>
+    <string name="local_folder_internal_storage">内部ストレージ</string>
+    <string name="local_folder_removable_storage">SDカード %1$s</string>
+    <string name="local_folder_all_storage">すべての場所</string>
+    <string name="local_folder_other_locations">その他の場所</string>
+    <string name="local_folder_other_locations_hint">フォルダを特定できない曲</string>
+    <string name="local_folder_section_folders">フォルダ</string>
+    <string name="local_folder_section_songs">曲</string>
+    <string name="local_audio_import_undone">インポートを取り消しました</string>
+    <string name="local_audio_import_undo_failed">インポートを取り消せませんでした</string>
+    <string name="local_library_remove">ライブラリから削除</string>
+    <string name="local_library_remove_action">削除</string>
+    <string name="local_library_remove_from_playlists">これらの曲はほかのプレイリストにもあります。そちらから削除してください。</string>
+    <string name="local_songs_already_downloaded">端末に保存済みのため、ダウンロードは不要です</string>
+    <string name="moved_local_songs_title">手動で追加した曲はフォルダに移動しました</string>
+    <string name="moved_local_songs_confirm">OK</string>
+    <string name="local_song_view_artist">アーティストを表示</string>
+    <string name="local_song_view_album">アルバムを表示</string>
+    <string name="local_song_view_folder">フォルダを表示</string>
+    <plurals name="local_folder_count">
+        <item quantity="other">%1$d個のフォルダ</item>
+    </plurals>
+    <plurals name="local_album_song_count">
+        <item quantity="other">%1$d曲</item>
+    </plurals>
+    <plurals name="local_library_remove_confirm">
+        <item quantity="other">%1$d曲を削除しますか？音声ファイルは残ります。</item>
+    </plurals>
+    <plurals name="local_folder_remove_confirm">
+        <item quantity="other">「%2$s」の%1$d曲をライブラリから削除します。フォルダとファイルは端末に残ります。</item>
+    </plurals>
+    <plurals name="local_library_removed">
+        <item quantity="other">ライブラリから%1$d曲を削除しました</item>
+    </plurals>
+    <plurals name="local_library_removed_still_listed">
+        <item quantity="other">%1$d曲を削除しました。%2$d曲はほかのプレイリストに残っています。</item>
+    </plurals>
+    <plurals name="local_files_remove_imported_confirm">
+        <item quantity="other">インポートした%1$d曲はライブラリから削除されるだけで、ファイルは残ります。</item>
+    </plurals>
+    <plurals name="moved_local_songs_message">
+        <item quantity="other">追加した%1$d曲は「ライブラリ → ローカル → フォルダ」にあります。ファイルは変更していません。\n\nこのリストには、NetEaseと照合済みの追加曲を含むダウンロード曲のみが表示されます。</item>
+    </plurals>
+    <string name="local_library_sort_reset">標準の順序に戻す</string>
+    <string name="local_library_sort_switched">カスタム順に切り替えました</string>
+    <string name="local_library_sort_save_failed">順序を保存できませんでした。もう一度お試しください</string>
+</resources>
