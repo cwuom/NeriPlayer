@@ -32,9 +32,11 @@ internal class ModArtistViewModel(
         load()
     }
 
-    /** [from] 见 [contentOwner] */
+    /** [from] 见 [moe.ouom.neriplayer.mod.store.InstalledMod.contentOwner] */
     fun show(from: String?) {
-        if (owner.moveTo(from)) load()
+        if (!owner.moveTo(from)) return
+        mutableState.value = ModArtistState(ModArtistPage(artist))
+        load()
     }
 
     fun load() {

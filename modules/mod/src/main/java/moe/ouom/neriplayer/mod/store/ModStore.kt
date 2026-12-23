@@ -77,9 +77,15 @@ internal open class ModStore(private val root: File) {
         writeIndex(mods, foreign)
     }
 
+    /** 索引没读出来时，不知道已经装着什么，什么都不能改。下次打开应用会重新读 */
+    @Throws(IOException::class)
+    fun requireIndex() {
+        if (unread && index.exists()) throw IOException("the mod index could not be read, so it is left alone")
+    }
+
     /** 写成功了才换掉记着的那一份，写不进去时下次还能照原样再来 */
     private fun writeIndex(mods: List<InstalledMod>, others: List<JsonObject>) {
-        if (unread && index.exists()) throw IOException("the mod index could not be read, so it is left alone")
+        requireIndex()
         val known = mods.mapTo(HashSet(), InstalledMod::id)
         val kept = others.filterNot { idOf(it) in known }
         index.writeTextAtomically(JsonArray(mods.map(json::encodeToJsonElement) + kept).toString())
@@ -104,6 +110,7 @@ internal open class ModStore(private val root: File) {
      * 写好了调用 [ReplacedCode.keep]，没写成调用 [ReplacedCode.restore]
      */
     fun writeCode(id: String, code: ModPackage, installed: StoredCode?): ReplacedCode {
+        requireIndex()
         val folder = directory(id).apply { mkdirs() }
         val waiting = installed?.let { File(folder, "$REPLACED.${it.file.extension}").apply { writeBytesAtomically(it.file.readBytes()) } }
         val current = File(folder, "$CURRENT.${StoredCode.extensionOf(code)}")

@@ -36,7 +36,7 @@ class PageFramesTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun frames(stamp: String = "1/zh/home/{}") = PageFrames(store, "a.b", stamp, scope)
+    private fun frames(stamp: String = "1/zh/home/{}") = PageFrames(store, "a.b", { stamp }, scope)
 
     private fun content(blocks: String): JsonObject = Json.parseToJsonElement("""{"title":"首页","blocks":$blocks}""").jsonObject
 
@@ -69,6 +69,17 @@ class PageFramesTest {
         assertNull(frames("2/zh/home/{}").read())
         File(folder.root, "a.b").walkTopDown().filter(File::isFile).forEach { it.writeText("{ broken") }
         assertNull("a damaged file is no reason to fail", frames().read())
+    }
+
+    /** 存盘前的那一小会儿里换了账号，上一个账号的内容不能算到新的头上 */
+    @Test
+    fun whatWasDrawnBeforeTheAccountChangedStaysWithTheOldOne() = runBlocking {
+        var stamp = "1/me"
+        PageFrames(store, "a.b", { stamp }, scope).keep(content("[]"))
+        stamp = "1/you"
+        saved()
+        assertNull(frames("1/you").read())
+        assertNotNull(frames("1/me").read())
     }
 
     @Test

@@ -196,8 +196,9 @@ class ModPageView internal constructor(
 
     private fun paged(key: String): ModPagedBlock? = content.value.find(key) as? ModPagedBlock
 
-    /** 模组更新过或者重新打开了。看得见时马上重新载入，看不见时等用户回来 */
-    suspend fun renew() {
+    /** 模组更新过或者重新打开了。看得见时马上重新载入，看不见时等用户回来。[emptied] 时原来的内容不能再让人看见 */
+    suspend fun renew(emptied: Boolean = false) {
+        if (emptied) content.update { ModPageState(it.title, revision = it.revision, running = it.running) }
         if (shown) load() else expired = true
     }
 

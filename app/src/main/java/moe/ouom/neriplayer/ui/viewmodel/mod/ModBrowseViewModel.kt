@@ -91,13 +91,10 @@ internal class ModBrowseViewModel(
         }
     }
 
-    /** [from] 见 [contentOwner]，换了的话同样的请求也要重新取 */
+    /** [from] 见 [moe.ouom.neriplayer.mod.store.InstalledMod.contentOwner]，换了的话同样的请求也要重新取。原来那些可能是另一个账号的，不留着 */
     fun show(request: ModBrowseRequest?, from: String? = null) {
         val moved = owner.moveTo(from)
-        if (request == state.value.request) {
-            if (moved) refresh()
-            return
-        }
+        if (request == state.value.request && !moved) return
         job?.cancel()
         mutableState.value = ModBrowseState(request)
         if (request != null) load(request, page = 1)

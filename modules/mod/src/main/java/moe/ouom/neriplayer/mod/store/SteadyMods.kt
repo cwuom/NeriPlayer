@@ -49,4 +49,5 @@ internal fun Flow<List<InstalledMod>>.withoutGaps(clock: TimeSource.WithComparab
     )
 }
 
-private val InstalledMod.isBlank: Boolean get() = contributions == ModContributions()
+/** 还什么都没说。说过自己什么也没有的不算 */
+private val InstalledMod.isBlank: Boolean get() = contributions == ModContributions() && declaredBy != sha256

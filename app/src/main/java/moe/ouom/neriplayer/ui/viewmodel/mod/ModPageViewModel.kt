@@ -41,6 +41,9 @@ internal enum class PageUse { Page, Home, Dialog }
 internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods, private val use: PageUse = PageUse.Page) : ViewModel() {
     private class Typed(val edit: PageEdit, val job: Job)
 
+    /** 页面是照着哪个版本、哪个账号画的。弹窗正开着时登录，里面的内容还要留着，所以它不看账号 */
+    private data class Edition(val sha256: String, val account: String?)
+
     private val view = with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }
     private val typed = LinkedHashMap<String, Typed>()
 
@@ -66,22 +69,25 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
             mods.manager.awaitLoaded()
             if (use == PageUse.Home) view.restore()
             // 更新以后重新启动要几秒，标签还在，页面也不能先说自己关掉了
-            mods.manager.steadyMods.filterNotNull().map(::version).distinctUntilChanged().collectLatest { version ->
-                if (version == null) {
+            var drawn: Edition? = null
+            mods.manager.steadyMods.filterNotNull().map(::edition).distinctUntilChanged().collectLatest { edition ->
+                if (edition == null) {
                     // 保存新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
                     delay(GONE_AFTER)
                     available = false
                 } else {
                     available = true
-                    view.renew()
+                    val emptied = drawn.let { it != null && it.account != edition.account }
+                    drawn = edition
+                    view.renew(emptied)
                 }
             }
         }
     }
 
-    /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到 */
-    private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
-        ?.takeIf(::offers)?.sha256
+    /** 换了源码就是另一个版本，正开着的页面跟着重新载入，写模组时存下来就看得到。换了账号也一样 */
+    private fun edition(installed: List<InstalledMod>): Edition? = installed.firstOrNull { it.id == link.modId }?.takeIf(::offers)
+        ?.let { mod -> Edition(mod.sha256, if (use == PageUse.Dialog) null else "${mod.accountName}/${mod.signedInAt}") }
 
     private fun offers(mod: InstalledMod): Boolean =
         if (use == PageUse.Dialog) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }

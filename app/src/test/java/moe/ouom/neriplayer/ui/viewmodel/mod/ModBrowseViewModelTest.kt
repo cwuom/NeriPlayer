@@ -193,13 +193,24 @@ class ModBrowseViewModelTest {
     fun anotherVersionOrAccountLoadsTheSameListAgain() = runTest {
         val catalog = mock(ModCatalog::class.java)
         var asked = 0
-        `when`(catalog.playlists("a.b")).thenAnswer { listOf(ModPlaylist("a.b", "1", "我的")).also { asked++ } }
+        var offline = false
+        `when`(catalog.playlists("a.b")).thenAnswer {
+            asked++
+            if (offline) throw IOException("offline") else listOf(ModPlaylist("a.b", "1", "我的"))
+        }
         val vm = ModBrowseViewModel(catalog, lists, MutableSharedFlow(), mock(ModCollections::class.java))
         val loads = listOf(null, "1/me", null, "1/me", "2/me", "2/you", "2/you").map { owner ->
             vm.show(ModBrowseRequest.Playlists("a.b"), owner)
             asked
         }
         assertEquals(listOf(1, 1, 1, 1, 2, 3, 3), loads)
+        assertTrue(vm.state.value.hasContent)
+        offline = true
+        vm.show(ModBrowseRequest.Playlists("a.b"), "2/me")
+        assertFalse("the lists of another account are gone", vm.state.value.hasContent)
+        assertTrue(vm.state.value.error != null)
+        vm.retry()
+        assertEquals("and can be asked for again", 5, asked)
     }
 
     @Test

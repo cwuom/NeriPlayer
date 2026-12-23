@@ -236,6 +236,37 @@ class ModManagerTest {
         harness.waitFor("its menu") { restarted.find(ID)?.contributions?.menu?.singleOrNull()?.title == "Who" }
     }
 
+    /** 有些模组什么也不加，它们说过一次就够了，不能每次打开应用都启动一遍 */
+    @Test
+    fun aModThatHasNothingToSayIsNotStartedEveryTime() = runBlocking {
+        val quiet = harness.install(neri("console.log('started')"))
+        assertFalse(quiet.awaitsStart)
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && """"declaredBy":"${quiet.sha256}"""" in index.readText() }
+        assertFalse(harness.create().find(ID)!!.awaitsStart)
+        assertTrue("another version has not run yet", quiet.copy(sha256 = "2").awaitsStart)
+        assertFalse(quiet.copy(sha256 = "2", enabled = false).awaitsStart)
+    }
+
+    /** 列表读不出来时，磁盘上的脚本不能被当作没有主人的那种盖掉 */
+    @Test
+    fun nothingIsInstalledWhileTheListCannotBeRead() = runBlocking {
+        val old = neri(answers.format("old"), "permission ui.menu")
+        harness.install(old)
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val saved = index.readText()
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        val broken = harness.create()
+        assertTrue(broken.isLoaded)
+        assertThrows(IOException::class.java) {
+            runBlocking { broken.inspect(neri(answers.format("new"), "permission ui.menu")).let { broken.install(it, it.manifest.requestedPermissions) } }
+        }
+        index.deleteRecursively()
+        index.writeText(saved)
+        assertEquals("old", who(harness.create()))
+    }
+
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
         val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }

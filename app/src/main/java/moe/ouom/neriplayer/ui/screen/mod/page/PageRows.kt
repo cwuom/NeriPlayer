@@ -132,7 +132,7 @@ internal fun PageSwipeRow(swipe: PageSwipe?, scene: PageScene, content: @Composa
         Modifier.semantics { customActions = swipeActions(swipe, scene.page::act) }.draggable(
             rememberDraggableState { by -> scope.launch { slide.snapTo(swiped(slide.value, by * flip, swipe, limit)) } }, Orientation.Horizontal,
             onDragStopped = {
-                if (ready) chosen(swipe, slide.value)?.action?.let(scene.page::act)
+                if (ready) chosen(swipe, slide.value)?.usable?.let(scene.page::act)
                 slide.animateTo(0f, NeriMotion.smooth())
             }
         )
@@ -142,16 +142,19 @@ internal fun PageSwipeRow(swipe: PageSwipe?, scene: PageScene, content: @Composa
     }
 }
 
+/** 停用的按钮拉不出来，读屏的操作列表里也没有它 */
+private val ModPageButton.usable: ModPageAction? get() = action?.takeIf { enabled }
+
 internal fun chosen(swipe: PageSwipe, x: Float): ModPageButton? = if (x > 0f) swipe.start else if (x < 0f) swipe.end else null
 
 /** 那一边没有东西时拉不动，拉过头以后越来越沉 */
 internal fun swiped(x: Float, by: Float, swipe: PageSwipe, limit: Float): Float {
     val next = x + if (abs(x) > limit * SWIPE_READY && x * by > 0) by * HEAVY else by
-    return next.coerceIn(if (swipe.end?.action == null) 0f else -limit, if (swipe.start?.action == null) 0f else limit)
+    return next.coerceIn(if (swipe.end?.usable == null) 0f else -limit, if (swipe.start?.usable == null) 0f else limit)
 }
 
 private fun swipeActions(swipe: PageSwipe, act: (ModPageAction) -> Unit) = listOfNotNull(swipe.start, swipe.end).mapNotNull { button ->
-    button.action?.let { action ->
+    button.usable?.let { action ->
         CustomAccessibilityAction(button.title) {
             act(action)
             true
