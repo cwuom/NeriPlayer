@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickabl
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.util.saveSafely
 
 /** The download manager and how downloads are processed on the way in. */
 @Composable
@@ -204,7 +205,8 @@ private fun DownloadParallelismSettingItem() {
                         val nextValue = normalizeDownloadParallelism(sliderValue.roundToInt())
                         sliderValue = nextValue.toFloat()
                         scope.launch {
-                            repository.setDownloadParallelism(nextValue)
+                            val saved = saveSafely { repository.setDownloadParallelism(nextValue) }
+                            if (!saved) sliderValue = normalizedValue.toFloat()
                         }
                     },
                     valueRange = 1f..MAX_DOWNLOAD_PARALLELISM.toFloat(),
