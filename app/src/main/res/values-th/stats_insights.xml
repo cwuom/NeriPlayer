@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">เพลงที่ฟังบ่อย</string>
+    <string name="stats_rank_description">สัดส่วนของเวลาฟัง</string>
+    <string name="stats_artist_tab">ศิลปิน · %1$s</string>
+    <string name="stats_album_tab">อัลบั้ม · %1$s</string>
+    <string name="stats_spotlight">เพลงที่ฟังนานที่สุด</string>
+    <string name="stats_weekday_mode">วันในสัปดาห์</string>
+    <string name="stats_hour_mode">ชั่วโมง</string>
+    <string name="stats_rhythm">จังหวะการฟัง</string>
+    <string name="stats_peak">สูงสุด</string>
+    <string name="stats_previous_slot">ช่วงเวลาก่อนหน้า</string>
+    <string name="stats_next_slot">ช่วงเวลาถัดไป</string>
+    <string name="stats_active_days">วันที่ฟัง</string>
+    <string name="stats_daily_average">เฉลี่ยต่อวันที่ฟัง</string>
+    <string name="stats_play_average">เฉลี่ยต่อการเล่น</string>
+    <string name="stats_share_label">สัดส่วนเวลา</string>
+    <string name="stats_exact_duration">%1$d ชม. %2$d น. %3$d วิ.</string>
+    <string name="stats_short_hour">%1$d ชม. %2$d น.</string>
+    <string name="stats_short_min">%1$d น.</string>
+    <string name="stats_short_sec">%1$d วิ.</string>
+    <string name="stats_rank_detail_close">ปิด</string>
+    <string name="stats_chart_selected">%1$s ฟังไป %2$s</string>
+    <string name="stats_rank_more">ดู %1$d อันดับแรก</string>
+    <string name="stats_rank_less">แสดงน้อยลง</string>
+    <string name="stats_top_track_action">เล่น %1$s</string>
+    <string name="stats_since_date">บันทึกครั้งแรก %1$s</string>
+    <string name="stats_exact_minutes">%1$d น. %2$d วิ.</string>
+    <string name="stats_album_rank">อัลบั้ม · อันดับ %1$d</string>
+    <string name="stats_artist_rank">ศิลปิน · อันดับ %1$d</string>
+</resources>

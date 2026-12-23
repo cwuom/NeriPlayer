@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP в локальной сети</string>
+    <string name="mcp_desc">Запустите службу и вставьте промпт в ИИ-приложение в той же сети, чтобы спрашивать о своих прослушиваниях.</string>
+    <string name="mcp_port">Порт</string>
+    <string name="mcp_starting">Запуск…</string>
+    <string name="mcp_running">MCP в локальной сети работает</string>
+    <string name="mcp_start">Запустить</string>
+    <string name="mcp_stop">Остановить</string>
+    <string name="mcp_copy_prompt">Копировать промпт</string>
+    <string name="mcp_prompt">Подключись к службе NeriPlayer MCP по Streamable HTTP.\nАдрес сервера: %1$s\nЗаголовок запроса: Authorization: Bearer %2$s\nВызови get_listening_stats за период, о котором я спрошу (для скользящего окна передай целое положительное число days, например days=14 — последние 14 дней, включая сегодня), и подведи итоги моей статистики прослушивания. Не включай токен доступа в ответ.</string>
+    <string name="mcp_reset">Сбросить токен</string>
+    <string name="mcp_reset_done">Токен доступа сброшен</string>
+    <string name="mcp_unavailable">Нет локальной сети. Проверьте Wi-Fi или точку доступа.</string>
+    <string name="mcp_failed">Служба не запустилась. Попробуйте другой порт.</string>
+    <string name="mcp_token_failed">Не удалось прочитать или сохранить токен. Повторите.</string>
+    <string name="mcp_share">Доступ по MCP</string>
+</resources>

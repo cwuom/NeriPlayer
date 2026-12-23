@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="artist_song_count">
+        <item quantity="other">%d곡</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="other">앨범 %d장</item>
+    </plurals>
+    <plurals name="library_song_count">
+        <item quantity="other">%d곡</item>
+    </plurals>
+    <plurals name="library_video_count">
+        <item quantity="other">동영상 %d개</item>
+    </plurals>
+    <plurals name="library_delete_selected_confirm">
+        <item quantity="other">재생목록 %d개를 삭제할까요? 직후에는 실행취소할 수 있습니다.</item>
+    </plurals>
+</resources>

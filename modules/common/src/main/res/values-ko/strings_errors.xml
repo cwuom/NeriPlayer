@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">복사됨</string>
+    <string name="toast_copy_truncated">내용이 너무 길어 안전한 부분만 복사했습니다</string>
+    <string name="toast_copy_failed">클립보드에 복사할 수 없음</string>
+    <string name="error_cannot_open_output">출력 스트림을 열 수 없음</string>
+    <string name="error_no_play_url">재생 URL을 가져올 수 없음</string>
+    <string name="toast_cache_clear_error">삭제 오류: %s</string>
+    <string name="toast_playback_stopped">여러 곡에 실패해 재생을 중지했습니다</string>
+    <string name="toast_save_failed">저장 실패: %s</string>
+    <string name="snackbar_cookie_empty">쿠키가 없습니다. 로그인했나요?</string>
+    <string name="snackbar_read_failed">읽기 실패: %s</string>
+    <string name="error_bilibili_search">Bilibili 검색 실패: %s</string>
+    <string name="error_netease_search">NetEase 검색 실패: %s</string>
+    <string name="error_netease_risk_control">NetEase 보안 확인이 필요합니다(%1$d). 프록시나 VPN을 끄거나 중국 본토 네트워크를 사용하세요. 로그인해도 도움이 됩니다.</string>
+    <string name="error_netease_throttled">요청이 너무 많습니다(%1$d). 나중에 다시 시도하세요</string>
+    <string name="error_netease_api_code">서버에서 오류 코드 %1$d을(를) 반환했습니다</string>
+    <string name="error_youtube_search">YouTube 검색 실패: %s</string>
+    <string name="error_link_recognition">링크 인식 실패: %s</string>
+    <string name="error_load_playlist">재생목록 불러오기 실패: %s</string>
+    <string name="error_search_failed">검색 실패: %s</string>
+    <string name="error_get_user_id">사용자 ID를 찾을 수 없습니다. DedeUserID가 포함된 전체 쿠키를 가져오거나 다시 로그인하세요.</string>
+    <string name="error_api_code">API가 오류 코드=%d을(를) 반환했습니다</string>
+    <string name="error_missing_node">%s 노드 없음</string>
+    <string name="exception_title">앱 오류</string>
+    <string name="exception_occurred">예외가 발생했습니다:</string>
+    <string name="exception_source">출처: %s</string>
+    <string name="exception_type">유형: %s</string>
+    <string name="exception_message">메시지: %s</string>
+    <string name="exception_no_detail">상세 정보 없음</string>
+    <string name="exception_logged">자세한 오류를 파일에 기록했습니다.</string>
+    <string name="exception_contact">계속 발생하면 앱을 다시 시작하거나 개발자에게 문의하세요.</string>
+    <string name="error_no_app_for_action">이 작업을 할 수 있는 앱이 없습니다</string>
+</resources>

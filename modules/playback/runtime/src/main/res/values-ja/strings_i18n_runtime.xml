@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_playback">NeriPlayerの再生</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics">Xiaomiスーパーアイランド歌詞</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics_description">HyperOSスーパーアイランドの歌詞の更新</string>
+    <string name="notification_xiaomi_super_island_play_pause">再生/一時停止</string>
+</resources>

@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">プレイリストをインポート</string>
+    <string name="playlist_import_entry">クリップボードから取り込む</string>
+    <string name="playlist_import_default_name">インポートしたプレイリスト</string>
+    <string name="playlist_import_status_uncertain">要確認</string>
+    <string name="playlist_import_pick">選択</string>
+    <string name="playlist_import_input_placeholder">1行に1曲：曲名 - アーティスト\nプレイリストのリンクも使えます</string>
+    <string name="playlist_import_paste">貼り付け</string>
+    <string name="playlist_import_clear">消去</string>
+    <string name="playlist_import_clipboard_empty">クリップボードにテキストがありません</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="other">%1$d行</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">曲を認識できません。テキストの形式を確認してください。</string>
+    <string name="playlist_import_parsing">認識中</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="other">%1$d曲</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="other">プレイリストのリンク%1$d件</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="other">重複%1$d件を除外</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="other">上限を超えました。末尾の%1$d曲はインポートされません。</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="other">ほか%1$d曲</item>
+    </plurals>
+    <string name="playlist_import_link_hint">リンク内の曲は照合開始後に読み込みます</string>
+    <string name="playlist_import_order_title">各行の順序</string>
+    <string name="playlist_import_order_auto">自動</string>
+    <string name="playlist_import_order_title_first">曲名が先</string>
+    <string name="playlist_import_order_artist_first">アーティストが先</string>
+    <string name="playlist_import_start">照合を開始</string>
+    <string name="playlist_import_resolving">リンクを読み込み中</string>
+    <string name="playlist_import_matching">曲を照合中</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">キャンセル</string>
+    <string name="playlist_import_name_label">プレイリスト名</string>
+    <string name="playlist_import_name_append">同名のプレイリストがあります。曲はそこに追加されます。</string>
+    <string name="playlist_import_fetch_lyrics">Bilibiliの曲に歌詞を追加</string>
+    <string name="playlist_import_fetch_lyrics_hint">Kugouを優先し、次にQQ Musicを使用</string>
+    <string name="playlist_import_select_all">すべて選択</string>
+    <string name="playlist_import_filter_empty">曲はありません</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">一致する音源がありません</string>
+    <string name="playlist_import_original_text">元のテキスト：%1$s</string>
+    <string name="playlist_import_include">この曲をインポート</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="other">%1$d件のリンクを読み込めません。非公開か期限切れの可能性があります。</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="other">プレイリストの%1$d曲がサービスから返されませんでした</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="other">NetEaseを利用できないため、%1$d曲はBilibiliのみで検索しました。</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">音源を選択</string>
+    <string name="playlist_import_candidates_empty">音源が見つかりません</string>
+    <string name="playlist_import_candidates_skip">この曲はインポートしない</string>
+    <string name="playlist_import_importing">アートワークと歌詞を追加中</string>
+    <string name="playlist_import_importing_plain">プレイリストを保存中</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="other">%1$d曲はすでにプレイリストにありました</item>
+    </plurals>
+    <string name="playlist_import_done_open">プレイリストを開く</string>
+    <string name="playlist_import_done_again">続けてインポート</string>
+    <string name="playlist_import_error_nothing_found">インポートできる曲がありません</string>
+    <string name="playlist_import_error_links_failed">リンクを読み込めません。非公開か期限切れの可能性があります。</string>
+    <string name="playlist_import_error_nothing_selected">インポートする曲を選択してください</string>
+    <string name="playlist_import_error_name_reserved">この名前は予約されています。別の名前をお試しください。</string>
+    <string name="playlist_import_error_save_failed">インポートできません。後でお試しください。</string>
+    <string name="playlist_import_leave_title">インポートを破棄しますか？</string>
+    <string name="playlist_import_leave_message">照合した結果は保存されません。</string>
+    <string name="playlist_import_leave_confirm">破棄</string>
+    <string name="playlist_import_leave_stay">続ける</string>
+    <string name="playlist_import_first_line_as_name">1行目をプレイリスト名にする</string>
+    <string name="playlist_import_source_summary">NetEase %1$d・Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">すべて</string>
+    <string name="playlist_import_filter_uncertain">要確認</string>
+    <string name="playlist_import_filter_unmatched">一致なし</string>
+    <string name="playlist_import_action">インポート</string>
+    <string name="playlist_import_stop">停止</string>
+    <string name="playlist_import_preview">試聴</string>
+    <string name="playlist_import_preview_stop">試聴を停止</string>
+    <string name="playlist_import_error_preview_failed">試聴できません。後でお試しください。</string>
+    <string name="playlist_import_error_preview_blocked">「一緒に聴く」の利用中は試聴できません</string>
+    <string name="playlist_import_done_stat_added">インポート済み</string>
+    <string name="playlist_import_done_stat_lyrics">歌詞を追加</string>
+    <string name="playlist_import_done_finish">完了</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">%1$d曲を選択中</item>
+    </plurals>
+    <string name="playlist_import_review_ready">照合完了</string>
+    <string name="playlist_import_section_tracks">曲</string>
+    <string name="playlist_import_select_none">選択を解除</string>
+    <string name="playlist_import_name_new">新しいプレイリストを作成します</string>
+    <string name="playlist_import_done_title">インポート完了</string>
+    <string name="playlist_import_done_created">「%1$s」を作成しました</string>
+    <string name="playlist_import_done_appended">「%1$s」に追加しました</string>
+</resources>

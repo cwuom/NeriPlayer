@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="one">Восстановлен %1$d параметр приложения</item>
+        <item quantity="few">Восстановлено %1$d параметра приложения</item>
+        <item quantity="many">Восстановлено %1$d параметров приложения</item>
+        <item quantity="other">Восстановлено %1$d параметра приложения</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="one">Восстановлен %1$d параметр совместного прослушивания</item>
+        <item quantity="few">Восстановлено %1$d параметра совместного прослушивания</item>
+        <item quantity="many">Восстановлено %1$d параметров совместного прослушивания</item>
+        <item quantity="other">Восстановлено %1$d параметра совместного прослушивания</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="one">Восстановлен %1$d вход в аккаунт</item>
+        <item quantity="few">Восстановлено %1$d входа в аккаунты</item>
+        <item quantity="many">Восстановлено %1$d входов в аккаунты</item>
+        <item quantity="other">Восстановлено %1$d входа в аккаунты</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="one">Восстановлена %1$d настройка синхронизации</item>
+        <item quantity="few">Восстановлены %1$d настройки синхронизации</item>
+        <item quantity="many">Восстановлено %1$d настроек синхронизации</item>
+        <item quantity="other">Восстановлено %1$d настройки синхронизации</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="one">Каждую %1$d минуту</item>
+        <item quantity="few">Каждые %1$d минуты</item>
+        <item quantity="many">Каждые %1$d минут</item>
+        <item quantity="other">Каждые %1$d минуты</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="one">Синхронизировать историю не чаще раза в %1$d минуту</item>
+        <item quantity="few">Синхронизировать историю не чаще раза в %1$d минуты</item>
+        <item quantity="many">Синхронизировать историю не чаще раза в %1$d минут</item>
+        <item quantity="other">Синхронизировать историю не чаще раза в %1$d минуты</item>
+    </plurals>
+</resources>

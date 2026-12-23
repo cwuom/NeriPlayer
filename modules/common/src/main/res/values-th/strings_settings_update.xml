@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">การอัปเดตแอป</string>
+    <string name="settings_app_update_desc">การตรวจอัตโนมัติ ช่องทาง และการอัปเดตส่วนต่าง</string>
+    <string name="settings_app_update_check">ตรวจอัตโนมัติ</string>
+    <string name="settings_app_update_check_desc">ตรวจหารุ่นใหม่ตอนเปิดแอป</string>
+    <string name="settings_app_update_channel">ช่องทางอัปเดต</string>
+    <string name="settings_app_update_channel_desc">บิลด์ที่คุณจะได้รับ</string>
+    <string name="settings_app_update_delta">อัปเดตส่วนต่าง</string>
+    <string name="settings_app_update_delta_desc">ดาวน์โหลดเฉพาะส่วนที่เปลี่ยน</string>
+</resources>

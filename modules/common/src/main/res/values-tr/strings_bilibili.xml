@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_bili_cc_subtitle_lyrics">Bilibili CC altyazı sözleri</string>
+    <string name="settings_bili_cc_subtitle_lyrics_desc">Video altyazılarını söz olarak kullanır. Bilibili oturumu gerekir.</string>
+    <string name="settings_bili_cc_subtitle_language">CC altyazı parçası</string>
+    <string name="settings_bili_cc_subtitle_language_desc">Bunu Diğer seçenekler\'den de değiştirebilirsiniz</string>
+    <string name="settings_bili_cc_subtitle_ai_only">Yedek olarak yapay zeka altyazısı</string>
+    <string name="settings_bili_cc_subtitle_ai_only_desc">Başka altyazı yoksa otomatik oluşturulanları kullanır</string>
+</resources>

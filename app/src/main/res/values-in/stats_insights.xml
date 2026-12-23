@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">Sering diputar</string>
+    <string name="stats_rank_description">Porsi waktu dengar</string>
+    <string name="stats_artist_tab">Artis · %1$s</string>
+    <string name="stats_album_tab">Album · %1$s</string>
+    <string name="stats_spotlight">Lagu dengan waktu dengar terlama</string>
+    <string name="stats_weekday_mode">Hari</string>
+    <string name="stats_hour_mode">Jam</string>
+    <string name="stats_rhythm">Ritme mendengarkan</string>
+    <string name="stats_peak">Puncak</string>
+    <string name="stats_previous_slot">Slot waktu sebelumnya</string>
+    <string name="stats_next_slot">Slot waktu berikutnya</string>
+    <string name="stats_active_days">Hari mendengarkan</string>
+    <string name="stats_daily_average">Rata-rata per hari mendengarkan</string>
+    <string name="stats_play_average">Rata-rata per pemutaran</string>
+    <string name="stats_share_label">Porsi waktu</string>
+    <string name="stats_exact_duration">%1$dj %2$dm %3$ddtk</string>
+    <string name="stats_short_hour">%1$dj %2$dm</string>
+    <string name="stats_short_min">%1$dm</string>
+    <string name="stats_short_sec">%1$ddtk</string>
+    <string name="stats_rank_detail_close">Tutup</string>
+    <string name="stats_chart_selected">%1$s, didengarkan %2$s</string>
+    <string name="stats_rank_more">Tampilkan %1$d teratas</string>
+    <string name="stats_rank_less">Lebih sedikit</string>
+    <string name="stats_top_track_action">Putar %1$s</string>
+    <string name="stats_since_date">Pertama tercatat %1$s</string>
+    <string name="stats_exact_minutes">%1$dm %2$ddtk</string>
+    <string name="stats_album_rank">Album · No. %1$d</string>
+    <string name="stats_artist_rank">Artis · No. %1$d</string>
+</resources>

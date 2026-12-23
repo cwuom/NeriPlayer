@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s обложка</string>
+    <string name="media_folder_persist_permission_failed">Не удалось сохранить доступ к папке. После перезапуска треки могут быть недоступны.</string>
+    <string name="media_favorite_netease_album">Альбом NetEase</string>
+    <string name="media_follow_load_failed">Не удалось загрузить локальное избранное</string>
+    <string name="media_follow_save_failed">Не удалось сохранить локальную подписку</string>
+    <string name="storage_permission_lost_title">Доступ к хранилищу истёк</string>
+    <string name="storage_permission_lost_download_streaming">Нет доступа к папке загрузок, треки играют из сети. Разрешите доступ, чтобы слушать офлайн.</string>
+    <string name="storage_permission_lost_download_check">Папка загрузок не открывается. Треки будут играть из сети, скачивание может не работать. Разрешите доступ снова.</string>
+    <string name="storage_permission_lost_local_streaming">Нет доступа к папке трека, он играет из сети. Разрешите доступ, чтобы играл файл.</string>
+    <string name="storage_permission_lost_local_skipped">Нет доступа к папке трека, треки пропущены. Разрешите доступ снова.</string>
+    <string name="storage_permission_lost_directory">Папка: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Трек не открывается. Импортируйте его снова из локальной музыки.</string>
+    <string name="storage_permission_lost_skipped_notice">Нет доступа к папке. Часть треков пропущена.</string>
+    <string name="storage_permission_reauthorize">Разрешить снова</string>
+    <string name="storage_permission_later">Позже</string>
+    <string name="storage_permission_restored">Доступ восстановлен</string>
+    <string name="storage_permission_mismatch">Это другая папка. Выберите исходную.</string>
+    <string name="storage_permission_restore_failed">Доступ не восстановлен. Выберите исходную папку и повторите.</string>
+</resources>

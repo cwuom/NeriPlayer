@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webdav_cleartext_warning">HTTP non è criptato. Altri possono leggere password e dati. Usa HTTPS se puoi.</string>
+    <string name="webdav_cleartext_confirm_title">Usare una connessione HTTP non sicura?</string>
+    <string name="webdav_cleartext_confirm_message">La password WebDAV sarà inviata senza crittografia e altri sulla rete potrebbero leggerla. Usa HTTPS se puoi.</string>
+    <string name="webdav_cleartext_confirm">Verifica e salva comunque</string>
+    <string name="webdav_cleartext_cancel">Torna a modificare</string>
+</resources>

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="feedback_history_not_ready">Cronologia non disponibile. Riprova più tardi.</string>
+    <string name="feedback_stats_not_ready">Statistiche non disponibili. Riprova più tardi.</string>
+    <string name="feedback_backup_input_unavailable">Impossibile aprire il file di backup</string>
+    <string name="feedback_backup_exceeds_memory">Memoria insufficiente per ripristinare il backup. Riavvia l\'app e riprova.</string>
+    <string name="feedback_backup_no_playlists">Il file di backup non contiene playlist</string>
+    <string name="feedback_value">%1$s: %2$s</string>
+    <string name="feedback_lines">%1$s\n%2$s</string>
+    <string name="failure_unknown_host">Server non trovato. Controlla la rete o il proxy.</string>
+    <string name="failure_connect">Impossibile connettersi al server. Riprova più tardi.</string>
+    <string name="failure_timeout">Connessione scaduta. Riprova più tardi.</string>
+    <string name="failure_secure_connection">Connessione sicura non riuscita. Controlla orologio e proxy.</string>
+    <string name="failure_connection_lost">Connessione interrotta. Riprova.</string>
+    <string name="failure_file_missing">Il file manca o non è accessibile.</string>
+    <string name="failure_permission">Permesso negato.</string>
+    <string name="failure_unknown">Errore sconosciuto</string>
+    <string name="server_failure_authentication">Accesso al server scaduto. Accedi di nuovo.</string>
+    <string name="server_failure_forbidden">Questo account non ha il permesso.</string>
+    <string name="server_failure_not_found">Il server musicale non ha trovato questo elemento.</string>
+    <string name="server_failure_rate_limited">Troppe richieste. Riprova più tardi.</string>
+    <string name="server_failure_unavailable">Server musicale temporaneamente non disponibile.</string>
+    <string name="server_failure_unsupported">Il server musicale non lo supporta.</string>
+    <string name="server_failure_invalid_response">Il server musicale ha inviato una risposta incompleta.</string>
+    <string name="server_failure_account">Account del server non disponibile. Controlla le Impostazioni.</string>
+    <string name="server_failure_changed">Le impostazioni del server musicale sono cambiate. Riprova.</string>
+</resources>

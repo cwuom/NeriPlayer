@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">Proksi kustom</string>
+    <string name="settings_custom_proxy_desc">Untuk permintaan baru, pemutaran, dan unduhan. Tanpa autentikasi.</string>
+    <string name="network_proxy_off">Nonaktif</string>
+    <string name="network_proxy_disabled">Proksi kustom nonaktif</string>
+    <string name="network_proxy_priority">Proksi kustom aktif.</string>
+    <string name="network_proxy_host">Nama host atau alamat IP</string>
+    <string name="network_proxy_port">Port (1–65535)</string>
+    <string name="settings_dns_over_https">DNS over HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">Untuk koneksi baru. Tidak dipakai untuk nama lokal atau di balik proksi.</string>
+    <string name="network_system_dns">DNS sistem</string>
+    <string name="network_custom_dns">Penyedia kustom</string>
+    <string name="network_resolver_url">URL resolver HTTPS</string>
+    <string name="network_webview_proxy_unavailable">WebView tidak bisa memakai proksi ini. Perbarui Android System WebView, atau matikan proksi kustom dan Lewati proksi sistem, lalu buka login lagi.</string>
+</resources>

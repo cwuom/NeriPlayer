@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">Proxy tùy chỉnh</string>
+    <string name="settings_custom_proxy_desc">Cho yêu cầu mới, phát và tải xuống. Không xác thực.</string>
+    <string name="network_proxy_off">Tắt</string>
+    <string name="network_proxy_disabled">Proxy tùy chỉnh đã tắt</string>
+    <string name="network_proxy_priority">Proxy tùy chỉnh đang hoạt động.</string>
+    <string name="network_proxy_host">Tên máy chủ hoặc địa chỉ IP</string>
+    <string name="network_proxy_port">Cổng (1–65535)</string>
+    <string name="settings_dns_over_https">DNS qua HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">Cho kết nối mới. Không dùng cho tên nội bộ hoặc khi qua proxy.</string>
+    <string name="network_system_dns">DNS hệ thống</string>
+    <string name="network_custom_dns">Nhà cung cấp tùy chỉnh</string>
+    <string name="network_resolver_url">URL máy phân giải HTTPS</string>
+    <string name="network_webview_proxy_unavailable">WebView không dùng được proxy này. Cập nhật Android System WebView, hoặc tắt proxy tùy chỉnh và Bỏ qua proxy hệ thống, rồi mở lại đăng nhập.</string>
+</resources>
