@@ -79,14 +79,27 @@ struct RootView: View {
 }
 
 /// 断网时顶上的一小条，恢复以后自己收起
+/// 没网时说清楚还能听什么，点一下就到
 private struct OfflineNotice: View {
+    @Environment(Router.self) private var router
+
     var body: some View {
-        Label("当前处于脱机模式", systemImage: "wifi.slash")
+        Button { router.open(.downloads) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi.slash")
+                Text("没有网络，下载过的歌还能听")
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+            }
             .font(.footnote.weight(.medium))
             .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 5)
-            .background(Color(.secondarySystemGroupedBackground))
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .background(Color(.secondarySystemGroupedBackground))
     }
 }
 

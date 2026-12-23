@@ -327,6 +327,10 @@ final class AppModel {
     }
 
     private func networkChanged(online: Bool, cellular: Bool) {
+        #if DEBUG
+        // 模拟器没有飞行模式，启动时带 -launch.offline YES 就当没有网
+        let online = online && !UserDefaults.standard.bool(forKey: "launch.offline")
+        #endif
         AppLog.app.notice("network: \(online ? (cellular ? "cellular" : "wifi") : "offline", privacy: .public)")
         // 之前收到的记在旧的网络上
         saveTraffic()
