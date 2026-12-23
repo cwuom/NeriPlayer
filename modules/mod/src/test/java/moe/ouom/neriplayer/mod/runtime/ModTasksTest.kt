@@ -75,6 +75,24 @@ class ModTasksTest {
     }
 
     @Test
+    fun aTaskThatIsRunningOrWaitingIsNotQueuedAgain() = runTest {
+        val slow = mod("slow", ModTask("first", 1f), ModTask("second", 1f))
+        val mods = MutableStateFlow(listOf(slow, mod("quick", ModTask("sync", 1f))))
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            ModTasks(file) { start + currentTime }.follow(mods) { modId, task ->
+                ran += "$modId/$task@${currentTime / HOUR}"
+                if (task == "first" && currentTime < 2 * HOUR) delay(7 * HOUR / 2)
+            }
+        }
+        fun of(mod: String) = ran.filter { it.startsWith(mod) }
+        advanceTimeBy(5 * HOUR - 60_000)
+        assertEquals("what came due in between is dropped", listOf("slow/first@1", "slow/second@4"), of("slow"))
+        assertEquals("other mods keep their time", (1..4).map { "quick/sync@$it" }, of("quick"))
+        advanceTimeBy(HOUR)
+        assertEquals("then it goes on as before", listOf("slow/first@5", "slow/second@5"), of("slow").drop(2))
+    }
+
+    @Test
     fun whatIsNotDoneAsAskedIsSaid() {
         val tasks = List(11) { ModTask("t$it", if (it == 0) 0.1f else 5f) }
         assertEquals(

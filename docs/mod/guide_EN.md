@@ -522,6 +522,7 @@ Register tasks at the top level. No permission is needed. A mod can have up to 1
 - Tasks run only while the app is open. They never wake the phone at night. A task that was missed while the app was closed runs once after the app is opened, no matter how many times it was missed.
 - The first run comes after one full interval. If something should happen right away, add a button to the settings.
 - A run may take up to 5 minutes. Split larger work over several runs and keep your place in `neri.storage`.
+- The tasks of one mod run one after the other. If the last run of a task has not finished or is still waiting when the next one is due, the next one is skipped.
 - No user is involved, so a task cannot open dialogs, copy, share, or remove songs from platform accounts. Use `neri.ui.toast` to tell the user something.
 - After a failure the task waits for the next interval. Do not rely on it for anything where timing matters.
 
