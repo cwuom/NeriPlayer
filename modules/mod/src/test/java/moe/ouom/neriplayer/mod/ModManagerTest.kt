@@ -9,10 +9,14 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
@@ -219,6 +223,19 @@ class ModManagerTest {
         harness.waitFor("the list for the tabs") { restarted.steadyMods.value.orEmpty().any { it.id == ID } }
     }
 
+    /** 更新写进了磁盘，新脚本还没说自己有什么，应用就关了 */
+    @Test
+    fun aModThatNeverSaidWhatItHasIsStartedAgain() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions") }
+        assertFalse("Who" in "$records")
+        index.writeText(JsonArray(records).toString())
+        val restarted = harness.create()
+        harness.waitFor("its menu") { restarted.find(ID)?.contributions?.menu?.singleOrNull()?.title == "Who" }
+    }
+
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
         val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
@@ -422,7 +439,7 @@ class ModManagerTest {
         harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
         repeat(3) { attempt ->
             assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
-            harness.connector.died(setOf(ID, "com.example.stopped"))
+            harness.connector.died(setOf(ID))
             harness.waitFor("crash ${attempt + 1}") { harness.log(ID).split("script process crashed").size > attempt + 1 }
         }
         harness.waitFor("halt") { manager.haltNews.value.singleOrNull()?.id == ID }
@@ -445,9 +462,12 @@ class ModManagerTest {
         harness.install(neri(hook, "permission lyrics.modify"))
         harness.install(neri(hook, "permission lyrics.modify").replace(ID, "com.example.second"))
         transform(buildJsonObject { put("lyric", "") }, 5_000)
-        harness.connector.died(setOf(ID, "com.example.second"))
-        // 重新连上说明上一次已经处理完了
-        assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+        // 编辑器正在检查的脚本也在里面运行，它不是装着的模组
+        for (running in listOf(setOf(ID, "com.example.second"), setOf(ID, "check"))) {
+            harness.connector.died(running)
+            // 重新连上说明上一次已经处理完了
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+        }
         assertFalse("script process crashed" in harness.log(ID) + harness.log("com.example.second"))
     }
 

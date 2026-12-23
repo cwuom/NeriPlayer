@@ -167,19 +167,18 @@ private fun ModSourcePane(
 /** 页面代替了音源那一页时，换了账号，或者在应用里改过这个平台的歌单，都要重新载入 */
 @Composable
 private fun ModSourcePageUpkeep(source: ModSourceEntry, page: ModPageViewModel) {
-    RefreshForNewOwner(source, source.account.orEmpty(), page::retry)
+    LaunchedEffect(page, source.account) { page.follow(source.account.orEmpty()) }
+    RetryAfterLogin(source, page::retry)
     LaunchedEffect(source.id, page) { AppContainer.mods.editedPlaylists.collect { if (it == source.id) page.retry() } }
 }
 
-/** [owner] 变了以后，原来的歌单和推荐都不再属于这个账号。登录过期后又登录好了，刚才没取到的也再取一次 */
+/** 登录过期后又登录好了，刚才没取到的再取一次 */
 @Composable
-private fun RefreshForNewOwner(source: ModSourceEntry, owner: String, refresh: () -> Unit) {
-    var shownOwner by rememberSaveable(source.id) { mutableStateOf(owner) }
+private fun RetryAfterLogin(source: ModSourceEntry, retry: () -> Unit) {
     var wasExpired by rememberSaveable(source.id) { mutableStateOf(false) }
-    LaunchedEffect(source.id, owner, source.login) {
+    LaunchedEffect(source.id, source.login) {
         val expired = source.login == ModSourceLogin.Expired
-        if (shownOwner != owner || wasExpired && !expired) refresh()
-        shownOwner = owner
+        if (wasExpired && !expired) retry()
         wasExpired = expired
     }
 }
@@ -195,13 +194,13 @@ private fun ColumnScope.ModSourceContent(
     request: (ModSourceEntry) -> ModBrowseRequest?
 ) {
     val wanted = request(selected)
-    LaunchedEffect(wanted) {
+    // 登录或退出后，原来的歌单和推荐都不再属于这个账号，更新模组后也要重新取
+    LaunchedEffect(wanted, selected.owner) {
         val changed = vm.state.value.request != null && vm.state.value.request != wanted
-        vm.show(wanted)
+        vm.show(wanted, selected.owner)
         if (changed) listState.scrollToItem(0)
     }
-    // 更新模组以后也要重新取
-    RefreshForNewOwner(selected, "${selected.version}/${selected.account}", vm::refresh)
+    RetryAfterLogin(selected, vm::refresh)
     val state by vm.state.collectAsStateWithLifecycle()
     val opener = rememberModOpener()
     ModSourceLoginNotice(selected, look.library)

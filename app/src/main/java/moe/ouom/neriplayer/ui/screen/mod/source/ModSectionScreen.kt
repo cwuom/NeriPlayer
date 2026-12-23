@@ -52,7 +52,8 @@ internal fun ModSectionScreen(
     mods: AppMods = AppContainer.mods
 ) {
     val vm = rememberModBrowse("mod-section:$modId:${section.id}", mods)
-    LaunchedEffect(vm) { vm.show(ModBrowseRequest.Section(modId, section)) }
+    val owner = rememberModContentOwner(modId, mods)
+    LaunchedEffect(vm, owner) { vm.show(ModBrowseRequest.Section(modId, section), owner) }
     val state by vm.state.collectAsStateWithLifecycle()
     val opener = rememberModOpener(mods)
     val listState = rememberLazyListState()

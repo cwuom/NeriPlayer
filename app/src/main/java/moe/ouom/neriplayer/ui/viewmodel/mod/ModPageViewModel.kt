@@ -51,6 +51,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     private val edits = ArrayList<Job>()
     private val presses = ArrayList<Job>()
     private val viewers = HashSet<Any>()
+    private val accounts = ModContentOwner()
     val state: StateFlow<ModPageState> = view.state
 
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
@@ -116,6 +117,11 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
 
     fun retry() {
         viewModelScope.launch { view.load() }
+    }
+
+    /** 页面代替了音源那一页时用。[account] 换了，里面的歌单和推荐就不再属于这个账号 */
+    fun follow(account: String) {
+        if (accounts.moveTo(account)) retry()
     }
 
     fun dismissError() = view.dismissError()

@@ -43,7 +43,7 @@ internal object SafeModeManager {
             else -> ModCrashKind.Other
         }
         try {
-            if (!settleModCrash(context, report?.let { ModCrashReport(it.file.name, CrashReportStore.pendingSince(context), kind, it.previewContent) })) return
+            if (!settleModCrash(context, report?.let { ModCrashReport(it.file.name, kind, it.previewContent) })) return
             NPLogger.w(TAG, "The previous crash was caused by a mod, starting normally without it")
             SafeModeCrashReports(context).clearPendingReport()
         } catch (error: RuntimeException) {

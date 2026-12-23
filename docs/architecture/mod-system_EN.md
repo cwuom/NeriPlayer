@@ -122,21 +122,20 @@ A failing script cannot reach the app. Only three things of a mod live in the ap
 | What the crash looks like | Verdict |
 |---|---|
 | An exception while measuring or drawing the content of one mod | It is that mod. `Modifier.modContent` wraps every piece of content, notes the name when an exception passes and throws it on unchanged |
-| The stack trace goes through the code that draws content blocks | It is the mod with content there if there is only one. With several, all of them are suspects |
-| A native crash whose report says the sound chain was at work | It is the mod in the chain if there is only one. The crash handler writes this line, based on the thread the chain runs on. Right after a change of chain, the previous one counts as well |
-| A native crash on the system's render thread while a shader is on trial | It is the mod on trial if there is only one. With several, all of them are suspects |
-| A native crash on another thread while a shader is on trial | Only a suspect. The threads that compile shaders do other work too |
+| A native crash whose report says the sound chain was at work | It is that mod if only one has used sound effects since the app was opened. With several, all of them are suspects, because nothing here knows when a replaced chain really stops. The crash handler writes this line, based on the thread the chain runs on |
+| A native crash on the system's render thread while a shader is on trial | It is that mod if no other mod has a shader in use. Otherwise all of them are suspects |
+| A native crash on the threads that compile shaders | Only suspects. A lot of other work runs there |
 | Any other crash on the main thread while mod content is there | Only suspects. Running out of memory counts here too: whoever failed to get memory last is not necessarily the one using it |
 
-At the next launch, `ModCrashRecovery` reads these notes before the mod system starts. If the mod is known, it is marked `ModHalt.Crashed`, the app starts normally and a dialog explains it. If there are only suspects, the app opens in safe mode, names them and lets the user decide. Two crashes in mod content within 10 minutes also settle it if exactly one mod was there both times; a mod that was updated or turned on again in between starts from zero. A mod that only happened to be on screen stays a suspect however often that happens, because mods must not answer for the app's own faults. Freezes (ANR) are not blamed on mods, because the notes of that moment do not show the cause.
+At the next launch, `ModCrashRecovery` reads these notes before the mod system starts. If the mod is known, it is marked `ModHalt.Crashed`, the app starts normally and a dialog explains it. If there are only suspects, the app opens in safe mode, names them and lets the user decide. A mod that only happened to be at work stays a suspect however often that happens, because mods must not answer for the app's own faults. Freezes (ANR) are not blamed on mods, because the notes of that moment do not show the cause.
 
-If the crash log could not be written, there is no report and no safe mode. The notes that `ModCrashWatch` wrote at the moment of the crash still name the mod. Once the mod is known, its name is saved before it is turned off, so safe mode can still list it when a full disk prevented that.
+If the crash log could not be written, there is no report and no safe mode. The notes that `ModCrashWatch` wrote at the moment of the crash still name the mod. Once the mod is known, its name is saved before it is turned off, so safe mode can still list it when a full disk prevented that, even when the name could not be written either.
 
 The app only starts normally if at least one running mod was turned off. The number of mods is finite, so the app cannot crash and restart forever. If it still crashes afterwards, it opens in safe mode.
 
 All of this is inference. Safe mode, the dialog and the page of the mod say "most likely", and the user can turn the mod on again at any time.
 
-Notes about shaders and sound are written to disk while the app runs, because nothing can be written during a native crash. They only change when an effect is switched on or off. What is on screen changes with every scroll, so it stays in memory and the exception handler writes it at the moment of the crash.
+Notes about shaders and sound are written to disk while the app runs, because nothing can be written during a native crash. They only change when an effect is switched on or off. Records above 64 KB are not read, so a broken one cannot slow down the start. What is on screen changes with every scroll, so it stays in memory and the exception handler writes it at the moment of the crash.
 
 ### Icons and text
 

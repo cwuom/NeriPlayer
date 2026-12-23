@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">ปุ่มควบคุมหน้ากำลังเล่น</string>
     <string name="settings_personalization_playback_controls_section_desc">ปรับการเปิดหน้าจอค้าง สไตล์ Dock และเลย์เอาต์แท็บ</string>
     <string name="settings_lyrics_appearance_section">เนื้อเพลงและแบบอักษร</string>
-    <string name="settings_lyrics_appearance_section_desc">ปรับคำแปลเนื้อเพลงและขนาดตัวอักษร</string>
+    <string name="settings_lyrics_appearance_section_desc">ปรับคำแปลเนื้อเพลง ขนาดตัวอักษร และระยะห่างบรรทัด</string>
     <string name="settings_personalization_background_section">รูปพื้นหลัง</string>
     <string name="settings_personalization_background_section_desc">เลือกพื้นหลังกำหนดเองและความเข้มการแสดง</string>
     <string name="settings_display">การตั้งค่าการแสดงผล</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">ตัวอักษรคำแปลหน้าปก</string>
     <string name="settings_lyrics_page_lyric_font_size">ตัวอักษรหน้าเนื้อเพลง</string>
     <string name="settings_lyrics_page_translation_font_size">ตัวอักษรคำแปลหน้าเนื้อเพลง</string>
+    <string name="settings_lyrics_line_spacing">ระยะห่างบรรทัดเนื้อเพลง</string>
+    <string name="settings_lyrics_line_spacing_desc">ใช้กับหน้าปก เนื้อเพลงเต็มหน้าจอ และเนื้อเพลงลอย</string>
     <string name="settings_lyrics_font_scale_value">ปัจจุบัน: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">เนื้อเพลง %1$d%% · คำแปล %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">ตั้งขนาดของแต่ละหน้าแยกกัน</string>

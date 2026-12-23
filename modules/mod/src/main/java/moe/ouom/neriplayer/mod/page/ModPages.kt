@@ -37,8 +37,8 @@ internal interface PageHost {
     fun log(modId: String, message: String)
     fun open(modId: String, target: ModPageTarget)
 
-    /** 应用自带图标的名字对应的样子 */
-    fun glyph(name: String): ModIcon? = null
+    /** 应用自带图标的名字和样子 */
+    suspend fun glyphs(): Map<String, ModIcon> = emptyMap()
 
     /** 首页要在脚本启动以前就画出来，所以留着上次的样子 */
     fun frames(modId: String, target: ModPageTarget): PageFrames? = null

@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -18,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -45,6 +47,7 @@ import moe.ouom.neriplayer.ui.screen.tab.explore.SearchLoadingMoreRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.SongRow
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
+import moe.ouom.neriplayer.ui.viewmodel.mod.contentOwner
 
 /** 四首一页的那种歌曲列表另外要用到的 */
 internal class SongPageTools(val favorites: FavoriteSongLookup, val onFavorite: (SongItem) -> Unit, val onMessage: (String) -> Unit)
@@ -96,6 +99,13 @@ internal fun rememberModTargetOpener(): (ModTarget) -> Unit {
 @Composable
 internal fun rememberModBrowse(key: String, mods: AppMods = AppContainer.mods): ModBrowseViewModel =
     viewModel(key = key) { ModBrowseViewModel(mods.catalog, mods.lists, mods.editedPlaylists, mods.sources.collections) }
+
+/** 详情页开着的时候模组也可能更新或者换账号。还没读出来时是 null */
+@Composable
+internal fun rememberModContentOwner(modId: String, mods: AppMods): String? {
+    val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
+    return installed?.firstOrNull { it.id == modId }?.contentOwner
+}
 
 /** 探索页的一个分区：歌竖着排，其余是一排封面 */
 internal fun LazyListScope.modSection(modId: String, index: Int, section: ModExploreSection, rows: ModSongRows, opener: ModOpener) {

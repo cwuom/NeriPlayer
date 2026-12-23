@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.settings
 
 import androidx.datastore.preferences.core.Preferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_CENTER
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
@@ -47,6 +48,7 @@ internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreference
         alignment = valueOr(SettingsKeys.FLOATING_LYRICS_ALIGNMENT, FLOATING_LYRICS_ALIGNMENT_CENTER),
         showTranslation = valueOr(SettingsKeys.FLOATING_LYRICS_SHOW_TRANSLATION, true),
         revealAnimationEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_REVEAL_ANIMATION_ENABLED, true),
+        lineSpacingScale = valueOr(SettingsKeys.LYRIC_LINE_SPACING_SCALE, DEFAULT_LYRIC_LINE_SPACING_SCALE),
         sideIsland = toFloatingLyricsSideIsland()
     ).normalized()
 }

@@ -41,6 +41,9 @@ internal data class ModSourceEntry(
     /** [place] 是媒体库还是探索页。返回 null 时由应用来画 */
     fun pageAt(place: String): ModPageLink? = page ?: places[place]
 
+    /** 和 [moe.ouom.neriplayer.ui.viewmodel.mod.contentOwner] 一样，哪个版本、哪个账号 */
+    val owner: String get() = "$version/$account"
+
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
 

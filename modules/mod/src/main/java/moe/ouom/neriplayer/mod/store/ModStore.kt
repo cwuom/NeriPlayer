@@ -34,6 +34,10 @@ internal open class ModStore(private val root: File) {
     @Volatile
     private var foreign: List<JsonObject> = emptyList()
 
+    /** 索引就在那里，却没读出来。这时写回去会把所有模组都弄丢 */
+    @Volatile
+    private var unread = false
+
     fun loadAll(): List<InstalledMod> = try {
         readAll()
     } catch (error: IOException) {
@@ -44,6 +48,7 @@ internal open class ModStore(private val root: File) {
     /** 读不出来时抛出，不能当成“一个模组都没有”。一条一条地读，看不懂其中一个不影响其余的 */
     fun readAll(): List<InstalledMod> {
         if (!index.exists()) return emptyList()
+        unread = true
         val unknown = ArrayList<JsonObject>()
         val mods = try {
             json.parseToJsonElement(index.readText()).jsonArray.map(JsonElement::jsonObject).mapNotNull { record ->
@@ -55,6 +60,7 @@ internal open class ModStore(private val root: File) {
             emptyList()
         }
         foreign = unknown
+        unread = false
         return mods
     }
 
@@ -73,6 +79,7 @@ internal open class ModStore(private val root: File) {
 
     /** 写成功了才换掉记着的那一份，写不进去时下次还能照原样再来 */
     private fun writeIndex(mods: List<InstalledMod>, others: List<JsonObject>) {
+        if (unread && index.exists()) throw IOException("the mod index could not be read, so it is left alone")
         val known = mods.mapTo(HashSet(), InstalledMod::id)
         val kept = others.filterNot { idOf(it) in known }
         index.writeTextAtomically(JsonArray(mods.map(json::encodeToJsonElement) + kept).toString())

@@ -60,10 +60,10 @@ object ModManifestParser {
     private val settingKey = Regex("[A-Za-z][A-Za-z0-9_]{0,63}")
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** 每个模组一个目录，应用自己记东西的文件和它们放在一起，像 index.json 这样的名字不能撞上 */
-    private val ownFile = Regex("[a-z0-9_-]+\\.(json|txt)")
+    /** 每个模组一个目录，应用自己记东西的这些文件和它们放在一起，名字不能撞上 */
+    private val ownFiles = setOf("index.json", "index.broken.json", "effects.json", "tasks.json", "running.json", "suspects.json", "bundle.txt")
 
-    fun isValidId(id: String): Boolean = id.length <= ID_CHARS && identifier.matches(id) && !ownFile.matches(id)
+    fun isValidId(id: String): Boolean = id.length <= ID_CHARS && identifier.matches(id) && id !in ownFiles
 
     /**
      * [language] 是界面语言标签，`@name:en` 这类带语言的标签优先于不带的。

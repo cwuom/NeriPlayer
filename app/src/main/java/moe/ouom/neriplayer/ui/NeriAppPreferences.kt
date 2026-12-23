@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -60,6 +61,7 @@ internal class NeriAppPreferences(
     nowPlayingCoverBlurAmount: State<Float>,
     nowPlayingCoverBlurDarken: State<Float>,
     lyricFontScales: State<LyricFontScales>,
+    lyricLineSpacingScale: State<Float>,
     backgroundImageUri: State<String?>,
     backgroundImageBlur: State<Float>,
     backgroundImageAlpha: State<Float>,
@@ -102,6 +104,7 @@ internal class NeriAppPreferences(
     val nowPlayingCoverBlurAmount by nowPlayingCoverBlurAmount
     val nowPlayingCoverBlurDarken by nowPlayingCoverBlurDarken
     val lyricFontScales by lyricFontScales
+    val lyricLineSpacingScale by lyricLineSpacingScale
     val backgroundImageUri by backgroundImageUri
     val backgroundImageBlur by backgroundImageBlur
     val backgroundImageAlpha by backgroundImageAlpha
@@ -189,6 +192,9 @@ internal fun rememberNeriAppPreferences(
     val lyricFontScales = repo.lyricFontScalesFlow.collectAsStateWithLifecycle(
         initialValue = repo.defaultLyricFontScales
     )
+    val lyricLineSpacingScale = repo.lyricLineSpacingScaleFlow.collectAsStateWithLifecycle(
+        initialValue = DEFAULT_LYRIC_LINE_SPACING_SCALE
+    )
     val backgroundImageUri = repo.backgroundImageUriFlow.collectAsStateWithLifecycle(initialValue = null)
     val backgroundImageBlur = repo.backgroundImageBlurFlow.collectAsStateWithLifecycle(initialValue = 0f)
     val backgroundImageAlpha = repo.backgroundImageAlphaFlow.collectAsStateWithLifecycle(initialValue = 0.3f)
@@ -242,6 +248,7 @@ internal fun rememberNeriAppPreferences(
             nowPlayingCoverBlurAmount = nowPlayingCoverBlurAmount,
             nowPlayingCoverBlurDarken = nowPlayingCoverBlurDarken,
             lyricFontScales = lyricFontScales,
+            lyricLineSpacingScale = lyricLineSpacingScale,
             backgroundImageUri = backgroundImageUri,
             backgroundImageBlur = backgroundImageBlur,
             backgroundImageAlpha = backgroundImageAlpha,
