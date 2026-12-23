@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import org.junit.Assert.assertEquals
@@ -90,7 +91,8 @@ class LibraryModTabReturnTest {
 
     @Test
     fun `another tab swiped to while waiting is kept`() = leavesWhileWaiting {
-        rule.onNodeWithTag("pages").performTouchInput { swipeLeft() }
+        assertEquals("the page of the mod was the last one", LibraryTab.NETEASE, tabs.tabs[pager.currentPage])
+        rule.onNodeWithTag("pages").performTouchInput { swipeRight() }
     }
 
     @Test

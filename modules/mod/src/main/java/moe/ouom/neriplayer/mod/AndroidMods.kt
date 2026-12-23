@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.mod
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
+import android.os.Build
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
@@ -40,10 +43,20 @@ fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(
  *
  * 要在模组系统启动之前调用
  */
-fun settleModCrash(context: Context, report: ModCrashReport?): ModCrashOutcome = ModCrashRecovery(modsDirectory(context)).settle(report)
+fun settleModCrash(context: Context, report: ModCrashReport?): ModCrashOutcome =
+    ModCrashRecovery(modsDirectory(context)).settle(report) { since -> crashedAfter(context, since) }
 
-/** 用户看过上次的崩溃，决定照常启动 */
-fun forgetModCrash(context: Context) = ModCrashRecovery(modsDirectory(context)).forget()
+/** 系统自己也记着应用是怎么退出的，应用来不及写报告时靠它。只看主进程，脚本和登录页在别的进程里 */
+private fun crashedAfter(context: Context, since: Long): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    val exits = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 0)
+    return exits.any { it.processName == context.packageName && it.timestamp >= since && it.reason in CRASHES }
+}
+
+private val CRASHES = setOf(ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE)
+
+/** 用户看过上次的崩溃，决定照常启动。模组系统已经在运行时，那份记录说的是这一次，要留着 */
+fun forgetModCrash(context: Context) = ModCrashRecovery(modsDirectory(context)).close(running = ModCrashWatch.isOpen)
 
 /** [report] 那次崩溃时正好在起作用、现在还开着的模组的名字。没有报告的那次用空的名字 */
 fun modsSuspectedIn(context: Context, report: String): List<String> = ModCrashRecovery(modsDirectory(context)).suspects(report)

@@ -34,6 +34,9 @@ internal class EffectLedger(private val file: File) {
         return interrupted
     }
 
+    /** 上次没写成。磁盘上可能还写着已经通过的效果在试运行，下次有机会就补上 */
+    private var behind = false
+
     /** 只看一眼磁盘上正在试运行的是哪些模组的效果，不算收尾 */
     fun trying(): Set<String> = read().trials.mapTo(HashSet()) { it.substringBefore('/') }
 
@@ -64,7 +67,7 @@ internal class EffectLedger(private val file: File) {
     }
 
     private fun change(next: Record): Boolean {
-        if (next == record) return true
+        if (next == record && !behind) return true
         record = next
         mutableStopped.value = next.stopped
         return save()
@@ -73,9 +76,11 @@ internal class EffectLedger(private val file: File) {
     private fun save(): Boolean = try {
         file.parentFile?.mkdirs()
         file.writeTextAtomically(json.encodeToString(record))
+        behind = false
         true
     } catch (error: IOException) {
         NPLogger.w(TAG, "effect trial record could not be saved", error)
+        behind = true
         false
     }
 

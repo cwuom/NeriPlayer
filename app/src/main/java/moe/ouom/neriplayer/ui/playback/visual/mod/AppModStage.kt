@@ -19,7 +19,6 @@ import moe.ouom.neriplayer.mod.authoring.ModStage
 import moe.ouom.neriplayer.mod.authoring.StageLight
 import moe.ouom.neriplayer.mod.authoring.StagePicture
 import moe.ouom.neriplayer.mod.crash.ModCrashWatch
-import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModScheduledLayer
@@ -49,7 +48,7 @@ internal class AppModStage(private val context: Context, private val manager: Mo
     private fun shaderProblems(modId: String, id: String, effect: ModEffect): List<LookProblem> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
         try {
-            ModCrashWatch.during(ModWork.Shader, modId) { ModShader(effect) }
+            ModCrashWatch.compiling(modId) { ModShader(effect) }
         } catch (error: IllegalArgumentException) {
             return listOf(LookProblem("effect $id does not compile: ${error.message.orEmpty().trim()}", effect.shader))
         }
@@ -120,7 +119,7 @@ internal class AppModStage(private val context: Context, private val manager: Mo
             // 记上以后才取消的话，不撤掉这一笔，下次打开应用时会以为是它弄崩的
             withContext(NonCancellable) { effects.filterTo(begun) { manager.beginEffectTrial(it) } }
             currentCoroutineContext().ensureActive()
-            return ModSketch(look, light, begun).draw()
+            return ModCrashWatch.compiling(mod.id) { ModSketch(look, light, begun).draw() }
         } finally {
             begun.forEach { manager.finishEffectTrial(it, passed = false) }
         }

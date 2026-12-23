@@ -6,9 +6,6 @@ import java.util.Collections
 import java.util.IdentityHashMap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
@@ -20,6 +17,10 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 enum class ModWork {
     @SerialName("shader")
     Shader,
+
+    /** 着色器还在编译，或者只是画一张预览图，屏幕上看不到它 */
+    @SerialName("compile")
+    Compile,
 
     @SerialName("sound")
     Sound,
@@ -54,23 +55,46 @@ object ModCrashWatch {
 
     private class Passed(val modId: String, val error: Throwable)
 
-    private val active = MutableStateFlow<Map<ModWork, List<String>>>(emptyMap())
+    /** 每次变化都是新的一份。直接放 Map 的话，换过去又马上换回来不会通知，磁盘上就停在中间那一份 */
+    private class InUse(val mods: Map<ModWork, List<String>> = emptyMap()) {
+        fun with(work: ModWork, change: (List<String>) -> List<String>) = InUse(mods + (work to change(mods[work].orEmpty())))
+
+        /** 平时要写进磁盘的那些 */
+        val kept: Map<ModWork, Set<String>> get() = (mods - ModWork.View).asSets()
+    }
+
+    private val active = MutableStateFlow(InUse())
 
     @Volatile
     private var passed: Passed? = null
     private val gate = Any()
     private var files: ModCrashFiles? = null
 
-    fun enter(work: ModWork, modId: String) = active.update { it + (work to it[work].orEmpty() + modId) }
+    /** 最后写进磁盘的是哪些，[behind] 表示没有写成 */
+    @Volatile
+    private var written: Map<ModWork, Set<String>> = emptyMap()
+
+    @Volatile
+    private var behind = false
+
+    fun enter(work: ModWork, modId: String) = active.update { it.with(work) { mods -> mods + modId } }
 
     /** 同一个模组可能有几处同时显示，最后一处离开才算没有了 */
-    fun leave(work: ModWork, modId: String) = active.update { it + (work to it[work].orEmpty() - modId) }
+    fun leave(work: ModWork, modId: String) = active.update { it.with(work) { mods -> mods - modId } }
 
     /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上。返回时已经写进磁盘，之后才能真的开始 */
     suspend fun join(work: ModWork, modIds: Collection<String>) {
-        if (active.value[work].orEmpty().containsAll(modIds)) return
-        active.update { it + (work to (it[work].orEmpty() + modIds).distinct()) }
-        withContext(Dispatchers.IO) { synchronized(gate) { files?.let { save(it, ModCrashClues(written(active.value))) } } }
+        active.update { it.with(work) { mods -> (mods + modIds).distinct() } }
+        if (behind || written != active.value.kept) withContext(Dispatchers.IO) { catchUp(retry = true) }
+    }
+
+    /** 让磁盘上的跟上现在的样子。崩溃时写下的更完整，那以后 [files] 是空的，不会再被盖掉 */
+    @PublishedApi
+    internal fun catchUp(retry: Boolean = false) = synchronized(gate) {
+        val now = active.value.kept
+        val target = files?.takeIf { now != written || behind && retry } ?: return@synchronized
+        written = now
+        behind = !save(target, ModCrashClues(now))
     }
 
     inline fun <T> during(work: ModWork, modId: String, block: () -> T): T {
@@ -80,6 +104,12 @@ object ModCrashWatch {
         } finally {
             leave(work, modId)
         }
+    }
+
+    /** 编译或预先画一次 [modId] 的着色器。写进磁盘以后才开始，所以要在后台线程上调用 */
+    inline fun <T> compiling(modId: String, block: () -> T): T = during(ModWork.Compile, modId) {
+        catchUp(retry = true)
+        block()
     }
 
     /** [error] 从 [modId] 的内容里抛了出来。外面还可能接住它，所以这里只记着，真的崩溃时才用 */
@@ -94,19 +124,15 @@ object ModCrashWatch {
      * 界面内容只会引起 Kotlin 这边的异常，到时候再写。它随着滚动一直在变，不能每次都写磁盘
      */
     internal suspend fun keep(directory: File) {
-        val current = open(ModCrashFiles(directory))
-        active.map(::written).distinctUntilChanged().dropWhile { it.isEmpty() }.collect {
-            // 崩溃时写下的更完整，不能再被平时的盖掉。排队的时候可能又有变化，写最新的
-            synchronized(gate) { if (files === current) save(current, ModCrashClues(written(active.value))) }
-        }
+        open(ModCrashFiles(directory))
+        active.collect { catchUp() }
     }
 
     /** 从现在起记得下来了。不碰磁盘 */
-    internal fun open(target: ModCrashFiles): ModCrashFiles =
-        synchronized(gate) { files?.takeIf { it.directory == target.directory } ?: target.also { files = it } }
+    internal fun open(target: ModCrashFiles) = synchronized(gate) { if (files?.directory != target.directory) files = target }
 
-    /** 平时要写进磁盘的那些 */
-    private fun written(all: Map<ModWork, List<String>>): Map<ModWork, Set<String>> = (all - ModWork.View).asSets()
+    /** 磁盘上的那份说的是现在这一次运行，不是上一次的 */
+    internal val isOpen: Boolean get() = synchronized(gate) { files != null }
 
     /** 应用马上要因为 [error] 退出了 */
     fun crashed(error: Throwable, onMain: Boolean) = synchronized(gate) {
@@ -121,17 +147,19 @@ object ModCrashWatch {
         // 内存用完时，正好轮到谁谁就抛出异常，不一定是它占的
         val causes = error.withCauses().takeUnless { all -> all.any { it is OutOfMemoryError } }.orEmpty()
         return ModCrashClues(
-            active.value.asSets(), passed?.takeIf { it.error in causes }?.modId, onMain,
+            active.value.mods.asSets(), passed?.takeIf { it.error in causes }?.modId, onMain,
             "${error.javaClass.simpleName}: ${error.message.orEmpty()}".take(MAX_MESSAGE_CHARS)
         )
     }
 
-    private fun save(target: ModCrashFiles, clues: ModCrashClues?) = try {
+    private fun save(target: ModCrashFiles, clues: ModCrashClues?): Boolean = try {
         target.clues = clues
+        true
     } catch (error: IOException) {
         NPLogger.w(TAG, "the mods in use could not be written down", error)
         // 旧的那份说的是别的模组，留着会怪错人
         target.clues = null
+        false
     }
 
     private fun Map<ModWork, List<String>>.asSets(): Map<ModWork, Set<String>> = filterValues { it.isNotEmpty() }.mapValues { it.value.toSet() }
@@ -145,7 +173,9 @@ object ModCrashWatch {
 
     /** 只给测试用：全应用只有一份，用例之间要清空 */
     internal fun reset() = synchronized(gate) {
-        active.value = emptyMap()
+        active.value = InUse()
+        written = emptyMap()
+        behind = false
         passed = null
         files = null
     }

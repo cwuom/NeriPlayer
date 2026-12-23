@@ -201,7 +201,7 @@ private fun ColumnScope.ModSourceContent(
         if (changed) listState.scrollToItem(0)
     }
     RetryAfterLogin(selected, vm::refresh)
-    val state by vm.state.collectAsStateWithLifecycle()
+    val state = vm.shownTo(selected.owner)
     val opener = rememberModOpener()
     ModSourceLoginNotice(selected, look.library)
     look.shelf?.let { ModShelfTabs(selected, it) }

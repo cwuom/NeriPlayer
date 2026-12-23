@@ -211,8 +211,7 @@ class ModTabsTest {
 
     private fun renewals(fake: FakeModPages) = mockingDetails(fake.view).invocations.count { it.method.name == "renew" }
 
-    /** 媒体库里模组的歌单和内置的歌单对齐：封面离屏幕 32，一行 84 */
-    /** 要用真的字体来量，不然一行字比封面还高 */
+    /** 媒体库里模组的歌单和内置的歌单对齐：封面离屏幕 32，一行 84。要用真的字体来量，不然两行字比封面还高 */
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun rowsInLibraryLineUpWithTheLocalPlaylists() {

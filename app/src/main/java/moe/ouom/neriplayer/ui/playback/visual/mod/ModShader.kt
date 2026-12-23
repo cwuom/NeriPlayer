@@ -170,9 +170,9 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
             // 记录可能已经写进磁盘、页面却在这时离开，所以从这里起就要保证收尾
             try {
                 if (!watch.begin(effect)) return@repeatOnLifecycle
-                // 编译的时候显卡驱动也可能出错
+                // 编译的时候显卡驱动也可能出错。这时还没有画到屏幕上，和真的在画分开记
+                val active = shader ?: withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
                 ModCrashWatch.during(ModWork.Shader, effect.modId) {
-                    val active = shader ?: withContext(Dispatchers.Default) { ModShader(effect.effect) }
                     shader = active
                     active.animate(patience) { watch.finish(effect, passed = true) }
                 }

@@ -78,6 +78,14 @@ class ModCrashWatchTest {
         assertEquals("nothing may overwrite it afterwards", clues, files.clues)
     }
 
+    /** 编译器可能带着整个应用一起崩溃，所以要先写下来 */
+    @Test
+    fun aCompilationIsWrittenDownBeforeItStarts() = runTest {
+        ModCrashWatch.open(files)
+        ModCrashWatch.compiling("a.b") { assertEquals(mapOf(ModWork.Compile to setOf("a.b")), files.clues?.active) }
+        assertTrue(ModCrashWatch.cluesOf(IllegalStateException(), onMain = false).active.isEmpty())
+    }
+
     /** 被外面接住的异常不算，后来那次崩溃和它没有关系 */
     @Test
     fun anExceptionThatWasCaughtIsForgotten() = watching {
@@ -125,6 +133,29 @@ class ModCrashWatchTest {
         full = true
         ModCrashWatch.join(ModWork.Sound, setOf("c.d"))
         assertNull(files.clues)
+        full = false
+        ModCrashWatch.join(ModWork.Sound, setOf("c.d"))
+        assertEquals("there is room again", mapOf(ModWork.Sound to setOf("a.b", "c.d")), files.clues?.active)
+    }
+
+    /** 只试了一下就换回来的着色器，不能一直留在记录里 */
+    @Test
+    fun aShortVisitDoesNotStayInTheRecord() = runTest {
+        ModCrashWatch.open(object : ModCrashFiles(directory) {
+            override var clues: ModCrashClues?
+                get() = super.clues
+                set(value) {
+                    super.clues = value
+                    // 正写着的时候它已经用完了
+                    if (value?.active?.containsKey(ModWork.Shader) == true) ModCrashWatch.leave(ModWork.Shader, "e.f")
+                }
+        })
+        ModCrashWatch.join(ModWork.Sound, setOf("a.b"))
+        val watch = backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { ModCrashWatch.keep(directory) }
+        ModCrashWatch.enter(ModWork.Shader, "e.f")
+        yield()
+        assertEquals(setOf(ModWork.Sound), files.clues?.active?.keys)
+        watch.cancel()
     }
 
     @Test

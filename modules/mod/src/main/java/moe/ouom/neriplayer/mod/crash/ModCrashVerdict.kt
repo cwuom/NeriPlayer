@@ -33,6 +33,9 @@ class ModCrashReport(internal val name: String, internal val kind: ModCrashKind,
     /** 内存用完时，正好轮到谁谁就出错，不一定是它占的 */
     internal val outOfMemory: Boolean get() = native && "bad_alloc" in line("Reason: ").orEmpty()
 
+    /** 系统说是原生代码崩溃的，应用自己的报告却没写成，不知道当时在做什么 */
+    internal val blank: Boolean get() = native && text.isEmpty()
+
     /** 着色器在应用的后台线程里编译，那里还有很多别的事在做 */
     internal val inBackground: Boolean get() = native && line("Thread: ").orEmpty().startsWith("DefaultDispatch")
 
@@ -65,13 +68,14 @@ internal data class ModCrashVerdict(val guilty: String? = null, val suspects: Se
         }
 
         private fun inNative(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict {
-            val drawing = clues.active[ModWork.Shader].orEmpty() + trials
+            val drawing = clues.active[ModWork.Shader].orEmpty() + clues.active[ModWork.Compile].orEmpty() + trials
             return when {
                 report.inSound -> clues.active[ModWork.Sound].orEmpty().let { pin(it, near = it) }
                 // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错。
-                // 试运行的记录可能是更早留下的，所以还要当时真的在用它
+                // 试运行的记录可能是更早留下的，也可能还在编译，所以还要当时真的在画它
                 report.inDrawing -> pin(trials.intersect(clues.active[ModWork.Shader].orEmpty()), near = drawing)
                 report.inBackground -> ModCrashVerdict(suspects = drawing)
+                report.blank -> ModCrashVerdict(suspects = drawing + clues.active[ModWork.Sound].orEmpty())
                 else -> ModCrashVerdict()
             }
         }

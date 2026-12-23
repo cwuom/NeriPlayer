@@ -81,7 +81,6 @@ internal class SafeModeCrashReports(
         }
     }
 
-    /** 只在模组系统启动以前调用，运行起来以后那份记录说的就是这一次了 */
     fun clearPendingReport() {
         CrashReportStore.clearPendingCrashReport(appContext)
         forgetModCrash(appContext)

@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.startup.safemode
 
+import android.app.ActivityManager
 import android.app.Application
+import android.app.ApplicationExitInfo
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -26,7 +28,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowActivityManager
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class)
@@ -92,6 +96,24 @@ class SafeModeModCrashTest {
         assertFalse(SafeModeManager.shouldEnterSafeMode(context))
         SafeModeManager.settleModCrash(context)
         assertFalse("the user has seen it", SafeModeManager.shouldEnterSafeMode(context))
+    }
+
+    /** 报告没写成时，系统记着应用是怎么退出的 */
+    @Test
+    fun `a native crash that only the system knows about opens safe mode`() {
+        fun startAfter(reason: Int, process: String = context.packageName): Boolean {
+            File(mods, "running.json").writeText("""{"active":{"sound":["a.b"]}}""")
+            shadowOf(context.getSystemService(ActivityManager::class.java)).addApplicationExitInfo(
+                ShadowActivityManager.ApplicationExitInfoBuilder.newBuilder().setReason(reason).setProcessName(process)
+                    .setTimestamp(System.currentTimeMillis() + 60_000).build()
+            )
+            SafeModeManager.settleModCrash(context)
+            return SafeModeManager.shouldEnterSafeMode(context)
+        }
+        assertFalse("the system needed the memory", startAfter(ApplicationExitInfo.REASON_LOW_MEMORY))
+        assertFalse("a script has its own process", startAfter(ApplicationExitInfo.REASON_CRASH_NATIVE, "${context.packageName}:mods"))
+        assertTrue(startAfter(ApplicationExitInfo.REASON_CRASH_NATIVE))
+        assertFalse(index, "halt" in index)
     }
 
     @Test
