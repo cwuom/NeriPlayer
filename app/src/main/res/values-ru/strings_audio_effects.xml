@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Личных пресетов пока нет. Сохранить пресет можно в разделе «Настройки → Эффекты и скорость».</string>
+    <string name="audio_quick_speed_lan">При совместном прослушивании по локальной сети скорость воспроизведения задаётся в комнате.</string>
+    <string name="audio_quick_speed_hires">При активном 32-битном выводе высокого разрешения изменение скорости воспроизведения не действует.</string>
+    <string name="audio_quick_cast">Эти настройки применяются только к этому устройству и не влияют на звук на устройстве, принимающем трансляцию.</string>
     <string name="settings_audio_effects_title">Эффекты и скорость</string>
     <string name="settings_audio_effects_desc">Пресеты, эквалайзер, динамик, звуковая сцена и скорость</string>
     <string name="audio_effects_master">Звуковые эффекты</string>

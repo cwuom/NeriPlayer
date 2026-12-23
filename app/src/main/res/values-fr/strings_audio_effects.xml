@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Aucun préréglage personnel. Vous pouvez en enregistrer dans Paramètres → Effets audio et vitesse.</string>
+    <string name="audio_quick_speed_lan">Lors d’une écoute en réseau local, le salon contrôle la vitesse de lecture.</string>
+    <string name="audio_quick_speed_hires">Les changements de vitesse de lecture sont sans effet lorsque la sortie haute résolution 32 bits est active.</string>
+    <string name="audio_quick_cast">Ces réglages ne s’appliquent qu’à cet appareil et ne modifient pas le son de l’appareil récepteur.</string>
     <string name="settings_audio_effects_title">Effets audio et vitesse</string>
     <string name="settings_audio_effects_desc">Préréglages, égaliseur, haut-parleur, scène sonore et vitesse</string>
     <string name="audio_effects_master">Activer les effets sonores</string>

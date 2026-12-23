@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">아직 개인 프리셋이 없습니다. 설정 → 음향 효과 및 속도에서 저장할 수 있습니다.</string>
+    <string name="audio_quick_speed_lan">로컬 네트워크에서 함께 듣는 동안에는 방에서 재생 속도를 제어합니다.</string>
+    <string name="audio_quick_speed_hires">32비트 고해상도 출력이 활성화된 동안에는 재생 속도를 변경해도 적용되지 않습니다.</string>
+    <string name="audio_quick_cast">이 설정은 이 기기에만 적용되며 전송 대상 기기의 소리에는 영향을 주지 않습니다.</string>
     <string name="settings_audio_effects_title">음향 효과 및 속도</string>
     <string name="settings_audio_effects_desc">프리셋, 이퀄라이저, 스피커 튜닝, 사운드스테이지, 속도</string>
     <string name="audio_effects_master">음향 효과 사용</string>
