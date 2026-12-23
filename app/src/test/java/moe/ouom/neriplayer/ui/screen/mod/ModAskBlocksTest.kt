@@ -41,6 +41,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.core.mod.AppModScreen
@@ -150,12 +151,15 @@ class ModAskBlocksTest {
     /** 播放页在弹窗下面打开，弹窗不收起来就挡在上面 */
     @Test
     fun aSongInsideClosesTheDialogBeforeItPlays() {
+        // 歌曲行要看歌在不在收藏里，数据库只肯在主进程里打开
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        application.applicationInfo.processName = Application.getProcessName()
+        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
         LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup(ExceptionHandler::clearCrashLogs))
         val played = mutableListOf<Pair<String, Boolean>>()
-        lateinit var answer: Deferred<JsonElement?>
-        val player = PageSongPlayer(play = { songs, index, _ -> played += songs[index].name to answer.isCompleted }, playNow = {}, playNext = {}, playLast = {})
+        val player = PageSongPlayer(play = { songs, index, _ -> played += songs[index].name to (screen.ask.value == null) }, playNow = {}, playNext = {}, playLast = {})
         val song = SongItem(1L, "晚安曲", "Neri", "", 0L, 0L, null)
-        answer = ask(dialog(), ready(SongsBlock("songs", listOf(song))), player)
+        val answer = ask(dialog(), ready(SongsBlock("songs", listOf(song))), player)
         rule.onNodeWithText("晚安曲").performClick()
         val given = answered(answer)
         assertTrue("$given", given == null || given == JsonNull)

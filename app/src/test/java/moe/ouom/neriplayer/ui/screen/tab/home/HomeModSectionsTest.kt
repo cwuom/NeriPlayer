@@ -29,6 +29,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
@@ -53,6 +54,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,6 +82,11 @@ class HomeModSectionsTest {
     private val opened = mutableListOf<ModPageTarget>()
     private val opener = ModOpener(null) { _, target -> opened += target }
     private val played = mutableListOf<List<Long>>()
+
+    @Before
+    fun setUp() {
+        if (!AppContainer.isInitialized()) AppContainer.initialize(context)
+    }
 
     private fun song(id: Long, disabled: String? = null) =
         SongItem(id, "Song $id", "Artist", "", 0L, 0L, null, modInfo = disabled?.let { ModSongInfo(disabled = it) })
@@ -136,15 +143,15 @@ class HomeModSectionsTest {
         var offline by mutableStateOf(true)
         var held: Boolean? = null
         rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { held = rememberHomeHeldByMods(offline) } }
-        rule.waitUntil(5_000) { held == false }
+        rule.waitUntil(5_000) { rule.waitForIdle(); held == false }
         fake.installed.value = listOf(mod)
         rule.waitForIdle()
         runBlocking { verify(home, never()).refresh(force = false) }
         assertEquals("nothing is known while offline", false, held)
         offline = false
-        rule.waitUntil(5_000) { held == true }
+        rule.waitUntil(5_000) { rule.waitForIdle(); held == true }
         fake.installed.value = listOf(mod.copy(enabled = false))
-        rule.waitUntil(5_000) { held == false }
+        rule.waitUntil(5_000) { rule.waitForIdle(); held == false }
     }
 
     @Test
