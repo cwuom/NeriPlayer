@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.place
 
 import moe.ouom.neriplayer.core.mod.data.asModCollection
+import moe.ouom.neriplayer.core.mod.source.toModTarget
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.library.LocalAlbumSummary
@@ -15,6 +16,8 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.source.ModTarget
+import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorPlaylist
@@ -104,7 +107,13 @@ internal fun ServerArtist.modSubject() =
 
 internal fun ModPlaylist.modSubject() = ModSubject.Collection(ModSubject.PLAYLIST, modId, id, title, coverUrl, songCount = songCount)
 
-internal fun FavoritePlaylist.modSubject(): ModSubject.Collection? {
+/** 模组平台上的一项。一首歌不在这里 */
+internal fun ModTarget.modSubject(): ModSubject.Collection? =
+    if (kind == ModTargetKind.Song) null else ModSubject.Collection(kind.id, modId, id, title, coverUrl, subtitle, songCount)
+
+internal fun FavoritePlaylist.modSubject(): ModSubject.Collection? = toModTarget()?.modSubject() ?: savedSubject()
+
+private fun FavoritePlaylist.savedSubject(): ModSubject.Collection? {
     val saved = asModCollection() ?: return null
     if (source == "youtubeMusic") return youTubeSubject(browseId, playlistId, name, coverUrl, trackCount)
     return ModSubject.Collection(saved.kind.id, saved.platform, saved.id, saved.title, saved.coverUrl, saved.creator, saved.songCount)

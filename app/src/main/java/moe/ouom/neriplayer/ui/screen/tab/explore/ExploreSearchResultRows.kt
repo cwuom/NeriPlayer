@@ -214,13 +214,18 @@ internal fun NeteaseArtistSearchRow(
     )
 }
 
+/** 不知道是哪位歌手时用的，长按没有模组的菜单 */
+@Composable
+internal fun CreatorSearchRow(title: String, subtitle: String, coverUrl: String?, offlineMode: Boolean, onClick: () -> Unit) =
+    CreatorSearchRow(title, subtitle, coverUrl, offlineMode, { null }, onClick)
+
 @Composable
 internal fun CreatorSearchRow(
     title: String,
     subtitle: String,
     coverUrl: String?,
     offlineMode: Boolean,
-    subject: () -> ModSubject? = { null },
+    subject: () -> ModSubject?,
     onClick: () -> Unit
 ) {
     LinkedCollectionRow(
@@ -242,7 +247,12 @@ internal fun CreatorSearchRow(
 }
 
 @Composable
-internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick: () -> Unit) {
+internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick: () -> Unit) =
+    ModPlaylistRow(playlist, offlineMode, { playlist.modSubject() }, onClick)
+
+/** 模组平台的专辑也画成这样，[subject] 说明它其实是什么 */
+@Composable
+internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, subject: () -> ModSubject?, onClick: () -> Unit) {
     val count = playlist.songCount?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
     LinkedCollectionRow(
         title = playlist.title,
@@ -257,7 +267,7 @@ internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick
                 modifier = Modifier.size(30.dp)
             )
         },
-        subject = { playlist.modSubject() },
+        subject = subject,
         onClick = onClick
     )
 }

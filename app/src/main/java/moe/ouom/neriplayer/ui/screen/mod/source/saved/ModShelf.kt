@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.source.ModTargetKind
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSourceEntry
 import moe.ouom.neriplayer.ui.screen.tab.explore.CreatorSearchRow
 import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
@@ -90,6 +91,7 @@ internal fun LazyListScope.modTargets(targets: List<ModTarget>, offlineMode: Boo
 /** 一个歌单、一张专辑或者一位歌手，和搜索结果里的一样 */
 @Composable
 internal fun ModTargetRow(target: ModTarget, offlineMode: Boolean, onClick: () -> Unit) {
-    if (target.kind == ModTargetKind.Artist) CreatorSearchRow(target.title, target.subtitle, target.coverUrl, offlineMode, onClick)
-    else ModPlaylistRow(target.toPlaylist(), offlineMode, onClick)
+    val subject = { target.modSubject() }
+    if (target.kind == ModTargetKind.Artist) CreatorSearchRow(target.title, target.subtitle, target.coverUrl, offlineMode, subject, onClick)
+    else ModPlaylistRow(target.toPlaylist(), offlineMode, subject, onClick)
 }

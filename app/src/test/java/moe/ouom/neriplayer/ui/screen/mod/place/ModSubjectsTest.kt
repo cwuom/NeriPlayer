@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.mod.place
 
+import moe.ouom.neriplayer.core.mod.source.toFavorite
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
@@ -16,6 +17,8 @@ import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.source.ModTarget
+import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
@@ -101,6 +104,16 @@ class ModSubjectsTest {
         assertEquals("youtube album OLAK5uy_1", favorite("youtubeMusic", "MPREb_1", "OLAK5uy_1").modSubject().short())
         assertEquals("youtube playlist PL1", favorite("youtubeMusic", "VLPL1").modSubject().short())
         assertNull(favorite("something new").modSubject())
+    }
+
+    @Test
+    fun whatIsSavedFromAModStaysOnThatPlatform() {
+        val album = ModTarget("a.b", ModTargetKind.Album, "x9", "专辑", "歌手", "https://a.com/1.jpg", 10)
+        val subject = ModSubject.Collection(ModSubject.ALBUM, "a.b", "x9", "专辑", "https://a.com/1.jpg", "歌手", 10)
+        assertEquals(subject, album.modSubject())
+        assertEquals("saved, and still the same one", subject, album.toFavorite().modSubject())
+        assertEquals("a.b artist x9", album.copy(kind = ModTargetKind.Artist).toFavorite().modSubject().short())
+        assertNull("a song has its own menu", album.copy(kind = ModTargetKind.Song).modSubject())
     }
 
     @Test
