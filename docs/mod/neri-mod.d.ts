@@ -16,14 +16,21 @@ declare namespace Neri {
     | 'source.create' | 'source.add' | 'source.remove' | 'source.login' | 'source.login.qr' | 'source.login.web'
     | 'source.login.refresh' | 'account.renew' | 'platform' | 'songs.closest' | 'every' | 'menu' | 'ui.background' | 'ui.effect' | 'ui.text' | 'ui.icon' | 'ui.theme' | 'ui.schedule'
     | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'http' | 'storage' | 'settings' | 'settings.button'
-    | 'player.control' | 'player.queue' | 'player.lyrics' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server'
+    | 'player.control' | 'player.queue' | 'player.lyrics' | 'audio.listen' | 'library' | 'crypto' | 'bytes' | 'zlib' | 'url' | 'server' | 'audio.chain'
+    | 'audio.gain' | 'audio.peak' | 'audio.lowshelf' | 'audio.highshelf' | 'audio.lowpass' | 'audio.highpass' | 'audio.bandpass'
+    | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
+    | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
+    | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
+    | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
 
   /** 写在清单里的 @permission */
   type Permission =
-    | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'player.control'
-    | 'playback.modify' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
+    | 'network' | 'network.lan' | 'storage' | 'source' | 'account' | 'player.read' | 'audio.read' | 'player.control'
+    | 'playback.modify' | 'audio.effects' | 'lyrics.modify' | 'search.modify' | 'lists.modify' | 'metadata.modify' | 'downloads'
     | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
+    | 'history.read' | 'downloads.read' | 'downloads.write'
+    | 'ui.vibrate' | 'player.volume'
 
   type Quality = 'standard' | 'high' | 'lossless' | 'hires'
 
@@ -327,6 +334,72 @@ declare namespace Neri {
     problem: 'invalid' | 'reserved' | 'in-use' | 'failed' | null
   }
 
+  /** 每种环节都能写的内容 */
+  interface AudioNodeBase {
+    /** 之后用 neri.audio.set 改它时的名字，不写时是种类加序号，例如 reverb3 */
+    id?: string
+    /** 0 是原来的声音，1 是全部处理过的。reverb 默认 0.25，delay 0.3，chorus 0.5，其余是 1 */
+    mix?: number
+    /** false 时声音原样通过 */
+    enabled?: boolean
+  }
+
+  /** 每种环节的参数。频率是 Hz，增益是 dB，时间是毫秒（混响的 decay 是秒）。超出范围的会被收回来 */
+  interface AudioNodeParams {
+    /** -60 到 12，-60 是静音 */
+    gain: { gain?: number }
+    /** frequency 10 到 22000，q 0.1 到 18，gain -24 到 18 */
+    peak: { frequency?: number; q?: number; gain?: number }
+    lowshelf: { frequency?: number; q?: number; gain?: number }
+    highshelf: { frequency?: number; q?: number; gain?: number }
+    lowpass: { frequency?: number; q?: number }
+    highpass: { frequency?: number; q?: number }
+    bandpass: { frequency?: number; q?: number }
+    notch: { frequency?: number; q?: number }
+    /** time 1 到 1000，feedback 0 到 0.9，tone 是回声里保留的最高频率 */
+    delay: { time?: number; feedback?: number; tone?: number; pingpong?: boolean }
+    /** rate 0.02 到 10，depth 0 到 10，delay 0.5 到 30，feedback 0 到 0.9 */
+    chorus: { rate?: number; depth?: number; delay?: number; feedback?: number }
+    /** decay 0.1 到 10 秒，size、damping、width 0 到 1，predelay 0 到 200 */
+    reverb: { decay?: number; size?: number; damping?: number; predelay?: number; width?: number }
+    /** threshold -60 到 0，ratio 1 到 20，attack 0.1 到 200，release 5 到 2000，knee 0 到 24，makeup 0 到 12 */
+    compressor: { threshold?: number; ratio?: number; attack?: number; release?: number; knee?: number; makeup?: number }
+    /** ceiling -24 到 0，release 5 到 1000 */
+    limiter: { ceiling?: number; release?: number }
+    /** 0 到 24 */
+    saturation: { drive?: number }
+    /** rate 0.05 到 20，depth 和 spread 0 到 1 */
+    tremolo: { rate?: number; depth?: number; spread?: number }
+    /** width 0 到 2，1 不变。monoBelow 0 到 300，低于它的声音变成单声道 */
+    width: { width?: number; monoBelow?: number }
+    /** -1 是左，1 是右。balance 只调小另一边，pan 会把另一边的声音移过来 */
+    balance: { position?: number }
+    pan: { position?: number }
+    /** 左输出 = ll×左 + lr×右，右输出 = rl×左 + rr×右，-1 到 1。mode 是现成的混法 */
+    channels: { mode?: 'mono' | 'swap' | 'left' | 'right' | 'side'; ll?: number; lr?: number; rl?: number; rr?: number }
+    /** 0 到 1 */
+    crossfeed: { amount?: number }
+  }
+
+  type AudioNodeType = keyof AudioNodeParams
+
+  type AudioNode = { [K in AudioNodeType]: { type: K } & AudioNodeBase & AudioNodeParams[K] }[AudioNodeType]
+
+  /** 效果链现在怎么样 */
+  interface AudioState {
+    active: boolean
+    /** 没有起作用的原因，起作用时是 null */
+    reason: null | 'none' | 'permission' | 'full' | 'idle' | 'starting' | 'offload' | 'usb' | 'cast' | 'format' | 'overload' | 'unavailable'
+    /** 占用一个处理器核心的百分之几 */
+    cpu: number
+    /** 最后的保护压低了多少 dB */
+    reduction: number
+    /** 每个环节实际使用的参数 */
+    nodes: { id: string; type: AudioNodeType; enabled: boolean; mix: number; [param: string]: Json }[]
+    /** 超出范围被改掉的参数 */
+    notes?: string[]
+  }
+
   /** 用户的本地歌单 */
   interface LibraryPlaylist {
     id: string
@@ -334,6 +407,103 @@ declare namespace Neri {
     songCount: number
     /** 是不是“我喜欢的音乐” */
     favorites: boolean
+  }
+
+  type CollectionKind = 'playlist' | 'album' | 'artist'
+
+  /** 别人的歌单、一张专辑或一位歌手。platform、kind 和 id 合起来才指得明白是哪一个 */
+  interface Collection {
+    platform: PlatformId
+    kind: CollectionKind
+    id: string
+    title: string
+    /** 谁建的，或者专辑的歌手，不知道时为空 */
+    creator: string
+    songCount: number | null
+    coverUrl: string | null
+    /** 不是用户自己建的，不能往里面加歌 */
+    editable: false
+    /** 收藏的时刻，只有 neri.library.saved 才有 */
+    savedAt?: number
+  }
+  type CollectionKey = Pick<Collection, 'platform' | 'kind' | 'id'>
+  type CollectionInput = CollectionKey & Pick<Collection, 'title'> & Partial<Collection>
+
+  /** 一次一页。next 传给下一次的 after，没有下一页时是 null */
+  interface Page<T> {
+    items: T[]
+    next: number | null
+  }
+  interface PageQuery {
+    after?: number
+    /** 1 到 500，默认 100 */
+    limit?: number
+  }
+
+  /** 头尾两天都算在内。写了 days 就不看 from 和 to，都不写是全部 */
+  interface HistoryRange {
+    days?: number
+    /** 例如 '2026-01-31' */
+    from?: string
+    to?: string
+  }
+  interface HistoryQuery extends HistoryRange, PageQuery {
+    /** 默认 plays。records 和 days 总是最近的在前 */
+    sort?: 'plays' | 'time' | 'recent' | 'first'
+  }
+  interface Plays {
+    plays: number
+    listenMs: number
+    /** 时刻，单位毫秒 */
+    firstAt: number | null
+    lastAt: number | null
+  }
+  interface PlayedSong extends Plays {
+    song: Song
+  }
+  interface PlayedRecord extends PlayedSong {
+    day: string
+  }
+  interface PlayedGroup {
+    name: string
+    songs: number
+    plays: number
+    listenMs: number
+    coverUrl: string | null
+  }
+  interface PlayedDay {
+    day: string
+    songs: number
+    plays: number
+    listenMs: number
+  }
+  interface HistorySummary {
+    songs: number
+    artists: number
+    albums: number
+    plays: number
+    listenMs: number
+    activeDays: number
+    firstAt: number | null
+    /** 周一到周日各听了多久 */
+    weekdays: number[]
+    /** 0 点到 23 点各听了多久 */
+    hours: number[]
+    /** 有一部分老记录不知道是哪一天的，按天算会少一些 */
+    undated: boolean
+  }
+
+  interface Download {
+    song: Song
+    sizeBytes: number
+    /** 小写的扩展名，例如 flac，不知道时为空 */
+    format: string
+    downloadedAt: number
+  }
+  /** songs 和 sizeBytes 是全部符合条件的，不只这一页 */
+  interface DownloadPage extends Page<Download> {
+    songs: number
+    sizeBytes: number
   }
 
   /** 一首歌听完，或者没听完就换了歌 */
@@ -435,6 +605,44 @@ declare namespace Neri {
     /** share 加起来是 1；energy 0 沉静 1 亢奋；brightness 0 低落 1 明快 */
     moods: { name: string; share: number; energy: number; brightness: number }[]
     tags: string[]
+  }
+
+  interface SoundOptions {
+    /** 40 Hz 到 16 kHz 分成几段，1 到 128，默认 32 */
+    bands?: number
+    /** 每秒最多几次，1 到 30，默认 20 */
+    fps?: number
+    /** 波形要几个点，0 到 256，默认 0 不要 */
+    waveform?: number
+    /** 应用退到后台以后还听不听，默认 false */
+    background?: boolean
+  }
+
+  /** 正在响的这一刻。没有特别说明的都是 0 到 1 */
+  interface SoundFrame {
+    /** 在歌里的位置 */
+    positionMs: number
+    /** 从低音到高音每一段有多响，已经平滑 */
+    bands: number[]
+    /** 250 Hz 以下 */
+    low: number
+    /** 250 Hz 到 4 kHz */
+    mid: number
+    /** 4 kHz 以上 */
+    high: number
+    /** 从上一帧到现在的平均响度和最高点 */
+    rms: number
+    peak: number
+    /** 从上一帧到现在的鼓点有多重，没有是 0 */
+    beat: number
+    /** -1 到 1，选项里要了才有 */
+    waveform?: number[]
+  }
+
+  interface SoundState {
+    live: boolean
+    /** 听不到的原因。idle 是脚本没有在听，unsupported 是声音没有经过应用，failed 是函数一直出错、应用不再送了 */
+    reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported' | 'failed'
   }
 
   /** 改写显示的内容，没有写的不变 */
@@ -625,6 +833,17 @@ declare namespace Neri {
       onChange(listener: (values: Events['settings.changed']) => unknown): () => void
       /** 用户点了 type 是 button 的设置项 */
       onClick(key: string, handler: () => unknown): void
+      /** 请用户打开一个 type 是 switch 的设置项，返回它现在是不是开着。规则和 permissions.request 一样 */
+      request(key: string, reason?: string): Promise<boolean>
+    }
+    readonly permissions: {
+      /** granted 开着，denied 关着，blocked 关着而且用户选了不再提示。不会打扰用户 */
+      state(id: Permission): Promise<'granted' | 'denied' | 'blocked'>
+      /**
+       * 请用户打开一项清单里写过的权限，返回它现在是不是开着。reason 是给用户看的理由，最多 120 个字。
+       * 只有用户正在等你时才会弹出来，事件、钩子和定时任务里直接返回 false
+       */
+      request(id: Permission, reason?: string): Promise<boolean>
     }
     readonly account: {
       /** 登录或续期时存下的 session，没有登录时是 null */
@@ -653,7 +872,41 @@ declare namespace Neri {
       /** 只能在用户点了菜单或按钮以后用，每次都要用户确认。每一首都要在用户自己的这个歌单里 */
       remove(platform: PlatformId, playlistId: string, songs: Songs): Promise<number>
       setLiked(platform: PlatformId, song: Song, liked: boolean): Promise<void>
+      /** 这个平台能读哪几样，collections 和 tracks 的 what 从里面选 */
+      offers(platform: PlatformId): Promise<string[]>
+      /** 账号里收藏的、关注的和推荐的，只读。读不完整时抛出错误 */
+      collections(platform: PlatformId, what: 'playlists' | 'albums' | 'artists' | 'recommended'): Promise<Collection[]>
+      tracks(platform: PlatformId, what: 'daily' | 'cloud' | 'later'): Promise<Song[]>
+      /** collections 或 neri.library.saved 给出的歌单或专辑里的歌 */
+      songsOf(collection: CollectionKey): Promise<Song[]>
+      song(platform: PlatformId, id: string): Promise<Song | null>
+      lyrics(song: Pick<Song, 'source' | 'id'>): Promise<CurrentLyrics | null>
     }
+    /** 用户的收听记录，只读 */
+    readonly history: {
+      summary(range?: HistoryRange): Promise<HistorySummary>
+      /** 每首歌每天一条，最近的在前 */
+      records(query?: HistoryQuery): Promise<Page<PlayedRecord>>
+      songs(query?: HistoryQuery): Promise<Page<PlayedSong>>
+      artists(query?: HistoryQuery): Promise<Page<PlayedGroup>>
+      albums(query?: HistoryQuery): Promise<Page<PlayedGroup>>
+      days(query?: HistoryQuery): Promise<Page<PlayedDay>>
+      /** 没听过的是 null，最多 500 首 */
+      of(song: Song | SongInput): Promise<Plays | null>
+      of(songs: (Song | SongInput)[] | Queue): Promise<(Plays | null)[]>
+    }
+    /** 下载到手机上的歌。模组拿不到文件的位置 */
+    readonly downloads: {
+      list(query?: PageQuery & { query?: string }): Promise<DownloadPage>
+      has(song: Song | SongInput): Promise<boolean>
+      has(songs: (Song | SongInput)[] | Queue): Promise<boolean[]>
+      /** 跳过已经下载的，返回开始下载的数量。最多 200 首，只能在用户点了以后用，每次都要用户确认 */
+      start(songs: Songs): Promise<number>
+      /** 返回删掉的数量。最多 500 首，只能在用户点了以后用，每次都要用户确认 */
+      delete(songs: Songs): Promise<number>
+    }
+    /** 一页一页读到底：neri.collect((after) => neri.history.songs({ after })) */
+    collect<T>(read: (after: number | undefined) => Promise<Page<T>>): Promise<T[]>
     readonly songs: {
       /** 不联网，candidates 最多 200 首 */
       closest(song: Song | SongInput, candidates: (Song | SongInput)[]): Promise<{ index: number; score: number; sure: boolean } | null>
@@ -678,8 +931,25 @@ declare namespace Neri {
       /** next 为 true 时排在正在播放的后面，否则加到最后。返回加进去的数量 */
       enqueue(songs: Songs, options?: { next?: boolean }): Promise<number>
       skipTo(index: number): Promise<void>
+      /** 媒体音量，0 到 1，和音量键调的是同一个 */
+      volume(): Promise<number>
+      /** 调高时每秒最多加一小格。返回调完以后的音量 */
+      setVolume(value: number): Promise<number>
     }
-    /** 用户的本地歌单。不能删除歌单 */
+    /** 处理正在播放的声音，由应用在底层计算 */
+    readonly audio: {
+      /** 声明一条效果链，最多 16 个环节，其中混响最多 2 个。重启以后仍然有效 */
+      chain(nodes: AudioNode[] | AudioNode): void
+      /** 平滑地改一个环节，不保存 */
+      set(id: string, params: { [param: string]: number | boolean | string | undefined }): Promise<void>
+      clear(): void
+      state(): Promise<AudioState>
+      /** 听正在播放的声音，返回停止的函数。只想画出来的话，用着色器里的 `uniform shader spectrum;`，不需要脚本。处理完一帧才有下一帧，处理得慢只会少收到几帧。同时只能有一处在听 */
+      listen(options: SoundOptions, listener: (frame: SoundFrame) => void | Promise<void>): () => void
+      listen(listener: (frame: SoundFrame) => void | Promise<void>): () => void
+      listenState(): Promise<SoundState>
+    }
+    /** 用户的本地歌单，还有收藏在媒体库里的歌单、专辑和歌手 */
     readonly library: {
       playlists(): Promise<LibraryPlaylist[]>
       songs(playlistId: string): Promise<Song[]>
@@ -690,6 +960,19 @@ declare namespace Neri {
       /** 返回真正加进去的数量，已有的不会重复 */
       add(playlistId: string, songs: Songs): Promise<number>
       remove(playlistId: string, songs: Songs): Promise<void>
+      /** 返回最后用的名字，太长会截短，重名会加数字 */
+      rename(playlistId: string, title: string): Promise<string>
+      /** 给的歌排到最前，没提到的跟在后面 */
+      reorder(playlistId: string, songs: Songs): Promise<void>
+      /** 只能在用户点了以后用，每次都要用户确认 */
+      delete(playlistId: string): Promise<void>
+      saved(kind?: CollectionKind): Promise<Collection[]>
+      isSaved(collection: CollectionKey): Promise<boolean>
+      /** 收藏时记下的歌，不联网 */
+      savedSongs(collection: CollectionKey): Promise<Song[]>
+      /** 收藏歌单和专辑还要有 platform.read */
+      save(collection: CollectionInput): Promise<void>
+      unsave(collection: CollectionKey): Promise<void>
     }
     readonly ui: {
       toast(message: string): Promise<void>
@@ -702,6 +985,11 @@ declare namespace Neri {
       /** 先给用户看网址，返回用户有没有同意 */
       open(url: string): Promise<boolean>
       share(text: string): Promise<void>
+      /**
+       * 名字、毫秒数，或者 [震, 停, 震…] 各多少毫秒，不写是 click。一次总共最长 1 秒，最多 9 段。
+       * 返回有没有震，用户关掉了震动或者震得太多时是 false
+       */
+      vibrate(pattern?: 'tick' | 'click' | 'confirm' | 'heavy' | number | number[]): Promise<boolean>
       /** 传 null 取消 */
       background(definition: Background | null): void
       /** 同一个 id 再次调用会覆盖，传 null 取消 */

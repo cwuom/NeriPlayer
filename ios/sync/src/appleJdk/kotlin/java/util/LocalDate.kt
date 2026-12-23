@@ -13,12 +13,16 @@ class LocalDate private constructor(private val epochDay: Long) : Comparable<Loc
     fun plusDays(days: Long): LocalDate = LocalDate(epochDay + days)
     fun minusDays(days: Long): LocalDate = LocalDate(epochDay - days)
     fun atStartOfDay(zone: ZoneId): ZonedDateTime = (epochDay * DAY_SECONDS).let { ZonedDateTime(it - zone.offsetAt(it - zone.offsetAt(it))) }
+    fun atTime(hour: Int, minute: Int): LocalDateTime = LocalDateTime(epochDay * DAY_SECONDS + hour * 3_600L + minute * 60L)
     fun lengthOfYear(): Int = if (isLeap(year)) 366 else 365
     fun withDayOfYear(day: Int): LocalDate = LocalDate(of(year, 1, 1).epochDay + day - 1)
 
     val year: Int get() = fields().first
     val monthValue: Int get() = fields().second
     val dayOfMonth: Int get() = fields().third
+
+    /** 1970 年 1 月 1 日是星期四 */
+    val dayOfWeek: DayOfWeek get() = DayOfWeek.entries[(epochDay + 3).mod(7)]
 
     override fun compareTo(other: LocalDate): Int = epochDay.compareTo(other.epochDay)
     override fun equals(other: Any?): Boolean = other is LocalDate && other.epochDay == epochDay
@@ -41,6 +45,10 @@ class LocalDate private constructor(private val epochDay: Long) : Comparable<Loc
 
     companion object {
         private const val DAY_SECONDS = 86_400L
+
+        /** 和 JDK 一样是正负九亿多年，拿来当没有限制的那一头 */
+        val MIN = LocalDate(-365_243_219_162L)
+        val MAX = LocalDate(365_241_780_471L)
         private const val ERA_DAYS = 146_097L
         private const val EPOCH_SHIFT = 719_468L
         private val pattern = Regex("(\\d{4})-(\\d{2})-(\\d{2})")
@@ -75,6 +83,16 @@ class LocalDate private constructor(private val epochDay: Long) : Comparable<Loc
             return of(year.toInt(), month.toInt(), day.toInt())
         }
     }
+}
+
+enum class DayOfWeek {
+    MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY;
+
+    val value: Int get() = ordinal + 1
+}
+
+class LocalDateTime internal constructor(private val localSeconds: Long) {
+    fun toInstant(offset: ZoneOffset): Instant = Instant(localSeconds - offset.totalSeconds)
 }
 
 class ZonedDateTime internal constructor(private val epochSeconds: Long) {

@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">ソースコードを編集</string>
     <string name="mcp_action_run">一部を実行</string>
     <string name="mcp_action_logs">ログを閲覧</string>
+    <string name="mcp_action_trace">Modの動作記録を閲覧</string>
     <string name="mcp_action_api">APIを検索</string>
     <string name="mcp_action_icon">アイコンを検索</string>
     <string name="mcp_action_texts">アプリの文言を検索</string>

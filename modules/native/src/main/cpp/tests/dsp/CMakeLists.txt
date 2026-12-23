@@ -44,6 +44,14 @@ target_link_libraries(neri_dsp_engine_test PRIVATE neri_dsp_core Threads::Thread
 add_test(NAME neri_dsp_engine_test COMMAND neri_dsp_engine_test)
 set_tests_properties(neri_dsp_engine_test PROPERTIES TIMEOUT 120)
 
+add_executable(neri_dsp_chain_test neri_dsp_chain_test.cpp)
+neri_configure_owned_native_target(neri_dsp_chain_test)
+target_compile_options(neri_dsp_chain_test PRIVATE ${NERI_DSP_TEST_COMPILE_OPTIONS})
+target_link_options(neri_dsp_chain_test PRIVATE ${NERI_DSP_TEST_LINK_OPTIONS})
+target_link_libraries(neri_dsp_chain_test PRIVATE neri_dsp_core)
+add_test(NAME neri_dsp_chain_test COMMAND neri_dsp_chain_test)
+set_tests_properties(neri_dsp_chain_test PROPERTIES TIMEOUT 120)
+
 add_executable(neri_dsp_allocation_test neri_dsp_allocation_test.cpp)
 neri_configure_owned_native_target(neri_dsp_allocation_test)
 target_compile_options(neri_dsp_allocation_test PRIVATE ${NERI_DSP_TEST_COMPILE_OPTIONS})

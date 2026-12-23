@@ -98,6 +98,9 @@ object Math {
     /** 标准库自带的随机数在原生平台不能多线程共用 */
     fun random(): Double = platform.posix.arc4random().toDouble() / 4294967296.0
 
+    /** 正好在中间时往大的那边靠，和 Java 一样 */
+    fun round(value: Float): Int = kotlin.math.floor(value + 0.5).let { if (it.isNaN()) 0 else it.toInt() }
+
     fun sqrt(value: Double): Double = kotlin.math.sqrt(value)
     fun sqrt(value: Long): Double = kotlin.math.sqrt(value.toDouble())
 
@@ -295,3 +298,10 @@ fun String.format(vararg args: Any?): String {
 val kotlinx.coroutines.Dispatchers.IO: CoroutineDispatcher get() = ioDispatcher
 
 private val ioDispatcher: CoroutineDispatcher = with(kotlinx.coroutines.Dispatchers) { this.IO }
+
+/** 排好序的一份，之后不会再变 */
+fun <K, V> Map<K, V>.toSortedMap(comparator: Comparator<in K>): Map<K, V> =
+    entries.sortedWith { first, second -> comparator.compare(first.key, second.key) }.associate { it.key to it.value }
+
+/** 原生平台没有字符串池，原样返回 */
+fun String.intern(): String = this

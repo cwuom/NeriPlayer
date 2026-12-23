@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.bilibili.api.client
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
@@ -92,6 +93,8 @@ class BiliClientFavoriteFolderTest {
                 "2" to "1" -> json("""{"code":0,"data":{"count":5,"list":[$COLLECTED_FOLDER]}}""")
                 "2" to "2" -> json("""{"code":0,"data":{"count":5,"list":[]}}""")
                 "3" to "1" -> json("""{"code":-101}""")
+                "4" to "1" -> json("""{"code":0,"data":{"count":5,"list":[$COLLECTED_FOLDER]}}""")
+                "4" to "2" -> json("""{"code":0}""")
                 else -> null
             }
         }
@@ -103,6 +106,11 @@ class BiliClientFavoriteFolderTest {
             listOf("1", "2", "2", "3"),
             http.requestsTo(COLLECTED_LIST_PATH).map { it.url.queryParameter("up_mid") }
         )
+        assertEquals(listOf(2001L), client.getUserCollectedFavFolders(1L, requireAll = true).map { it.mediaId })
+        assertEquals("enough for the app itself", listOf(2001L), client.getUserCollectedFavFolders(4L).map { it.mediaId })
+        for (mid in listOf(2L, 3L, 4L)) {
+            assertTrue(runCatching { client.getUserCollectedFavFolders(mid, requireAll = true) }.exceptionOrNull() is IOException)
+        }
     }
 
     @Test

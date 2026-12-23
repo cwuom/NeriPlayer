@@ -146,7 +146,7 @@ neri.settings.onClick('clear', async () => {
 })
 ```
 
-用户点了按钮以后，函数里可以用[弹窗和分享](#弹窗)。
+用户点了按钮以后，函数里可以用[弹窗和分享](#弹窗)，也可以[请他打开一个开关](#请用户打开权限或选项)。
 
 ## 4. 联网
 
@@ -433,15 +433,21 @@ await neri.player.setSpeed(1.25)    // 0.25 到 4
 await neri.player.playSongs(songs, 0)              // 换掉播放队列，从第几首开始
 await neri.player.enqueue(song, { next: true })    // 排在正在播放的后面，不写 next 就加到最后
 await neri.player.skipTo(3)
+
+// 权限：player.volume
+const volume = await neri.player.volume()          // 媒体音量，0 到 1
+await neri.player.setVolume(volume / 2)            // 返回调完以后的音量
 ```
 
 事件只是通知，不能改变结果，也不会让播放等你。`neri.on` 返回一个函数，调用它就取消订阅。`playedMs` 是真正听了多久，暂停和拖动不算，适合做统计。
 
 `lyrics.line` 和 `lyrics.word` 的时刻都是歌曲里的位置，用户调过的歌词偏移已经算进去。没有在唱时会收到一次空的 `text`。逐字的时刻每行只送来一次，由脚本自己计时，拖动和变速后重新对准，所以不费电；歌词没有逐字时间时收不到 `lyrics.word`。有模组订阅时，应用会为每首歌加载歌词，不需要的时候请取消订阅。
 
-`audio.analysis` 来自应用自己的分析和平台的标注。情绪每项有占比 `share`、`energy`（0 沉静，1 亢奋）和 `brightness`（0 低落，1 明快）。用户在设置里关掉的部分是空的，新的歌可能要放一会儿才有结果。
+`audio.analysis` 来自应用自己的分析和平台的标注。情绪每项有占比 `share`、`energy`（0 沉静，1 亢奋）和 `brightness`（0 低落，1 明快）。用户在设置里关掉的部分是空的，新的歌可能要放一会儿才有结果。它说的是整首歌；想跟着此刻的声音走，用 `neri.audio.listen`，见[跟着声音动起来](./audio-live.md)。
 
 `song.source` 说明歌曲从哪里来：`netease`、`bilibili`、`youtube`、`local`（手机上的文件）、`server`（用户自己的音乐服务器），或者提供它的模组的标识。`local` 和 `server` 的 `id` 只是摘要，不会带出文件路径和服务器地址。
+
+音量和音量键调的是同一个，手机上是一格一格的，所以返回的数和传进去的可能差一点。调低随时可以；调高一次最多加十分之一，全部模组每秒合起来只能加一次，太快的那一次不会生效，返回原来的音量。想调高很多就隔一秒多加一次。每次调整都写进日志。正在投到别的设备播放时会报错。
 
 ### 用户的歌单
 
@@ -460,7 +466,7 @@ await neri.library.remove(id, song)
 neri.on('library.changed', () => {})                    // 权限：library.read。只说有改动，内容要重新读
 ```
 
-这里只有本地歌单，各平台账号里的歌单见[内置平台的账号](#内置平台的账号)。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。模组不能删除歌单，也不能改名。
+这里只有本地歌单，各平台账号里的歌单见[内置平台的账号](#内置平台的账号)。`favorites` 为 `true` 的那个就是“我喜欢的音乐”。改名、排序和删除见[下面](#改动整个歌单收藏歌单专辑和歌手)。
 
 ```js
 neri.on('library.favorite', ({ song, favorite }) => {}) // 权限：library.read。收藏或取消收藏了一首歌
@@ -535,6 +541,91 @@ neri.every({
 - 知道平台编号的歌：`{ source: 'netease', id: '186016', title: '晴天', artist: '周杰伦' }`。`source` 可以是 `netease`、`bilibili`（`id` 是 av 号，分 P 写在 `partId`）和 `youtube`。
 
 认不出来的会跳过，一首都认不出来时报错。一次最多 5000 首。
+
+### 改动整个歌单，收藏歌单、专辑和歌手
+
+```js
+// 权限：library.write
+const name = await neri.library.rename(id, '开车时听')    // 返回最后用的名字，太长会截短，重名会加数字
+await neri.library.reorder(id, songs)                    // 给的歌排到最前，没提到的跟在后面，一首也不会少
+await neri.library.delete(id)                            // 每次都由应用请用户确认
+
+// 权限：library.read。收藏在媒体库里的，存在手机上
+const saved = await neri.library.saved('artist')         // 不写参数是全部，也可以写 playlist 或 album
+const known = await neri.library.isSaved(item)
+const kept = await neri.library.savedSongs(item)         // 收藏时记下的歌，不联网
+
+// 权限：library.write，收藏歌单和专辑还要有 platform.read
+await neri.library.save(item)
+await neri.library.unsave(item)
+```
+
+一项收藏是 `{ platform, kind, id, title, creator, songCount, coverUrl, editable: false }`，`kind` 是 `playlist`、`album` 或 `artist`。把应用给的原样交回来，或者自己写一个，`platform`、`kind`、`id` 和 `title` 必须有。这里只改手机上的媒体库，不会动平台账号里的收藏。
+
+“我喜欢的音乐”和“本地文件”是应用自带的，不能改名也不能删除。删除只能在用户点了菜单或按钮以后做，用户不同意时调用会抛出错误。歌单的封面和简介应用自己也不能改，所以没有对应的接口。
+
+### 平台账号里还能读什么
+
+```js
+// 权限：platform.read
+const offers = await neri.platform.offers('netease')                  // 这个平台能读哪几样
+const lists = await neri.platform.collections('netease', 'playlists') // 收藏的别人的歌单
+const songs = await neri.platform.songsOf(lists[0])
+const today = await neri.platform.tracks('netease', 'daily')          // 现成的一组歌
+const one = await neri.platform.song('netease', '186016')             // 没有时是 null
+const words = await neri.platform.lyrics(one)                         // { lyric, translated, romanized } 或 null
+```
+
+| 能读什么 | `netease` | `bilibili` | `youtube` |
+|---|---|---|---|
+| `collections` 的 `playlists` | 收藏的歌单 | 订阅的收藏夹和合集 | 混在 `neri.platform.playlists` 里，分不出来 |
+| `collections` 的 `albums` | 收藏的专辑 | 没有 | 应用读不到 |
+| `collections` 的 `artists` | 关注的歌手 | 应用读不到关注的 UP 主 | 关注的歌手 |
+| `collections` 的 `recommended` | 推荐的歌单 | 没有 | 首页推荐的歌单 |
+| `tracks` | `daily` 每日推荐、`cloud` 云盘 | `later` 稍后再看 | 没有 |
+| `lyrics` | 有 | 没有 | 有 |
+
+平台没有的那一项会抛出错误，写明能读哪几样。名单要么给全，要么抛出错误，不会悄悄少一截，所以可以放心拿来比较。各平台自己的“最近播放”应用没有读取的办法，听过什么请看下面的收听记录。结果里没有用户的编号、手机号和登录信息。
+
+### 收听记录
+
+权限：`history.read`。只能读，不能改也不能删。完整例子见 [listening-report.js](./examples/listening-report.js)。
+
+```js
+const total = await neri.history.summary({ days: 30 })
+// { songs, artists, albums, plays, listenMs, activeDays, firstAt, weekdays, hours, undated }
+
+const page = await neri.history.records({ from: '2026-01-01', to: '2026-01-31' })
+// { items: [{ day, song, plays, listenMs, firstAt, lastAt }], next }
+
+const top = await neri.history.songs({ days: 365, sort: 'plays', limit: 20 })    // sort：plays、time、recent、first
+const artists = await neri.history.artists({ days: 365, sort: 'time' })          // { items: [{ name, songs, plays, listenMs, coverUrl }], next }
+const albums = await neri.history.albums()
+const days = await neri.collect((after) => neri.history.days({ days: 365, after }))
+const plays = await neri.history.of(song)                                        // 没听过是 null，给一组歌就返回一组
+```
+
+- 时间范围写 `days`（最近几天，包括今天），或者写 `from` 和 `to`，头尾都算。都不写是全部。
+- 除了 `summary` 和 `of`，都是一次一页，默认 100 条，最多 500 条。`next` 传给下一次的 `after`，是 `null` 就到底了。`neri.collect` 会替你一页一页读完，`neri.downloads.list` 也能用它。
+- 同一首歌一天只有一条，没有更细的时刻表。很早以前的一部分记录不知道是哪一天的，这时 `undated` 是 `true`，按天算出来的数字会少一些。
+- 汇总由数据库算，不要为了求和把所有记录读出来。每个模组每小时最多读 1200 次。
+- 在编辑器里试运行，或者由 AI 工具试运行时，应用给的是编出来的示例记录。申请了 `history.read` 的模组，试运行时会另外启动一次脚本，变量和定时器都从头来，不会和平时混在一起，试完过一会儿或者下次用到时换回平时的。两边共用的只有 `neri.storage`。写进日志的内容 AI 工具看得到，所以不要把真实的记录打印出来。
+
+### 下载的歌
+
+```js
+// 权限：downloads.read
+const page = await neri.downloads.list({ query: '周杰伦' })   // 最近下载的在前，也是一次一页
+// { items: [{ song, sizeBytes, format, downloadedAt }], next, songs, sizeBytes }，后两项是全部符合的
+const there = await neri.downloads.has(song)
+await neri.player.playSongs(page.items.map((it) => it.song))  // 应用自己会用下载好的文件
+
+// 权限：downloads.write，每次都由应用列出歌曲请用户确认
+const started = await neri.downloads.start(songs)             // 最多 200 首，已经有的会跳过
+const deleted = await neri.downloads.delete(songs)            // 最多 500 首，文件从手机上删掉，找不回来
+```
+
+模组不知道文件在哪里，也读不到文件的内容。下载和删除只能在用户点了菜单或按钮以后做，用户不同意时调用会抛出错误。下载用的音质由用户在设置里决定。
 
 ## 8. 钩子：在应用做事之前插一手
 
@@ -708,6 +799,46 @@ const opened = await neri.ui.open('https://example.com/')   // 先给用户看�
 
 点一次最多运行 5 分钟，等用户选择的时间也算在里面。
 
+### 请用户打开权限或选项
+
+用户可以关掉任何一项权限。他点了你的菜单或按钮，而你用到的权限关着时，应用会自动问他一次，同意以后接着做，你不用写任何代码。
+
+想先说明原因，或者一次要用好几项，就提前问：
+
+```js
+if (!await neri.permissions.request('player.volume', '把音量慢慢调小')) return
+await neri.player.setVolume(0.2)
+```
+
+自己的开关也可以这样问，只能用在 `type` 是 `switch` 的设置项：
+
+```js
+if (await neri.settings.request('notify', '做完以后告诉你')) await neri.ui.toast('已完成')
+```
+
+两个函数都返回这一项现在是不是开着，已经开着就不会弹出来。弹窗的样子和权限的说明都由应用决定，你写的原因单独显示，最多 120 个字。
+
+- 只能要清单里写过的权限，没写的直接报错。
+- 前两次用户可以选同意或拒绝，第三次起还可以选不再提示。选了以后只能由他自己在模组的详情页里打开。
+- 用户正在等你的时候才会弹：点了菜单或按钮，或者打开了你的音源的页面（搜索、歌单、探索、登录）。后一种情况下，同一项从打开应用到关掉只问一次。
+- 事件、钩子、定时任务、取播放地址和歌词时都不会弹，权限关着就直接报错。`request` 在这些地方返回 `false`。
+- 同一次点击里被拒绝以后，不会再问第二项，也不能再弹窗；用户关掉你的弹窗也一样。想说明原因用 `neri.ui.toast`。一分钟没有回答算拒绝。
+- `network.lan` 不会自动问，要用它请自己请求。
+
+`neri.permissions.state('player.volume')` 只看不问：`granted` 是开着，`denied` 是关着，`blocked` 是关着而且用户选了不再提示。
+
+### 震动
+
+权限：`ui.vibrate`。返回有没有震。
+
+```js
+await neri.ui.vibrate()              // click，像按下按钮。另有 tick、confirm、heavy
+await neri.ui.vibrate(40)            // 40 毫秒
+await neri.ui.vibrate([60, 80, 60])  // 震、停、震
+```
+
+一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒，超过时返回 `false`。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
+
 ## 10. 图标
 
 权限：`ui.icon`。能力名：`ui.icon`。
@@ -790,6 +921,8 @@ neri.ui.background({
 | `uniform float time;` | 秒，从画面打开时开始 |
 | `uniform float level;` | 当前音量，0 到 1，已经平滑 |
 | `uniform float beat;` | 节拍，有鼓点时跳到 1，再慢慢落下 |
+| `uniform shader spectrum;` | 正在播放的频谱，用法见[跟着声音动起来](./audio-live.md#在着色器里画) |
+| `uniform shader waveform;` | 正在播放的波形，同上 |
 | `uniform half4 accent;` | 主题色 |
 | `uniform float dark;` | 深色界面是 1，浅色是 0。播放页总是 1 |
 
@@ -905,13 +1038,17 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 
 **看日志。** 详情页的 **日志** 里有 `console.log`、`console.warn`、`console.error` 的内容，以及没有捕获的错误和行号。保留最近 300 行，每行最多 4096 个字符，应用退出后清空。
 
+**看执行轨迹。** 详情页的 **执行轨迹** 由应用来记，不用写代码：你的模组什么时候被叫去做了什么，期间提出了哪些请求，连了哪个网站，用了哪项权限，花了多久，哪一次被拒绝、为什么。查“为什么慢”“为什么没反应”时先看它，多余的请求一眼就能看出来。接连发生的同一件事合并成一条，写着次数和平均用时。编辑器的 **日志** 面板里也能打开。
+
+用户看到的是同一页，所以请只做 `@description` 里说过的事。里面没有内容、网址参数、表单和登录信息，也没有脚本报错的原文，只有第几行。脚本读不到也改不了它。
+
 **在电脑上写。** 把 [neri-mod.d.ts](./neri-mod.d.ts) 放在脚本旁边，再建一个 `jsconfig.json`，VS Code 就会给出补全和类型检查：
 
 ```json
 { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
 ```
 
-**权限没给时怎么办。** 对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
+**权限没给时怎么办。** 用户点了菜单或按钮时应用会先[问他一次](#请用户打开权限或选项)。他拒绝，或者没有人在等时，对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
 
 ```js
 try {
@@ -941,13 +1078,22 @@ try {
 | 歌名、歌手等文字 | 512 个字符 |
 | 动效 | 播放页最多 3 层，封面 1 个 |
 | 图标 | 每个最多 64 层 |
+| 正在播放的声音 | 每秒最多 30 帧，128 段频谱，256 个波形点，见[跟着声音动起来](./audio-live.md) |
 | 提示 | 200 个字符 |
 | 弹窗 | 500 个选项，或者 20 个字段 |
+| 请求权限的原因 | 120 个字符 |
+| 震动 | 一次 1 秒、9 段；10 秒里 3 秒 |
+| 音量 | 调高一次最多十分之一，每秒 1 次；一共每秒 10 次 |
 | 一次交给应用的歌 | 5000 首 |
 | 内置平台的账号 | 一次找 200 首；一次添加或移出 1000 首；歌单名 40 个字符 |
 | 定时任务 | 10 件，间隔 0.5 到 720 小时 |
 | 登录 | 账号名 80 个字符；续期后的 `session` 65536 个字符；二维码内容 1000 字节，5 分钟内有效 |
+| [声音处理](./audio-effects.md) | 每个模组 16 个环节，其中混响 2 个；所有模组一共 32 个 |
+| 收听记录和下载的歌 | 一页 500 条；一次查 500 首；`neri.collect` 最多读 10 万条 |
+| 每小时能读几次 | 收听记录 1200 次；`collections`、`tracks`、`songsOf`、`song` 和 `lyrics` 一共 600 次 |
+| 下载和删除 | 一次下载 200 首，一次删除 500 首 |
 | 复制和分享的文字 | 10 万个字符 |
 | 日志 | 300 行，每行 4096 个字符 |
+| 执行轨迹 | 最近 200 条，另外最多 60 条改动、拒绝、新网站和权限变化；写进磁盘的最多 100 条 |
 
 几个模组改了同一处外观时，最后打开的那个生效。

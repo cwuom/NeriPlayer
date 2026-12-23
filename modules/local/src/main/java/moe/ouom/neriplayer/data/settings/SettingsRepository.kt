@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_BILI_CC_SUBTITLE_L
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_KUGOU_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LRCLIB_LYRIC_OFFSET_MS
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
@@ -63,6 +64,7 @@ import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeFloatingLyricsPosition
 import moe.ouom.neriplayer.lyrics.offset.normalizeLyricDefaultOffsetMs
 import moe.ouom.neriplayer.data.settings.lyrics.normalizeLyricFontScale
+import moe.ouom.neriplayer.data.model.settings.lyrics.normalizeLyricLineSpacingScale
 import moe.ouom.neriplayer.data.settings.lyrics.resolveLyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataBiliAudioQuality
@@ -544,6 +546,13 @@ class SettingsRepository(private val context: Context) {
     val lyricFontScaleFlow: Flow<Float> =
         dataStoreSettingFlow {
             normalizeLyricFontScale(it[SettingsKeys.LYRIC_FONT_SCALE] ?: 1.0f)
+        }
+
+    val lyricLineSpacingScaleFlow: Flow<Float> =
+        dataStoreSettingFlow {
+            normalizeLyricLineSpacingScale(
+                it[SettingsKeys.LYRIC_LINE_SPACING_SCALE] ?: DEFAULT_LYRIC_LINE_SPACING_SCALE
+            )
         }
 
     val lyricFontScalesFlow: Flow<LyricFontScales> =
@@ -1346,6 +1355,12 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setLyricFontScale(scale: Float) {
         context.dataStore.edit { it[SettingsKeys.LYRIC_FONT_SCALE] = normalizeLyricFontScale(scale) }
+    }
+
+    suspend fun setLyricLineSpacingScale(scale: Float) {
+        context.dataStore.edit {
+            it[SettingsKeys.LYRIC_LINE_SPACING_SCALE] = normalizeLyricLineSpacingScale(scale)
+        }
     }
 
     suspend fun setLyricFontScale(target: LyricFontScaleTarget, scale: Float) {

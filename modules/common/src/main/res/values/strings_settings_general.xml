@@ -74,7 +74,7 @@
     <string name="settings_personalization_playback_controls_section">Now Playing controls</string>
     <string name="settings_personalization_playback_controls_section_desc">Adjust screen awake, Dock style, and tab layout.</string>
     <string name="settings_lyrics_appearance_section">Lyrics and fonts</string>
-    <string name="settings_lyrics_appearance_section_desc">Adjust lyric translation and font sizes.</string>
+    <string name="settings_lyrics_appearance_section_desc">Adjust lyric translation, font sizes and line spacing.</string>
     <string name="settings_personalization_background_section">Background image</string>
     <string name="settings_personalization_background_section_desc">Choose a custom background and display strength.</string>
     <string name="settings_display">Display Settings</string>
@@ -293,6 +293,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Cover translation font</string>
     <string name="settings_lyrics_page_lyric_font_size">Lyrics page font</string>
     <string name="settings_lyrics_page_translation_font_size">Lyrics page translation font</string>
+    <string name="settings_lyrics_line_spacing">Lyrics line spacing</string>
+    <string name="settings_lyrics_line_spacing_desc">On the cover page, in full-screen lyrics and in floating lyrics</string>
     <string name="settings_lyrics_font_scale_value">Current: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Lyrics %1$d%% · Translation %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Set the size for each page separately</string>

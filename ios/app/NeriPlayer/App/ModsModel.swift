@@ -250,10 +250,8 @@ final class ModsModel {
     }
 }
 
-// 都由核心在主线程上调用
+// 除了震动，都由核心在主线程上调用
 extension ModsModel: ModSurface {
-    nonisolated var isVisible: Bool { MainActor.assumeIsolated { UIApplication.shared.applicationState == .active } }
-
     nonisolated func say(notice: ModNotice) {
         MainActor.assumeIsolated {
             guard UIApplication.shared.applicationState == .active, let text = notice.words else { return }
@@ -275,6 +273,19 @@ extension ModsModel: ModSurface {
             guard let url = URL(string: url), ["http", "https"].contains(url.scheme?.lowercased()) else { return }
             UIApplication.shared.open(url)
         }
+    }
+
+    nonisolated func vibrate(preset: String) -> Bool {
+        guard ModTouch.isAvailable else { return false }
+        Task { @MainActor in ModTouch.play(preset) }
+        return true
+    }
+
+    nonisolated func vibrate(pattern: [KotlinLong]) -> Bool {
+        guard ModTouch.isAvailable else { return false }
+        let millis = pattern.map(\.doubleValue)
+        Task { @MainActor in ModTouch.play(millis) }
+        return true
     }
 
     nonisolated func share(text: String) { MainActor.assumeIsolated { questions.share(text) } }

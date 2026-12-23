@@ -21,6 +21,10 @@ extension ModQuestion: @retroactive Identifiable {
 private struct ModQuestionSheet: View {
     let question: ModQuestion
     @State private var height: CGFloat = 320
+    /// 弹窗可能正好出现在用户要点的地方，头一小会儿不收“同意”和“不再提示”
+    @State private var isReady = false
+
+    private var isConsent: Bool { question.kind == .grantRight || question.kind == .turnOnOption }
 
     var body: some View {
         ScrollView {
@@ -29,10 +33,12 @@ private struct ModQuestionSheet: View {
                     title.font(.title3.weight(.semibold))
                     Label("来自模组「\(question.modName)」", systemImage: "puzzlepiece.extension").font(.footnote).foregroundStyle(.secondary)
                 }
-                if !message.isEmpty {
+                if isConsent { ModWishView(question: question) } else if !message.isEmpty {
                     Text(verbatim: message).font(question.kind == .openPage ? .callout.monospaced() : .body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                 }
                 if let warning { Label(String(localized: warning), systemImage: "exclamationmark.triangle").font(.subheadline).foregroundStyle(.orange) }
+                if isConsent, !question.reason.isEmpty { ModWords(label: "模组的说明", words: question.reason) }
+                if isConsent { Text(question.canMute ? "选“不再提示”以后，要到这个模组的详情页里才能打开" : "以后随时可以在这个模组的详情页里更改").font(.footnote).foregroundStyle(.secondary) }
                 if !question.lines.isEmpty { songs }
                 if !question.fields.isEmpty { fields }
                 if question.choices.isEmpty { buttons } else { choices }
@@ -43,6 +49,10 @@ private struct ModQuestionSheet: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
+        .task {
+            try? await Task.sleep(for: .milliseconds(500))
+            isReady = true
+        }
         .presentationDetents([.height(min(height + 12, 640)), .large])
         .presentationDragIndicator(.visible)
     }
@@ -53,6 +63,11 @@ private struct ModQuestionSheet: View {
         case .openPage: Text("要打开这个网页吗")
         case .removeFromPlaylist: Text("从「\(question.title)」移出 \(count) 首歌？")
         case .unlike: count == 1 ? Text("取消喜欢这首歌？") : Text("取消喜欢这 \(count) 首歌？")
+        case .grantRight: Text("模组「\(question.modName)」想要一项权限")
+        case .turnOnOption: Text("模组「\(question.modName)」想打开它的一个选项")
+        case .deletePlaylist: Text("删除歌单「\(question.title)」？")
+        case .deleteDownloads: Text("删除 \(count) 首下载的歌曲？")
+        case .startDownloads: Text("下载 \(count) 首歌？")
         default: Text(verbatim: question.title)
         }
     }
@@ -62,13 +77,15 @@ private struct ModQuestionSheet: View {
     private var warning: LocalizedStringResource? {
         switch question.kind {
         case .removeFromPlaylist, .unlike: "会直接改动你的\(modPlatformName(question.platform))账号，应用没法替你恢复"
+        case .deletePlaylist: "里面有 \(Int(question.count)) 首歌。其他同步的设备上也会删除，已经下载的文件会留着"
+        case .deleteDownloads: "文件会从这台设备上删掉，不能恢复"
         default: nil
         }
     }
 
-    /// 每条只占一行，名字再长也不会把别的挤出去
+    /// 每条只占一行，名字再长也不会把别的挤出去。可能有上千条，看得到的才画
     private var songs: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        LazyVStack(alignment: .leading, spacing: 8) {
             ForEach(Array(question.lines.enumerated()), id: \.offset) { Text(verbatim: $0.element).font(.subheadline).lineLimit(1) }
         }
         .padding(14)
@@ -113,16 +130,25 @@ private struct ModQuestionSheet: View {
     }
 
     private var buttons: some View {
-        HStack(spacing: 12) {
-            Button { question.dismiss() } label: { cancelText.frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.bordered)
-            Button { question.confirm() } label: { confirmText.fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }
-                .buttonStyle(.borderedProminent)
-                .tint(question.kind == .removeFromPlaylist || question.kind == .unlike ? .red : nil)
+        VStack(spacing: 10) {
+            HStack(spacing: 12) {
+                Button { question.dismiss() } label: { cancelText.frame(maxWidth: .infinity).padding(.vertical, 6) }.buttonStyle(.bordered)
+                Button { question.confirm() } label: { confirmText.fontWeight(.semibold).frame(maxWidth: .infinity).padding(.vertical, 6) }
+                    .buttonStyle(.borderedProminent)
+                    .tint(isDestructive ? .red : nil)
+                    .disabled(isConsent && !isReady)
+            }
+            .buttonBorderShape(.capsule)
+            if question.canMute { Button("不再提示") { question.mute() }.font(.subheadline).disabled(!isReady).padding(.vertical, 4) }
         }
-        .buttonBorderShape(.capsule)
     }
 
-    private var cancelText: Text { question.cancelLabel.isEmpty ? Text("取消") : Text(verbatim: question.cancelLabel) }
+    private var isDestructive: Bool { [.removeFromPlaylist, .unlike, .deletePlaylist, .deleteDownloads].contains(question.kind) }
+
+    private var cancelText: Text {
+        if !question.cancelLabel.isEmpty { return Text(verbatim: question.cancelLabel) }
+        return isConsent ? Text("拒绝") : Text("取消")
+    }
 
     private var confirmText: Text {
         if !question.confirmLabel.isEmpty { return Text(verbatim: question.confirmLabel) }
@@ -130,7 +156,45 @@ private struct ModQuestionSheet: View {
         case .openPage: Text("打开")
         case .removeFromPlaylist: Text("移出")
         case .unlike: Text("取消喜欢")
+        case .grantRight, .turnOnOption: Text("同意")
+        case .deletePlaylist, .deleteDownloads: Text("删除")
+        case .startDownloads: Text("下载")
         default: Text("确定")
         }
+    }
+}
+
+/// 模组想要的那一项。权限的名字和说明是应用写的，选项的是模组写的
+private struct ModWishView: View {
+    let question: ModQuestion
+
+    var body: some View {
+        if let right = ModRightText(rawValue: question.right) {
+            HStack(alignment: .top, spacing: 14) {
+                Image(systemName: right.symbol).font(.title3).foregroundStyle(.tint).frame(width: 30)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(right.title).font(.headline)
+                    Text(right.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        } else {
+            ModWords(label: "模组自己写的选项", words: [question.title, question.message].filter { !$0.isEmpty }.joined(separator: "\n"))
+        }
+    }
+}
+
+/// 模组自己写的文字，一定写明是谁说的
+private struct ModWords: View {
+    let label: LocalizedStringKey
+    let words: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            Text(verbatim: words).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))
     }
 }

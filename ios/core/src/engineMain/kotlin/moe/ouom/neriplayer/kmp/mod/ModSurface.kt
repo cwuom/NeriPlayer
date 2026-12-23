@@ -3,17 +3,25 @@ package moe.ouom.neriplayer.kmp.mod
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
+import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
+import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest
+import moe.ouom.neriplayer.mod.consent.ModConsent
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 
@@ -37,7 +45,16 @@ enum class ModQuestionKind {
     /** 从平台账号里删歌：[ModQuestion.title] 是歌单名，[ModQuestion.platform] 是平台，[ModQuestion.lines] 是要删的歌 */
     REMOVE_FROM_PLAYLIST,
     /** 在平台账号里取消喜欢 */
-    UNLIKE
+    UNLIKE,
+    /** 模组用到一项没有给它的权限：[ModQuestion.right] 是编号，[ModQuestion.reason] 是模组写的理由 */
+    GRANT_RIGHT,
+    /** 模组想打开自己的一个开关，标题和说明都是模组写的 */
+    TURN_ON_OPTION,
+    /** 删掉一张本地歌单：[ModQuestion.title] 是歌单名，[ModQuestion.count] 是里面有几首 */
+    DELETE_PLAYLIST,
+    /** 删掉下载好的文件，[ModQuestion.lines] 是歌名 */
+    DELETE_DOWNLOADS,
+    START_DOWNLOADS
 }
 
 data class ModChoice(val title: String, val detail: String = "")
@@ -45,7 +62,10 @@ data class ModChoice(val title: String, val detail: String = "")
 /** 等用户回答的一个弹窗。每个只能答一次，之后再调用什么也不做 */
 class ModQuestion internal constructor(
     val kind: ModQuestionKind, val modName: String, private val dialog: ModDialog, val platform: String = "", val lines: List<String> = emptyList(),
-    val choices: List<ModChoice> = dialog.items.map { ModChoice(it.title, it.detail) }
+    val choices: List<ModChoice> = dialog.items.map { ModChoice(it.title, it.detail) },
+    val count: Int = lines.size, val right: String = "", val reason: String = "",
+    /** 问过几次以后才给出“不再提示” */
+    val canMute: Boolean = false
 ) {
     val title: String get() = dialog.title
     val message: String get() = dialog.message
@@ -79,14 +99,20 @@ class ModQuestion internal constructor(
         answer.complete(null)
     }
 
+    /** 不同意，以后也别再问 */
+    fun mute() {
+        answer.complete(MUTED)
+    }
+
     internal suspend fun await(): JsonElement? = answer.await()
+
+    internal companion object {
+        val MUTED = JsonPrimitive("never")
+    }
 }
 
-/** 模组和它的操作要显示出来的东西，由界面实现，都在主线程调用 */
+/** 模组和它的操作要显示出来的东西，由界面实现，除了震动都在主线程调用 */
 interface ModSurface {
-    /** 应用正在用户眼前。在后台自动切歌时不弹提示 */
-    val isVisible: Boolean
-
     fun say(notice: ModNotice)
 
     /** null 表示收起正在显示的那个，不管用户答没答 */
@@ -94,6 +120,12 @@ interface ModSurface {
     fun copy(text: String)
     fun open(url: String)
     fun share(text: String)
+
+    /** 应用自己的几种震动：tick、click、confirm、heavy。返回这台设备有没有震。可能在任何线程上调用，下面那个也是 */
+    fun vibrate(preset: String): Boolean
+
+    /** 震、停、震……各多少毫秒 */
+    fun vibrate(pattern: List<Long>): Boolean
 }
 
 /** 同一时间只有一个弹窗，后来的排队 */
@@ -116,11 +148,49 @@ internal class HostScreen(
     fun refused(refusal: ModRefusal) = launch {
         withContext(main) {
             val last = refusals[refusal.hook]
-            if (surface?.isVisible != true || last != null && nowMs() - last < REFUSAL_QUIET_MS) return@withContext
+            if (!visible || last != null && nowMs() - last < REFUSAL_QUIET_MS) return@withContext
             refusals[refusal.hook] = nowMs()
             val kind = if (refusal.hook == ModHook.BeforeDownload) ModNoticeKind.REFUSED_DOWNLOAD else ModNoticeKind.REFUSED_PLAY
             surface?.say(ModNotice(kind, refusal.modName, refusal.title))
         }
+    }
+
+    /** 应用是不是正在用户眼前。在后台自动切歌时不弹提示 */
+    val isShown = MutableStateFlow(false)
+    override val visible: Boolean get() = isShown.value && surface != null
+
+    /** 等太久说明人已经走开，算没有同意，不让弹窗一直挡着 */
+    override suspend fun consent(question: ModConsent): ModConsentAnswer {
+        val name = question.mod.manifest.name
+        val request = when (val wish = question.wish) {
+            is ModWish.Permission -> {
+                // iOS 上开了也没有用的那些不问，不然用户同意了还是做不到
+                if (wish.permission in unsupportedOnApple) return ModConsentAnswer.Deny
+                val hosts = if (wish.permission == ModPermission.Network) question.mod.manifest.networkHosts + question.mod.serverHosts else emptyList()
+                ModQuestion(
+                    ModQuestionKind.GRANT_RIGHT, name, ModDialog(""), lines = hosts, right = wish.permission.id, reason = question.reason, canMute = question.canMute
+                )
+            }
+            is ModWish.Option -> ModQuestion(
+                ModQuestionKind.TURN_ON_OPTION, name, ModDialog(wish.setting.title, wish.setting.description), reason = question.reason, canMute = question.canMute
+            )
+        }
+        return when (withTimeoutOrNull(CONSENT_WAIT_MS) { ask(request) }) {
+            null -> ModConsentAnswer.Deny
+            ModQuestion.MUTED -> ModConsentAnswer.Never
+            else -> ModConsentAnswer.Allow
+        }
+    }
+
+    /** 会删掉文件、歌单，或者要用流量的事 */
+    suspend fun confirm(modName: String, request: ModConsentRequest): Boolean {
+        val kind = when (request.action) {
+            ModConsentAction.DeletePlaylist -> ModQuestionKind.DELETE_PLAYLIST
+            ModConsentAction.DeleteDownloads -> ModQuestionKind.DELETE_DOWNLOADS
+            ModConsentAction.StartDownloads -> ModQuestionKind.START_DOWNLOADS
+        }
+        val names = request.songs.map { listOf(it.name, it.artist).filter(String::isNotBlank).joinToString(" - ") }
+        return ask(ModQuestion(kind, modName, ModDialog(request.title), lines = names, count = request.songCount)) != null
     }
 
     override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = ask(ModQuestion(ModQuestionKind.DIALOG, modName, dialog))
@@ -162,6 +232,7 @@ internal class HostScreen(
 
     private companion object {
         const val REFUSAL_QUIET_MS = 4_000L
+        const val CONSENT_WAIT_MS = 60_000L
     }
 }
 

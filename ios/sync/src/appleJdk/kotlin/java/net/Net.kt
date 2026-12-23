@@ -13,9 +13,10 @@ import platform.darwin.inet_pton
 class URISyntaxException(input: String) : Exception("invalid uri: $input")
 
 class UnknownHostException(message: String) : java.io.IOException(message)
-class ConnectException(message: String) : java.io.IOException(message)
+class ConnectException(message: String) : SocketException(message)
+class NoRouteToHostException(message: String) : SocketException(message)
 class ProtocolException(message: String) : java.io.IOException(message)
-class SocketTimeoutException(message: String) : java.io.IOException(message)
+class SocketTimeoutException(message: String) : java.io.InterruptedIOException(message)
 open class SocketException(message: String) : java.io.IOException(message)
 
 /** 只拆不改：各部分保持原样，[path] 额外做一次百分号解码 */

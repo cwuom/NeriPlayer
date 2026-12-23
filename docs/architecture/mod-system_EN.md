@@ -46,6 +46,7 @@ Main process                                       Isolated process (no system p
 | `ModManager` | The only entry point for the rest of the app: installing, switching, granting, reading settings | Interpret scripts |
 | `ModRuntime` | Starts sessions on demand, waits for answers, cleans up after timeouts, idling and process death | Decide permissions |
 | `ModBroker` | Receives requests from scripts, checks the permission and performs them | Cache grants |
+| `ModTraces` | Records every call and request: who, on what, with which permission, how long, with what result | Record contents, take part in decisions or change results |
 | `ModHooks` | The app side of hooks. Without subscribers it reads one bit mask | Switch threads or build arguments early |
 | `ModAppearance` | Merges backgrounds, effects, icons and texts from all mods into one immutable value | Run scripts |
 | `ModIsolate` | Runs one script in the isolated process | Know that permissions exist |
@@ -69,6 +70,18 @@ The main process keeps track of who is asking. Each session is bound to one mod 
 3. **Certificate.** While a VPN is on, a proxy app may resolve public domains to virtual addresses in any private range, and an address check alone would block all normal requests. In that case a completed https handshake counts as having reached the public site, and plain http is still judged by its address. Without a VPN the certificate makes no difference, because devices at home can have valid certificates too.
 
 Songs and covers are fetched by the app's own player and image loader, not by `ModHttp`. `ModMedia` recognises the addresses that came from a mod, applies the same three checks to every connection and redirect, and removes any sign-in details the app itself would add.
+
+### The activity
+
+The activity shows users what a mod really did, so it cannot depend on every feature reporting itself. There are only two ways between a script and the app: the app asks the script (`ModRuntime.invoke`, `emit`), and the script asks the app (`Session.request`). `ModTraces` sits at these two points, so new hooks and APIs are covered without extra code and cannot be forgotten. Streams and covers are loaded by the app itself and are recorded in `ModMedia`.
+
+**An allowlist keeps secrets out.** `TraceSubject` knows a handful of fields: `url` (the host only), `song.title`, the `title` and `id` of playlists, `platform`, the number of songs, and switches. Nothing else is looked at, whatever its name, so a new API with a new sensitive argument is safe by default. Error texts are not trusted either. Common ones become codes, errors thrown by a script keep only their line number, and whatever looks like an address or a key is cut from the rest.
+
+**It has to be small.** Each mod has two short lists: the latest 200 entries, and 60 that should last longer (changes, refusals, new sites, permission changes). They are created when there is something to record and freed when the mod is turned off. The same event within a minute only adds to a count and a total time, so word-by-word lyrics take one entry for a whole evening. When the longer-lasting list is full, the most frequent kind makes room first, so a mod cannot wash away a playlist change by running into refusals or by contacting many sites.
+
+**Nothing is written during playback.** The file is written when the app goes to the background, a session ends or the mod is turned off, only if there is something new, and with 100 entries at most. While the page is open it compares two numbers every second and does nothing if they are unchanged. Once it is closed, nothing is listening.
+
+Which call caused a request is told by the call number the script sends. Without a number, a request is attributed only if exactly one call is running. Otherwise the cause is left empty rather than guessed.
 
 ### Limits on the engine
 
@@ -127,6 +140,10 @@ Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdi
 ### Scheduled tasks
 
 `ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other.
+
+### Asked for when needed
+
+When a permission is off, `ModBroker` asks `ModQuestions` whether the user may be asked, and only then lets the call through or refuses it. The answer depends on `ModCaller`, a coroutine context element that exists only when the user tapped a menu item or button or opened a page of the source, and that follows the requests of that call. Hooks, events, scheduled tasks, stream addresses and runs started by AI tools have none. Playback therefore never waits for a dialog, and a mod left alone cannot make one appear. If the user agrees only after that call has timed out or was given up, the permission is turned on but the request itself is no longer carried out. How often the user was asked and whether they want no more questions is kept with the installation, so an update does not reset it.
 
 ### How the editor stays smooth
 
@@ -195,10 +212,22 @@ One core counts as 100%. The differences between the rows are smaller than the s
 
 The last two were measured within one process. They do not include starting the isolated process or sending messages between processes.
 
+**The activity**
+
+| Item | Result |
+|---|---|
+| A repeated event, such as word-by-word lyrics, that only adds to a count | 0.14 microseconds each |
+| One network request, including reading the host from its address | About 4 microseconds each |
+| One mod with both lists full | About 27 KB |
+| No mod running | 0 |
+
+Measured on 23 December by `TraceCostTest` on the Java virtual machine of a Windows desktop PC. A phone is several times slower, so read these as an order of magnitude: next to a call between processes, the cost does not matter.
+
 ## 7. Checklist for changes
 
 - New permission: `ModPermission`, `ModPermissionText`, the permission table in the [security notes](../mod/security_EN.md), `neri-mod.d.ts`.
 - New script function: `neri.js`, `FEATURES`, `api-level-1.txt`, `neri-mod.d.ts`, the [developer guide](../mod/guide_EN.md), and an example that uses it.
+- New argument that names what is being acted on: if it should appear in the activity, add it to the allowlist in `TraceSubject`, and make sure that it can never be something the user typed.
 - New hook: register it in `ModHook` first. The call site must ask `isActive` before it builds any arguments.
 - Parse everything that comes from the isolated process as untrusted data, with upper limits on length, count and type.
 - Do not add permission checks to the isolated process, and do not pass the user's sign-in details to it.

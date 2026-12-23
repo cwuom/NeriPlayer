@@ -206,7 +206,7 @@ Tap the lyrics button in the player and the whole screen is given to the words. 
 
 - **Translation or romanization**: the translation sits on the line below. If the lyrics have a romanization, the button at the bottom left switches to it, or hides both
 - **Tap a line to play from there**, or hold it to share
-- **Your own text size**: lyrics and translation are set separately
+- **Your own text size and spacing**: lyrics and translation have separate sizes, and you can move the lines further apart or closer together
 - **Lyrics find themselves**: the app picks from NetEase Cloud Music, Kugou, QQ Music, LRCLIB, and AMLL in the order you prefer. If it picks the wrong ones, choose others or edit them yourself
 - **Out of step? Fix it**: shift the timing by hand, or tap Calibrate and let the phone listen and line them up
 

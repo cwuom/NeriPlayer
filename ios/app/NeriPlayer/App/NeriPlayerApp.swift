@@ -77,6 +77,7 @@ private extension AppModel {
             wasInBackground = true
             InsightSchedule.plan(settings.insight)
         }
+        mods.core.visibilityChanged(isShown: phase != .background)
         if phase == .active {
             surfaces?.refreshWidgets()
             // 只是拉了一下控制中心的话端口还在，重开会打断正在问的工具
@@ -87,7 +88,6 @@ private extension AppModel {
             surfaces?.updateActivity()
             if isReady {
                 core.sync.syncIfStale()
-                mods.core.refreshToday()
             }
             checkFiles()
         }

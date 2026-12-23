@@ -18,10 +18,12 @@ struct ModPortSection: View {
 
     var body: some View {
         Section {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("端口 \(String(port.number))", systemImage: "server.rack").font(.body.weight(.medium))
-                Text(status).font(.footnote).foregroundStyle(port.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
-            }
+            Label {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("端口 \(String(port.number))").font(.body.weight(.medium))
+                    Text(status).font(.footnote).foregroundStyle(port.problem == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.orange))
+                }
+            } icon: { Image(systemName: "server.rack") }
             .accessibilityElement(children: .combine)
             if port.problem == "in-use" || port.problem == "failed" {
                 Button("再试一次", systemImage: "arrow.clockwise") { app.perform { try await app.mods.core.ports.retry() } }
