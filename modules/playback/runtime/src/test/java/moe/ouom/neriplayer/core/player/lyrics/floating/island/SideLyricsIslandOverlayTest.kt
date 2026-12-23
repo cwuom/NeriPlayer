@@ -121,6 +121,20 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
+    fun `playback progress only redraws the island while it is open`() {
+        show(FloatingLyricsSideIsland(enabled = true))
+        val view = island()
+        shadowOf(view).clearWasInvalidated()
+        controller.updateLyricClock(1_000L, isPlaying = true, speed = 1f)
+        assertTrue(shadowOf(view).wasInvalidated())
+
+        drag(fromX = screenWidth - 40f, toX = screenWidth - 1f)
+        shadowOf(view).clearWasInvalidated()
+        controller.updateLyricClock(2_000L, isPlaying = true, speed = 1f)
+        assertFalse(shadowOf(view).wasInvalidated())
+    }
+
+    @Test
     fun `a new line does not undo a collapse that is still being saved`() {
         show(FloatingLyricsSideIsland(enabled = true))
         drag(fromX = screenWidth - 40f, toX = screenWidth - 1f)

@@ -22,9 +22,39 @@ class FloatingLyricsSideIslandMappingTest {
             positionY = 0.65f,
             collapsed = true
         )
-        val stored = mutablePreferencesOf().apply { putFloatingLyricsSideIsland(island) }
+        val stored = mutablePreferencesOf().apply {
+            selectFloatingLyricsSideIsland(enabled = true)
+            placeFloatingLyricsSideIsland(island)
+        }
 
         assertEquals(island, stored.toFloatingLyricsPreferences().sideIsland)
+    }
+
+    @Test
+    fun `a late gesture does not bring back a mode the user has left`() {
+        val stored = mutablePreferencesOf().apply {
+            selectFloatingLyricsSideIsland(enabled = true)
+            selectFloatingLyricsSideIsland(enabled = false)
+            placeFloatingLyricsSideIsland(FloatingLyricsSideIsland(enabled = true, positionY = 0.4f))
+        }
+
+        assertEquals(false, stored.toFloatingLyricsSideIsland().enabled)
+        assertEquals(0.4f, stored.toFloatingLyricsSideIsland().positionY)
+    }
+
+    @Test
+    fun `saving other settings keeps where the island was put`() {
+        val placed = FloatingLyricsSideIsland(enabled = true, onRightEdge = false, positionY = 0.7f, collapsed = true)
+        val stored = mutablePreferencesOf().apply {
+            selectFloatingLyricsSideIsland(enabled = true)
+            placeFloatingLyricsSideIsland(placed)
+            selectFloatingLyricsSideIsland(enabled = true)
+        }
+        assertEquals(placed, stored.toFloatingLyricsSideIsland())
+
+        stored.selectFloatingLyricsSideIsland(enabled = false)
+        stored.selectFloatingLyricsSideIsland(enabled = true)
+        assertEquals(placed.copy(collapsed = false), stored.toFloatingLyricsSideIsland())
     }
 
     @Test

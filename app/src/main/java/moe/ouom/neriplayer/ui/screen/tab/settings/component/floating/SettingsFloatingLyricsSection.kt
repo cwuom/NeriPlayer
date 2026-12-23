@@ -116,9 +116,7 @@ internal fun SettingsFloatingLyricsSection(
             ),
             selectedIndex = if (current.sideIsland.enabled) 1 else 0,
             onSelectedIndexChange = { index ->
-                editor.update {
-                    it.copy(sideIsland = it.sideIsland.copy(enabled = index == 1, collapsed = false))
-                }
+                editor.update { it.copy(sideIsland = it.sideIsland.copy(enabled = index == 1)) }
             }
         )
         AnimatedVisibility(visible = current.sideIsland.enabled) {

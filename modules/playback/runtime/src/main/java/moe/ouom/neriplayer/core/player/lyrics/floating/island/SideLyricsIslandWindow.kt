@@ -53,20 +53,21 @@ internal class SideLyricsIslandWindow(
     private var colorAnimator: ValueAnimator? = null
     private var dragging = false
     private var added = false
+    private var appliedGravity = Gravity.NO_GRAVITY
     private var blurListener: Consumer<Boolean>? = null
 
-    fun show(nextLine: SideIslandLine, nextState: FloatingLyricsSideIsland) {
+    fun show(nextLine: SideIslandLine, nextState: FloatingLyricsSideIsland): Boolean {
         if (view == null) {
             line = nextLine
-            attach(nextState)
-            return
+            return attach(nextState)
         }
-        if (nextLine == line && nextState == state) return
+        if (nextLine == line && nextState == state) return true
         line = nextLine
-        if (dragging) return
+        if (dragging) return true
         state = nextState
         applyEdge()
         settle(animate = true)
+        return true
     }
 
     fun hide() {
@@ -147,7 +148,7 @@ internal class SideLyricsIslandWindow(
         }
     }
 
-    private fun attach(nextState: FloatingLyricsSideIsland) {
+    private fun attach(nextState: FloatingLyricsSideIsland): Boolean {
         state = nextState
         val island = SideLyricsIslandView(context, onBlurReady = { updateColors(animate = false) })
         val layoutParams = buildLayoutParams()
@@ -172,11 +173,12 @@ internal class SideLyricsIslandWindow(
             view = null
             params = null
             touchListener = null
-            return
+            return false
         }
         watchBlur()
         island.animate().alpha(1f).setDuration(FADE_IN_MS).start()
         NPLogger.d(TAG, "side lyrics island shown: right=${state.onRightEdge}, collapsed=${state.collapsed}")
+        return true
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
@@ -272,8 +274,9 @@ internal class SideLyricsIslandWindow(
         island.frame = frame
         val x = frame.edgeOffset.roundToInt()
         val y = frame.top.roundToInt()
-        val moved = layoutParams.x != x || layoutParams.y != y
+        val moved = layoutParams.x != x || layoutParams.y != y || layoutParams.gravity != appliedGravity
         val resized = layoutParams.width != width || layoutParams.height != height
+        appliedGravity = layoutParams.gravity
         layoutParams.x = x
         layoutParams.y = y
         layoutParams.width = width

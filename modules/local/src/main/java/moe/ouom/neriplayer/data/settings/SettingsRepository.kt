@@ -54,7 +54,8 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
-import moe.ouom.neriplayer.data.settings.lyrics.putFloatingLyricsSideIsland
+import moe.ouom.neriplayer.data.settings.lyrics.placeFloatingLyricsSideIsland
+import moe.ouom.neriplayer.data.settings.lyrics.selectFloatingLyricsSideIsland
 import moe.ouom.neriplayer.data.settings.lyrics.toFloatingLyricsSideIsland
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
@@ -1267,12 +1268,12 @@ class SettingsRepository(private val context: Context) {
             prefs[SettingsKeys.FLOATING_LYRICS_SHOW_TRANSLATION] = normalized.showTranslation
             prefs[SettingsKeys.FLOATING_LYRICS_REVEAL_ANIMATION_ENABLED] =
                 normalized.revealAnimationEnabled
-            prefs.putFloatingLyricsSideIsland(normalized.sideIsland)
+            prefs.selectFloatingLyricsSideIsland(normalized.sideIsland.enabled)
         }
     }
 
-    suspend fun setFloatingLyricsSideIsland(sideIsland: FloatingLyricsSideIsland) {
-        context.dataStore.edit { it.putFloatingLyricsSideIsland(sideIsland.normalized()) }
+    suspend fun setFloatingLyricsSideIslandPlacement(sideIsland: FloatingLyricsSideIsland) {
+        context.dataStore.edit { it.placeFloatingLyricsSideIsland(sideIsland.normalized()) }
     }
 
     suspend fun setFloatingLyricsEnabled(enabled: Boolean) {

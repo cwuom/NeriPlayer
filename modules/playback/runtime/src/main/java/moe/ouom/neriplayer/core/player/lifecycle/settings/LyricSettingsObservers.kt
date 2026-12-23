@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.lifecycle.settings
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -15,6 +16,7 @@ import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricS
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -131,8 +133,10 @@ internal class LyricSettingsObservers(
                 settingsRepo().setFloatingLyricsPosition(positionX, positionY, isLandscape)
             }
         }
-        FloatingLyricsOverlayManager.setSideIslandChangeListener { sideIsland ->
-            session.ioScope.launch { settingsRepo().setFloatingLyricsSideIsland(sideIsland) }
+        val placements = Channel<FloatingLyricsSideIsland>(Channel.CONFLATED)
+        FloatingLyricsOverlayManager.setSideIslandChangeListener { placements.trySend(it) }
+        session.ioScope.launch {
+            for (placement in placements) settingsRepo().setFloatingLyricsSideIslandPlacement(placement)
         }
         observeSideIslandColor()
         session.ioScope.launch {

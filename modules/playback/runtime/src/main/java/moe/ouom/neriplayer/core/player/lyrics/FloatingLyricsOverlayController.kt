@@ -284,14 +284,14 @@ internal class FloatingLyricsOverlayController {
             sideIsland?.hide()
             return false
         }
-        removeTextOverlay()
         val island = sideIsland ?: SideLyricsIslandWindow(app, manager, ::persistSideIsland).also {
             it.setCoverColor(sideIslandCoverColor)
             it.setClock(lyricClock)
             sideIsland = it
         }
-        island.show(SideIslandLine.from(displayedContent), preferences.sideIsland)
-        return true
+        val shown = island.show(SideIslandLine.from(displayedContent), preferences.sideIsland)
+        if (shown) removeTextOverlay()
+        return shown
     }
 
     private fun persistSideIsland(state: FloatingLyricsSideIsland) {

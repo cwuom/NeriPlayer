@@ -96,7 +96,7 @@ internal class SideLyricsIslandView(
     var clock = LyricClock()
         set(value) {
             field = value
-            invalidate()
+            if (frame.expansion > 0f) invalidate()
         }
     var textProgress = 1f
         set(value) {

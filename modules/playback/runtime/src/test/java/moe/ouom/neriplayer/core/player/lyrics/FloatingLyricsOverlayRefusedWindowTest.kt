@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.lyrics
 import android.app.Application
 import android.content.Context
 import android.os.Looper
+import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -10,7 +11,9 @@ import android.widget.LinearLayout
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.time.Duration
+import moe.ouom.neriplayer.core.player.lyrics.floating.island.SideLyricsIslandView
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -80,6 +83,39 @@ class FloatingLyricsOverlayRefusedWindowTest {
         assertTrue("the first layout pass moved the window by $drift px", drift < settled.y / 4)
     }
 
+    @Test
+    fun `lyrics stay on screen when the system refuses the side island`() {
+        val horizontal = FloatingLyricsPreferences(enabled = true, revealAnimationEnabled = false)
+        val island = horizontal.copy(sideIsland = FloatingLyricsSideIsland(enabled = true))
+        overlay.updatePreferences(horizontal)
+        overlay.updateContent("current", null)
+        idle()
+
+        refusing.refuse = true
+        overlay.updatePreferences(island)
+        idle()
+        assertTrue(windowShadow.views.single() is LinearLayout)
+
+        refusing.refuse = false
+        overlay.updateContent("next", null)
+        idle()
+        assertTrue(windowShadow.views.single() is SideLyricsIslandView)
+    }
+
+    @Test
+    fun `restoring only the other side moves the island window`() {
+        val onRight = FloatingLyricsPreferences(enabled = true, sideIsland = FloatingLyricsSideIsland(enabled = true))
+        overlay.updatePreferences(onRight)
+        overlay.updateContent("current", null)
+        idle()
+        refusing.updatedGravity = null
+
+        overlay.updatePreferences(onRight.copy(sideIsland = onRight.sideIsland.copy(onRightEdge = false)))
+        idle()
+
+        assertEquals(Gravity.TOP or Gravity.LEFT, refusing.updatedGravity)
+    }
+
     private fun idle() {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(50))
     }
@@ -90,6 +126,7 @@ class FloatingLyricsOverlayRefusedWindowTest {
         var attempts = 0
         /** addView 那一刻窗口参数里的位置 */
         var addedAt: Pair<Int, Int>? = null
+        var updatedGravity: Int? = null
         private val real = base.getSystemService(Context.WINDOW_SERVICE) as WindowManager
         private val windowManager = object : WindowManager by real {
             override fun addView(view: View, params: ViewGroup.LayoutParams) {
@@ -97,6 +134,11 @@ class FloatingLyricsOverlayRefusedWindowTest {
                 if (refuse) throw WindowManager.BadTokenException("overlay permission revoked")
                 addedAt = (params as? WindowManager.LayoutParams)?.let { it.x to it.y }
                 real.addView(view, params)
+            }
+
+            override fun updateViewLayout(view: View, params: ViewGroup.LayoutParams) {
+                updatedGravity = (params as? WindowManager.LayoutParams)?.gravity
+                real.updateViewLayout(view, params)
             }
         }
 

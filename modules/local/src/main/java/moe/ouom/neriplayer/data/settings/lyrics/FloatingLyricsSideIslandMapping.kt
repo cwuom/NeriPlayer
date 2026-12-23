@@ -15,8 +15,14 @@ internal fun Preferences.toFloatingLyricsSideIsland(): FloatingLyricsSideIsland 
     )
 }
 
-internal fun MutablePreferences.putFloatingLyricsSideIsland(sideIsland: FloatingLyricsSideIsland) {
-    this[SettingsKeys.FLOATING_LYRICS_SIDE_ISLAND_ENABLED] = sideIsland.enabled
+/** 显示方式只由设置页改，位置和收起只由手势改，两边先后保存时不会互相盖掉 */
+internal fun MutablePreferences.selectFloatingLyricsSideIsland(enabled: Boolean) {
+    if (toFloatingLyricsSideIsland().enabled == enabled) return
+    this[SettingsKeys.FLOATING_LYRICS_SIDE_ISLAND_ENABLED] = enabled
+    this[SettingsKeys.FLOATING_LYRICS_SIDE_ISLAND_COLLAPSED] = false
+}
+
+internal fun MutablePreferences.placeFloatingLyricsSideIsland(sideIsland: FloatingLyricsSideIsland) {
     this[SettingsKeys.FLOATING_LYRICS_SIDE_ISLAND_ON_RIGHT_EDGE] = sideIsland.onRightEdge
     this[SettingsKeys.FLOATING_LYRICS_SIDE_ISLAND_POSITION_Y] = sideIsland.positionY
     this[SettingsKeys.FLOATING_LYRICS_SIDE_ISLAND_COLLAPSED] = sideIsland.collapsed
