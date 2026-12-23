@@ -87,7 +87,7 @@ async function shelf(page) {
       options: Object.entries(LISTS).map(([value, { title, icon }]) => ({ value, title, icon })),
       onChange: (value) => {
         // 再点一次选中的那个会得到 null，这里总要留着一个，所以保持原样
-        page.state.list = value ?? picked
+        if (value) page.state.list = value
         return page.refresh()
       },
     },

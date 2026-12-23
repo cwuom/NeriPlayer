@@ -93,6 +93,6 @@ class ModApiSurfaceTest {
     }
 
     private companion object {
-        val BUILT_IN_TYPES = setOf("Promise", "Record", "Partial", "Error", "Uint8Array", "ArrayBuffer", "ArrayBufferView", "URLSearchParams", "Pick", "Exclude")
+        val BUILT_IN_TYPES = setOf("Promise", "Record", "Partial", "Error", "Uint8Array", "ArrayBuffer", "ArrayBufferView", "URLSearchParams", "Pick", "Omit", "Exclude")
     }
 }

@@ -749,7 +749,7 @@ class ModExamplesTest {
             ModPermission.ListsModify to "'playlist.load'", ModPermission.MetadataModify to "neri.hook('",
             ModPermission.PlatformRead to "neri.platform.", ModPermission.Gesture to "neri.gesture(",
             ModPermission.LyricsModify to "'lyrics.load'", ModPermission.SearchModify to "'search.results'",
-            ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast",
+            ModPermission.Menu to "neri.menu(", ModPermission.Toast to "neri.ui.toast|neri.ui.snackbar",
             ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect|neri.ui.coverMotion",
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
