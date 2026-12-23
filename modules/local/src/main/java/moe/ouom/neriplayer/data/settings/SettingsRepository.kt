@@ -53,6 +53,9 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_QQ_MUSIC_LYRIC_OFF
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_ALIGNMENT_CENTER
 import moe.ouom.neriplayer.data.model.settings.lyrics.FLOATING_LYRICS_RENDER_STYLE_SHADOW
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
+import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
+import moe.ouom.neriplayer.data.settings.lyrics.putFloatingLyricsSideIsland
+import moe.ouom.neriplayer.data.settings.lyrics.toFloatingLyricsSideIsland
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
@@ -1264,7 +1267,12 @@ class SettingsRepository(private val context: Context) {
             prefs[SettingsKeys.FLOATING_LYRICS_SHOW_TRANSLATION] = normalized.showTranslation
             prefs[SettingsKeys.FLOATING_LYRICS_REVEAL_ANIMATION_ENABLED] =
                 normalized.revealAnimationEnabled
+            prefs.putFloatingLyricsSideIsland(normalized.sideIsland)
         }
+    }
+
+    suspend fun setFloatingLyricsSideIsland(sideIsland: FloatingLyricsSideIsland) {
+        context.dataStore.edit { it.putFloatingLyricsSideIsland(sideIsland.normalized()) }
     }
 
     suspend fun setFloatingLyricsEnabled(enabled: Boolean) {
@@ -1926,7 +1934,8 @@ internal fun Preferences.toFloatingLyricsPreferences(): FloatingLyricsPreference
         landscapePositionY = valueOr(SettingsKeys.FLOATING_LYRICS_LANDSCAPE_POSITION_Y, positionY),
         alignment = valueOr(SettingsKeys.FLOATING_LYRICS_ALIGNMENT, FLOATING_LYRICS_ALIGNMENT_CENTER),
         showTranslation = valueOr(SettingsKeys.FLOATING_LYRICS_SHOW_TRANSLATION, true),
-        revealAnimationEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_REVEAL_ANIMATION_ENABLED, true)
+        revealAnimationEnabled = valueOr(SettingsKeys.FLOATING_LYRICS_REVEAL_ANIMATION_ENABLED, true),
+        sideIsland = toFloatingLyricsSideIsland()
     ).normalized()
 }
 
