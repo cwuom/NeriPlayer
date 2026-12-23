@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.model.Song
-import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlayerController
@@ -115,11 +114,8 @@ internal class HostHooks(
     private suspend fun reportAnalysis() = startedSongs().collectLatest { song ->
         awaitPlaying()
         val durationMs = player.current.durationMs.takeIf { it > 0L } ?: song.durationMs
-        coroutineScope {
-            launch { runCatchingApi { insights.lookUp(song, durationMs) } }
-            insights.revision.map { insights.fused(song.key, durationMs) }.filterNotNull().distinctUntilChanged().collect { insight ->
-                analysisOf(insight)?.let { manager.reportAnalysis(songs.item(song), it) }
-            }
+        insights.revision.map { insights.fused(song.key, durationMs) }.filterNotNull().distinctUntilChanged().collect { insight ->
+            analysisOf(insight)?.let { manager.reportAnalysis(songs.item(song), it) }
         }
     }
 

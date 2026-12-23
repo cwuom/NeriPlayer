@@ -177,6 +177,7 @@ extension ModNotice {
         case .copied: "已复制"
         case .refusedPlay: "模组「\(modName)」跳过了《\(text)》"
         case .refusedDownload: "模组「\(modName)」没让下载《\(text)》"
+        case .refusedQueue: "模组没有允许播放队列里的任何一首歌"
         case .failed: trouble?.known.map { "\(modName)：\(String(localized: $0))" } ?? "模组「\(modName)」没能完成这个操作"
         case .playlistCreated: "已新建「\(text)」"
         case .playlistAdded: "已添加 \(Int(count)) 首到「\(text)」"
@@ -191,7 +192,7 @@ extension ModNotice {
         switch kind {
         case .message: "puzzlepiece.extension"
         case .copied: "doc.on.doc"
-        case .refusedPlay, .refusedDownload: "hand.raised"
+        case .refusedPlay, .refusedDownload, .refusedQueue: "hand.raised"
         case .failed, .playlistNotFound: "exclamationmark.triangle"
         default: "checkmark"
         }

@@ -44,6 +44,8 @@ final class DownloadManager {
     @ObservationIgnored private var work: [UUID: Task<Void, Never>] = [:]
     @ObservationIgnored private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     @ObservationIgnored private var hasDrained = false
+    /// 每全部取消一次加一
+    @ObservationIgnored private var clearances = 0
     /// 系统可能在界面出现之前就在后台送来结果，这时排队清单还没读进来，不能往回写
     @ObservationIgnored private var isRestored = false
     /// 已经分给谁的文件名。落盘之前别的歌不能再用
@@ -135,8 +137,7 @@ final class DownloadManager {
         let known = Set(pending.map(\.id)).union(downloadedKeys)
         var seen = known
         let fresh = songs.filter { $0.isRemote && seen.insert($0.key).inserted }
-        pending += fresh.map { Entry(song: $0, state: .waiting, wifiOnly: wifiOnly) }
-        round.total += fresh.count
+        if core.mods.downloads.asks, !fresh.isEmpty { ask(about: fresh, wifiOnly: wifiOnly) } else { enqueue(fresh, wifiOnly: wifiOnly) }
         if !wifiOnly {
             let asked = Set(songs.map(\.key))
             for index in pending.indices where asked.contains(pending[index].id) {
@@ -152,6 +153,25 @@ final class DownloadManager {
         startNext()
     }
 
+    private func enqueue(_ songs: [Song], wifiOnly: Bool) {
+        pending += songs.map { Entry(song: $0, state: .waiting, wifiOnly: wifiOnly) }
+        round.total += songs.count
+    }
+
+    /// 有模组管下载时先问它，让下的才排进来。重试和接着下的不再问
+    private func ask(about songs: [Song], wifiOnly: Bool) {
+        let turn = clearances
+        Task {
+            let allowed = (try? await core.mods.downloads.allowed(wanted: songs)) ?? songs
+            // 等回答的工夫，用户可能已经全部取消，或者又点了一次
+            guard turn == clearances else { return }
+            let known = Set(pending.map(\.id)).union(downloadedKeys)
+            enqueue(allowed.filter { !known.contains($0.key) }, wifiOnly: wifiOnly)
+            save()
+            startNext()
+        }
+    }
+
     func cancel(_ keys: Set<String>) {
         for key in keys {
             transfer.cancel(key)
@@ -165,7 +185,10 @@ final class DownloadManager {
     }
 
     func clearFailed() { cancel(Set(pending.filter(\.state.isFailed).map(\.id))) }
-    func cancelAll() { cancel(Set(pending.map(\.id))) }
+    func cancelAll() {
+        clearances += 1
+        cancel(Set(pending.map(\.id)))
+    }
     func retryFailed() { add(pending.filter(\.state.isFailed).map(\.song)) }
 
     /// 这一轮下到哪了，正在传的按比例算
@@ -398,6 +421,7 @@ final class DownloadManager {
             Self.log.notice("saved \(bytes) bytes, \(job.quality ?? "-", privacy: .public)")
             downloadedKeys.insert(job.key)
             untagged.insert(job.key)
+            core.mods.downloads.finished(song: song)
             if pending.contains(where: { $0.id == job.key }) { round.done += 1 }
             pending.removeAll { $0.id == job.key }
             save()
