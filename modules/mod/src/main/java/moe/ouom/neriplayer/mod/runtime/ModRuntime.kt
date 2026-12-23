@@ -193,7 +193,8 @@ internal class ModRuntime(
         sessions[modId]?.cancelRequests()
     }
 
-    val activeModIds: Set<String> get() = sessions.keys.toSet()
+    // 不用 toSet：它先看数量再取，唯一的一个正好在这中间关掉时会抛出异常
+    val activeModIds: Set<String> get() = HashSet(sessions.keys)
 
     private suspend fun ready(modId: String): Session {
         val trial = currentCoroutineContext()[ModRehearsal] != null
