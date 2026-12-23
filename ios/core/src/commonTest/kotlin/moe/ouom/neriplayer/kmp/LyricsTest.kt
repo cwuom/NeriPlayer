@@ -62,6 +62,13 @@ class LyricsTest {
     }
 
     @Test
+    fun creditsOfAnInstrumentalAreNotLyrics() {
+        val credits = """{"t":0,"c":[{"tx":"作词: "},{"tx":"Benjamin Roca"}]}""" + "\n" + """{"t":1000,"c":[{"tx":"作曲: "},{"tx":"Benjamin Roca"}]}"""
+        assertTrue(LyricsAssembler.fromText(credits, 90_000).lines.isEmpty())
+        assertEquals(listOf("一"), LyricsAssembler.fromText("$credits\n一", 90_000).lines.map { it.text })
+    }
+
+    @Test
     fun ttmlIsUnderstood() {
         val lyrics = LyricsAssembler.fromText(
             """<tt xmlns="http://www.w3.org/ns/ttml"><body><div><p begin="00:01.000" end="00:03.000"><span begin="00:01.000" end="00:02.000">你</span><span begin="00:02.000" end="00:03.000">好</span></p></div></body></tt>""",

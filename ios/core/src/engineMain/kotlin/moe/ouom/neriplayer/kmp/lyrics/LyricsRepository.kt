@@ -172,7 +172,7 @@ internal class LyricsRepository(
 
     private suspend fun matched(song: Song, wanted: LyricPreferences, sources: List<EditableLyricMatchSource>): Lyrics? {
         val found = finder.best(request(song).copy(preferWordTimed = wanted.prefersWordTimed), sources)?.candidate ?: return null
-        return LyricsAssembler.fromText(found.lyrics, song.durationMs, found.translatedLyrics).copy(source = found.source.lyricSource)
+        return LyricsAssembler.fromText(found.lyrics, song.durationMs, found.translatedLyrics).copy(source = found.source.lyricSource).takeIf { it.lines.isNotEmpty() }
     }
 
     private fun request(song: Song) = EditableLyricMatchRequest(

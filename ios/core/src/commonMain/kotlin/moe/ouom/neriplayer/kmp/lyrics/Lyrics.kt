@@ -95,6 +95,9 @@ internal object LyricsAssembler {
 
     private fun String.withoutSpaces(): String = filterNot(Char::isWhitespace)
 
+    /** 网易云把作词作曲写成一行行 JSON。带时间的歌词由解析器跳过，纯音乐往往只有这几行 */
+    private fun String.withoutJsonCredits(): String = lineSequence().filterNot { it.trimStart().startsWith("{\"t\":") }.joinToString("\n")
+
     /** 译文和音译都可以没有 */
     fun fromText(text: String, durationMs: Long, translation: String? = null, romanized: String? = null): Lyrics {
         if (timestamp.containsMatchIn(text) || text.contains("<tt") || wordTimes.containsMatchIn(text)) {
@@ -103,7 +106,7 @@ internal object LyricsAssembler {
                 romanized?.takeIf(String::isNotBlank)?.let(::parseNeteaseLyricsAuto) ?: parseEmbeddedPhoneticLyrics(text)
             )
         }
-        val lines = convertPlainLyricsToEntries(text, durationMs).map { it.toLine(null, null) }
+        val lines = convertPlainLyricsToEntries(text.withoutJsonCredits(), durationMs).map { it.toLine(null, null) }
         return Lyrics(lines, isSynced = false)
     }
 
