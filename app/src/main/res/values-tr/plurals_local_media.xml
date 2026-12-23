@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="one">%d indirilen şarkı ve yerel dosyaları silindi</item>
+        <item quantity="other">%d indirilen şarkı ve yerel dosyaları silindi</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="one">%d şarkı siliniyor. Dosya temizliği sürüyor.</item>
+        <item quantity="other">%d şarkı siliniyor. Dosya temizliği sürüyor.</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="one">%d yerel şarkı içe aktarıldı</item>
+        <item quantity="other">%d yerel şarkı içe aktarıldı</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="one">İçe aktarılamadı, %d şarkı başarısız</item>
+        <item quantity="other">İçe aktarılamadı, %d şarkı başarısız</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="one">%d şarkı listeden kaldırılsın mı? Hemen ardından geri alabilirsiniz.</item>
+        <item quantity="other">%d şarkı listeden kaldırılsın mı? Hemen ardından geri alabilirsiniz.</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="one">%d şarkı silindi</item>
+        <item quantity="other">%d şarkı silindi</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="one">%d şarkı geri yüklendi</item>
+        <item quantity="other">%d şarkı geri yüklendi</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="one">\"%2$s\" listesi silindi</item>
+        <item quantity="other">%1$d çalma listesi silindi</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="one">\"%2$s\" listesi geri yüklendi</item>
+        <item quantity="other">%1$d çalma listesi geri yüklendi</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="one">Tarama hazırlanıyor, %d saniye bekleniyor</item>
+        <item quantity="other">Tarama hazırlanıyor, %d saniye bekleniyor</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="one">İndirme klasörü dizini okunuyor, %d saniye bekleniyor</item>
+        <item quantity="other">İndirme klasörü dizini okunuyor, %d saniye bekleniyor</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="one">Sistem medya kitaplığı okunuyor, %d saniye bekleniyor</item>
+        <item quantity="other">Sistem medya kitaplığı okunuyor, %d saniye bekleniyor</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="one">Tarama tamamlandı, %d şarkı bulundu</item>
+        <item quantity="other">Tarama tamamlandı, %d şarkı bulundu</item>
+    </plurals>
+</resources>

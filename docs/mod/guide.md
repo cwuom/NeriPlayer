@@ -58,7 +58,7 @@
 | `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空；前面加上 `stroke=1.8 ` 就只画线条。不写就显示名字的第一个字 |
 | `@color` | 否 | 图标的颜色，写 `#RRGGBB`。只取色相，深浅由应用按浅色、深色主题决定 |
 
-**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），都没有就用不带语言的那一条。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
+**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），还没有的话，中文以外的界面用 `:en` 那一条，最后才用不带语言的那一条。应用有 15 种界面语言，写上中文和英文就够大家看懂了。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
 
 **主机的写法。**
 
@@ -969,7 +969,7 @@ neri.ui.text('zh', { home_greeting_evening: '晚上好呀' })
 neri.ui.text('*', { home_greeting_evening: 'Good evening' })
 ```
 
-第一个参数是语言：`zh`、`zh-TW` 这样的标签，或者表示所有语言的 `*`。越具体的越优先。
+第一个参数是语言：`zh`、`zh-TW` 这样的标签，或者表示所有语言的 `*`。越具体的越优先。没有写到的语言先用 `*`，再用 `en`。
 
 第二个参数的键是文字资源的名字，可以在 [`modules/common/src/main/res/values`](../../modules/common/src/main/res/values) 里查到。规则：
 

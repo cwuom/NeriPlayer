@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Mover a…</string>
+    <string name="playlist_insert_title">Mover a una posición</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="one">Mueve la canción seleccionada a otra posición</item>
+        <item quantity="other">Mueve juntas las %1$d canciones seleccionadas en su orden actual</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Posición inicial final</string>
+    <string name="playlist_insert_position_summary">Posición inicial: %1$d</string>
+    <string name="playlist_insert_edit_position">Cambiar posición</string>
+    <string name="playlist_insert_position_hint">Escribe de 1 a %1$d</string>
+    <string name="playlist_insert_position_help">Posición en la lista, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">Escribe un número entero del 1 al %1$d</string>
+    <string name="playlist_insert_preview_action">Vista previa</string>
+    <string name="playlist_insert_confirm_action">Confirmar</string>
+    <string name="playlist_insert_preview_title">Orden resultante</string>
+    <string name="playlist_insert_preview_range">Las canciones seleccionadas ocuparán las posiciones %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="one">Moviendo · %1$d canción</item>
+        <item quantity="other">Moviendo · %1$d canciones</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Antes de la inserción</string>
+    <string name="playlist_insert_section_after">Después de la inserción</string>
+    <string name="playlist_insert_at_start">Inicio de la lista</string>
+    <string name="playlist_insert_at_end">Final de la lista</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="one">%1$d canción más antes</item>
+        <item quantity="other">%1$d canciones más antes</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="one">%1$d canción más después</item>
+        <item quantity="other">%1$d canciones más después</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">La selección cambió. Cierra y vuelve a seleccionar.</string>
+    <string name="playlist_insert_stale">La lista cambió. Vuelve a ver la vista previa</string>
+    <string name="playlist_insert_failed">No se pudieron mover. Reinténtalo.</string>
+    <string name="playlist_insert_success">Movido a la posición %1$d</string>
+    <string name="playlist_insert_undone">Movimiento deshecho</string>
+    <string name="playlist_insert_undo_stale">La lista cambió. No se puede deshacer</string>
+    <string name="playlist_insert_undo_failed">No se pudo deshacer el movimiento</string>
+</resources>

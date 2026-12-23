@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Tocca per modificare</string>
+    <string name="lyric_offset_delay_limit">Ritarda −5 s</string>
+    <string name="lyric_offset_advance_limit">Anticipa +5 s</string>
+    <string name="lyric_offset_input_hint">Da −5000 a +5000 ms, a passi di 50. Positivo anticipa il testo, negativo lo ritarda.</string>
+    <string name="lyric_offset_input_invalid">Inserisci un numero intero da −5000 a +5000</string>
+</resources>

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Bilibili에서 곡, 동영상, 크리에이터 검색</string>
+    <string name="explore_offline_disabled">오프라인 상태입니다. 다시 연결되면 탐색을 사용할 수 있습니다.</string>
+    <string name="tag_all">전체</string>
+    <string name="tag_pop">팝</string>
+    <string name="tag_soundtrack">OST</string>
+    <string name="tag_chinese">중화권</string>
+    <string name="tag_nostalgia">추억</string>
+    <string name="tag_rock">록</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">서양 음악</string>
+    <string name="tag_fresh">청량</string>
+    <string name="tag_night">밤</string>
+    <string name="tag_children">동요</string>
+    <string name="tag_folk">포크</string>
+    <string name="tag_japanese">일본어</string>
+    <string name="tag_romantic">로맨틱</string>
+    <string name="tag_study">공부</string>
+    <string name="tag_korean">한국어</string>
+    <string name="tag_work">업무</string>
+    <string name="tag_electronic">일렉트로닉</string>
+    <string name="tag_cantonese">광둥어</string>
+    <string name="tag_dance">댄스</string>
+    <string name="tag_sad">슬픔</string>
+    <string name="tag_game">게임</string>
+    <string name="tag_afternoon_tea">티타임</string>
+    <string name="tag_healing">힐링</string>
+    <string name="tag_rap">랩</string>
+    <string name="tag_light_music">뉴에이지</string>
+    <string name="explore_exit_selection">선택 종료</string>
+    <string name="explore_select_all">전체 선택</string>
+    <string name="explore_deselect_all">전체 선택 해제</string>
+    <string name="explore_export_to_playlist">재생목록으로 내보내기</string>
+</resources>

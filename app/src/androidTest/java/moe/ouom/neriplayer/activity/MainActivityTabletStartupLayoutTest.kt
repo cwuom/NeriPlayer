@@ -90,7 +90,7 @@ class MainActivityTabletStartupLayoutTest {
                         agreeLabel = localized.getString(AppR.string.disclaimer_agree_countdown)
                         onboardingTitle = localized.getString(AppR.string.onboarding_title)
                         firstLanguageLabel = LanguageManager.Language.entries.first().getDisplayName(localized)
-                        lastLanguageLabel = LanguageManager.Language.entries.last().getDisplayName(localized)
+                        lastLanguageLabel = LanguageManager.Language.entries.last().nativeName
                         nextLabel = localized.getString(AppR.string.onboarding_action_next)
                         stepTitles = listOf(
                             localized.getString(AppR.string.onboarding_style_title),

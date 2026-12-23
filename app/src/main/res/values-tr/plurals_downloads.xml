@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="one">%1$d / %2$d öğe işlendi</item>
+        <item quantity="other">%1$d / %2$d öğe işlendi</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="one">%1$d indirilen dosya taşındı ve klasör değiştirildi</item>
+        <item quantity="other">%1$d indirilen dosya taşındı ve klasör değiştirildi</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="one">%1$d dosya taşındı ancak temizlikte %2$d dosya kaldı</item>
+        <item quantity="other">%1$d dosya taşındı ancak temizlikte %2$d dosya kaldı</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="one">%1$d dosya taşındı. Bu sırada değişen %2$d dosya eski klasörde kaldı.</item>
+        <item quantity="other">%1$d dosya taşındı. Bu sırada değişen %2$d dosya eski klasörde kaldı.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="one">%1$d dosya taşınamadığı için özgün klasör korundu</item>
+        <item quantity="other">%1$d dosya taşınamadığı için özgün klasör korundu</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="one">%d görev</item>
+        <item quantity="other">%d görev</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="one">%d indirme başarısız</item>
+        <item quantity="other">%d indirme başarısız</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="one">%d indirme işlem yapmanızı bekliyor</item>
+        <item quantity="other">%d indirme işlem yapmanızı bekliyor</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="one">Tarama başarısız: %d öğe</item>
+        <item quantity="other">Tarama başarısız: %d öğe</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="one">%d şarkının silinmesi doğrulanıyor…</item>
+        <item quantity="other">%d şarkının silinmesi doğrulanıyor…</item>
+    </plurals>
+</resources>

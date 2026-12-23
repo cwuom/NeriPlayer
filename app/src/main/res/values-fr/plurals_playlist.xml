@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="count_songs_format">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+    <plurals name="playlist_batch_export_confirm_message">
+        <item quantity="one">Exporter %1$d titre vers « %2$s » ?</item>
+        <item quantity="other">Exporter %1$d titres vers « %2$s » ?</item>
+    </plurals>
+    <plurals name="playlist_batch_export_success">
+        <item quantity="one">%1$d titre exporté vers « %2$s »</item>
+        <item quantity="other">%1$d titres exportés vers « %2$s »</item>
+    </plurals>
+</resources>

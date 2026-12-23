@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Icône de l’appli</string>
+    <string name="app_icon_search_desc">Icône d’accueil, de notification et de widget</string>
+    <string name="app_icon_change">Changer l’icône</string>
+    <string name="app_icon_classic">Classique</string>
+    <string name="app_icon_classic_desc">L’icône d’origine de NeriPlayer</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_sakura_desc">L’emblème de Neri sur rose cerisier</string>
+    <string name="app_icon_minimal">Minimale</string>
+    <string name="app_icon_minimal_desc">La lettre N posée sur une note</string>
+    <string name="app_icon_wave">Rythme</string>
+    <string name="app_icon_wave_desc">Cinq barres d’égaliseur formant un N</string>
+    <string name="app_icon_ribbon">Ruban</string>
+    <string name="app_icon_ribbon_desc">Le nœud de Neri, aux ailes en boutons lecture</string>
+    <string name="app_icon_gold">Or</string>
+    <string name="app_icon_gold_desc">Anneau de progression, bouton lecture et le chat</string>
+    <string name="app_icon_vinyl">Vinyle</string>
+    <string name="app_icon_vinyl_desc">Un disque avec Neri sur l’étiquette</string>
+    <string name="app_icon_cassette">Cassette</string>
+    <string name="app_icon_cassette_desc">Une vieille cassette avec le chat assis dessus</string>
+    <string name="app_icon_ink">Collines</string>
+    <string name="app_icon_ink_desc">Le chat regarde un disque se coucher derrière les collines</string>
+    <string name="app_icon_custom">Perso</string>
+    <string name="app_icon_custom_desc">Une image de votre galerie</string>
+    <string name="app_icon_note_preset">Change l’écran d’accueil, l’écran de démarrage, les notifications et les widgets. Si l’icône disparaît de l’accueil, rajoutez-la depuis la liste des applis.</string>
+    <string name="app_icon_note_custom">Votre image sert dans l’appli, les widgets et les cartes de partage. Android ne peut pas en faire l’icône d’accueil, mais vous pouvez ajouter un raccourci.</string>
+    <string name="app_icon_replace_image">Changer d’image</string>
+    <string name="app_icon_add_to_home">Ajouter à l’accueil</string>
+    <string name="app_icon_apply">Utiliser cette icône</string>
+    <string name="app_icon_in_use">Utilisée</string>
+    <string name="app_icon_applied">Icône modifiée</string>
+    <string name="app_icon_launcher_failed">Android a refusé de changer l’icône d’accueil. Elle a changé partout ailleurs.</string>
+    <string name="app_icon_save_failed">Impossible d’enregistrer l’icône. Réessayez.</string>
+    <string name="app_icon_image_failed">Image inutilisable. Essayez-en une autre.</string>
+    <string name="app_icon_crop_title">Ajuster la zone de l’icône</string>
+    <string name="app_icon_crop_hint">Glissez pour déplacer, pincez pour zoomer</string>
+    <string name="app_icon_crop_confirm">Utiliser</string>
+</resources>

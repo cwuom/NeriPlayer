@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Beranda</string>
+    <string name="nav_explore">Jelajahi</string>
+    <string name="nav_library">Koleksi</string>
+    <string name="nav_settings">Setelan</string>
+    <string name="nav_debug">Debug</string>
+    <string name="launcher_shortcut_continue_short">Lanjutkan</string>
+    <string name="launcher_shortcut_continue_long">Lanjutkan pemutaran</string>
+    <string name="launcher_shortcut_explore_short">Jelajahi</string>
+    <string name="launcher_shortcut_explore_long">Buka Jelajahi</string>
+    <string name="launcher_shortcut_library_short">Koleksi</string>
+    <string name="launcher_shortcut_library_long">Buka Koleksi</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">Acak</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">Acak favorit</string>
+    <string name="launcher_shortcut_no_resumable_queue">Tidak ada yang bisa dilanjutkan</string>
+    <string name="launcher_shortcut_favorites_empty">Belum ada lagu favorit yang bisa diputar</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">Gulir ke atas</string>
+</resources>

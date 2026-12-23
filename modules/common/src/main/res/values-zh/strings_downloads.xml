@@ -60,7 +60,7 @@
     <string name="download_explicit_resume_summary">系统停止了用户发起的下载，不会自动重新调度</string>
     <string name="download_explicit_resume_status">系统已暂停，点击继续下载</string>
     <string name="download_search_hint">搜索已下载的歌曲…</string>
-    <string name="download_delete_confirm">确定要删除歌曲 "%s" 吗？此操作不可撤销。</string>
+    <string name="download_delete_confirm">确定要删除歌曲 \"%s\" 吗？此操作不可撤销。</string>
     <string name="download_delete_phase_preparing">正在准备删除</string>
     <string name="download_delete_phase_waiting_directory">正在等待下载目录可用</string>
     <string name="download_delete_phase_stopping_downloads">正在停止关联下载</string>

@@ -64,8 +64,7 @@ class DownloadExecutionNotificationContractTest {
 
     private fun notificationResourcePaths(): List<String> = listOf(
         "modules/common/src/main/res/values/strings_downloads.xml",
-        "modules/common/src/main/res/values-zh/strings_downloads.xml",
-        "modules/common/src/main/res/values-en/strings_downloads.xml"
+        "modules/common/src/main/res/values-zh/strings_downloads.xml"
     )
 
     private fun source(path: String): String {

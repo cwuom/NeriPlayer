@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">插入到…</string>
+    <string name="playlist_insert_title">插入到指定位置</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="other">將所選的 %1$d 首歌曲按目前順序整體移動</item>
+    </plurals>
+    <string name="playlist_insert_position_label">最終起始序號</string>
+    <string name="playlist_insert_position_summary">起始位置：第 %1$d 位</string>
+    <string name="playlist_insert_edit_position">修改位置</string>
+    <string name="playlist_insert_position_hint">輸入 1 到 %1$d</string>
+    <string name="playlist_insert_position_help">序號以移動後的清單為準，可選範圍 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">請輸入 1 到 %1$d 的整數</string>
+    <string name="playlist_insert_preview_action">預覽位置</string>
+    <string name="playlist_insert_confirm_action">確認插入</string>
+    <string name="playlist_insert_preview_title">移動後的順序</string>
+    <string name="playlist_insert_preview_range">所選歌曲將佔據第 %1$d–%2$d 位</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="other">本次插入 · %1$d 首</item>
+    </plurals>
+    <string name="playlist_insert_section_before">插入位置之前</string>
+    <string name="playlist_insert_section_after">插入位置之後</string>
+    <string name="playlist_insert_at_start">清單開頭</string>
+    <string name="playlist_insert_at_end">清單末尾</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="other">前面還有 %1$d 首</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="other">後面還有 %1$d 首</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">選擇的歌曲已變化，請關閉彈出視窗後重新選擇</string>
+    <string name="playlist_insert_stale">清單內容已變化，請重新預覽</string>
+    <string name="playlist_insert_failed">插入失敗，請重試</string>
+    <string name="playlist_insert_success">已移動到第 %1$d 位</string>
+    <string name="playlist_insert_undone">已復原移動</string>
+    <string name="playlist_insert_undo_stale">清單已變化，無法復原本次移動</string>
+    <string name="playlist_insert_undo_failed">復原移動失敗</string>
+</resources>

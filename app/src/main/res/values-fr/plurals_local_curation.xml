@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_curation_song_count">
+        <item quantity="one">%d titre local</item>
+        <item quantity="other">%d titres locaux</item>
+    </plurals>
+    <plurals name="local_curation_selected_count">
+        <item quantity="one">%d sélectionné</item>
+        <item quantity="other">%d sélectionnés</item>
+    </plurals>
+    <plurals name="local_curation_apply_count">
+        <item quantity="one">Écrire %d titre</item>
+        <item quantity="other">Écrire %d titres</item>
+    </plurals>
+    <plurals name="local_curation_confirm_title">
+        <item quantity="one">Écrire %d titre ?</item>
+        <item quantity="other">Écrire %d titres ?</item>
+    </plurals>
+    <plurals name="local_curation_written_count">
+        <item quantity="one">%d titre écrit</item>
+        <item quantity="other">%d titres écrits</item>
+    </plurals>
+    <plurals name="local_curation_folder_access_needed">
+        <item quantity="one">Pas d’accès au dossier de %d titre : ses images de pochette sont illisibles</item>
+        <item quantity="other">Pas d’accès aux dossiers de %d titres : leurs images de pochette sont illisibles</item>
+    </plurals>
+    <plurals name="local_curation_failed_count">
+        <item quantity="one">%d échec</item>
+        <item quantity="other">%d échecs</item>
+    </plurals>
+</resources>

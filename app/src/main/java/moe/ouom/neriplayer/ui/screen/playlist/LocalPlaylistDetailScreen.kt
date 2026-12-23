@@ -128,12 +128,14 @@ import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
+import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
-import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
+import moe.ouom.neriplayer.ui.i18n.failureReason
+import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
@@ -582,7 +584,7 @@ fun LocalPlaylistDetailScreen(
                 targetPlaylistName: String? = null
             ) {
                 syncInProgress = false
-                val syncMessage = result.message ?: if (result.totalSongs == 0) {
+                val syncMessage = result.message?.let(composeResources::neteaseSyncMessage) ?: if (result.totalSongs == 0) {
                     composeResources.getString(CoreCommonR.string.local_playlist_sync_netease_empty)
                 } else {
                     composeResources.getString(
@@ -1059,11 +1061,7 @@ fun LocalPlaylistDetailScreen(
                                 )
                             }
                         }.onFailure { error ->
-                            neteaseRemotePlaylistsError = error.message
-                                ?.takeIf(String::isNotBlank)?.let(UiText::Literal)
-                                ?: UiText.Resource(
-                                    CoreCommonR.string.local_playlist_sync_netease_load_failed
-                                )
+                            neteaseRemotePlaylistsError = failureReason(error)
                         }
                     }
                 }

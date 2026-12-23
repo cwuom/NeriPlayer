@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="one">Обработано %1$d из %2$d элемента</item>
+        <item quantity="few">Обработано %1$d из %2$d элементов</item>
+        <item quantity="many">Обработано %1$d из %2$d элементов</item>
+        <item quantity="other">Обработано %1$d из %2$d элемента</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="one">Перемещён %1$d скачанный файл, папка изменена</item>
+        <item quantity="few">Перемещено %1$d скачанных файла, папка изменена</item>
+        <item quantity="many">Перемещено %1$d скачанных файлов, папка изменена</item>
+        <item quantity="other">Перемещено %1$d скачанного файла, папка изменена</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="one">Перемещён %1$d файл, не удалено при очистке: %2$d</item>
+        <item quantity="few">Перемещено %1$d файла, не удалено при очистке: %2$d</item>
+        <item quantity="many">Перемещено %1$d файлов, не удалено при очистке: %2$d</item>
+        <item quantity="other">Перемещено %1$d файла, не удалено при очистке: %2$d</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="one">Перемещён %1$d файл. Изменённые за это время (%2$d) остались в старой папке.</item>
+        <item quantity="few">Перемещено %1$d файла. Изменённые за это время (%2$d) остались в старой папке.</item>
+        <item quantity="many">Перемещено %1$d файлов. Изменённые за это время (%2$d) остались в старой папке.</item>
+        <item quantity="other">Перемещено %1$d файла. Изменённые за это время (%2$d) остались в старой папке.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="one">Не удалось переместить %1$d файл, оставлена прежняя папка</item>
+        <item quantity="few">Не удалось переместить %1$d файла, оставлена прежняя папка</item>
+        <item quantity="many">Не удалось переместить %1$d файлов, оставлена прежняя папка</item>
+        <item quantity="other">Не удалось переместить %1$d файла, оставлена прежняя папка</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="one">%d задача</item>
+        <item quantity="few">%d задачи</item>
+        <item quantity="many">%d задач</item>
+        <item quantity="other">%d задачи</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="one">%d загрузка не удалась</item>
+        <item quantity="few">%d загрузки не удались</item>
+        <item quantity="many">%d загрузок не удалось</item>
+        <item quantity="other">%d загрузки не удались</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="one">%d загрузка требует действия</item>
+        <item quantity="few">%d загрузки требуют действия</item>
+        <item quantity="many">%d загрузок требуют действия</item>
+        <item quantity="other">%d загрузки требуют действия</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="one">Ошибка сканирования: %d элемент</item>
+        <item quantity="few">Ошибка сканирования: %d элемента</item>
+        <item quantity="many">Ошибка сканирования: %d элементов</item>
+        <item quantity="other">Ошибка сканирования: %d элемента</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="one">Подтверждение удаления %d трека…</item>
+        <item quantity="few">Подтверждение удаления %d треков…</item>
+        <item quantity="many">Подтверждение удаления %d треков…</item>
+        <item quantity="other">Подтверждение удаления %d трека…</item>
+    </plurals>
+</resources>

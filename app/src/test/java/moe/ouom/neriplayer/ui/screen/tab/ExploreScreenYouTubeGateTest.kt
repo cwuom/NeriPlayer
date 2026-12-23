@@ -74,9 +74,9 @@ class ExploreScreenYouTubeGateTest {
         assertEquals(
             listOf(
                 SearchSource.YOUTUBE_MUSIC,
+                SearchSource.MUSIC_SERVER,
                 SearchSource.NETEASE,
                 SearchSource.BILIBILI,
-                SearchSource.MUSIC_SERVER,
                 SearchSource.LINK_RECOGNITION
             ),
             international

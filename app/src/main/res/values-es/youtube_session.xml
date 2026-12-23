@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">En pausa mientras YouTube Music está desactivado</string>
+    <string name="youtube_session_incomplete">Datos de sesión incompletos. Inicia sesión otra vez en el navegador.</string>
+    <string name="youtube_session_waiting">Se renueva sola. Pendiente la primera comprobación.</string>
+    <string name="youtube_session_checked">Se renueva sola. Última comprobación: %1$s</string>
+    <string name="youtube_session_failed">Falló la última comprobación (%1$s). Se reintentará. Si persiste, inicia sesión otra vez.</string>
+</resources>

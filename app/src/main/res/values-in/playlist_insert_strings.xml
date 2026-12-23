@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Pindahkan ke…</string>
+    <string name="playlist_insert_title">Pindahkan ke posisi</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="other">Pindahkan %1$d lagu terpilih bersama sesuai urutan saat ini</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Posisi awal akhir</string>
+    <string name="playlist_insert_position_summary">Posisi awal: %1$d</string>
+    <string name="playlist_insert_edit_position">Edit posisi</string>
+    <string name="playlist_insert_position_hint">Masukkan 1 sampai %1$d</string>
+    <string name="playlist_insert_position_help">Posisi dalam daftar, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">Masukkan bilangan bulat dari 1 sampai %1$d</string>
+    <string name="playlist_insert_preview_action">Pratinjau posisi</string>
+    <string name="playlist_insert_confirm_action">Konfirmasi pindah</string>
+    <string name="playlist_insert_preview_title">Urutan hasil</string>
+    <string name="playlist_insert_preview_range">Lagu terpilih akan menempati posisi %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="other">Dipindahkan · %1$d lagu</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Sebelum sisipan</string>
+    <string name="playlist_insert_section_after">Sesudah sisipan</string>
+    <string name="playlist_insert_at_start">Awal daftar</string>
+    <string name="playlist_insert_at_end">Akhir daftar</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="other">%1$d lagu lagi sebelumnya</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="other">%1$d lagu lagi sesudahnya</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">Pilihan berubah. Tutup dan pilih lagi.</string>
+    <string name="playlist_insert_stale">Daftar berubah. Pratinjau posisi lagi</string>
+    <string name="playlist_insert_failed">Tidak bisa memindahkan lagu. Coba lagi.</string>
+    <string name="playlist_insert_success">Dipindahkan ke posisi %1$d</string>
+    <string name="playlist_insert_undone">Pemindahan diurungkan</string>
+    <string name="playlist_insert_undo_stale">Daftar berubah. Pemindahan ini tidak bisa diurungkan</string>
+    <string name="playlist_insert_undo_failed">Tidak bisa mengurungkan pemindahan</string>
+</resources>

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">Playlist</string>
+    <string name="playlist_create">Nouvelle playlist</string>
+    <string name="playlist_create_name">Nom de la nouvelle playlist</string>
+    <string name="playlist_detail">Détails de la playlist</string>
+    <string name="playlist_local_detail">Détails de la playlist locale</string>
+    <string name="playlist_no_favorite">Aucun favori</string>
+    <string name="playlist_count">Nombre de playlists</string>
+    <string name="playlist_add_to">Ajouter à une playlist</string>
+    <string name="playlist_song_already_added">Déjà dans cette playlist</string>
+    <string name="playlist_export">Exporter la playlist</string>
+    <string name="playlist_import">Importer une playlist</string>
+    <string name="playlist_export_desc">Exporter en sauvegarde</string>
+    <string name="playlist_import_desc">Restaurer une sauvegarde</string>
+    <string name="playlist_export_success">Exportation réussie</string>
+    <string name="playlist_export_failed">Échec de l’exportation</string>
+    <string name="playlist_import_failed">Échec de l’importation</string>
+    <string name="playlist_export_progress">Progression de l’export</string>
+    <string name="playlist_import_progress">Progression de l’import</string>
+    <string name="playlist_importing">Importation des playlists…</string>
+    <string name="playlist_import_complete">Importation terminée !</string>
+    <string name="playlist_export_to_local">Exporter en local</string>
+    <string name="playlist_multi_select">Sélectionner</string>
+    <string name="playlist_playback_more_options">Plus d’options de lecture</string>
+    <string name="playlist_mode_order">Lecture dans l’ordre</string>
+    <string name="playlist_mode_shuffle">Mode aléatoire</string>
+    <string name="playlist_mode_repeat_off">Répétition désactivée</string>
+    <string name="playlist_mode_repeat_all">Tout répéter</string>
+    <string name="playlist_mode_repeat_one">Répéter un titre</string>
+    <string name="playlist_create_and_export">Créer et exporter</string>
+    <string name="playlist_create_and_add">Créer et ajouter</string>
+    <string name="playlist_batch_export_confirm_title">Confirmer l’export</string>
+    <string name="playlist_batch_export_confirm_button">Exporter</string>
+    <string name="playlist_batch_export_undo">Annuler</string>
+    <string name="playlist_batch_export_undone">Export vers « %s » annulé</string>
+    <string name="playlist_batch_export_undo_failed">Impossible d’annuler l’export</string>
+    <string name="local_playlist_delete_failed">Impossible de supprimer la playlist</string>
+    <string name="local_playlist_delete_undo_failed">Impossible de restaurer la playlist</string>
+    <string name="local_playlist_delete_songs_failed">Impossible de supprimer les titres</string>
+    <string name="local_playlist_delete_songs_undo_failed">Impossible de restaurer les titres</string>
+    <string name="playlist_name_empty">Le nom ne peut pas être vide</string>
+    <string name="playlist_enter_name">Saisissez le nom de la playlist</string>
+    <string name="playlist_queue">File de lecture</string>
+    <string name="playlist_add_to_end">Ajouter à la fin</string>
+    <string name="playlist_search_hint">Rechercher dans la playlist</string>
+    <string name="playlist_favorite_hint">Touchez le cœur d’une playlist ou appuyez longuement dessus à l’accueil</string>
+    <string name="playlist_play_count_format" formatted="false">%1$s lectures · %2$d titres</string>
+    <string name="collection_track_count_format" formatted="false">%d titres</string>
+    <string name="playlist_meta_play_count">%1$s lectures</string>
+    <string name="playlist_loading_content">Chargement de la playlist…</string>
+    <string name="youtube_music_playlist_partial_loaded">Certains titres n’ont pas chargé</string>
+    <string name="youtube_music_playlist_wait_full_load">Chargement en cours. Réessayez plus tard ou actualisez.</string>
+    <string name="youtube_music_playlist_tracks_unavailable">Impossible de charger les titres. Actualisez et réessayez.</string>
+    <string name="playlist_load_failed_format">Échec du chargement : %s</string>
+    <string name="local_playlist_initialization_failed">Playlists locales impossibles à charger. Redémarrez l’appli.</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="one">%d titre</item>
+        <item quantity="other">%d titres</item>
+    </plurals>
+</resources>
