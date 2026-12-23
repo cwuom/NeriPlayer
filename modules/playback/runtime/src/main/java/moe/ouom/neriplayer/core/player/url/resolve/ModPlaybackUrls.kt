@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -46,6 +47,13 @@ internal class ModPlaybackUrls(
 
     /** 平台放不了时会不会去问模组。问过但没拿到可能只是一时失败，还值得再试 */
     fun canRescue(song: SongItem): Boolean = provider()?.canReplace(song, unavailable = true) == true
+
+    /** 不管平台自己放不放得了，都要先问模组 */
+    fun goesFirst(song: SongItem): Boolean = provider()?.canReplace(song, unavailable = false) == true
+
+    /** [result] 是不是模组主动换来的音源 */
+    fun isPreferredReplacement(song: SongItem, result: SongUrlResult): Boolean =
+        result is SongUrlResult.Success && result.audioInfo?.source == PlaybackAudioSource.MOD && goesFirst(song)
 
     /** 没有模组能换源时只做一次内存判断。换到的地址用独立缓存键，不会和平台自己的音频混在一起 */
     suspend fun replacement(song: SongItem, unavailable: Boolean): SongUrlResult.Success? {

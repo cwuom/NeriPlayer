@@ -70,11 +70,27 @@ object CustomSongCoverStorage {
         context: Context,
         song: SongItem,
         sourceUri: Uri
-    ): Uri? = withContext(Dispatchers.IO) {
+    ): Uri? {
+        var written: File? = null
+        return try {
+            withContext(Dispatchers.IO) { copyPickedCover(context, song, sourceUri) { target -> written = target } }
+        } catch (cancelled: CancellationException) {
+            // 写完才发现已经没人等结果，这份文件的地址不会再交给任何人
+            written?.delete()
+            throw cancelled
+        }
+    }
+
+    private fun copyPickedCover(
+        context: Context,
+        song: SongItem,
+        sourceUri: Uri,
+        onTargetChosen: (File) -> Unit
+    ): Uri? {
         val mimeType = context.contentResolver.getType(sourceUri)
         if (mimeType != null && !mimeType.startsWith("image/", ignoreCase = true)) {
             NPLogger.w(TAG, "Picked cover is not an image: song=${song.id}, mime=$mimeType")
-            return@withContext null
+            return null
         }
 
         val bytes = runCatching {
@@ -82,25 +98,29 @@ object CustomSongCoverStorage {
                 input.readBytesLimited(MAX_COVER_BYTES)
             }
         }.logFailure(TAG) { "Failed to read the picked cover: song=${song.id}, limit=$MAX_COVER_BYTES" }
-            .getOrNull()?.takeIf { it.isNotEmpty() } ?: return@withContext null
+            .getOrNull()?.takeIf { it.isNotEmpty() } ?: return null
         if (!remoteCoverImageValidator(bytes)) {
             NPLogger.w(TAG, "Picked cover cannot be decoded or is too large: song=${song.id}, bytes=${bytes.size}, mime=$mimeType")
-            return@withContext null
+            return null
         }
 
         val directory = File(context.filesDir, DIRECTORY_NAME)
         if (!directory.exists() && !directory.mkdirs()) {
-            return@withContext null
+            return null
         }
 
         val target = File(
             directory,
             "${song.id}_${System.currentTimeMillis()}_${UUID.randomUUID()}.${resolveExtension(context, sourceUri)}"
         )
+        onTargetChosen(target)
         runCatching {
             target.outputStream().use { output -> output.write(bytes) }
-        }.logFailure(TAG) { "Failed to save the picked cover: song=${song.id}" }.getOrNull() ?: return@withContext null
-        Uri.fromFile(target)
+        }.logFailure(TAG) { "Failed to save the picked cover: song=${song.id}" }.getOrNull() ?: run {
+            target.delete()
+            return null
+        }
+        return Uri.fromFile(target)
     }
 
     /**

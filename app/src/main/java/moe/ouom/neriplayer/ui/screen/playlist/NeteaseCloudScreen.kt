@@ -196,7 +196,7 @@ fun NeteaseCloudScreen(
         FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty()
     }
     val favoriteLookup by remember(favoriteSongs) {
-        lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup(favoriteSongs) }
+        lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup.shared(favoriteSongs) }
     }
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)

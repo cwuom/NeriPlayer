@@ -5,7 +5,17 @@ import moe.ouom.neriplayer.data.model.SongItem
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 
-internal data class CarQueueEntry(val id: Long, val index: Int, val song: SongItem)
+/**
+ * 车机只看得到当前歌曲附近的一百首，编号按需计算，几千首的队列不必每次改动都整张重算
+ *
+ * 编号取 SHA-256 的前 63 位，同一队列里撞号的概率可以忽略
+ */
+internal class CarQueueEntry(val index: Int, val song: SongItem, internal val key: String, internal val occurrence: Int) {
+    val id: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val digest = MessageDigest.getInstance("SHA-256")
+        ByteBuffer.wrap(digest.digest("$key\u0000$occurrence".toByteArray(Charsets.UTF_8))).long and Long.MAX_VALUE
+    }
+}
 
 private val queueIdentityCache = CarQueueIdentityCache()
 
@@ -15,7 +25,7 @@ internal class CarQueueIdentityCache {
 
     @Synchronized
     fun entries(songs: List<SongItem>): List<CarQueueEntry> {
-        if (!holdsSameSongs(songs)) entries = buildCarQueueEntries(songs)
+        if (!holdsSameSongs(songs)) entries = buildCarQueueEntries(songs, entries)
         source = songs
         return entries
     }
@@ -40,18 +50,14 @@ internal fun carQueueEntries(songs: List<SongItem>): List<CarQueueEntry> = queue
 
 internal fun clearCarQueueIdentityCache() = queueIdentityCache.clear()
 
-private fun buildCarQueueEntries(songs: List<SongItem>): List<CarQueueEntry> {
-    val occurrences = mutableMapOf<String, Int>()
-    val allocated = mutableSetOf<Long>()
-    val digest = MessageDigest.getInstance("SHA-256")
+private fun buildCarQueueEntries(songs: List<SongItem>, previous: List<CarQueueEntry>): List<CarQueueEntry> {
+    val occurrences = HashMap<String, Int>(songs.size * 2)
     return songs.mapIndexed { index, song ->
-        val key = song.stableKey()
+        val reusable = previous.getOrNull(index)?.takeIf { it.song === song }
+        val key = reusable?.key ?: song.stableKey()
         val occurrence = occurrences.getOrDefault(key, 0)
         occurrences[key] = occurrence + 1
-        val bytes = digest.digest("$key\u0000$occurrence".toByteArray(Charsets.UTF_8))
-        var id = ByteBuffer.wrap(bytes).long and Long.MAX_VALUE
-        while (!allocated.add(id)) id = (id + 1L) and Long.MAX_VALUE
-        CarQueueEntry(id, index, song)
+        reusable?.takeIf { it.occurrence == occurrence } ?: CarQueueEntry(index, song, key, occurrence)
     }
 }
 

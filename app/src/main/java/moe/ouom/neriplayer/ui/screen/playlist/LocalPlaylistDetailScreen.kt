@@ -95,6 +95,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.collections.IdentityMemo
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -112,6 +113,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
@@ -177,6 +179,9 @@ internal class PlaylistRenameUiState(
     val text: MutableState<TextFieldValue>,
     val error: MutableState<PlaylistNameError?>
 )
+
+// 批量下载时每完成一首都会刷新一次，已有的几千首沿用上次的键
+private val downloadedSongKeys = IdentityMemo<DownloadedSong, String> { it.toPlaybackSongItem().stableKey() }
 
 @Composable
 internal fun rememberPlaylistRenameUiState(name: String, maxLength: Int): PlaylistRenameUiState {
@@ -427,12 +432,7 @@ fun LocalPlaylistDetailScreen(
 
             val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
             val allPlaylists by repo.playlists.collectAsState()
-            val favoriteSongs = remember(allPlaylists, context) {
-                FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty()
-            }
-            val favoriteSongLookup = remember(favoriteSongs) {
-                FavoriteSongLookup(favoriteSongs)
-            }
+            val favoriteSongLookup = rememberFavoriteSongLookup(allPlaylists, context)
             val scope = rememberStorageSafeScope()
             var syncInProgress by remember { mutableStateOf(false) }
             var showNeteaseSyncConfirm by remember { mutableStateOf(false) }
@@ -827,7 +827,7 @@ fun LocalPlaylistDetailScreen(
                 isScrollInProgress = isListScrolling
             )
             val downloadedSongsBySongKey = remember(downloadedSongs) {
-                downloadedSongs.associateBy { it.toPlaybackSongItem().stableKey() }
+                downloadedSongs.zip(downloadedSongKeys.mapEach(downloadedSongs)) { song, key -> key to song }.toMap()
             }
             val sortAlbumOf = rememberSortAlbumOf()
             val sortStatsSnapshot = rememberLocalPlaylistSortStats(
