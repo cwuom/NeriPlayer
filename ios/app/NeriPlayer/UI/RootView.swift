@@ -21,7 +21,8 @@ struct RootView: View {
         }
         .overlay(alignment: .top) {
             if let toast = app.toast, !router.showsPlayer {
-                ToastView(toast: toast).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
+                // 平板的标签栏在顶上，提示要让开它
+                ToastView(toast: toast).padding(.top, sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad ? 58 : 6).transition(.move(edge: .top).combined(with: .opacity))
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {

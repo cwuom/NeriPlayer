@@ -428,7 +428,7 @@ final class AppModel {
 
     private func curationFinished(_ applied: Int, _ failed: Int) {
         guard applied + failed > 0 else { return }
-        show(failed == 0 ? "词图写入完成，共 \(applied) 首" : "词图写入完成：成功 \(applied) 首，失败 \(failed) 首")
+        show(failed == 0 ? "歌词和封面写好了，共 \(applied) 首" : "歌词和封面写好 \(applied) 首，失败 \(failed) 首")
         Task {
             _ = try? await local.scan()
             // 同一个文件换了封面，名字没变，内存里还是旧图

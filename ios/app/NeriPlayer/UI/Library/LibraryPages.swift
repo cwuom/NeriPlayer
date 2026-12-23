@@ -9,7 +9,9 @@ struct PlaylistPage: View {
     @State private var songs = Loadable<[Song]>.loading
     @State private var order: LocalPlaylistSortOrder?
     @State private var panel: Panel?
+    @State private var edit = PlaylistEdit()
     @State private var attempt = 0
+    @Environment(\.dismiss) private var dismiss
 
     private enum Panel: Identifiable {
         case sort, history, netease, curation
@@ -45,10 +47,17 @@ struct PlaylistPage: View {
             ),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { panel = .sort }
         ) {
-            Button("匹配歌词与封面", systemImage: "wand.and.sparkles") { panel = .curation }
+            Button("补全歌词和封面", systemImage: "wand.and.sparkles") { panel = .curation }
             Button("操作记录", systemImage: "clock.arrow.circlepath") { panel = .history }
             if app.accounts.netease != nil { Button("同步到网易云歌单…", systemImage: "icloud.and.arrow.up") { panel = .netease } }
+            if let playlist, !playlist.isSystem {
+                Section {
+                    Button("重命名", systemImage: "pencil") { edit.rename(playlist) }
+                    Button("删除歌单", systemImage: "trash", role: .destructive) { edit.deleting = playlist }
+                }
+            }
         }
+        .modifier(PlaylistPrompts(edit: $edit) { dismiss() })
         .sheet(item: $panel) { panel in
             switch panel {
             case .sort: SortSheet(playlistId: id, order: order ?? LocalPlaylistSortOrder(field: .custom, descending: false))

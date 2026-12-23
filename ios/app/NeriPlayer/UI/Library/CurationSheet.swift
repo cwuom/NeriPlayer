@@ -1,7 +1,7 @@
 import NeriCore
 import SwiftUI
 
-/// 词图管理：给一整张列表的文件匹配歌词和封面，核对以后再写
+/// 给一整张列表的文件补上歌词和封面，核对以后再写。安卓叫“词图管理”
 struct CurationSheet: View {
     let songs: [Song]
     @Environment(AppModel.self) private var app
@@ -22,7 +22,7 @@ struct CurationSheet: View {
                 }
             }
             .animation(Motion.gentle, value: model.state?.stage)
-            .navigationTitle("词图管理")
+            .navigationTitle("补全歌词和封面")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
@@ -44,7 +44,7 @@ struct CurationButton: View {
                 Image(systemName: "wand.and.sparkles").symbolRenderingMode(.monochrome)
             }
         }
-        .accessibilityLabel("词图管理")
+        .accessibilityLabel("补全歌词和封面")
     }
 }
 
@@ -72,29 +72,56 @@ private struct CurationSetup: View {
     let songs: [Song]
     @Environment(AppModel.self) private var app
     @State private var count: Int?
+    @State private var showsMore = false
 
     var body: some View {
+        Group {
+            if count == 0 {
+                ContentUnavailableView {
+                    Label("这里没有存在本机的歌", systemImage: "wand.and.sparkles")
+                } description: { Text("歌词和封面会写进歌曲文件里。先把歌下载下来，或者导入自己的文件，再来补全。") }
+            } else { form }
+        }
+        .task {
+            await model.loadOptions()
+            count = await app.downloads.files(of: songs).count
+        }
+    }
+
+    private var form: some View {
         Form {
             Section {
                 Picker("歌词", selection: $model.options.lyrics) {
-                    Text("跳过").tag(SyncLocalCurationLyricMode.skip)
-                    Text("补全缺失").tag(SyncLocalCurationLyricMode.fillMissing)
-                    Text("重新匹配").tag(SyncLocalCurationLyricMode.rematchAll)
-                    Text("重新嵌入").tag(SyncLocalCurationLyricMode.reembedCurrent)
+                    Text("只补没有歌词的").tag(SyncLocalCurationLyricMode.fillMissing)
+                    Text("全部重新找一遍").tag(SyncLocalCurationLyricMode.rematchAll)
+                    Text("把应用里的歌词写进文件").tag(SyncLocalCurationLyricMode.reembedCurrent)
+                    Text("不处理").tag(SyncLocalCurationLyricMode.skip)
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: { Text("歌词") } footer: { Text(lyricNote) }
             Section {
                 Picker("封面", selection: $model.options.covers) {
-                    Text("跳过").tag(SyncLocalCurationCoverMode.skip)
-                    Text("补全缺失").tag(SyncLocalCurationCoverMode.fillMissing)
-                    Text("全部替换").tag(SyncLocalCurationCoverMode.replaceAll)
+                    Text("只补没有封面的").tag(SyncLocalCurationCoverMode.fillMissing)
+                    Text("全部换成新的").tag(SyncLocalCurationCoverMode.replaceAll)
+                    Text("不处理").tag(SyncLocalCurationCoverMode.skip)
                 }
                 .pickerStyle(.inline)
                 .labelsHidden()
             } header: { Text("封面") } footer: { Text(coverNote) }
-            if model.options.covers != .skip {
+            Section {
+                Button { withAnimation(Motion.gentle) { showsMore.toggle() } } label: {
+                    HStack {
+                        Text("更多选项")
+                        Spacer()
+                        Image(systemName: "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).rotationEffect(.degrees(showsMore ? 180 : 0))
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(showsMore ? "已展开" : "已收起")
+            }
+            if showsMore, model.options.covers != .skip {
                 Section {
                     Picker("封面尺寸", selection: $model.options.size) {
                         Text(verbatim: "500 px").tag(SyncEmbeddedCoverSizePreset.compact)
@@ -105,10 +132,12 @@ private struct CurationSetup: View {
                     toggle("在线匹配封面", "文件夹中没有封面时，使用与歌词同一曲目的封面", $model.options.usesOnlineCover)
                 } footer: { Text("车机与蓝牙设备建议 500 px，体积更小，兼容性最好") }
             }
-            Section {
-                Stepper("同时搜索 \(model.options.searching) 首", value: $model.options.searching, in: 1...16)
-                Stepper("同时写入 \(model.options.writing) 首", value: $model.options.writing, in: 1...16)
-            } header: { Text("并行处理") } footer: { Text("数值越大越快；网络较差、频繁匹配失败时可以调低") }
+            if showsMore {
+                Section {
+                    Stepper("同时搜索 \(model.options.searching) 首", value: $model.options.searching, in: 1...16)
+                    Stepper("同时写入 \(model.options.writing) 首", value: $model.options.writing, in: 1...16)
+                } header: { Text("并行处理") } footer: { Text("数值越大越快；网络较差、频繁匹配失败时可以调低") }
+            }
             Section {} footer: { Text("分析在后台进行，不影响播放；可以关闭面板，稍后回来核对") }
         }
         .animation(Motion.gentle, value: model.options.covers)
@@ -116,17 +145,13 @@ private struct CurationSetup: View {
             CurationBar {
                 Button { model.start(songs) } label: {
                     Group {
-                        if let count, count > 0 { Text("开始分析 · \(count) 首") } else { Text(count == nil ? "开始分析" : "这里没有存在本机的歌") }
+                        if let count { Text("开始分析 · \(count) 首") } else { Text("开始分析") }
                     }
                     .curationLabel()
                 }
                 .buttonStyle(.borderedProminent)
-                .disabled((count ?? 0) == 0 || !model.options.isUseful || model.isStarting)
+                .disabled(count == nil || !model.options.isUseful || model.isStarting)
             }
-        }
-        .task {
-            await model.loadOptions()
-            count = await app.downloads.files(of: songs).count
         }
     }
 
@@ -352,7 +377,7 @@ private struct CurationSongRow: View {
     private var summary: Text {
         switch row.phase {
         case .queued: Text("等待分析")
-        case .complete: Text("文件已包含所需词图")
+        case .complete: Text("歌词和封面都有了")
         case .noMatch: Text("没有找到可信结果")
         case .unsupported: Text("无法读取标签，格式不支持或文件不可读")
         case .applied: Text("已写入")
@@ -444,9 +469,9 @@ private struct CurationTrust: View {
 
     var body: some View {
         let (text, color): (LocalizedStringKey, Color) = switch level {
-        case "HIGH": ("高置信度", .green)
-        case "MEDIUM": ("中置信度", .orange)
-        default: ("低置信度，请核对", .red)
+        case "HIGH": ("很可靠", .green)
+        case "MEDIUM": ("比较可靠", .orange)
+        default: ("不太确定，请核对", .red)
         }
         Text(text).font(.caption2.weight(.semibold)).foregroundStyle(color).padding(.horizontal, 6).padding(.vertical, 2).background(color.opacity(0.14), in: .capsule)
     }

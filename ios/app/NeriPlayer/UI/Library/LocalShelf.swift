@@ -254,8 +254,7 @@ private struct LocalPlaylists: View {
     @State private var name = ""
     @State private var isNaming = false
     @State private var isImporting = false
-    @State private var renaming: LocalPlaylist?
-    @State private var deleting: LocalPlaylist?
+    @State private var edit = PlaylistEdit()
     @State private var isManaging = false
     @State private var showsHistory = false
 
@@ -293,17 +292,7 @@ private struct LocalPlaylists: View {
                 app.perform { _ = try await app.core.createPlaylist(name: title) }
             }
         }
-        .alert("重命名歌单", isPresented: .init(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { playlist in
-            TextField("最多 10 个字", text: $name)
-            Button("取消", role: .cancel) {}
-            Button("保存") {
-                let title = name
-                app.perform { try await app.core.renamePlaylist(id: playlist.id, name: title) }
-            }
-        }
-        .confirmationDialog("删除歌单？", isPresented: .init(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible, presenting: deleting) { playlist in
-            Button("删除「\(playlist.name)」", role: .destructive) { app.perform { try await app.core.deletePlaylists(ids: [playlist.kotlinId]) } }
-        } message: { _ in Text("歌单里的歌和下载的文件不会被删除") }
+        .modifier(PlaylistPrompts(edit: $edit))
     }
 
     private func row(_ playlist: LocalPlaylist) -> some View {
@@ -315,14 +304,50 @@ private struct LocalPlaylists: View {
             Button("播放", systemImage: "play") { app.perform { app.player.play(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
             Button("随机播放", systemImage: "shuffle") { app.perform { app.player.shuffle(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
             if !playlist.isSystem {
-                Button("重命名", systemImage: "pencil") {
-                    name = playlist.name
-                    renaming = playlist
-                }
+                Button("重命名", systemImage: "pencil") { edit.rename(playlist) }
                 Button("选择多个…", systemImage: "checklist") { isManaging = true }
-                Button("删除歌单", systemImage: "trash", role: .destructive) { deleting = playlist }
+                Button("删除歌单", systemImage: "trash", role: .destructive) { edit.deleting = playlist }
             }
         }
+    }
+}
+
+/// 正在改名或者等着确认删除的歌单
+struct PlaylistEdit {
+    var name = ""
+    var renaming: LocalPlaylist?
+    var deleting: LocalPlaylist?
+
+    mutating func rename(_ playlist: LocalPlaylist) {
+        name = playlist.name
+        renaming = playlist
+    }
+}
+
+/// 媒体库的列表和歌单页都能改名、删除，弹出来的是同一套
+struct PlaylistPrompts: ViewModifier {
+    @Binding var edit: PlaylistEdit
+    var onDelete: () -> Void = {}
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content
+            .alert("重命名歌单", isPresented: .init(get: { edit.renaming != nil }, set: { if !$0 { edit.renaming = nil } }), presenting: edit.renaming) { playlist in
+                TextField("最多 10 个字", text: $edit.name)
+                Button("取消", role: .cancel) {}
+                Button("保存") {
+                    let title = edit.name
+                    app.perform { try await app.core.renamePlaylist(id: playlist.id, name: title) }
+                }
+            }
+            .confirmationDialog("删除歌单？", isPresented: .init(get: { edit.deleting != nil }, set: { if !$0 { edit.deleting = nil } }), titleVisibility: .visible, presenting: edit.deleting) { playlist in
+                Button("删除「\(playlist.name)」", role: .destructive) {
+                    app.perform {
+                        try await app.core.deletePlaylists(ids: [playlist.kotlinId])
+                        onDelete()
+                    }
+                }
+            } message: { _ in Text("歌单里的歌和下载的文件不会被删除") }
     }
 }
 
