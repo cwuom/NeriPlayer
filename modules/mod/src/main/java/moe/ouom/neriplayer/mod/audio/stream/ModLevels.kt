@@ -33,6 +33,14 @@ class ModLevels private constructor(val all: List<ModLevel>) {
         return all.subList(0, indexFor(key) + 1).asReversed()
     }
 
+    /** 除了 [key] 以外还可能拿到过的档位。模组说得出四个通用的档位，不管自己有没有声明。先往下排，再往上排 */
+    fun others(key: String): List<String> {
+        val wanted = ofKey(key)?.like ?: wantedOf(key)
+        val known = all + ModQuality.entries.map(::common)
+        val (below, above) = known.sortedBy(ModLevel::like).partition { it.like <= wanted }
+        return (below.asReversed() + above).map(ModLevel::key).distinct() - key
+    }
+
     private fun indexFor(key: String): Int {
         val exact = all.indexOfFirst { it.key == key }
         if (exact >= 0) return exact

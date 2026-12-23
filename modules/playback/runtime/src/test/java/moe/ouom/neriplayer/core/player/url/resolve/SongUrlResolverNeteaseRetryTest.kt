@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.core.player.resolver.netease.NeteaseFallbackResolver
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.source.SONG_URL_RESOLUTION_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
 import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
@@ -34,9 +35,11 @@ import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModFailure
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.ModStream
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -222,12 +225,14 @@ class SongUrlResolverNeteaseRetryTest {
         prefetch.prefetchNextTrack()
         runCurrent()
 
-        val playback = async { resolver(prefetch).resolveSongUrl(SONG) }
+        val budget = SongUrlRetryBudget()
+        val playback = async { resolver(prefetch).resolveSongUrl(SONG, retryBudget = budget) }
         runCurrent()
         gate.complete(SongUrlResult.Failure)
 
         assertSame(SongUrlResult.Failure, playback.await())
         assertTrue("the prefetch verdict is not resolved again", requestedLevels.isEmpty())
+        assertEquals("mods still hear why", PlaybackLimit(PlaybackLimit.Kind.Refused, ModFailure.Unavailable.id), budget.limit)
         assertEquals(listOf(noPermissionMessage()), shownErrors)
     }
 
@@ -362,7 +367,7 @@ class SongUrlResolverNeteaseRetryTest {
         modAudio.own = { STREAM }
         val played = resolver().resolveSongUrl(MOD_SONG) as SongUrlResult.Success
         assertEquals(STREAM.url, played.url)
-        assertEquals(null, played.cacheKeyOverride)
+        assertEquals(STREAM.cacheKey, played.cacheKeyOverride)
     }
 
     @Test

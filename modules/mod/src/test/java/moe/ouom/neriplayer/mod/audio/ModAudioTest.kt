@@ -96,6 +96,7 @@ class ModAudioTest {
         assertEquals("https://cdn.example.com/7-high#neri-mod=$ID", stream.url)
         assertTrue(stream.playlistUrls.isEmpty())
         assertEquals(ModSongRef(ID, "7").cacheKey("exhigh"), stream.cacheKey)
+        assertEquals("a file that was stepped down to can be found again", stream.cacheKey, audio.otherCacheKeys(song, "hires")[1])
         assertEquals("[00:00.00]q1", audio.lyrics(song)?.lyric)
         assertEquals("[00:00.00]t", audio.lyrics(song)?.translated)
 

@@ -38,6 +38,7 @@ class ModPlaybackUrlsTest {
     private val audio = FakeModAudio()
     private val shown = mutableListOf<PlayerEvent.ShowError>()
     private var online = true
+    private var stored = emptyMap<String, SongUrlResult.Success>()
     private val events = object : PlaybackUrlEventsPort {
         override fun getLocalizedString(resId: Int, vararg args: Any): String = "res-$resId"
         override fun postPlayerEvent(event: PlayerEvent) {
@@ -48,7 +49,7 @@ class ModPlaybackUrlsTest {
 
     private suspend fun resolve(budget: SongUrlRetryBudget = SongUrlRetryBudget(), suppressError: Boolean = false): SongUrlResult =
         retrySongUrlResolution(budget.maxRetries, shouldRetry = budget::allowsRetry) { attempt ->
-            urls.resolveOwnSong(SONG, suppressError, RefreshResolverSideEffects(), budget, attempt + 1)
+            urls.resolveOwnSong(SONG, suppressError, RefreshResolverSideEffects(), budget, attempt + 1) { stored[it] }
         }
 
     private suspend fun played(stream: ModStream): SongUrlResult.Success {
@@ -117,6 +118,25 @@ class ModPlaybackUrlsTest {
     }
 
     @Test
+    fun `a file stored at another level is played when the source gives nothing`() = runTest {
+        val copy = SongUrlResult.Success("http://offline.cache/mod-1-standard")
+        audio.otherKeys = listOf("mod-1-high", "mod-1-standard", "mod-1-hires")
+        stored = mapOf("mod-1-standard" to copy, "mod-1-hires" to SongUrlResult.Success("http://offline.cache/mod-1-hires"))
+        audio.own = { throw ModNetworkException("reset") }
+        online = false
+        assertEquals("the closest one below, and without waiting", copy, resolve())
+        assertEquals(1, audio.requests.size)
+        online = true
+        audio.requests.clear()
+        assertEquals("the source gets all its chances first", copy, resolve())
+        assertEquals(6, audio.requests.size)
+        assertTrue("it plays, so there is nothing to explain", shown.isEmpty())
+        stored = emptyMap()
+        failing(ModNetworkException("reset"))
+        assertEquals(1, shown.size)
+    }
+
+    @Test
     fun `a clip is never stored as the whole song`() = runTest {
         val clip = played(STREAM.copy(preview = ModPreview(30_000, 90_000), notice = "60 seconds", durationMs = 60_000))
         assertTrue(clip.isPreviewClip)
@@ -128,7 +148,7 @@ class ModPlaybackUrlsTest {
 
         val whole = played(STREAM.copy(durationMs = 200_000))
         assertFalse(whole.isPreviewClip)
-        assertNull(whole.cacheKeyOverride)
+        assertEquals("under the quality it really has, a better one is asked for later", "mod-a", whole.cacheKeyOverride)
         assertNull(whole.noticeMessage)
         assertEquals(200_000L, whole.durationMs)
         for (key in listOf("mod-a", "netease-1-exhigh~preview")) assertFalse(key, isModPreviewCacheKey(key))

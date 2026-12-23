@@ -90,6 +90,9 @@ interface ModAudioProvider {
     /** 用户在播放页上给这首歌所属的模组换了一档，以后都用它 */
     fun chooseQuality(song: SongItem, key: String, use: ModQualityUse) = Unit
 
+    /** 除了 [quality] 以外这首模组歌曲还可能按哪些键存着，先往下排再往上排。只读内存 */
+    fun otherCacheKeys(song: SongItem, quality: String): List<String> = emptyList()
+
     /** 模组在用户自己的网络里时，手机没连上互联网也放得出来 */
     fun worksOffline(song: SongItem): Boolean = false
 

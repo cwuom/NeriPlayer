@@ -39,6 +39,9 @@ internal class FakeModAudio : ModAudioProvider {
         picked = key
     }
 
+    var otherKeys = emptyList<String>()
+
+    override fun otherCacheKeys(song: SongItem, quality: String) = otherKeys
     override fun worksOffline(song: SongItem) = offline
     override fun canReplace(song: SongItem, unavailable: Boolean) =
         if (unavailable) afterFailure != null else beforePlatform != null

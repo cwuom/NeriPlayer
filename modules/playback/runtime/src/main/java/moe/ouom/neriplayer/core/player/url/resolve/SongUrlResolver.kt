@@ -309,7 +309,8 @@ internal class SongUrlResolver(
                 isYouTubeTrack = isYouTubeTrack,
                 fallbackNormalYouTubeCached = fallbackNormalYouTubeCached,
                 retryBudget = retryBudget,
-                prefetchConfirmedFailure = prefetchConfirmedFailure
+                prefetchConfirmedFailure = prefetchConfirmedFailure,
+                savedCopy = { playbackUrlCache.tryReadVerifiedOfflineCacheResult(it, song, forceRefresh, shouldApplyCacheMutation) }
             )
         }
     }
@@ -329,7 +330,8 @@ internal class SongUrlResolver(
         isYouTubeTrack: Boolean,
         fallbackNormalYouTubeCached: SongUrlResult.Success?,
         retryBudget: SongUrlRetryBudget,
-        prefetchConfirmedFailure: Boolean
+        prefetchConfirmedFailure: Boolean,
+        savedCopy: suspend (cacheKey: String) -> SongUrlResult.Success?
     ): SongUrlResult {
         val resolverSideEffects = if (
             initialListenTogetherFallback != null || suppressListenTogetherResolverErrors
@@ -344,7 +346,7 @@ internal class SongUrlResolver(
         // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
         // 模组的歌要再问一次：为什么放不了是模组说的，预取时没有提示过
         val result = if (prefetchConfirmedFailure && !song.isModSong()) {
-            netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects)
+            netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects) { retryBudget.limit = it }
         } else retrySongUrlResolution(
             retryCount = retryBudget.maxRetries,
             shouldRetry = retryBudget::allowsRetry
@@ -364,7 +366,7 @@ internal class SongUrlResolver(
             when {
                 replaced != null -> replaced
                 song.isModSong() ->
-                    mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects, retryBudget, retryNumber = retryAttempt + 1)
+                    mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects, retryBudget, retryAttempt + 1, savedCopy)
                 isYouTubeTrack -> youtube.getYouTubeMusicAudioUrl(
                     song = song,
                     suppressError = suppressError,

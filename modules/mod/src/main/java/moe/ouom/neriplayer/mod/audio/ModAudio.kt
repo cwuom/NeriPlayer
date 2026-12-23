@@ -118,6 +118,11 @@ class ModAudio(
         manager.setQuality(mod.id, use, level.id)
     }
 
+    override fun otherCacheKeys(song: SongItem, quality: String): List<String> {
+        val ref = ModSongRef.from(song) ?: return emptyList()
+        return ModLevels.of(manager.find(ref.modId)?.contributions?.source).others(quality).map(ref::cacheKey)
+    }
+
     override fun worksOffline(song: SongItem): Boolean =
         ModSongRef.from(song)?.let { manager.find(it.modId) }?.isGranted(ModPermission.LocalNetwork) == true
 
