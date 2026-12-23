@@ -5,7 +5,10 @@ import android.content.Context
 import android.util.AndroidRuntimeException
 import android.webkit.CookieManager
 import android.webkit.WebSettings
+import androidx.test.core.app.ApplicationProvider
 import moe.ouom.neriplayer.activity.auth.mod.ModWebLoginActivity
+import moe.ouom.neriplayer.activity.auth.mod.ModWebLoginContract
+import moe.ouom.neriplayer.activity.auth.mod.ModWebLoginPage
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -45,7 +48,10 @@ class WebLoginUnavailableLifecycleTest {
 
     @Test
     fun `mod login closes without touching the missing provider`() {
-        val controller = Robolectric.buildActivity(ModWebLoginActivity::class.java).create()
+        // 没有登录页时它本来就会关掉，那样测不到缺少 WebView 的情况
+        val page = ModWebLoginPage("Demo", "https://example.com/login", emptyList(), listOf("example.com"))
+        val intent = ModWebLoginContract().createIntent(ApplicationProvider.getApplicationContext(), page)
+        val controller = Robolectric.buildActivity(ModWebLoginActivity::class.java, intent).create()
         assertTrue(controller.get().isFinishing)
         controller.start().resume().pause().stop().destroy()
     }

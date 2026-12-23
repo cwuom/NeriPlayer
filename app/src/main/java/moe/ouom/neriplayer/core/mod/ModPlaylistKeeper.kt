@@ -22,10 +22,14 @@ import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
-/** 用户把歌放进模组音源的歌单。挑歌单和起名字都用模组弹窗的样子，返回要告诉用户的话，没有做成任何事时是 null */
+/**
+ * 用户把歌放进模组音源的歌单。挑歌单和起名字都用模组弹窗的样子，返回要告诉用户的话，没有做成任何事时是 null
+ *
+ * [onCreated] 在新歌单建好时调用，之后往里加歌失败了，它也已经在那里
+ */
 internal class ModPlaylistKeeper(
     private val context: Context, private val manager: ModManager, private val catalog: ModCatalog,
-    val edits: ModPlaylistEdits, private val screen: AppModScreen
+    val edits: ModPlaylistEdits, private val screen: AppModScreen, private val onCreated: suspend (modId: String) -> Unit = {}
 ) {
     private val strings: Resources get() = LanguageManager.applyLanguage(context).resources
 
@@ -64,7 +68,7 @@ internal class ModPlaylistKeeper(
         val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_create), fields = fields, owner = mod.manifest)
         val answer = screen.ask(mod.manifest.name, dialog) as? JsonObject ?: return null
         val title = (answer[TITLE] as? JsonPrimitive)?.contentOrNull?.trim().orEmpty().ifEmpty { return null }
-        return edits.create(mod.id, title)
+        return edits.create(mod.id, title).also { onCreated(mod.id) }
     }
 
     private fun report(result: ModAddition, title: String): String = when {

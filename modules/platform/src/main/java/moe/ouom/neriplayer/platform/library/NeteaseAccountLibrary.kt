@@ -40,7 +40,7 @@ class NeteaseAccountLibrary(private val client: NeteaseClient, private val pause
 
     /** 已经从网易云下架的歌查不到详情，只有它们可以少。整批没查到时不能当作歌单里没有这些歌 */
     private suspend fun details(ids: List<Long>): List<SongItem> = ids.chunked(DETAIL_BATCH).flatMap { some ->
-        val answer = client.getSongDetailByIdsCancellable(some)
+        val answer = client.getSongDetailCancellable(some)
         neteaseApiFailureOrNull(JSONObject(answer))?.let { throw it }
         val known = parseNeteaseSongDetails(answer).associateBy(SongItem::id)
         some.mapNotNull(known::get)

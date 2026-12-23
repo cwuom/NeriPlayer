@@ -165,7 +165,7 @@ private fun ColumnScope.ModSourceContent(
     }
     var shownAccount by rememberSaveable(selected.id) { mutableStateOf(selected.account) }
     var wasExpired by rememberSaveable(selected.id) { mutableStateOf(false) }
-    LaunchedEffect(selected.account, selected.login) {
+    LaunchedEffect(selected.id, selected.account, selected.login) {
         // 登录或退出后，原来的歌单和推荐都不再属于这个账号。重新登录好了，刚才没取到的也再取一次
         val expired = selected.login == ModSourceLogin.Expired
         if (shownAccount != selected.account || wasExpired && !expired) vm.refresh()

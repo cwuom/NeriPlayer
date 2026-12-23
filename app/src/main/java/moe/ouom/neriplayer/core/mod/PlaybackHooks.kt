@@ -75,7 +75,7 @@ internal suspend fun followPlaybackHooks(
     launch { manager.whileWanted(ModHook.TrackCompleted) { PlayerScriptPort.completedSongs.collect(manager::reportCompleted) } }
     launch { manager.whileWanted(ModHook.QueueChanged) { reportQueueChanges(manager) } }
     launch { manager.whileWanted(ModHook.LibraryChanged) { reportLibraryChanges(manager, playlists()) } }
-    launch { manager.whileWanted(ModHook.FavoriteChanged) { reportFavoriteChanges(manager, playlists()) } }
+    launch { manager.whileWanted(ModHook.FavoriteChanged) { reportFavoriteChanges(playlists(), manager::reportFavorite) } }
     launch { manager.whileWanted(ModHook.LyricLine, ModHook.LyricWord) { reportLyrics(manager) } }
     launch { manager.whileWanted(ModHook.AudioAnalysis) { reportAnalysis(manager) } }
     launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback, arranging) } }
@@ -110,12 +110,14 @@ private suspend fun reportLibraryChanges(manager: ModManager, playlists: Flow<*>
 
 /** 歌单从磁盘读出来之前是空的，读出来的那一次不算收藏 */
 @OptIn(FlowPreview::class)
-private suspend fun reportFavoriteChanges(manager: ModManager, playlists: Flow<PlaylistSnapshot>) {
-    var before: List<SongItem>? = null
-    playlists.filter { it.playlists.isNotEmpty() }.map { it.favorites }.distinctUntilChanged().debounce(LIBRARY_QUIET_MILLIS).collect { now ->
-        val changes = before?.let { favoriteChanges(it, now) }.orEmpty()
+internal suspend fun reportFavoriteChanges(playlists: Flow<PlaylistSnapshot>, report: suspend (SongItem, Boolean) -> Unit) {
+    val favorites = playlists.filter { it.playlists.isNotEmpty() }.map { it.favorites }.distinctUntilChanged()
+    // 从读出来的那一刻比起，之后马上收藏的也算
+    var before = favorites.first()
+    favorites.debounce(LIBRARY_QUIET_MILLIS).collect { now ->
+        val changes = favoriteChanges(before, now)
         before = now
-        if (changes.size <= MAX_FAVORITE_CHANGES) changes.forEach { (song, favorite) -> manager.reportFavorite(song, favorite) }
+        if (changes.size <= MAX_FAVORITE_CHANGES) changes.forEach { (song, favorite) -> report(song, favorite) }
     }
 }
 

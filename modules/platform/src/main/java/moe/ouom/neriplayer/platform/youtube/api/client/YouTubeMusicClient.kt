@@ -1550,11 +1550,12 @@ class YouTubeMusicClient(
 
     internal val signedIn: Boolean get() = authRepo.getAuthOnce().hasEffectiveAuth()
 
-    /** 用现在登录的账号发请求。一次修改要发好几个，都用同一份，中途换了账号就停下，不会接着改到另一个账号里 */
-    internal fun signedInRequests(): suspend (endpoint: String, payload: JSONObject) -> JSONObject {
-        val account = authRepo.getAuthOnce().accountSessionIdentity()
-        return { endpoint, payload -> signedInRequest(account, endpoint, payload) }
-    }
+    /** 认得出现在是哪个账号。里面有登录凭据，不能原样交出去 */
+    internal val account: String get() = authRepo.getAuthOnce().accountSessionIdentity()
+
+    /** 用 [account] 发请求。一次修改要发好几个，都用同一份，中途换了账号就停下，不会接着改到另一个账号里 */
+    internal fun signedInRequests(account: String): suspend (endpoint: String, payload: JSONObject) -> JSONObject =
+        { endpoint, payload -> signedInRequest(account, endpoint, payload) }
 
     /** 写入结果不明时重发会重复，所以不重试，只有读取可以换个连接再来 */
     private suspend fun signedInRequest(account: String, endpoint: String, payload: JSONObject): JSONObject = withContext(Dispatchers.IO) {

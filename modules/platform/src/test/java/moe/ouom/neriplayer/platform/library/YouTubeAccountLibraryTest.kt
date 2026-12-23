@@ -73,7 +73,52 @@ class YouTubeAccountLibraryTest {
     @Test
     fun `the playlists of the account are listed and the liked one is marked`(): Unit = runBlocking {
         answers["browse"] = libraryPage("VLLM" to "Liked", "VLPLmine" to "Mine")
-        assertEquals(listOf("LM" to true, "PLmine" to false), library.playlists().map { it.id to it.liked })
+        val (liked, mine) = library.playlists()
+        assertEquals(listOf(true, false), listOf(liked.liked, mine.liked))
+        assertEquals("PLmine", mine.id)
+        assertTrue(liked.id, Regex("LM-[0-9a-f]{12}").matches(liked.id))
+    }
+
+    /** “喜欢”的编号要从列表里拿，每个账号的不一样 */
+    private suspend fun likedId(): String {
+        val page = answers["browse"]
+        answers["browse"] = libraryPage("VLLM" to "Liked")
+        return library.playlists().single().id.also { if (page != null) answers["browse"] = page }
+    }
+
+    @Test
+    fun `the liked list of one account is not that of the next`(): Unit = runBlocking {
+        val first = likedId()
+        assertEquals("the same account keeps it", first, likedId())
+        answers["browse"] = playlist(songRow("video-1", "One"))
+        assertEquals(1, library.songs(first).size)
+        assertEquals("the platform is asked for its own name", "VLLM", sent("browse").getString("browseId"))
+        assertRefused("look it up again") { library.songs("LM") }
+        auth.auth = LOGIN_AUTH.copy(cookieHeader = "SAPISID=other; SID=other")
+        assertTrue(first != likedId())
+        http.calls.clear()
+        val songs = listOf(song("a"))
+        for (use in listOf<suspend () -> Any>({ library.songs(first) }, { library.find(first, songs) }, { library.add(first, songs) }, { library.remove(first, songs) })) {
+            assertRefused("look it up again") { use() }
+        }
+        assertTrue("nothing went out", http.calls.isEmpty())
+    }
+
+    @Test
+    fun `what was read while the account changed belongs to nobody`(): Unit = runBlocking {
+        answers["browse"] = playlist(songRow("video-1", "One"))
+        onAsk = { if (it.endpoint == "browse") auth.auth = LOGIN_AUTH.copy(cookieHeader = "SAPISID=other; SID=other") }
+        assertRefused("account changed") { library.songs("PLmine") }
+    }
+
+    @Test
+    fun `an answer without a page is not an empty playlist`(): Unit = runBlocking {
+        answers["browse"] = """{"responseContext":{}}"""
+        assertRefused("could not be read") { library.add("PLmine", listOf(song("a"))) }
+        answers["browse"] = playlist(row("a", "1"), nextPage("more"))
+        answers["next"] = """{"responseContext":{}}"""
+        assertRefused("could not be read") { library.add("PLmine", listOf(song("a"), song("b"))) }
+        assertTrue("nothing is added twice by mistake", http.innertubeCalls("browse/edit_playlist").isEmpty())
     }
 
     @Test
@@ -86,7 +131,7 @@ class YouTubeAccountLibraryTest {
         answers["browse"] = browseTab(
             """{"gridRenderer":{"items":[${card("LM", other)},${card("PLmine", editor("PLmine"))},${card("PLother", other)},${card("PLodd", editor("PLmine"))}]}}"""
         )
-        assertEquals(listOf("LM", "PLmine"), library.playlists().map { it.id })
+        assertEquals(listOf("LM", "PLmine"), library.playlists().map { it.id.substringBefore('-') })
     }
 
     @Test
@@ -155,10 +200,11 @@ class YouTubeAccountLibraryTest {
     @Test
     fun `the liked playlist changes through likes`(): Unit = runBlocking {
         answers["browse"] = playlist(row("a", "1"))
+        val liked = likedId()
 
-        assertEquals(1, library.add("LM", listOf(song("a"), song("b"))))
+        assertEquals(1, library.add(liked, listOf(song("a"), song("b"))))
         assertEquals("b", sent("like/like").getJSONObject("target").getString("videoId"))
-        assertEquals(1, library.remove("LM", listOf(song("a"))))
+        assertEquals(1, library.remove(liked, listOf(song("a"))))
         assertEquals("a", sent("like/removelike").getJSONObject("target").getString("videoId"))
         assertTrue(http.innertubeCalls("browse/edit_playlist").isEmpty())
         library.setLiked(song("c"), true)
@@ -176,6 +222,7 @@ class YouTubeAccountLibraryTest {
     @Test
     fun `an edit does not go on in another account`(): Unit = runBlocking {
         answers["browse"] = playlist(row("a", "1"), row("b", "2"))
+        val liked = likedId()
         fun switchOn(endpoint: String) {
             auth.auth = LOGIN_AUTH
             http.calls.clear()
@@ -190,10 +237,10 @@ class YouTubeAccountLibraryTest {
         assertEquals("what the first account got counts", 100, library.add("PLmine", (1..150).map { song("v$it") }))
         assertEquals(1, http.innertubeCalls("browse/edit_playlist").size)
         switchOn("like/like")
-        assertEquals(1, library.add("LM", listOf(song("c"), song("d"))))
+        assertEquals(1, library.add(liked, listOf(song("c"), song("d"))))
         assertEquals(1, http.innertubeCalls("like/like").size)
         switchOn("like/removelike")
-        assertEquals(1, library.remove("LM", listOf(song("a"), song("b"))))
+        assertEquals(1, library.remove(liked, listOf(song("a"), song("b"))))
         assertEquals("the next edit belongs to the new account", 1, library.add("PLmine", listOf(song("c"))))
     }
 

@@ -42,7 +42,8 @@ class ModPlaylistKeeperTest {
     private val catalog = mock(ModCatalog::class.java)
     private val edits = mock(ModPlaylistEdits::class.java)
     private val screen = AppModScreen(context)
-    private val keeper = ModPlaylistKeeper(context, manager, catalog, edits, screen)
+    private val created = mutableListOf<String>()
+    private val keeper = ModPlaylistKeeper(context, manager, catalog, edits, screen, created::add)
     private val songs = listOf(SongItem(1, "晴天", "", "", 0, 1_000, null), SongItem(2, "稻香", "", "", 0, 1_000, null))
     private val mine = ModPlaylist("a.b", "1", "我的", songCount = 3)
 
@@ -96,6 +97,20 @@ class ModPlaylistKeeperTest {
         assertEquals("已添加 2 首到「跑步」", message)
         assertEquals(listOf("新建歌单", "歌单名称"), shown.last())
         assertEquals("已新建「跑步」", answering(name) { create("a.b") }.first)
+        assertEquals(listOf("a.b", "a.b"), created)
+    }
+
+    @Test
+    fun aNewPlaylistIsReportedEvenIfNothingGoesIntoIt() {
+        val fresh = ModPlaylist("a.b", "9", "跑步")
+        runBlocking {
+            `when`(edits.create("a.b", "跑步")).thenReturn(fresh)
+            `when`(edits.add(fresh, songs)).thenAnswer { throw IOException("offline") }
+        }
+        val refusal = answering(JsonPrimitive(-1), JsonObject(mapOf("title" to JsonPrimitive("跑步")))) {
+            runCatching { add("a.b", songs) }.exceptionOrNull()?.message
+        }
+        assertEquals("offline" to listOf("a.b"), refusal.first to created)
     }
 
     @Test

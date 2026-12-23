@@ -157,7 +157,7 @@ class ModTrials(
         modId: String, trial: ModTrial, text: String, playing: SongItem, given: JsonObject, trigger: ModTrigger
     ): JsonElement {
         val hook = ModHook.find(trial.key)
-        if (trial.kind == ModTrial.Kind.Task) return manager.runTask(modId, trial.label)
+        if (trial.kind == ModTrial.Kind.Task) return manager.runTask(modId, trial.label, trigger)
         val served = trial.kind == ModTrial.Kind.Server
         val input = when {
             served -> request(trial.label, text)

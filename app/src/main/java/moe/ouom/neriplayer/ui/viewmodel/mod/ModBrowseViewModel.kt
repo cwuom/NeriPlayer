@@ -27,6 +27,10 @@ internal sealed interface ModBrowseRequest {
     data class Songs(val playlist: ModPlaylist) : ModBrowseRequest
 }
 
+/** 歌单列表和打开着的歌单 */
+private fun ModBrowseRequest?.showsPlaylistsOf(modId: String): Boolean =
+    this == ModBrowseRequest.Playlists(modId) || this is ModBrowseRequest.Songs && playlist.modId == modId
+
 internal data class ModBrowseState(
     val request: ModBrowseRequest? = null,
     val sections: List<ModExploreSection> = emptyList(),
@@ -56,7 +60,7 @@ internal class ModBrowseViewModel(
 
     init {
         viewModelScope.launch {
-            edited.collect { modId -> if (state.value.request == ModBrowseRequest.Playlists(modId)) refresh() }
+            edited.collect { modId -> if (state.value.request.showsPlaylistsOf(modId)) refresh() }
         }
     }
 

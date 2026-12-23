@@ -51,6 +51,7 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** [silent] 表示不经用户回答就会生效 */
     fun require(modId: String, silent: Boolean) {
+        if (silent) refuseWhileTried(modId)
         val trying = isUsing(modId, ModTrigger.Trial)
         // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
         if (isRunning(modId, ModTrigger.Tap) || (!trying && mayShow(modId, ModTrigger.Tap))) return
@@ -66,9 +67,19 @@ internal class ModAttention(private val now: () -> Long) {
 
     /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做，刚点过也不行 */
     fun requirePerson(modId: String) {
+        refuseWhileTried(modId)
         if (isUsing(modId, ModTrigger.Trial) && !isRunning(modId, ModTrigger.Tap)) {
             throw ModRefusedException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
         }
+    }
+
+    /**
+     * 试运行还没结束时用户也点了一下，这时分不出请求是哪一边发的，不用用户回答的事就都不做。
+     * 等试运行结束，用户再点一次就行
+     */
+    private fun refuseWhileTried(modId: String) {
+        val trying = uses.getValue(ModTrigger.Trial)[modId].let { it != null && it.running > 0 }
+        if (trying && isRunning(modId, ModTrigger.Tap)) throw ModRefusedException("an AI tool is trying this mod right now, tap again when it is done")
     }
 
     /** 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止 */
