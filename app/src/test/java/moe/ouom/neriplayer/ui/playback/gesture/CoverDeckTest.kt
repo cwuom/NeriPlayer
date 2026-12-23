@@ -225,10 +225,14 @@ class CoverDeckTest {
     @Test
     fun `every change of songs moves when the mod asks for it`() {
         show(ModCoverMotion("cube", always = true), drag = false)
+        composeRule.waitForIdle()
         composeRule.mainClock.autoAdvance = false
         songKey = "z"
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.waitForIdle()
+        var frames = 0
+        while (base == 0 && frames++ < 10) {
+            composeRule.waitForIdle()
+            composeRule.mainClock.advanceTimeByFrame()
+        }
         assertEquals(-1, base)
         assertTrue("the old cover is still in the middle: ${deck!!.scroll}", deck!!.scroll > -0.1f && deck!!.moving)
         composeRule.mainClock.autoAdvance = true

@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color as Argb
 import android.graphics.drawable.BitmapDrawable
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -21,9 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
+import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.ui.playback.gesture.GestureFixture
@@ -131,18 +132,24 @@ class NowPlayingCoverStageTest {
 
     /** 画面中间那一行从左到右出现过哪些颜色 */
     private fun row(): List<Int> {
-        val shot = composeRule.onNodeWithTag("page").captureToImage().asAndroidBitmap()
-        return (0 until shot.width step 3).map { shot.getPixel(it, shot.height / 2) }
+        val page = composeRule.onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
+        return composeRule.runOnUiThread {
+            val view = composeRule.activity.window.decorView
+            val shot = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+            val top = IntArray(2).also(view.findViewById<View>(android.R.id.content)::getLocationInWindow)[1]
+            (page.left.toInt() until page.right.toInt()).map { shot.getPixel(it, top + page.center.y.toInt()) }
+        }
     }
 
     private fun flickLeft() = composeRule.onNodeWithTag("page").performTouchInput {
         swipe(center, center + Offset(-90f * density, 0f), durationMillis = 100)
     }
 
-    /** 每一帧的颜色都要能认出是哪张封面，淡出时只会变暗，不会混进第二种 */
-    private fun assertPlain(frame: Int, pixels: List<Int>) = pixels.forEach { pixel ->
-        val parts = listOf(Argb.red(pixel), Argb.green(pixel), Argb.blue(pixel)).sortedDescending()
-        assertTrue("frame $frame shows ${Integer.toHexString(pixel)}", parts[1] < 40)
+    /** 每一帧的颜色都要能认出是哪张封面，淡出时只会变暗，不会混进第二种。封面边上抗锯齿的那一两个点不算 */
+    private fun assertPlain(frame: Int, pixels: List<Int>) = pixels.windowed(MIXED_RUN).forEach { run ->
+        assertTrue("frame $frame shows ${run.map(Integer::toHexString)}", run.any { pixel ->
+            listOf(Argb.red(pixel), Argb.green(pixel), Argb.blue(pixel)).sortedDescending()[1] < 40
+        })
     }
 
     @Test
@@ -183,9 +190,10 @@ class NowPlayingCoverStageTest {
 
     @Test
     fun theOtherCoversAreOnlySeenAtRestInTheStyleThatShowsThem() {
-        show(ModCoverMotion("flow"))
+        // 没有硬件加速的画布会把半透明的图层裁在原来的位置上，所以这里用不透明的样子
+        show(ModCoverMotion(poses = listOf(ModCoverPose(at = 1f, x = 0.9f, scale = 0.8f))))
         val rest = row()
-        assertTrue("one on each side", rest.first { it != Argb.BLACK && Argb.red(it) > 60 } != 0 && rest.any { Argb.blue(it) > 60 })
+        assertEquals("one on each side", listOf(COVERS["red"], COVERS["green"], COVERS["blue"]), rest.filter { it in COVERS.values }.distinct())
         assertEquals(COVERS["green"], rest[rest.size / 2])
     }
 
@@ -196,6 +204,7 @@ class NowPlayingCoverStageTest {
     }
 
     private companion object {
+        const val MIXED_RUN = 4
         val COVERS = mapOf("red" to Argb.RED, "green" to Argb.GREEN, "blue" to Argb.BLUE, "violet" to 0xFF8000FF.toInt())
     }
 }
