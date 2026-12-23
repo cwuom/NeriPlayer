@@ -22,6 +22,7 @@
 
 const TOP_SONGS = 30
 const BATCH = 500
+const MOST = 5000
 
 const hours = (milliseconds) => (milliseconds / 3_600_000).toFixed(1)
 const size = (bytes) => `${Math.round(bytes / 1024 / 1024)} MB`
@@ -78,7 +79,9 @@ neri.settings.onClick('unheard', async () => {
     ],
   })
   if (choice === 'keep') {
-    await neri.library.create('还没听过', songs)
+    // 一次最多交 5000 首，更多的分几次加
+    const playlist = await neri.library.create('还没听过', songs.slice(0, MOST))
+    for (let start = MOST; start < songs.length; start += MOST) await neri.library.add(playlist, songs.slice(start, start + MOST))
     await neri.ui.toast('存好了')
   } else if (choice === 'delete') {
     // 应用会再列一遍要删的歌，用户点了删除才会动文件

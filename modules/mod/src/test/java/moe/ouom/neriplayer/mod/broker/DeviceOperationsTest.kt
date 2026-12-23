@@ -41,7 +41,7 @@ class DeviceOperationsTest {
     fun aVibrationIsANameALengthOrAPattern() {
         assertTrue(vibrate("\"heavy\"") && vibrate("40") && vibrate("[60, 80.4, 60]"))
         assertEquals(listOf("vibrate:Heavy", "vibrate:40", "vibrate:60-80-60"), services.calls.toList())
-        for (wrong in listOf("\"loud\"", "0", "-5", "1001", "[]", "[600, 600]", "[1,1,1,1,1,1,1,1,1,1]", "{}", "null", "[\"a\"]")) {
+        for (wrong in listOf("\"loud\"", "0", "-5", "1001", "[]", "[600, 600]", "[1,1,1,1,1,1,1,1,1,1]", "{}", "null", "[\"a\"]", "[60, 1, 4611686018427387904, 1, 4611686018427387904]")) {
             assertThrows(wrong, IOException::class.java) { vibrate(wrong) }
         }
     }

@@ -20,7 +20,8 @@ internal suspend fun PlaybackStatsRoomStore.readHistoryTracks(
         PlaybackStatsSort.PLAY_COUNT -> "play_count DESC, total_listen_ms DESC, last_played_at DESC"
         PlaybackStatsSort.LISTEN_TIME -> "total_listen_ms DESC, play_count DESC, last_played_at DESC"
         PlaybackStatsSort.RECENT -> "last_played_at DESC"
-        PlaybackStatsSort.FIRST_PLAYED -> "first_played_at ASC"
+        // 以前的统计可能没记第一次是什么时候，不知道的排在最后
+        PlaybackStatsSort.FIRST_PLAYED -> "first_played_at <= 0, first_played_at ASC"
     }
     dao.queryStats(
         sliceQuery("${sql.filteredTracksSql()} ORDER BY $order, identity_key", sql.filteredArguments(), slice)

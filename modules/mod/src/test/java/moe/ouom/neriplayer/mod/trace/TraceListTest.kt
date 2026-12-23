@@ -129,6 +129,10 @@ class TraceListTest {
         assertNull(TraceSubject.playlist("downloads.start", id))
         assertNull(TraceSubject.playlist("library.playlists", JsonNull))
         assertEquals(emptyMap<TracePlaylist, String>(), TraceSubject.titlesIn("platform.create", buildJsonObject { put("title", "x") }, JsonPrimitive("7")))
+        val renamed = buildJsonObject { put("id", "2"); put("platform", "netease"); put("title", "asked") }
+        assertEquals(mapOf(TracePlaylist("2") to "given"), TraceSubject.titlesIn("library.rename", renamed, JsonPrimitive("given")))
+        assertEquals("a platform does not answer", mapOf(TracePlaylist("2", "netease") to "asked"), TraceSubject.titlesIn("platform.rename", renamed, JsonNull))
+        assertEquals(emptyMap<TracePlaylist, String>(), TraceSubject.titlesIn("library.rename", JsonNull, JsonNull))
     }
 
     @Test

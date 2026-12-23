@@ -5,6 +5,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -15,6 +16,7 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
+import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -207,6 +209,48 @@ class ModTracesTest {
     }
 
     /** 播放时不写磁盘。退到后台才写，写的也只是改动、拒绝、新网站和权限变化 */
+    /** 名单里写着端口，同一台机器换了端口就是另一个地方 */
+    @Test
+    fun aRedirectToAnotherPortIsListedToo() = runBlocking {
+        val other = MockWebServer().apply { start() }
+        try {
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "http://localhost:${other.port}/b").build())
+            other.enqueue(MockResponse.Builder().body("ok").build())
+            install(menu("await neri.http.fetch('http://localhost:${server.port}/a')"), "ui.menu", "network localhost:${server.port} localhost:${other.port}", "network.lan")
+            tap().getOrThrow()
+            assertEquals("localhost:${other.port}", read().single { it.name == ModTraces.REDIRECT }.subject)
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
+    fun aRenamedPlaylistGoesByItsNewName() = runBlocking {
+        install(
+            menu(
+                """
+                await neri.library.playlists()
+                await neri.library.rename('2', '一个长得要被应用截短的名字')
+                await neri.library.add('2', [song])
+                """
+            ), "ui.menu", "library.read", "library.write"
+        )
+        tap().getOrThrow()
+        assertEquals("what the app made of it", "一个长得要被应用截短", read().single { it.name == "library.add" }.subject)
+    }
+
+    /** 试运行答完以后定时器才响，那时候做的也还是试运行 */
+    @Test
+    fun whatATrialDoesLaterIsStillATrial() = runBlocking {
+        install(menu("setTimeout(() => neri.storage.set('later', 1), 100)"), "ui.menu", "storage")
+        withContext(TraceTrial) { manager.runMenuItem(ID, "go", harness.services.song, ModTrigger.Trial) }
+        harness.waitFor("the timer") { manager.traces.holds(ID) && runBlocking { read() }.any { it.name == "storage.set" } }
+        assertEquals("menu.go" to true, read().single { it.name == "storage.set" }.run { cause to trial })
+        tap().getOrThrow()
+        harness.waitFor("the timer of the tap") { runBlocking { read() }.count { it.name == "storage.set" } == 2 }
+        assertEquals("a tap is not a trial", setOf(true, false), read().filter { it.name == "storage.set" }.map { it.trial }.toSet())
+    }
+
     @Test
     fun onlyWhatMattersSurvivesARestart() = runBlocking {
         install(

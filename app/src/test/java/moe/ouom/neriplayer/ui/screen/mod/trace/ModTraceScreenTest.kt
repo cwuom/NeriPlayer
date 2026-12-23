@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.mod.trace
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -71,6 +72,9 @@ class ModTraceScreenTest {
         NeriTheme(false, false, false, "4F6BED") { ModTraceScreen(shown, rule.activity.text(), state, { cleared = true }) {} }
     }
 
+    /** 最上面的数字，和下面同名的筛选不是一个 */
+    private fun tile(label: String) = rule.onAllNodes(hasText(label) and hasClickAction()).onFirst()
+
     private fun reach(text: String) = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
 
     @Test
@@ -87,13 +91,33 @@ class ModTraceScreenTest {
 
         // 点数字只看那一类
         reach("被拒绝")
-        state.toggle(ModTraceFilter.Refused)
+        tile("被拒绝").performClick()
         rule.waitForIdle()
+        assertEquals(ModTraceFilter.Refused, state.filter)
         reach("连接 other.example.com")
         rule.onNodeWithText("这个网站不在它说明过的名单里").assertIsDisplayed()
         rule.onNodeWithText("往「常听」加歌").assertDoesNotExist()
-        state.toggle(ModTraceFilter.Refused)
+        reach("被拒绝")
+        tile("被拒绝").performClick()
+        rule.waitForIdle()
         assertEquals(ModTraceFilter.All, state.filter)
+    }
+
+    /** 名字查不到、对方不接，都没有连上，不能说它连过那个网站 */
+    @Test
+    fun onlySitesThatWereReachedAreCounted() {
+        fun fetch(host: String) = entry(ModTraces.FETCH, ModPermission.Network, subject = host)
+        val summary = ModTraceSummary(
+            listOf(
+                fetch("a.example.com").copy(count = 2), fetch("busy.example.com").copy(result = TraceResult.Failed, problem = "@status:503"),
+                fetch("typo.example.com").copy(result = TraceResult.Failed, problem = TraceProblem.HOST),
+                fetch("closed.example.com").copy(result = TraceResult.Failed, problem = TraceProblem.CONNECT),
+                fetch("other.example.com").copy(result = TraceResult.Refused, problem = TraceProblem.OUTSIDE),
+                entry("host", ModPermission.Network, TraceKind.Host, "before.example.com"), entry("player.current", ModPermission.PlayerRead, subject = "晴天")
+            )
+        )
+        assertEquals(listOf("a.example.com" to 2, "busy.example.com" to 1, "before.example.com" to 0), summary.sites)
+        assertEquals(1, summary.refused)
     }
 
     @Test

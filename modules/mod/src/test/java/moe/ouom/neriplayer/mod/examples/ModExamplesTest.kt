@@ -513,6 +513,24 @@ class ModExamplesTest {
         manager.pressSetting(mod.id, "start")
         assertEquals("a refusal ends it", 2, host.calls.size - 1)
         assertNoErrors(mod.id)
+        manager.setGranted(mod.id, ModPermission.Volume, true)
+        manager.setGranted(mod.id, ModPermission.Vibrate, false)
+        val again = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
+        runCatching { manager.pressSetting(mod.id, "start") }
+        again.cancel()
+        assertEquals("the volume is back even without the vibration", "pause" to 9, host.calls.last() to host.volume)
+    }
+
+    /** 应用一次最多收 5000 首，这里换成 2 首来试 */
+    @Test
+    fun aLongListOfUnheardDownloadsIsSavedInParts() = runBlocking {
+        val mod = install("listening-report.js") { it.replace("MOST = 5000", "MOST = 2") }
+        harness.services.answer = JsonPrimitive("keep")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals(
+            listOf("create:还没听过:下载 0,下载 1", "add:9:下载 2,下载 3", "add:9:下载 4", "toast:听歌报告:存好了"), harness.services.calls.takeLast(4)
+        )
+        assertNoErrors(mod.id)
     }
 
     @Test

@@ -48,7 +48,7 @@ private class NeteaseShelfReader(private val client: NeteaseClient) {
     private suspend fun savedAlbums(): List<AccountCollection> = ask {
         everyPage(PLATFORM, AccountCollection::id) { offset ->
             val rows = answer(client.getUserStaredAlbums(0L, offset, ALBUM_PAGE)).optJSONArray("playlist") ?: JSONArray()
-            ShelfPage(rows.mapObjectsNotNull { it.asAlbum() }, rows.length(), last = false)
+            ShelfPage(rows.mapObjectsNotNull { it.asAlbum() }, rows.length(), last = rows.length() == 0)
         }
     }
 

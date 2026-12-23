@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.manager.runtime.startBatchDownloadCounted
 import moe.ouom.neriplayer.data.identity.resolvedLocalFileName
 import moe.ouom.neriplayer.data.identity.toPlaybackSongItem
 import moe.ouom.neriplayer.data.identity.toSyncableRemoteSongOrNull
@@ -33,10 +34,7 @@ internal class AppModDownloads(private val context: Context) : ModDownloads {
         return songs.map(GlobalDownloadManager::hasDownloadedSongCached)
     }
 
-    override suspend fun start(songs: List<SongItem>): Int {
-        GlobalDownloadManager.startBatchDownload(context, songs)
-        return songs.size
-    }
+    override suspend fun start(songs: List<SongItem>): Int = startBatchDownloadCounted(context, songs)
 
     override suspend fun delete(songs: List<SongItem>): Int {
         awaitCatalog()

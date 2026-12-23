@@ -622,9 +622,9 @@
       const page = await read(after)
       if (!Array.isArray(page?.items)) throw new TypeError('read must return a page with items')
       for (const item of page.items) items.push(item)
+      if (items.length > MAX_COLLECTED) throw new Error(`more than ${MAX_COLLECTED} entries, handle them page by page instead`)
       if (page.next == null) return items
       if (page.next === after) throw new Error('read returned the same page twice, pass after on to the call')
-      if (items.length > MAX_COLLECTED) throw new Error(`more than ${MAX_COLLECTED} entries, handle them page by page instead`)
       after = page.next
     }
   }

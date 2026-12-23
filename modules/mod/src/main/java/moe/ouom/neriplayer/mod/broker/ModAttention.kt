@@ -65,8 +65,13 @@ internal class ModAttention(private val now: () -> Long) {
     /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做，刚点过也不行 */
     fun requirePerson(modId: String) {
         refuseWhileTried(modId)
+        refuseTrial(modId, "change an account")
+    }
+
+    /** 只有用户点了才做的事，AI 工具的试运行里连问都不问 */
+    fun refuseTrial(modId: String, what: String) {
         if (isUsing(modId, ModTrigger.Trial) && !isRunning(modId, ModTrigger.Tap)) {
-            throw ModRefusedException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
+            throw ModRefusedException("a run started by an AI tool cannot $what, the user has to tap it on the phone")
         }
     }
 

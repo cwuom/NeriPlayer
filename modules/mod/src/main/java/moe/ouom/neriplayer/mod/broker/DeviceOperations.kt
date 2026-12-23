@@ -44,7 +44,8 @@ internal class DeviceOperations(
         ?: throw IOException("a vibration is a name, a length or a list of lengths")
 
     private fun pattern(parts: List<Long>): ModVibration {
-        if (parts.size !in 1..MAX_PARTS || parts.min() <= 0L || parts.sum() > MAX_VIBRATION_MILLIS) {
+        // 每一段先单独看，太大的加在一起会变成负数
+        if (parts.size !in 1..MAX_PARTS || parts.any { it !in 1..MAX_VIBRATION_MILLIS } || parts.sum() > MAX_VIBRATION_MILLIS) {
             throw IOException("a vibration takes up to $MAX_VIBRATION_MILLIS ms in up to $MAX_PARTS parts")
         }
         return ModVibration.Pattern(parts)

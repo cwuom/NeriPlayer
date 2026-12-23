@@ -143,7 +143,7 @@ Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdi
 
 ### Asked for when needed
 
-When a permission is off, `ModBroker` asks `ModQuestions` whether the user may be asked, and only then lets the call through or refuses it. The answer depends on `ModCaller`, a coroutine context element that exists only when the user tapped a menu item or button or opened a page of the source, and that follows the requests of that call. Hooks, events, scheduled tasks, stream addresses and runs started by AI tools have none. Playback therefore never waits for a dialog, and a mod left alone cannot make one appear. How often the user was asked and whether they want no more questions is kept with the installation, so an update does not reset it.
+When a permission is off, `ModBroker` asks `ModQuestions` whether the user may be asked, and only then lets the call through or refuses it. The answer depends on `ModCaller`, a coroutine context element that exists only when the user tapped a menu item or button or opened a page of the source, and that follows the requests of that call. Hooks, events, scheduled tasks, stream addresses and runs started by AI tools have none. Playback therefore never waits for a dialog, and a mod left alone cannot make one appear. If the user agrees only after that call has timed out or was given up, the permission is turned on but the request itself is no longer carried out. How often the user was asked and whether they want no more questions is kept with the installation, so an update does not reset it.
 
 ### How the editor stays smooth
 
