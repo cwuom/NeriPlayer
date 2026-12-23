@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">MCP in rete locale</string>
-    <string name="mcp_desc">Avvia il servizio, poi incolla il prompt in un\'app IA sulla stessa rete per chiedere dei tuoi ascolti.</string>
+    <string name="mcp_desc">Avvia il servizio, poi incolla il prompt in un\'app IA sulla stessa rete per chiedere dei tuoi ascolti o farle scrivere mod per te.</string>
     <string name="mcp_port">Porta</string>
     <string name="mcp_starting">Avvio…</string>
     <string name="mcp_running">MCP in rete locale attivo</string>
@@ -15,4 +15,30 @@
     <string name="mcp_failed">Impossibile avviare il servizio. Prova un\'altra porta.</string>
     <string name="mcp_token_failed">Impossibile leggere o salvare il token. Riprova.</string>
     <string name="mcp_share">Condividi via MCP</string>
+    <string name="mcp_mods">Lascia creare mod agli strumenti IA</string>
+    <string name="mcp_mods_desc">Gli strumenti IA connessi possono scrivere mod, eseguirle e leggerne i log. Raggiungono solo le mod che hanno scritto e quelle che condividi con loro. Approvi comunque ogni nuova mod e ogni permesso su questo dispositivo</string>
+    <string name="mcp_usb">Solo connessioni USB</string>
+    <string name="mcp_usb_desc">Non raggiungibile dalla rete locale. Collega un computer via cavo e inoltra la porta con adb</string>
+    <string name="mcp_copy_config">Copia configurazione client</string>
+    <string name="mcp_recent">Attività recente</string>
+    <string name="mcp_prompt_mods">Puoi anche scrivere mod per NeriPlayer con gli strumenti il cui nome inizia con mod_. Chiama mod_guide prima di iniziare.</string>
+    <string name="mcp_requests">Richieste di mod dagli strumenti IA</string>
+    <string name="mcp_request_title">Uno strumento IA vuole installare “%1$s”</string>
+    <string name="mcp_request_text">Tocca per vedere i permessi richiesti</string>
+    <string name="mcp_action_guide">Lettura della guida</string>
+    <string name="mcp_action_list">Elenco delle mod</string>
+    <string name="mcp_action_read">Lettura del codice sorgente</string>
+    <string name="mcp_action_check">Verifica del codice</string>
+    <string name="mcp_action_write">Invio di una mod</string>
+    <string name="mcp_action_edit">Modifica del codice sorgente</string>
+    <string name="mcp_action_run">Prova di una parte</string>
+    <string name="mcp_action_logs">Lettura dei log</string>
+    <string name="mcp_action_api">Ricerca nell\'API</string>
+    <string name="mcp_action_icon">Ricerca di icone</string>
+    <string name="mcp_action_texts">Ricerca di testi dell\'interfaccia</string>
+    <string name="mcp_action_undo">Ritorno alla versione precedente</string>
+    <string name="mcp_action_preview">Visione di un\'anteprima</string>
+    <string name="mcp_action_settings">Lettura o modifica delle impostazioni</string>
+    <string name="mcp_action_storage">Lettura o modifica dei dati salvati</string>
+    <string name="mcp_action_other">Altra azione</string>
 </resources>

@@ -62,6 +62,8 @@
     <string name="settings_home_recommended_order_desc">あなたへ、今日、高品質、人気、ACGのプレイリスト</string>
     <string name="settings_library_tab_order">ライブラリのタブ順</string>
     <string name="settings_library_tab_order_desc">ドラッグで並べ替え。先頭のタブが最初に開きます。</string>
+    <string name="settings_explore_source_order">「探索」の音源の順序</string>
+    <string name="settings_explore_source_order_desc">ドラッグで並べ替え。「探索」は先頭の音源で開きます。「探索」で音源を長押ししてドラッグすることもできます。</string>
     <string name="settings_library_tab_order_reset">標準の順序に戻す</string>
     <string name="settings_home_trending_visible">急上昇とチャートの表示項目</string>
     <string name="settings_home_radar_visible">レーダーの表示項目</string>
