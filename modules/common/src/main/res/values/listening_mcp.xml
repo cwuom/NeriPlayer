@@ -38,7 +38,7 @@
     <string name="mcp_action_texts">Looked up app texts</string>
     <string name="mcp_action_undo">Went back a version</string>
     <string name="mcp_action_preview">Looked at a preview</string>
-    <string name="mcp_action_settings">Opened the settings</string>
-    <string name="mcp_action_storage">Opened the saved data</string>
+    <string name="mcp_action_settings">Read or changed the settings</string>
+    <string name="mcp_action_storage">Read or changed the saved data</string>
     <string name="mcp_action_other">Something else</string>
 </resources>
