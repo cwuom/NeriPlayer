@@ -150,7 +150,10 @@ internal class LanPlayer(
     override fun hostMediaServer(server: LanMediaServer) {
         publisher.server = server
         hostCovers?.close()
-        hostCovers = HostCovers(server) { url, pixels -> platform.coverFile(url, pixels)?.let { path -> File(path).run { readBytes().also { delete() } } } }
+        hostCovers = HostCovers(server) { url, pixels ->
+            // 成员来要小封面时在后台线程，界面那边的图片只能在主线程拿
+            withContext(Dispatchers.Main) { platform.coverFile(url, pixels) }?.let { path -> File(path).run { readBytes().also { delete() } } }
+        }
     }
 
     override fun mediaEndpoint(controlUrl: String, port: Int, token: String) {

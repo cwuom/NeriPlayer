@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.kmp.playback.RepeatMode
 class LanTogetherTest {
     private val main = newSingleThreadContext("lan-main")
     private val http = createPlatformHttpTransport()
+    private val mainThread = runBlocking(main) { currentThreadId() }
 
     @BeforeTest
     fun prepare() {
@@ -162,6 +163,8 @@ class LanTogetherTest {
         var audio: File? = null
         val opened = mutableListOf<String>()
         val covers = File(folder, "covers")
+        /** 界面那边的能力只能在主线程用，从别处来的在应用里会直接崩溃 */
+        val strays = mutableListOf<String>()
         val together: LanTogether = LanTogether(
             scope, player, Device(name) { 1_790_000_000_000L }.library, resolve = ::resolve,
             loadLyrics = { song, _ -> Lyrics(listOf(LyricLine("第一句 ${song.id}", 1_000, 3_000, translation = "first")), isSynced = true) },
@@ -176,9 +179,12 @@ class LanTogetherTest {
 
         private fun resolve(song: Song) = ResolvedStream(url = "https://example.invalid/${song.id}", cacheKey = song.key)
 
+        private fun onMain(what: String) { if (currentThreadId() != mainThread) strays += what }
+
         override fun createOutput(listener: LanOutputListener): LanOutput = ClockOutput(scope, durationMs, listener).also { output = it }
 
         override fun open(stream: ResolvedStream, onOpened: (LanAudioFile?, String?) -> Unit) {
+            onMain("open")
             opened += stream.cacheKey
             val file = File(folder, "${opened.size}.mp3").also { it.writeBytes(audio?.readBytes() ?: content(stream.cacheKey)) }
             val type = mimeType
@@ -192,11 +198,15 @@ class LanTogetherTest {
         }
 
         override fun cover(reference: String, pixels: Int, onReady: (String?) -> Unit) {
+            onMain("cover")
             val file = File(folder, "cover-${reference.length}.png").also { it.writeBytes(PNG) }
             onReady(file.path)
         }
 
-        override fun lyrics(song: Song, onReady: (String?) -> Unit) = onReady(null)
+        override fun lyrics(song: Song, onReady: (String?) -> Unit) {
+            onMain("lyrics")
+            onReady(null)
+        }
 
         suspend fun <T> act(block: suspend () -> T): T = withContext(main) { block() }
         val song get() = player.current.song?.id
@@ -229,6 +239,7 @@ class LanTogetherTest {
                 phone.waitUntil("退出") { !phone.state.isActive }
                 phone.player.close()
                 phone.scope.cancel()
+                assertEquals(emptyList(), phone.strays)
             }
         }
     }
@@ -374,6 +385,14 @@ class LanTogetherTest {
         guest.act { guest.together.leave() }
         guest.waitUntil("不留下别人的歌") { !guest.state.isActive && guest.queue == listOf("99") }
         assertFalse(guest.covers.exists())
+    }
+
+    /** 成员的界面一进房就会来要队列里的小封面，这时房主那边是后台线程在应答 */
+    @Test
+    fun guestsAskTheHostForQueueCovers() = rooms(songs = songs(3).map { it.copy(coverUrl = "https://example.invalid/cover/${it.id}.jpg") }) { host, guest ->
+        connect(host, guest)
+        val cover = guest.act { guest.together.thumbnail("https://example.invalid/cover/${host.queue.first()}.jpg") }
+        assertContentEquals(PNG, File(assertNotNull(cover).removePrefix("file://")).readBytes())
     }
 
     @Test
