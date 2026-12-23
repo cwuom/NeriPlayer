@@ -1,12 +1,14 @@
 package moe.ouom.neriplayer.data.model.youtube.music
 
+/** [saved] 表示是从别人那里收藏来的，不能改。看不出来时当作自己的 */
 data class YouTubeMusicLibraryPlaylist(
     val browseId: String,
     val playlistId: String,
     val title: String,
     val subtitle: String,
     val coverUrl: String,
-    val trackCount: Int? = null
+    val trackCount: Int? = null,
+    val saved: Boolean = false
 )
 
 data class YouTubeMusicPlaylistTrack(
