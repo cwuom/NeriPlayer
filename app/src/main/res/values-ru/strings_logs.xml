@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">Обнаружено прошлое зависание (ANR)</string>
     <string name="startup_crash_report_desc">В прошлый раз приложение упало или зависло. Фрагмент журнала ниже.\nФайл: %1$s</string>
     <string name="startup_crash_report_truncated">Показаны первые 64 КБ. Скопируйте или экспортируйте, чтобы увидеть всё.</string>
+    <string name="storage_full_not_saved">Память заполнена. Последнее изменение не сохранено.</string>
     <string name="safe_mode_title">Безопасный режим</string>
     <string name="safe_mode_subtitle">В прошлый раз приложение упало или зависло, поэтому запущен безопасный режим.</string>
+    <string name="safe_mode_database_newer">Данные сохранены более новой версией приложения. Ничего не потеряно: установите последнюю версию, чтобы открыть их.</string>
+    <string name="safe_mode_database_unreadable">Сейчас не удаётся прочитать локальные данные. Ничего не удалено. Перезагрузите телефон или экспортируйте журнал и сообщите о проблеме.</string>
     <string name="safe_mode_component_lock">Доступны только журналы, экспорт, сброс входа и настроек и обычный запуск.</string>
     <string name="safe_mode_log_preview">Журнал аварийного завершения</string>
     <string name="safe_mode_log_file">Файл журнала: %1$s</string>

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
 import moe.ouom.neriplayer.common.appicon.AppIconStore
+import moe.ouom.neriplayer.core.download.execution.worker.setForegroundIfAllowed
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyReceiptBatcher
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -248,6 +249,9 @@ class ManagedDownloadMigrationWorker(
     params: WorkerParameters
 ) : CoroutineWorker(context, params) {
 
+    /** Android 11 及更早的系统用前台服务执行加急任务，开工前就要这条通知，拿不到会直接判任务失败 */
+    override suspend fun getForegroundInfo(): ForegroundInfo = createForegroundInfo()
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val checkpointStore = ManagedDownloadMigrationCheckpointStore(applicationContext)
         val migrationWorkId = id.toString()
@@ -295,7 +299,7 @@ class ManagedDownloadMigrationWorker(
         }
         try {
             coroutineScope {
-                setForeground(createForegroundInfo(persistedProgress))
+                setForegroundIfAllowed(createForegroundInfo(persistedProgress))
                 persistedProgress?.let { progress ->
                     setProgress(migrationProgressToWorkData(progress))
                 }
@@ -358,7 +362,7 @@ class ManagedDownloadMigrationWorker(
                                 percentDelta = NOTIFICATION_PERCENT_DELTA
                             )
                         ) {
-                            setForeground(createForegroundInfo(visibleProgress))
+                            setForegroundIfAllowed(createForegroundInfo(visibleProgress))
                             notificationProgressState =
                                 updateMigrationProgressThrottleState(visibleProgress, nowMs)
                         }
@@ -616,7 +620,7 @@ class ManagedDownloadMigrationWorker(
             persistedProgress?.let { progress ->
                 // 替换 Worker 重新打开 Provider 并重建内存追踪器时，继续显示最后持久阶段
                 setProgress(migrationProgressToWorkData(progress))
-                setForeground(createForegroundInfo(progress))
+                setForegroundIfAllowed(createForegroundInfo(progress))
                 val sharedProgress = migrationProgressForSharedProcessing(progress)
                 ManagedLibraryProcessingCoordinator.updateProgress(
                     context = applicationContext,

@@ -5,7 +5,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +14,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPreferences
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ui.region.contentRegionOf
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 引导页里能改的播放设置；进入引导页就开始读，翻到那一步时已经是存下来的值 */
 @Stable
@@ -56,7 +56,7 @@ internal class StartupPlaybackChoices private constructor(
     companion object {
         @Composable
         fun remember(repo: SettingsRepository): StartupPlaybackChoices {
-            val scope = rememberCoroutineScope()
+            val scope = rememberStorageSafeScope()
             val layout = repo.playbackControlLayoutPreferencesFlow
                 .collectAsStateWithLifecycle(repo.defaultPlaybackControlLayoutPreferences)
             val fontScales = repo.lyricFontScalesFlow.collectAsStateWithLifecycle(repo.defaultLyricFontScales)

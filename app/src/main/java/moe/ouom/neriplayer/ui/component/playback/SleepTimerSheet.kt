@@ -119,6 +119,7 @@ import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val DefaultMinutes = 30
 private val PresetMinutes = listOf(15, 30, 45, 60, 90)
@@ -145,7 +146,7 @@ fun SleepTimerSheet(onDismiss: () -> Unit) {
     val settings = AppContainer.settingsRepo
     val state by timer.timerState.collectAsStateWithLifecycle()
     val finishSong by settings.sleepTimerFinishCurrentOnExpiryFlow.collectAsStateWithLifecycle(initialValue = false)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     SleepTimerSheet(
         state = state,
         remaining = timer.formatRemainingTime(),

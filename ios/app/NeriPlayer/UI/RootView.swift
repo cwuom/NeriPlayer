@@ -66,7 +66,8 @@ struct RootView: View {
                         }
                     }
                 }
-                .defaultVisibility(.hidden, for: .tabBar)
+                // 顶上那一排不放，媒体库里已经有了
+                .tabPlacement(.sidebarOnly)
             }
         }
         .tabViewStyle(.sidebarAdaptable)

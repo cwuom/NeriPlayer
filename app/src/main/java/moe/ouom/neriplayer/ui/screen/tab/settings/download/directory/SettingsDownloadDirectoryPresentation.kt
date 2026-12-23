@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.OverlayNotice
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -249,7 +250,7 @@ private fun DownloadDirectorySwitchWarningDialog(controller: DownloadDirectorySe
     MiuixSettingsDialog(
         onDismissRequest = controller.onDismissSwitchWarning,
         title = { Text(stringResource(CoreCommonR.string.settings_download_directory_switch_warning_title)) },
-        text = { Text(stringResource(CoreCommonR.string.settings_download_directory_switch_warning_message)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.settings_download_directory_switch_warning_message)) },
         confirmButton = {
             MiuixSettingsTextButton(
                 enabled = controller.changeEnabled,

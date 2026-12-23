@@ -10,7 +10,12 @@ import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 
 /** 歌词出自哪里；默认提前多少按来源区分 */
 @Serializable
-enum class LyricSource { NETEASE, KUGOU, QQ, LRCLIB, AMLL, SUBTITLE, SERVER, FILE }
+enum class LyricSource {
+    NETEASE, KUGOU, QQ, LRCLIB, AMLL, SUBTITLE, SERVER, FILE,
+
+    /** 局域网房间的房主传来的 */
+    ROOM
+}
 
 @Serializable
 data class LyricWord(val text: String, val startMs: Long, val endMs: Long)

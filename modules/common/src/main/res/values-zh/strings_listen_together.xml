@@ -69,6 +69,7 @@
     <string name="listen_together_error_reconnecting">一起听连接暂时中断，正在重连</string>
     <string name="listen_together_error_rejoining">一起听连接已失效，正在重新加入房间</string>
     <string name="listen_together_error_reconnect_exhausted">一起听长时间无法连上服务器，已退出房间</string>
+    <string name="listen_together_error_server_unconfirmed">一起听的设置文件曾经损坏，原来的服务器地址没能保留。请先在“一起听服务器”设置里确认要用的服务器并点击应用，留空就是默认服务器</string>
     <string name="listen_together_status_joining">正在加入一起听</string>
     <string name="listen_together_status_syncing">正在同步一起听状态</string>
     <string name="listen_together_status_active">当前处于一起听</string>

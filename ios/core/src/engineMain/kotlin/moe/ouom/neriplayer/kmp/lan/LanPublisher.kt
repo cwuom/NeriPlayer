@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.engine.lan.HostAudio
 import moe.ouom.neriplayer.engine.lan.share
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.lyrics.LyricsAssembler
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -149,9 +150,16 @@ internal suspend fun LanPlatform.coverFile(reference: String, pixels: Int): Stri
 internal suspend fun LanPlatform.embeddedLyrics(song: Song): String? =
     suspendCancellableCoroutine { waiting -> lyrics(song) { text -> if (waiting.isActive) waiting.resume(text) } }
 
-/** 歌词按安卓的结构传：译文和音译各是一份带时间的行 */
+/** 各家歌词默认要提前多少 */
+private val LyricSource?.lead: Long get() = when (this) { LyricSource.NETEASE -> 1_000; LyricSource.QQ -> 500; else -> 0 }
+
+/**
+ * 歌词按安卓的结构传：译文和音译各是一份带时间的行。
+ *
+ * 里面没有写是哪家的，收到的人一律按网易云的默认提前量显示，所以别家的先把差的那点扣掉，大家才会同时换句
+ */
 internal fun Lyrics.toShared(names: LanSharedPresentation): LanSharedPresentation = names.copy(
-    lyricOffsetMs = offsetMs,
+    lyricOffsetMs = offsetMs + source.lead - LyricSource.NETEASE.lead,
     lyrics = lines.map { line ->
         LanSharedLyricLine(line.text, line.startMs, maxOf(line.startMs, line.endMs), line.words.takeIf { it.isNotEmpty() }?.map { LanSharedWordTiming(it.startMs, maxOf(it.startMs, it.endMs), it.text.length) })
     },
@@ -160,6 +168,6 @@ internal fun Lyrics.toShared(names: LanSharedPresentation): LanSharedPresentatio
 )
 
 internal fun LanSharedPresentation.toLyrics(): Lyrics? =
-    if (lyrics.isEmpty()) null else LyricsAssembler.assemble(lyrics.map { it.toEntry() }, translations.map { it.toEntry() }, romanized.map { it.toEntry() }).copy(offsetMs = lyricOffsetMs)
+    if (lyrics.isEmpty()) null else LyricsAssembler.assemble(lyrics.map { it.toEntry() }, translations.map { it.toEntry() }, romanized.map { it.toEntry() }).copy(offsetMs = lyricOffsetMs, source = LyricSource.ROOM)
 
 private fun LanSharedLyricLine.toEntry() = LyricEntry(text, startTimeMs, endTimeMs, words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, translation)

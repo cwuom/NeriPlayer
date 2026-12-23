@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.kmp.lan.LanPlatform
 import moe.ouom.neriplayer.kmp.lan.LanSound
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
 import moe.ouom.neriplayer.kmp.lyrics.LyricLine
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -383,7 +384,10 @@ class LanTogetherTest {
         guest.waitUntil("封面传过来") { guest.player.current.song?.coverUrl?.startsWith("file://") == true }
         assertContentEquals(PNG, File(guest.player.current.song!!.coverUrl!!.removePrefix("file://")).readBytes())
         guest.waitUntil("歌词传过来") { guest.together.lyrics(borrowed)?.lines?.singleOrNull()?.text == "第一句 专辑/一.mp3" }
-        assertEquals("first", guest.act { guest.together.lyrics(borrowed) }?.lines?.single()?.translation)
+        val received = assertNotNull(guest.act { guest.together.lyrics(borrowed) })
+        assertEquals("first", received.lines.single().translation)
+        // 收到的人都会加上网易云的一秒提前量，这份不是网易云的，房主要先扣掉，两边才会同时换句
+        assertEquals(LyricSource.ROOM to -1_000L, received.source to received.offsetMs)
         guest.act { guest.together.leave() }
         guest.waitUntil("不留下别人的歌") { !guest.state.isActive && guest.queue == listOf("99") }
         assertFalse(guest.covers.exists())

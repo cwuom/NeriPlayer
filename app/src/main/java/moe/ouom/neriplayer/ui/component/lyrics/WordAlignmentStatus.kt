@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -208,11 +209,12 @@ internal fun rememberWordAlignmentActions(
     enableOnImport: Boolean,
     onRecalibrate: (Boolean) -> Unit
 ): (WordAlignmentAction) -> Unit {
-    val resolver = LocalContext.current.applicationContext.contentResolver
+    val context = LocalContext.current
+    val resolver = context.applicationContext.contentResolver
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         controller?.importFrom(resolver, uris, enableOnImport)
     }
-    return { action -> controller?.perform(action, onRecalibrate) { importer.launch(AnyFile) } }
+    return { action -> controller?.perform(action, onRecalibrate) { importer.launchOrShowUnavailable(context, AnyFile) } }
 }
 
 internal fun LyricAlignController.perform(
