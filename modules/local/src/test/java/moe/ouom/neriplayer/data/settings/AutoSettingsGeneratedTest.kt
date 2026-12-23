@@ -103,13 +103,13 @@ class AutoSettingsGeneratedTest {
         )
         IsolatedSettingsDataStore.withEmptySettings(context) {
             val repository = SettingsRepository(context)
-            repository.setExploreSourceOrder(listOf("mods", "netease"))
-            repository.setModSourceOrder(listOf("com.example.b", "com.example.a"))
-            assertEquals(listOf("mods", "netease"), repository.exploreSourceOrderFlow.first())
-            assertEquals(listOf("com.example.b", "com.example.a"), repository.modSourceOrderFlow.first())
+            repository.sourceOrders.setExploreSourceOrder(listOf("mods", "netease"))
+            repository.sourceOrders.setModSourceOrder(listOf("com.example.b", "com.example.a"))
+            assertEquals(listOf("mods", "netease"), repository.sourceOrders.exploreSourceOrderFlow.first())
+            assertEquals(listOf("com.example.b", "com.example.a"), repository.sourceOrders.modSourceOrderFlow.first())
 
-            repository.setExploreSourceOrder(emptyList())
-            assertEquals(emptyList<String>(), repository.exploreSourceOrderFlow.first())
+            repository.sourceOrders.setExploreSourceOrder(emptyList())
+            assertEquals(emptyList<String>(), repository.sourceOrders.exploreSourceOrderFlow.first())
         }
     }
 
