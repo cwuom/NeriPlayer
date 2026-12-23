@@ -58,7 +58,7 @@ final class PlayerModel {
     /// 封面和它的颜色都备好了
     @ObservationIgnored var onArtworkChanged: (() -> Void)?
     @ObservationIgnored private var skippedSegments: Int32 = 0
-    /// 换歌、开始出声、时长确定时调用
+    /// 换歌、改了歌名、开始出声、时长确定时调用
     @ObservationIgnored var trackObservers: [() -> Void] = []
     /// 锁屏上代替歌名显示的歌词
     @ObservationIgnored var lyric: String? { didSet { nowPlaying.update(controller.current, artwork: artwork, lyric: lyric) } }
@@ -105,7 +105,7 @@ final class PlayerModel {
 
     private func apply(_ state: PlayerState) {
         let current = state.queue.current
-        let before = (song?.key, isAdvancing, durationMs)
+        let before = (song?.key, song?.title, song?.artist, isAdvancing, durationMs)
         if song != current {
             let changed = song?.key != current?.key
             // 自己换了封面时歌还是那一首
@@ -150,7 +150,7 @@ final class PlayerModel {
         set(\.sleepFinishesSong, state.sleepFinishesSong)
         set(\.replacement, state.stream?.replacement)
         nowPlaying.update(state, artwork: artwork, lyric: lyric)
-        if before != (song?.key, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
+        if before != (song?.key, song?.title, song?.artist, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
         onStateChanged?()
         if state.skippedSegments > skippedSegments { onSegmentSkipped?() }
         skippedSegments = state.skippedSegments

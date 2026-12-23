@@ -46,8 +46,6 @@ import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.platform.netease.insight.NeteaseTrackInsightSource
 import moe.ouom.neriplayer.ui.component.insight.observeTrackInsight
 
-/** 连着切歌时不必每一首都去问 */
-private const val SETTLE_MILLIS = 1_000L
 private const val QUEUE_QUIET_MILLIS = 300L
 
 /** 某一刻的全部本地歌单，[favorites] 是收藏里的歌 */
@@ -55,9 +53,6 @@ internal class PlaylistSnapshot(val playlists: List<LocalPlaylist>, val favorite
 
 /** 歌单从磁盘读出来之前是空的，读出来的那一次不算收藏 */
 internal fun Flow<PlaylistSnapshot>.favorites(): Flow<List<SongItem>> = filter { it.playlists.isNotEmpty() }.map { it.favorites }
-
-/** 放一个队列时，换歌和播放命令紧挨着来，等这么一下就只问一次 */
-private const val TOGETHER_MILLIS = 50L
 
 private const val START_QUEUE = "PLAY_PLAYLIST"
 
@@ -167,15 +162,4 @@ private suspend fun correctSongs(manager: ModManager, playback: ModPlayback) =
         } finally {
             withContext(NonCancellable + Dispatchers.Main) { PlayerScriptPort.restoreLabels(corrections::before) }
         }
-    }
-
-/** 每次开始播放时改好这一首。重新放一个队列时，队列里又是歌单里原来的样子，放的还是同一首也要再改一次 */
-internal suspend fun SongCorrections.follow(starts: Flow<SongItem>, playing: suspend () -> Unit, next: () -> SongItem?) =
-    starts.collectLatest { song ->
-        playing()
-        delay(TOGETHER_MILLIS)
-        correct(song)
-        // 下一首提前问好，切过去时一开始就是对的
-        delay(SETTLE_MILLIS)
-        next()?.let { correct(it) }
     }

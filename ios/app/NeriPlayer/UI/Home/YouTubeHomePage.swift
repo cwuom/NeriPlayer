@@ -6,19 +6,33 @@ struct YouTubeHomePage: View {
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
     @State private var feed = Loadable<FeedPage>.loading
-    @State private var sections: [DetailSection] = []
+    @State private var rows: [Row] = []
+    /// 每取到一批加一，模组据此只整理新来的几排
+    @State private var batches = 0
     @State private var next: String?
     @State private var isLoadingMore = false
     @State private var hasFailed = false
     @State private var attempt = 0
     @State private var showsLogin = false
 
+    private struct Row {
+        let section: DetailSection
+        /// 模组整理过的样子，被拿空时整排不显示
+        var arranged: DetailSection?
+        var askedFor: Int32 = 0
+
+        var shown: DetailSection { arranged ?? section }
+        var isHidden: Bool { arranged.map { $0.songs.isEmpty && $0.collections.isEmpty } ?? false }
+    }
+
+    private struct Batch: Equatable { let count: Int; let revision: Int32 }
+
     var body: some View {
         ScrollView {
             switch feed {
             case .loading: ForEach(0..<3, id: \.self) { _ in ShelfPlaceholder(showsCards: true).padding(.bottom, 24) }
             case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.padding(.top, 80)
-            case .ready(let first) where sections.isEmpty:
+            case .ready(let first) where rows.isEmpty:
                 ContentUnavailableView {
                     Label("这里还没有内容", systemImage: "music.note.house")
                 } description: {
@@ -30,12 +44,15 @@ struct YouTubeHomePage: View {
                 .padding(.top, 80)
             case .ready:
                 LazyVStack(alignment: .leading, spacing: 14) {
-                    ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
-                        DetailShelf(section: section, fillsPage: false, zoom: zoom).onAppear { if index >= sections.count - 2 { loadMore() } }
+                    ForEach(Array(rows.enumerated()).filter { !$0.element.isHidden }, id: \.offset) { index, row in
+                        DetailShelf(section: row.shown, fillsPage: false, zoom: zoom).onAppear { if index >= rows.count - 2 { loadMore() } }
                     }
                     if hasFailed {
                         Button("后面的没有载入，点这里重试", action: loadMore).font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
-                    } else if next != nil { ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20) }
+                    } else if next != nil {
+                        // 新来的几排全被模组藏起来时，露出来的就是它，接着取
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 20).task(id: batches) { loadMore() }
+                    }
                 }
                 .padding(.vertical, 8)
             }
@@ -43,6 +60,7 @@ struct YouTubeHomePage: View {
         .navigationTitle("YouTube Music")
         .refreshable { await load() }
         .task(id: "\(attempt)-\(app.accounts.youtube?.userId ?? "")-\(app.settings.content.feedKey)") { await load() }
+        .task(id: Batch(count: batches, revision: app.mods.arranging.shelves)) { await arrange() }
         .sheet(isPresented: $showsLogin) { SignInSheet(site: .youtube) }
     }
 
@@ -51,14 +69,28 @@ struct YouTubeHomePage: View {
             let first = try await app.core.catalog.youtubeHome(cursor: nil)
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) {
-                sections = first.sections
+                rows = first.sections.map { Row(section: $0) }
+                batches += 1
                 next = first.next
                 hasFailed = false
                 feed = .ready(first)
             }
         } catch {
-            guard !Task.isCancelled, !error.isCancellation, sections.isEmpty else { return }
+            guard !Task.isCancelled, !error.isCancellation, rows.isEmpty else { return }
             withAnimation(Motion.gentle) { feed = .failed(error.kind) }
+        }
+    }
+
+    private func arrange() async {
+        let revision = app.mods.arranging.shelves
+        if revision == 0 {
+            if rows.contains(where: { $0.arranged != nil }) { withAnimation(Motion.gentle) { rows = rows.map { Row(section: $0.section) } } }
+            return
+        }
+        for (index, row) in rows.enumerated() where row.askedFor != revision {
+            let answer = (try? await app.mods.core.lists.youtubeSection(row: row.section)) ?? row.section
+            guard !Task.isCancelled, rows.indices.contains(index), rows[index].section === row.section else { return }
+            withAnimation(Motion.gentle) { (rows[index].arranged, rows[index].askedFor) = (answer, revision) }
         }
     }
 
@@ -72,7 +104,8 @@ struct YouTubeHomePage: View {
             // 期间下拉刷新过，这一页就不要了
             guard next == cursor else { return }
             guard let page else { return hasFailed = true }
-            sections += page.sections
+            rows += page.sections.map { Row(section: $0) }
+            batches += 1
             next = page.next == cursor ? nil : page.next
         }
     }

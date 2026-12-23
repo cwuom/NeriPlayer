@@ -50,6 +50,7 @@ struct HomeView: View {
             ToolbarItem { Button("刷新", systemImage: "arrow.clockwise") { refreshes += 1 }.haptic(.selection, trigger: refreshes) }
         }
         .task(id: app.libraryRevision) { await loadMine() }
+        .onChange(of: app.mods.arranging.shelves, initial: true) { _, revision in model.arrange(revision, by: app.mods.core.lists) }
         // 顶上的大卡片要用到这两排，不等滚动到才加载
         .task(id: token) {
             async let charts: Void = model.load(.charts, token: token, from: app.core)

@@ -81,10 +81,12 @@ internal class LyricsRepository(
         val wanted = preferences
         val key = cacheKey(song, wanted)
         cached(key)?.let { return it }
-        if (now() - (missing[key] ?: 0L) < MISSING_TTL_MS) return Lyrics.EMPTY
+        // 歌名改对了以后值得再找一次
+        val tried = "$key|${song.title}|${song.artist}"
+        if (now() - (missing[tried] ?: 0L) < MISSING_TTL_MS) return Lyrics.EMPTY
         val fresh = fetch(song, wanted)
         // 空结果不写进缓存，歌词以后可能会补上
-        if (fresh.lines.isNotEmpty()) save(key, fresh) else missing[key] = now()
+        if (fresh.lines.isNotEmpty()) save(key, fresh) else missing[tried] = now()
         return fresh
     }
 

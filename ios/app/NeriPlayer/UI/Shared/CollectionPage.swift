@@ -190,14 +190,15 @@ struct ShelfPage: View {
                 }
             }
         }
-        .task(id: "\(date ?? "")-\(attempt)") { await load() }
+        .task(id: "\(date ?? "")-\(attempt)-\(app.mods.arranging.shelves)") { await load() }
         .task { if id == .dailySongs { dates = (try? await app.core.catalog.dailyDates()) ?? [] } }
     }
 
     private func load() async {
         shelf = .loading
         do {
-            let value = if let date { try await app.core.catalog.dailySongs(date: date) } else { try await today() }
+            var value = if let date { try await app.core.catalog.dailySongs(date: date) } else { try await today() }
+            if app.mods.arranging.shelves != 0 { value = (try? await app.mods.core.lists.shelf(shelf: value)) ?? value }
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { shelf = .ready(value) }
         } catch { if !Task.isCancelled, !error.isCancellation { shelf = .failed(error.kind) } }

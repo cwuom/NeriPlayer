@@ -20,7 +20,7 @@ import moe.ouom.neriplayer.kmp.together.RoomSongs
  *
  * 安卓结构里没有歌手链接这些内容，换回来时从最近交出去过的歌里补
  */
-internal class SongBridge(private val library: LibraryStore) {
+internal class SongBridge(private val library: LibraryStore, private val dressed: (Song) -> Song = { it }) {
     /** 分新旧两代，新的记满就把上一代整个丢掉 */
     @Volatile
     private var recent = ConcurrentHashMap<String, Song>()
@@ -43,11 +43,13 @@ internal class SongBridge(private val library: LibraryStore) {
 
     fun items(songs: List<Song>): List<SongItem> = songs.map(::item)
 
-    /** 换算时按现在显示的样子写，模组改过的歌名也在里面 */
+    /** 换算时按现在显示的样子写，模组改过的歌名也在里面。原来是什么样两边都记着，换过去以后也能改回来 */
     private fun shape(song: Song): SongItem {
-        val item = RoomSongs.convert(song)
-        if (ShownLabels.original(song) === song) return item
-        return item.copy(name = song.title, artist = song.artist, coverUrl = song.coverUrl?.takeIf { it.startsWith("http") } ?: item.coverUrl)
+        val original = ShownLabels.original(song)
+        val item = RoomSongs.convert(original)
+        if (original === song) return item
+        val cover = song.coverUrl?.takeIf { it.startsWith("http") } ?: item.coverUrl
+        return SongLabels.remember(item, item.copy(name = song.title, artist = song.artist, coverUrl = cover))
     }
 
     /** 本地文件只认得应用自己给出去过的，或者曲库里还有的 */
@@ -73,10 +75,17 @@ internal class SongBridge(private val library: LibraryStore) {
     private fun shown(item: SongItem, base: Song): Song {
         val before = shape(base)
         if (item.name == before.name && item.artist == before.artist && item.coverUrl == before.coverUrl) return base
-        val changed = base.copy(title = item.name, artist = item.artist, coverUrl = item.coverUrl ?: base.coverUrl)
+        val cover = if (item.coverUrl == before.coverUrl) base.coverUrl else item.coverUrl ?: base.coverUrl
+        val changed = dressed(base.copy(title = item.name, artist = item.artist, coverUrl = cover))
         // 自己音源的歌以模组这次给的为准；改别处来的歌只是换个样子显示，存下来的仍是原来的
         return if (SongLabels.original(item) === item) changed else ShownLabels.remember(base, changed)
     }
+
+    /** [song] 现在的样子，不记下来。整个队列都要看一遍时用 */
+    fun look(song: Song): SongItem = shape(song)
+
+    /** [song] 显示成 [wanted] 的样子，和原来一样时就是原来那首 */
+    fun relabeled(song: Song, wanted: SongItem): Song = shown(wanted, ShownLabels.original(song))
 
     /** 只凭平台编号还原一首歌，不联网 */
     fun rebuild(track: ListenTogetherTrack): SongItem = with(rooms) { track.toSongItem() }

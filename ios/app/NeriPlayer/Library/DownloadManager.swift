@@ -136,7 +136,7 @@ final class DownloadManager {
     func add(_ songs: [Song], wifiOnly: Bool = false) {
         let known = Set(pending.map(\.id)).union(downloadedKeys)
         var seen = known
-        let fresh = songs.filter { $0.isRemote && seen.insert($0.key).inserted }
+        let fresh = core.originals(songs: songs.filter { $0.isRemote && seen.insert($0.key).inserted })
         if core.mods.downloads.asks, !fresh.isEmpty { ask(about: fresh, wifiOnly: wifiOnly) } else { enqueue(fresh, wifiOnly: wifiOnly) }
         if !wifiOnly {
             let asked = Set(songs.map(\.key))

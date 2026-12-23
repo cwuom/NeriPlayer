@@ -45,6 +45,17 @@ internal object ShownLabels {
         )
     }
 
+    /** [shown] 的改动存成 [saved] 以后显示什么。没动过的那几样仍是模组改的样子，也还能换回去 */
+    fun edited(shown: Song, saved: Song): Song {
+        val from = original(shown)
+        if (from === shown) return saved
+        return remember(saved, saved.copy(
+            title = if (saved.title == from.title) shown.title else saved.title,
+            artist = if (saved.artist == from.artist) shown.artist else saved.artist,
+            coverUrl = if (saved.coverUrl == from.coverUrl) shown.coverUrl else saved.coverUrl
+        ))
+    }
+
     private fun label(song: Song) = Label(song.key, song.title, song.artist, song.coverUrl)
 
     /** 几万首，每首几百字节。一次打开应用很难看这么多首被改过的歌 */

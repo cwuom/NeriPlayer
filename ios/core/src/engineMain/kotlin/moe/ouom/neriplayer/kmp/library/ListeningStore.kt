@@ -24,8 +24,9 @@ internal class ListeningStore(private val context: LibraryContext) {
      *
      * 一次播放听满 30 秒算播放一次；没听满，但累计时长又凑满一整首，也算一次
      */
-    suspend fun record(song: Song, heardMs: Long, session: ListeningSession) = database.transaction {
+    suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) = database.transaction {
         if (heardMs <= 0) return@transaction
+        val song = ShownLabels.original(shown)
         saveSongs(listOf(song))
         val writer = Writer(this, song, context.now())
         val previous = writer.track()

@@ -36,6 +36,8 @@ extension ModPortAddress: @retroactive @unchecked Sendable {}
 extension ModOpenPorts: @retroactive @unchecked Sendable {}
 extension ModDownloads: @retroactive @unchecked Sendable {}
 extension ModLyricLines: @retroactive @unchecked Sendable {}
+extension ModListEdits: @retroactive @unchecked Sendable {}
+extension ModArranging: @retroactive @unchecked Sendable {}
 
 /// 用户装的和自带的模组。脚本在核心里运行，这里只管显示和替它弹窗
 @Observable
@@ -55,6 +57,8 @@ final class ModsModel {
     private(set) var question: ModQuestion?
     /// 哪个模组开着哪个端口，没有声明端口的不在里面
     private(set) var ports: [String: ModPort] = [:]
+    /// 有没有模组要整理歌单和首页，没有时是 0；数字变了要重新问
+    private(set) var arranging = ModArranging(playlists: 0, shelves: 0)
     /// 有新日志时加一
     private(set) var logRevision = 0
     /// 全部模组合起来的外观
@@ -79,6 +83,7 @@ final class ModsModel {
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
             core.sources.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.found = list } } },
+            core.lists.observe { [weak self] now in MainActor.assumeIsolated { self?.arranging = now } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } },
             core.ports.observe { [weak self] ports in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.ports = ports } } },

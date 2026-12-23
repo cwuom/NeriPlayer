@@ -33,7 +33,7 @@ internal fun createMods(
     insights: SongInsights, netease: NeteaseApi, lyricTexts: suspend (Song) -> LyricTexts, edits: LibraryEdits, accounts: (SongBridge) -> List<HostAccount>
 ): Mods {
     val work = scope + Dispatchers.Default
-    val songs = SongBridge(library)
+    val songs = SongBridge(library, edits::dressed)
     val now = { Clock.System.now().toEpochMilliseconds() }
     val screen = HostScreen(main, now) { action -> work.launch { action() } }
     val ports = HostPorts()

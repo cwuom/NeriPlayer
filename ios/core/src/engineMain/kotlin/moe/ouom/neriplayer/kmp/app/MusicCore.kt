@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
 import moe.ouom.neriplayer.kmp.library.LibraryFolderPage
 import moe.ouom.neriplayer.kmp.library.LibraryShelves
 import moe.ouom.neriplayer.kmp.library.ShelvedSong
+import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.platformPage
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.WordTimings
@@ -202,6 +203,7 @@ class MusicCore internal constructor(
     val player: PlayerController = PlayerController(
         source = ::resolveForPlayback,
         dress = { edits.decorate(it) },
+        plain = ShownLabels::original,
         skips = videoSkips.source,
         watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now) { playbackOptions },
         journal = object : PlaybackJournal {
@@ -315,6 +317,8 @@ class MusicCore internal constructor(
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
 
+            override fun dressed(song: Song): Song = this@MusicCore.edits.decorate(song)
+
             override suspend fun setFavorite(song: Song, favorite: Boolean) {
                 if (!likesOnlyInCloud) return this@MusicCore.setFavorite(song, favorite)
                 // 只收藏到网易云时，模组改的仍是本机的歌单，和安卓一样。动账号要另一项权限
@@ -333,6 +337,7 @@ class MusicCore internal constructor(
     }.also {
         lyricsRepository.modLyrics = it.sounds::lyrics
         catalog.mods = it.sources
+        catalog.modLists = it.lists
     }
 
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
@@ -975,6 +980,9 @@ class MusicCore internal constructor(
 
     /** 平台列表里给的是原始信息，换成这台设备上改过的歌名、歌手和封面 */
     fun asSaved(songs: List<Song>): List<Song> = edits.decorate(songs)
+
+    /** 模组改过的歌名、歌手和封面只拿来显示，下载之前换回原来的 */
+    fun originals(songs: List<Song>): List<Song> = songs.map(ShownLabels::original)
 
     /** 喜欢、歌单、本地和下载合在一起，再按歌手、专辑和文件夹归类 */
     @Throws(NeriException::class, CancellationException::class)

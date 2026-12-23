@@ -70,6 +70,9 @@ class Mods internal constructor(
     /** 模组音源的搜索、推荐和歌单 */
     val sources: ModSources = ModSources(manager, catalog, songs, ui)
 
+    /** 模组改的搜索、歌单和首页 */
+    val lists: ModListEdits = ModListEdits(manager, songs, ui)
+
     /** 模组改的背景、动效、图标和主题色 */
     val visuals: ModVisuals = ModVisuals(manager, ui)
 

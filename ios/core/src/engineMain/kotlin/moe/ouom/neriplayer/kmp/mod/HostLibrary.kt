@@ -18,6 +18,9 @@ internal interface LibraryEdits {
     /** “我喜欢的音乐”正在和网易云账号互相同步 */
     val syncsFavorites: Boolean
 
+    /** 用户自己改过的名字和封面，比模组改的优先 */
+    fun dressed(song: Song): Song
+
     suspend fun setFavorite(song: Song, favorite: Boolean)
     suspend fun add(playlistId: Long, songs: List<Song>): Int
     suspend fun remove(playlistId: Long, keys: List<String>)

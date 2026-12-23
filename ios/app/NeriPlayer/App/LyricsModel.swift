@@ -28,6 +28,8 @@ final class LyricsModel {
     @ObservationIgnored private let player: PlayerModel
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var loadedKey: String?
+    /// 上一次是用什么歌名和歌手去找的
+    @ObservationIgnored private var askedName: [String] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var systemTask: Task<Void, Never>?
     @ObservationIgnored private var saving: Task<Void, Never>?
@@ -42,6 +44,7 @@ final class LyricsModel {
         core.lyrics.setPreferences(preferences: settings.lyrics.preferences)
         player.trackObservers.append { [weak self] in
             self?.updateSystemPlayer()
+            self?.searchAgainIfRenamed()
             if self?.tellsMods == true { self?.need() }
         }
     }
@@ -70,6 +73,7 @@ final class LyricsModel {
         }
         loadedKey = song?.key
         guard let song else { return }
+        askedName = [song.title, song.artist]
         loading = Task {
             do {
                 let embedded = await LocalLibrary.lyrics(for: song)
@@ -79,12 +83,19 @@ final class LyricsModel {
                 original = lyrics
                 display(lyrics, isRetimed: false)
                 onOriginal?(song, lyrics)
+                searchAgainIfRenamed()
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
                 withAnimation(Motion.gentle) { state = .failed(error.kind) }
                 onLoaded?()
             }
         }
+    }
+
+    /// 视频标题搜不到歌词，模组或用户把歌名改对以后再找一次
+    private func searchAgainIfRenamed() {
+        guard let song = player.song, song.key == loadedKey, askedName != [song.title, song.artist], state.value?.lines.isEmpty == true else { return }
+        reload()
     }
 
     /// 局域网里房主的歌词到了或者撤走了，或者改歌词的模组换了，看着歌词的人换成新的

@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
 import moe.ouom.neriplayer.kmp.bilibili.BiliCreators
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.mod.ModListEdits
 import moe.ouom.neriplayer.kmp.mod.ModSources
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -57,6 +58,7 @@ class Catalog internal constructor(
 ) {
     /** 模组系统创建得晚一些，建好以后接上 */
     internal lateinit var mods: ModSources
+    internal lateinit var modLists: ModListEdits
     private val creators = BiliCreators(bili)
     private val folders = BiliCollections(bili)
     private val charts = BiliCharts(bili)
@@ -65,6 +67,10 @@ class Catalog internal constructor(
     /** 网易云、B 站和服务器按 [page] 翻页，YouTube 和模组要带回上一页的 [cursor]。[serverId] 是哪台服务器或者模组的哪个来源 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun search(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage = guarded {
+        modLists.search(platform, serverId, keyword, isFirstPage = page == 0 && cursor == null) { words -> find(platform, words, kind, page, cursor, serverId) }
+    }
+
+    private suspend fun find(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage =
         when (platform) {
             Platform.NETEASE -> netease.search(keyword, kind, page)
             Platform.BILIBILI -> if (kind == SearchKind.ARTISTS) creators.search(keyword, page) else bili.search(keyword, page)
@@ -83,7 +89,6 @@ class Catalog internal constructor(
                 )
             }
         }
-    }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun detail(ref: CollectionRef): CollectionDetail = guarded {

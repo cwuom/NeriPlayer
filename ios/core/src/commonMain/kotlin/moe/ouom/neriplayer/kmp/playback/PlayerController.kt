@@ -92,6 +92,8 @@ class PlayerController internal constructor(
     dispatcher: CoroutineDispatcher,
     /** 进队列前把用户改过的歌名和封面换上 */
     private val dress: (Song) -> Song = { it },
+    /** 存队列之前换掉模组改的歌名和封面，那些只拿来显示 */
+    private val plain: (Song) -> Song = { it },
     private val skips: SegmentSource = SegmentSource { _, _, _, _ -> emptyList() },
     private val watcher: PlaybackWatcher? = null,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() }
@@ -1115,6 +1117,13 @@ class PlayerController internal constructor(
     }
 
     /** 进入后台前调用，保证被系统结束后还能接着放 */
+    /** 队列里的歌换个样子显示。不影响播放，也不用重新存 */
+    internal fun relabel(change: (Song) -> Song) {
+        own?.let { it.queue = it.queue.relabeled(change) }
+        val queue = current.queue.relabeled(change)
+        if (queue !== current.queue) update { it.copy(queue = queue) }
+    }
+
     fun persistNow() {
         persistPosition()
     }
@@ -1124,7 +1133,7 @@ class PlayerController internal constructor(
         saveJob = scope.launch {
             delay(SAVE_DEBOUNCE_MS)
             // 在局域网房间里时，存的仍是自己的队列
-            val payload = LenientJson.encodeToString(PlayQueue.serializer(), own?.queue ?: current.queue)
+            val payload = LenientJson.encodeToString(PlayQueue.serializer(), (own?.queue ?: current.queue).relabeled(plain))
             ignoringFailure { journal.save(KEY_QUEUE, payload) }
         }
     }
