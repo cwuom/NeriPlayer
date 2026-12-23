@@ -51,7 +51,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -66,6 +65,7 @@ import moe.ouom.neriplayer.ksp.annotations.AutoSettingIcon
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun rememberAutoSettingSpecRepository(): AutoSettingSpecRepository {
@@ -136,7 +136,7 @@ internal fun AutoSettingSpecSwitchItem(
     supportingContent: (@Composable () -> Unit)? = null,
     afterCheckedChange: ((Boolean) -> Unit)? = null
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val flow = remember(repository, setting) { repository.flow(setting) }
     val checked by flow.collectAsState(initial = setting.defaultValue)
 

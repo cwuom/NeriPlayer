@@ -5,7 +5,8 @@ The screenshots are real app screens with demo songs and demo covers, kept in
 https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are in shots/ here,
 including those of the desktop app: its browser preview (pnpm dev in NeriPlayer-Desktop) with the
 demo songs, version 26.12.31510.
-The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page).
+The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page),
+those of the mods from mods.py.
 
 Usage: python3 compose.py <NeriPlayer-Website/assets/img/app>
 """
@@ -240,8 +241,6 @@ def main(source):
             for style, tone in (("clean-set", "light"), ("clean-albums", "dark"),
                                 ("mat-set", "light"), ("mat-albums", "dark"))
         ], 27, f"themes-{lang}")
-        row([shot(SHOTS, f"mods-{screen}-{lang}-840", 560, (0.03, 0.775)) for screen in ("list", "player", "code")],
-            40, f"mods-{lang}")
         desktop(lang)
 
 

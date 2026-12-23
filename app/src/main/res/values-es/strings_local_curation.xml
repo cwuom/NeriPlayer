@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">Letras y portadas</string>
-    <string name="local_curation_entry">Buscar letras y portadas</string>
     <string name="local_curation_section_lyrics">Letra</string>
     <string name="local_curation_section_cover">Portada</string>
     <string name="local_curation_mode_skip">Omitir</string>

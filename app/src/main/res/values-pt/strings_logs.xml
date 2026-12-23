@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">ANR anterior detectado</string>
     <string name="startup_crash_report_desc">O app falhou ou travou da última vez. Veja parte do log.\nArquivo: %1$s</string>
     <string name="startup_crash_report_truncated">Mostrando os primeiros 64 KB. Copie ou exporte para ver o log completo.</string>
+    <string name="storage_full_not_saved">Armazenamento cheio. Sua última alteração não foi salva.</string>
     <string name="safe_mode_title">Modo de segurança</string>
     <string name="safe_mode_subtitle">O app falhou ou travou da última vez, então abriu no modo de segurança.</string>
+    <string name="safe_mode_database_newer">Seus dados foram salvos por uma versão mais nova do app. Nada foi perdido: instale a versão mais recente para abri-los.</string>
+    <string name="safe_mode_database_unreadable">Não é possível ler os dados locais agora. Nada foi apagado. Reinicie o celular, ou exporte o log e relate o problema.</string>
     <string name="safe_mode_component_lock">Só há logs, exportações, redefinição de login e configurações e inicialização normal.</string>
     <string name="safe_mode_log_preview">Prévia do log da falha</string>
     <string name="safe_mode_log_file">Arquivo de log: %1$s</string>

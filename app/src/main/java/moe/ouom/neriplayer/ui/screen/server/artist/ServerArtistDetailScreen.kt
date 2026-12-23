@@ -213,6 +213,7 @@ internal fun ServerArtistDetailContent(
                 addAll(about.trailingKeys)
             }
         }
+        LaunchedEffect(scrollState) { scrollState.cancelRestoreOnDrag() }
         LaunchedEffect(scrollState, itemKeys) {
             // 冷恢复时先保留锚点，避免加载提示把保存的位置夹到列表开头
             if (albums.isNotEmpty()) scrollState.restorePosition(itemKeys)

@@ -13,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -51,6 +50,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistDragHandle
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.localPlaylistReorderable
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 
 /** 详情页要往外跳转时用的回调，由媒体库宿主接到它自己的导航栈上 */
@@ -77,7 +77,7 @@ internal fun LocalSongCollectionScreen(
     offlineMode: Boolean
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()

@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as Aler
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
 import moe.ouom.neriplayer.ui.component.control.Button
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -48,7 +49,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -71,6 +71,7 @@ import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
 import moe.ouom.neriplayer.ui.theme.neriInputFieldShape
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.theme.neriOutlinedButtonBorder
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val MAX_BILI_VIDEO_SKIP_TIMESTAMP_MS = 24L * 60L * 60L * 1_000L
 internal const val BILI_VIDEO_SKIP_SMALL_SEEK_STEP_MS = 1_000L
@@ -180,7 +181,7 @@ internal fun BiliVideoSkipIntervalsContent(
     onTogglePlayback: (() -> Unit)? = null,
     onSeekToPlaybackPosition: ((Long) -> Unit)? = null
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val videoSkipRepository = AppContainer.biliVideoSkipRepository
     val rules by videoSkipRepository.rules.collectAsStateWithLifecycle()
     val inputDrafts by videoSkipRepository.drafts.collectAsStateWithLifecycle()
@@ -665,7 +666,7 @@ internal fun BiliVideoSkipIntervalsContent(
         AlertDialog(
             onDismissRequest = { intervalPendingDeletion = null },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-            text = { Text(deleteConfirmationText) },
+            text = { DialogMessage(deleteConfirmationText) },
             confirmButton = {
                 DialogActionTextButton(
                     onClick = {
@@ -690,7 +691,7 @@ internal fun BiliVideoSkipIntervalsContent(
         AlertDialog(
             onDismissRequest = { showClearConfirmation = false },
             title = { Text(stringResource(AppR.string.dialog_confirm_clear)) },
-            text = { Text(clearConfirmationText) },
+            text = { DialogMessage(clearConfirmationText) },
             confirmButton = {
                 DialogActionTextButton(
                     onClick = {

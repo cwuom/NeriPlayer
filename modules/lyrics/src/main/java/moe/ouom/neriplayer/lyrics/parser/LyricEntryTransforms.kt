@@ -95,6 +95,9 @@ fun List<LyricEntry>.toEditableLyricsText(): String {
     return joinToString("\n") { entry -> entry.onOneLine().let { if (wordTimed) it.toYrcText() else it.toLrcText() } }
 }
 
+/** 用来存下来再读，写法和给用户编辑的一样，读回来不会少行 */
+fun List<LyricEntry>.toStoredLyricsText(): String = toEditableLyricsText()
+
 /** 没有时间的续行读回来时会被丢掉，换成空格留在同一行；字数不变，逐字时间才对得上 */
 private fun LyricEntry.onOneLine(): LyricEntry = copy(text = text.replace('\r', ' ').replace('\n', ' '))
 

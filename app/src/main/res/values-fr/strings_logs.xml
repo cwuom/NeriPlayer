@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">ANR précédent détecté</string>
     <string name="startup_crash_report_desc">L’appli a planté ou s’est figée. Voici une partie du journal.\nFichier : %1$s</string>
     <string name="startup_crash_report_truncated">Premiers 64 Ko affichés. Copiez ou exportez pour le journal complet.</string>
+    <string name="storage_full_not_saved">Stockage plein. Modification non enregistrée.</string>
     <string name="safe_mode_title">Mode sans échec</string>
     <string name="safe_mode_subtitle">L’appli a planté ou s’est figée, d’où le démarrage en mode sans échec.</string>
+    <string name="safe_mode_database_newer">Vos données viennent d’une version plus récente de l’appli. Rien n’est perdu : installez la dernière version pour les ouvrir.</string>
+    <string name="safe_mode_database_unreadable">Données locales illisibles pour le moment. Rien n’a été supprimé. Redémarrez le téléphone, ou exportez le journal et signalez le problème.</string>
     <string name="safe_mode_component_lock">Seuls les journaux, exports, réinitialisations et le démarrage normal sont disponibles.</string>
     <string name="safe_mode_log_preview">Aperçu du journal d’arrêt anormal</string>
     <string name="safe_mode_log_file">Fichier journal : %1$s</string>

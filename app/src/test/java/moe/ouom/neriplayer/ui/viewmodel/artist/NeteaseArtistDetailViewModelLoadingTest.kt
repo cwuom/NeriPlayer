@@ -231,6 +231,26 @@ class NeteaseArtistDetailViewModelLoadingTest {
     }
 
     @Test
+    fun `rows the server repeats across pages are listed once`() = runTest {
+        val fixture = fixture()
+        fixture.songs = """{"code":200,"more":true,"songs":[{"id":1,"name":"One"},{"id":1,"name":"One"}]}"""
+        fixture.albums = """{"code":200,"more":true,"hotAlbums":[{"id":5,"name":"Album"},{"id":5,"name":"Album"}]}"""
+        fixture.viewModel.start(NeteaseArtistSummary(3L, "Artist"))
+        advanceUntilIdle()
+        assertEquals(listOf(1L), fixture.viewModel.uiState.value.songs.map { it.id })
+        assertEquals(listOf(5L), fixture.viewModel.uiState.value.albums.map { it.id })
+        fixture.songs = """{"code":200,"more":false,"songs":[{"id":1,"name":"One"},{"id":2,"name":"Two"}]}"""
+        fixture.albums = """{"code":200,"more":false,"hotAlbums":[{"id":5,"name":"Album"},{"id":6,"name":"New"}]}"""
+
+        fixture.viewModel.loadMoreSongs()
+        fixture.viewModel.loadMoreAlbums()
+        advanceUntilIdle()
+
+        assertEquals(listOf(1L, 2L), fixture.viewModel.uiState.value.songs.map { it.id })
+        assertEquals(listOf(5L, 6L), fixture.viewModel.uiState.value.albums.map { it.id })
+    }
+
+    @Test
     fun `load more songs failure clears the loading flag and keeps songs`() = runTest {
         val fixture = fixture()
         fixture.songs = """{"code":200,"more":true,"songs":[{"id":1,"name":"One"}]}"""

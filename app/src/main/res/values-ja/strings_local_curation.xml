@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="local_curation_title">歌詞とアートワーク</string>
-    <string name="local_curation_entry">歌詞とアートワークを照合</string>
     <string name="local_curation_section_lyrics">歌詞</string>
     <string name="local_curation_section_cover">アートワーク</string>
     <string name="local_curation_mode_skip">スキップ</string>

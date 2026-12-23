@@ -13,7 +13,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +20,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.settings.background.BackgroundImageStorage
 import kotlin.math.absoluteValue
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal class SettingsBackgroundImageDraft(
     private val blurState: MutableFloatState,
@@ -160,7 +160,7 @@ internal fun rememberSettingsBackgroundImagePicker(
     port: BackgroundImagePickerPort
 ): () -> Unit {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val owner = createBackgroundImageImportOwner(context, port)
     val handler = BackgroundImagePickerHandler(scope, owner)
     val launcher = rememberLauncherForActivityResult(

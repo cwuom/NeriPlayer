@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">แตะหรือปัดมินิเพลเยอร์ขึ้นเพื่อดูการเปลี่ยนแปลงจริง</string>
     <string name="onboarding_preview_hint_lyrics_desc">แตะมินิเพลเยอร์เพื่อดูการเปลี่ยนแปลงในหน้าเนื้อเพลง</string>
     <string name="onboarding_preview_hint_open">เปิด</string>
+    <string name="onboarding_preview_button_notice">%1$s: ใช้ได้หลังตั้งค่าเสร็จ</string>
     <string name="onboarding_controls_preview_lyric_1">เมื่อคืนลมบูรพาพัดมา</string>
     <string name="onboarding_controls_preview_lyric_2">ดั่งสายน้ำไหลสู่บูรพา</string>
     <string name="onboarding_controls_preview_lyric_3">ใจหนึ่งจะแบกความเศร้าได้สักเท่าใด</string>

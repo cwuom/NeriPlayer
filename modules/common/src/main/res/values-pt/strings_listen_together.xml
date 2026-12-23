@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">Conexão perdida. Reconectando…</string>
     <string name="listen_together_error_rejoining">Sessão expirada. Entrando de novo…</string>
     <string name="listen_together_error_reconnect_exhausted">Servidor inacessível; você saiu da sala</string>
+    <string name="listen_together_error_server_unconfirmed">O endereço do servidor do Ouvir juntos foi perdido. Confira nas configurações e toque em Aplicar. Deixe vazio para usar o servidor padrão.</string>
     <string name="listen_together_status_joining">Entrando no Ouvir juntos</string>
     <string name="listen_together_status_syncing">Sincronizando o Ouvir juntos</string>
     <string name="listen_together_status_active">Ouvir juntos ativo</string>

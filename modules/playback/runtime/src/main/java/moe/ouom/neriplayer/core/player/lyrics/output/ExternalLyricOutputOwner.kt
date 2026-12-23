@@ -353,7 +353,7 @@ internal class ExternalLyricOutputOwner(
         )
     }
 
-    fun updateLine(positionMs: Long): Unit = synchronized(monitor) {
+    fun updateLine(positionMs: Long, fromSeek: Boolean = false): Unit = synchronized(monitor) {
         if (!shouldProvideLyricLine()) {
             clearLine()
             return@synchronized
@@ -374,7 +374,8 @@ internal class ExternalLyricOutputOwner(
                 lyrics = lyrics,
                 translations = translationMatchesByIndex,
                 positionMs = positionMs,
-                offsetMs = lyricOffsetMs
+                offsetMs = lyricOffsetMs,
+                fromSeek = fromSeek
             )
         } else {
             floatingLyricsContentSource.clear()

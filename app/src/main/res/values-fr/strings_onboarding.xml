@@ -90,6 +90,7 @@
     <string name="onboarding_preview_hint_controls_desc">Touchez le mini-lecteur ou balayez-le vers le haut pour voir en direct</string>
     <string name="onboarding_preview_hint_lyrics_desc">Touchez le mini-lecteur pour voir sur la page des paroles</string>
     <string name="onboarding_preview_hint_open">Ouvrir</string>
+    <string name="onboarding_preview_button_notice">%1$s : disponible une fois la configuration terminée</string>
     <string name="onboarding_controls_preview_lyric_1">Hier soir, le vent d’est a soufflé</string>
     <string name="onboarding_controls_preview_lyric_2">Comme un fleuve qui coule vers l’est</string>
     <string name="onboarding_controls_preview_lyric_3">Combien de peine un cœur peut-il porter</string>
