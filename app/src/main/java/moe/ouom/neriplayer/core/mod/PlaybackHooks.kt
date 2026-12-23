@@ -22,6 +22,8 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -69,14 +71,15 @@ private const val START_QUEUE = "PLAY_PLAYLIST"
 internal suspend fun followPlaybackHooks(
     manager: ModManager, playback: ModPlayback, playlists: () -> Flow<PlaylistSnapshot>
 ): Unit = coroutineScope {
+    val arranging = Mutex()
     launch { manager.whileWanted(ModHook.TrackCompleted) { PlayerScriptPort.completedSongs.collect(manager::reportCompleted) } }
     launch { manager.whileWanted(ModHook.QueueChanged) { reportQueueChanges(manager) } }
     launch { manager.whileWanted(ModHook.LibraryChanged) { reportLibraryChanges(manager, playlists()) } }
     launch { manager.whileWanted(ModHook.FavoriteChanged) { reportFavoriteChanges(manager, playlists()) } }
     launch { manager.whileWanted(ModHook.LyricLine, ModHook.LyricWord) { reportLyrics(manager) } }
     launch { manager.whileWanted(ModHook.AudioAnalysis) { reportAnalysis(manager) } }
-    launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback) } }
-    launch { manager.whileWanted(ModHook.ArrangeQueue) { arrangeQueues(playback) } }
+    launch { manager.whileWanted(ModHook.BeforeNext) { chooseNextSongs(playback, arranging) } }
+    launch { manager.whileWanted(ModHook.ArrangeQueue) { arrangeQueues(playback, arranging) } }
     launch { correctSongs(manager, playback) }
 }
 
@@ -176,9 +179,13 @@ internal fun queueStarts(songs: Flow<SongItem>, commands: Flow<PlaybackCommand>)
     merge(songs, commands.filter { it.type == START_QUEUE }.mapNotNull { it.queue?.getOrNull(it.currentIndex ?: -1) })
 
 /** 提前问，等到这首放完才问会让两首歌之间断开 */
-private suspend fun chooseNextSongs(playback: ModPlayback) = queueStarts(startedSongs(), PlayerManager.playbackCommandFlow).collectLatest { song ->
+private suspend fun chooseNextSongs(playback: ModPlayback, arranging: Mutex) = queueStarts(
+    startedSongs(), PlayerManager.playbackCommandFlow
+).collectLatest { song ->
     awaitPlaying()
     delay(SETTLE_MILLIS)
+    // 队列还在排的时候先等着。这时插一首进去，队列和拿去问的就不一样了，排好的只能丢掉
+    arranging.withLock {}
     if (PlayerScriptPort.queueIsShared || PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_ONE) return@collectLatest
     // 随机播放时下一首还没有定下来
     val next = if (PlayerManager.shuffleModeFlow.value) null else PlayerManager.currentQueueFlow.value.getOrNull(PlayerScriptPort.queueIndex + 1)
@@ -188,15 +195,17 @@ private suspend fun chooseNextSongs(playback: ModPlayback) = queueStarts(started
 }
 
 /** 点的那首歌马上就放，队列随后换成排好的。模组自己放的队列不再拿去问，不然会没完没了 */
-private suspend fun arrangeQueues(playback: ModPlayback) = PlayerManager.playbackCommandFlow.onStart {
+private suspend fun arrangeQueues(playback: ModPlayback, arranging: Mutex) = PlayerManager.playbackCommandFlow.onStart {
     // 没有人排队列的时候，记号没有人来认
     PlayerModPlayer.started.forget()
 }.filter { it.type == START_QUEUE && it.source == PlaybackCommandSource.LOCAL }.collectLatest { command ->
     val songs = command.queue.orEmpty()
     val index = command.currentIndex ?: return@collectLatest
     if (PlayerModPlayer.started.take(songs) || index !in songs.indices || PlayerScriptPort.queueIsShared) return@collectLatest
-    val arranged = playback.arrange(songs, index)
-    if (arranged !== songs) withContext(Dispatchers.Main) { PlayerScriptPort.rearrangeQueue(songs, arranged) }
+    arranging.withLock {
+        val arranged = playback.arrange(songs, index)
+        if (arranged !== songs) withContext(Dispatchers.Main) { PlayerScriptPort.rearrangeQueue(songs, arranged) }
+    }
 }
 
 /** 回答的模组装了新版本、改了设置或者停用了，都先改回原来的样子，再拿原来的歌名重新问 */
