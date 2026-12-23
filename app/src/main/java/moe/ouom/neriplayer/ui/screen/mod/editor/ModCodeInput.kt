@@ -56,6 +56,9 @@ internal class ModCodeInput(context: Context, private val sidewaysOffset: () -> 
     /** 正在由程序改动，或者正在撤销，这时不补括号也不加缩进 */
     private var plain = false
 
+    /** 说明文件和网页里的标点就是内容，不补括号，中文标点也不换成英文的 */
+    var isCode = true
+
     /** 改完以后要选中的范围 */
     private var pending: ScriptChange? = null
 
@@ -94,7 +97,7 @@ internal class ModCodeInput(context: Context, private val sidewaysOffset: () -> 
         // 整份源码放进界面状态会超出系统的大小限制，界面重建时由 ViewModel 保留
         isSaveEnabled = false
         filters = arrayOf(InputFilter { source, start, end, dest, from, to ->
-            if (plain || end - start != 1) null else completeTyped(dest, from, to, source[start])
+            if (plain || !isCode || end - start != 1) null else completeTyped(dest, from, to, source[start])
         })
         addTextChangedListener(Watcher())
         ready = true
@@ -111,7 +114,7 @@ internal class ModCodeInput(context: Context, private val sidewaysOffset: () -> 
         private var removed: Char? = null
 
         override fun beforeTextChanged(text: CharSequence, start: Int, count: Int, after: Int) {
-            removed = if (!plain && count == 1 && after == 0) text[start] else null
+            removed = if (!plain && isCode && count == 1 && after == 0) text[start] else null
         }
 
         override fun onTextChanged(text: CharSequence, start: Int, before: Int, count: Int) = Unit
@@ -142,6 +145,17 @@ internal class ModCodeInput(context: Context, private val sidewaysOffset: () -> 
             action()
         } finally {
             plain = before
+        }
+    }
+
+    /** 里面的几处改动撤销一次就全部回来。没有接过输入法的输入框不分批，先接一次 */
+    fun inOneStep(action: () -> Unit) {
+        onCreateInputConnection(EditorInfo())
+        beginBatchEdit()
+        try {
+            action()
+        } finally {
+            endBatchEdit()
         }
     }
 

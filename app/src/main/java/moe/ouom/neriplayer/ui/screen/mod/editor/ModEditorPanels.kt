@@ -33,7 +33,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.authoring.OutlineItem
 import moe.ouom.neriplayer.mod.authoring.OutlineKind
-import moe.ouom.neriplayer.mod.authoring.scriptLine
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.runtime.ModLogLine
 import moe.ouom.neriplayer.ui.screen.mod.trace.ModTraceHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -89,8 +89,8 @@ private fun ModTraceButton(modId: String, page: ModEditorPageState) {
 
 @Composable
 private fun ModLogRow(line: ModLogLine, page: ModEditorPageState) {
-    val position = remember(line) { scriptLine(line.message) }
-    val jump = if (position == null) Modifier else Modifier.clickable { page.showLine(position, isProblem = true) }
+    val position = remember(line) { ScriptPosition.find(line.message) }
+    val jump = if (position == null) Modifier else Modifier.clickable { page.showAt(position, isProblem = true) }
     Row(Modifier.fillMaxWidth().then(jump).padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             modLogText(line), Modifier.weight(1f), fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall,
@@ -100,7 +100,7 @@ private fun ModLogRow(line: ModLogLine, page: ModEditorPageState) {
                 else -> MaterialTheme.colorScheme.onSurface
             }
         )
-        position?.let { ModLineNumber(it) }
+        position?.let { ModPlace(it) }
     }
 }
 

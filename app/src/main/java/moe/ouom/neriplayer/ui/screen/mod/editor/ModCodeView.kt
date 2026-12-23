@@ -16,6 +16,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.HorizontalScrollView
 import android.widget.ScrollView
 import moe.ouom.neriplayer.mod.authoring.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.ScriptEdit
 import moe.ouom.neriplayer.mod.authoring.ScriptEdits
 import moe.ouom.neriplayer.mod.authoring.ScriptGlance
 import moe.ouom.neriplayer.mod.authoring.ScriptTokens
@@ -59,7 +60,7 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
     private var pending: String? = null
     private var afterLoading: (() -> Unit)? = null
 
-    /** 每改一次加一。分析结果晚到时靠它判断还能不能用 */
+    /** 每改一次换一个新的编号，几个编辑框之间也不会重复。分析结果晚到时靠它判断还能不能用 */
     var revision = 0
         private set
 
@@ -78,7 +79,17 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
     /** 已经着好色的字符范围。滚动没有离开它就什么也不用做 */
     private var painted = IntRange.EMPTY
 
+    private var size = 0f
+
+    /** 好几处一起改，全部改完才通知一次 */
+    private var changing = false
+
+    /** 装好以后就把焦点拿过来。换文件时键盘开着，不该收起来 */
+    var wantsFocus = false
+
+    val isFocusedHere: Boolean get() = input.isFocused
     val source: String get() = pending ?: input.text.toString()
+    val length: Int get() = pending?.length ?: input.text.length
     val isLoading: Boolean get() = pending != null
     val position: ModCodePosition get() = ModCodePosition(input.selectionStart.coerceAtLeast(0), scrollY)
 
@@ -100,13 +111,15 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
             matchBrackets()
             events.onCaretMoved()
         }
-        input.onEdited = {
-            if (pending == null) {
-                input.marks.brackets = null
-                events.onEdited(++revision, input.text.toString(), if (input.selectionStart == input.selectionEnd) input.selectionStart else -1)
-            }
-        }
+        input.onEdited = { if (pending == null && !changing) reportEdit() }
     }
+
+    private fun reportEdit() {
+        input.marks.brackets = null
+        events.onEdited(renew(), input.text.toString(), if (input.selectionStart == input.selectionEnd) input.selectionStart else -1)
+    }
+
+    private fun renew(): Int = (++revisions).also { revision = it }
 
     // ---------- 装入 ----------
 
@@ -115,7 +128,8 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
      *
      * 系统给几千行代码排版要半秒左右，一次放进去界面会明显卡住
      */
-    fun load(text: String, position: ModCodePosition? = null) {
+    fun load(text: String, position: ModCodePosition? = null, isCode: Boolean = true) {
+        input.isCode = isCode
         val first = endOfLines(text, 0, FIRST_LINES)
         pending = text
         painted = IntRange.EMPTY
@@ -126,7 +140,7 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
         input.quietly { input.setText(text.substring(0, first)) }
         input.setSelection(0)
         afterLoading = position?.let { { restore(it) } }
-        events.onEdited(++revision, text, -1)
+        events.onEdited(renew(), text, -1)
         if (first == text.length) finishLoading() else {
             input.isEnabled = false
             postOnAnimation { loadMore(text, first) }
@@ -159,7 +173,8 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
         afterLoading?.let { post(it) }
         afterLoading = null
         // 接了键盘就能直接打字，不然按下的键会落到界面上的按钮里
-        if (resources.configuration.hasKeyboard()) takeFocus()
+        if (wantsFocus || resources.configuration.hasKeyboard()) takeFocus()
+        wantsFocus = false
     }
 
     private fun restore(position: ModCodePosition) {
@@ -176,6 +191,18 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
 
     fun apply(change: ScriptChange) {
         if (pending == null) input.apply(change)
+    }
+
+    /** 几处一起改，撤销一次就全部回来。[change] 决定光标停在哪里，[also] 从后往前改，前面的位置不会变 */
+    fun applyAll(also: List<ScriptEdit>, change: ScriptChange? = null) {
+        if (pending != null) return
+        changing = true
+        input.inOneStep {
+            change?.let(input::apply)
+            input.quietly { also.sortedByDescending(ScriptEdit::from).forEach { input.text.replace(it.from, it.to, it.text) } }
+        }
+        changing = false
+        reportEdit()
     }
 
     /** 用 [ScriptEdits] 里的一个动作处理选中的内容 */
@@ -223,6 +250,9 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
 
     /** [at] 高度上的那一行换了字号以后还在原处 */
     fun setCodeSize(sp: Float, at: Float = 0f) {
+        // 切回来的文件大小没变，不重新排版，也不动滚动的位置
+        if (sp == size) return
+        size = sp
         val line = input.layout?.takeIf { pending == null }?.getLineForVertical((scrollY + at).toInt())
         input.setCodeSize(sp)
         if (line != null) whenLoaded { input.layout?.takeIf { line < it.lineCount }?.let { scrollTo(0, (it.getLineTop(line) - at).toInt().coerceAtLeast(0)) } }
@@ -435,6 +465,8 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
     private class CodeSpan(color: Int) : ForegroundColorSpan(color)
 
     private companion object {
+        /** 只在主线程上用 */
+        var revisions = 0
         const val FIRST_LINES = 120
         const val CHUNK_LINES = 20
         const val LOAD_BUDGET_NANOS = 5_000_000L

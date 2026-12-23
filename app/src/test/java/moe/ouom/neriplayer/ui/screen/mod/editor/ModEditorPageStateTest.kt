@@ -324,8 +324,8 @@ class ModEditorPageStateTest {
         await("line 3") { page.place.first == 3 }
         input.setSelection(5)
         page.detach(view)
-        assertEquals(5, editor.kept!!.caret)
-        assertEquals(source, editor.kept!!.source)
+        assertEquals(5, editor.files.place("mod.js")!!.caret)
+        assertEquals(source, editor.files.content.script)
         page.back()
         assertNull("nothing was changed", editor.session.value)
     }

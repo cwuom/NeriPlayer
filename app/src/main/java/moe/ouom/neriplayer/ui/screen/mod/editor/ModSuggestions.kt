@@ -49,6 +49,7 @@ internal fun SuggestionMark(kind: SuggestionKind) {
         SuggestionKind.Local -> "x" to colors.onSurfaceVariant
         SuggestionKind.Keyword -> "k" to colors.onSurfaceVariant
         SuggestionKind.Snippet -> "≡" to colors.secondary
+        SuggestionKind.Import -> "↳" to colors.primary
     }
     Box(Modifier.size(20.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         Text(mark, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = tint)

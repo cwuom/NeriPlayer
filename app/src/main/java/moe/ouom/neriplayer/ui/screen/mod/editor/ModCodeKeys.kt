@@ -11,7 +11,7 @@ internal object ModCodeKeys {
         val combined = event.isCtrlPressed || event.isMetaPressed || event.isAltPressed
         // Shift+Tab 是减少缩进，不能拿去选补全
         if (hardware && !combined && !event.isShiftPressed && page.popup && inSuggestions(event.keyCode, page)) return true
-        val action = when {
+        val action = betweenFiles(event, page) ?: when {
             event.isCtrlPressed || event.isMetaPressed -> withControl(event, page)
             event.isAltPressed -> withAlt(event.keyCode, page)
             else -> plain(event, page)
@@ -31,6 +31,19 @@ internal object ModCodeKeys {
             else -> return false
         }
         return true
+    }
+
+    /** 单个脚本时没有别的文件可去，按键留给编辑框自己 */
+    private fun betweenFiles(event: KeyEvent, page: ModEditorPageState): (() -> Unit)? {
+        if (!page.viewModel.files.isPackage) return null
+        val control = event.isCtrlPressed || event.isMetaPressed
+        return when (event.keyCode) {
+            KeyEvent.KEYCODE_F12 -> page::followTarget
+            KeyEvent.KEYCODE_B -> if (control) page::followTarget else null
+            KeyEvent.KEYCODE_P -> if (control) page.files::show else null
+            KeyEvent.KEYCODE_DPAD_LEFT -> if (event.isAltPressed) page::goBack else null
+            else -> null
+        }
     }
 
     private fun withControl(event: KeyEvent, page: ModEditorPageState): (() -> Unit)? = when (event.keyCode) {

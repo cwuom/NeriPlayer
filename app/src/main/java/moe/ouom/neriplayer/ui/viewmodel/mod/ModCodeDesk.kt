@@ -13,13 +13,28 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.mod.authoring.OutlineItem
 import moe.ouom.neriplayer.mod.authoring.ScriptDesk
 import moe.ouom.neriplayer.mod.authoring.ScriptGlance
+import moe.ouom.neriplayer.mod.authoring.ScriptLinks
+import moe.ouom.neriplayer.mod.authoring.ScriptOutline
 import moe.ouom.neriplayer.mod.authoring.ScriptProblem
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.ScriptProject
+import moe.ouom.neriplayer.mod.authoring.ScriptReview
 import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
 import moe.ouom.neriplayer.mod.authoring.syntaxProblem
+import moe.ouom.neriplayer.mod.pack.ModCode
+import moe.ouom.neriplayer.mod.pack.PackPaths
+import moe.ouom.neriplayer.mod.pack.WorkingCopy
 
 /** [revision] 是分析的那一版代码，编辑框据此判断有没有过期 */
 internal class ModCodeGlance(val revision: Int, val result: ScriptGlance)
+
+/** 正在写的是 [code] 里的 [path]，光标在 [caret]。[caret] 小于 0 时不给补全 */
+internal class ModCodeSpot(val revision: Int, val code: WorkingCopy, val path: String, val caret: Int) {
+    val text: String get() = code.text(path).orEmpty()
+
+    /** 单个脚本时旁边没有别的文件 */
+    val project: ScriptProject? get() = if (code.isPackage) ScriptProject.of(code) else null
+}
 
 /**
  * 跟着代码变化的分析结果
@@ -31,7 +46,7 @@ internal class ModCodeGlance(val revision: Int, val result: ScriptGlance)
 internal class ModCodeDesk(
     private val scope: CoroutineScope,
     private val createDesk: () -> ScriptDesk,
-    private val checkSyntax: suspend (String) -> String?
+    private val checkSyntax: suspend (ModCode) -> String?
 ) {
     private var tools: ScriptDesk? = null
     private var working: Job? = null
@@ -53,33 +68,52 @@ internal class ModCodeDesk(
     var problemsRevision = -1
         private set
 
+    /** [problems] 查的是哪一份内容。别的文件里的问题也要拿它核对有没有过期 */
+    private var reviewed: WorkingCopy? = null
+
+    /** 哪个文件引用了什么，比 [glance] 晚一步 */
+    var links by mutableStateOf<Pair<String, ScriptLinks>?>(null)
+        private set
+
     /** 接口说明页也读同一份资料，还没准备好时为空 */
     var reference by mutableStateOf<ScriptDesk?>(null)
         private set
 
-    /** [caret] 小于 0 时不给补全。[explicit] 是用户主动要的，什么都没输入也给 */
-    fun read(revision: Int, text: String, caret: Int, explicit: Boolean = false) {
+    /** [explicit] 是用户主动要的，什么都没输入也给 */
+    fun read(spot: ModCodeSpot, explicit: Boolean = false) {
         working?.cancel()
         // 换了内容才需要重新查，主动要补全时代码没有变
-        if (caret < 0) suggestions = emptyList()
+        if (spot.caret < 0) suggestions = emptyList()
         working = scope.launch {
             if (!explicit) delay(TYPING_MILLIS)
-            val found = withContext(Dispatchers.Default) { desk().glance(text, caret, explicit) }
-            glance = ModCodeGlance(revision, found)
+            val found = withContext(Dispatchers.Default) { desk().glance(spot.text, spot.caret, explicit, spot.project, spot.path) }
+            glance = ModCodeGlance(spot.revision, found)
             suggestions = found.suggestions
-            suggestedAt = revision to caret
+            suggestedAt = spot.revision to spot.caret
             delay(PAUSE_MILLIS)
-            val review = withContext(Dispatchers.Default) { desk().review(found) }
+            val review = withContext(Dispatchers.Default) { review(spot, found) }
             problems = review.problems
-            problemsRevision = revision
+            problemsRevision = spot.revision
+            reviewed = spot.code
             outline = review.outline
+            links = spot.path to found.links
             // 中文标点一定会让语法检查也报错，改好之前没必要说两遍
             if (problems.any { it.kind == ScriptProblemKind.WidePunctuation }) return@launch
             delay(REST_MILLIS)
-            val failure = checkSyntax(text) ?: return@launch
+            val failure = checkSyntax(spot.code) ?: return@launch
             problems = listOf(syntaxProblem(failure)) + review.problems
         }
     }
+
+    private suspend fun review(spot: ModCodeSpot, found: ScriptGlance): ScriptReview {
+        // 大文件整理一遍要一会儿，先在这里取一次，界面上再用就是现成的
+        found.links
+        val project = spot.project ?: return desk().review(found)
+        return ScriptReview(desk().review(project), if (PackPaths.isScript(spot.path)) ScriptOutline.of(found.text) else emptyList())
+    }
+
+    /** [problems] 里说的 [file] 和现在的内容还是同一份 */
+    fun isFresh(file: String, now: WorkingCopy): Boolean = reviewed?.get(file)?.let { it === now[file] } == true
 
     fun dismissSuggestions() {
         if (suggestions.isNotEmpty()) suggestions = emptyList()
@@ -91,6 +125,8 @@ internal class ModCodeDesk(
         suggestions = emptyList()
         problems = emptyList()
         outline = emptyList()
+        links = null
+        reviewed = null
     }
 
     private suspend fun desk(): ScriptDesk = tools ?: createDesk().also {
