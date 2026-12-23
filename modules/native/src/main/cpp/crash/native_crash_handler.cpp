@@ -754,6 +754,9 @@ void WriteSignalCrashLog(int signal_number, const siginfo_t* info, void* context
     if (fd < 0) {
         return;
     }
+    // 栈已损坏时，后面的回溯可能再次出错并直接结束进程，标记要先落盘
+    CopyString(file_name, g_signal_crash_file_name, sizeof(g_signal_crash_file_name));
+    WriteSignalFlag();
 
     WriteText(fd, "=== Native Crash Report ===\n");
     WriteText(fd, "Category: Native Signal\n");
@@ -779,8 +782,6 @@ void WriteSignalCrashLog(int signal_number, const siginfo_t* info, void* context
     DumpFileSection(fd, "Memory Maps (/proc/self/maps)", "/proc/self/maps");
     fsync(fd);
     close(fd);
-    CopyString(file_name, g_signal_crash_file_name, sizeof(g_signal_crash_file_name));
-    WriteSignalFlag();
 }
 
 void WriteTerminateLog(const char* reason) {
