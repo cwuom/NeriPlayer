@@ -389,10 +389,12 @@ internal class ModCodeView(context: Context, private val events: ModCodeEvents) 
         return Rect(x, top, x, top + layout.getLineBottom(line) - layout.getLineTop(line)).takeIf { it.bottom > 0 && it.top < height }
     }
 
-    /** 光标在第几行第几列，都从 1 开始 */
+    /** 光标在第几行第几列，都从 1 开始。还没排版时只能数换行 */
     fun caretPlace(): Pair<Int, Int> {
+        val caret = input.selectionStart.coerceAtLeast(0)
+        val layout = input.layout ?: return input.text.substring(0, caret).let { it.count('\n'::equals) + 1 to caret - it.lastIndexOf('\n') }
         val line = input.activeLine()
-        return line + 1 to input.selectionStart.coerceAtLeast(0) - (input.layout?.getLineStart(line) ?: 0) + 1
+        return line + 1 to caret - layout.getLineStart(line) + 1
     }
 
     /** 查找结果是在后台找的，代码刚删掉一截时位置可能已经在末尾之外 */

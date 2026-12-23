@@ -212,6 +212,15 @@ class ModCodeViewTest {
     }
 
     @Test
+    fun theCaretHasAPlaceBeforeTheFirstLayout() {
+        val fresh = ModCodeView(controller.get(), events)
+        fresh.load("a\nbc")
+        assertEquals(1 to 1, fresh.caretPlace())
+        fresh.moveCaret(3)
+        assertEquals(2 to 2, fresh.caretPlace())
+    }
+
+    @Test
     fun theTypingKeysMoveAndSelect() {
         open("neri.on('a', x)\nab\nsave(tit|le)")
         view.widenSelection()
