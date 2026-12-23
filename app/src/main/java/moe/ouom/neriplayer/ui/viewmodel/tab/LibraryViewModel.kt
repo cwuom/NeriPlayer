@@ -36,6 +36,9 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -51,6 +54,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadState
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
@@ -182,13 +186,13 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch {
             podcastReadStateRepo.states.collect { states ->
-                val counts = buildMap {
-                    _uiState.value.neteasePodcastRadios.forEach { radio ->
-                        val previous = states[radio.id] ?: return@forEach
-                        val count = (radio.programCount - previous.programCount).coerceAtLeast(0)
-                        if (count > 0) put(radio.id, count)
-                    }
-                }
+                val counts = podcastUnreadCounts(_uiState.value.neteasePodcastRadios, states)
+                _uiState.update { it.copy(podcastUnreadCounts = counts) }
+            }
+        }
+        viewModelScope.launch {
+            _uiState.map { it.neteasePodcastRadios }.distinctUntilChanged().collect { radios ->
+                val counts = podcastUnreadCounts(radios, podcastReadStateRepo.states.value)
                 _uiState.update { it.copy(podcastUnreadCounts = counts) }
             }
         }
@@ -327,6 +331,17 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     fun refreshNeteaseLibrary() {
         neteaseRefreshOwner.refresh()
+    }
+
+    private fun podcastUnreadCounts(
+        radios: List<NeteasePodcastRadio>,
+        states: Map<Long, PodcastReadState>
+    ): Map<Long, Int> = buildMap {
+        radios.forEach { radio ->
+            val previous = states[radio.id] ?: return@forEach
+            val count = (radio.programCount - previous.programCount).coerceAtLeast(0)
+            if (count > 0) put(radio.id, count)
+        }
     }
 
     fun markAllPodcastsRead() {

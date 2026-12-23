@@ -27,6 +27,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -79,6 +82,18 @@ class NeteasePodcastDiscoverViewModel(
                 _uiState.update { it.copy(subscribed = subscribed) }
             }
         }
+        viewModelScope.launch {
+            var observedSession: String? = null
+            AppContainer.neteaseCookieRepo.cookieFlow
+                .map { cookies -> cookies["MUSIC_U"]?.takeIf { it.isNotBlank() } }
+                .distinctUntilChanged()
+                .collect { session ->
+                    if (observedSession != null && observedSession != session && started && !_uiState.value.offlineMode) {
+                        refresh()
+                    }
+                    observedSession = session
+                }
+        }
     }
 
     fun start(offlineMode: Boolean) {
@@ -95,8 +110,10 @@ class NeteasePodcastDiscoverViewModel(
     fun refresh() {
         if (_uiState.value.offlineMode) return
         loadJob?.cancel()
+        categoryJob?.cancel()
+        moreJob?.cancel()
         loadJob = viewModelScope.launch {
-            _uiState.update { it.copy(loading = true, error = null) }
+            _uiState.update { it.copy(loading = true, loadingMore = false, error = null) }
             try {
                 val categories = runCatching { repo.categories() }.getOrDefault(emptyList())
                 val recommended = runCatching { repo.recommended() }.getOrDefault(emptyList())

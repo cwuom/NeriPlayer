@@ -65,7 +65,10 @@ class NeteasePodcastDetailViewModel(
     private var startedRadioId: Long = 0L
 
     fun start(radio: NeteasePodcastRadio, offlineMode: Boolean) {
-        if (startedRadioId == radio.id && _uiState.value.offlineMode == offlineMode) return
+        if (startedRadioId == radio.id &&
+            _uiState.value.offlineMode == offlineMode &&
+            (_uiState.value.radio?.programCount ?: 0) >= radio.programCount
+        ) return
         startedRadioId = radio.id
         readStateRepo.selectAccount(AppContainer.neteaseCookieRepo.getCookiesOnce()["MUSIC_U"])
         _uiState.value = NeteasePodcastDetailUiState(
