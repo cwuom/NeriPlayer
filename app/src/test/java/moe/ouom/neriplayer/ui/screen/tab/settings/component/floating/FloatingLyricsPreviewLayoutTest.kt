@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -192,6 +193,27 @@ class FloatingLyricsPreviewLayoutTest {
         assertTrue(spacedGap > defaultGap)
         assertEquals(expectedAdjustment, spacedGap - defaultGap, 2f)
         assertEquals(defaultLayout.lineCount, spacedLayout.lineCount)
+    }
+
+    @Test
+    fun `height constrained wrapped preview keeps the requested line height`() {
+        val height = mutableStateOf(160.dp)
+        val preferences = FloatingLyricsPreferences(
+            fontSizeSp = 28f, showTranslation = false, sentenceCount = 1,
+            longLineMode = FLOATING_LYRICS_LONG_LINE_WRAP, lineSpacingScale = 2f
+        )
+        composeRule.setContent {
+            MaterialTheme { FloatingLyricsLines(preferences, Modifier.width(150.dp).height(height.value)) }
+        }
+        val resource = CoreCommonR.string.settings_floating_lyrics_preview_line
+        val fullLayout = previewTextLayout(resource)
+        assertTrue(fullLayout.lineCount > 1)
+        assertTrue(fullLayout.layoutInput.style.lineHeight.value > 32f)
+
+        composeRule.runOnIdle { height.value = 38.dp }
+        val constrained = previewTextLayout(resource)
+        assertEquals(1, constrained.lineCount)
+        assertEquals(fullLayout.layoutInput.style.lineHeight, constrained.layoutInput.style.lineHeight)
     }
 
     private fun previewTextLayout(resource: Int): TextLayoutResult {

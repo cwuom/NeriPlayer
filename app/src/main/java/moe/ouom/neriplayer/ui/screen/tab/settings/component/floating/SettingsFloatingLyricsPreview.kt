@@ -24,9 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.geometry.Offset
@@ -297,10 +295,9 @@ private fun FloatingPreviewText(
         resolveFloatingLyricsLineSpacingAdjustmentPx(metrics.descent - metrics.ascent, fontSizePx, lineSpacingScale)
     }
     val maxLines = if (wrapLines) 3 else 1
-    var lineCount by remember(text, wrapLines) { mutableIntStateOf(1) }
     val defaultLineHeight = (fontSizeSp + 4f).sp
-    // Match the overlay's leading adjustment only between wrapped lines, not around a single line.
-    val lineHeight = if (wrapLines && lineCount > 1 && spacingAdjustmentPx != 0f) {
+    // LineHeightStyle.Default trims the added space above the first and below the last line.
+    val lineHeight = if (wrapLines && spacingAdjustmentPx != 0f) {
         with(density) { (defaultLineHeight.toPx() + spacingAdjustmentPx).toSp() }
     } else {
         defaultLineHeight
@@ -335,7 +332,6 @@ private fun FloatingPreviewText(
             maxLines = maxLines,
             softWrap = wrapLines,
             overflow = if (wrapLines) TextOverflow.Ellipsis else TextOverflow.Visible,
-            onTextLayout = { lineCount = it.lineCount },
             style = if (usesOutline) {
                 baseStyle
             } else {

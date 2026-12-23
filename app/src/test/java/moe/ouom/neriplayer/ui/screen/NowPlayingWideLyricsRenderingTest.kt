@@ -13,6 +13,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -120,8 +122,8 @@ class NowPlayingWideLyricsRenderingTest {
     @Test
     fun wideTabletLyricsRespectLineSpacingForBothRenderers() {
         render(1280.dp)
-        val previous = composeRule.onNodeWithText(lines.first().text, useUnmergedTree = true)
-        val next = composeRule.onNodeWithText(readingLine.text, useUnmergedTree = true)
+        val previous = composeRule.onNode(hasText(lines.first().text) and hasClickAction())
+        val next = composeRule.onNode(hasText(readingLine.text) and hasClickAction())
         for (advanced in listOf(false, true)) {
             composeRule.runOnIdle {
                 advancedEnabled.value = advanced
