@@ -626,7 +626,7 @@ savedArtists: async (page) => ({ items: (await getJson(`/me/artists?page=${page}
 
 `target` is `{ type, id, title }`. `type` is `playlist`, `album` or `artist`, and `id` is the one you gave. The `target` of comments and links looks the same, and its `type` can also be `song`.
 
-`savedAlbums` and `savedArtists` are the albums saved and the artists followed in the account. Library shows them next to the playlists. An album is `{ id, title, artist, coverUrl, songCount }`, an artist `{ id, name, coverUrl, detail }`.
+`savedAlbums` and `savedArtists` are the albums saved and the artists followed in the account. Library shows them next to the playlists, and a source without `playlists` can offer only these. An album is `{ id, title, artist, coverUrl, songCount }`, an artist `{ id, name, coverUrl, detail }`.
 
 ### Comments
 

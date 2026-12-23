@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -25,6 +26,8 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.platform.testTag
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
@@ -32,11 +35,13 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.mod.audio.ModAlbum
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
+import moe.ouom.neriplayer.mod.audio.ModHome
 import moe.ouom.neriplayer.mod.audio.ModItems
 import moe.ouom.neriplayer.mod.audio.ModListType
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.mod.source.ModOpener
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.HomeModSettings
@@ -51,7 +56,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.robolectric.annotation.Config
 
@@ -114,6 +122,29 @@ class HomeModSectionsTest {
         assertEquals(listOf("mod:a.b:daily", "mod:a.b:new%2C+1"), sections.map { it.key })
         assertTrue(homeModSections(listOf(mod.copy(enabled = false)), mapOf("a.b" to listOf(songs))).isEmpty())
         assertEquals("a section without a title is called like its mod", "Demo", homeModSections(listOf(mod), mapOf("a.b" to listOf(songs.copy(title = "")))).single().title)
+    }
+
+    /** 自带的部分全关了时没有首页标签，刚装的音源没有存着的内容，也要有人去问它 */
+    @Test
+    fun aSourceNobodyAskedYetBringsHomeBack() {
+        val home = mock(ModHome::class.java)
+        val answers = MutableStateFlow(emptyMap<String, List<ModExploreSection>>())
+        `when`(home.sections).thenReturn(answers)
+        `when`(fake.manager.home).thenReturn(home)
+        runBlocking { doAnswer { answers.value = mapOf("a.b" to listOf(songs)) }.`when`(home).refresh(force = false) }
+        fake.installed.value = emptyList()
+        var offline by mutableStateOf(true)
+        var held: Boolean? = null
+        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { held = rememberHomeHeldByMods(offline) } }
+        rule.waitUntil(5_000) { held == false }
+        fake.installed.value = listOf(mod)
+        rule.waitForIdle()
+        runBlocking { verify(home, never()).refresh(force = false) }
+        assertEquals("nothing is known while offline", false, held)
+        offline = false
+        rule.waitUntil(5_000) { held == true }
+        fake.installed.value = listOf(mod.copy(enabled = false))
+        rule.waitUntil(5_000) { held == false }
     }
 
     @Test

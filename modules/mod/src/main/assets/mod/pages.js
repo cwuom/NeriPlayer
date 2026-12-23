@@ -88,12 +88,14 @@
       const definition = pages.get(id)
       if (!definition) throw new Error(`there is no page ${id}`)
       const keeper = createKeeper(base)
-      const timers = new Set()
-      let cleanups = []
+      // 每次载入各管各的定时和收尾，换成新的一次以后，旧的那次再登记什么都不会混进来
+      const startLoad = () => ({ timers: new Set(), cleanups: [], loading: true, over: false, dropped: false })
+      let current = startLoad()
+      /** 随便放点东西，页面关掉就没了。每次载入拿到的是同一份 */
+      const state = {}
       let shown = true
       let closed = false
       let revision = base
-      let turn = 0
       let latest = null
       let answered = null
       let content = null
@@ -139,29 +141,33 @@
         cleaning().catch((error) => console.error(`${id}:`, error))
       }
       const settle = () => {
+        const { timers, cleanups: running, loading } = current
+        current.over = true
+        current.dropped = loading
         timers.forEach((timer) => timer.stop())
         timers.clear()
-        const running = cleanups
-        cleanups = []
+        current.cleanups = []
         // 马上就做，等一下再做的话，收拾的就是新一次载入的东西了
         running.forEach(tidy)
       }
       // 连着重新载入几次时只认最后一次，前面的等它的结果
       const load = () => {
         settle()
-        const mine = ++turn
+        const mine = startLoad()
+        current = mine
         latest = (async () => {
-          const made = await definition.load(params, page)
-          return mine === turn ? contentOf(made) : latest
+          const made = await definition.load(params, pageOf(() => mine))
+          mine.loading = false
+          return mine === current ? contentOf(made) : latest
         })()
         return latest
       }
 
-      const page = Object.freeze({
+      // load 拿到的只管那一次载入，内容块里的函数拿到的总是管现在这一次
+      const pageOf = (loadOf) => Object.freeze({
         id,
         params,
-        /** 随便放点东西，页面关掉就没了 */
-        state: {},
+        state,
         get closed() {
           return closed
         },
@@ -176,13 +182,13 @@
         },
         /** 换掉整页内容 */
         show: async (value) => {
-          if (closed) return
+          if (closed || loadOf().dropped) return
           content = contentOf(value)
           await send()
         },
         /** 只改一个内容块里的几项 */
         update: async (block, change) => {
-          if (closed) return
+          if (closed || loadOf().dropped) return
           const key = requireText(block, 'block id')
           changes.set(key, { ...changes.get(key), ...change })
           await send()
@@ -193,6 +199,7 @@
         /** 页面看得见的时候每隔一段时间做一次，重新载入时从头来 */
         interval: (milliseconds, run) => {
           requireFunction(run, 'run')
+          const { timers, over } = loadOf()
           let handle = null
           const timer = {
             start: () => { handle ??= setInterval(run, Number(milliseconds)) },
@@ -201,8 +208,8 @@
               handle = null
             },
           }
-          timers.add(timer)
-          if (shown && !closed) timer.start()
+          if (!over) timers.add(timer)
+          if (shown && !over) timer.start()
           return () => {
             timer.stop()
             timers.delete(timer)
@@ -211,11 +218,13 @@
         /** 重新载入之前和页面关掉时执行 */
         cleanup: (run) => {
           requireFunction(run, 'run')
-          // 用户走了以后 load 才做到这里，不会再有人来收拾
-          if (closed) tidy(run)
+          const { cleanups, over } = loadOf()
+          // 用户走了，或者已经换成新的一次载入，load 才做到这里，不会再有人来收拾
+          if (over) tidy(run)
           else cleanups.push(run)
         },
       })
+      const page = pageOf(() => current)
 
       return {
         page,
@@ -228,7 +237,7 @@
         setShown: (visible) => {
           if (shown === visible) return undefined
           shown = visible
-          timers.forEach((timer) => (visible ? timer.start() : timer.stop()))
+          current.timers.forEach((timer) => (visible ? timer.start() : timer.stop()))
           return visible && definition.refreshOnShow ? page.refresh() : undefined
         },
         close: () => {

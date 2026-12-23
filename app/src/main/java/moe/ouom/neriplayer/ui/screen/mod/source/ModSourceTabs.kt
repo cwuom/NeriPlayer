@@ -97,7 +97,7 @@ internal fun ModExploreTab(
     }
 }
 
-/** 媒体库的一个模组标签：账号里的歌单。[canPull] 为假时下拉先展开标题栏 */
+/** 媒体库的一个模组标签：账号里的歌单、专辑和歌手。[canPull] 为假时下拉先展开标题栏 */
 @Composable
 internal fun ModLibraryTab(
     tab: String,
@@ -106,7 +106,7 @@ internal fun ModLibraryTab(
     canPull: Boolean,
     vm: ModBrowseViewModel = viewModel(key = "mod-library:$tab")
 ) {
-    val sources = rememberModTab(tab, MOD_LIBRARY_METHOD) ?: return
+    val sources = rememberModTab(tab, *ModLibraryMethods) ?: return
     val rows = remember(offlineMode) { ModSongRows({ false }, false, offlineMode) { _, _, _ -> error("library tab only lists playlists") } }
     val shelf = rememberModShelf()
     val look = ModPaneLook(ModHeaderPadding, library = true, shelf = shelf)

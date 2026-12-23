@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
+import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.playback.visual.mod.modIconVector
 import moe.ouom.neriplayer.ui.screen.mod.source.ModCoverRow
@@ -99,11 +100,8 @@ internal class HomeMods(
 internal fun rememberHomeMods(offlineMode: Boolean, mods: AppMods? = LocalSongMenuMods.current): HomeMods {
     if (mods == null) return NoHomeMods
     val sections = rememberHomeModSections(mods)
-    val installed by mods.manager.mods.collectAsStateWithLifecycle()
-    val accounts = remember(installed) { installed.filter(ModHome::hasHome).map { Triple(it.id, it.sha256, it.accountAt) } }
-    if (accounts.isEmpty() || offlineMode) return NoHomeMods
+    if (!keepHomeModsFresh(mods, offlineMode) || offlineMode) return NoHomeMods
     val home = mods.manager.home
-    LaunchedEffect(home, accounts) { home.refresh(force = false) }
     val hidden = rememberHiddenHomeMods()
     val loading by home.loading.collectAsStateWithLifecycle()
     val opener = rememberModOpener(mods)
@@ -115,6 +113,20 @@ internal fun rememberHomeMods(offlineMode: Boolean, mods: AppMods? = LocalSongMe
 }
 
 private val NoHomeMods = HomeMods()
+
+/** 装了新的、换了版本或者换了账号时取一次首页的内容，不久前刚取过的不再取。没有模组往首页放东西时返回 false */
+@Composable
+private fun keepHomeModsFresh(mods: AppMods, offline: Boolean): Boolean {
+    val installed by mods.manager.mods.collectAsStateWithLifecycle()
+    val visits = remember(installed) { installed.filter(ModHome::hasHome).map { Triple(it.id, it.sha256, it.accountAt) } }
+    if (visits.isEmpty()) return false
+    val home = mods.manager.home
+    LaunchedEffect(home, visits, offline) {
+        home.open()
+        if (!offline) home.refresh(force = false)
+    }
+    return true
+}
 
 private fun LazyGridScope.addHomeModBlock(section: HomeModSection, opener: ModOpener?, env: HomeMajorSectionEnv) {
     homeItem(env.registerKey("${section.key}:header"), { GridItemSpan(maxLineSpan) }, HomeContentTypeHeader) {
@@ -139,8 +151,10 @@ private const val LOAD_WAIT_MILLIS = 2_000L
 
 /** 内置的分区全藏起来时，首页还有没有模组的内容。模组列表还没读出来时返回 null，最多等一小会儿 */
 @Composable
-private fun rememberHomeKeptByMods(mods: AppMods? = LocalSongMenuMods.current): Boolean? {
+private fun rememberHomeKeptByMods(offline: Boolean, mods: AppMods? = LocalSongMenuMods.current): Boolean? {
     if (mods == null) return false
+    // 首页标签不在的时候只有这里会去问。刚装的模组还没有存下的内容，不问就永远不知道它有
+    keepHomeModsFresh(mods, offline)
     val kept by produceState<Boolean?>(null, mods) {
         val manager = mods.manager
         withTimeoutOrNull(LOAD_WAIT_MILLIS) { manager.awaitLoaded() }
@@ -154,8 +168,8 @@ private fun rememberHomeKeptByMods(mods: AppMods? = LocalSongMenuMods.current): 
 
 /** 自带的部分全关了，但是模组还占着首页或者往里面放了东西时，也要留着首页标签。还不知道时返回 null */
 @Composable
-internal fun rememberHomeHeldByMods(): Boolean? {
-    val held = listOf(rememberHomeReplaced(), rememberHomeKeptByMods())
+internal fun rememberHomeHeldByMods(offline: Boolean = rememberOfflineModeState().value): Boolean? {
+    val held = listOf(rememberHomeReplaced(), rememberHomeKeptByMods(offline))
     return if (true in held) true else false.takeIf { null !in held }
 }
 

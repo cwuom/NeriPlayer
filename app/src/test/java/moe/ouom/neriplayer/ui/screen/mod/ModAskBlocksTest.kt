@@ -6,11 +6,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -38,7 +40,13 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.core.mod.AppModScreen
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.consent.ModWish
@@ -57,12 +65,15 @@ import moe.ouom.neriplayer.mod.page.ModPageButton
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.ModPaging
 import moe.ouom.neriplayer.mod.page.PageRow
+import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.SwitchBlock
 import moe.ouom.neriplayer.mod.page.TextBlock
 import moe.ouom.neriplayer.ui.screen.mod.ask.ModAskPhase
 import moe.ouom.neriplayer.ui.screen.mod.ask.askColors
 import moe.ouom.neriplayer.ui.screen.mod.ask.modNameLine
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
+import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
+import moe.ouom.neriplayer.ui.screen.mod.page.PageSongPlayer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -98,10 +109,10 @@ class ModAskBlocksTest {
     }
 
     /** 和真的一样从排队的地方进来 */
-    private fun ask(dialog: ModDialog, state: ModPageState): Deferred<JsonElement?> {
+    private fun ask(dialog: ModDialog, state: ModPageState, player: PageSongPlayer? = null): Deferred<JsonElement?> {
         fake.state.value = state
         val answer = GlobalScope.async(start = CoroutineStart.UNDISPATCHED) { screen.ask(owner.name, dialog) }
-        rule.setContent { MaterialTheme { key(round) { ModAskHost(fake.mods) } } }
+        rule.setContent { MaterialTheme { CompositionLocalProvider(LocalPageSongPlayer provides player) { key(round) { ModAskHost(fake.mods) } } } }
         settle()
         return answer
     }
@@ -134,6 +145,22 @@ class ModAskBlocksTest {
         // 页面是假的，改了什么由它自己记
         assertEquals("""{"loud":true,"name":""}""", answered(answer).toString())
         verify(fake.view).close()
+    }
+
+    /** 播放页在弹窗下面打开，弹窗不收起来就挡在上面 */
+    @Test
+    fun aSongInsideClosesTheDialogBeforeItPlays() {
+        LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup(ExceptionHandler::clearCrashLogs))
+        val played = mutableListOf<Pair<String, Boolean>>()
+        lateinit var answer: Deferred<JsonElement?>
+        val player = PageSongPlayer(play = { songs, index, _ -> played += songs[index].name to answer.isCompleted }, playNow = {}, playNext = {}, playLast = {})
+        val song = SongItem(1L, "晚安曲", "Neri", "", 0L, 0L, null)
+        answer = ask(dialog(), ready(SongsBlock("songs", listOf(song))), player)
+        rule.onNodeWithText("晚安曲").performClick()
+        val given = answered(answer)
+        assertTrue("$given", given == null || given == JsonNull)
+        assertEquals(listOf("晚安曲" to true), played)
+        rule.onAllNodesWithText("先选一下").assertCountEquals(0)
     }
 
     @Test

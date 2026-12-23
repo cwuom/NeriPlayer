@@ -26,11 +26,15 @@ import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
 import moe.ouom.neriplayer.ui.screen.tab.library.LibrarySecondaryTabs
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 
-/** 媒体库里一个音源的那一页在看哪一类。歌单一直都有，专辑和歌手要平台给得出来 */
+/** 媒体库里一个音源的那一页在看哪一类。平台给得出哪几类就有哪几类 */
 internal class ModShelf(selected: MutableState<ModTargetKind>) {
     private var selected by selected
 
-    fun kindOf(source: ModSourceEntry): ModTargetKind = selected.takeIf { it in kindsOf(source) } ?: ModTargetKind.Playlist
+    /** 选过的这个音源没有时看第一类 */
+    fun kindOf(source: ModSourceEntry): ModTargetKind {
+        val kinds = kindsOf(source)
+        return selected.takeIf { it in kinds } ?: kinds.firstOrNull() ?: ModTargetKind.Playlist
+    }
 
     fun requestOf(source: ModSourceEntry): ModBrowseRequest = when (val kind = kindOf(source)) {
         ModTargetKind.Playlist -> ModBrowseRequest.Playlists(source.id)
@@ -43,7 +47,7 @@ internal class ModShelf(selected: MutableState<ModTargetKind>) {
 
     companion object {
         fun kindsOf(source: ModSourceEntry): List<ModTargetKind> = listOfNotNull(
-            ModTargetKind.Playlist, ModTargetKind.Album.takeIf { source.supports("savedAlbums") },
+            ModTargetKind.Playlist.takeIf { source.supports("playlists") }, ModTargetKind.Album.takeIf { source.supports("savedAlbums") },
             ModTargetKind.Artist.takeIf { source.supports("savedArtists") }
         )
     }
@@ -55,7 +59,7 @@ internal fun rememberModShelf(): ModShelf {
     return remember(selected) { ModShelf(selected) }
 }
 
-/** 只有歌单时不多出一行标签 */
+/** 只有一类时不多出一行标签 */
 @Composable
 internal fun ModShelfTabs(source: ModSourceEntry, shelf: ModShelf) {
     val kinds = remember(source) { ModShelf.kindsOf(source) }

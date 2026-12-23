@@ -63,7 +63,7 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
 }
 
 /** 模组放在媒体库或者探索页里的页面，与音源排在一起，一样能拖动换位置 */
-internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsAt(mods, ModBars.LIBRARY_TAB, MOD_LIBRARY_METHOD) +
+internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsAt(mods, ModBars.LIBRARY_TAB, PLAYLISTS_METHOD) +
     tabsAt(mods, ModBars.EXPLORE_TAB, EXPLORE_METHOD)
 
 private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).map { tab ->
@@ -127,4 +127,7 @@ internal suspend fun saveModSourceOrder(visible: List<String>): Boolean = saveTa
 private const val SEARCH_METHOD = "search"
 private const val EXPLORE_METHOD = "explore"
 internal val ModExploreMethods = arrayOf(SEARCH_METHOD, EXPLORE_METHOD)
-internal const val MOD_LIBRARY_METHOD = "playlists"
+private const val PLAYLISTS_METHOD = "playlists"
+
+/** 有其中一个就在媒体库里占一个标签 */
+internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists")

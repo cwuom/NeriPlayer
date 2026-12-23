@@ -54,7 +54,7 @@ class ModArtistScreenTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val artist = ModArtist("a.b", "7", "Neri")
-    private val page = ModArtistPage(
+    private var page = ModArtistPage(
         artist.copy(detail = "Singer"), description = "A short biography", facts = listOf("1.2M fans", "30 albums"),
         tabs = listOf(ModListKind("hot", "Hot songs", "songs"), ModListKind("records", "Records", "albums"))
     )
@@ -137,6 +137,19 @@ class ModArtistScreenTest {
     fun theGlassPageHasEverythingANativeArtistHas() {
         show(UiStyle.Material)
         assertPage()
+    }
+
+    @Test
+    fun songsCanBePlayedBeforeTheirTabIsOpened() {
+        page = page.copy(tabs = page.tabs.reversed())
+        show()
+        rule.onNodeWithText("First record").assertIsDisplayed()
+        rule.onNodeWithContentDescription(rule.activity.getString(CoreCommonR.string.player_play_all)).assertIsEnabled().performClick()
+        assertEquals(listOf(listOf("Song 1") to false), played)
+        rule.onNodeWithText("Hot songs").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Song 1").assertIsDisplayed()
+        assertEquals("the tab uses what was loaded for the button", 1, asked.count { it == "hot 1" })
     }
 
     @Test

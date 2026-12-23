@@ -13,7 +13,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.component.common.StoredTab
 import moe.ouom.neriplayer.ui.component.common.saveTabOrder
-import moe.ouom.neriplayer.ui.screen.mod.source.MOD_LIBRARY_METHOD
+import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryMethods
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_TAB_ANCHOR
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_TAB_PREFIX
 import moe.ouom.neriplayer.ui.screen.mod.source.installedMods
@@ -49,11 +49,11 @@ sealed class LibraryTab(@StringRes val labelResId: Int, override val storageKey:
 
 @Composable
 internal fun libraryTabLabel(tab: LibraryTab): String =
-    if (tab is LibraryTab.Mod) modTabLabel(tab.tab, MOD_LIBRARY_METHOD) else stringResource(tab.labelResId)
+    if (tab is LibraryTab.Mod) modTabLabel(tab.tab, *ModLibraryMethods) else stringResource(tab.labelResId)
 
 /** 只有模组的标签可能带图标 */
 @Composable
-internal fun libraryTabIcon(tab: LibraryTab): ImageVector? = if (tab is LibraryTab.Mod) modTabIcon(tab.tab, MOD_LIBRARY_METHOD) else null
+internal fun libraryTabIcon(tab: LibraryTab): ImageVector? = if (tab is LibraryTab.Mod) modTabIcon(tab.tab, *ModLibraryMethods) else null
 
 /**
  * 媒体库标签的展示顺序：[customOrder] 里认得的标签排在前面，其余按默认顺序补在后面，
@@ -111,7 +111,7 @@ internal fun rememberLibraryTabOrder(isInternational: Boolean): LibraryTabOrder 
     val settings = AppContainer.settingsRepo
     val youtubeEnabled by settings.youtubeEnabledFlow.collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val customOrder by settings.libraryTabOrderFlow.collectAsStateWithLifecycle(initialValue = null)
-    val modTabs = rememberModTabs(MOD_LIBRARY_METHOD)
+    val modTabs = rememberModTabs(*ModLibraryMethods)
     val signedOutTabs by rememberSignedOutLibraryTabs()
     return remember(isInternational, youtubeEnabled, customOrder, modTabs, signedOutTabs) {
         LibraryTabOrder(
