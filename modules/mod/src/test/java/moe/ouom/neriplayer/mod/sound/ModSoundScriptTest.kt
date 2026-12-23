@@ -89,7 +89,7 @@ class ModSoundScriptTest {
         )
         harness.waitFor("the chain") { nodes.size == 2 }
         click()
-        assertEquals(listOf(4f, 0.5f, 0f), listOf(nodes[0].values[0], nodes[0].mix, nodes[1].values[0]))
+        harness.waitFor("the new numbers") { nodes.size == 2 && listOf(nodes[0].values[0], nodes[0].mix, nodes[1].values[0]) == listOf(4f, 0.5f, 0f) }
         assertEquals("only the live sound changed", mapOf("room" to emptyMap(), "gain2" to mapOf("gain" to -3f)),
             manager.find(ID)?.contributions?.audio?.associate { it.id to it.values })
         manager.setSetting(ID, "a", JsonPrimitive(true))

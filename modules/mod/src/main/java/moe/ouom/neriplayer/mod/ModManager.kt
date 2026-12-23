@@ -288,8 +288,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 等脚本处理完才返回，权限每一帧都核对。编辑器里试运行也用它，太慢时直接告诉写代码的人 */
-    internal suspend fun deliverLive(modId: String, frame: JsonObject, timeoutMillis: Long = LIVE_TRIAL_TIMEOUT_MILLIS) {
-        call(modId, "audio.frame", frame, ModPermission.AudioRead, timeoutMillis)
+    internal suspend fun deliverLive(
+        modId: String, frame: JsonObject, timeoutMillis: Long = LIVE_TRIAL_TIMEOUT_MILLIS, trigger: ModTrigger = ModTrigger.Tap
+    ) {
+        call(modId, "audio.frame", frame, ModPermission.AudioRead, timeoutMillis, trigger)
     }
 
     /** 立即做一次，编辑器里试运行也用它。[trigger] 为空表示到了时间自己做的 */

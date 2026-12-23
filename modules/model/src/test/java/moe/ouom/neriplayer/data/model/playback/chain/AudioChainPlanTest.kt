@@ -64,6 +64,24 @@ class AudioChainPlanTest {
     }
 
     @Test
+    fun `every node remembers the mod it belongs to`() {
+        fun node(kind: AudioNodeKind, owner: String, on: Float = 1f) = AudioNode.of(kind, kind.id, mapOf("enabled" to on), owner)
+        val plan = AudioChainPlan(listOf(node(AudioNodeKind.GAIN, "b"), node(AudioNodeKind.PEAK, "a"), node(AudioNodeKind.PAN, "b", on = 0f)))
+
+        assertEquals(listOf("b", "a"), plan.owners.toList())
+        assertEquals("changing a number keeps the owner", "b", plan.nodes[0].with(mapOf("gain" to 1f)).owner)
+        assertFalse(plan.sameShape(AudioChainPlan(plan.nodes.map { AudioNode.of(it.kind, it.id, owner = "a") })))
+        assertSame(plan, plan.only(setOf("a", "b", "c")))
+        assertEquals(listOf("peak"), plan.only(setOf("a")).nodes.map { it.id })
+
+        val silenced = checkNotNull(plan.silencedExcept(setOf("a")))
+        assertTrue(silenced.sameShape(plan))
+        assertEquals(listOf(false, true, false), silenced.nodes.map { it.enabled })
+        assertNull("nothing left to switch off", silenced.silencedExcept(setOf("a")))
+        assertNull(plan.silencedExcept(setOf("a", "b")))
+    }
+
+    @Test
     fun `a plan holds between one and thirty two nodes`() {
         val gain = AudioNode.of(AudioNodeKind.GAIN, "gain")
         assertThrows(IllegalArgumentException::class.java) { AudioChainPlan(emptyList()) }

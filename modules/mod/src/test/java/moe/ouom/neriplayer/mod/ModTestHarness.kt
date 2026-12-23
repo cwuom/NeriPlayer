@@ -158,10 +158,11 @@ internal class FakeServices {
     }
 
     val platforms = FakePlatforms(calls)
-    /** 播放器说效果链现在怎么样 */
+    /** 播放器说效果链现在怎么样，[installed] 是它已经装上了哪些模组的 */
     var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
+    var installed: () -> Set<String> = { emptySet() }
     val live = SteadySound()
-    val all = ModHostServices(player, library, screen, platforms, sound = { sound }, live = live)
+    val all = ModHostServices(player, library, screen, platforms, sound = { sound.copy(heard = installed()) }, live = live)
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }
@@ -243,7 +244,7 @@ internal class ModTestHarness(
     @Volatile
     var today: LocalDate = LocalDate.of(2026, 3, 20)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val manager = create()
+    val manager = create().also { mods -> services.installed = { mods.sound.plan.value.chain?.owners.orEmpty() } }
 
     fun create() = ModManager(
         ModEnvironment(
