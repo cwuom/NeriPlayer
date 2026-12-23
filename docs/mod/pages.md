@@ -125,7 +125,7 @@ load: async () => ({
 
 `heading`、`tabs`、`chips` 和 `pager` 写 `sticky: true` 时，滚到顶上就停在那里，下面的内容从它后面过去。装在 `pager` 和 `view` 里的不会停。
 
-图标是 24×24 画布上的 SVG 路径，写法见[手册第 10 节](./guide.md#10-图标)。应用自带的图标可以只写名字，比如 `'PlayCircle'`，名单在[手册](./guide.md#换个样子)里。图片和封面的主机要写进 `@permission network`，也可以直接用 `data:` 图片。
+图标是 24×24 画布上的 SVG 路径，写法见[手册第 10 节](./guide.md#10-图标)。应用自带的图标可以只写名字，比如 `'PlayCircle'`，名单在[手册](./guide.md#换个样子)里。图片和封面的主机要写进 `@permission network`，也可以写[包里的路径](./packages.md#5-图片数据和大文件)，例如 `assets/cover.webp`。
 
 以后的版本会有新的种类。旧版应用遇到不认识的 `type` 会跳过那一块，在日志里写一句，页面的其他部分照常显示。`hero`、`chips`、`pager`、`grid`、`chart`、`icon`、`view` 和这一节里的图文混排是后来加的，`neri.has('ui.blocks')` 说明应用认识它们。
 

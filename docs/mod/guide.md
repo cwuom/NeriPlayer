@@ -2,7 +2,7 @@
 
 # 模组开发手册
 
-这一页按功能讲第 1 级接口的全部用法。第一次写模组请先看 [README](./README.md#第一个模组)，权限和安全写法见[安全说明](./security.md)。
+这一页按功能讲第 1 级接口的全部用法。第一次写模组请先看 [README](./README.md#第一个模组)，文件怎么分、怎么互相引用见[由几个文件组成的模组](./packages.md)，权限和安全写法见[安全说明](./security.md)。
 
 - [1. 清单](#1-清单)
 - [2. 脚本怎样运行](#2-脚本怎样运行)
@@ -24,7 +24,7 @@
 
 ## 1. 清单
 
-文件最开头的注释块就是清单。应用只读这段注释就知道模组叫什么、要哪些权限，不需要先运行代码。
+文件最开头的注释块就是清单，由几个文件组成时写在 `mod.js` 里。应用只读这段注释就知道模组叫什么、要哪些权限，不需要先运行代码。
 
 ```js
 /**
@@ -37,7 +37,7 @@
  * @description 一句话说清楚它做什么
  * @description:en What it does, in one sentence
  * @homepage https://example.com/my-mod
- * @update https://example.com/my-mod.js
+ * @update https://example.com/my-mod.zip
  * @color #4FA3D9
  * @icon M12 2L22 20H2Z
  * @permission network api.example.com *.cdn.example.com
@@ -52,13 +52,13 @@
 | `@id` | 是 | 小写字母、数字、`-`、`_` 组成的几段，用点连接，至少两段，最长 64 个字符。发布后不要改，改了就是另一个模组。`neri.` 开头的留给应用自带的模组 |
 | `@name` | 是 | 显示的名字 |
 | `@version` `@author` `@description` `@homepage` | 否 | 显示在列表和详情里，每项最长 256 个字符 |
-| `@update` | 否 | 新版本的 https 地址，用户点 **检查更新** 时从这里取 |
+| `@update` | 否 | 新版本的 https 地址，`.zip` 和 `.js` 都可以，用户点 **检查更新** 时从这里取 |
 | `@permission` | 否 | 每行一项，写法见[权限表](./security.md#权限)。`network` 后面跟主机名 |
 | `@setting` | 否 | 每行一个设置项，见[第 3 节](#3-设置项) |
 | `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空；前面加上 `stroke=1.8 ` 就只画线条。不写就显示名字的第一个字 |
 | `@color` | 否 | 图标的颜色，写 `#RRGGBB`。只取色相，深浅由应用按浅色、深色主题决定 |
 
-**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），还没有的话，中文以外的界面用 `:en` 那一条，最后才用不带语言的那一条。应用有 15 种界面语言，写上中文和英文就够大家看懂了。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
+**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），还没有的话，中文以外的界面用 `:en` 那一条，最后才用不带语言的那一条。应用有 15 种界面语言，写上中文和英文就够大家看懂了。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。由几个文件组成的模组可以写 `%键%`，把文字放进 [`i18n` 文件夹](./packages.md#4-文字和翻译)。
 
 **主机的写法。**
 
@@ -86,7 +86,7 @@
 - 变量只在这一次运行期间有效。要长期保留的内容存进 `neri.storage`。
 - 每次回调里的同步代码不要超过 4 秒，否则会被中断。10 分钟里 3 次超时或占满内存，模组会自动停用。等待网络不算在内。
 
-运行环境是 QuickJS，支持 ES2023 的语法和标准库，但没有 `Intl`。没有 DOM、没有 Node.js 的内置模块，`eval`、`new Function` 和 `import()` 都不可用。`console`、`setTimeout`、`setInterval`（最短 250 毫秒）和对应的取消函数可以直接用。
+运行环境是 QuickJS，支持 ES2023 的语法和标准库，但没有 `Intl`。没有 DOM、没有 Node.js 的内置模块，`eval` 和 `new Function` 不可用，`import` 只能引用[同一个包里的文件](./packages.md#3-引用别的文件)。`console`、`setTimeout`、`setInterval`（最短 250 毫秒）和对应的取消函数可以直接用。
 
 用 `neri.has('能力名')` 判断应用有没有某项能力，例如 `'ui.icon'`、`'source.explore'`。全部名字见 [neri-mod.d.ts](./neri-mod.d.ts) 里的 `Feature`。
 
@@ -1641,10 +1641,10 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 
 用户看到的是同一页，所以请只做 `@description` 里说过的事。里面没有内容、网址参数、表单和登录信息，也没有脚本报错的原文，只有第几行。脚本读不到也改不了它。
 
-**在电脑上写。** 把 [neri-mod.d.ts](./neri-mod.d.ts) 放在脚本旁边，再建一个 `jsconfig.json`，VS Code 就会给出补全和类型检查：
+**在电脑上写。** 把 [neri-mod.d.ts](./neri-mod.d.ts) 和下面这个 `jsconfig.json` 放在模组的文件夹里，VS Code 就会给出补全和类型检查。检查、打包和传到手机用 [pack.py](./packages.md#7-在电脑上写)：
 
 ```json
-{ "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+{ "compilerOptions": { "checkJs": true, "strict": false, "lib": ["ES2023"], "module": "esnext", "moduleResolution": "bundler", "types": [] }, "include": ["**/*.js", "neri-mod.d.ts"] }
 ```
 
 **权限没给时怎么办。** 用户点了菜单或按钮时应用会先[问他一次](#请用户打开权限或选项)。他拒绝，或者没有人在等时，对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
@@ -1675,6 +1675,7 @@ try {
 | 项目 | 限制 |
 |---|---|
 | 脚本大小 | 200 万个字符 |
+| 由几个文件组成的模组 | 512 个文件，解开以后一共 32 MB，见[包的限制](./packages.md#9-限制) |
 | 内存 | 每个模组 48 MB |
 | 一次交给应用的内容 | 处理函数的返回值和接口的参数，写成 JSON 以后 8 MB。超过时只有这一次调用失败 |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |

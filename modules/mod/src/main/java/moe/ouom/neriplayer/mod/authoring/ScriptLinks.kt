@@ -129,7 +129,11 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
             val token = tokens[at]
             if (depth == 0 && (token.text == ";" || token.style == ScriptStyle.Keyword && startsLine(token))) return
             if (expecting && token.style == ScriptStyle.Name) exports += token.text
-            if (token.text.last() in "([{") depth++ else if (token.text[0] in ")]}") depth--
+            // 模板字符串被 `${}` 切成几段，段头段尾的花括号不算
+            if (token.style == ScriptStyle.Symbol) when (token.text[0]) {
+                '(', '[', '{' -> depth++
+                ')', ']', '}' -> depth--
+            }
             expecting = depth == 0 && token.text == ","
             at++
         }

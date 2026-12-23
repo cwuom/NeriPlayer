@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.workshop
 
+import moe.ouom.neriplayer.mod.authoring.CodeBlocks
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModIdentity
 import moe.ouom.neriplayer.mod.authoring.ModStarter
@@ -26,7 +27,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
 
     fun example(key: String): String {
         if (key !in EXAMPLES) throw WorkshopRefusal("There is no example \"$key\". Available: ${EXAMPLES.joinToString()}.")
-        return authoring.starter(key).build(ModIdentity(EXAMPLE_ID, key)).script
+        return CodeBlocks.of(authoring.starter(key).build(ModIdentity(EXAMPLE_ID, key)))
     }
 
     // ---------- 接口 ----------
@@ -98,7 +99,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
     ) + manual().groups.map { group ->
         WorkshopDocument("${ROOT}api/${group.name}", "API: ${group.title}", group.about, MARKDOWN) { api(group.name) }
     } + EXAMPLES.map { key ->
-        WorkshopDocument("${ROOT}examples/$key", "Example: $key", "A complete mod that runs", "text/javascript") { example(key) }
+        WorkshopDocument("${ROOT}examples/$key", "Example: $key", "A complete mod that runs, every file with its path", MARKDOWN) { example(key) }
     }
 
     fun document(uri: String): WorkshopDocument? = documents().firstOrNull { it.uri == uri }

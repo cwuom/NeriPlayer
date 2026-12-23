@@ -1,0 +1,13 @@
+{
+  "title": "我的页面",
+  "notes": {
+    "title": "想听的歌",
+    "detail": "写下来，免得忘了",
+    "placeholder": "歌名",
+    "remove": "点一下去掉"
+  },
+  "empty": {
+    "title": "还没有写",
+    "detail": "输入歌名，按键盘上的完成"
+  }
+}

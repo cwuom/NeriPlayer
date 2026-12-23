@@ -9,4 +9,7 @@
     <string name="mod_check_import">「%1$s」はimportできません。neri.assetsで読み込んでください</string>
     <string name="mod_check_export">そのファイルは「%1$s」をエクスポートしていません</string>
     <string name="mod_check_text">言語ファイルに「%1$s」がありません</string>
+    <string name="mod_mcp_files">ファイル一覧を表示</string>
+    <string name="mod_mcp_rename_file">ファイル名を変更</string>
+    <string name="mod_mcp_delete_file">ファイルを削除</string>
 </resources>

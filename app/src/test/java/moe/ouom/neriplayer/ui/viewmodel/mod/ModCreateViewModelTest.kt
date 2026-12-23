@@ -77,6 +77,18 @@ class ModCreateViewModelTest {
     }
 
     @Test
+    fun whatIsLeftToDoIsFoundInEveryFile() {
+        val starter = open("source")
+        create.form = create.form.copy(hosts = "music.example.org")
+        val (_, code) = checkNotNull(create.build())
+        assertTrue(code.isPackage)
+        assertEquals("the address of the API and the field names", 2, create.todos().size)
+        assertTrue(starter.asksForHosts)
+        assertEquals("a web page has its own way of writing comments", 2, open("server").let { create.todos().size })
+        assertTrue(create.todos().none { "-->" in it.name })
+    }
+
+    @Test
     fun anotherStarterBringsItsOwnIcon() {
         open("menu")
         create.form = create.form.copy(name = "我的", icon = "M0 0H1", color = "#112233", icons = mapOf("nav.home" to ModIconChoice(emptyList())))

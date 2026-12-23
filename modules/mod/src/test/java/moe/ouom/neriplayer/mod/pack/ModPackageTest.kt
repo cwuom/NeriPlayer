@@ -47,6 +47,9 @@ class ModPackageTest {
         assertNotEquals(code.sha256, code.with("lib/a.js", "export default 2").sha256)
         assertNotEquals("a path counts too", code.sha256, code.without("lib/a.js").with("lib/b.js", "export default 1").sha256)
         assertEquals(code.sha256, PackIndex.parse(code.index.toString()).sha256)
+        // docs/mod/tools/test_pack.py 里是同样的三个文件，打包脚本算出来的指纹要和这里一样
+        val shared = ModPackage.of(mapOf("mod.js" to "a", "lib/b.js" to "bb", "assets/封面.png" to "ccc").mapValues { it.value.toByteArray() })
+        assertEquals("1a3e3fb5c374c617acb097114dfb02b92e226d20fb8c927cb2ddf308a346eea1", shared.sha256)
     }
 
     /** 单个脚本的摘要和以前一样，已经装好的模组更新应用以后还能运行 */

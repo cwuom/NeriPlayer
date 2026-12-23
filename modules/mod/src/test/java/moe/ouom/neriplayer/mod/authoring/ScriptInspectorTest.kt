@@ -147,5 +147,9 @@ class ScriptInspectorTest {
             ),
             ScriptOutline.of(text).map { "${it.kind} ${it.name} ${it.line} ${it.depth}" }
         )
+        assertEquals(
+            "files that others import", listOf("getJson", "toSong", "Player", "main"),
+            ScriptOutline.of("export async function getJson(url) {}\nexport const toSong = (item) => ({})\nexport class Player {}\nexport default function main() {}").map(OutlineItem::name)
+        )
     }
 }

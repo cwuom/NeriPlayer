@@ -125,7 +125,7 @@ A `list` and controls that follow each other share one card. Put a `heading` or 
 
 A `heading`, `tabs`, `chips` or `pager` with `sticky: true` stops at the top while the content below scrolls on behind it. Inside a `pager` or `view` it does not stop.
 
-Icons are SVG paths on a 24×24 canvas, see [section 10 of the manual](./guide_EN.md#10-icons). For icons of the app the name is enough, such as `'PlayCircle'`. The names are listed in the [manual](./guide_EN.md#other-looks). Hosts of pictures and covers belong in `@permission network`. `data:` pictures work too.
+Icons are SVG paths on a 24×24 canvas, see [section 10 of the manual](./guide_EN.md#10-icons). For icons of the app the name is enough, such as `'PlayCircle'`. The names are listed in the [manual](./guide_EN.md#other-looks). Hosts of pictures and covers belong in `@permission network`. [Paths in the package](./packages_EN.md#5-pictures-data-and-large-files) such as `assets/cover.webp` work too.
 
 Later versions will have more kinds. An older app skips a `type` it does not know, writes a line to the log and shows the rest of the page. `hero`, `chips`, `pager`, `grid`, `chart`, `icon`, `view` and the rich text of this section came later. `neri.has('ui.blocks')` tells you that the app knows them.
 

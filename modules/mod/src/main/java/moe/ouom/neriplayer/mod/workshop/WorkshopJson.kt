@@ -30,6 +30,7 @@ internal fun describe(workshop: ModWorkshop, mod: InstalledMod): JsonObject = bu
     put("id", mod.id)
     put("name", mod.manifest.name)
     put("version", mod.manifest.version)
+    if (mod.isPackage) put("files", mod.files.size)
     put("running", mod.running)
     mod.halt?.let { put("stoppedBecause", mod.haltMessage) }
     put("parts", strings(workshop.bench.parts(mod)))
