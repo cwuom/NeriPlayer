@@ -13,10 +13,31 @@ namespace neri::crash {
 
 static_assert(std::atomic<int>::is_always_lock_free);
 
-inline bool tryClaimCrashLog(std::atomic<int>& handlingCrash) noexcept {
-    // 标志只决定日志归属，不发布其它数据
-    return handlingCrash.exchange(1, std::memory_order_relaxed) == 0;
-}
+/**
+ * 正在处理的故障数，第一个负责写报告和崩溃标记。
+ *
+ * 能继续运行的线程处理完要离开；要让进程退出的线程不离开。所以只要还有别的故障在，标记就不能撤，
+ * 否则后来那次真正的崩溃既没有自己的报告，也没有标记，下次启动看不出出过事。
+ */
+class ActiveFaults {
+public:
+    /** @return 是不是第一个，报告由它写 */
+    bool enter() noexcept {
+        return count_.fetch_add(1, std::memory_order_acq_rel) == 0;
+    }
+
+    bool isOnlyOne() const noexcept {
+        return count_.load(std::memory_order_acquire) == 1;
+    }
+
+    /** @return 离开时还有没有别的故障 */
+    bool leave() noexcept {
+        return count_.fetch_sub(1, std::memory_order_acq_rel) > 1;
+    }
+
+private:
+    std::atomic<int> count_{0};
+};
 
 inline bool invokePreviousSignalHandler(
     const struct sigaction& previous,

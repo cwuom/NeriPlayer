@@ -58,7 +58,7 @@ void testPreviousHandlerReceivesOriginalArguments() {
 }
 
 void testOnlyOneCallerClaimsCrashLog() {
-    std::atomic<int> handlingCrash{0};
+    neri::crash::ActiveFaults faults;
     std::atomic<int> ready{0};
     std::atomic<bool> start{false};
     bool firstWon = false;
@@ -68,7 +68,7 @@ void testOnlyOneCallerClaimsCrashLog() {
         while (!start.load(std::memory_order_acquire)) {
             std::this_thread::yield();
         }
-        won = neri::crash::tryClaimCrashLog(handlingCrash);
+        won = faults.enter();
     };
     std::thread first([&] { claimCrashLog(firstWon); });
     std::thread second([&] { claimCrashLog(secondWon); });
@@ -80,7 +80,25 @@ void testOnlyOneCallerClaimsCrashLog() {
     second.join();
 
     assert(firstWon != secondWon);
-    assert(!neri::crash::tryClaimCrashLog(handlingCrash));
+    assert(!faults.enter());
+}
+
+void testCrashFlagStaysWhileAnotherThreadIsStillFaulting() {
+    neri::crash::ActiveFaults faults;
+    assert(faults.enter());
+    assert(faults.isOnlyOne());
+    assert(!faults.leave());
+
+    // 第一个能恢复、第二个要让进程退出：第一个离开时必须知道还有别的故障
+    assert(faults.enter());
+    assert(!faults.enter());
+    assert(!faults.isOnlyOne());
+    assert(faults.leave());
+    assert(faults.isOnlyOne());
+
+    // 第二个也恢复了，之后的故障重新写报告
+    assert(!faults.leave());
+    assert(faults.enter());
 }
 
 void testFaultIsRetriedOnceBeforeItCountsAsFatal() {
@@ -132,6 +150,7 @@ void testKernelTellsARecoveredFaultFromAFatalOne() {
 int main() {
     testPreviousHandlerReceivesOriginalArguments();
     testOnlyOneCallerClaimsCrashLog();
+    testCrashFlagStaysWhileAnotherThreadIsStillFaulting();
     testFaultIsRetriedOnceBeforeItCountsAsFatal();
     testAlternatingFaultsCannotRetryForever();
 #ifdef __linux__
