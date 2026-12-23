@@ -73,9 +73,9 @@ class NeteasePodcastDetailViewModel(
             loading = !offlineMode,
             offlineMode = offlineMode
         )
-        if (offlineMode) return
         loadJob?.cancel()
         moreJob?.cancel()
+        if (offlineMode) return
         loadJob = viewModelScope.launch {
             try {
                 val detail = runCatching { repo.radioDetail(radio.id) }.getOrNull()

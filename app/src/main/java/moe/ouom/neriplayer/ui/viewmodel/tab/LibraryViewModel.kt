@@ -413,7 +413,7 @@ internal class LibraryNeteaseRefreshOwner(
     private val loadUserId: suspend () -> Long,
     private val loadPlaylists: suspend (Long) -> List<PlaylistSummary>,
     private val loadAlbums: suspend (Long) -> List<AlbumSummary>,
-    private val loadPodcasts: suspend () -> List<NeteasePodcastRadio>
+    private val loadPodcasts: suspend () -> List<NeteasePodcastRadio> = { emptyList() }
 ) {
     private var refreshJob: Job? = null
 

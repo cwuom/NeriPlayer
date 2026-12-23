@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.mapping.NeteasePodcastMapping
 import org.json.JSONObject
+import java.io.IOException
 
 private const val TAG = "NERI-NeteasePodcast"
 
@@ -89,10 +90,14 @@ class NeteasePodcastRepository(
         if (!client.hasLogin()) return NeteasePodcastPage()
         return withContext(Dispatchers.IO) {
             val raw = client.getSubscribedPodcastsCancellable(offset, limit)
-            val code = runCatching { JSONObject(raw).optInt("code", -1) }.getOrDefault(-1)
-            if (code == 301) {
-                NPLogger.w(TAG, "subscribed podcasts requires a valid session")
-                return@withContext NeteasePodcastPage()
+            val root = JSONObject(raw)
+            val code = root.optInt("code", -1)
+            if (code != 200) {
+                throw IOException("subscribed podcasts failed: code=$code")
+            }
+            val container = root.optJSONObject("result") ?: root
+            if (container.optJSONArray("djRadios") == null) {
+                throw IOException("subscribed podcasts response is missing djRadios")
             }
             NeteasePodcastMapping.parseRadioPage(raw, offset)
         }

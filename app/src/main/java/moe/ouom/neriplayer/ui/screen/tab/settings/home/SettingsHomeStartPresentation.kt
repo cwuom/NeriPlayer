@@ -31,8 +31,8 @@ internal fun isSettingsHomeStartAvailable(
     showContinue: Boolean,
     hasRecentUsage: Boolean,
     showBilibili: Boolean = false,
-    showPodcast: Boolean = false,
-    internationalLayout: InternationalHomeLayout? = null
+    internationalLayout: InternationalHomeLayout? = null,
+    showPodcast: Boolean = false
 ): Boolean = internationalLayout?.isHomeAvailable(hasRecentUsage)
     ?: (showTrending || showRadar || showRecommended || showPodcast || showBilibili || (showContinue && hasRecentUsage))
 

@@ -75,7 +75,7 @@ class NeteasePodcastDiscoverViewModel(
         viewModelScope.launch {
             repo.subscriptionChanges.collect {
                 if (_uiState.value.offlineMode) return@collect
-                val subscribed = runCatching { repo.subscribedAll() }.getOrDefault(emptyList())
+                val subscribed = runCatching { repo.subscribedAll() }.getOrNull() ?: return@collect
                 _uiState.update { it.copy(subscribed = subscribed) }
             }
         }
@@ -100,7 +100,7 @@ class NeteasePodcastDiscoverViewModel(
             try {
                 val categories = runCatching { repo.categories() }.getOrDefault(emptyList())
                 val recommended = runCatching { repo.recommended() }.getOrDefault(emptyList())
-                val subscribed = runCatching { repo.subscribedAll() }.getOrDefault(emptyList())
+                val subscribed = runCatching { repo.subscribedAll() }.getOrNull()
                 val selected = _uiState.value.selectedCategory
                 val hot = repo.hot(category = selected, offset = 0, limit = PAGE_SIZE)
                 _uiState.update { state ->
@@ -108,7 +108,7 @@ class NeteasePodcastDiscoverViewModel(
                         loading = false,
                         categories = categories,
                         recommended = recommended,
-                        subscribed = subscribed,
+                        subscribed = subscribed ?: state.subscribed,
                         hotRadios = if (state.selectedCategory == selected) hot.items else state.hotRadios,
                         hasMore = if (state.selectedCategory == selected) hot.hasMore else state.hasMore,
                         error = null
