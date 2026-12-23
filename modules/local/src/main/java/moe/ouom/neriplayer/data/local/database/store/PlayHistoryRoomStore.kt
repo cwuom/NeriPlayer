@@ -68,6 +68,13 @@ internal class PlayHistoryRoomStore(
         }
     }
 
+    /** 长音频播放中的位置只改这一行，返回 false 说明表里没有这首歌 */
+    suspend fun saveResumePosition(entry: PlayedEntry): Boolean = database.playHistoryDao().updateResumePosition(
+        identityKey = identityKey(entry),
+        resumePositionMs = entry.resumePositionMs,
+        playedAt = entry.playedAt
+    ) > 0
+
     suspend fun replaceAll(
         entries: List<PlayedEntry>,
         now: Long = System.currentTimeMillis()

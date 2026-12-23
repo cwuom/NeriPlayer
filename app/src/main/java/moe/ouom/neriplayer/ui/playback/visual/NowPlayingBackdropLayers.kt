@@ -40,7 +40,7 @@ internal fun NowPlayingBackdropLayers(frame: NowPlayingBackdropFrame) {
             accentCoverUrl,
             frame.cover.songKey,
             true,
-            frame.cover.assetRefreshKey,
+            31 * frame.cover.assetRefreshKey + frame.cover.retryKey,
             frame.background.offlineMode
         ),
         modifier = Modifier.fillMaxSize()
@@ -141,8 +141,8 @@ private fun NowPlayingDynamicBackdrop(frame: NowPlayingBackdropFrame) {
             .graphicsLayer { alpha = 0.80f },
         isDark = true,
         coverUrl = frame.cover.url,
-        refreshKey = frame.cover.assetRefreshKey,
+        refreshKey = frame.cover.retryKey,
         offlineMode = frame.background.offlineMode,
-        coverIdentityKey = frame.cover.songKey
+        coverIdentityKey = "${frame.cover.songKey}:${frame.cover.assetRefreshKey}"
     )
 }

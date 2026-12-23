@@ -42,8 +42,7 @@ internal fun ModPlaylistDetailScreen(
     val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
     val owner = rememberModContentOwner(opened.modId, mods)
-    // 编号一样的歌单，在另一个账号里可能是别人的。能不能改要听新的回答，删错了找不回来
-    val given = if (rememberSameSignIn(opened.modId, key, mods)) opened else opened.copy(editable = false)
+    val given = rememberStillOpen(opened, key, mods)
     LaunchedEffect(given, owner) { vm.show(ModBrowseRequest.Songs(given), owner) }
     val state = vm.shownTo(owner)
     // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单
@@ -70,7 +69,8 @@ internal fun ModPlaylistDetailScreen(
             onRemove = if (canRemove) ({ songs, onAgreed -> removing = ModSongRemoval(songs, onAgreed) }) else null,
             shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title),
             about = modPlaylistAbout(playlist),
-            actions = { ModSaveButton(target, tellPlatform = !playlist.editable) },
+            // 换了账号还没听到新的回答时，不知道这个编号现在是哪个歌单，先不能收藏
+            actions = { if (playlist.title.isNotEmpty()) ModSaveButton(target, tellPlatform = !playlist.editable) },
             menu = { close ->
                 ModPlaylistMenuItems(
                     remember(playlist) { ModPlaylistActions.of(playlist, mods) }, close,

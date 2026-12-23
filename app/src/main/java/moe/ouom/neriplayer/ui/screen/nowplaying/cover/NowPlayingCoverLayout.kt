@@ -44,7 +44,6 @@ internal fun buildNowPlayingCoverSource(
     coverUrl: String?,
     songKey: String?,
     songKeyAliases: List<String>,
-    downloadPresenceVersion: Int,
     assetRootGeneration: Long,
     assetSongRevision: Long,
     song: SongItem?
@@ -55,7 +54,7 @@ internal fun buildNowPlayingCoverSource(
         songKey = songKey,
         songKeyAliases = songKeyAliases,
         cacheKey = buildNowPlayingCoverCacheKey(
-            coverUrl, downloadPresenceVersion, assetRootGeneration, assetSongRevision
+            coverUrl, assetRootGeneration, assetSongRevision
         ),
         contentDescription = song?.displayName().orEmpty(),
         clearCover = clearCover

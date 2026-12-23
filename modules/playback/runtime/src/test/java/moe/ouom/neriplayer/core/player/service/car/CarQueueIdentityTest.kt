@@ -65,6 +65,24 @@ class CarQueueIdentityTest {
     }
 
     @Test
+    fun `replacing one song keeps every other computed entry`() {
+        val cache = CarQueueIdentityCache()
+        val songs = listOf(song(1), song(2), song(1), song(3))
+        val first = cache.entries(songs)
+        val updated = songs.toMutableList().apply { this[1] = songs[1].copy(durationMs = 9_000L) }
+
+        val second = cache.entries(updated)
+
+        assertEquals(first.map { it.id }, second.map { it.id })
+        for (index in listOf(0, 2, 3)) assertSame(first[index], second[index])
+        assertEquals(9_000L, second[1].song.durationMs)
+
+        // 前面的同一首歌被移走后，后面那首的编号要跟着变成第一次出现
+        val removed = cache.entries(listOf(song(4)) + songs.drop(1))
+        assertEquals(first[0].id, removed[2].id)
+    }
+
+    @Test
     fun `queue ids stay the sha-256 of each stable key and its occurrence`() {
         val songs = List(2_000) { song(it % 700L) }
         val digest = MessageDigest.getInstance("SHA-256")
