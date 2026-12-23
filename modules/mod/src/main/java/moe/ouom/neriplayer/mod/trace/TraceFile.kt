@@ -50,10 +50,6 @@ internal class TraceFile(private val store: ModStore, private val installed: (mo
         if (installed(modId)) write(modId, TraceRecord())
     }
 
-    /** 正在写的时候等它写完，之后就不会再写了 */
-    @Synchronized
-    fun settle() = Unit
-
     private fun write(modId: String, record: TraceRecord) {
         store.writeObject(modId, ModFile.Trace, json.encodeToJsonElement(record).jsonObject)
         changes.incrementAndGet()

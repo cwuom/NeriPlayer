@@ -375,7 +375,7 @@ internal class ModRuntime(
             val job = scope.launch(caller ?: EmptyCoroutineContext, start = CoroutineStart.LAZY) {
                 try {
                     val permission = broker.permissionOf(operation)
-                    settle(id, traces.request(modId, operation, permission, input, cause) { broker.handle(modId, operation, input) }, null)
+                    settle(id, traces.request(modId, operation, permission, input, cause) { broker.handle(modId, operation, input, it) }, null)
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {

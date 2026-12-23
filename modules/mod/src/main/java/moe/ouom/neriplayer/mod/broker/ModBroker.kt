@@ -71,7 +71,8 @@ internal class ModBroker(
 
     fun permissionOf(operation: String): ModPermission? = operations[operation]?.permission
 
-    suspend fun handle(modId: String, operation: String, input: JsonElement): JsonElement {
+    /** 权限核对过、动手之前调用 [allowed] */
+    suspend fun handle(modId: String, operation: String, input: JsonElement, allowed: suspend () -> Unit = {}): JsonElement {
         val target = operations[operation] ?: throw IOException("unknown operation: $operation")
         val permission = target.permission
         var mod = running(modId)
@@ -80,6 +81,7 @@ internal class ModBroker(
         if (permission != null && !mod.isGranted(permission)) {
             throw ModDeniedException(permission, "permission ${permission.id} is not granted")
         }
+        allowed()
         return target.run(mod, input)
     }
 

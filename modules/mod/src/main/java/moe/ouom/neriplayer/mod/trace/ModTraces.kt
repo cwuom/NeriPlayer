@@ -9,6 +9,8 @@ import kotlin.random.Random
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.intOrNull
@@ -47,7 +49,7 @@ class ModTraces internal constructor(
         val recent = TraceList(MAX_RECENT)
         val lasting = TraceList(MAX_LASTING, TraceList::crowded)
         val hosts = HashSet<String>()
-        val titles = HashMap<String, String>()
+        val titles = HashMap<TracePlaylist, String>()
         @Volatile
         var unsaved = false
     }
@@ -55,34 +57,52 @@ class ModTraces internal constructor(
     private val logs = ConcurrentHashMap<String, Log>()
     private val changes = AtomicInteger()
 
+    /** 取出内存里的到写进磁盘是一个整体，清空不能插在中间，不然清掉的又会写回去 */
+    private val writing = Mutex()
+
     /** 每次打开应用从不同的地方数起，不会和写进磁盘的那些重号 */
     private val ids = AtomicLong(Random.nextLong(Long.MAX_VALUE / 2))
 
     // ---------- 记录 ----------
 
     /** 应用叫模组做一件事并等它回答 */
-    internal suspend fun call(modId: String, cause: TraceCause, value: JsonElement, run: suspend () -> JsonElement): JsonElement =
-        during(modId, TraceSubject.read(TraceKind.Call, cause.name, value, permissionOf(cause.name)).copy(trial = cause.trial, since = now())) { run() }
+    internal suspend fun call(modId: String, cause: TraceCause, value: JsonElement, run: suspend () -> JsonElement): JsonElement {
+        val draft = TraceSubject.read(TraceKind.Call, cause.name, value, permissionOf(cause.name)).copy(trial = cause.trial, since = now())
+        return during(modId, { draft }) { run() }
+    }
 
     /** 应用通知模组一声 */
     internal fun event(modId: String, name: String, value: JsonElement) =
         add(modId, TraceSubject.read(TraceKind.Event, name, value, permissionOf(name)).at(now()))
 
-    /** 模组让应用做一件事 */
+    /**
+     * 模组让应用做一件事
+     *
+     * [run] 在核对过权限、动手之前调用 `allowed`，这时才去查歌单叫什么。被拒绝的只留下模组自己给的编号
+     */
     internal suspend fun request(
-        modId: String, operation: String, permission: ModPermission?, value: JsonElement, cause: TraceCause?, run: suspend () -> JsonElement
+        modId: String, operation: String, permission: ModPermission?, value: JsonElement, cause: TraceCause?,
+        run: suspend (allowed: suspend () -> Unit) -> JsonElement
     ): JsonElement {
-        val read = TraceSubject.read(TraceKind.Request, operation.take(MAX_NAME_CHARS), value, permission)
-        val draft = read.copy(
-            subject = read.subject ?: playlistOf(modId, operation, permission, value),
-            cause = cause?.name, trial = cause?.trial == true, since = now()
-        )
-        return during(modId, draft) { run() }.also { answer -> remember(modId, TraceSubject.titlesIn(operation, value, answer)) }
+        var draft = TraceSubject.read(TraceKind.Request, operation.take(MAX_NAME_CHARS), value, permission)
+            .copy(cause = cause?.name, trial = cause?.trial == true, since = now())
+        val playlist = if (draft.subject == null) TraceSubject.playlist(operation, value) else null
+        if (playlist != null) draft = draft.copy(subject = playlist.id)
+        val answer = during(modId, { draft }) {
+            run {
+                val title = playlist?.let { titleOf(modId, it) }
+                if (title != null) draft = draft.copy(subject = title, local = playlist.platform == null)
+            }
+        }
+        remember(modId, TraceSubject.titlesIn(operation, value, answer))
+        return answer
     }
 
     /** 应用按模组给的地址去取歌曲文件或封面 */
-    internal inline fun <T> media(modId: String, url: HttpUrl, run: () -> T): T =
-        during(modId, TraceEntry(TraceKind.Media, MEDIA, permission = ModPermission.Network.id, subject = TraceSubject.hostOf(url), since = now()), run)
+    internal inline fun <T> media(modId: String, url: HttpUrl, run: () -> T): T {
+        val draft = TraceEntry(TraceKind.Media, MEDIA, permission = ModPermission.Network.id, subject = TraceSubject.hostOf(url), since = now())
+        return during(modId, { draft }, run)
+    }
 
     /** 对方让它转去了另一个网站 */
     internal fun moved(modId: String, url: HttpUrl) = add(
@@ -97,14 +117,16 @@ class ModTraces internal constructor(
         if (find(modId)?.running != true) scope.launch { save(modId) }
     }
 
-    private inline fun <T> during(modId: String, draft: TraceEntry, run: () -> T): T {
+    /** [draftOf] 等做完才看，对着什么做的可能中途才知道 */
+    private inline fun <T> during(modId: String, draftOf: () -> TraceEntry, run: () -> T): T {
         val began = nanoTime()
         val answer = try {
             run()
         } catch (error: Throwable) {
-            add(modId, failed(modId, draft, error).took(nanoTime() - began))
+            add(modId, failed(modId, draftOf(), error).took(nanoTime() - began))
             throw error
         }
+        val draft = draftOf()
         val status = if (draft.name == FETCH) TraceProblem.ofStatus((answer as? JsonElement)?.primitive("status")?.intOrNull) else null
         val result = if (status == null) draft else draft.copy(result = TraceResult.Failed, problem = status)
         add(modId, result.took(nanoTime() - began))
@@ -153,19 +175,18 @@ class ModTraces internal constructor(
     // ---------- 歌单叫什么 ----------
 
     /** 列表读过就认得；没读过的，本地歌单在改之前查一次，平台的只留编号，不为了记一笔去联网 */
-    private suspend fun playlistOf(modId: String, operation: String, permission: ModPermission?, value: JsonElement): String? {
-        val id = TraceSubject.playlistId(operation, value) ?: return null
-        val known = logs[modId]?.let { log -> synchronized(log) { log.titles[id] } }
-        if (known != null || (permission != ModPermission.LibraryRead && permission != ModPermission.LibraryWrite)) return known ?: id
-        return playlistTitle(id)?.also { remember(modId, mapOf(id to it)) }
+    private suspend fun titleOf(modId: String, playlist: TracePlaylist): String? {
+        val known = logs[modId]?.let { log -> synchronized(log) { log.titles[playlist] } }
+        if (known != null || playlist.platform != null) return known
+        return playlistTitle(playlist.id)?.also { remember(modId, mapOf(playlist to it)) }
     }
 
-    private fun remember(modId: String, titles: Map<String, String>) {
+    private fun remember(modId: String, titles: Map<TracePlaylist, String>) {
         if (titles.isEmpty()) return
         val log = logs[modId] ?: return
         synchronized(log) {
             if (log.titles.size + titles.size > MAX_TITLES) log.titles.clear()
-            titles.entries.take(MAX_TITLES).forEach { (id, title) -> log.titles[id] = title }
+            titles.entries.take(MAX_TITLES).forEach { (playlist, title) -> log.titles[playlist] = title }
         }
     }
 
@@ -183,21 +204,22 @@ class ModTraces internal constructor(
 
     /** 没有新内容时不碰磁盘。模组已经停用的，写完以后放掉内存 */
     internal suspend fun save(modId: String) {
-        val log = logs[modId] ?: return
-        val news = synchronized(log) { if (log.unsaved) log.lasting.toList().also { log.unsaved = false } else null }
-        if (news != null) try {
-            withContext(Dispatchers.IO) { file.add(modId, news) }
-        } catch (error: IOException) {
-            NPLogger.w("ModTraces", "the trace of $modId could not be saved", error)
-            log.unsaved = true
+        writing.withLock {
+            val log = logs[modId] ?: return
+            val news = synchronized(log) { if (log.unsaved) log.lasting.toList().also { log.unsaved = false } else null }
+            if (news != null) try {
+                withContext(Dispatchers.IO) { file.add(modId, news) }
+            } catch (error: IOException) {
+                NPLogger.w("ModTraces", "the trace of $modId could not be saved", error)
+                log.unsaved = true
+            }
+            logs.computeIfPresent(modId) { _, kept -> if (kept !== log || kept.unsaved || find(modId)?.running == true) kept else null }
         }
-        logs.computeIfPresent(modId) { _, kept -> if (kept !== log || kept.unsaved || find(modId)?.running == true) kept else null }
     }
 
-    /** 模组已经卸载，文件由调用的人删掉 */
+    /** 模组已经卸载，文件由调用的人删掉。正在写的时候等它写完，之后就不会再写了 */
     internal suspend fun forget(modId: String) {
-        logs.remove(modId)
-        withContext(Dispatchers.IO) { file.settle() }
+        writing.withLock { logs.remove(modId) }
     }
 
     internal fun holds(modId: String): Boolean = logs.containsKey(modId)
@@ -208,8 +230,10 @@ class ModTraces internal constructor(
     fun view(modId: String) = ModTraceView(modId)
 
     suspend fun clear(modId: String) {
-        logs.remove(modId)
-        withContext(Dispatchers.IO) { file.clear(modId) }
+        writing.withLock {
+            logs.remove(modId)
+            withContext(Dispatchers.IO) { file.clear(modId) }
+        }
         changes.incrementAndGet()
     }
 

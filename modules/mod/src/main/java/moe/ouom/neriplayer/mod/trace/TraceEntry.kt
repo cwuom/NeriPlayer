@@ -43,6 +43,8 @@ data class TraceEntry(
     val id: Long = 0L,
     val permission: String? = null,
     val subject: String? = null,
+    /** [subject] 是用户本地歌单的名字，看得到它的人要有读歌单的权限 */
+    val local: Boolean = false,
     val place: String? = null,
     val items: Int = 0,
     val on: Boolean? = null,

@@ -61,8 +61,8 @@ class TraceCostTest {
 
         val off = nanosPerRun { answer() }
         val event = nanosPerRun { clock += 200; traces.event("a", "lyrics.word", word) }
-        val repeated = nanosPerRun { traces.request("a", "http.fetch", ModPermission.Network, fetch, cause, answer) }
-        val fresh = nanosPerRun { clock += 100; traces.request("b", "http.fetch", ModPermission.Network, hosts[it % hosts.size], cause, answer) }
+        val repeated = nanosPerRun { traces.request("a", "http.fetch", ModPermission.Network, fetch, cause) { answer() } }
+        val fresh = nanosPerRun { clock += 100; traces.request("b", "http.fetch", ModPermission.Network, hosts[it % hosts.size], cause) { answer() } }
         println("trace cost per call: off %.0f ns, counted event %.0f ns, repeated request %.0f ns, new entry in a full list %.0f ns".format(off, event, repeated, fresh))
         assertTrue("$event $repeated $fresh", maxOf(event, repeated, fresh) < MAX_NANOS)
     }
