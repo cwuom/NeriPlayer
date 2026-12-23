@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.library
 
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.CURRENT_SYNC_METADATA_VERSION
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
@@ -36,6 +37,9 @@ internal object SongMapping {
                 coverUrl = song.coverUrl?.let(::toServerCover), mediaUri = ref.mediaUri, channelId = SERVER, audioId = ref.audioId
             )
         }
+        Platform.MOD -> ModSongRef.fromAudioId(song.id)?.let { ref ->
+            song.base(ref.numericId).copy(mediaUri = ref.mediaUri, channelId = ModSongRef.CHANNEL, audioId = ref.audioId)
+        }
     }
 
     fun toSong(sync: SyncSong): Song {
@@ -48,6 +52,9 @@ internal object SongMapping {
             durationMs = sync.durationMs,
             coverUrl = sync.customCoverUrl.orIfBlank(sync.coverUrl.orEmpty()).ifBlank { null }
         )
+        (ModSongRef.fromAudioId(sync.audioId.takeIf { sync.channelId == ModSongRef.CHANNEL }) ?: ModSongRef.fromMediaUri(sync.mediaUri))?.let {
+            return shown.copy(platform = Platform.MOD, id = it.audioId)
+        }
         ServerSongs.find(sync.mediaUri, sync.audioId.takeIf { sync.channelId == SERVER })?.let { (profile, id) ->
             return shown.copy(platform = Platform.SUBSONIC, id = "$profile/$id", coverUrl = shown.coverUrl?.let(::fromServerCover))
         }
@@ -94,7 +101,7 @@ internal object SongMapping {
 
     /** 键的格式是 `编号|来源|地址`，早期数据的第二段是专辑名 */
     private fun channelOf(identityKey: String): String? =
-        identityKey.substringAfter('|', "").substringBefore('|').takeIf { it in setOf(NETEASE, BILIBILI, YOUTUBE, SERVER) }
+        identityKey.substringAfter('|', "").substringBefore('|').takeIf { it in setOf(NETEASE, BILIBILI, YOUTUBE, SERVER, ModSongRef.CHANNEL) }
 
     private fun Song.base(id: Long) = SyncSong(
         id = id, name = title, artist = artist, album = album, durationMs = durationMs,

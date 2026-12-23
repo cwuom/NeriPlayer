@@ -147,7 +147,29 @@ internal class BiliApi(private val http: HttpTransport) {
                 )
             }
 
-    suspend fun favoriteFolder(ref: CollectionRef): CollectionDetail {
+    /** 收藏夹里所有视频的数字编号，不含音频和合集 */
+    suspend fun favoriteIds(folder: Long): List<Long> =
+        get(appendQuery("https://api.bilibili.com/x/v3/fav/resource/ids", mapOf("media_id" to folder.toString(), "platform" to "web")))
+            .requireBiliOk("favorite ids").list("data").filter { it.int("type") == 2 }.mapNotNull { it.long("id") }
+
+    /** 只有自己看得到的新收藏夹，返回编号 */
+    suspend fun createFavorites(title: String): Long =
+        act("https://api.bilibili.com/x/v3/fav/folder/add", mapOf("title" to title, "privacy" to "1"))["data"].long("id")
+            ?: throw NeriException(ErrorKind.BAD_RESPONSE, "bilibili did not say which folder was created")
+
+    suspend fun addFavorite(folder: Long, aid: Long) {
+        act("https://api.bilibili.com/x/v3/fav/resource/deal", mapOf("rid" to aid.toString(), "type" to "2", "add_media_ids" to folder.toString()))
+    }
+
+    suspend fun removeFavorites(folder: Long, aids: List<Long>) {
+        act(
+            "https://api.bilibili.com/x/v3/fav/resource/batch-del",
+            mapOf("resources" to aids.joinToString(",") { "$it:2" }, "media_id" to folder.toString(), "platform" to "web")
+        )
+    }
+
+    /** [isWhole] 时必须读完整，读不完就抛出 */
+    suspend fun favoriteFolder(ref: CollectionRef, isWhole: Boolean = false): CollectionDetail {
         val songs = ArrayList<Song>()
         var cover = ref.coverUrl
         var page = 1
@@ -162,6 +184,7 @@ internal class BiliApi(private val http: HttpTransport) {
             data.list("medias").mapNotNullTo(songs) { it.toFavoriteSong() }
             if (!data.bool("has_more")) break
             page++
+            if (isWhole && page > MAX_FAVORITE_PAGES) throw NeriException(ErrorKind.BAD_RESPONSE, "the folder ${ref.id} is too long to be read completely")
             // 连续翻页太快会触发 412 风控
             delay(PAGE_GAP_MS)
         }

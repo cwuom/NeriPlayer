@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.net
 
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.kmp.mod.ModTrouble
 
 enum class ErrorKind {
     /** 没有网络或连不上服务器 */
@@ -22,6 +23,8 @@ enum class ErrorKind {
     NAME_INVALID,
     /** 已经有同名歌单，或用了系统歌单的名字 */
     NAME_TAKEN,
+    /** 模组出的问题，说明在 [NeriException.trouble] 里 */
+    MOD,
     UNKNOWN
 }
 
@@ -29,7 +32,8 @@ enum class ErrorKind {
 class NeriException(
     val kind: ErrorKind,
     message: String,
-    cause: Throwable? = null
+    cause: Throwable? = null,
+    val trouble: ModTrouble? = null
 ) : Exception(message, cause)
 
 internal fun Throwable.toNeriException(): NeriException =

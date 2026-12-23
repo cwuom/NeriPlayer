@@ -1,0 +1,100 @@
+package moe.ouom.neriplayer.kmp.mod
+
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.Volatile
+import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.data.ltw.mapping.DefaultListenTogetherSongMapper
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.ShownLabels
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.together.RoomSongs
+
+/**
+ * 模组系统用安卓的歌曲结构，播放器和曲库用 [Song]，两边从这里来回换算。
+ *
+ * 安卓结构里没有歌手链接这些内容，换回来时从最近交出去过的歌里补
+ */
+internal class SongBridge(private val library: LibraryStore) {
+    /** 分新旧两代，新的记满就把上一代整个丢掉 */
+    @Volatile
+    private var recent = ConcurrentHashMap<String, Song>()
+
+    @Volatile
+    private var older = ConcurrentHashMap<String, Song>()
+    private val rooms = DefaultListenTogetherSongMapper(isLocalSong = { it.channelId == ListenTogetherChannels.LOCAL }, localAlbumIdentity = "")
+
+    fun item(song: Song): SongItem = shape(song).also { remember(identity(it), song) }
+
+    private fun remember(identity: String, song: Song) {
+        if (recent.size >= MAX_KNOWN) {
+            older = recent
+            recent = ConcurrentHashMap()
+        }
+        recent[identity] = song
+    }
+
+    private fun known(identity: String): Song? = recent[identity] ?: older[identity]?.also { recent[identity] = it }
+
+    fun items(songs: List<Song>): List<SongItem> = songs.map(::item)
+
+    /** 换算时按现在显示的样子写，模组改过的歌名也在里面 */
+    private fun shape(song: Song): SongItem {
+        val item = RoomSongs.convert(song)
+        if (ShownLabels.original(song) === song) return item
+        return item.copy(name = song.title, artist = song.artist, coverUrl = song.coverUrl?.takeIf { it.startsWith("http") } ?: item.coverUrl)
+    }
+
+    /** 本地文件只认得应用自己给出去过的，或者曲库里还有的 */
+    suspend fun song(item: SongItem): Song? {
+        val base = known(identity(item))
+            ?: if (item.channelId == ListenTogetherChannels.LOCAL) library.localSongs().firstOrNull { it.key == item.audioId } ?: return null
+            else RoomSongs.toSong(item)
+        return shown(item, base)
+    }
+
+    suspend fun songs(items: List<SongItem>): List<Song> = items.mapNotNull { song(it) }
+
+    /** [change] 只挑选、排序和改显示的名字。没有改动时原样返回 [songs]，界面不用重画 */
+    suspend fun arranged(songs: List<Song>, change: suspend (List<SongItem>) -> List<SongItem>): List<Song> {
+        val items = songs.map(::shape)
+        val changed = change(items)
+        if (changed === items) return songs
+        val originals = HashMap<String, Song>(songs.size * 2)
+        items.forEachIndexed { index, item -> originals.getOrPut(identity(item)) { songs[index] } }
+        return changed.mapNotNull { item -> originals[identity(item)]?.let { shown(item, it) } }
+    }
+
+    private fun shown(item: SongItem, base: Song): Song {
+        val before = shape(base)
+        if (item.name == before.name && item.artist == before.artist && item.coverUrl == before.coverUrl) return base
+        val changed = base.copy(title = item.name, artist = item.artist, coverUrl = item.coverUrl ?: base.coverUrl)
+        // 自己音源的歌以模组这次给的为准；改别处来的歌只是换个样子显示，存下来的仍是原来的
+        return if (SongLabels.original(item) === item) changed else ShownLabels.remember(base, changed)
+    }
+
+    /** 只凭平台编号还原一首歌，不联网 */
+    fun rebuild(track: ListenTogetherTrack): SongItem = with(rooms) { track.toSongItem() }
+
+    private fun identity(item: SongItem) = "${item.channelId}|${item.id}|${item.audioId}|${item.subAudioId}"
+
+    private companion object {
+        const val MAX_KNOWN = 5_000
+    }
+}
+
+private val address = Regex("https?://\\S+")
+
+/** 模组系统只认得 IOException。说明会进模组的日志、交到脚本手里，地址里可能带着登录信息，一律去掉 */
+internal suspend fun <T> forMods(request: suspend () -> T): T = try {
+    request()
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (refused: NeriException) {
+    throw IOException(refused.message.orEmpty().replace(address, "").trim().ifEmpty { "the request failed" }, refused)
+}

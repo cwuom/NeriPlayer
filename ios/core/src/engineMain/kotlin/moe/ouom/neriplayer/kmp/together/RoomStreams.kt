@@ -61,7 +61,7 @@ internal object RoomStreams {
         Platform.NETEASE -> ListenTogetherChannels.NETEASE
         Platform.BILIBILI -> ListenTogetherChannels.BILIBILI
         Platform.YOUTUBE -> ListenTogetherChannels.YOUTUBE_MUSIC
-        Platform.LOCAL, Platform.SUBSONIC -> null
+        Platform.LOCAL, Platform.SUBSONIC, Platform.MOD -> null
     }
 
     private fun source(platform: Platform): String = when (platform) {

@@ -55,10 +55,13 @@ fun createModManager(scope: CoroutineScope, host: ModHost): ModManager = ModMana
         vault = host.vault,
         appVersion = host.appVersion,
         language = host.language,
-        readRuntimeScript = host.readAsset,
+        readRuntimeScript = { name -> host.readAsset(name).withoutPorts() },
         bundle = BundledMods(host.installStamp) { id -> host.readAsset("bundled/$id.js") },
         connector = platformConnector(),
         now = System::currentTimeMillis,
         tunnelled = host.tunnelled
     )
 )
+
+/** 这里开不了端口，`neri.has('server')` 要如实说没有，脚本才会走它准备的另一条路 */
+internal fun String.withoutPorts(): String = replaceFirst("'url', 'server',", "'url',")

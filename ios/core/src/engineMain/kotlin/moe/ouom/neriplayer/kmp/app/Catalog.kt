@@ -69,6 +69,7 @@ class Catalog internal constructor(
             Platform.SUBSONIC -> subsonic.search(
                 serverId ?: firstServer() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "no music server"), keyword, kind, page
             )
+            Platform.MOD -> SearchPage()
             Platform.LOCAL -> {
                 val words = keyword.lowercase().split(' ').filter { it.isNotBlank() }
                 SearchPage(
@@ -99,7 +100,7 @@ class Catalog internal constructor(
             }
             Platform.YOUTUBE -> youtube.detail(ref)
             Platform.SUBSONIC -> subsonic.detail(ref)
-            Platform.LOCAL -> throw NeriException(ErrorKind.UNAVAILABLE, "no detail page for local files")
+            Platform.LOCAL, Platform.MOD -> throw NeriException(ErrorKind.UNAVAILABLE, "no detail page for ${ref.platform.name}")
         }
     }
 
@@ -114,7 +115,7 @@ class Catalog internal constructor(
             Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let { if (isItems) netease.artistAlbums(ref.id, it) else netease.artistSongs(ref.id, it) }
             Platform.BILIBILI -> (cursor?.toIntOrNull() ?: 1).let { if (isItems) creators.contents(ref, it) else creators.videos(ref, it) }
             Platform.YOUTUBE -> youtube.more(ref, cursor)
-            Platform.SUBSONIC, Platform.LOCAL -> SearchPage()
+            Platform.SUBSONIC, Platform.LOCAL, Platform.MOD -> SearchPage()
         }
     }
 

@@ -72,6 +72,11 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.mod.LibraryEdits
+import moe.ouom.neriplayer.kmp.mod.Mods
+import moe.ouom.neriplayer.kmp.mod.ModsConfig
+import moe.ouom.neriplayer.kmp.mod.createMods
+import moe.ouom.neriplayer.kmp.mod.hostAccounts
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
@@ -115,7 +120,8 @@ class CoreConfig(
     /** 在其他设备的同步记录里显示的名字 */
     val deviceName: String,
     /** 界面语言，YouTube Music 的栏目名跟着它走 */
-    val language: String = "zh-CN"
+    val language: String = "zh-CN",
+    val mods: ModsConfig = ModsConfig(homePath = "$syncPath-mods", assetsPath = "", appVersion = "", installStamp = "", language = language)
 )
 
 @Serializable
@@ -262,6 +268,23 @@ class MusicCore internal constructor(
 
     /** 歌单、历史和统计的备份文件，和安卓通用 */
     val backup: LibraryArchive = LibraryArchive(libraryContext, config) { reloadLibrary() }
+
+    /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
+    val mods: Mods = createMods(
+        config.mods, vault, scope, mainDispatcher, player, library, netease,
+        lyricTexts = { lyricsRepository.texts(it, null) },
+        edits = object : LibraryEdits {
+            override val syncsFavorites: Boolean get() = syncFavoritesToNetease && accounts.value.netease != null
+            override suspend fun setFavorite(song: Song, favorite: Boolean) = this@MusicCore.setFavorite(song, favorite)
+            override suspend fun add(playlistId: Long, songs: List<Song>): Int = addToPlaylist(playlistId, songs)
+            override suspend fun remove(playlistId: Long, keys: List<String>) = removeFromPlaylist(playlistId, keys)
+        }
+    ) { songs ->
+        hostAccounts(
+            songs, neteaseTransport, netease, neteaseLibrary, neteaseUser = { accounts.value.netease?.userId?.toLongOrNull() },
+            bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount
+        )
+    }
 
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
 
@@ -471,6 +494,7 @@ class MusicCore internal constructor(
         Platform.BILIBILI -> bili.resolve(song, quality)
         Platform.YOUTUBE -> youtube.resolve(song, quality)
         Platform.SUBSONIC -> subsonic.resolve(song)
+        Platform.MOD -> throw NeriException(ErrorKind.UNAVAILABLE, "mod songs come from their mod")
         Platform.LOCAL -> throw NeriException(ErrorKind.UNAVAILABLE, "local songs are already on this device")
     }
 
@@ -615,7 +639,7 @@ class MusicCore internal constructor(
             Platform.BILIBILI -> state.bilibili?.let { bili.favoriteFolders(it.userId.toLong()) }.orEmpty()
             Platform.YOUTUBE -> if (state.youtube == null) emptyList() else withContext(Dispatchers.Default) { youtubeCatalog.library() }
             Platform.SUBSONIC -> serverId?.let { subsonic.playlists(it) }.orEmpty()
-            Platform.LOCAL -> emptyList()
+            Platform.LOCAL, Platform.MOD -> emptyList()
         }
     }
 

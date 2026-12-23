@@ -83,7 +83,7 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             put("offset", offset.toString())
             put("total", "true")
         }
-        val web = transport.weapi("/cloudsearch/get/web", params)
+        val web = transport.weapi("/cloudsearch/get/web", params = params)
         if (web.int("code") == 200 && web["result"] is JsonObject) return web
         return transport.eapi("/cloudsearch/pc", params = params)
     }
@@ -298,8 +298,8 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             put("includeVideo", "true")
         }.requireNeteaseOk("user playlists").list("playlist").mapNotNull { it.toNeteasePlaylist() }
 
-    suspend fun setLiked(songId: String, liked: Boolean) {
-        transport.weapi("/radio/like") {
+    suspend fun setLiked(songId: String, liked: Boolean, pinned: Any? = null) {
+        transport.weapi("/radio/like", pinned) {
             put("alg", "itembased")
             put("trackId", songId)
             put("like", liked)

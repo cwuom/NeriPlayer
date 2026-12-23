@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import moe.ouom.neriplayer.platform.youtube.api.auth.toJson
 import moe.ouom.neriplayer.platform.youtube.api.parser.YouTubeMusicParser
 import moe.ouom.neriplayer.platform.youtube.api.parser.parseYouTubeAccountProfile
+import moe.ouom.neriplayer.platform.youtube.api.transport.accountSessionIdentity
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeInnertubeRequestHeaders
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubePageRequestHeaders
 import moe.ouom.neriplayer.platform.youtube.api.transport.effectiveCookieHeader
@@ -20,6 +21,9 @@ class YouTubeLogin private constructor(private val auth: YouTubeAuthBundle, val 
         this(YouTubeAuthBundle(cookies = cookies, xGoogAuthUser = authUser, userAgent = userAgent, savedAt = nowMs).normalized(nowMs), "", "")
 
     val hasAccount: Boolean get() = auth.hasLoginCookies()
+
+    /** 同一次登录一直不变，续期也不变。由登录信息拼成，只能拿来比较，不能写进日志或交给别处 */
+    val identity: String get() = auth.accountSessionIdentity()
 
     fun pageHeaders(): Map<String, String> = auth.buildYouTubePageRequestHeaders(
         original = linkedMapOf("Cache-Control" to "no-cache", "Pragma" to "no-cache"),

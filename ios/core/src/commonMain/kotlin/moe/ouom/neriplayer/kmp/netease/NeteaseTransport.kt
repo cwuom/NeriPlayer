@@ -47,9 +47,14 @@ internal class NeteaseTransport(private val http: HttpTransport) {
         return if (active.loggedIn) cookies(active) else null
     }
 
-    suspend fun weapi(path: String, params: JsonObjectBuilder.() -> Unit = {}): JsonObject =
+    /** 记下现在登录的这一次，交给 [weapi] 就只认它；没登录时是 null */
+    suspend fun pin(): Any? = lock.withLock { session.takeIf { it.loggedIn } }
+
+    /** [pinned] 之后换过账号或退出时直接失败，免得改到另一个账号里 */
+    suspend fun weapi(path: String, pinned: Any? = null, params: JsonObjectBuilder.() -> Unit = {}): JsonObject =
         withContext(Dispatchers.Default) {
             val active = lock.withLock { session }
+            if (pinned != null && pinned !== active) throw NeriException(ErrorKind.LOGIN_REQUIRED, "the netease account changed")
             if (active.loggedIn && cookies(active)["__csrf"] == null) fetchCsrf(active)
             val csrf = cookies(active)["__csrf"].orEmpty()
             post(

@@ -72,7 +72,6 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/qqmusic/search/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/lyrics/BiliSubtitleParser.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/lyrics/**/*.kt
 !modules/platform/src/main/java/moe/ouom/neriplayer/platform/lyrics/search/Chinese*.kt
-!modules/platform/src/main/java/moe/ouom/neriplayer/platform/lyrics/search/SearchManager.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/search/api/**/*.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/search/SearchTextMatcher.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/json/JsonArrayExtensions.kt
