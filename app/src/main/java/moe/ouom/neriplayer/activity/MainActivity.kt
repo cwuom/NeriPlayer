@@ -169,6 +169,7 @@ import moe.ouom.neriplayer.ui.dialog.StoragePermissionStartupAudit
 import moe.ouom.neriplayer.ui.dialog.offerFromEvent
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
+import moe.ouom.neriplayer.ui.util.ProvideLaidOutWindowInfo
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.onboarding.StartupOnboardingScreen
 import moe.ouom.neriplayer.ui.screen.safemode.SafeModeScreen
@@ -410,9 +411,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 LocalActivity provides this@MainActivity,
                 LocalActivityResultRegistryOwner provides this@MainActivity,
                 LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
-                LocalOverlayNavigationBarHidden provides navigationBarHidden,
-                content = content
-            )
+                LocalOverlayNavigationBarHidden provides navigationBarHidden
+            ) {
+                ProvideLaidOutWindowInfo(content)
+            }
         }
     }
 
