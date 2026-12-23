@@ -375,19 +375,24 @@ internal class AnimatedOutlinedLyricTextView(context: Context) : View(context) {
         val layout = wrappedLayout ?: return
         canvas.withSave {
             translate(paddingLeft + outlinePaint.strokeWidth, paddingTop.toFloat())
-            layout.clipReveal(this, revealProgress, maxOf(outlinePaint.strokeWidth, shadowBlurRadiusPx))
-            layout.draw(this, baseFillPaint)
-            if (outlinePaint.strokeWidth > 0f || shadowBlurRadiusPx > 0f) {
-                val layer = saveLayer(
-                    -paddingLeft.toFloat(), -paddingTop.toFloat(),
-                    width.toFloat(), height.toFloat(), null
-                )
-                layout.draw(this, if (outlinePaint.strokeWidth > 0f) outlinePaint else fillPaint)
-                eraseFillPaint.xfermode = eraseFillXfermode
-                layout.draw(this, eraseFillPaint)
-                eraseFillPaint.xfermode = null
-                restoreToCount(layer)
+            layout.drawRevealed(this, revealProgress, maxOf(outlinePaint.strokeWidth, shadowBlurRadiusPx)) {
+                drawWrappedLayers(this, layout)
             }
+        }
+    }
+
+    private fun drawWrappedLayers(canvas: Canvas, layout: FloatingLyricsWrappedLayout) {
+        layout.draw(canvas, baseFillPaint)
+        if (outlinePaint.strokeWidth > 0f || shadowBlurRadiusPx > 0f) {
+            val layer = canvas.saveLayer(
+                -paddingLeft.toFloat(), -paddingTop.toFloat(),
+                width.toFloat(), height.toFloat(), null
+            )
+            layout.draw(canvas, if (outlinePaint.strokeWidth > 0f) outlinePaint else fillPaint)
+            eraseFillPaint.xfermode = eraseFillXfermode
+            layout.draw(canvas, eraseFillPaint)
+            eraseFillPaint.xfermode = null
+            canvas.restoreToCount(layer)
         }
     }
 

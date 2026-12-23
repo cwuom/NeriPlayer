@@ -345,12 +345,11 @@ fun SyncedLyricsView(
         derivedStateOf { listState.isScrollInProgress && !isAutoScrolling }
     }
 
+    val lineSpacingScale = LocalLyricLineSpacingScale.current
+    // 列表末尾滚不到头，行距变了当前行会偏离原位，要重新对齐
     LaunchedEffect(
-        lyricScrollSessionKey,
-        currentIndex,
-        displayLyrics.size,
-        isUserInteracting,
-        manualClearHoldIndex
+        lyricScrollSessionKey, currentIndex, displayLyrics.size,
+        isUserInteracting, manualClearHoldIndex, lineSpacingScale
     ) {
         if (!shouldAutoScrollLyricViewport(
                 currentIndex = currentIndex,
@@ -408,8 +407,8 @@ fun SyncedLyricsView(
         contentAlignment = Alignment.Center
     ) {
         val density = LocalDensity.current
-        val lineSpacingScale = LocalLyricLineSpacingScale.current
-        val effectiveCenterPadding = centerPadding * lineSpacingScale
+        val effectiveCenterPadding =
+            density.spacedLyricCenterPadding(maxHeight, centerPadding, lineSpacingScale, fontSize)
         val centerPad = density.syncedLyricCenterPadding(maxHeight, effectiveCenterPadding, fontSize)
         val maxTextWidth = (maxWidth - 48.dp).coerceAtLeast(0.dp)
         val embeddedOverflowPadding = resolveEmbeddedLyricHorizontalOverflowPadding(

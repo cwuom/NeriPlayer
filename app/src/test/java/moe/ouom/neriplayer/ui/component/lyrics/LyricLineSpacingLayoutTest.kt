@@ -7,6 +7,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -15,6 +17,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import org.junit.Assert.assertEquals
@@ -115,6 +118,66 @@ class LyricLineSpacingLayoutTest {
         assertWrappedRowsFollowTheSpacing()
         for (text in listOf("一句歌词", "短句")) assertRowHeightIsConstant(text)
     }
+
+    @Test
+    fun `one of the last lines moves to its place again on the cover page`() {
+        var restarts by mutableIntStateOf(0)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
+                key(restarts) {
+                    SyncedLyricsView(
+                        lyrics = List(40) { LyricEntry("Line $it", it * 1_000L, (it + 1) * 1_000L) },
+                        currentTimeMs = 38_500L,
+                        modifier = Modifier.size(320.dp, 640.dp),
+                        lyricBlurEnabled = false,
+                        visualEffectsEnabled = false
+                    )
+                }
+            }
+        }
+        for (scale in listOf(0.5f, 2f, 1f)) {
+            composeRule.runOnIdle { spacingScale = scale }
+            composeRule.mainClock.advanceTimeBy(2_000L)
+            composeRule.waitForIdle()
+            val afterTheChange = top("Line 38")
+            // 重新打开页面时的位置就是应有的位置
+            composeRule.runOnIdle { restarts++ }
+            composeRule.mainClock.advanceTimeBy(2_000L)
+            composeRule.waitForIdle()
+            assertEquals("scale $scale", top("Line 38"), afterTheChange, 1f)
+        }
+    }
+
+    @Test
+    fun `wide spacing does not push the sung line out of a short pane`() {
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLyricLineSpacingScale provides spacingScale) {
+                SyncedLyricsView(
+                    lyrics = List(9) { LyricEntry("Line $it", it * 1_000L, (it + 1) * 1_000L) },
+                    currentTimeMs = 4_500L,
+                    modifier = Modifier.size(320.dp, 40.dp),
+                    fontSize = 18.sp,
+                    centerPadding = 24.dp,
+                    lyricBlurEnabled = false,
+                    visualEffectsEnabled = false
+                )
+            }
+        }
+        val paneHeight = 40f * composeRule.density.density
+        for (scale in listOf(1f, 1.5f, 2f)) {
+            composeRule.runOnIdle { spacingScale = scale }
+            composeRule.mainClock.advanceTimeBy(2_000L)
+            composeRule.waitForIdle()
+            val bottom = top("Line 4") + node("Line 4").size.height
+            assertTrue("scale $scale: $bottom of $paneHeight", bottom <= paneHeight + 1f)
+        }
+    }
+
+    // 不受父布局裁剪的位置
+    private fun top(text: String) = node(text).positionInRoot.y
+
+    private fun node(text: String) =
+        composeRule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().first()
 
     @Test
     fun `only wrapped translations change height in full screen lyrics`() {

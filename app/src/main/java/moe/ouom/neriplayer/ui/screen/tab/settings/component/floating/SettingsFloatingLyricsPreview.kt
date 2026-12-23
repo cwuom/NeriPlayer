@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -45,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -280,14 +282,17 @@ private fun FloatingPreviewText(
 ) {
     val density = LocalDensity.current
     val effectWidthPx = with(density) { effectWidthDp.dp.toPx() }
-    val lineSpacingPx = remember(density, fontSizeSp, bold, lineSpacingScale) {
-        floatingPreviewLineSpacingPx(with(density) { fontSizeSp.sp.toPx() }, bold, lineSpacingScale)
+    val fontSizePx = with(density) { fontSizeSp.sp.toPx() }
+    val lineSpacingPx = remember(fontSizePx, bold, lineSpacingScale) {
+        floatingPreviewLineSpacingPx(fontSizePx, bold, lineSpacingScale)
     }
     val maxLines = if (wrapLines) 3 else 1
-    val wrapSpacingPx = if (wrapLines) lineSpacingPx else 0f
-    val lineHeight = with(density) { ((fontSizeSp + 4f).sp.toPx() + wrapSpacingPx).toSp() }
+    // 用 em：系统大字体下 sp 到像素不是等比换算，像素转回 sp 再排版会走样
+    val lineHeight = ((with(density) { (fontSizeSp + 4f).sp.toPx() } + lineSpacingPx) / fontSizePx).em
     val baseStyle = MaterialTheme.typography.bodyLarge.copy(
-        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+        // 首尾不加行高，单行高度就和悬浮窗一样只由字体决定，不随行距变化
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.Both)
     )
     val layers: @Composable (Modifier) -> Unit = { textModifier ->
         if (usesOutline) {
@@ -328,7 +333,7 @@ private fun FloatingPreviewText(
         )
     }
     // 第一行上方没有别的行，间距只加在后面几行的上方
-    Box(Modifier.previewLineSpacing(gapAbovePx = if (bold) 0f else lineSpacingPx, wrapSpacingPx = wrapSpacingPx)) {
+    Box(Modifier.previewGapAbove(if (bold) 0 else lineSpacingPx.roundToInt())) {
         if (wrapLines) {
             Box(modifier = Modifier.fillMaxWidth()) { layers(Modifier.fillMaxWidth()) }
         } else {
@@ -345,12 +350,10 @@ private fun floatingPreviewLineSpacingPx(fontSizePx: Float, bold: Boolean, lineS
     return resolveFloatingLyricsLineSpacingPx(paint.fontMetrics, fontSizePx, lineSpacingScale)
 }
 
-/** 每一行的行高都带着一份折行间距，首尾要退掉，这样单行高度和悬浮窗一样不随行距变化 */
-private fun Modifier.previewLineSpacing(gapAbovePx: Float, wrapSpacingPx: Float): Modifier =
+private fun Modifier.previewGapAbove(gapPx: Int): Modifier =
     layout { measurable, constraints ->
         val block = measurable.measure(constraints)
-        val height = (block.height + gapAbovePx - wrapSpacingPx).roundToInt().coerceAtLeast(0)
-        layout(block.width, height) { block.place(0, (gapAbovePx - wrapSpacingPx / 2f).roundToInt()) }
+        layout(block.width, (block.height + gapPx).coerceAtLeast(0)) { block.place(0, gapPx) }
     }
 
 /** 单行：放得下按对齐方式摆放；放不下时当前句横向滚动，后续句从起点裁切 */

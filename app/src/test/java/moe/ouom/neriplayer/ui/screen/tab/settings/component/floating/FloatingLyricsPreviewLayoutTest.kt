@@ -33,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -157,6 +158,31 @@ class FloatingLyricsPreviewLayoutTest {
         val wrapped = listOf(0.5f, 1f, 2f).map(::heightAt)
         assertTrue("tighter rows: $wrapped", wrapped[0] < wrapped[1])
         assertTrue("wider rows: $wrapped", wrapped[2] > wrapped[1])
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1200dp-h1000dp")
+    fun `line spacing keeps the height of one row at every text size`() {
+        // 系统大字体下 sp 到像素不是等比换算
+        RuntimeEnvironment.setFontScale(1.5f)
+        val preferences = mutableStateOf(FloatingLyricsPreferences(
+            showTranslation = false, sentenceCount = 1, longLineMode = FLOATING_LYRICS_LONG_LINE_WRAP
+        ))
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.testTag("lines")) { FloatingLyricsLines(preferences.value) }
+            }
+        }
+        for (fontSize in listOf(12f, 20f, 32f)) {
+            val heights = listOf(0.5f, 1f, 2f).map { scale ->
+                composeRule.runOnIdle {
+                    preferences.value = preferences.value.copy(fontSizeSp = fontSize, lineSpacingScale = scale)
+                }
+                composeRule.waitForIdle()
+                composeRule.onNodeWithTag("lines").fetchSemanticsNode().size.height
+            }
+            assertEquals("$fontSize sp: $heights", 1, heights.distinct().size)
+        }
     }
 
     private fun showPreview() = mutableStateOf(FloatingLyricsPreferences(

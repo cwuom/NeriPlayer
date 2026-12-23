@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.core.player.lyrics.floating
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.text.Layout
 import android.text.SpannableString
 import android.text.Spanned
@@ -11,6 +13,10 @@ import android.text.TextDirectionHeuristics
 import android.text.TextPaint
 import android.text.TextUtils
 import android.text.style.AlignmentSpan
+import android.text.style.CharacterStyle
+import android.text.style.UpdateAppearance
+import androidx.core.graphics.withClip
+import androidx.core.graphics.withSave
 
 /** Platform shaping and line breaking are computed once per text, style, alignment or width change. */
 internal class FloatingLyricsWrappedLayout(
@@ -22,8 +28,10 @@ internal class FloatingLyricsWrappedLayout(
 ) {
     private val paint = TextPaint(sourcePaint)
     private val revealPath = Path()
+    private val alignedText = physicallyAlignedText(text, alignmentFactor)
+    private val tightenedText = if (lineSpacingAdjustmentPx < 0f) SpannableString.valueOf(alignedText) else null
     private val layout = StaticLayout.Builder.obtain(
-        physicallyAlignedText(text, alignmentFactor), 0, text.length, paint, widthPx.coerceAtLeast(1)
+        tightenedText ?: alignedText, 0, text.length, paint, widthPx.coerceAtLeast(1)
     )
         .setAlignment(Layout.Alignment.ALIGN_CENTER)
         .setTextDirection(TextDirectionHeuristics.FIRSTSTRONG_LTR)
@@ -37,25 +45,74 @@ internal class FloatingLyricsWrappedLayout(
     val heightPx: Int get() = layout.height
     val lineCount: Int get() = layout.lineCount
 
-    fun clipReveal(canvas: Canvas, progress: Float, effectExtentPx: Float) {
+    /** Runs [drawText], which paints with [draw], for the part of the text that has been sung. */
+    fun drawRevealed(canvas: Canvas, progress: Float, effectExtentPx: Float, drawText: () -> Unit) {
+        val sungRows = progress.coerceIn(0f, 1f) * layout.lineCount
+        if (tightenedText != null && progress < 1f) {
+            drawTightenedRows(canvas, tightenedText, sungRows, effectExtentPx, drawText)
+        } else {
+            canvas.withSave {
+                clipToSungRows(this, sungRows, effectExtentPx)
+                drawText()
+            }
+        }
+    }
+
+    private fun clipToSungRows(canvas: Canvas, sungRows: Float, effectExtentPx: Float) {
         revealPath.rewind()
-        // 收紧行距后 getLineBottom 会落在字形底部以上，补回这一段才不会切掉 g、y 的下半截
-        val tightenedPx = (-lineSpacingAdjustmentPx).coerceAtLeast(0f)
-        for (line in 0 until layout.lineCount) {
-            val fraction = (progress * layout.lineCount - line).coerceIn(0f, 1f)
+        for (row in 0 until layout.lineCount) {
+            val fraction = (sungRows - row).coerceIn(0f, 1f)
             if (fraction <= 0f) break
-            val left = layout.getLineLeft(line)
-            val right = layout.getLineRight(line)
-            val isRtl = layout.getParagraphDirection(line) < 0
-            revealPath.addRect(
-                if (isRtl) right - (right - left) * fraction - effectExtentPx else left - effectExtentPx,
-                layout.getLineTop(line).toFloat() - effectExtentPx,
-                if (isRtl) right + effectExtentPx else left + (right - left) * fraction + effectExtentPx,
-                layout.getLineBottom(line).toFloat() + tightenedPx + effectExtentPx,
-                Path.Direction.CW
-            )
+            revealPath.addRect(revealedBounds(row, fraction, effectExtentPx), Path.Direction.CW)
         }
         canvas.clipPath(revealPath)
+    }
+
+    /**
+     * 收紧行距后，上一行 g、y 的下半截会伸进下一行的范围，只靠裁剪会切掉它或提前露出下一行。
+     * 所以正在唱的那一行只在自己唱过的范围里画，范围以外只画已经唱完的行。
+     */
+    private fun drawTightenedRows(
+        canvas: Canvas,
+        text: SpannableString,
+        sungRows: Float,
+        effectExtentPx: Float,
+        drawText: () -> Unit
+    ) {
+        val row = sungRows.toInt().coerceAtMost(layout.lineCount - 1)
+        val sung = revealedBounds(row, sungRows - row, effectExtentPx)
+        if (sungRows > row) {
+            canvas.withClip(sung) { drawRowsThrough(row, text, drawText) }
+        }
+        if (row > 0) {
+            canvas.withSave {
+                clipToSungRows(this, row.toFloat(), effectExtentPx)
+                if (sungRows > row) clipOutRect(sung)
+                drawRowsThrough(row - 1, text, drawText)
+            }
+        }
+    }
+
+    // 后面几行只是画成透明，排版不变，已经画出来的字就不会移动
+    private fun drawRowsThrough(lastRow: Int, text: SpannableString, drawText: () -> Unit) {
+        text.setSpan(HiddenText, layout.getLineEnd(lastRow), text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        drawText()
+        text.removeSpan(HiddenText)
+    }
+
+    private fun revealedBounds(row: Int, fraction: Float, effectExtentPx: Float): RectF {
+        val left = layout.getLineLeft(row)
+        val right = layout.getLineRight(row)
+        val sungWidth = (right - left) * fraction
+        val isRtl = layout.getParagraphDirection(row) < 0
+        // 收紧行距后字形会超出这一行的上下边界，要补回收掉的那一段
+        val verticalExtentPx = (-lineSpacingAdjustmentPx).coerceAtLeast(0f) + effectExtentPx
+        return RectF(
+            (if (isRtl) right - sungWidth else left) - effectExtentPx,
+            layout.getLineTop(row) - verticalExtentPx,
+            (if (isRtl) right else left + sungWidth) + effectExtentPx,
+            layout.getLineBottom(row) + verticalExtentPx
+        )
     }
 
     fun draw(canvas: Canvas, sourcePaint: Paint) {
@@ -66,6 +123,13 @@ internal class FloatingLyricsWrappedLayout(
     companion object {
         // A bounded block keeps narrow windows and malformed long lyrics from growing without limit.
         const val MAX_LINES = 3
+    }
+}
+
+private object HiddenText : CharacterStyle(), UpdateAppearance {
+    override fun updateDrawState(paint: TextPaint) {
+        paint.color = Color.TRANSPARENT
+        paint.clearShadowLayer()
     }
 }
 
