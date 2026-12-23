@@ -65,7 +65,7 @@ internal class ModStore(private val root: File) {
     }
 
     private fun read(record: JsonObject): InstalledMod? = try {
-        json.decodeFromJsonElement<InstalledMod>(record)
+        json.decodeFromJsonElement<InstalledMod>(record).withDeclarer()
     } catch (error: SerializationException) {
         NPLogger.e(TAG, "a mod was written by a newer version, keeping its record", error)
         null

@@ -79,6 +79,7 @@ class ModPageView internal constructor(
     /** 打开、下拉刷新和重试都是它。失败时写进 [ModPageState.error]，不抛出 */
     suspend fun load() {
         expired = false
+        frames?.begin()
         content.update { it.copy(loading = true, error = null) }
         try {
             val answer = call("page.load", LOAD_TIMEOUT_MILLIS) {
@@ -196,9 +197,8 @@ class ModPageView internal constructor(
 
     private fun paged(key: String): ModPagedBlock? = content.value.find(key) as? ModPagedBlock
 
-    /** 模组更新过或者重新打开了。看得见时马上重新载入，看不见时等用户回来。[emptied] 时原来的内容不能再让人看见 */
-    suspend fun renew(emptied: Boolean = false) {
-        if (emptied) content.update { ModPageState(it.title, revision = it.revision, running = it.running) }
+    /** 模组更新过或者重新打开了。看得见时马上重新载入，看不见时等用户回来 */
+    suspend fun renew() {
         if (shown) load() else expired = true
     }
 

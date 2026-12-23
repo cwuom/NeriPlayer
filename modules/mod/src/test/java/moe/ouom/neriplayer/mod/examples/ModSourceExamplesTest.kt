@@ -211,7 +211,7 @@ class ModSourceExamplesTest {
         assertEquals("nothing is asked before signing in", before, requests.size)
         harness.manager.accounts.login(mod.id, mapOf("user" to "u", "password" to "p"), emptyList())
         harness.manager.home.refresh(force = true)
-        assertEquals(listOf("daily"), harness.manager.home.sections.value[mod.id]?.map { it.id })
+        assertEquals(listOf("daily"), harness.manager.home.sections.value[mod.id]?.of(mod)?.map { it.id })
     }
 
     @Test

@@ -940,7 +940,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
 
         override fun frames(modId: String, target: ModPageTarget) =
-            PageFrames(store, modId, { "${registry.find(modId)?.contentOwner}/${environment.language()}/${target.page}/${target.params}" }, scope)
+            PageFrames(store, modId, { "${registry.find(modId)?.signIn}" }, scope) {
+                "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}"
+            }
     }
 
     private inner class PrivateData : ModPrivateData {

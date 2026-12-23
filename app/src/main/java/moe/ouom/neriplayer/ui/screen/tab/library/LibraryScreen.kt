@@ -209,7 +209,8 @@ internal fun LibraryTabOrder.chooseEarly(index: Int, onTabChange: (LibraryTab) -
  * 让分页跟着选中的标签走，并把用户切到的标签回报给宿主。
  * 顺序刚变化时分页还停在旧下标，那一轮不回报，否则会把旧下标上的别的标签当成用户选择；
  * 分页挪到原标签后页码变化会再触发一次回报。原来的标签没有了就打开第一个。
- * 标签由好几处的设置合成，读齐之前找不到不等于没有了，既不挪也不回报，否则从模组的歌单返回会落到第一个标签。
+ * 标签由好几处的设置合成，读齐之前找不到不等于没有了，默认的顺序也不一定是用户的，这时既不挪也不回报，
+ * 否则从模组的歌单返回会落到第一个标签。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -221,7 +222,7 @@ internal fun LibraryPagerTabSync(
 ) {
     val orderedTabs = tabOrder.tabs
     val missing = initialTab != null && initialTab.asVisibleLibraryTab() !in orderedTabs
-    val waiting = missing && !tabOrder.loaded
+    val waiting = !tabOrder.loaded && (missing || initialTab == null)
     LaunchedEffect(initialTab, orderedTabs, waiting) {
         if (waiting) return@LaunchedEffect
         val targetPage = libraryTabPageOf(orderedTabs, initialTab)
@@ -238,8 +239,7 @@ internal fun LibraryPagerTabSync(
     }
     var reportedTabs by remember { mutableStateOf(orderedTabs) }
     LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded, missing) {
-        // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
-        if (waiting || initialTab == null && !tabOrder.loaded) return@LaunchedEffect
+        if (waiting) return@LaunchedEffect
         val moved = reportedTabs != orderedTabs
         reportedTabs = orderedTabs
         // 不能等页码变化：分页可能本来就在第一页，宿主会一直记着已经没有的标签，它再出现时就把用户拉走
