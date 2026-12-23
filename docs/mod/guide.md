@@ -1391,6 +1391,19 @@ await neri.ui.vibrate([60, 80, 60])  // 震、停、震各多少毫秒，只写�
 
 一次最多 16 下，真正在震的最长 1 秒，连同中间的停顿最长 2 秒；10 秒里加起来最多震 3 秒，超过时返回 `false`。没有震完时再来一次，会接替前面那次。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
 
+### 提示音
+
+权限：`ui.sound`。能力名：`ui.sound`。声音是包里的文件，所以只有 ZIP 模组能用。返回有没有响。
+
+```js
+await neri.ui.sound('assets/bell.ogg')
+await neri.ui.sound('assets/bell.ogg', { volume: 0.4 })   // 0 到 1，默认 1
+```
+
+跟着手机的提示音音量走，不打断也不压低正在放的歌。手机静音时不响，返回 `false`。
+
+可以用 `ogg` `opus` `mp3` `m4a` `aac` `wav` `flac`，每个最长 10 秒、最大 1 MB。ogg 最小，一声铃铛只有几 KB。同时只响一个，新的接替前面的；10 秒里最多响 10 次，再多返回 `false`。完整的例子见 [favorite-chime](./examples/favorite-chime)。
+
 需要放得下更多内容、开关和歌曲列表时，做一个自己的页面，见[页面、顶栏按钮和标签](./pages.md)。
 
 ## 10. 图标

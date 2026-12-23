@@ -71,6 +71,7 @@ The mods that come with the app are written with the same API, and [their source
 | [mood-diary](./examples/mood-diary) | Two pages with pictures in the package, in three languages | Pages, title bars and tabs, playback info, storage |
 | [wave-background](./examples/wave-background) | A shader in its own `.agsl` file, with the colors in JSON | Change the dynamic background |
 | [share-words](./examples/share-words) | Four languages. One more takes only a copied file | Copy, share and open pages |
+| [favorite-chime](./examples/favorite-chime) | Rings when a song becomes a favorite, with three small sounds in the package | See your playlists, Play short sounds, Add menu items |
 
 **Made of one file:**
 
@@ -171,6 +172,7 @@ The mods that come with the app are written with the same API, and [their source
 | Put a block of your own on Home, in Library, on a playlist or in the player, and buttons in the title bars of detail pages and the player | `neri.ui.card`, `neri.ui.button`, see [Inside the app's own pages](./places_EN.md) | `ui.bar`, cards also `ui.page` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Make the phone vibrate: clicks, a heartbeat, a build-up, your own sequence or a curve | `neri.ui.vibrate`, see the [guide](./guide_EN.md#vibration) | `ui.vibrate` |
+| Play a short sound of the package | `neri.ui.sound`, see the [guide](./guide_EN.md#sounds) | `ui.sound` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |

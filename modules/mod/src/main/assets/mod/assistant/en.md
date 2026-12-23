@@ -30,6 +30,7 @@ README.md         what it is for and what each file does
 - Texts on the screen come from `neri.t('login.title', { name })` and are written in `i18n/en.json`: `{ "login": { "title": "Hello, {name}" } }`. Files in `i18n` cannot be imported. `@name`, `@description` and setting titles in the header take them with `%login.title%`.
 - Do not import what is large or not always needed. Read it when you need it with `await neri.assets.text(path)`, `.json(path)` or `.bytes(path)`. These paths start at the root of the package, for example `assets/data.json`, whichever file they are written in.
 - Pages and dialogs show a picture of the package by its path: `{ type: 'image', url: 'assets/cover.png' }`.
+- `neri.ui.sound('assets/bell.ogg')` plays a short sound with the permission `ui.sound`. A route of `neri.server` may answer `{ file: 'www/index.html' }`.
 - The header is only in `mod.js`. The permissions and hosts that other files use belong there too.
 - A mod of a few dozen lines that does one small thing can be a single js file. `import` does not work in it.
 

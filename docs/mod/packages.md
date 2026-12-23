@@ -225,7 +225,19 @@ neri.assets.has('data/poems.txt')     // true
 | 能读什么 | 代码，256 KB 以内的文字和 JSON | 包里的任何文件，4 MB 以内 |
 | 适合 | 着色器、网页、小份数据 | 大份数据、字节 |
 
-包里的声音可以用 `neri.assets.bytes` 读出来自己处理，但不能当成歌曲播放：播放器只接受网址。
+**声音。** 短的提示音写路径就能响，权限是 `ui.sound`，例子见 [favorite-chime](./examples/favorite-chime)：
+
+```js
+await neri.ui.sound('assets/bell.ogg', { volume: 0.6 })
+```
+
+长的声音不能当成歌曲播放，播放器只接受网址。
+
+**网页。** 用 [`neri.server`](./server.md) 开放端口时，回答里写 `file`，应用就直接把包里的文件发过去，图片和样式不用一个个读：
+
+```js
+neri.server.listen({ port: 8790, onRequest: ({ path }) => ({ file: `www${path === '/' ? '/index.html' : path}` }) })
+```
 
 ## 6. 把一个文件拆成几个
 
@@ -329,6 +341,7 @@ jobs:
 | `import` 进来的文字 | 每个 256 KB | 它们一直占着内存，大的用 `neri.assets` |
 | `neri.assets` 一次读 | 4 MB | |
 | 页面和弹窗里的一张图 | 4 MB | |
+| 一个提示音 | 1 MB，10 秒 | |
 | 路径 | 160 个字符，最多 8 层文件夹 | |
 
 其他限制和单个脚本一样，见[限制一览](./guide.md#17-限制一览)。包变大不会拖慢应用启动：启动时用的是快照，模组的文件一个也不读。
@@ -368,5 +381,6 @@ jobs:
 | [mood-diary](./examples/mood-diary) | 两个页面，包里带着图片，三种语言 |
 | [wave-background](./examples/wave-background) | 着色器和颜色各放各的文件，用设置项切换 |
 | [share-words](./examples/share-words) | 四种语言，代码里没有一句给用户看的话 |
+| [favorite-chime](./examples/favorite-chime) | 包里带着三个小声音，收藏歌曲时响一声 |
 
 它们都在自动测试里打成包，装上运行。直接下载整个文件夹压缩，或者用 `pack.py` 打包就能装。

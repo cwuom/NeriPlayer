@@ -20,8 +20,10 @@ import moe.ouom.neriplayer.mod.authoring.ScriptCompletionTest
 import moe.ouom.neriplayer.mod.authoring.ScriptDesk
 import moe.ouom.neriplayer.mod.authoring.ScriptProject
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.hook.reportFavorite
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.pack.ModWords
 import moe.ouom.neriplayer.mod.pack.PackPaths
@@ -200,6 +202,21 @@ class ModExamplesPackageTest {
         manager.setSetting(mod.id, "style", JsonPrimitive("time"))
         val shared = ModPlayback(manager).sharedText(song.copy(artist = ""), "before", "https://example.com/1")
         assertTrue(shared, "“晴天”" in shared && shared.endsWith("\nhttps://example.com/1") && "{" !in shared && "words." !in shared)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun aNewFavoriteRings() = runBlocking {
+        val mod = install("favorite-chime")
+        ModPermission.entries.filter { it in mod.manifest.requestedPermissions }.forEach { manager.setGranted(mod.id, it, true) }
+        fun heard() = harness.services.calls.filter { it.startsWith("sound:") }
+        manager.runMenuItem(mod.id, "try", song)
+        harness.waitFor("the bell") { heard().size == 1 }
+        manager.setSetting(mod.id, "sound", JsonPrimitive("drop"))
+        manager.setSetting(mod.id, "volume", JsonPrimitive(0.2))
+        for (favorite in listOf(false, true)) manager.reportFavorite(song, favorite)
+        harness.waitFor("the drop") { heard().size == 2 }
+        assertEquals(listOf("bell" to 0.6f, "drop" to 0.2f).map { (name, volume) -> "sound:${File(examples, "favorite-chime/assets/$name.ogg").length()}@$volume" }, heard())
         assertNoErrors(mod.id)
     }
 

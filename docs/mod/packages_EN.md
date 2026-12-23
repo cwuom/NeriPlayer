@@ -225,7 +225,19 @@ These paths start at the root of the package, whichever file you write them in. 
 | What it reads | Code, texts and JSON up to 256 KB | Any file of the package up to 4 MB |
 | Good for | Shaders, web pages, small data | Large data, bytes |
 
-You can read the bytes of a sound with `neri.assets.bytes` and work with them, but not play it as a song: the player only takes addresses.
+**Sounds.** A short sound plays by its path with the permission `ui.sound`, see [favorite-chime](./examples/favorite-chime):
+
+```js
+await neri.ui.sound('assets/bell.ogg', { volume: 0.6 })
+```
+
+A long sound cannot be played as a song, the player only takes addresses.
+
+**Web pages.** When you open a port with [`neri.server`](./server_EN.md), answer with `file` and the app sends that file of the package itself, so you need not read pictures and styles one by one:
+
+```js
+neri.server.listen({ port: 8790, onRequest: ({ path }) => ({ file: `www${path === '/' ? '/index.html' : path}` }) })
+```
 
 ## 6. Split one file into several
 
@@ -329,6 +341,7 @@ Go through the [checklist](./security_EN.md#pre-release-checklist) before you pu
 | Texts read with `import` | 256 KB each | They stay in memory. Use `neri.assets` for larger ones |
 | One read with `neri.assets` | 4 MB | |
 | One picture in a page or a dialog | 4 MB | |
+| One sound | 1 MB, 10 seconds | |
 | Paths | 160 characters, 8 folders deep | |
 
 The other limits are the same as for single scripts, see [limits at a glance](./guide_EN.md#17-limits-at-a-glance). A larger package does not slow down the start of the app: it starts from a snapshot and reads no file of any mod.
@@ -368,5 +381,6 @@ Errors and logs write places as `lib/api.js:12`. Tap one in the editor to go the
 | [mood-diary](./examples/mood-diary) | Two pages, with pictures in the package and three languages |
 | [wave-background](./examples/wave-background) | The shader and its colors in files of their own, switched by a setting |
 | [share-words](./examples/share-words) | Four languages, without a single text for users in the code |
+| [favorite-chime](./examples/favorite-chime) | Three small sounds in the package, one rings when a song becomes a favorite |
 
 All of them are packed, installed and run in the automatic tests. Download a folder and compress it, or pack it with `pack.py`, and it is ready to install.

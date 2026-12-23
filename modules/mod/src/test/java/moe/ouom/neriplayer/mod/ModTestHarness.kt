@@ -235,6 +235,7 @@ internal class FakeServices {
             return true
         }
         override fun haptics() = ModHaptics(on = true, strength = true, curve = false, tuned = setOf(HapticFeel.Click, HapticFeel.Thud))
+        override fun sound(sound: ByteArray, volume: Float) = calls.add("sound:${sound.size}@$volume")
         override fun volume() = ModVolume(volume, 15)
         override fun setVolume(level: Int) { volume = level }
     }

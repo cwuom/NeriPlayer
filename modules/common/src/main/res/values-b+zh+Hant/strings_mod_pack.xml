@@ -12,4 +12,6 @@
     <string name="mod_mcp_files">看有哪些檔案</string>
     <string name="mod_mcp_rename_file">為檔案改名</string>
     <string name="mod_mcp_delete_file">刪除一個檔案</string>
+    <string name="mod_permission_sound">播放提示音</string>
+    <string name="mod_permission_sound_desc">播放模組自帶的短音效，最長 10 秒。手機靜音時不會響，也不會打斷正在播放的歌</string>
 </resources>

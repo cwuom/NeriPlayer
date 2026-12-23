@@ -12,4 +12,6 @@
     <string name="mod_mcp_files">Liste des fichiers</string>
     <string name="mod_mcp_rename_file">Renommage d’un fichier</string>
     <string name="mod_mcp_delete_file">Suppression d’un fichier</string>
+    <string name="mod_permission_sound">Jouer des sons courts</string>
+    <string name="mod_permission_sound_desc">De courts sons fournis avec le mod, 10 secondes au plus. Rien quand le téléphone est en silencieux, et votre musique continue</string>
 </resources>

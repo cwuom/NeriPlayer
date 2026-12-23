@@ -96,6 +96,7 @@ import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.pack.AssetOperations
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.SoundOperations
 import moe.ouom.neriplayer.mod.pack.ModWords
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.pack.StoredCode
@@ -192,6 +193,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ConsentOperations(questions).all,
                 AssetOperations { mod, path -> code(mod).read(path) }.all,
+                SoundOperations(environment.services.device, environment.now) { mod, path -> code(mod).read(path) }.all,
                 pages.operations,
                 homeDesk.operations
             ),

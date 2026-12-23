@@ -71,6 +71,7 @@ neri.menu({
 | [mood-diary](./examples/mood-diary) | 两个页面，包里带着图片，三种语言 | 页面、顶栏和标签、查看播放、保存数据 |
 | [wave-background](./examples/wave-background) | 着色器是单独的 `.agsl` 文件，颜色写在 JSON 里 | 动态背景 |
 | [share-words](./examples/share-words) | 四种语言，加一种只要复制一个文件 | 复制、分享和打开网页 |
+| [favorite-chime](./examples/favorite-chime) | 收藏歌曲时响一声，包里带着三个小声音 | 查看本地歌单、播放提示音、添加菜单项 |
 
 **只有一个文件的：**
 
@@ -171,6 +172,7 @@ neri.menu({
 | 在首页、媒体库、歌单页、播放页等地方放一块自己的内容，在详情页和播放页的顶栏放按钮 | `neri.ui.card`、`neri.ui.button`，见[放进应用自己的页面](./places.md) | `ui.bar`，卡片还要 `ui.page` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
 | 让手机震动：点击、心跳、蓄力等触感，自己拼一段或画一条曲线 | `neri.ui.vibrate`，见[手册](./guide.md#震动) | `ui.vibrate` |
+| 响一声包里自带的提示音 | `neri.ui.sound`，见[手册](./guide.md#提示音) | `ui.sound` |
 | 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |
 | 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
 | 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |

@@ -28,7 +28,7 @@ declare namespace Neri {
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
     | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
-    | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
+    | 'permissions' | 'settings.request' | 'ui.vibrate' | 'ui.sound' | 'player.volume'
     | 'gesture' | 'ui.show'
     | 'ui.page' | 'ui.button' | 'ui.tab' | 'ui.blocks'
     | 'ui.home' | 'ui.homeSections'
@@ -42,7 +42,7 @@ declare namespace Neri {
     | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
     | 'history.read' | 'downloads.read' | 'downloads.write'
-    | 'ui.vibrate' | 'player.volume'
+    | 'ui.vibrate' | 'ui.sound' | 'player.volume'
     | 'device.state' | 'history.modify' | 'ui.gesture'
     | 'ui.page' | 'ui.bar'
     | 'ui.home'
@@ -1862,6 +1862,11 @@ declare namespace Neri {
       vibrate(pattern?: Feel | Vibration | (Feel | Exclude<Vibration, { curve: CurvePoint[] }>)[] | number | number[]): Promise<boolean>
       /** 这台手机能震出什么。不看也能用，应用会挑最接近的 */
       haptics(): Promise<Haptics>
+      /**
+       * 响一下包里的短提示音，例如 'assets/bell.ogg'。跟着手机的提示音音量走，不打断正在放的歌。
+       * 最长 10 秒、最大 1 MB，volume 从 0 到 1。返回有没有响，手机静音或者响得太多时是 false
+       */
+      sound(path: string, options?: { volume?: number }): Promise<boolean>
       /** 打开应用自己的一页：播放页、全屏封面、歌词或播放队列。没有在放歌时什么也不做 */
       show(page: 'player' | 'cover' | 'lyrics' | 'queue'): Promise<void>
       /** 传 null 取消 */

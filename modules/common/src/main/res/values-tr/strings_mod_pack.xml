@@ -12,4 +12,6 @@
     <string name="mod_mcp_files">Dosyaları listeledi</string>
     <string name="mod_mcp_rename_file">Bir dosyayı yeniden adlandırdı</string>
     <string name="mod_mcp_delete_file">Bir dosyayı sildi</string>
+    <string name="mod_permission_sound">Kısa sesler çalma</string>
+    <string name="mod_permission_sound_desc">Modla gelen kısa sesler, en fazla 10 saniye. Telefon sessizdeyken çalmaz, müziğiniz de kesilmez</string>
 </resources>

@@ -65,6 +65,7 @@ Permissions marked "High", and those for vibration and volume, are not ticked fo
 | `ui.theme` | Low | Change the theme color | No effect |
 | `ui.text` | High | Change interface text | No effect |
 | `ui.vibrate` | Low | Make the phone vibrate, 1 second at a time and 3 seconds within any 10; know what the motor can do | The call fails |
+| `ui.sound` | Low | Play a short sound of its own package, 10 seconds at a time and 10 times within any 10 seconds. Silent with the phone, and the music goes on | The call fails |
 | `player.volume` | Medium | Read and change the media volume. It rises by at most one small step per second, and every change is logged | The call fails |
 | `device.state` | Low | Know whether the phone uses Wi-Fi or mobile data, whether it is charging, whether the app is open and whether it is dark. Not the name of the Wi-Fi or the battery level | These events are not received |
 | `history.modify` | Low | Keep a song out of Recent. It cannot see existing entries | The hook is not called |

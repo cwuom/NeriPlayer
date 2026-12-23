@@ -509,6 +509,11 @@
      ]
     },
     {
+     "name": "neri.ui.sound",
+     "more": "{{声音放在包里，ogg 最小，也可以用 mp3、m4a、wav。一个最长 10 秒、最大 1 MB，10 秒里最多响 10 次，同时只响一个。{ volume } 从 0 到 1，默认 1。返回有没有响：手机静音，或者响得太多时是 false。|The sound is a file of the package. ogg is the smallest, mp3, m4a and wav work too. One sound may take 10 seconds and 1 MB, at most 10 within 10 seconds and one at a time. { volume } goes from 0 to 1, 1 by default. The result tells whether it played: false when the phone is silent or there were too many.}}",
+     "code": "neri.on('library.favorite', ({ favorite }) => {\n  if (favorite) neri.ui.sound('assets/bell.ogg', { volume: 0.6 })\n})"
+    },
+    {
      "name": "neri.ui.show",
      "more": "{{player 是播放页，cover 是全屏看封面，lyrics 是歌词页，queue 是播放队列。没有在放歌时什么也不做。不需要权限，但只能在用户点了菜单、按钮，或者做了你接手的手势以后用。|player is the player page, cover the cover in full screen, lyrics the lyrics page and queue the queue. Nothing happens without a song. No permission is needed, but it only works after the user tapped a menu item or a button, or made a gesture you took over.}}",
      "code": "await neri.ui.show('queue')",
@@ -1604,6 +1609,9 @@
     },
     {
      "name": "@permission ui.vibrate"
+    },
+    {
+     "name": "@permission ui.sound"
     },
     {
      "name": "@permission player.volume"

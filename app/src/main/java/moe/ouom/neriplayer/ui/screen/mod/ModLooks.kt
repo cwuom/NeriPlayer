@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -117,6 +118,7 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.DownloadsRead -> Icons.Outlined.DownloadDone
     ModPermission.DownloadsWrite -> Icons.Outlined.FileDownload
     ModPermission.Vibrate -> Icons.Outlined.Vibration
+    ModPermission.Sound -> Icons.Outlined.NotificationsActive
     ModPermission.Volume -> Icons.AutoMirrored.Outlined.VolumeUp
     ModPermission.Device -> Icons.Outlined.PhoneAndroid
     ModPermission.HistoryModify -> Icons.Outlined.History

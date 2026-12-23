@@ -30,6 +30,7 @@ README.md         做什么用、每个文件是做什么的
 - 界面上的文字用 `neri.t('login.title', { name })`，写在 `i18n/zh.json` 里：`{ "login": { "title": "你好，{name}" } }`。`i18n` 里的文件不能 `import`。清单的 `@name`、`@description` 和设置项的标题写 `%login.title%` 也从这里取。
 - 大的或者不一定用到的内容不要 `import`，用到时再 `await neri.assets.text(路径)`、`.json(路径)`、`.bytes(路径)`。这里的路径从包的根目录算起，例如 `assets/data.json`，和写在哪个文件里没有关系。
 - 页面和弹窗里的图片可以直接写包里的路径：`{ type: 'image', url: 'assets/cover.png' }`。
+- 短提示音用 `neri.ui.sound('assets/bell.ogg')`，权限 `ui.sound`。`neri.server` 的回答可以写 `{ file: 'www/index.html' }`。
 - 清单只写在 `mod.js` 开头，别的文件用到的权限和主机也写在那里。
 - 只有几十行、只做一件小事的模组，写成一个 js 文件就行，那时不能用 `import`。
 

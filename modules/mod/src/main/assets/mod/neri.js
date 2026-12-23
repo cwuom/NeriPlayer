@@ -43,7 +43,7 @@
     ...EVENTS, ...HOOKS, ...core.sources.METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'account.update', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'ui.sound', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
     'source.searchKinds', 'source.tags', 'songs.badges',
@@ -815,6 +815,8 @@
       /** 触感的名字、[{ feel, strength, after }]、{ curve } 或者毫秒数 */
       vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
       haptics: () => call('ui.haptics'),
+      /** 包里的短提示音 */
+      sound: async (path, { volume = 1 } = {}) => call('ui.sound', { path: pathOf(path), volume }),
       /** 打开应用自己的一页：player、cover、lyrics 或 queue */
       show: (page) => call('ui.show', { page: String(page) }),
       background: (definition) => {

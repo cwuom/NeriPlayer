@@ -12,4 +12,6 @@
     <string name="mod_mcp_files">파일 목록 확인</string>
     <string name="mod_mcp_rename_file">파일 이름 변경</string>
     <string name="mod_mcp_delete_file">파일 삭제</string>
+    <string name="mod_permission_sound">알림음 재생</string>
+    <string name="mod_permission_sound_desc">모드에 포함된 짧은 소리를 재생합니다. 최대 10초이며 무음 모드에서는 울리지 않고 재생 중인 음악도 멈추지 않습니다</string>
 </resources>

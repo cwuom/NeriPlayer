@@ -12,4 +12,6 @@
     <string name="mod_mcp_files">Просмотр списка файлов</string>
     <string name="mod_mcp_rename_file">Переименование файла</string>
     <string name="mod_mcp_delete_file">Удаление файла</string>
+    <string name="mod_permission_sound">Короткие звуки</string>
+    <string name="mod_permission_sound_desc">Короткие звуки из мода, не дольше 10 секунд. В беззвучном режиме не звучат, музыка при этом не прерывается</string>
 </resources>

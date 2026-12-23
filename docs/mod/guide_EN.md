@@ -1391,6 +1391,19 @@ You write the same for every phone, and the app does what the phone is capable o
 
 At most 16 parts and 1 second of vibration at a time, 2 seconds with the pauses, and 3 seconds of vibration within any 10. Beyond that it resolves to `false`. A new one takes over from one that has not finished. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
 
+### Sounds
+
+Permission: `ui.sound`. Feature name: `ui.sound`. A sound is a file of the package, so only ZIP mods can use it. Resolves to whether it played.
+
+```js
+await neri.ui.sound('assets/bell.ogg')
+await neri.ui.sound('assets/bell.ogg', { volume: 0.4 })   // 0 to 1, 1 by default
+```
+
+It follows the volume of the system sounds and neither pauses nor lowers the music. With the phone on silent nothing plays and the result is `false`.
+
+`ogg` `opus` `mp3` `m4a` `aac` `wav` and `flac` work, up to 10 seconds and 1 MB each. ogg is the smallest, a bell takes a few KB. One sound plays at a time, a new one takes over. At most 10 play within 10 seconds, after that the result is `false`. A complete example is [favorite-chime](./examples/favorite-chime).
+
 For more content, switches or a list of songs, make a page of your own: [Pages, title bar buttons and tabs](./pages_EN.md).
 
 ## 10. Icons

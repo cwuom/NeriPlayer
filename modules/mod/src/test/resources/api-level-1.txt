@@ -133,6 +133,7 @@ neri.ui.open
 neri.ui.share
 neri.ui.vibrate
 neri.ui.haptics
+neri.ui.sound
 neri.ui.show
 neri.ui.background
 neri.ui.effect
@@ -283,6 +284,7 @@ feature platform.collections
 feature permissions
 feature settings.request
 feature ui.vibrate
+feature ui.sound
 feature player.volume
 feature crypto
 feature bytes
@@ -361,6 +363,7 @@ permission history.read
 permission downloads.read
 permission downloads.write
 permission ui.vibrate
+permission ui.sound
 permission player.volume
 permission device.state
 permission history.modify

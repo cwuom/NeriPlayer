@@ -12,4 +12,6 @@
     <string name="mod_mcp_files">Dateien aufgelistet</string>
     <string name="mod_mcp_rename_file">Datei umbenannt</string>
     <string name="mod_mcp_delete_file">Datei gelöscht</string>
+    <string name="mod_permission_sound">Kurze Töne abspielen</string>
+    <string name="mod_permission_sound_desc">Kurze Töne, die der Mod mitbringt, höchstens 10 Sekunden. Bei stumm geschaltetem Telefon bleibt es still, und deine Musik läuft weiter</string>
 </resources>
