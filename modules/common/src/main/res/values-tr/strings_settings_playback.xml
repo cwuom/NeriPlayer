@@ -164,6 +164,10 @@
     <string name="settings_floating_lyrics_preview_translation">Çeviri hafifçe altında görünür</string>
     <string name="settings_floating_lyrics_enable">Yüzen sözleri aç</string>
     <string name="settings_floating_lyrics_enable_desc">Çalma sırasında yüzen söz stilini kullanır</string>
+    <string name="settings_floating_lyrics_mode">Gösterim biçimi</string>
+    <string name="settings_floating_lyrics_mode_text">Yatay metin</string>
+    <string name="settings_floating_lyrics_mode_side_island">Yan ada</string>
+    <string name="settings_floating_lyrics_side_island_guide">Sözler ekranın kenarında dikey olarak akar. Yukarı, aşağı veya diğer tarafa taşımak için sürükleyin. İnce bir çizgiye katlamak için kenara itin, yeniden açmak için çizgiye dokunun.</string>
     <string name="settings_floating_lyrics_permission_required">Diğer uygulamaların üzerinde gösterme izni gerekir</string>
     <string name="settings_floating_lyrics_hide_in_app">Uygulama içinde gizle</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">Yalnızca NeriPlayer dışında gösterir</string>
