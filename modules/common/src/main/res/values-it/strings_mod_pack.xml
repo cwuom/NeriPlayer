@@ -73,4 +73,9 @@
     <string name="mod_answer_same">La risposta è uguale al tuo codice</string>
     <string name="mod_answer_apply">Applica</string>
     <string name="mod_answer_done">File aggiornati: %1$d</string>
+    <string name="mod_mcp_files">Elenco dei file</string>
+    <string name="mod_mcp_rename_file">Ridenominazione di un file</string>
+    <string name="mod_mcp_delete_file">Eliminazione di un file</string>
+    <string name="mod_permission_sound">Riprodurre suoni brevi</string>
+    <string name="mod_permission_sound_desc">Suoni brevi inclusi nella mod, al massimo 10 secondi. Con il telefono silenzioso non si sentono e la musica continua</string>
 </resources>

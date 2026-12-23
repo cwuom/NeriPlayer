@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.doubleOrNull
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 
@@ -12,7 +13,8 @@ import moe.ouom.neriplayer.mod.manifest.ModSettingType
  * 模组弹出的对话框，由应用来画
  *
  * 有 [items] 时是列表，点一项就算回答；有 [fields] 时是表单；都没有时只问一句话。
- * [buttons] 换掉确认按钮，关闭按钮始终都在。[owner] 是谁弹的，界面上一直看得到
+ * [buttons] 换掉确认按钮，关闭按钮始终都在。[owner] 是谁弹的，界面上一直看得到。
+ * [page] 不为空时中间画的是那一页的内容，写了编号的控件填了什么就是回答
  */
 data class ModDialog(
     val title: String,
@@ -25,7 +27,8 @@ data class ModDialog(
     val icon: ModDialogIcon? = null,
     val image: ModDialogImage? = null,
     val buttons: List<ModDialogButton> = emptyList(),
-    val owner: ModManifest? = null
+    val owner: ModManifest? = null,
+    val page: ModPageTarget? = null
 ) {
     val settings: List<ModSetting> get() = fields.filterIsInstance<ModDialogField.Control>().map(ModDialogField.Control::setting)
     val choices: List<ModDialogField.Choice> get() = fields.filterIsInstance<ModDialogField.Choice>()

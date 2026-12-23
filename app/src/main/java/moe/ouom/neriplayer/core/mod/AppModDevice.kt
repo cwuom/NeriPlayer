@@ -10,14 +10,21 @@ import moe.ouom.neriplayer.mod.broker.ModVolume
 import moe.ouom.neriplayer.mod.haptic.ModHaptics
 import moe.ouom.neriplayer.mod.haptic.ModVibration
 
-/** 模组让手机震动、调音量的入口。调的是媒体音量，和音量键、播放页的音量条是同一个 */
+/** 模组让手机震动、响一声、调音量的入口。调的是媒体音量，和音量键、播放页的音量条是同一个 */
 internal class AppModDevice(context: Context, scope: CoroutineScope) : ModDevice {
     private val haptics = ModHapticPlayer(context, scope)
+    private val sounds = ModSoundPlayer()
     private val audio by lazy { context.getSystemService(AudioManager::class.java) }
 
     override fun vibrate(vibration: ModVibration): Boolean = haptics.play(vibration)
 
     override fun haptics(): ModHaptics = haptics.support()
+
+    override fun sound(sound: ByteArray, volume: Float): Boolean {
+        if (audio.getStreamVolume(AudioManager.STREAM_SYSTEM) == 0) return false
+        sounds.play(sound, volume)
+        return true
+    }
 
     override fun volume(): ModVolume {
         requireLocal()

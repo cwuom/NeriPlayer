@@ -74,6 +74,10 @@ class ScriptProjectTest {
         assertEquals(setOf("./all.js"), links.passesOn)
         assertEquals(listOf("./e.js", "./all.js", "./t.js"), links.imports.map(ScriptImport::path))
         assertEquals(setOf("default"), links("export default { a: 1 }").exports)
+        assertEquals(
+            "the braces of a template are part of the text", listOf("one", "two", "three"),
+            links("export const one = (id) => `/a/\${id}/b/\${[id].join('/')}`\nexport const two = `\${1}`, three = 3\nconst hidden = 4").exports.toList()
+        )
     }
 
     @Test

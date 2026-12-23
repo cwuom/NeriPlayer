@@ -3,7 +3,10 @@ package moe.ouom.neriplayer.mod.hook
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
+import moe.ouom.neriplayer.data.model.extension.ModPreview
 import moe.ouom.neriplayer.data.model.extension.ModRecovery
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
@@ -50,7 +53,8 @@ class ModPlaybackAnswersTest {
 
     @Test
     fun nothingChangesWhenNobodyAsked() = runBlocking {
-        assertFalse(playback.choosesQuality || playback.asksAfterFailure || playback.changesTags)
+        assertFalse(playback.choosesQuality || playback.asksAfterFailure || playback.changesTags || playback.asksWhenLimited)
+        assertNull(playback.limited(song, PlaybackLimit(PlaybackLimit.Kind.Preview)))
         assertTrue(playback.mayRemember(song))
         assertEquals(emptyList<SongItem>(), playback.more(song, 3))
         assertNull(playback.quality(song, "lossless", TrafficNetworkType.WIFI))
@@ -97,6 +101,30 @@ class ModPlaybackAnswersTest {
         assertNull(answer("odd"))
         assertNull(answer("nothing"))
         assertTrue("playback 2" in harness.log(ModTestHarness.ID))
+    }
+
+    @Test
+    fun aLimitedSongIsPlayedSkippedOrStopped() = runBlocking {
+        install(
+            """
+            neri.hook('playback.limited', ({ song, kind, reason, message, preview }) => {
+              console.log(JSON.stringify({ kind, reason, message, preview }))
+              return { play: 'play', skip: { action: 'skip' }, stop: 'stop', odd: 'explode' }[song.title]
+            })
+            """,
+            "playback.modify"
+        )
+        assertTrue(playback.asksWhenLimited)
+        suspend fun answer(title: String, limit: PlaybackLimit = PlaybackLimit(PlaybackLimit.Kind.Refused, "member", "m")) =
+            playback.limited(named(title), limit)
+        assertEquals(listOf(ModLimitAnswer.Play, ModLimitAnswer.Skip, ModLimitAnswer.Stop), listOf("play", "skip", "stop").map { answer(it) })
+        assertNull(answer("nothing"))
+        assertNull(answer("odd", PlaybackLimit(PlaybackLimit.Kind.Preview, preview = ModPreview(1_000, null))))
+        answer("nothing", PlaybackLimit(PlaybackLimit.Kind.Preview))
+        val log = harness.log(ModTestHarness.ID)
+        assertTrue("a clip of a platform that does not say which part", """"preview":{"startMs":null,"endMs":null}}""" in log)
+        assertTrue(log, """{"kind":"refused","reason":"member","message":"m","preview":null}""" in log)
+        assertTrue(log, """{"kind":"preview","reason":null,"message":null,"preview":{"startMs":1000,"endMs":null}}""" in log)
     }
 
     @Test
@@ -183,11 +211,13 @@ class ModPlaybackAnswersTest {
             "player.read", "device.state"
         )
         val signals = listOf(
-            ModSignal.Failed(song, ModFailure.Login) to """player.error {"reason":"login"}""",
+            ModSignal.Failed(song, ModFailure.Login) to """player.error {"preview":null,"reason":"login","message":null}""",
+            ModSignal.Failed(song, ModFailure.Unavailable, PlaybackLimit(PlaybackLimit.Kind.Refused, "concert", "Only there")) to
+                """player.error {"preview":null,"reason":"concert","message":"Only there"}""",
             ModSignal.Seeked(song, 1_500) to """player.seeked {"positionMs":1500}""",
             ModSignal.Mode(ModRepeat.One, shuffle = false, speed = 1.1f) to """player.mode {"repeat":"one","shuffle":false,"speed":1.1}""",
             ModSignal.Quality(song, ModQuality.Lossless, "FLAC", 900, null, 16) to
-                """player.quality {"quality":"lossless","codec":"FLAC","bitrateKbps":900,"sampleRateHz":null,"bitDepth":16}""",
+                """player.quality {"quality":"lossless","codec":"FLAC","bitrateKbps":900,"sampleRateHz":null,"bitDepth":16,"level":null,"preview":null,"reason":null,"message":null}""",
             ModSignal.Output(ModOutput.Usb) to """output.changed {"output":"usb"}""",
             ModSignal.Volume(40) to """volume.changed {"volume":40}""",
             ModSignal.Timer(ModTimer.CountdownThenSong, 60_000) to """timer.changed {"mode":"countdownThenSong","totalMs":60000}""",

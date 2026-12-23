@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.runtime.source
 
 import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -22,14 +24,21 @@ enum class SongUrlFailureKind(internal val maxRetries: Int) {
 /**
  * 一次解析的重试预算：平台解析每轮失败时上报类别，重试器据此决定还试不试，
  * 解析结束后调用方还能读出最后上报的类别。只在一次解析的协程里顺序使用
+ *
+ * [modRequest] 是这次解析要告诉模组的情况，[limit] 是来源说的放不了的原因
  */
-class SongUrlRetryBudget(val maxRetries: Int = SONG_URL_RESOLUTION_RETRY_COUNT) {
+class SongUrlRetryBudget(
+    val maxRetries: Int = SONG_URL_RESOLUTION_RETRY_COUNT,
+    val modRequest: ModUrlRequest = ModUrlRequest()
+) {
     init {
         require(maxRetries >= 0) { "maxRetries must not be negative" }
     }
 
     var lastFailureKind: SongUrlFailureKind? = null
         private set
+
+    var limit: PlaybackLimit? = null
 
     /** 记下这一轮的失败类别，返回第 [retryNumber] 次重试是否还会发生 */
     fun recordFailure(kind: SongUrlFailureKind, retryNumber: Int): Boolean {

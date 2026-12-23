@@ -1,13 +1,14 @@
 package moe.ouom.neriplayer.mod.page
 
-import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 
 /** 一次还没告诉脚本的修改。[base] 是改之前的值，[held] 是脚本做到一半时又送来的旧值，做完了还是它才用 */
 class PageEdit internal constructor(
-    val key: String, val value: JsonPrimitive, internal val base: JsonPrimitive?, internal val earlier: List<JsonPrimitive>
+    val key: String, val value: JsonElement, internal val base: JsonElement?, internal val earlier: List<JsonElement>
 ) {
     internal var running = true
-    internal var held: JsonPrimitive? = null
+    internal var held: JsonElement? = null
 }
 
 /**
@@ -20,7 +21,7 @@ internal class PageEdits {
     private val edits = HashMap<String, PageEdit>()
 
     @Synchronized
-    fun begin(block: ModValueBlock, value: JsonPrimitive): PageEdit {
+    fun begin(block: ModValueBlock, value: JsonElement): PageEdit {
         val last = edits[block.key]?.takeIf(PageEdit::running)
         val earlier = last?.let { (it.earlier + it.value).takeLast(MAX_EARLIER) }.orEmpty()
         return PageEdit(block.key, block.with(value).given ?: value, if (last == null) block.shown else last.base, earlier)
@@ -41,19 +42,19 @@ internal class PageEdits {
         return block
     }
 
-    /** 脚本处理完了。返回的值不为空时要换回它 */
+    /** 脚本处理完了。返回的值不为空时要换回它，本来什么也没选的换回 [JsonNull] */
     @Synchronized
-    fun end(edit: PageEdit, done: Boolean): JsonPrimitive? {
+    fun end(edit: PageEdit, done: Boolean): JsonElement? {
         if (edits[edit.key] !== edit) return null
         edit.running = false
         if (done) return null
         edits.remove(edit.key)
-        return edit.base
+        return edit.base ?: JsonNull
     }
 
     /** 做完以后过了一会儿脚本也没有再画，说明它不接受这次修改 */
     @Synchronized
-    fun refused(edit: PageEdit): JsonPrimitive? = edit.held?.takeIf { edits[edit.key] === edit }?.also { edits.remove(edit.key) }
+    fun refused(edit: PageEdit): JsonElement? = edit.held?.takeIf { edits[edit.key] === edit }?.also { edits.remove(edit.key) }
 
     @Synchronized
     fun forget(key: String) {

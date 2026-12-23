@@ -18,6 +18,8 @@ import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -54,7 +56,8 @@ internal class NeteasePlaybackUrls(
         allowPreviewFallback: Boolean = true,
         allowAutoBiliFallback: Boolean = true,
         deferAutoBiliAlternates: Boolean = false,
-        retryFollows: (SongUrlFailureKind) -> Boolean = { false }
+        retryFollows: (SongUrlFailureKind) -> Boolean = { false },
+        limited: (PlaybackLimit) -> Unit = {}
     ): SongUrlResult = withContext(Dispatchers.IO) {
         try {
             val effectiveQuality = trafficAwarePlaybackQuality.effectiveNeteaseQuality()
@@ -146,9 +149,8 @@ internal class NeteasePlaybackUrls(
                 previewFallback?.let { return@withContext it }
             }
 
-            if (requiresLogin) {
-                return@withContext SongUrlResult.RequiresLogin
-            }
+            refusalOf(requiresLogin, lastFailureReason)?.let(limited)
+            if (requiresLogin) return@withContext SongUrlResult.RequiresLogin
 
             finishNeteaseFailure(
                 lastFailureReason, suppressError, sideEffects, retryFollows,
@@ -216,6 +218,12 @@ internal class NeteasePlaybackUrls(
         sideEffects = sideEffects,
         retryFollows = { false }
     )
+
+    private fun refusalOf(requiresLogin: Boolean, reason: NeteasePlaybackResponseParser.FailureReason?): PlaybackLimit? = when {
+        requiresLogin -> ModFailure.Login
+        reason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION -> ModFailure.Unavailable
+        else -> null
+    }?.let { PlaybackLimit(PlaybackLimit.Kind.Refused, it.id) }
 
     /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
     private fun finishNeteaseFailure(

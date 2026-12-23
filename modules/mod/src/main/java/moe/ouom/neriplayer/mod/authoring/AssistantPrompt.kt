@@ -28,13 +28,13 @@ class AssistantPrompt(private val api: ScriptApi, private val declarations: Stri
 
     /** 给连上 MCP 的 AI 看，它能自己检查和试运行 */
     fun reference(): String =
-        (sections("how", "tools", "rules", "mistakes", "check") + permissions() + limits() + types()).joinToString("\n\n")
+        (sections("how", "files", "tools", "rules", "mistakes", "check") + permissions() + limits() + types()).joinToString("\n\n")
 
     /** 复制给只能聊天的 AI，要用到的资料一次给全 */
     fun build(task: AssistantTask, example: String): String = buildList {
         add(pick("你来帮我写一个 NeriPlayer 音乐播放器的模组。", "Help me write a mod for the music player NeriPlayer."))
         add(pick("## 要做的事\n", "## Task\n") + task.goal.ifBlank { pick("先看懂下面的代码，等我说明要改什么。", "Read the code below and wait for my request.") })
-        addAll(sections("chat", "how", "rules", "mistakes"))
+        addAll(sections("chat", "how", "files", "rules", "mistakes"))
         add(permissions())
         add(limits())
         add(types())
@@ -93,7 +93,7 @@ fun extractScript(answer: String): String? {
 
 private fun isScript(text: String): Boolean = text.trimStart().startsWith("/*") && "*/" in text
 
-private val CODE_BLOCK = Regex("""```[A-Za-z]*[ \t]*\r?\n(.*?)\r?\n[ \t]*```""", RegexOption.DOT_MATCHES_ALL)
+private val CODE_BLOCK = Regex("""```[A-Za-z]*(?:[ \t]+mod\.js)?[ \t]*\r?\n(.*?)\r?\n[ \t]*```""", RegexOption.DOT_MATCHES_ALL)
 
 /** 报错里第一个落在模组脚本里的行号，应用自己的脚本不算 */
 fun scriptLine(failure: String): Int? = ScriptPosition.find(failure)?.line

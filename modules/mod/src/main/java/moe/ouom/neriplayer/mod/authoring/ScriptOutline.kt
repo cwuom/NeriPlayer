@@ -8,11 +8,11 @@ class OutlineItem(val kind: OutlineKind, val name: String, val line: Int, val de
 /** 大纲：分节、函数、向应用登记的内容，还有标了 TODO 的地方 */
 object ScriptOutline {
     private val section = Regex("""^// -{3,}\s*(.+?)\s*-*$""")
-    private val function = Regex("""^(?:async\s+)?(?:function\*?|class)\s+(\w+)""")
-    private val constant = Regex("""^(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>""")
+    private val function = Regex("""^(?:export\s+(?:default\s+)?)?(?:async\s+)?(?:function\*?|class)\s+(\w+)""")
+    private val constant = Regex("""^(?:export\s+)?(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>""")
     private val registration = Regex("""^(neri|lx)\.([\w.]+)\((?:\{|['"]([^'"]+)['"])?""")
     private val method = Regex("""^ {2}(?:async\s+)?(\w+)(?:\([^)]*\)\s*\{|:\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>)""")
-    private val todo = Regex("""//\s*TODO:?\s*(.+)$""")
+    private val todo = Regex("""(?://|<!--|/\*)\s*TODO:?\s*(.+?)(?:\s*(?:-->|\*/))?$""")
 
     fun of(text: String): List<OutlineItem> {
         val items = ArrayList<OutlineItem>()

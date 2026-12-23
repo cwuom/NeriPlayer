@@ -70,7 +70,11 @@ neri.ui.page({
         type: 'buttons',
         items: ['tick', 'soft', 'click', 'heavy', 'thud'].map((feel) => ({
           title: titles.get(feel), style: 'outline', enabled: mine.length < MOST,
-          onClick: () => change('mine')([...mine, { feel, strength, after: mine.length ? after : 0 }]),
+          onClick: () => {
+            // 连着点两个时页面还没有重画，要接在现在的后面，不能接在画的时候那一份后面
+            const now = page.state.mine ?? []
+            if (now.length < MOST) return change('mine')([...now, { feel, strength, after: now.length ? after : 0 }])
+          },
         })),
       },
       {

@@ -12,11 +12,14 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModFailure
 import moe.ouom.neriplayer.data.model.extension.ModGate
+import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
 import moe.ouom.neriplayer.data.model.extension.ModRecovery
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModQuality
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.broker.describe
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 
@@ -37,6 +40,7 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
     override val choosesQuality: Boolean get() = manager.hooks.isActive(ModHook.ChooseQuality)
     override val asksAfterFailure: Boolean get() = manager.hooks.isActive(ModHook.RecoverPlayback)
     override val changesTags: Boolean get() = manager.hooks.isActive(ModHook.DownloadTags)
+    override val asksWhenLimited: Boolean get() = manager.hooks.isActive(ModHook.PlaybackLimited)
 
     override suspend fun mayPlay(song: SongItem): Boolean = isAllowed(ModHook.BeforePlay, song, PLAY_MILLIS)
 
@@ -107,6 +111,18 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
         }
     }
 
+    override suspend fun limited(song: SongItem, limit: PlaybackLimit): ModLimitAnswer? {
+        if (!asksWhenLimited) return null
+        val question = buildJsonObject {
+            put("song", manager.book.describe(song))
+            put("kind", limit.kind.id)
+            describe(limit)
+        }
+        return manager.hooks.firstAnswer(ModHook.PlaybackLimited, question, LIMITED_MILLIS) { _, answer ->
+            ModLimitAnswer.find(plain(answer, "action")) ?: throw IOException("expected 'play', 'skip' or 'stop'")
+        }
+    }
+
     /** [line] 是正在唱的一行，没有在唱时是 null。两行字都不改时返回 null */
     suspend fun shownText(song: SongItem, line: SungLine?, output: ModOutput): ShownText? {
         if (!manager.hooks.isActive(ModHook.NotificationText)) return null
@@ -123,7 +139,7 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
     }
 
     private fun oneLine(text: String?): String? =
-        text?.replace(LINE_BREAKS, " ")?.trim()?.take(MAX_SHOWN_CHARS)?.ifEmpty { null }
+        text?.lineSequence()?.map(String::trim)?.filter(String::isNotEmpty)?.joinToString(" ")?.take(MAX_SHOWN_CHARS)?.ifEmpty { null }
 
     /** 分享出去的文字。[url] 是歌曲的链接，没有时是 null */
     suspend fun sharedText(song: SongItem, text: String, url: String?): String =
@@ -195,6 +211,7 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
         const val DETAILS_MILLIS = 15_000L
         const val QUALITY_MILLIS = 2_000L
         const val RECOVER_MILLIS = 5_000L
+        const val LIMITED_MILLIS = 3_000L
         const val HISTORY_MILLIS = 5_000L
         const val SHOWN_MILLIS = 2_000L
         const val SHARE_MILLIS = 3_000L
@@ -203,6 +220,5 @@ class ModPlayback(private val manager: ModManager, private val onRefused: (ModRe
         const val MAX_MORE_SONGS = 200
         const val MAX_SHOWN_CHARS = 200
         const val MAX_SHARED_CHARS = 4_000
-        val LINE_BREAKS = Regex("\\s*\\n\\s*")
     }
 }

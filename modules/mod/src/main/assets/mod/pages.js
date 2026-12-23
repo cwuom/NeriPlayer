@@ -9,8 +9,8 @@
 ;(() => {
   const core = globalThis.__neri_core
   const { handlers } = core
-  const MAX_DEPTH = 12
-  const BUTTON_PLACES = ['home.top', 'library.top', 'explore.top']
+  const MAX_DEPTH = 40
+  const BUTTON_PLACES = ['home.top', 'library.top', 'explore.top', 'player.top', 'playlist.top', 'album.top', 'artist.top']
   const TAB_PLACES = ['library', 'explore']
 
   core.pages = ({ call, publish, iconOf, requireText, requireFunction }) => {
@@ -134,16 +134,17 @@
       }
       const send = () => (sending ??= flush())
 
+      const tidy = (run) => {
+        const cleaning = async () => { await run() }
+        cleaning().catch((error) => console.error(`${id}:`, error))
+      }
       const settle = () => {
         timers.forEach((timer) => timer.stop())
         timers.clear()
         const running = cleanups
         cleanups = []
         // 马上就做，等一下再做的话，收拾的就是新一次载入的东西了
-        for (const run of running) {
-          const cleaning = async () => { await run() }
-          cleaning().catch((error) => console.error(`${id}:`, error))
-        }
+        running.forEach(tidy)
       }
       // 连着重新载入几次时只认最后一次，前面的等它的结果
       const load = () => {
@@ -187,7 +188,8 @@
           await send()
         },
         open: openPage,
-        back: () => call('page.back', { view }),
+        /** 弹窗里的内容可以带着结果关掉 */
+        back: (answer) => call('page.back', { view, answer }),
         /** 页面看得见的时候每隔一段时间做一次，重新载入时从头来 */
         interval: (milliseconds, run) => {
           requireFunction(run, 'run')
@@ -208,7 +210,10 @@
         },
         /** 重新载入之前和页面关掉时执行 */
         cleanup: (run) => {
-          cleanups.push(requireFunction(run, 'run'))
+          requireFunction(run, 'run')
+          // 用户走了以后 load 才做到这里，不会再有人来收拾
+          if (closed) tidy(run)
+          else cleanups.push(run)
         },
       })
 
@@ -279,6 +284,14 @@
       publish()
     }
 
+    // 不进快照，别处看不到也打不开，只有弹窗拿着它的编号
+    let temporaries = 0
+    const temporary = (load) => {
+      const page = `dialog#${++temporaries}`
+      pages.set(page, { spec: null, load, refreshOnShow: false })
+      return { target: { page }, forget: () => pages.delete(page) }
+    }
+
     // 以后会有新的位置，旧版应用里只是不显示
     const placeOf = (place, places) => {
       if (!places.includes(place)) console.warn(`there is no place '${place}' in this version, use ${places.join(', ')}`)
@@ -298,7 +311,8 @@
         badge: badge === true ? '' : badge == null || badge === false ? null : String(badge),
         page: page == null ? null : linkOf(page, params),
       })
-      if (page == null) handlers.set(`bar.${id}`, () => onClick())
+      // 歌单、专辑、歌手和播放页上的按钮收到是在哪一个上面点的
+      if (page == null) handlers.set(`bar.${id}`, (on) => onClick(on?.[on.target]))
       publish()
       return withdraw(buttons, id)
     }
@@ -316,9 +330,11 @@
 
     return {
       snapshot: () => ({
-        pages: [...pages.values()].map(({ spec }) => spec), buttons: [...buttons.values()], tabs: [...tabs.values()],
+        pages: [...pages.values()].map(({ spec }) => spec).filter(Boolean), buttons: [...buttons.values()], tabs: [...tabs.values()],
       }),
       page: registerPage, openPage, button: registerButton, tab: registerTab,
+      // 下面这几个给 surfaces.js 用
+      linkOf, placeOf, withdraw, temporary,
     }
   }
 })()

@@ -18,13 +18,15 @@ import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 internal fun modFailureText(error: IOException, @StringRes fallback: Int): UiText =
     knownModFailure(error) ?: feedbackText(fallback, error.message.orEmpty())
 
-/** 点了菜单或按钮却没做成时说的话。用户自己没同意的不用再说一遍，返回 null */
-internal fun modActionFailure(error: IOException, modName: String, resources: Resources): String? {
+/** 点了菜单或按钮却没做成时说的话。用户自己没同意的不用再说一遍，返回 null。[fallback] 在不知道原因时用，里面填模组的名字 */
+internal fun modActionFailure(
+    error: IOException, modName: String, resources: Resources, @StringRes fallback: Int = CoreCommonR.string.mod_menu_failed
+): String? {
     val call = error as? ModCallException
     if (call?.code == ModCallException.DECLINED) return null
     // 登录过期的原因是模组写给用户看的，别的说明写给开发者看
     val reason = knownModFailure(error)?.resolve(resources) ?: call?.message?.takeIf { call.code == ModCallException.EXPIRED }
-    return if (reason != null) "$modName: $reason" else resources.getString(CoreCommonR.string.mod_menu_failed, modName)
+    return if (reason != null) "$modName: $reason" else resources.getString(fallback, modName)
 }
 
 private fun knownModFailure(error: IOException): UiText? = when (error) {

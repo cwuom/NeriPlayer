@@ -9,9 +9,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsBackgroundImageDraft
+import moe.ouom.neriplayer.ui.screen.tab.settings.home.SettingsHomeSections
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.SettingsHomeStartPresentation
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
@@ -76,7 +78,9 @@ internal fun LazyListScope.settingsCards(page: SettingsPage, context: SettingsCa
     page.cards.forEach { card ->
         val content = SettingsCardContents[card] ?: return@forEach
         if (!card.isShown(context)) return@forEach
-        miuixSettingsSectionCardItem(key = card.name) { content(context) }
+        // 首页交给模组时这里不止一张卡，合成一项才不会打乱搜索结果滚动到第几项
+        if (card == SettingsCard.HomeSections) item(key = card.name) { SettingsHomeSections(Modifier.animateItem()) { content(context) } }
+        else miuixSettingsSectionCardItem(key = card.name) { content(context) }
     }
 }
 

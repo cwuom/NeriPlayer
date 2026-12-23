@@ -4,11 +4,13 @@ import kotlin.math.ln
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.mod.authoring.ApiEntry
+import moe.ouom.neriplayer.mod.authoring.CodeBlocks
 import moe.ouom.neriplayer.mod.authoring.ScriptApi
 import moe.ouom.neriplayer.mod.authoring.ScriptDesk
 import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /**
  * 接口说明里的一条：一个接口、一个钩子或事件、清单里的一行，或者一项权限
@@ -162,8 +164,8 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
         appendLine(topic.title + topic.entry.needs?.let { "  (@permission $it)" }.orEmpty())
         listOf(topic.about, topic.more).filter(String::isNotEmpty).forEach(::appendLine)
         describe(parts(topic), "", HashSet())
-        if (code.isNotEmpty()) appendLine("${pick("例子", "Example")}:\n```js\n${code.trim()}\n```")
-        topic.files.forEach { (path, text) -> appendLine("$path:\n```\n${text.trim()}\n```") }
+        if (code.isNotEmpty()) appendLine("${pick("例子", "Example")}:\n" + if (topic.files.isEmpty()) "```js\n${code.trim()}\n```" else CodeBlocks.block(PackPaths.ENTRY, code))
+        topic.files.forEach { (path, text) -> appendLine(CodeBlocks.block(path, text)) }
     }.trimEnd()
 
     private fun StringBuilder.describe(parts: List<ApiPart>, indent: String, seen: MutableSet<List<ApiEntry>>) {

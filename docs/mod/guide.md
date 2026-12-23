@@ -2,7 +2,7 @@
 
 # 模组开发手册
 
-这一页按功能讲第 1 级接口的全部用法。第一次写模组请先看 [README](./README.md#第一个模组)，权限和安全写法见[安全说明](./security.md)。
+这一页按功能讲第 1 级接口的全部用法。第一次写模组请先看 [README](./README.md#第一个模组)，文件怎么分、怎么互相引用见[由几个文件组成的模组](./packages.md)，权限和安全写法见[安全说明](./security.md)。
 
 - [1. 清单](#1-清单)
 - [2. 脚本怎样运行](#2-脚本怎样运行)
@@ -24,7 +24,7 @@
 
 ## 1. 清单
 
-文件最开头的注释块就是清单。应用只读这段注释就知道模组叫什么、要哪些权限，不需要先运行代码。
+文件最开头的注释块就是清单，由几个文件组成时写在 `mod.js` 里。应用只读这段注释就知道模组叫什么、要哪些权限，不需要先运行代码。
 
 ```js
 /**
@@ -37,7 +37,7 @@
  * @description 一句话说清楚它做什么
  * @description:en What it does, in one sentence
  * @homepage https://example.com/my-mod
- * @update https://example.com/my-mod.js
+ * @update https://example.com/my-mod.zip
  * @color #4FA3D9
  * @icon M12 2L22 20H2Z
  * @permission network api.example.com *.cdn.example.com
@@ -52,13 +52,13 @@
 | `@id` | 是 | 小写字母、数字、`-`、`_` 组成的几段，用点连接，至少两段，最长 64 个字符。发布后不要改，改了就是另一个模组。`neri.` 开头的留给应用自带的模组 |
 | `@name` | 是 | 显示的名字 |
 | `@version` `@author` `@description` `@homepage` | 否 | 显示在列表和详情里，每项最长 256 个字符 |
-| `@update` | 否 | 新版本的 https 地址，用户点 **检查更新** 时从这里取 |
+| `@update` | 否 | 新版本的 https 地址，`.zip` 和 `.js` 都可以，用户点 **检查更新** 时从这里取 |
 | `@permission` | 否 | 每行一项，写法见[权限表](./security.md#权限)。`network` 后面跟主机名 |
 | `@setting` | 否 | 每行一个设置项，见[第 3 节](#3-设置项) |
 | `@icon` | 否 | 列表里显示的图标：一段 24×24 画布上的 SVG 路径，重叠的部分镂空；前面加上 `stroke=1.8 ` 就只画线条。不写就显示名字的第一个字 |
 | `@color` | 否 | 图标的颜色，写 `#RRGGBB`。只取色相，深浅由应用按浅色、深色主题决定 |
 
-**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），还没有的话，中文以外的界面用 `:en` 那一条，最后才用不带语言的那一条。应用有 15 种界面语言，写上中文和英文就够大家看懂了。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。
+**多种语言。** `@name`、`@description`、`@author` 和 `@homepage` 后面可以加上 `:语言`，界面是那种语言时就用它，例如 `@name:en`、`@description:zh-TW`。其他标签不分语言，权限和主机不会因为换了语言而改变。先找完整的标签（`zh-TW`），再找主语言（`zh`），还没有的话，中文以外的界面用 `:en` 那一条，最后才用不带语言的那一条。应用有 15 种界面语言，写上中文和英文就够大家看懂了。设置项 JSON 里的 `title`、`description` 同样可以写成 `"title:en"`。由几个文件组成的模组可以写 `%键%`，把文字放进 [`i18n` 文件夹](./packages.md#4-文字和翻译)。
 
 **主机的写法。**
 
@@ -86,7 +86,7 @@
 - 变量只在这一次运行期间有效。要长期保留的内容存进 `neri.storage`。
 - 每次回调里的同步代码不要超过 4 秒，否则会被中断。10 分钟里 3 次超时或占满内存，模组会自动停用。等待网络不算在内。
 
-运行环境是 QuickJS，支持 ES2023 的语法和标准库，但没有 `Intl`。没有 DOM、没有 Node.js 的内置模块，`eval`、`new Function` 和 `import()` 都不可用。`console`、`setTimeout`、`setInterval`（最短 250 毫秒）和对应的取消函数可以直接用。
+运行环境是 QuickJS，支持 ES2023 的语法和标准库，但没有 `Intl`。没有 DOM、没有 Node.js 的内置模块，`eval` 和 `new Function` 不可用，`import` 只能引用[同一个包里的文件](./packages.md#3-引用别的文件)。`console`、`setTimeout`、`setInterval`（最短 250 毫秒）和对应的取消函数可以直接用。
 
 用 `neri.has('能力名')` 判断应用有没有某项能力，例如 `'ui.icon'`、`'source.explore'`。全部名字见 [neri-mod.d.ts](./neri-mod.d.ts) 里的 `Feature`。
 
@@ -200,6 +200,8 @@ const keys = await neri.storage.keys()
 
 权限：`source`，通常还需要 `network`。完整例子见 [platform-source.js](./examples/platform-source.js)，能直接用的真实例子见 [internet-archive.js](./examples/internet-archive.js)。
 
+这一节说每个字段怎么写。想知道为什么这样写、怎样让一个平台用起来和自带的一样，看[做一个像自带平台一样的音乐平台](./native-platform.md)，例子是 [native-platform.js](./examples/native-platform.js)。
+
 ```js
 neri.source({
   name: '示例平台',
@@ -211,18 +213,28 @@ neri.source({
 
 | 函数 | 出现在 | 返回 |
 |---|---|---|
-| `search(关键词, 页码)` | 探索页的搜索 | 歌曲列表 |
-| `explore()` | 探索页 | 分区列表 |
-| `playlists()` | 媒体库里它自己的标签；有多个音源时合在“模组”标签里 | 歌单列表 |
-| `playlist(id, 页码)` | 点开歌单 | 歌曲列表 |
-| `url(歌曲, 音质)` | 播放、下载、预加载 | 播放地址 |
+| `search(关键词, 页码, 种类)`、`suggest(文字)` | 探索页的搜索 | 见[搜索](#搜索) |
+| `explore({ tag, page })`、`exploreMore(分区, 页码)` | 探索页 | 见[探索页和首页](#探索页和首页) |
+| `home()` | 首页 | 见[探索页和首页](#探索页和首页) |
+| `playlists()` | 媒体库里它自己的标签 | 歌单列表 |
+| `playlist(id, 页码)`、`album(id, 页码)` | 点开歌单和专辑 | 歌曲列表，可以带上更完整的头部 |
+| `artist(id)`、`artistItems(id, 标签, 页码)` | 点开歌手 | 见[歌手页和专辑页](#歌手页和专辑页) |
+| `url(歌曲, 音质, 情况)` | 播放、下载、预加载 | 播放地址 |
 | `lyric(歌曲)` | 播放页 | 歌词 |
 | `create(标题)`、`add(id, 歌曲)`、`remove(id, 歌曲)` | 媒体库、歌曲的菜单、歌单页 | 见[让用户修改歌单](#让用户修改歌单) |
+| `like(歌曲, 喜欢)`、`liked(歌曲列表)` | 收藏歌曲的红心 | 见[同步喜欢的歌](#同步喜欢的歌) |
+| `save(目标, 收藏)`、`savedAlbums(页码)`、`savedArtists(页码)` | 歌单、专辑和歌手的收藏，媒体库 | 见[收藏歌单专辑和歌手](#收藏歌单专辑和歌手) |
+| `comments`、`comment`、`likeComment` | 播放页的评论 | 见[评论](#评论) |
+| `link(目标)`、`linkHosts`、`open(网址)` | 分享菜单，探索页的搜索框 | 见[链接](#链接) |
+| `similar(歌曲)`、`radio({ song, recent })` | 播放页的更多菜单，媒体库 | 见[一直放下去](#一直放下去) |
+| `played({ song, playedMs, completed })` | 账号卡片上的开关 | 见[上报播放记录](#上报播放记录) |
 | `login` | 设置 → 第三方平台登录 | 见[登录](#登录) |
 
 页码从 1 开始。返回数组表示只有一页；还有下一页时返回 `{ items, hasMore: true }`。
 
-标签的先后由用户决定：在探索页或媒体库长按标签拖动就能排序，模组不能改变自己的位置。
+每个音源在探索页和媒体库里都有自己的标签，用的是 `name` 和 `icon`。`icon` 是一段图标路径，写法和[图标](#10-图标)那一节一样；这个音源的歌在播放页和列表里也用它标明来源。不写时用应用自带的模组图标。
+
+标签的先后由用户决定：在探索页或媒体库长按标签拖动就能排序，模组不能改变自己的位置。模组停用以后标签会消失，再启用时回到原来的位置。
 
 ### 歌曲和歌单
 
@@ -230,24 +242,109 @@ neri.source({
 const toSong = (track) => ({
   id: String(track.id),            // 必填。会存进用户的歌单，几年后原样传回来
   title: track.title,              // 必填
-  artist: ['歌手一', '歌手二'],     // 字符串或数组
-  album: '专辑',
+  artists: [{ id: 'a1', name: '歌手一' }, { id: 'a2', name: '歌手二' }],
+  album: { id: 'b1', title: '专辑' },
   durationMs: 215000,
   coverUrl: 'https://cdn.example.com/1.jpg',
+  badges: ['试听', { text: '独家', tone: 'tertiary' }],
+  disabled: track.playable ? null : '所在地区不能播放',
 })
 const toPlaylist = (list) => ({ id: list.id, title: list.name, description: '', coverUrl: list.cover, songCount: 30 })
 ```
 
 `id` 最要紧。请用平台自己的固定编号，不要用列表里的序号，也不要把会过期的地址放进去。封面的主机必须在联网名单里，不在名单里的不显示。
 
-`explore()` 返回若干分区，每个分区是一排歌单或者一组歌曲：
+除了 `id` 和 `title` 都可以不写：
+
+| 字段 | 说明 |
+|---|---|
+| `artists` | 有编号的歌手。写了 `artist()` 时，歌曲菜单和播放页里能打开歌手页。没有编号就用 `artist`，写成文字或数组 |
+| `album` | 写成 `{ id, title }` 并且有 `album()` 时，歌曲菜单里能打开专辑页。没有编号就写成文字 |
+| `badges` | 歌名旁边的小标签，写什么由你决定。最多 3 个，每个最多 16 个字符。`tone` 可以是 `primary`、`secondary`、`tertiary` 或 `error`，颜色跟着用户的主题走 |
+| `disabled` | 这首歌放不了时写上原因。它会变淡，点了显示这句话，也不会进播放队列 |
+
+这几项会跟着歌曲存进播放队列和歌单，重新打开应用以后还在。
+
+### 搜索
 
 ```js
-explore: async () => [
-  { title: '推荐歌单', type: 'playlists', items: lists.map(toPlaylist) },
-  { title: '新歌', type: 'songs', items: tracks.map(toSong) },
-]
+searchKinds: ['songs', 'albums', 'artists', 'playlists', { id: 'live', title: '现场', type: 'songs' }],
+
+async search(query, page, kind) {
+  const result = await api('/search', { q: query, page, type: kind })
+  return { items: result.items.map(CONVERT[kind]), hasMore: result.hasMore }
+},
+
+suggest: async (text) => (text ? api('/suggest', { q: text }) : api('/hot')),
 ```
+
+`searchKinds` 是搜索结果上方能切换的种类。四个现成的名字用应用自己的标题；自己起名的写成 `{ id, title, type }`，`type` 说明里面装的是哪一类内容，不写就是歌。`kind` 是用户选中的那个 `id`，每一种各自翻页。不写 `searchKinds` 时只搜歌。
+
+`suggest` 返回搜索框下面的词，最多 20 个。用户还没有输入时 `text` 是空的，这时可以给出热搜。
+
+专辑是 `{ id, title, artist, artists, coverUrl, description, songCount, date, badges }`，歌手是 `{ id, name, coverUrl, detail }`，`detail` 是名字下面的一行小字。
+
+### 歌手页和专辑页
+
+```js
+async artist(id) {
+  const info = await api(`/artists/${id}`)
+  return {
+    name: info.name,
+    coverUrl: info.avatar,
+    backdropUrl: info.banner,                  // 头部的大图，不写就用头像
+    description: info.bio,
+    facts: ['120 万粉丝', '86 首歌'],           // 最多 6 句
+    tabs: ['songs', 'albums', { id: 'live', title: '现场', type: 'songs' }],
+  }
+},
+artistItems: async (id, tab, page) => toPage(await api(`/artists/${id}/${tab}`, { page }), CONVERT[tab]),
+
+async album(id, page) {
+  const info = await api(`/albums/${id}`, { page })
+  return { items: info.tracks.map(toSong), hasMore: info.hasMore, description: info.about, date: info.released }
+},
+```
+
+从搜索结果、歌曲菜单和播放页都能进到这两页，样子和应用自带的一样。一首歌有几位歌手时，应用先让用户选一位。`tabs` 最多 8 个，写法和 `searchKinds` 一样，不写就是歌曲和专辑。
+
+`album()` 和 `playlist()` 除了歌，还可以在第一页带上头部的内容，没写的保持列表里的样子。专辑可以写 `title`、`artist`、`artists`、`coverUrl`、`description`、`songCount`、`date` 和 `badges`；歌单可以写 `title`、`description`、`coverUrl`、`songCount`、`creator`、`playCount`、`saved` 和 `editable`。
+
+自己的页面里也能打开它们，见[打开别的页面](./pages.md#6-打开别的页面)。
+
+### 探索页和首页
+
+```js
+tags: ['流行', '民谣', { id: 'jp', title: '日语' }],
+
+async explore({ tag, page }) {
+  if (tag) return { items: await sectionsOf(tag, page), hasMore: page < 5 }
+  return [
+    { id: 'daily', title: '推荐歌单', type: 'playlists', more: true, items: lists.map(toPlaylist) },
+    { title: '新歌', type: 'songs', items: tracks.map(toSong) },
+    { title: '热门歌手', type: 'artists', items: singers.map(toArtist) },
+  ]
+},
+exploreMore: async (section, page) => toPage(await api(`/more/${section}`, { page }), section === 'daily' ? toPlaylist : toSong),
+```
+
+`explore()` 返回若干分区，一次最多 20 个，每个分区是一排歌单、专辑、歌手，或者一组歌曲。`type` 不写就是歌单。`tags` 是上方的分类，用户没有选时 `tag` 是 `null`。
+
+选了分类以后只返回一个分区时，它占满整页，竖着排开。后面几页用同一个 `id` 或标题接着返回，新的内容会接在下面。返回几个分区时每个是一排，已经有的分区不会再变长，滚到底时要给出新的分区。
+
+音源的 `name`、分类、搜索种类、歌手页的标签和分区的 `title` 都可以分语言写，例如 `'title:en': 'Daily'`，应用显示英文时用它。
+
+分区写了 `id` 和 `more: true`，标题就能点开完整的一页，内容由 `exploreMore` 给出，种类和分区相同。
+
+```js
+home: async () => [
+  { id: 'today', title: '每日推荐', type: 'songs', more: true, items: (await api('/daily')).map(toSong) },
+],
+```
+
+`home()` 的写法和 `explore()` 的分区一样，内容放在应用的首页上。每个分区都会出现在 **设置 → 个性化 → 首页栏目** 里，用户能移动和隐藏它，新的分区排在“继续播放”后面。应用靠 `id` 记住位置，所以要写上 `id`，而且不能变。
+
+首页的内容会存下来，打开应用时先显示上一次的，超过 30 分钟再重新要。用户下拉首页时马上重新要一次。这时用户不一定在用你的模组，所以 `home()` 里不能弹窗；没有登录就返回空数组，不要抛出错误。
 
 ### 播放地址
 
@@ -271,10 +368,77 @@ async url(song, quality) {
 | `mimeType` | 例如 `audio/flac`。能写就写，省去一次探测 |
 | `quality` | 实际给出的音质，和用户要的不同时一定要写，界面会如实显示 |
 | `durationMs` | 实际时长 |
+| `preview`、`notice` | 只有一段试听，以及要提示的话，见[试听、会员和放不了的歌](#试听会员和放不了的歌) |
+| `available` | 这首歌有哪几档音质，例如 `['standard', 'high']`。写了以后，播放页的音质面板只列出这几档 |
+| `expiresInMs` | 地址还能用多久，毫秒。到时间应用会先来要新的，不会放到一半断掉 |
+| `fileId` | 文件的编号。地址换了、编号没变，缓存和下到一半的文件就能接着用 |
+| `size`、`md5` | 文件大小（字节）和 MD5，下载好以后会核对。不确定就不要写，写错了下载会失败 |
+| `codec`、`bitrateKbps`、`sampleRateHz`、`bitDepth` | 编码、码率、采样率和位深，只用来显示 |
 
-播放地址可以是会过期的，每次播放都会重新问。
+播放地址可以是会过期的，每次播放都会重新问。第三个参数说明这一次为什么来要：
+
+```js
+async url(song, quality, { reason, network, rejected }) {
+  // reason：play 马上放，next 提前取下一首，refresh 换一个新地址，download 下载，cast 投屏
+  // network：wifi、cellular、offline，不知道时是 null
+  // rejected：刚才放不出来的地址 { url, status }，没有时是 null
+  const skip = rejected && new URL(rejected.url).hostname
+  return pickServer(await serversOf(song, quality), skip)
+}
+```
+
+服务器不认地址时，应用先试 `urls` 里的，再带着 `rejected` 来要一次新的。新的还是不行就当作放不了，不会没完没了地问，所以请换一个地址，不要把原来那个再给一遍。没连上网和放歌用的服务器断开时，应用会像对内置平台一样自己多试几次，脚本里不用再写重试。
+
+投屏和局域网里一起听都要整个文件的地址，只有 `.m3u8` 的歌会告诉用户放不了。
 
 `.m3u8` 播放列表也能播放。列表里分片、密钥所在的主机同样要写进联网名单，没写的取不到，日志里会说明是哪一个；`headers` 只用在列表本身的地址上。下载时只能拼没有加密的纯音频分片（AAC、MP3），能给整个文件的地址就放进 `urls`，下载会优先用它。
+
+### 试听、会员和放不了的歌
+
+应用不知道你的平台有哪些规则。能不能听、为什么不能听、该去哪里办，都由你说，应用照着显示。
+
+只有一段试听时写上 `preview`：
+
+```js
+return {
+  url: clip.url,
+  preview: { startMs: 60000, endMs: 90000 },     // 不知道是歌里的哪一段就写 true
+  notice: { text: '试听 30 秒，开通会员听完整版', action: { title: '去开通', page: 'member' } },
+}
+```
+
+放起来时会提示 `notice`，只写一句话也可以，不写就用应用自己的说法。试听单独缓存，以后能听整首时不会放出那一段，也不会当成整首歌下载。
+
+放不了时抛出 `neri.source.refused`，不要返回空的地址：
+
+```js
+throw neri.source.refused({
+  reason: 'member',                               // login、member、purchase、region、unavailable、limit，或者你自己的一个英文词
+  message: '这首歌要会员才能听',                    // 照原样给用户看
+  action: { title: '去开通', page: 'member', params: { from: song.id } },
+  tryLower: true,                                 // 接着要低一档的音质，都不行才提示
+})
+```
+
+`action` 是提示里的按钮，三种写法选一种：`{ title, page, params }` 打开你自己的一个[页面](./pages.md)（要有页面的权限），`{ title, url }` 打开网页，应用会先给用户看地址，`{ title, login: true }` 打开你的登录窗口。`reason` 里应用只认得 `login`：没有写按钮时会替你配上登录的那个。登录失效时照旧抛出 `neri.account.expired()`，续不上的话应用会请用户去登录。
+
+以前那样抛出一个普通的错误也可以，它的文字会显示给用户，应用会再试一次。说过原因的不重试。
+
+### 自己的音质档位
+
+平台的档位和四个通用的对不上时，可以自己起名字，低的在前：
+
+```js
+qualities: [
+  'standard',
+  { id: 'hq', title: '高品质', 'title:en': 'High quality', detail: '320 kbps', like: 'high' },
+  { id: 'master', title: '母带', 'title:en': 'Master', detail: '192 kHz / 24 bit', like: 'hires' },
+]
+```
+
+用户会在音质设置里看到你的音源，在线播放、移动网络和下载可以分开选，播放页的音质面板里也是这些名字。选中的 `id` 原样交给 `url`。用户没有单独选过时，应用照通用的设置，用 `like` 挑一档最接近的。`id` 只能有字母、数字、点、横线和下划线，会存进用户的设置，定了就不要再改。一共最多 16 档。
+
+`url` 返回的 `quality` 写实际给出的那一档的 `id`。只用四个通用档位的音源不会多出这些选项。
 
 ### 歌词
 
@@ -349,6 +513,22 @@ login: {
 
 `check` 返回 `'waiting'`（还没扫）、`'scanned'`（扫了，等用户确认）、`'expired'`（过期了），或者登录好的账号。连着 3 次出错就停下来，把错误显示给用户。5 分钟没有登录好也算过期，用户点 **换一张** 会重新调用 `create`。`text` 最长 1000 字节，只有它也可以直接返回文本，这时 `ticket` 就是它自己。
 
+#### 账号卡片
+
+三种登录方式和 `refresh` 除了 `name` 和 `session`，还可以返回这几项，显示在 **第三方平台登录** 的卡片上：
+
+```js
+return {
+  name: nickname, session: { token },
+  avatarUrl: 'https://cdn.example.com/me.jpg',   // 主机要在联网名单里
+  detail: '12 位粉丝',                            // 名字下面的一行字，最多 80 个字符
+  badge: 'Plus',                                 // 名字旁边的标记，最多 16 个字符
+  expiresAt: Date.now() + 30 * 86400000,         // 标记到什么时候为止，过了就不再显示
+}
+```
+
+以后有变化时调用 `neri.account.update({ detail: '13 位粉丝' })`，没写的几项不变，写成 `null` 就是去掉。
+
 #### 自动续期
 
 登录凭证过一段时间会失效。写了 `refresh`，应用就能在用户察觉之前换好新的：
@@ -376,14 +556,15 @@ if (response.status === 401) throw neri.account.expired()
 
 `refresh` 里也可以 `throw neri.account.expired('账号在别处退出了')`，和返回 `null` 一样算失效，只是多了原因。写了原因的，音源的页面照它显示；没有写的，显示“登录已过期，请重新登录”。这种错误的 `error.code` 是 `account-expired`。
 
-音源的 `create`、`add` 和 `remove` 例外：断在半路的那一次可能已经写进去一部分，重做会写两遍。所以应用只续期，不重做，这一次以“the sign-in was renewed, please try again”失败，`error.code` 是 `account-renewed`。新的 `session` 已经存好，用户再点一次就行。
+音源里会写进账号的 `create`、`add`、`remove`、`rename`、`delete`、`comment` 和 `played` 例外：断在半路的那一次可能已经写进去一部分，重做会写两遍。所以应用只续期，不重做，这一次以“the sign-in was renewed, please try again”失败，`error.code` 是 `account-renewed`。新的 `session` 已经存好，用户再点一次就行。
 
 其他函数会重做一遍，请先发现失效，再做有后果的事。
 
 | 用法 | 说明 |
 |---|---|
 | `neri.account.session()` | 现在的 `session`，没有登录是 `null` |
-| `neri.account.state()` | `{ name, at, expired }` 或 `null`。`at` 是登录或上次续期的时刻，毫秒 |
+| `neri.account.state()` | `{ name, at, expired, avatarUrl, detail, badge, expiresAt }` 或 `null`。`at` 是登录或上次续期的时刻，毫秒 |
+| `neri.account.update({ … })` | 换掉[账号卡片](#账号卡片)上的内容 |
 | `neri.account.use((session) => …)` | 带着 `session` 做一件事，失效时续期再重做一次，里面写了内容的也会重做。音源的函数已经自带这一层，菜单、按钮、事件和定时任务里要自己写 |
 | `neri.account.renew()` | 马上续期，返回新的 `session` |
 
@@ -399,6 +580,8 @@ if (response.status === 401) throw neri.account.expired()
 create: async (title) => (await postJson('/playlists', { title })).id,   // 返回新歌单的 id
 add: (id, songs) => postJson(`/playlists/${id}/add`, { ids: songs.map((song) => song.id) }),
 remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((song) => song.id) }),
+rename: (id, { title, description }) => postJson(`/playlists/${id}/edit`, { title, description }),
+delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 ```
 
 | 写了 | 界面上多出 |
@@ -406,11 +589,96 @@ remove: (id, songs) => postJson(`/playlists/${id}/remove`, { ids: songs.map((son
 | `create` | 媒体库里这个音源的页面上，新建歌单的按钮 |
 | `add`（还要有 `playlists`） | 歌曲菜单里的“添加到……歌单”，任何来源的歌都有这一项 |
 | `remove` | 歌单里多选以后的移出，应用会先请用户确认 |
+| `rename` | 歌单菜单里的重命名，名字和简介一起改 |
+| `delete` | 歌单菜单里的删除，应用会先请用户确认 |
 
 - `songs` 都是你这个音源的歌。别处来的歌，应用先用你的 `search` 去找，只加有把握是同一首的，找不到的告诉用户。所以想收下别处的歌，`search` 也要写。
-- 歌单里带上 `editable: false`，应用就不提供添加和移出。用户收藏的别人的歌单请这样写。
+- 歌单里带上 `editable: false`，应用就不提供添加、移出、重命名和删除。用户收藏的别人的歌单请这样写。
+- 歌单里带上 `group: '文件夹的名字'`，同样名字的在媒体库里排在一起，上面写着这个名字。
 - 没有做成就抛出错误，不要悄悄返回。应用不会替你重试，登录失效时也只[续期](#自动续期)，不重做。
 - 需要登录的音源，登录以后才会出现添加的菜单。
+
+### 同步喜欢的歌
+
+```js
+like: (song, liked) => postJson('/me/likes', { id: song.id, liked }),
+liked: async (songs) => {
+  const { ids } = await postJson('/me/likes/check', { ids: songs.map((song) => song.id) })
+  return songs.map((song) => ids.includes(song.id))      // 按收到的顺序回答
+},
+```
+
+写了 `like`，用户的账号卡片上就多一个 **同步喜欢的歌曲** 的开关，默认关着。用户打开以后，在应用里收藏或取消收藏你的歌，应用就调用 `like`。再写上 `liked`，在平台上点的喜欢也会进应用的“我喜欢的音乐”，在平台上取消的也会拿掉。
+
+- `liked` 一次最多收到 100 首，按收到的顺序回答 `true` 或 `false`，说不准的写 `null`。数量对不上时整批不算。
+- 应用只核对收藏着的歌和正在放的歌，不会要你列出账号里全部喜欢的歌。
+- 没有做成就抛出错误。应用告诉用户，应用里的收藏留着，下次启动时再试。
+
+### 收藏歌单专辑和歌手
+
+你的歌单、专辑和歌手都能收藏，和内置平台的排在一起，不用你做什么。写了 `save`，应用在收藏或取消以后告诉你，失败时用户会看到，应用里的收藏照样留着。
+
+```js
+save: (target, saved) => postJson('/me/saved', { type: target.type, id: target.id, saved }),
+savedAlbums: async (page) => ({ items: (await getJson(`/me/albums?page=${page}`)).map(toAlbum), hasMore: true }),
+savedArtists: async (page) => ({ items: (await getJson(`/me/artists?page=${page}`)).map(toArtist), hasMore: true }),
+```
+
+`target` 是 `{ type, id, title }`，`type` 是 `playlist`、`album` 或 `artist`，`id` 是你给过的那个。评论和链接里的 `target` 也是这样，`type` 还可以是 `song`。
+
+`savedAlbums` 和 `savedArtists` 是账号里收藏的专辑和关注的歌手，在媒体库里和歌单并排。专辑写 `{ id, title, artist, coverUrl, songCount }`，歌手写 `{ id, name, coverUrl, detail }`。
+
+### 评论
+
+```js
+async comments(target, { page, sort, parent }) {   // sort 是 'hot' 或 'new'
+  const result = await getJson(`/songs/${target.id}/comments?page=${page}&sort=${sort}&parent=${parent ?? ''}`)
+  return { items: result.items.map(toComment), total: result.total, hasMore: result.more }
+},
+comment: (target, text, replyTo) => postJson(`/songs/${target.id}/comments`, { text, replyTo }),
+likeComment: (target, id, liked) => postJson(`/comments/${id}/like`, { liked }),
+```
+
+评论显示在播放页原来的评论里，现在只有歌曲有评论，`target.type` 是 `song`。没有写 `comment` 就没有输入框，没有写 `likeComment` 就不能点赞。
+
+一条评论是 `{ id, author, text, time, likes, liked, replyCount, replies, quote, images }`。`author` 是名字或 `{ id, name, avatarUrl }`，`time` 是毫秒，`replies` 是直接显示在下面的几条，最多 3 条。`replyCount` 大于 0 时用户可以点开，应用带着 `parent` 再问你。文字原样显示，不认 HTML。
+
+### 链接
+
+```js
+link: (target) => `https://www.example.com/${target.type}/${target.id}`,
+linkHosts: ['www.example.com'],
+async open(url) {
+  const id = /\/song\/(\d+)/.exec(url)?.[1]
+  return id ? { song: toSong(await getJson(`/songs/${id}`)) } : null
+},
+```
+
+`link` 是用户分享歌曲、歌单、专辑和歌手时用的网址。没有网址的返回 `null`，分享的内容里就只有名字。
+
+用户把链接贴进探索页的搜索框时，应用先认内置平台的，再问在 `linkHosts` 里写了那个网站的模组。`open` 返回 `{ song }`、`{ playlist }`、`{ album }` 或 `{ artist }`，不认识就返回 `null`。
+
+- `linkHosts` 写主机名，`*.example.com` 匹配所有子域名。写 `*` 不算数，内置平台的网站也不能认领。
+- 你只收得到这些网站的链接，看不到用户贴的别的内容。带着用户名和密码的网址不会给你。
+
+### 一直放下去
+
+```js
+similar: async (song) => (await getJson(`/songs/${song.id}/similar`)).map(toSong),
+radio: async ({ song, recent }) => (await postJson('/radio', { seed: song?.id, played: recent.map((one) => one.id) })).map(toSong),
+```
+
+写了其中一个，播放你的歌时更多菜单里就有 **播放相似歌曲**。写了 `radio` 的，媒体库里这个音源的页面上还有 **开始漫游**，从那里开始时 `song` 是 `null`，由你自己选歌。
+
+应用快把歌放完时再来要一批，直到用户自己换了队列。`recent` 是这一轮刚放过的，从旧到新，最多 20 首。一次最多收 100 首，放过的会去掉。
+
+### 上报播放记录
+
+```js
+played: ({ song, playedMs, completed }) => postJson('/me/history', { id: song.id, seconds: Math.round(playedMs / 1000), completed }),
+```
+
+写了 `played`，账号卡片上就多一个 **上报播放记录** 的开关，默认关着，用户打开以后才会调用。`playedMs` 是真正听了多久，`completed` 是不是放到了结尾。只会收到你自己的歌。失败时只写进日志，也不会补报。
 
 ## 7. 事件、播放器和歌单
 
@@ -424,9 +692,9 @@ neri.on('queue.changed', ({ size, index }) => {})                               
 neri.on('lyrics.line', ({ text, translation, startMs, endMs, words }) => {})           // 唱到了新的一行
 neri.on('lyrics.word', ({ text, index, line }) => {})                                  // 唱到了新的一个字
 neri.on('audio.analysis', ({ bpm, moods, climaxes, tags }) => {})                      // 节拍、情绪、高潮位置
-neri.on('player.error', ({ song, reason }) => {})                                      // 放不了，reason 是 login、unavailable 或 playback
+neri.on('player.error', ({ song, reason, message }) => {})                             // 放不了，reason 是 login、unavailable 或 playback，模组音源可以有自己的词
 neri.on('player.seeked', ({ song, positionMs }) => {})                                 // 拖动了进度
-const { song, playing, positionMs, durationMs, repeat, shuffle, speed } = await neri.player.current()
+const { song, playing, positionMs, durationMs, repeat, shuffle, speed, preview } = await neri.player.current()
 const { items, index } = await neri.player.queue()                                     // 播放队列和正在播放的序号
 const lyrics = await neri.player.lyrics()                                              // { lyric, translated, romanized }，都是 LRC 文本
 
@@ -474,7 +742,7 @@ neri.on('app.theme', ({ dark }) => {})                                          
 
 这几个事件会先送来现在的样子，之后有变化才送，不用自己再问一遍。模组增减以后，原来就在听的也会再收到一次，请按“现在是什么样”来写，不要数次数。应用没有打开、也没有在放歌时先不送，等用起来再说。
 
-只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
+只说种类，不说是哪一个：看不到设备的名字、Wi-Fi 的名字和电量。`quality` 只有按档位给音频的平台才有，其他几项不知道时是 `null`。`level` 是模组音源自己的那一档。放的只是一段试听时，`player.quality` 和 `neri.player.current()` 里的 `preview` 是 `{ startMs, endMs }`，`reason` 和 `message` 是来源说的原因，平时都是 `null`。没有模组订阅的事件，应用不会去听系统的变化。
 
 ### 用户的歌单
 
@@ -689,12 +957,13 @@ const deleted = await neri.downloads.delete(songs)            // 最多 500 首�
 | `queue.ending` | 开始放队列的最后一首时 | 接着放的歌 | `playback.modify` | 15 秒 |
 | `player.recover` | 一首歌放不了时 | `'retry'`、`'skip'` 或 `'stop'` | `playback.modify` | 5 秒 |
 | `playback.quality` | 每首歌找播放地址之前 | 音质 | `playback.modify` | 2 秒 |
+| `playback.limited` | 一首歌只有试听，或者来源不让放时 | `'play'`、`'skip'` 或 `'stop'` | `playback.modify` | 3 秒 |
 | `history.record` | 一首歌记进最近播放之前 | `false` 就不记，长音频也不再记住放到哪里 | `history.modify` | 5 秒 |
 | `notification.text` | 换歌、唱到新的一行、换出声的设备时 | `{ title, subtitle }` | `metadata.modify` | 2 秒 |
 | `share.text` | 用户分享一首歌时 | 分享的文字 | `ui.share` | 3 秒 |
 | `download.tags` | 歌名写进下载的文件之前 | `{ title, artist }` | `downloads` | 10 秒 |
 
-到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容。下面这些只有一个答案，第一个给出来的算数：`playback.resolve`、`player.beforePlay`、`player.beforeNext`、`queue.ending`、`player.recover`、`playback.quality`、`notification.text`、`history.record` 和 `download.before`。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
+到时间没有回答，或者出错了，都当作没有改。几个模组登记了同一个钩子时，后一个看到的是前一个改过的内容。下面这些只有一个答案，第一个给出来的算数：`playback.resolve`、`player.beforePlay`、`player.beforeNext`、`queue.ending`、`player.recover`、`playback.quality`、`playback.limited`、`notification.text`、`history.record` 和 `download.before`。跳过一首歌或者没让下载时，应用会告诉用户是哪个模组做的。没有模组登记的钩子不花任何时间。
 
 ### playback.resolve
 
@@ -767,12 +1036,15 @@ neri.hook('player.recover', ({ song, reason, attempt }) => {
 })
 
 neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' ? 'standard' : quality)
+
+neri.hook('playback.limited', ({ song, kind, reason, message, preview }) => kind === 'preview' ? 'skip' : undefined)   // play、skip 或 stop
 ```
 
 - `queue.ending` 在最后一首开始大约两秒后来问，返回的歌接在队列后面，队列里已经有的会跳过。正在循环、遥控别的设备，或者用户设了“放完就停”时不问。
 - `player.recover` 在应用打算跳过或停下以前来问。同一首歌最多重试 3 次，`attempt` 是第几次来问。
 - `playback.quality` 只管这一次播放，不改用户的设置。`quality` 是照设置会用的音质，可以返回 `standard`、`high`、`lossless` 或 `hires`，平台没有这一档时用最接近的。用户在播放页自己换了音质，就听用户的。本地文件、自建服务器的歌和投屏时不问。它每首歌都会问，里面不要联网。
-- 和别人一起听时，这三个都不会被调用。
+- `playback.limited` 在一首歌只有试听（`kind` 是 `preview`）或者来源不让放（`refused`）时来问，内置平台也一样。`play` 照放，放不了的就照应用自己的办法；`skip` 跳过，不提示；`stop` 停下并提示。投屏时不问。
+- 和别人一起听时，这四个都不会被调用。
 
 `queue.ending` 可以返回应用没有给过你的歌，写法见[把歌交还给应用](#把歌交还给应用)。
 
@@ -860,9 +1132,30 @@ neri.menu({
 await neri.ui.toast('已完成')
 ```
 
-菜单项出现在播放页的更多菜单，以及歌单、最近播放、首页、探索页、音乐服务器的专辑和模组音源的歌单里每首歌的菜单中。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
+菜单项出现在播放页的更多菜单，以及歌单、最近播放、首页、探索页、音乐服务器的专辑和模组音源的歌单里每首歌的菜单中。写上 `targets` 还能放进歌单、专辑、歌手和多选歌曲的菜单，见[放进应用自己的页面](./places.md#3-歌单专辑歌手和多选的菜单)。提示最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。
 
 `onClick` 出错时，应用知道原因的会用界面的语言直接告诉用户：缺哪项权限，没有登录哪个平台，模组没有在运行，没有按时回应，登录过期了，或者登录刚刚续好、请再试一次。别的错误显示“模组「名字」没能完成这个操作”。`error.code` 是 `declined` 时什么都不显示，因为用户知道是自己没同意。不管哪一种，原因都写进模组的日志。[设置里的按钮](#按钮)也一样。
+
+### 提示条
+
+权限：`ui.toast`。想让用户马上能反悔，或者去看一眼时用它；只是说一声用 `neri.ui.toast` 就够了。
+
+```js
+const end = await neri.ui.snackbar({
+  text: `移出了 ${songs.length} 首`,
+  icon: 'QueueMusic',                      // 可以不写，写法和弹窗的图标一样
+  tone: 'success',                         // normal、success、warning、error，决定图标的颜色
+  action: { title: '撤销', onClick: () => neri.library.add(id, songs) },
+  duration: 'long',                        // short 是 4 秒，long 是 8 秒，也可以写 1500 到 15000 毫秒
+})
+```
+
+它出现在屏幕底部、迷你播放器上面，打开着页面、播放页、面板和弹窗时也看得见，不挡住别的操作。前面带着模组的名字，用户在系统里要求多留点时间时停留得更久。
+
+- **结果**：`end` 是 `'action'`（点了按钮）、`'dismissed'`（划掉了，或者应用没开在眼前）或者 `'timeout'`（时间到了）。应用在后台时不显示，马上得到 `'dismissed'`。
+- **按钮**：只能有一个，最多 20 个字。写 `onClick`、`page`（打开自己的一页，可以带 `params`）或者 `url`（打开网页，要有 `ui.share`，先给用户看网址）。点了它就算用户刚操作过，`onClick` 里可以接着弹窗。
+- **排队**：所有模组一共只显示一条，按先后来，前一条没了才轮到下一条。一个模组最多排 4 条，每小时最多 120 条，超过时报错。用户在回答权限询问时，提示条等他答完再出来。
+- 播放事件和定时器里也能用，但不要拿它播报每一首歌。
 
 ### 播放页上的手势
 
@@ -953,6 +1246,35 @@ if (answer?.button === 'remove') await remove(answer.values.songs)
 - **图标**：除了名字，也可以像 `neri.ui.icon` 那样写路径或者 `{ layers: […] }`。自带的名字有 `MusicNote`、`Album`、`Headphones`、`GraphicEq`、`Mic`、`Radio`、`Speaker`、`Piano`、`Nightlife`、`LibraryMusic`、`QueueMusic`、`Lyrics`、`PlayCircle`、`Equalizer`、`Podcasts`、`Home`、`Cottage`、`Explore`、`Search`、`Public`、`Settings`、`Tune`、`Extension`、`Code`、`Terminal`、`Storage`、`Cloud`、`Download`、`Link`、`Translate`、`Subtitles`、`FilterAlt`、`SwapHoriz`、`History`、`Timer`、`Person`、`Folder`、`Bookmark`、`Build`、`Info`、`Warning`、`CheckCircle`、`Add`、`Delete`、`Edit`、`Share`、`Sync`、`Palette`、`Brush`、`Wallpaper`、`Image`、`Favorite`、`Star`、`WbSunny`、`DarkMode`、`AcUnit`、`WaterDrop`、`Air`、`Bolt`、`LocalFireDepartment`、`Eco`、`LocalFlorist`、`Park`、`Landscape`、`Waves`、`Celebration`、`Cake`、`CardGiftcard`、`EmojiEvents`、`SportsEsports`、`Casino`、`Coffee`、`Icecream`、`Pets`、`RocketLaunch`、`Flight`、`Sailing`、`Anchor`、`Diamond`、`Lightbulb`、`Mood`。编辑器的图标库里看得到它们的样子。
 
 写错的地方会直接报错，说清楚哪里不对，不会显示半个弹窗。
+
+#### 在弹窗里放内容块
+
+权限：`ui.dialog` 和 `ui.page`。`blocks` 把[页面](./pages.md)的内容块放进弹窗或面板，点了马上能变，列表能一直往下取。
+
+```js
+const answer = await neri.ui.dialog({
+  style: 'sheet',
+  title: '放进哪个歌单',
+  confirm: '放进去',
+  blocks: (page) => [
+    {
+      type: 'select', id: 'playlist', title: '歌单',
+      options: playlists.map((it) => ({ title: it.title, value: it.id })),
+      onChange: async (id) => page.update('about', { text: `里面有 ${(await neri.library.songs(id)).length} 首` }),
+    },
+    { type: 'text', id: 'about', text: '先选一个歌单' },
+  ],
+})
+if (answer?.playlist) await neri.library.add(answer.playlist, song)
+```
+
+- `blocks` 可以是数组，也可以是函数。函数拿到的 `page` 和页面里的一样，有 `update`、`refresh`、`interval`、`state`；它可以是异步的，内容还没来时显示转圈，确认按钮也点不了，没取到时能重试。
+- **回答**：自己写了 `id` 的开关、滑块、输入框、标签和选择合成 `{ id: 内容 }`，和 `fields` 的内容放在一起；写了 `buttons` 时是 `{ button, values }`。没有这样的控件就得到 `true`。
+- **自己关掉**：`page.back(回答)` 关掉弹窗并交出回答，不写回答时得到 `null`。这样关掉不算用户拒绝，还能接着弹下一个。
+- 按钮的 `onClick` 里可以再弹一个普通的弹窗问一句，它叠在上面。带 `blocks` 的弹窗一个模组同时只能开一个。
+- 从里面打开自己的一页或者放一首歌时，弹窗先收起来，得到 `null`。
+
+`title`、`message`、`fields`、`items` 和 `buttons` 照常能一起用，内容块在说明文字下面、表单上面。
 
 ### 进度
 
@@ -1068,6 +1390,19 @@ await neri.ui.vibrate([60, 80, 60])  // 震、停、震各多少毫秒，只写�
 想知道是哪一种，看 `await neri.ui.haptics()`，它不需要权限：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](./examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](./examples/beat-haptics.js)。
 
 一次最多 16 下，真正在震的最长 1 秒，连同中间的停顿最长 2 秒；10 秒里加起来最多震 3 秒，超过时返回 `false`。没有震完时再来一次，会接替前面那次。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
+
+### 提示音
+
+权限：`ui.sound`。能力名：`ui.sound`。声音是包里的文件，所以只有 ZIP 模组能用。返回有没有响。
+
+```js
+await neri.ui.sound('assets/bell.ogg')
+await neri.ui.sound('assets/bell.ogg', { volume: 0.4 })   // 0 到 1，默认 1
+```
+
+跟着手机的提示音音量走，不打断也不压低正在放的歌。手机静音时不响，返回 `false`。
+
+可以用 `ogg` `opus` `mp3` `m4a` `aac` `wav` `flac`，每个最长 10 秒、最大 1 MB。ogg 最小，一声铃铛只有几 KB。同时只响一个，新的接替前面的；10 秒里最多响 10 次，再多返回 `false`。完整的例子见 [favorite-chime](./examples/favorite-chime)。
 
 需要放得下更多内容、开关和歌曲列表时，做一个自己的页面，见[页面、顶栏按钮和标签](./pages.md)。
 
@@ -1319,10 +1654,10 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 
 用户看到的是同一页，所以请只做 `@description` 里说过的事。里面没有内容、网址参数、表单和登录信息，也没有脚本报错的原文，只有第几行。脚本读不到也改不了它。
 
-**在电脑上写。** 把 [neri-mod.d.ts](./neri-mod.d.ts) 放在脚本旁边，再建一个 `jsconfig.json`，VS Code 就会给出补全和类型检查：
+**在电脑上写。** 把 [neri-mod.d.ts](./neri-mod.d.ts) 和下面这个 `jsconfig.json` 放在模组的文件夹里，VS Code 就会给出补全和类型检查。检查、打包和传到手机用 [pack.py](./packages.md#7-在电脑上写)：
 
 ```json
-{ "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+{ "compilerOptions": { "checkJs": true, "strict": false, "lib": ["ES2023"], "module": "esnext", "moduleResolution": "bundler", "types": [] }, "include": ["**/*.js", "neri-mod.d.ts"] }
 ```
 
 **权限没给时怎么办。** 用户点了菜单或按钮时应用会先[问他一次](#请用户打开权限或选项)。他拒绝，或者没有人在等时，对应的调用会抛出错误，`error.code` 是 `denied:` 加上权限名。
@@ -1335,7 +1670,7 @@ neri.zlib.inflate(bytes)                                 // 另有 deflate
 | `signed-out:平台标识` | 用 `neri.platform` 读写歌单、搜索或找同一首歌，而用户没有登录那个平台 |
 | `declined` | 应用问过用户，用户没有同意：从平台账号里移出歌曲、取消喜欢、删除歌单、下载歌曲或删除下载 |
 | `account-expired` | 你自己平台的登录失效了，而且续不上 |
-| `account-renewed` | `create`、`add` 或 `remove` 途中续过期，没有重做，请用户再试一次 |
+| `account-renewed` | `create`、`add`、`comment` 这些写进账号的函数途中续过期，没有重做，请用户再试一次 |
 | `aborted` | 请求被取消了 |
 
 菜单和按钮里不处理这些错误也没关系，应用会告诉用户原因。
@@ -1353,16 +1688,19 @@ try {
 | 项目 | 限制 |
 |---|---|
 | 脚本大小 | 200 万个字符 |
+| 由几个文件组成的模组 | 512 个文件，解开以后一共 32 MB，见[包的限制](./packages.md#9-限制) |
 | 内存 | 每个模组 48 MB |
 | 一次交给应用的内容 | 处理函数的返回值和接口的参数，写成 JSON 以后 8 MB。超过时只有这一次调用失败 |
 | 单次同步执行 | 启动时 8 秒，之后每次回调 4 秒 |
 | 一次调用 | 20 秒，菜单、按钮、接手的手势和定时任务 5 分钟；钩子见[第 8 节](#8-钩子在应用做事之前插一手)的表 |
-| 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟 |
+| 闲置多久关闭 | 2 分钟；订阅了事件的、优先使用的洛雪脚本 10 分钟。它的歌正在放或者马上要放时不关 |
 | 自动停用 | 10 分钟内 3 次超时或占满内存 |
 | 联网 | 同时 32 个；请求 2 MB；响应 8 MB；跳转 5 次；超时最长 60 秒 |
 | 开放的端口 | 每个模组 1 个；同时 12 个连接；请求 2 MB；回答 5 MB、20 秒内；详见[开放端口](./server.md#限制) |
 | 保存的数据 | 1 MB |
 | 设置项 | 64 个 |
+| 音质档位 | 16 档；名字 40 个字符，小字 80 个 |
+| 放不了时的提示 | 300 个字符，按钮 40 个 |
 | 一页歌曲或歌单 | 1000 条 |
 | 探索页分区 | 20 个 |
 | 歌名、歌手等文字 | 512 个字符 |

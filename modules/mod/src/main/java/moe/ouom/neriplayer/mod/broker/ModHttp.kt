@@ -1,9 +1,14 @@
 package moe.ouom.neriplayer.mod.broker
 
+import java.io.EOFException
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.net.SocketException
+import java.net.UnknownHostException
 import java.nio.charset.Charset
 import java.util.Base64
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
@@ -11,7 +16,9 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
+import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.trace.TraceSubject
 import moe.ouom.neriplayer.network.http.awaitResponse
 import okhttp3.CookieJar
 import okhttp3.Dispatcher
@@ -71,6 +78,18 @@ internal class NetworkScope(val rules: List<NetworkRule>, val localAllowed: Bool
     }
 }
 
+/** 没连上、连上又断了，和对方太久不答要分开：前一种马上再试多半就好了。不是网络的问题时是 null */
+internal fun networkCodeOf(error: Throwable): String? = generateSequence(error) { it.cause }.take(MAX_CAUSES).firstNotNullOfOrNull {
+    when (it) {
+        is ModDeniedException -> null
+        is InterruptedIOException -> ModCallException.TIMEOUT
+        is UnknownHostException, is SocketException, is SSLException, is EOFException -> ModCallException.NETWORK
+        else -> null
+    }
+}
+
+private const val MAX_CAUSES = 5
+
 /** 一个音源的请求几乎都发给同一台服务器，超过这个数的在应用里排队 */
 internal const val MAX_REQUESTS_PER_HOST = 16
 
@@ -107,7 +126,7 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
                 is Step.Done -> return json.encodeToJsonElement(step.response)
                 is Step.Redirect -> {
                     scope.requireAllowed(step.request.url)
-                    if (step.request.url.host != request.url.host) onMoved(step.request.url)
+                    if (TraceSubject.hostOf(step.request.url) != TraceSubject.hostOf(request.url)) onMoved(step.request.url)
                     request = step.request
                     redirectedTo = step.request.url
                 }

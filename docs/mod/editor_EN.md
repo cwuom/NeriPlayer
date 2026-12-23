@@ -15,12 +15,12 @@ You can write a whole mod without a computer. If you would rather have an AI wri
 
 ## 1. Starting a mod
 
-Open **Settings → Mods → New mod** and pick the starting point that is closest to your idea. Each one is complete code that runs as it is. Its page tells you what the finished mod looks like, what you need beforehand and which places you have to change. The small icons on a card are the permissions it needs.
+Open **Settings → Mods → New mod** and pick the starting point that is closest to your idea. Each one is complete code that runs as it is, and all but the LX script make [a package of several files](./packages_EN.md). Its page tells you what the finished mod looks like, what you need beforehand and which places you have to change. The small icons on a card are the permissions it needs.
 
 | Group | Starting points |
 |---|---|
-| Music | Music source, source with sign-in, LX script |
-| Behavior | Menu action, page of your own, playlist tools, lyrics, search results, streams, player events, web remote, sound effects |
+| Music | Music source, source with sign-in, full music platform, LX script |
+| Behavior | Menu action, page of your own, Home of your own, playlist tools, lyrics, search results, streams, player events, web remote, sound effects |
 | Looks | Theme color, animated background, effect, spectrum that follows the sound, icons, holiday look |
 | From scratch | Empty |
 
@@ -71,6 +71,20 @@ With a hardware keyboard you can use these shortcuts:
 | `Ctrl+Z` / `Ctrl+Y` | Undo / redo | `Tab` / `Shift+Tab` | Indent / unindent |
 | `Ctrl+=` / `Ctrl+-` | Larger / smaller text | `Esc` | Close completion or find |
 
+### Several files
+
+The name of the open file is at the top of the editor. Tap it for the list of files:
+
+| What you want | How |
+|---|---|
+| A new file | Tap Add in the list. Common names such as `lib/api.js` or `i18n/ja.json` are already filled in. You can also import pictures, sounds and code from the phone |
+| Rename or move a file | The `import` lines that use it are changed too |
+| See what is wrong | The whole package is checked: files that do not exist, misspelled names and keys missing in a translation, each with its file and line. Tap one to open it |
+| Use a function from another file | Type its name. Completion says which file it comes from and adds the `import` line for you |
+| Continue on a computer | Export a ZIP and unpack it. That is the source |
+
+Mods made of a single file open and look as they always did. When you add the first file to one, it becomes a package with the same ID, so settings and data are kept.
+
 Turn the phone sideways to read long lines. On tablets and unfolded phones the panel stays to the right of the code.
 
 The editor opens files of up to 300,000 characters, with up to 4,000 characters per line. Write larger files on a computer.
@@ -88,7 +102,7 @@ You do not need to know the name: search for "lyrics", "icon" or "dialog".
 
 ## 4. Copy a prompt to an AI
 
-Choose **Let an AI write it** on the New mod page, or **Ask an AI** in the menu of the editor. Say what you want, tap **Copy prompt**, send it to the AI you normally use, copy its whole answer and tap **Paste answer**. The code is picked out of the answer for you.
+Choose **Let an AI write it** on the New mod page, or **Ask an AI** in the menu of the editor. Say what you want, tap **Copy prompt**, send it to the AI you normally use, copy its whole answer and tap **Paste answer**. The code is picked out of the answer for you, file by file if there are several.
 
 The prompt first explains how a mod runs. Then come the rules, what to think about before writing, common mistakes, every permission, the behaviour and limits of each API, the type declarations and the examples that fit your request best, and finally a checklist the AI goes through itself. Your current code and the problems the editor found are included, so the AI does not have to look anything up. The recent log is included unless you turn that off.
 
@@ -139,11 +153,14 @@ Then just say what you want, for example "Write a NeriPlayer mod that adds a men
 | `mod_icon` | Finds icons and returns code that is ready to paste, or converts SVG |
 | `mod_texts` | Finds the name of a text in the app, for `neri.ui.text` |
 | `mod_list` | The mods shared with AI tools, the parts that can be run, their looks, settings and permissions, and what is waiting for your approval |
-| `mod_read` | Reads the source. For long files, the outline first and then a few lines |
-| `mod_check` | Checks source without installing or running it |
-| `mod_write` | Submits a complete file to install or update |
-| `mod_edit` | Replaces one or several pieces of the source, then updates |
-| `mod_undo` | Puts back the source from before the last update |
+| `mod_read` | Reads one of the files, a long one in several parts. It can also give an outline of the whole mod |
+| `mod_files` | The files of a mod and their sizes |
+| `mod_check` | Checks a mod without installing or running it |
+| `mod_write` | Submits a whole mod, or only the files that are new or changed, to install or update it |
+| `mod_edit` | Replaces pieces of one or several files, then updates |
+| `mod_rename_file` | Renames or moves a file and changes every place that uses it |
+| `mod_delete_file` | Deletes a file nobody needs. It refuses while other files still use it and names them |
+| `mod_undo` | Puts back the mod as it was before the last update |
 | `mod_run` | Runs one part and returns the result, the time and the log. It can use another song or another situation |
 | `mod_logs` | Reads the log |
 | `mod_trace` | Reads the activity: which requests were really made, how long each took and what was refused. It can be limited to network, changes or refusals |
@@ -162,6 +179,7 @@ When the AI submits a new mod, the phone shows the same install page as always, 
 
 - **Only two kinds of mods:** the ones it wrote, and the ones where you turned on **Share with AI tools** on the details page. Of all other mods it learns only how many there are, not their names or their source.
 - **It cannot approve anything for you.** A new mod, a new permission or a new host needs your tap on the phone. An update that changes only code and asks for nothing new runs at once.
+- **It cannot reach files outside the mod.** Paths given to the tools stay inside the package of that mod, and one with `../` is refused.
 - **It cannot widen its own rights.** A permission you turned off stays off when the code changes, and a mod you turned off stays off after an update.
 - **It cannot see your screen.** A preview is a separate sketch with nothing but the background, effects and icons of that mod. Its cover and buttons are stand-ins.
 - **It cannot sign in for you**, and it cannot read your sign-ins to NetEase, Bilibili, YouTube or your music server. If you allowed a mod to see your platform accounts, a trial run really reads the playlists there.

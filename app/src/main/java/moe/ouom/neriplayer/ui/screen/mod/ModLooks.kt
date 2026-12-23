@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.outlined.Lyrics
 import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.NotificationsActive
 import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayCircle
@@ -116,12 +118,14 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.DownloadsRead -> Icons.Outlined.DownloadDone
     ModPermission.DownloadsWrite -> Icons.Outlined.FileDownload
     ModPermission.Vibrate -> Icons.Outlined.Vibration
+    ModPermission.Sound -> Icons.Outlined.NotificationsActive
     ModPermission.Volume -> Icons.AutoMirrored.Outlined.VolumeUp
     ModPermission.Device -> Icons.Outlined.PhoneAndroid
     ModPermission.HistoryModify -> Icons.Outlined.History
     ModPermission.Gesture -> Icons.Outlined.TouchApp
     ModPermission.Page -> Icons.Outlined.WebAsset
     ModPermission.Bar -> Icons.Outlined.ViewCompact
+    ModPermission.Home -> Icons.Outlined.Home
 }
 
 /** 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来 */
@@ -133,7 +137,7 @@ private val shownCapabilities = setOf(
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
     ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects, ModPermission.Gesture,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text,
-    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar
+    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar, ModPermission.Home
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */

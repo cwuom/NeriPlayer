@@ -7,8 +7,16 @@
    "topics": [
     {
      "name": "neri.source",
-     "more": "{{除了 name 都可以不写。写了哪个函数，界面上就出现对应的入口：search 和 explore 在探索页，playlists 在媒体库，login 在第三方平台登录，url 管播放和下载，lyric 管歌词。每个模组最多一个音源，一页最多 1000 首。|Only name is required. Each function adds its own place in the app: search and explore in Explore, playlists in Library, login under third-party sign-in, url for playback and downloads, lyric for lyrics. One source per mod, at most 1000 songs per page.}}",
+     "more": "{{除了 name 都可以不写。写了哪个函数，界面上就出现对应的入口：search 和 explore 在探索页，home 在首页，playlists 在媒体库，artist 和 album 是点开歌手和专辑的页面，login 在第三方平台登录，url 管播放和下载，lyric 管歌词。每个模组最多一个音源，一页最多 1000 首。用户的账号能做的事也是写了哪个就有哪个：like 和 liked 同步喜欢的歌，save、savedAlbums 和 savedArtists 管收藏，comments、comment 和 likeComment 管评论，link、linkHosts 和 open 管链接，similar 和 radio 一直放下去，played 上报播放记录。同步喜欢的歌和上报播放记录要用户在账号卡片上打开开关。|Only name is required. Each function adds its own place in the app: search and explore in Explore, home on Home, playlists in Library, artist and album for the pages of artists and albums, login under third-party sign-in, url for playback and downloads, lyric for lyrics. One source per mod, at most 1000 songs per page. What users do with their account works the same way: like and liked sync liked songs, save, savedAlbums and savedArtists are for saved items, comments, comment and likeComment for comments, link, linkHosts and open for links, similar and radio for endless playback, played for reporting plays. Syncing likes and reporting plays wait until the user turns them on in the account card.}}",
      "code": "const songs = [{ id: 'demo-1', title: '{{示例歌曲|Sample song}}', artist: 'NeriPlayer', durationMs: 180000 }]\n\nneri.source({\n  name: '{{示例音源|Sample source}}',\n  search: async (query, page) => songs.filter((song) => song.title.includes(query)),\n  url: async (song, quality) => ({ url: `https://media.example.com/${song.id}.mp3`, quality: 'high' }),\n  lyric: async (song) => '[00:01.00]{{第一句|First line}}',\n})",
+     "header": [
+      "permission network media.example.com"
+     ]
+    },
+    {
+     "name": "neri.source.refused",
+     "more": "{{在 url 里抛出它，说明这首歌为什么不能放。message 照原样给用户看，action 是旁边的按钮：打开登录窗口、你的一个页面或者一个网页。reason 可以用自己的词，应用只认得 login。写了 tryLower，应用会接着要低一档的音质，都不行才提示。应用不知道你的平台有哪些规则，要不要会员、能不能试听都由你说。|Throw it from url to say why a song cannot be played. message is shown as it is. action is a button that opens your sign-in, one of your pages or a web page. reason may be a word of your own, and login is the only one the app knows. With tryLower the app asks for the next lower quality and shows the message only when none works. The app knows nothing about the rules of your platform. Memberships and clips are for you to explain.}}",
+     "code": "const answers = {\n  1: { url: 'https://media.example.com/1.flac', fileId: 'f1' },\n  2: { url: 'https://media.example.com/2-clip.mp3', preview: { startMs: 30000, endMs: 90000 }, notice: '{{只能试听 60 秒|Only a 60 second clip}}' },\n}\n\nneri.source({\n  name: '{{分会员的音源|Source with members}}',\n  qualities: ['standard', { id: 'master', title: '{{母带|Master}}', detail: '192 kHz / 24 bit', like: 'hires' }],\n  search: async () => ['1', '2', '3'].map((id) => ({ id, title: `{{歌曲|Song}} ${id}` })),\n  url: async (song, quality, { reason, rejected }) => {\n    console.log(quality, reason, rejected?.status)\n    if (quality === 'master') throw neri.source.refused({ reason: 'member', message: '{{母带要会员才能听|Master is for members}}', tryLower: true })\n    if (answers[song.id]) return answers[song.id]\n    throw neri.source.refused({\n      reason: 'purchase',\n      message: '{{这首歌要单独购买|This song has to be bought}}',\n      action: { title: '{{去看看|Have a look}}', url: 'https://www.example.com/buy' },\n    })\n  },\n})",
      "header": [
       "permission network media.example.com"
      ]
@@ -20,7 +28,7 @@
     },
     {
      "name": "neri.account.expired",
-     "more": "{{对方说登录失效时抛出它。应用先调用 login.refresh 换新的 session，再把刚才的事重做一遍；同时来的几个请求只续期一次。写了 refreshHours 的，到时间会在下一次使用前先续好。续不上时账号标为“需要重新登录”。括号里可以写原因，音源的页面会照它显示。音源的 create、add 和 remove 续期以后不会重做，免得写进去两次，这一次算失败，用户再点一下就好。|Throw it when the server says the sign-in is no longer valid. The app calls login.refresh for a new session and repeats what failed. Requests that arrive together share one renewal. With refreshHours, the session is renewed before its next use once the time is up. When it cannot be renewed, the account is marked as needing a new sign-in. You can pass a reason, and the pages of the source show it. After a renewal, create, add and remove of the source are not repeated, so that nothing is written twice. That one call fails and the user tries again.}}",
+     "more": "{{对方说登录失效时抛出它。应用先调用 login.refresh 换新的 session，再把刚才的事重做一遍；同时来的几个请求只续期一次。写了 refreshHours 的，到时间会在下一次使用前先续好。续不上时账号标为“需要重新登录”。括号里可以写原因，音源的页面会照它显示。音源的 create、add、remove、rename、delete、comment 和 played 续期以后不会重做，免得写进去两次，这一次算失败，用户再点一下就好。|Throw it when the server says the sign-in is no longer valid. The app calls login.refresh for a new session and repeats what failed. Requests that arrive together share one renewal. With refreshHours, the session is renewed before its next use once the time is up. When it cannot be renewed, the account is marked as needing a new sign-in. You can pass a reason, and the pages of the source show it. After a renewal, create, add, remove, rename, delete, comment and played of the source are not repeated, so that nothing is written twice. That one call fails and the user tries again.}}",
      "code": "const host = 'https://api.example.com'\nconst ask = async (path, token) => {\n  const response = await neri.http.fetch(host + path, { headers: { authorization: `Bearer ${token}` } })\n  if (response.status === 401) throw neri.account.expired()\n  return response.json()\n}\n\nneri.source({\n  name: '{{会续期的音源|Source that renews}}',\n  login: {\n    fields: [{ key: 'token', title: '{{访问令牌|Access token}}', type: 'password' }],\n    submit: async ({ token }) => ({ name: (await ask('/me', token)).name, session: { token } }),\n    refresh: async ({ token }) => ({ session: { token: (await ask('/renew', token)).token } }),\n    refreshHours: 24,\n  },\n  search: async (query) => ask(`/search?q=${encodeURIComponent(query)}`, (await neri.account.session()).token),\n})",
      "header": [
       "permission network api.example.com"
@@ -33,6 +41,12 @@
      "header": [
       "permission account"
      ]
+    },
+    {
+     "name": "neri.account.update",
+     "more": "{{登录成功时返回的 avatarUrl、detail、badge 和 expiresAt 会显示在账号卡片上。以后有变化时用它换掉其中几项，写成 null 就是去掉。没有登录时会报错。|What the sign-in returned as avatarUrl, detail, badge and expiresAt is shown on the account card. Use this to replace some of it later. null takes it away. It fails when nobody is signed in.}}",
+     "code": "if (await neri.account.state()) await neri.account.update({ detail: '{{12 位粉丝|12 followers}}', badge: 'Plus' })",
+     "run": true
     },
     {
      "name": "neri.account.renew",
@@ -155,7 +169,7 @@
    "topics": [
     {
      "name": "neri.server.listen",
-     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。请求最多 2 MB，回答最多 5 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. A request may have 2 MB, an answer 5 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
+     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。网页写在包里时返回 { file: 'www/index.html' }，应用自己去读，没有这个文件时回答 404。请求最多 2 MB，回答最多 5 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. When the page is in your package, return { file: 'www/index.html' }: the app reads it by itself and answers 404 when there is no such file. A request may have 2 MB, an answer 5 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
      "code": "const page = `<!doctype html><meta name=\"viewport\" content=\"width=device-width\">\n<h1 id=\"title\"></h1><button onclick=\"fetch('/next', { method: 'POST' })\">{{下一首|Next}}</button>\n<script>\n  fetch('/now').then((it) => it.json()).then((it) => { title.textContent = it.title })\n</script>`\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /': () => ({ html: page }),\n    'GET /now': async () => ({ json: { title: (await neri.player.current()).song?.title ?? '' } }),\n    'POST /next': () => neri.player.next(),\n  },\n})"
     },
     {
@@ -276,6 +290,11 @@
      "code": "neri.hook('playback.quality', ({ song, quality, network }) => network === 'cellular' && song.durationMs > 600000 ? 'standard' : quality)"
     },
     {
+     "name": "playback.limited",
+     "more": "{{一首歌只有一段试听，或者来源不让放时来问，内置平台和模组音源都一样。返回 play 照放，skip 跳过，stop 停下并提示，不返回就照应用自己的办法。kind 是 preview 或 refused，reason 是来源写的原因。最多等 3 秒。投屏、和别人一起听，以及提前准备下一首时不问。|Asked when a song is only a clip or its source will not play it, for built-in platforms and mod sources alike. Return play to go on, skip, or stop to stop and show the message. Return nothing to let the app decide. kind is preview or refused, and reason is what the source says. Waits at most 3 seconds. Not asked while casting, in a shared room, or when the next song is prepared in advance.}}",
+     "code": "neri.hook('playback.limited', ({ song, kind, reason }) => {\n  console.log(song.title, kind, reason)\n  if (kind === 'preview') return 'skip'\n})"
+    },
+    {
      "name": "history.record",
      "more": "{{一首歌放了一会儿、要记进最近播放时来问，返回 false 就不记。不影响播放，已有的记录看不到也改不了。最多等 5 秒。|Asked when a song has played for a moment and is about to go into Recent. Return false to leave it out. Playback is not affected, and existing entries can be neither seen nor changed. Waits at most 5 seconds.}}",
      "code": "neri.hook('history.record', ({ song }) => !/白噪音|white noise/i.test(song.title))"
@@ -362,7 +381,7 @@
     },
     {
      "name": "player.error",
-     "more": "{{一首歌放不了时收到，应用会不会接着重试或跳过都不影响。要决定怎么办用 player.recover。|Sent when a song cannot be played, whatever the app does next. To decide what happens use player.recover.}}",
+     "more": "{{一首歌放不了时收到，应用会不会接着重试或跳过都不影响。要决定怎么办用 player.recover。模组音源说了原因时，reason 是它自己的词，message 是它给用户看的话。|Sent when a song cannot be played, whatever the app does next. To decide what happens use player.recover. When a mod source says why, reason is its own word and message is what it tells the user.}}",
      "code": "neri.on('player.error', ({ song, reason }) => console.warn(reason, song.title))"
     },
     {
@@ -377,7 +396,7 @@
     },
     {
      "name": "player.quality",
-     "more": "{{一首歌的地址拿到以后收到。quality 只有按档位给音频的平台才有，其他几项不知道时是 null。|Sent once the address of a song is known. quality only exists on platforms with levels, and the others are null when unknown.}}",
+     "more": "{{一首歌的地址拿到以后收到。quality 只有按档位给音频的平台才有，其他几项不知道时是 null。level 是模组音源自己的那一档。放的只是一段试听时 preview 有内容。|Sent once the address of a song is known. quality only exists on platforms with levels, and the others are null when unknown. level is a quality a mod source made up. preview is set while only a clip is playing.}}",
      "code": "neri.on('player.quality', ({ quality, codec, bitrateKbps }) => console.log(quality, codec, bitrateKbps))"
     },
     {
@@ -424,13 +443,13 @@
    "topics": [
     {
      "name": "neri.menu",
-     "more": "{{出现在播放页的更多菜单，以及歌单、最近播放、首页和探索页里每首歌的菜单中。函数最多运行 5 分钟，出错时用户会看到提示，原因在日志里。|Shown in the menu of every song: the player, playlists, recently played, Home and Explore. The function may run for 5 minutes. When it fails the user sees a message and the reason goes to the log.}}",
+     "more": "{{出现在播放页的更多菜单，以及歌单、最近播放、首页和探索页里每首歌的菜单中。写上 targets 还能放进多选歌曲、歌单、专辑和歌手的菜单：songs、playlist、album、artist，这时 onClick 收到点的那一样，第二个参数是哪一种。函数最多运行 5 分钟，出错时用户会看到提示，原因在日志里。|Shown in the menu of every song: the player, playlists, recently played, Home and Explore. With targets it also goes into the menus of several selected songs, playlists, albums and artists: songs, playlist, album, artist. onClick then gets the thing that was tapped, and its kind as the second argument. The function may run for 5 minutes. When it fails the user sees a message and the reason goes to the log.}}",
      "code": "neri.menu({\n  id: 'length',\n  title: '{{看看多长|How long is it}}',\n  sources: ['netease', 'local'],\n  onClick: async (song) => {\n    await neri.ui.toast(`${song.title}: ${Math.round(song.durationMs / 1000)} s`)\n  },\n})"
     },
     {
      "name": "neri.ui.dialog",
-     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }，其中 type 是 choice 的字段可以多选，得到数组。写了 buttons 就得到所点按钮的 value，同时有表单时是 { button, values }。style 是 sheet 时从底部升起。模组的名字一直写在上面，关闭按钮也一直都在：用户关掉时一律得到 null，这一次点击就不能再弹下一个。选项一共最多 500 个，字段最多 20 个，按钮最多两个。写错的值会报错，并说出是哪一个。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }, where a field of type choice can take several picks and gives a list. With buttons: the value of the tapped button, or { button, values } together with a form. style sheet rises from the bottom. The name of the mod and a way to close are always there. Closing always gives null, and that tap cannot open another one. At most 500 options in all, 20 fields and two buttons. A wrong value throws an error that names it.}}",
-     "code": "const pick = await neri.ui.dialog({\n  style: 'sheet',\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', detail: '{{适合睡前|Good before sleep}}', icon: 'DarkMode', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', icon: 'Celebration', value: 'loud' },\n  ],\n})\nconsole.log(pick)",
+     "more": "{{只写 title 是确认框，得到 true。写了 items 是列表，得到选中的 value。写了 fields 是表单，得到 { key: 内容 }，其中 type 是 choice 的字段可以多选，得到数组。写了 buttons 就得到所点按钮的 value，同时有表单时是 { button, values }。写了 blocks 时中间是页面的内容块，能边点边变，还要有权限 ui.page；写了 id 的控件和表单一样合成回答，脚本也可以用 page.back(回答) 自己关掉。style 是 sheet 时从底部升起。模组的名字一直写在上面，关闭按钮也一直都在：用户关掉时一律得到 null，这一次点击就不能再弹下一个。选项一共最多 500 个，字段最多 20 个，按钮最多两个。写错的值会报错，并说出是哪一个。|Only title: a confirmation that gives true. With items: a list that gives the chosen value. With fields: a form that gives { key: content }, where a field of type choice can take several picks and gives a list. With buttons: the value of the tapped button, or { button, values } together with a form. With blocks: blocks of a page in the middle, which may change while the user taps and also need ui.page. Controls with an id form the answer like a form does, and the script can close it with page.back(answer). style sheet rises from the bottom. The name of the mod and a way to close are always there. Closing always gives null, and that tap cannot open another one. At most 500 options in all, 20 fields and two buttons. A wrong value throws an error that names it.}}",
+     "code": "const pick = await neri.ui.dialog({\n  style: 'sheet',\n  title: '{{想听什么|What do you feel like}}',\n  items: [\n    { title: '{{安静的|Something calm}}', detail: '{{适合睡前|Good before sleep}}', icon: 'DarkMode', value: 'calm' },\n    { title: '{{热闹的|Something loud}}', icon: 'Celebration', value: 'loud' },\n  ],\n})\nif (pick) console.log(await neri.ui.dialog({\n  title: '{{听多久|For how long}}',\n  blocks: (page) => [\n    {\n      type: 'slider', id: 'minutes', title: '{{分钟|Minutes}}', min: 10, max: 90, step: 10, value: 40,\n      onChange: (value) => page.update('about', { text: `{{大约 ${value / 5} 首|About ${value / 5} songs}}` }),\n    },\n    { type: 'text', id: 'about', text: '{{大约 8 首|About 8 songs}}' },\n  ],\n}))",
      "run": true
     },
     {
@@ -443,6 +462,12 @@
      "name": "neri.ui.toast",
      "more": "{{最多 200 个字，前面会带上模组的名字，用户知道是谁弹的。播放事件和定时器里也能用。|At most 200 characters. The name of the mod is put in front, so the user knows who sent it. Works in events and timers too.}}",
      "code": "await neri.ui.toast('{{已完成|Done}}')",
+     "run": true
+    },
+    {
+     "name": "neri.ui.snackbar",
+     "more": "{{想让用户马上能反悔或者去看一眼时用它，只是说一声就用 toast。文字最多 200 个字，前面带上模组的名字。所有模组一共只显示一条，按先后排队，一个模组最多排 4 条，每小时最多 120 条。应用没开在眼前时不显示，马上得到 dismissed。按钮写 onClick、page 或 url 里的一个，点了以后还能接着弹窗或打开页面。播放事件和定时器里也能用。|For a chance to undo or to have a look. Use toast when there is nothing to tap. At most 200 characters, with the name of the mod in front. Only one is on screen for all mods together, the others wait in order: at most 4 of one mod, and 120 an hour. When the app is not on screen nothing is shown and the answer is dismissed at once. The button takes one of onClick, page and url, and a dialog or a page may follow it. Works in events and timers too.}}",
+     "code": "const end = await neri.ui.snackbar({\n  text: '{{移出了 3 首|Removed 3 songs}}',\n  icon: 'QueueMusic',\n  tone: 'success',\n  action: { title: '{{撤销|Undo}}', onClick: () => neri.ui.toast('{{放回去了|They are back}}') },\n  duration: 'long',\n})\nconsole.log(end)",
      "run": true
     },
     {
@@ -484,6 +509,11 @@
      ]
     },
     {
+     "name": "neri.ui.sound",
+     "more": "{{声音放在包里，ogg 最小，也可以用 mp3、m4a、wav。一个最长 10 秒、最大 1 MB，10 秒里最多响 10 次，同时只响一个。{ volume } 从 0 到 1，默认 1。返回有没有响：手机静音，或者响得太多时是 false。|The sound is a file of the package. ogg is the smallest, mp3, m4a and wav work too. One sound may take 10 seconds and 1 MB, at most 10 within 10 seconds and one at a time. { volume } goes from 0 to 1, 1 by default. The result tells whether it played: false when the phone is silent or there were too many.}}",
+     "code": "neri.on('library.favorite', ({ favorite }) => {\n  if (favorite) neri.ui.sound('assets/bell.ogg', { volume: 0.6 })\n})"
+    },
+    {
      "name": "neri.ui.show",
      "more": "{{player 是播放页，cover 是全屏看封面，lyrics 是歌词页，queue 是播放队列。没有在放歌时什么也不做。不需要权限，但只能在用户点了菜单、按钮，或者做了你接手的手势以后用。|player is the player page, cover the cover in full screen, lyrics the lyrics page and queue the queue. Nothing happens without a song. No permission is needed, but it only works after the user tapped a menu item or a button, or made a gesture you took over.}}",
      "code": "await neri.ui.show('queue')",
@@ -494,11 +524,11 @@
   {
    "name": "pages",
    "title": "{{页面和顶栏|Pages and title bars}}",
-   "about": "{{自己的页面，首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签|Pages of your own, buttons in the title bars of Home, Library and Explore, tabs in Library and Explore}}",
+   "about": "{{自己的页面，首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签，放在应用自己页面里的卡片，接管首页|Pages of your own, buttons in the title bars of Home, Library and Explore, tabs in Library and Explore, cards inside the app's own pages, taking over Home}}",
    "topics": [
     {
      "name": "neri.ui.page",
-     "more": "{{load 返回一组内容块，应用按主题画出来，所以不用管颜色、间距和平板。内容块里的函数在点到时运行，出错会提示用户并写进日志。没见过的 type 会跳过，不会报错。最多 200 块，长列表用 more 一页页取。没有按钮的页面，用户在模组详情里也能打开。|load returns blocks and the app draws them in its own style, so there are no colours, margins or tablets to care about. Functions inside the blocks run on tap. Errors are shown to the user and logged. An unknown type is skipped without an error. At most 200 blocks; long lists load page by page with more. A page without a button can still be opened from the details of the mod.}}",
+     "more": "{{load 返回一组内容块，应用按主题画出来，所以不用管颜色、间距和平板。内容块里的函数在点到时运行，出错会提示用户并写进日志。没见过的 type 会跳过，不会报错。最多 200 块，长列表用 more 一页页取。想自己决定位置、大小和颜色时用 view，写了 animate 的 view 变化时有动画，neri.has('ui.blocks') 说明应用认识它。没有按钮的页面，用户在模组详情里也能打开。|load returns blocks and the app draws them in its own style, so there are no colours, margins or tablets to care about. Functions inside the blocks run on tap. Errors are shown to the user and logged. An unknown type is skipped without an error. At most 200 blocks; long lists load page by page with more. For your own positions, sizes and colours use view. With animate it moves smoothly when it changes. neri.has('ui.blocks') tells you that the app knows it. A page without a button can still be opened from the details of the mod.}}",
      "code": "neri.ui.page({\n  id: 'main',\n  title: '{{今天|Today}}',\n  load: async (params, page) => [\n    { type: 'heading', text: '{{听歌计划|Listening plan}}', detail: new Date().toLocaleDateString() },\n    { type: 'stats', items: [{ title: '{{已经听了|Played}}', value: 12 }, { title: '{{还差|To go}}', value: 8 }] },\n    { type: 'progress', id: 'goal', title: '{{今天的目标|Goal}}', value: 0.6 },\n    { type: 'switch', title: '{{提醒我|Remind me}}', value: true, onChange: (value) => console.log(value) },\n    { type: 'button', title: '{{再听一首|One more}}', onClick: () => page.update('goal', { value: 0.65 }) },\n  ],\n})"
     },
     {
@@ -508,13 +538,28 @@
     },
     {
      "name": "neri.ui.button",
-     "more": "{{写 page 就直接打开那一页，不启动脚本；不写 page 时运行 onClick。每个位置最多露出两个，再多就收进菜单。用同一个 id 再调用一次可以换掉角标或文字。按钮记在快照里，启动应用时不用运行模组就会出现。|With page a tap opens that page without starting the script, otherwise onClick runs. At most two buttons are visible in one place, more go into a menu. Call it again with the same id to change the badge or the text. Buttons are stored, so they appear at startup without running the mod.}}",
+     "more": "{{写 page 就直接打开那一页，不启动脚本；不写 page 时运行 onClick。每个位置最多露出两个，再多就收进菜单。用同一个 id 再调用一次可以换掉角标或文字。player.top、playlist.top、album.top 和 artist.top 上的 onClick 会收到是哪一个，写了 page 时放进那一页的参数里。按钮记在快照里，启动应用时不用运行模组就会出现。|With page a tap opens that page without starting the script, otherwise onClick runs. At most two buttons are visible in one place, more go into a menu. Call it again with the same id to change the badge or the text. In player.top, playlist.top, album.top and artist.top, onClick learns which one it is about, and a page gets it in its params. Buttons are stored, so they appear at startup without running the mod.}}",
      "code": "neri.ui.button({\n  id: 'hello',\n  place: 'home.top',\n  title: '{{打个招呼|Say hello}}',\n  icon: 'M4 4H20V16H8L4 20Z',\n  badge: 3,\n  onClick: () => neri.ui.toast('{{你好|Hello}}'),\n})"
     },
     {
      "name": "neri.ui.tab",
      "more": "{{标签和音源排在一起，用户可以拖动换位置，也能在设置里隐藏整栏。没显示的标签不会载入。|Tabs line up with the music sources. The user can drag them to another place or hide the whole section in Settings. A tab that is not on screen does not load.}}",
      "code": "neri.ui.page({\n  id: 'notes',\n  title: '{{听歌笔记|Notes}}',\n  load: () => [{ type: 'empty', title: '{{还没有笔记|No notes yet}}' }],\n})\nneri.ui.tab({ place: 'library', page: 'notes' })"
+    },
+    {
+     "name": "neri.ui.home",
+     "more": "{{写 page 就把首页整个换成自己的那一页；不写 page 时留着应用自己的首页，order 决定先后，hidden 藏起几个。传 null 还回去。要写在脚本最外层。用户随时能从右上角或者设置里换回应用自己的首页，换回去以后要等他自己再选。模组关掉或出错时，应用自己的首页会回来。|With page your page takes the place of Home. Without it the app keeps its own Home, order decides what comes first and hidden puts parts away. null gives Home back. Call it at the top level of the script. The user can go back to the app’s own Home at any time, from the top right corner or in Settings, and then has to choose the mod again. Home also comes back when the mod is off or fails.}}",
+     "code": "neri.ui.page({\n  id: 'front',\n  title: '{{我的首页|My Home}}',\n  load: () => [{ type: 'heading', text: '{{早上好|Good morning}}' }],\n})\nneri.ui.home({ page: 'front' })"
+    },
+    {
+     "name": "neri.ui.homeSections",
+     "more": "{{每一项是 { id, title, visible }。中国大陆和其他地区的首页，部分不一样。order 和 hidden 里写了现在没有的编号，会被忽略。|Every entry is { id, title, visible }. Home has other parts in mainland China than in other regions. Ids in order and hidden that Home does not have now are ignored.}}",
+     "code": "neri.menu({\n  id: 'calm',\n  title: '{{首页只留继续播放|Only Continue on Home}}',\n  onClick: async () => {\n    const sections = await neri.ui.homeSections()\n    neri.ui.home({ hidden: sections.map(({ id }) => id).filter((id) => id !== 'continue') })\n  },\n})"
+    },
+    {
+     "name": "neri.ui.card",
+     "more": "{{卡片是自己的一页的开头几块，放在应用自己的页面里。看得见时才运行 load；等着、出错和没有内容时不占地方，所以没有东西可说就返回空的列表。放在 player、playlist、album 和 artist 时，说的是哪一个在那一页的参数里，名字就是 song、playlist、album 或 artist。还要有 ui.page。每个位置最多 2 张。|A card is the first few blocks of a page of yours, placed inside a page of the app. load runs when it is seen. While it loads, fails or has nothing to show it takes no room, so return an empty list when there is nothing to say. In player, playlist, album and artist the params of the page say which one it is about, under the name song, playlist, album or artist. Also needs ui.page. At most 2 in one place.}}",
+     "code": "neri.ui.page({\n  id: 'about',\n  title: '{{关于这张专辑|About this album}}',\n  load: ({ album }) => [album && { type: 'heading', text: album.title, detail: album.creator }],\n})\nneri.ui.card({ place: 'album', page: 'about' })"
     }
    ]
   },
@@ -1566,6 +1611,9 @@
      "name": "@permission ui.vibrate"
     },
     {
+     "name": "@permission ui.sound"
+    },
+    {
      "name": "@permission player.volume"
     },
     {
@@ -1582,6 +1630,9 @@
     },
     {
      "name": "@permission ui.bar"
+    },
+    {
+     "name": "@permission ui.home"
     }
    ]
   }

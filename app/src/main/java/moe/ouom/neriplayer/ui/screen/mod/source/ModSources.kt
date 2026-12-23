@@ -13,13 +13,17 @@ import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.mod.audio.LxPlatform
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSourceTag
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.common.saveTabOrder
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 
-/** 打开歌单详情。探索页和媒体库的外层各自提供，返回时回到原来的位置 */
-internal val LocalModPlaylistOpener = staticCompositionLocalOf<(ModPlaylist) -> Unit> { {} }
+/** 打开歌单详情。探索页和媒体库的外层各自提供，返回时回到原来的位置；别处为空，歌单就单独开一页 */
+internal val LocalModPlaylistOpener = staticCompositionLocalOf<((ModPlaylist) -> Unit)?> { null }
 
 /**
  * 一个能浏览的来源：模组自己的音源，洛雪脚本支持的某个平台，或者模组放在这里的一个页面
@@ -28,7 +32,8 @@ internal val LocalModPlaylistOpener = staticCompositionLocalOf<(ModPlaylist) -> 
  */
 internal data class ModSourceEntry(
     val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
-    val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null
+    val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null, val icon: ModIcon? = null,
+    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList()
 ) {
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
@@ -49,7 +54,11 @@ internal class LxSourceNames(val family: String, val platforms: Map<LxPlatform, 
 internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<ModSourceEntry> {
     val usable = mods.filter { it.running && it.isGranted(ModPermission.Source) }
     return usable.mapNotNull { mod ->
-        mod.contributions.source?.let { ModSourceEntry(mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod)) }
+        mod.contributions.source?.let {
+            ModSourceEntry(
+                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon, kinds = it.kinds, tags = it.tags
+            )
+        }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)
 }
 
@@ -58,8 +67,14 @@ internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsA
     tabsAt(mods, ModBars.EXPLORE_TAB, EXPLORE_METHOD)
 
 private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).map { tab ->
-    ModSourceEntry("${tab.modId}/$place/${tab.id}", tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target))
+    ModSourceEntry(tabId(tab.modId, place, tab.id), tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target), icon = tab.icon)
 }
+
+private fun tabId(modId: String, place: String, id: String) = "$modId/$place/$id"
+
+/** 用户排的顺序里能有哪些来源。停用的、收回了权限的也算，重新打开时才会回到原来的位置 */
+internal fun orderableSources(mods: List<InstalledMod>): List<String> = mods.map { it.id } + LxPlatform.entries.map { it.sourceId } +
+    mods.flatMap { mod -> mod.contributions.tabs.map { tabId(mod.id, it.place, it.id) } }
 
 /** 洛雪脚本自己不会搜索，歌由应用来搜，所以按脚本支持的平台列出来 */
 private fun lxSources(scripts: List<InstalledMod>, names: LxSourceNames): List<ModSourceEntry> {
@@ -80,7 +95,7 @@ private fun lxSourceNames() = LxSourceNames(
 
 @Composable
 internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
-    val mods by AppContainer.mods.manager.mods.collectAsStateWithLifecycle()
+    val mods by (LocalSongMenuMods.current ?: AppContainer.mods).manager.mods.collectAsStateWithLifecycle()
     val names = lxSourceNames()
     return remember(mods, names.family) { (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
 }
@@ -104,16 +119,10 @@ internal fun modSourceOrderAfterReorder(installed: List<String>, order: List<Str
 }
 
 internal suspend fun saveModSourceOrder(visible: List<String>): Boolean = saveTabOrder("ModSourceOrder") {
-    val mods = AppContainer.mods.manager.mods.value
-    val installed = mods.map { it.id } + LxPlatform.entries.map { it.sourceId } + modPageTabs(mods).map { it.id }
+    val installed = orderableSources(AppContainer.mods.manager.mods.value)
     val order = AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.first()
     AppContainer.settingsRepo.sourceOrders.setModSourceOrder(modSourceOrderAfterReorder(installed, order, visible))
 }
-
-/** 来源都出自同一个模组时，标签直接用它的名字；不止一个模组才合成一个标签 */
-@Composable
-internal fun modSourceTabLabel(sources: List<ModSourceEntry>): String =
-    sources.map { it.family }.distinct().singleOrNull() ?: stringResource(CoreCommonR.string.mod_source)
 
 private const val SEARCH_METHOD = "search"
 private const val EXPLORE_METHOD = "explore"

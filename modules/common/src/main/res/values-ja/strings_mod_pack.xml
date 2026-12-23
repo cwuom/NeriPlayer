@@ -73,4 +73,9 @@
     <string name="mod_answer_same">回答は今のコードと同じです</string>
     <string name="mod_answer_apply">適用</string>
     <string name="mod_answer_done">%1$d個のファイルを更新しました</string>
+    <string name="mod_mcp_files">ファイル一覧を表示</string>
+    <string name="mod_mcp_rename_file">ファイル名を変更</string>
+    <string name="mod_mcp_delete_file">ファイルを削除</string>
+    <string name="mod_permission_sound">効果音の再生</string>
+    <string name="mod_permission_sound_desc">Modに含まれる短い音を鳴らします。最長10秒で、消音中は鳴らず、再生中の曲も止めません</string>
 </resources>

@@ -51,7 +51,7 @@ class BlockReaderTest {
         val bars = one("""{"type":"bars","items":[{"title":"a","value":2},{"title":"b","value":-4},{"title":"c","value":1,"label":"1 h"}]}""") as BarsBlock
         assertEquals(listOf(1f, 0f, 0.5f), bars.items.map(bars::fraction))
         assertEquals(0.5f, bars.copy(max = 4f).fraction(bars.items[0]))
-        assertEquals(0f, BarsBlock("x").fraction(PageBar("a", 1f, "")).let { if (it == 1f) 0f else it })
+        assertEquals(0f, BarsBlock("x").fraction(PageBar("a", 1f, "")))
 
         assertEquals(PageInputKind.Search, (one("""{"type":"search"}""") as InputBlock).kind)
         val input = one("""{"type":"input","kind":"password"}""") as InputBlock

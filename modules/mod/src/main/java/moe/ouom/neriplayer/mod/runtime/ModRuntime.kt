@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.runtime
 
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -34,6 +35,7 @@ import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.networkCodeOf
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
@@ -75,6 +77,12 @@ class ModCallException(
         const val EXPIRED = "account-expired"
         const val RENEWED = "account-renewed"
         const val DECLINED = "declined"
+
+        /** 没有连上对方的服务器，过一会儿可能就好了 */
+        const val NETWORK = "network"
+
+        /** 对方太久没有回答。再试很可能还是要等这么久 */
+        const val TIMEOUT = "timeout"
 
         /** 模组没有写明原因时的说明，写了的话照它写的显示 */
         const val EXPIRED_MESSAGE = "the sign-in has expired, please sign in again"
@@ -301,6 +309,11 @@ internal class ModRuntime(
         val started = CompletableDeferred<Unit>()
         private val calls = ConcurrentHashMap<Int, Call>()
         private val requests = ConcurrentHashMap<Long, Request>()
+
+        /** 最近的试运行。它们定时以后才做的事也要记成试运行，不能混进平时的里面 */
+        private val tried = Collections.synchronizedMap(object : LinkedHashMap<Int, TraceCause>() {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Int, TraceCause>?) = size > MAX_TRIED
+        })
         private val nextCall = AtomicInteger(1)
         private val lastUsed = AtomicLong(now())
 
@@ -355,6 +368,7 @@ internal class ModRuntime(
         suspend fun invoke(name: String, value: JsonElement, call: Call, ownRequests: Boolean): JsonElement {
             val id = nextCall.getAndIncrement()
             calls[id] = call
+            if (call.cause.trial) tried[id] = call.cause
             try {
                 val sent = deliver("invoke", buildJsonObject {
                     put("id", id)
@@ -364,6 +378,7 @@ internal class ModRuntime(
                 if (!sent) throw ModStoppedException()
                 return call.answer.await()
             } catch (left: CancellationException) {
+                call.caller?.left = true
                 if (ownRequests) requests.values.forEach { if (it.call == id) it.job.cancel() }
                 throw left
             } finally {
@@ -475,7 +490,7 @@ internal class ModRuntime(
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
         private fun causeOf(message: JsonObject): TraceCause? {
             val call = message.long("call") ?: return calls.values.singleOrNull()?.cause
-            return calls[call.toInt()]?.cause
+            return calls[call.toInt()]?.cause ?: tried[call.toInt()]
         }
 
         private fun isCurrent(): Boolean = sessions[modId] === this
@@ -502,6 +517,7 @@ internal class ModRuntime(
 
     private companion object {
         const val TAG = "ModRuntime"
+        const val MAX_TRIED = 64
         const val START_TIMEOUT_MILLIS = 20_000L
         const val REAP_INTERVAL_MILLIS = 30_000L
 
@@ -531,6 +547,7 @@ internal class ModRuntime(
             is ModDeniedException -> ModCallException.DENIED + error.permission.id
             is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
             is ModRefusedException -> ModCallException.DECLINED.takeIf { error.byUser }
+            is IOException -> networkCodeOf(error)
             else -> null
         }
     }

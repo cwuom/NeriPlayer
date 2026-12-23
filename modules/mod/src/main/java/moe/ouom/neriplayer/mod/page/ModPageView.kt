@@ -29,7 +29,7 @@ import moe.ouom.neriplayer.mod.consent.ModCaller
  * 一个页面现在的样子
  *
  * [ready] 表示脚本给过内容了，给过空的也算。[error] 是这一次没能载入的原因，之前的内容还留着。
- * [running] 是点了还没做完的动作，[finished] 是脚本要求关掉这一页，[revision] 在整页换过以后变大
+ * [running] 是点了还没做完的动作，[finished] 是脚本要求关掉这一页，[answer] 是这时交出来的结果，[revision] 在整页换过以后变大
  */
 data class ModPageState(
     val title: String,
@@ -40,8 +40,16 @@ data class ModPageState(
     val error: IOException? = null,
     val running: Set<Long> = emptySet(),
     val finished: Boolean = false,
-    val revision: Long = 0L
-)
+    val revision: Long = 0L,
+    val answer: JsonElement? = null
+) {
+    /** 装在里面的也算 */
+    fun find(key: String): ModBlock? = blocks.findBlock(key)
+
+    /** 写了编号的控件现在是什么值，弹窗用它回答 */
+    fun values(): Map<String, JsonElement> = blocks.everyBlock().filterIsInstance<ModValueBlock>().filter { '#' !in it.key }
+        .mapNotNull { block -> block.shown?.let { block.key to it } }.toMap()
+}
 
 /**
  * 一个打开着的页面，由 [ModPages.open] 建立，用完必须 [close]
@@ -50,7 +58,8 @@ data class ModPageState(
  */
 class ModPageView internal constructor(
     val modId: String, private val page: String, private val params: JsonObject, title: String,
-    internal val number: Long, private val host: PageHost, private val trigger: ModTrigger, private val onClosed: (ModPageView) -> Unit
+    internal val number: Long, private val host: PageHost, private val trigger: ModTrigger, private val frames: PageFrames? = null,
+    private val onClosed: (ModPageView) -> Unit
 ) {
     private val content = MutableStateFlow(ModPageState(title))
     val state: StateFlow<ModPageState> = content.asStateFlow()
@@ -79,6 +88,7 @@ class ModPageView internal constructor(
             if (answer is JsonObject) show(answer)
             content.update { it.copy(ready = true) }
         } catch (error: IOException) {
+            if (frames != null) note(error.message ?: "Home could not be loaded")
             content.update { it.copy(error = error) }
         } finally {
             content.update { it.copy(loading = false) }
@@ -88,6 +98,16 @@ class ModPageView internal constructor(
     }
 
     private fun tellShown() = host.tell(modId, "page.shown", message { put("shown", shown) })
+
+    /** 先画上次最后的样子，不等脚本启动 */
+    suspend fun restore() {
+        val saved = frames?.read() ?: return
+        val reader = reader() ?: return
+        val blocks = reader.blocks((saved["blocks"] as? JsonArray).orEmpty())
+        if (blocks.isEmpty()) return
+        val title = BlockFields(saved).text("title", "")
+        content.update { if (it.ready) it else it.copy(title = title.ifBlank { it.title }, blocks = blocks, ready = true) }
+    }
 
     fun dismissError() = content.update { it.copy(error = null) }
 
@@ -103,8 +123,8 @@ class ModPageView internal constructor(
     }
 
     /** 用户改了一个控件，马上显示新的值。随后用 [settle] 告诉脚本，打字时可以等停下来再说 */
-    fun edit(key: String, value: JsonPrimitive): PageEdit? {
-        val block = content.value.blocks.firstOrNull { it.key == key } as? ModValueBlock ?: return null
+    fun edit(key: String, value: JsonElement): PageEdit? {
+        val block = content.value.find(key) as? ModValueBlock ?: return null
         return edits.begin(block, value).also { put(key, it.value) }
     }
 
@@ -124,15 +144,15 @@ class ModPageView internal constructor(
 
     /** 脚本已经重新启动过时返回 false，这时页面重新载入过了，再说一次就行 */
     private suspend fun tell(edit: PageEdit, submit: Boolean): Boolean {
-        val block = content.value.blocks.firstOrNull { it.key == edit.key } as? ModValueBlock ?: return true
+        val block = content.value.find(edit.key) as? ModValueBlock ?: return true
         val run = (block as? InputBlock)?.onSubmit?.takeIf { submit } ?: block.onChange ?: return true
         return send(run, edit.value)
     }
 
-    private fun put(key: String, value: JsonPrimitive) = replace(key) { (it as? ModValueBlock)?.with(value) ?: it }
+    private fun put(key: String, value: JsonElement) = replace(key) { (it as? ModValueBlock)?.with(value) ?: it }
 
     private fun replace(key: String, change: (ModBlock) -> ModBlock) =
-        content.update { state -> state.copy(blocks = state.blocks.map { if (it.key == key) change(it) else it }) }
+        content.update { state -> state.copy(blocks = state.blocks.replacing(key, change)) }
 
     private suspend fun send(run: Long, value: JsonElement?): Boolean {
         val answer = host.during(modId, trigger) {
@@ -174,7 +194,7 @@ class ModPageView internal constructor(
         reader()?.append(block, items, from.copy(next = from.next + 1, failed = false).takeIf { wanted && !full })
     }
 
-    private fun paged(key: String): ModPagedBlock? = content.value.blocks.firstOrNull { it.key == key } as? ModPagedBlock
+    private fun paged(key: String): ModPagedBlock? = content.value.find(key) as? ModPagedBlock
 
     /** 模组更新过或者重新打开了。看得见时马上重新载入，看不见时等用户回来 */
     suspend fun renew() {
@@ -202,12 +222,13 @@ class ModPageView internal constructor(
         val revision = input.revision()
         if (revision <= content.value.revision) return@withLock
         val reader = reader() ?: return@withLock
-        val blocks = reader.blocks((input["blocks"] as? JsonArray).orEmpty()).map(edits::kept)
+        val blocks = reader.blocks((input["blocks"] as? JsonArray).orEmpty()).changingEvery(edits::kept)
         val given = BlockFields(input)
         val actions = given.items("actions")?.take(MAX_ACTIONS)?.map { reader.button(it, ModPageButton()) }.orEmpty()
         content.update {
             it.copy(title = given.text("title", "").ifBlank { it.title }, blocks = blocks, actions = actions, ready = true, error = null, revision = revision)
         }
+        frames?.keep(input)
     }
 
     /** 接连更新时留出间隔，脚本等前一次画完才送下一次，中间的自然就合并了 */
@@ -219,13 +240,18 @@ class ModPageView internal constructor(
             val key = (item["id"] as? JsonPrimitive)?.contentOrNull ?: continue
             val fields = item["change"] as? JsonObject ?: continue
             if (content.value.revision != revision) return
-            if ("value" in fields) edits.forget(key)
-            if (content.value.blocks.none { it.key == key }) note("there is no block with the id $key to update")
-            else revise(key) { reader()?.change(it, fields) }
+            if (content.value.find(key) == null) note("there is no block with the id $key to update")
+            revise(key, revision) { block ->
+                if ("value" in fields) edits.forget(key)
+                reader(content.value.blocks.keysBeside(block))?.change(block, fields)?.let(::keepInside)
+            }
         }
     }
 
-    internal fun finish() = content.update { it.copy(finished = true) }
+    /** 换进来的内容里可能有用户正在改的控件 */
+    private fun keepInside(block: ModBlock): ModBlock = if (block is ModHolderBlock) block.withInside { it.changingEvery(edits::kept) } else block
+
+    internal fun finish(answer: JsonElement? = null) = content.update { it.copy(finished = true, answer = answer) }
 
     private suspend fun pace() = applying.withLock {
         val wait = UPDATE_INTERVAL - appliedAt.elapsedNow()
@@ -233,22 +259,26 @@ class ModPageView internal constructor(
         appliedAt = TimeSource.Monotonic.markNow()
     }
 
-    private suspend fun revise(key: String, change: suspend (ModBlock) -> ModBlock?) = applying.withLock {
-        val block = content.value.blocks.firstOrNull { it.key == key } ?: return@withLock
+    /** 排队的时候整页可能已经换过，[revision] 对不上的就是改给上一页的 */
+    private suspend fun revise(key: String, revision: Long? = null, change: suspend (ModBlock) -> ModBlock?) = applying.withLock {
+        if (revision != null && content.value.revision != revision) return@withLock
+        val block = content.value.find(key) ?: return@withLock
         val changed = change(block) ?: return@withLock
         if (changed != block) replace(key) { changed }
     }
 
-    private fun reader(): BlockReader? = host.find(modId)?.let { mod -> BlockReader(mod, { host.songs(modId, it) }, ::note) }
+    /** [taken] 是这次不动的那些内容的编号，换进来的不能和它们重复 */
+    private fun reader(taken: Set<String> = emptySet()): BlockReader? =
+        host.find(modId)?.let { mod -> BlockReader(mod, { host.songs(modId, it) }, ::note, host::glyph, taken) }
 
     /** 同一句话只写一次，每秒更新的页面才不会把日志刷满 */
     private fun note(message: String) {
         if (synchronized(told) { told.size < MAX_NOTES && told.add(message) }) host.log(modId, "page $page: $message")
     }
 
-    /** 载入和翻页也有人在等，只是没有点过哪一项，所以同一项权限只问一次 */
+    /** 载入和翻页也有人在等，只是没有点过哪一项，所以同一项权限只问一次。首页是跟着应用一起打开的，一次也不问 */
     private suspend fun call(
-        name: String, timeoutMillis: Long, caller: ModCaller? = trigger.caller()?.let { ModCaller(tapped = false) },
+        name: String, timeoutMillis: Long, caller: ModCaller? = trigger.caller()?.takeIf { frames == null }?.let { ModCaller(tapped = false) },
         more: JsonObjectBuilder.() -> Unit
     ): JsonElement = host.call(modId, name, message(more), timeoutMillis, caller, ownRequests = trigger == ModTrigger.Trial)
 

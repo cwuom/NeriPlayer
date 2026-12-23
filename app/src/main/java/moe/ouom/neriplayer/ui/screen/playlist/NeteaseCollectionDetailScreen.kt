@@ -133,6 +133,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.neteaseCollectionSubject
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -409,6 +411,9 @@ fun DetailScreen(
             playlistSource = playlistSource
         )
     }
+    val subject = with(routeHeader) {
+        neteaseCollectionSubject(playlistId, playlistSource == "neteaseAlbum", this?.name.orEmpty(), this?.coverUrl ?: initialCoverUrl, this?.trackCount)
+    }
     val displayCoverUrl = resolvePlaylistDetailCoverUrl(
         headerCoverUrl = routeHeader?.coverUrl,
         fallbackCoverUrl = initialCoverUrl
@@ -512,7 +517,6 @@ fun DetailScreen(
                                         )
                                     }
                                 }
-
                                 if (hasDownloadManagerEntry) {
                                     HapticIconButton(onClick = { showDownloadManager = true }) {
                                         Icon(
@@ -522,6 +526,7 @@ fun DetailScreen(
                                         )
                                     }
                                 }
+                                ModSubjectActions(subject)
                             },
                             windowInsets = WindowInsets.statusBars,
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -566,8 +571,8 @@ fun DetailScreen(
                                     onToggleSelectAll = {
                                         if (allSelected) clearSelection() else selectAll()
                                     },
-                                    canExport = selectedIds.isNotEmpty(),
-                                    onExport = { showExportSheet = true }
+                                    canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
+                                    selectedSongs = { ui.tracks.filter { it.id in selectedIds } }
                                 )
                             },
                             windowInsets = WindowInsets.statusBars,
@@ -694,7 +699,7 @@ fun DetailScreen(
                             val actionsBlock: @Composable () -> Unit = {
                                 PlaylistModernActionSheet(
                                     coverUrl = displayCoverUrl,
-                                    offlineMode = offlineMode,
+                                    offlineMode = offlineMode, subject = subject,
                                     hasCustomBackground = chrome.hasCustomBackground
                                 ) {
                                         PlaylistModernPlaybackActions(

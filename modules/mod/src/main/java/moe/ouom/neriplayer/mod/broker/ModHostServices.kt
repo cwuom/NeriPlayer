@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.mod.broker
 
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
@@ -14,6 +15,7 @@ import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.live.ModLive
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
 class ModHostServices(
@@ -47,7 +49,9 @@ class ModPlayerState(
     val durationMs: Long = song?.durationMs ?: 0L,
     val repeat: ModRepeat = ModRepeat.Off,
     val shuffle: Boolean = false,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** 放的只是一段试听时才有 */
+    val limit: PlaybackLimit? = null
 )
 
 /** [index] 是正在播放的那一首，空队列时是 -1 */
@@ -57,6 +61,8 @@ class ModQueue(val songs: List<SongItem>, val index: Int)
 class ModLyrics(val lyric: String?, val translated: String?, val romanized: String?)
 
 interface ModPlayer {
+    /** 正在放的和接着要放的歌，没有在放时是空的。只读内存，会从后台线程调用 */
+    fun upcoming(): List<SongItem> = emptyList()
     suspend fun state(): ModPlayerState
     suspend fun queue(): ModQueue
     suspend fun lyrics(): ModLyrics?
@@ -115,6 +121,12 @@ interface ModScreen {
     suspend fun consent(question: ModConsent): ModConsentAnswer
     fun toast(modName: String, message: String)
 
+    /** 屏幕底部的一条提示，等它没了才返回。没有开在用户眼前时不显示 */
+    suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd = ModSnackbarEnd.Dismissed
+
+    /** 首页现在有哪些部分，按用户排的先后 */
+    suspend fun homeSections(): List<ModHomeSection> = emptyList()
+
     /** 打开应用自己的一页 */
     fun show(page: AppPage) = Unit
 
@@ -141,6 +153,9 @@ interface ModDevice {
     /** 返回有没有震。用户在应用里关掉了震动，或者手机不会震时是 false */
     fun vibrate(vibration: ModVibration): Boolean
     fun haptics(): ModHaptics
+
+    /** 响一下提示音，返回有没有响，手机静音时是 false。放不了或者太长时抛出 IOException */
+    fun sound(sound: ByteArray, volume: Float): Boolean
 
     /** 媒体音量。声音正在别的设备上播放时抛出 IOException */
     fun volume(): ModVolume

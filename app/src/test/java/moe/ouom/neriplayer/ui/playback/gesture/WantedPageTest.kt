@@ -79,4 +79,20 @@ class WantedPageTest {
         composeRule.waitForIdle()
         assertFalse(player.value || queue.value)
     }
+
+    /** 同一张专辑的两首歌封面相同，打开的要是现在这一首的 */
+    @Test
+    fun `the cover that opens belongs to the song that plays now`() {
+        val song = mutableStateOf("first")
+        val opened = mutableListOf<String>()
+        composeRule.setContent {
+            val playing = song.value
+            OpenWantedCover("same cover", wanted) { opened += playing; true }
+        }
+        composeRule.waitForIdle()
+        song.value = "second"
+        composeRule.waitForIdle()
+        ask(AppPage.Cover)
+        assertEquals(listOf("second"), opened)
+    }
 }

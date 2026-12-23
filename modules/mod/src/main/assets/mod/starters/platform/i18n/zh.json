@@ -1,0 +1,15 @@
+{
+  "error": {
+    "busy": "服务器正忙",
+    "status": "接口返回 {status}"
+  },
+  "member": {
+    "badge": "会员",
+    "needed": "这首歌要开通会员"
+  },
+  "quality": {
+    "master": "母带"
+  },
+  "preview": "现在是试听片段",
+  "recommended": "为你推荐"
+}

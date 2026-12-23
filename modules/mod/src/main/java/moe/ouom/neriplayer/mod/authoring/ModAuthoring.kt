@@ -1,7 +1,12 @@
 package moe.ouom.neriplayer.mod.authoring
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonPrimitive
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /**
  * 写模组时用到的全部资料，都随安装包附带
@@ -13,13 +18,21 @@ class ModAuthoring(private val read: (String) -> String, private val language: (
     private val glyphs by lazy { ModGlyph.parse(read("glyphs.json")) }
     val chinese: Boolean get() = language().startsWith("zh", ignoreCase = true)
 
+    /** 由几个文件组成的起点，每个有哪些文件。没有写在里面的只有一个 `mod.js` */
+    private val starterFiles by lazy {
+        (Json.parseToJsonElement(read("starters/files.json")) as JsonObject).mapValues { (_, files) -> files.jsonArray.map { it.jsonPrimitive.content } }
+    }
+
     fun desk(): ScriptDesk = ScriptDesk(api, chinese, language())
 
     fun starters(): List<ModStarter> = ModStarter.KEYS.map(::starter)
 
     fun starter(key: String): ModStarter {
         require(key in ModStarter.KEYS) { "unknown starter $key" }
-        return ModStarter(key, read("starters/$key.js"), chinese)
+        val files = starterFiles[key] ?: return ModStarter(key, mapOf(PackPaths.ENTRY to read("starters/$key/${PackPaths.ENTRY}")), null, chinese)
+        val end = if (chinese) "zh.md" else "en.md"
+        val readme = read("starters/$key/README.$end") + read("starters/share.$end")
+        return ModStarter(key, files.associateWith { read("starters/$key/$it") }, readme, chinese)
     }
 
     fun glyphs(): List<ModGlyph> = glyphs

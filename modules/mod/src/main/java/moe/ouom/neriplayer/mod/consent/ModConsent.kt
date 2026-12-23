@@ -64,5 +64,9 @@ class ModCaller internal constructor(
     @Volatile
     internal var refused = false
 
+    /** 等不及已经走了。问题还开着时用户仍然可以答应，权限照样打开，只是那件事不再做 */
+    @Volatile
+    internal var left = false
+
     internal companion object Key : CoroutineContext.Key<ModCaller>
 }

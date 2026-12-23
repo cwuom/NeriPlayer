@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.broker
 
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,6 +34,11 @@ internal class ModAttention(private val now: () -> Long) {
     /** 同时要问几件事时排队 */
     private val turn = Mutex()
 
+    /** 正开着带内容块的弹窗的模组。里面的按钮还会再问，排在 [turn] 后面要等弹窗关掉，那就永远轮不到了 */
+    @Volatile
+    private var holding: String? = null
+    private val inside = Mutex()
+
     private val uses = ModTrigger.entries.associateWith { ConcurrentHashMap<String, Use>() }
 
     suspend fun <T> during(modId: String, trigger: ModTrigger, action: suspend () -> T): T {
@@ -52,24 +58,29 @@ internal class ModAttention(private val now: () -> Long) {
     /** [silent] 表示不经用户回答就会生效 */
     fun require(modId: String, silent: Boolean) {
         if (silent) refuseWhileTried(modId)
-        val trying = isUsing(modId, ModTrigger.Trial)
-        // 点过以后留给用户的那一分钟，不能被 AI 的试运行借去用
-        if (isRunning(modId, ModTrigger.Tap) || (!trying && mayShow(modId, ModTrigger.Tap))) return
+        if (isTapped(modId)) return
         if (!silent && mayShow(modId, ModTrigger.Trial)) return
+        val trying = isUsing(modId, ModTrigger.Trial)
         throw ModRefusedException(
             if (trying && silent) "a run started by an AI tool cannot copy or share, the user has to tap it on the phone"
             else "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         )
     }
 
-    /** 真的有人刚点过，不是 AI 工具在试 */
-    fun isTapped(modId: String): Boolean = mayShow(modId, ModTrigger.Tap)
+    /** 真的有人刚点过，不是 AI 工具在试。点过以后留给用户的那一分钟，也不能被 AI 的试运行借去用 */
+    fun isTapped(modId: String): Boolean =
+        isRunning(modId, ModTrigger.Tap) || (!isUsing(modId, ModTrigger.Trial) && mayShow(modId, ModTrigger.Tap))
 
     /** 往账号里写不经用户回答就会生效，也不会问，所以 AI 工具的试运行不能做，刚点过也不行 */
     fun requirePerson(modId: String) {
         refuseWhileTried(modId)
+        refuseTrial(modId, "change an account")
+    }
+
+    /** 只有用户点了才做的事，AI 工具的试运行里连问都不问 */
+    fun refuseTrial(modId: String, what: String) {
         if (isUsing(modId, ModTrigger.Trial) && !isRunning(modId, ModTrigger.Tap)) {
-            throw ModRefusedException("a run started by an AI tool cannot change an account, the user has to tap it on the phone")
+            throw ModRefusedException("a run started by an AI tool cannot $what, the user has to tap it on the phone")
         }
     }
 
@@ -82,12 +93,23 @@ internal class ModAttention(private val now: () -> Long) {
         if (trying && isRunning(modId, ModTrigger.Tap)) throw ModRefusedException("an AI tool is trying this mod right now, tap again when it is done")
     }
 
-    /** 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止 */
-    suspend fun <T : Any> ask(modId: String, question: suspend () -> T?): T? {
+    /**
+     * 轮到以后再看一次用户还在不在用，前一个被关掉的话后面的就不问了。[question] 得到空表示用户关掉了，这一次就到此为止
+     *
+     * [holds] 是里面有内容块的弹窗，它开着的时候这个模组还能再问，但不能再叠一个同样的
+     */
+    suspend fun <T : Any> ask(modId: String, holds: Boolean = false, question: suspend () -> T?): T? {
         requireWilling(modId)
-        return turn.withLock {
+        val nested = holding == modId
+        if (nested && holds) throw IOException("a dialog with blocks is already open, close it with page.back() before opening another one")
+        return (if (nested) inside else turn).withLock {
             requireWilling(modId)
-            question().also { if (it == null) stop(modId) }
+            if (holds) holding = modId
+            try {
+                question().also { if (it == null) stop(modId) }
+            } finally {
+                if (holds) holding = null
+            }
         }
     }
 

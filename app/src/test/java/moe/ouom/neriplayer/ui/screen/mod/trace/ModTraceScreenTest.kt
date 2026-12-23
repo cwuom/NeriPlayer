@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.mod.trace
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import java.io.File
@@ -71,6 +73,12 @@ class ModTraceScreenTest {
         NeriTheme(false, false, false, "4F6BED") { ModTraceScreen(shown, rule.activity.text(), state, { cleared = true }) {} }
     }
 
+    /** 最上面的数字，和下面同名的筛选不是一个 */
+    private fun tile(label: String) = rule.onAllNodes(hasText(label) and hasClickAction()).onFirst()
+
+    /** 筛选一直停在顶上，照名字滚的话停在它那里，数字可能只露出一半 */
+    private fun reachNumbers() = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToIndex(0)
+
     private fun reach(text: String) = rule.onAllNodes(hasScrollToNodeAction()).onFirst().performScrollToNode(hasText(text))
 
     @Test
@@ -86,14 +94,34 @@ class ModTraceScreenTest {
         reach("昨天")
 
         // 点数字只看那一类
-        reach("被拒绝")
-        state.toggle(ModTraceFilter.Refused)
+        reachNumbers()
+        tile("被拒绝").performClick()
         rule.waitForIdle()
+        assertEquals(ModTraceFilter.Refused, state.filter)
         reach("连接 other.example.com")
         rule.onNodeWithText("这个网站不在它说明过的名单里").assertIsDisplayed()
         rule.onNodeWithText("往「常听」加歌").assertDoesNotExist()
-        state.toggle(ModTraceFilter.Refused)
+        reachNumbers()
+        tile("被拒绝").performClick()
+        rule.waitForIdle()
         assertEquals(ModTraceFilter.All, state.filter)
+    }
+
+    /** 名字查不到、对方不接，都没有连上，不能说它连过那个网站 */
+    @Test
+    fun onlySitesThatWereReachedAreCounted() {
+        fun fetch(host: String) = entry(ModTraces.FETCH, ModPermission.Network, subject = host)
+        val summary = ModTraceSummary(
+            listOf(
+                fetch("a.example.com").copy(count = 2), fetch("busy.example.com").copy(result = TraceResult.Failed, problem = "@status:503"),
+                fetch("typo.example.com").copy(result = TraceResult.Failed, problem = TraceProblem.HOST),
+                fetch("closed.example.com").copy(result = TraceResult.Failed, problem = TraceProblem.CONNECT),
+                fetch("other.example.com").copy(result = TraceResult.Refused, problem = TraceProblem.OUTSIDE),
+                entry("host", ModPermission.Network, TraceKind.Host, "before.example.com"), entry("player.current", ModPermission.PlayerRead, subject = "晴天")
+            )
+        )
+        assertEquals(listOf("a.example.com" to 2, "busy.example.com" to 1, "before.example.com" to 0), summary.sites)
+        assertEquals(1, summary.refused)
     }
 
     @Test

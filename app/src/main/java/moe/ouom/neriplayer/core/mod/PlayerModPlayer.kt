@@ -18,6 +18,11 @@ import moe.ouom.neriplayer.mod.broker.ModRepeat
  * 走的都是用户点按钮的那条路，一起听房间和独占模式的限制同样有效
  */
 internal object PlayerModPlayer : ModPlayer {
+    override fun upcoming(): List<SongItem> {
+        val song = PlayerManager.currentSongFlow.value?.takeIf { PlayerManager.playWhenReadyFlow.value } ?: return emptyList()
+        return listOfNotNull(song, PlayerScriptPort.songBeside(song, 1))
+    }
+
     override suspend fun state(): ModPlayerState = stateOf(
         PlayerManager.currentSongFlow.value, PlayerManager.isPlayingFlow.value, PlayerManager.playbackPositionFlow.value
     )
@@ -29,7 +34,9 @@ internal object PlayerModPlayer : ModPlayer {
         durationMs = resolveDuration(PlayerManager.playbackDurationFlow.value, song),
         repeat = repeatOf(PlayerManager.repeatModeFlow.value),
         shuffle = PlayerManager.shuffleModeFlow.value,
-        speed = PlayerManager.playbackSoundStateFlow.value.speed
+        speed = PlayerManager.playbackSoundStateFlow.value.speed,
+        // 换歌时上一首的音频信息还在，要等新的地址到了才是这一首的
+        limit = PlayerManager.currentPlaybackAudioInfoFlow.value?.limit?.takeIf { PlayerManager.currentMediaUrlFlow.value != null }
     )
 
     override suspend fun queue(): ModQueue = withContext(Dispatchers.Main) {

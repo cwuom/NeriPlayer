@@ -29,7 +29,7 @@ internal object TraceSubject {
 
     /** 说的是收藏下来的平台内容，不是本地歌单 */
     private val COLLECTIONS = setOf("library.save", "library.unsave", "library.isSaved", "library.savedSongs")
-    private val SWITCHES = listOf("favorite", "liked", "enabled")
+    private val SWITCHES = listOf("favorite", "liked", "saved", "enabled")
 
     fun read(kind: TraceKind, name: String, value: JsonElement, permission: ModPermission?): TraceEntry {
         val fields = value as? JsonObject
@@ -70,6 +70,12 @@ internal object TraceSubject {
             val id = (answer as? JsonPrimitive)?.contentOrNull
             val title = (value as? JsonObject)?.text("title")
             if (id == null || title == null) emptyMap() else mapOf(id to title)
+        }
+        name.endsWith(".rename") -> {
+            val fields = value as? JsonObject
+            // 应用可能把太长或重复的名字改过，以它回答的为准；平台不回答
+            val title = (answer as? JsonPrimitive)?.contentOrNull?.take(MAX_CHARS) ?: fields?.text("title")
+            fields?.text("id")?.let { id -> title?.let { mapOf(id to it) } }.orEmpty()
         }
         else -> emptyMap()
     }

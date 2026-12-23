@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">Dónde aparece</string>
+    <string name="mod_permission_menu_desc">Añade acciones a los menús de canciones, listas, álbumes y artistas</string>
+    <string name="mod_permission_bar">Añadir botones, pestañas y tarjetas a la app</string>
+    <string name="mod_permission_bar_desc">Puede poner botones en las barras de título, pestañas en Biblioteca y Explorar, y tarjetas pequeñas en Inicio, en las listas, en el panel Más del reproductor y en otras páginas. Los botones que no caben pasan a un menú y nunca desplazan los de la app</string>
+</resources>

@@ -1,11 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
@@ -27,9 +29,35 @@ internal fun startAllowedByMods(
     val wanted = songs.map(SongLabels::original)
     if (gate == null || !gate.asksBeforeDownload) return start(wanted)
     val asked = ticket()
-    scope.launch {
-        val allowed = ask(wanted, gate)
-        if (allowed.isNotEmpty() && ticket() == asked) start(allowed)
+    scope.launch { startAnswered(wanted, gate, asked, ticket, start) }
+}
+
+/** 和 [startAllowedByMods] 一样，只是等模组都答完，返回真的开始了几首。等的人中途走了，用户点过头的下载照样开始 */
+internal suspend fun countAllowedByMods(
+    scope: CoroutineScope, songs: List<SongItem>, ticket: () -> Long, gate: ModGate? = DownloadHosts.sources.modGate,
+    start: (List<SongItem>) -> Unit
+): Int {
+    val wanted = songs.map(SongLabels::original)
+    if (gate == null || !gate.asksBeforeDownload) return wanted.size.also { start(wanted) }
+    val asked = ticket()
+    // 换到下载自己的协程里问，叫它的模组被用户点过这件事不能带给别的模组
+    return scope.async { startAnswered(wanted, gate, asked, ticket, start) }.await()
+}
+
+private suspend fun startAnswered(
+    songs: List<SongItem>, gate: ModGate, asked: Long, ticket: () -> Long, start: (List<SongItem>) -> Unit
+): Int {
+    val allowed = ask(songs, gate)
+    if (allowed.isEmpty() || ticket() != asked) return 0
+    start(allowed)
+    return allowed.size
+}
+
+/** 模组替用户下载时用，返回真的开始了几首 */
+suspend fun startBatchDownloadCounted(context: Context, songs: List<SongItem>): Int {
+    val downloads = GlobalDownloadManager
+    return countAllowedByMods(downloads.scope, songs, downloads.downloadAdmissionGate::ticket) {
+        downloads.startBatchDownload(context, it, skipTrafficRiskPrompt = false)
     }
 }
 

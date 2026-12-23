@@ -73,4 +73,9 @@
     <string name="mod_answer_same">Jawabannya sama dengan kodemu</string>
     <string name="mod_answer_apply">Terapkan</string>
     <string name="mod_answer_done">File diperbarui: %1$d</string>
+    <string name="mod_mcp_files">Melihat daftar file</string>
+    <string name="mod_mcp_rename_file">Mengganti nama file</string>
+    <string name="mod_mcp_delete_file">Menghapus file</string>
+    <string name="mod_permission_sound">Memutar suara singkat</string>
+    <string name="mod_permission_sound_desc">Suara singkat bawaan mod, paling lama 10 detik. Tidak berbunyi saat ponsel senyap, dan musik Anda tetap berjalan</string>
 </resources>

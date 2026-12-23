@@ -7,7 +7,9 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PreferredQualityKeys
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModQualityChoiceTest {
@@ -60,6 +62,22 @@ class ModQualityChoiceTest {
         assertEquals("hires", choice.keyFor(PlaybackAudioSource.BILIBILI, settings))
         choice.choose(asks = false)
         assertNull(choice.keyFor(PlaybackAudioSource.NETEASE, settings))
+        choice.choose()
+        choice.forget()
+        assertNull("the user just picked another one in the player", choice.keyFor(PlaybackAudioSource.NETEASE, settings))
+    }
+
+    @Test
+    fun `a mod that was switched off no longer decides`() = runTest {
+        val answers = Answers(answer = "standard")
+        val choice = ModQualityChoice { answers }
+        choice.choose()
+        answers.choosesQuality = false
+        assertNull(choice.keyFor(PlaybackAudioSource.NETEASE, settings))
+        answers.choosesQuality = true
+        assertTrue("a mod had chosen", choice.forget())
+        assertNull(choice.keyFor(PlaybackAudioSource.NETEASE, settings))
+        assertFalse(choice.forget())
     }
 
     @Test

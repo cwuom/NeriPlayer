@@ -21,6 +21,7 @@
     'playback.resolve', 'lyrics.load', 'search.results', 'search.query', 'player.beforePlay', 'player.beforeNext', 'queue.transform',
     'playlist.load', 'recommend.results', 'metadata.load', 'cover.load', 'download.before',
     'queue.ending', 'player.recover', 'playback.quality', 'history.record', 'notification.text', 'share.text', 'download.tags',
+    'playback.limited',
   ]
   const SWIPES = ['swipeLeft', 'swipeRight', 'twoFingerTap', 'twoFingerSwipeLeft', 'twoFingerSwipeRight', 'twoFingerSwipeUp', 'twoFingerSwipeDown']
   const GESTURES = {
@@ -40,11 +41,15 @@
   }
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...core.sources.METHODS.map((name) => `source.${name}`),
-    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
+    'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'account.update', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'ui.sound', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
-    'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections', 'packages', 'assets', 't',
+    'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
+    'source.searchKinds', 'source.tags', 'songs.badges',
+    'source.refused', 'source.qualities',
+    'ui.snackbar', 'ui.home', 'ui.homeSections', 'ui.card', 'ui.blocks', 'ui.dialog.blocks', 'menu.targets',
+    'packages', 'assets', 't',
   ])
 
   const listeners = new Map()
@@ -72,6 +77,7 @@
     ui,
     gestures: [...gestures.values()],
     ...screens.snapshot(),
+    ...surfaces.snapshot(),
   })
   let publishing = false
   const publish = () => {
@@ -210,6 +216,8 @@
     text: (value) => ({ type: 'text/plain; charset=utf-8', body: String(value) }),
     html: (value) => ({ type: 'text/html; charset=utf-8', body: String(value) }),
     bytes: (value) => ({ type: 'application/octet-stream', bodyBase64: bytes.toString(value, 'base64') }),
+    // 应用直接从包里读，不经过脚本，类型看扩展名。没有这个文件时回答 404
+    file: (value) => ({ file: String(value) }),
   }
   const answerOf = (value) => {
     if (value == null) return { status: 204 }
@@ -219,7 +227,7 @@
     const kind = Object.keys(CONTENT).find((name) => value[name] !== undefined)
     if (kind) return { ...answer, ...CONTENT[kind](value[kind]), ...(value.type && { type: String(value.type) }) }
     if (value.status !== undefined) return answer
-    throw new TypeError('a route returns text, { json }, { html }, { text }, { bytes, type }, { stream }, { status } or nothing')
+    throw new TypeError('a route returns text, { json }, { html }, { text }, { file }, { bytes, type }, { stream }, { status } or nothing')
   }
   const listen = ({ port, lan, open, origins, routes, onRequest }) => {
     if (!Number.isInteger(Number(port)) || port < 1024 || port > 65535) throw new TypeError('port must be a whole number from 1024 to 65535')
@@ -333,14 +341,20 @@
     : { layers: layersOf(value) }
   const iconsOf = (icons) => Object.fromEntries(Object.entries({ ...icons }).map(([slot, value]) => [slot, iconOf(value)]))
 
-  // ---------- 歌曲菜单 ----------
-  const addMenuItem = ({ id, title, icon, sources, onClick }) => {
+  // ---------- 菜单 ----------
+  // 不写 targets 时只在歌曲的菜单里
+  const TARGETS = ['song', 'songs', 'playlist', 'album', 'artist']
+  const addMenuItem = ({ id, title, icon, sources, targets, onClick }) => {
     requireText(id, 'menu id')
     requireFunction(onClick, 'onClick')
+    const wanted = [targets ?? 'song'].flat()
+    const unknown = wanted.filter((target) => !TARGETS.includes(target))
+    if (unknown.length) console.warn(`a menu has no target '${unknown.join("', '")}' in this version, use ${TARGETS.join(', ')}`)
     menu.set(id, {
       id, title: requireText(title, 'menu title'), icon: icon == null ? null : iconOf(icon), sources: [sources ?? []].flat().map(String),
+      targets: wanted.map(String),
     })
-    handlers.set(`menu.${id}`, ({ song }) => onClick(song))
+    handlers.set(`menu.${id}`, (on) => (targets == null ? onClick(on.song) : onClick(on[on.target], on.target)))
     publish()
   }
 
@@ -518,13 +532,16 @@
 
   // ---------- 进度 ----------
   // 请求挂着多久，弹窗就在多久。撤回请求就是关掉，用户点了取消时应用回答 cancelled
+  let progresses = 0
   const progressOf = (definition) => {
+    // 换成新的弹窗以后，这一个晚到的更新不能写进去
+    const handle = String(++progresses)
     const { onCancel, ...look } = dialogOf(definition)
     let state = 'open'
     let failure = null
     let next = null
     let sending = false
-    const request = core.request('ui.progress', look)
+    const request = core.request('ui.progress', { ...look, handle })
     request.promise.then((end) => {
       if (state !== 'open') return
       state = end
@@ -541,7 +558,7 @@
           const step = next
           next = null
           // 弹窗还没打开时应用答的是 false，那就再送一次，这期间改过的部分以新的为准
-          if (!(await call('ui.progress.update', step))) next = { ...step, ...next }
+          if (!(await call('ui.progress.update', { ...step, handle }))) next = { ...step, ...next }
         }
       } catch (error) {
         failure ??= error
@@ -573,6 +590,9 @@
     }
   }
 
+  // ---------- 提示条、首页和弹窗里的内容块，见 surfaces.js ----------
+  const surfaces = core.surfaces({ call, publish, screens, drawnBy, requireText, requireFunction })
+
   /** 一首歌、一组歌，或者 player.queue() 这样带 items 的结果都收 */
   const listOf = (songs) => (Array.isArray(songs) ? songs : songs?.items ?? [songs])
   /** 给的是一首歌时只还一个结果，给一组就还一组 */
@@ -592,9 +612,9 @@
       const page = await read(after)
       if (!Array.isArray(page?.items)) throw new TypeError('read must return a page with items')
       for (const item of page.items) items.push(item)
+      if (items.length > MAX_COLLECTED) throw new Error(`more than ${MAX_COLLECTED} entries, handle them page by page instead`)
       if (page.next == null) return items
       if (page.next === after) throw new Error('read returned the same page twice, pass after on to the call')
-      if (items.length > MAX_COLLECTED) throw new Error(`more than ${MAX_COLLECTED} entries, handle them page by page instead`)
       after = page.next
     }
   }
@@ -629,7 +649,7 @@
     has: (feature) => FEATURES.has(feature),
     on,
     hook,
-    source: sources.register,
+    source: Object.assign(sources.register, { refused: core.sources.refused }),
     menu: addMenuItem,
     gesture: addGesture,
     every,
@@ -681,11 +701,13 @@
     account: {
       /** 登录时 login.submit 返回的 session，未登录时为 null */
       session: () => call('account.session'),
-      /** { name, at, expired }，未登录时为 null */
+      /** { name, at, expired, avatarUrl, detail, badge, expiresAt }，未登录时为 null */
       state: () => call('account.state'),
+      /** 换掉账号卡片上的 avatarUrl、detail、badge 或 expiresAt，没写的那几项不变 */
+      update: sources.update,
       /** 立即续一次，返回新的 session */
       renew: sources.renew,
-      /** 抛出它，应用会先续期再重试一次，create、add 和 remove 只续期不重试 */
+      /** 抛出它，应用会先续期再重试一次，create、add 和 comment 这些写进去的只续期不重试 */
       expired: sources.expired,
       /** 带着有效的 session 做一件事，失效时自动续期重试。音源的方法本来就是这样，菜单和事件里才需要它 */
       use: (run) => sources.signedIn(async () => requireFunction(run, 'run')(await call('account.session')))(),
@@ -782,7 +804,10 @@
     },
     ui: {
       toast: (message) => call('ui.toast', { message: String(message) }),
-      dialog: (definition) => call('ui.dialog', dialogOf(definition)),
+      /** 'action'、'dismissed' 或者 'timeout' */
+      snackbar: surfaces.snackbar,
+      /** 写了 blocks 时中间是内容块，按了确认以后得到写了 id 的控件的值 */
+      dialog: (definition) => surfaces.dialog(dialogOf(definition)),
       progress: progressOf,
       copy: (text) => call('ui.copy', { text: String(text) }),
       open: (url) => call('ui.open', { url: String(url) }),
@@ -790,6 +815,8 @@
       /** 触感的名字、[{ feel, strength, after }]、{ curve } 或者毫秒数 */
       vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
       haptics: () => call('ui.haptics'),
+      /** 包里的短提示音 */
+      sound: async (path, { volume = 1 } = {}) => call('ui.sound', { path: pathOf(path), volume }),
       /** 打开应用自己的一页：player、cover、lyrics 或 queue */
       show: (page) => call('ui.show', { page: String(page) }),
       background: (definition) => {
@@ -827,6 +854,11 @@
       openPage: screens.openPage,
       button: screens.button,
       tab: screens.tab,
+      /** { page } 换掉整个首页，{ order, hidden } 只排一排应用自己的，null 还回去 */
+      home: surfaces.home,
+      /** [{ id, title, visible }]，order 和 hidden 里写的就是这里的 id */
+      homeSections: surfaces.homeSections,
+      card: surfaces.card,
     },
     crypto: {
       md5: (data) => bytes.toString(bytes.digest('md5', data), 'hex'),

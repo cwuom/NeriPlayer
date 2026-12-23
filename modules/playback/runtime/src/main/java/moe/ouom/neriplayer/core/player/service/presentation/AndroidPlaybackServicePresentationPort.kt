@@ -72,6 +72,7 @@ internal data class PlaybackServiceNotificationRenderInputs(
     val lyricState: StatusBarLyricNotificationState,
     val artwork: Bitmap?,
     val shareUrl: String?,
+    val title: String = serviceNotificationTitle(song),
 )
 
 internal fun resolveXiaomiIslandShare(song: SongItem?, shareUrl: String?): Pair<SongItem, String>? {
@@ -388,7 +389,7 @@ internal class AndroidPlaybackServicePresentationPort(
         builder: Notification.Builder,
         inputs: PlaybackServiceNotificationRenderInputs,
     ) {
-        builder.setContentTitle(serviceNotificationTitle(inputs.song))
+        builder.setContentTitle(inputs.title)
         builder.setContentText(inputs.text)
         resolveFlymeStatusBarLyricTicker(
             inputs.lyricState,

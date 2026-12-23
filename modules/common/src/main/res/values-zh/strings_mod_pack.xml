@@ -73,4 +73,9 @@
     <string name="mod_answer_same">回答和现在的代码一样</string>
     <string name="mod_answer_apply">应用</string>
     <string name="mod_answer_done">已更新 %1$d 个文件</string>
+    <string name="mod_mcp_files">看有哪些文件</string>
+    <string name="mod_mcp_rename_file">给文件改名</string>
+    <string name="mod_mcp_delete_file">删掉一个文件</string>
+    <string name="mod_permission_sound">播放提示音</string>
+    <string name="mod_permission_sound_desc">响一下模组自带的短声音，最长 10 秒。手机静音时不响，也不打断正在放的歌</string>
 </resources>

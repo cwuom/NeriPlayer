@@ -95,7 +95,7 @@ class SongUrlResolverNeteaseRetryTest {
         }
     })
     private val modAudio = FakeModAudio()
-    private val mods = ModPlaybackUrls({ modAudio }, { "exhigh" }, events)
+    private val mods = ModPlaybackUrls({ modAudio }, { "exhigh" }, { true }, events, { 0L })
     private var biliAttempts = 0
     private var respondBili: () -> SongUrlResult = { SongUrlResult.Failure }
     private val bili = mock(BiliPlaybackUrls::class.java, Answer<Any?> { invocation ->

@@ -318,6 +318,21 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `an address is kept only while its source says it works`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { SongUrlResult.Success(url = "https://cdn.test/2.mp3", expiresAtMs = NOW_MS + 60_000) }
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertTrue(cache.containsFresh("key-2", NOW_MS + 59_999))
+        assertFalse(cache.containsFresh("key-2", NOW_MS + 60_000))
+
+        port.resolve = { SongUrlResult.Success(url = "https://cdn.test/2.mp3", expiresAtMs = NOW_MS - 1) }
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertFalse(cache.containsFresh("key-2", NOW_MS + 1))
+    }
+
+    @Test
     fun `a fresh cached url or the same in flight key is not resolved again`() = runTest {
         val (owner, port) = fixture()
         val gate = CompletableDeferred<SongUrlResult>()

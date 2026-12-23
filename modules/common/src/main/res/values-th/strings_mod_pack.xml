@@ -73,4 +73,9 @@
     <string name="mod_answer_same">คำตอบเหมือนโค้ดปัจจุบัน</string>
     <string name="mod_answer_apply">ใช้</string>
     <string name="mod_answer_done">อัปเดตแล้ว %1$d ไฟล์</string>
+    <string name="mod_mcp_files">ดูรายการไฟล์</string>
+    <string name="mod_mcp_rename_file">เปลี่ยนชื่อไฟล์</string>
+    <string name="mod_mcp_delete_file">ลบไฟล์</string>
+    <string name="mod_permission_sound">เล่นเสียงสั้น ๆ</string>
+    <string name="mod_permission_sound_desc">เสียงสั้น ๆ ที่มากับม็อด ไม่เกิน 10 วินาที ไม่ดังเมื่อโทรศัพท์ปิดเสียง และเพลงที่ฟังอยู่ไม่หยุด</string>
 </resources>

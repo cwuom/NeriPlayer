@@ -14,7 +14,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
@@ -40,10 +42,12 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.page.ButtonsBlock
 import moe.ouom.neriplayer.mod.page.EmptyBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
 import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.NoteBlock
 import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.StatsBlock
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -224,6 +228,12 @@ class ModExamplesTest {
         assertEquals("the tapped song stays in front", queue[3], arranged.first())
         assertEquals(queue.take(12).toSet(), arranged.toSet())
         assertTrue("no long runs of one artist", arranged.map(SongItem::artist).zipWithNext().zipWithNext().none { (a, b) -> a.first == a.second && b.first == b.second })
+
+        val clip = PlaybackLimit(PlaybackLimit.Kind.Preview)
+        assertNull("clips play until the user turns this on", playback.limited(song, clip))
+        manager.setSetting(mod.id, "clips", JsonPrimitive(true))
+        harness.waitFor("the setting") { runBlocking { playback.limited(song, clip) } == ModLimitAnswer.Skip }
+        assertNull(playback.limited(song, PlaybackLimit(PlaybackLimit.Kind.Refused, "member")))
         assertNoErrors(mod.id)
     }
 
@@ -590,6 +600,24 @@ class ModExamplesTest {
         manager.pressSetting(mod.id, "start")
         assertEquals("a refusal ends it", 2, host.calls.size - 1)
         assertNoErrors(mod.id)
+        manager.setGranted(mod.id, ModPermission.Volume, true)
+        manager.setGranted(mod.id, ModPermission.Vibrate, false)
+        val again = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
+        runCatching { manager.pressSetting(mod.id, "start") }
+        again.cancel()
+        assertEquals("the volume is back even without the vibration", "pause" to 9, host.calls.last() to host.volume)
+    }
+
+    /** 应用一次最多收 5000 首，这里换成 2 首来试 */
+    @Test
+    fun aLongListOfUnheardDownloadsIsSavedInParts() = runBlocking {
+        val mod = install("listening-report.js") { it.replace("MOST = 5000", "MOST = 2") }
+        harness.services.answer = JsonPrimitive("keep")
+        manager.pressSetting(mod.id, "unheard")
+        assertEquals(
+            listOf("create:还没听过:下载 0,下载 1", "add:9:下载 2,下载 3", "add:9:下载 4", "toast:听歌报告:存好了"), harness.services.calls.takeLast(4)
+        )
+        assertNoErrors(mod.id)
     }
 
     @Test
@@ -652,6 +680,37 @@ class ModExamplesTest {
     }
 
     @Test
+    fun quickNotesShowUpWhereTheyWereWritten() = runBlocking {
+        val mod = install("quick-notes.js")
+        val album = ModSubject.Collection(ModSubject.ALBUM, "netease", "18905", "叶惠美")
+        val placed = listOf("player", "playlist", "album", "artist").map { ModBars.cards(manager.mods.value, it).single() }
+        assertEquals(setOf("note"), placed.map { it.target.page }.toSet())
+        val card = manager.pages.open(mod.id, manager.pageFor(placed.first().target, album))
+        card.load()
+        assertEquals("nothing written, nothing shown", emptyList<Any>(), card.state.value.blocks)
+        val answers = harness.services.answers
+        answers += buildJsonObject { put("text", " 高中时常听 ") }
+        manager.runMenuItem(mod.id, "write", album)
+        fun note() = card.state.value.blocks.filterIsInstance<NoteBlock>().singleOrNull()
+        harness.waitFor("the open card to follow") { note()?.text == "高中时常听" }
+        val other = manager.pages.open(mod.id, manager.pageFor(placed.first().target, album.copy(id = "2")))
+        other.load()
+        assertEquals("another album has its own", emptyList<Any>(), other.state.value.blocks)
+        answers += buildJsonObject { put("text", "前奏一响就想起夏天") }
+        manager.pressBar(mod.id, "player", ModSubject.Song(song))
+        manager.pressBar(mod.id, "player", null)
+        assertEquals("nothing is playing, nothing is asked", 2, harness.services.dialogs.size)
+        val all = manager.pages.open(mod.id, ModPageTarget("all"))
+        all.load()
+        assertEquals(setOf("叶惠美" to "高中时常听", "晴天" to "前奏一响就想起夏天"), all.state.value.blocks.filterIsInstance<ListBlock>().single().items.map { it.title to it.detail }.toSet())
+        answers += buildJsonObject { put("text", "") }
+        card.press(checkNotNull(note()?.button?.action?.run))
+        harness.waitFor("an empty text takes it back") { note() == null }
+        listOf(card, other, all).forEach { it.close() }
+        assertNoErrors(mod.id)
+    }
+
+    @Test
     fun themeByTimeColorsTheAppAndTheHoliday() = runBlocking {
         val mod = install("theme-by-time.js")
         harness.waitFor("the color") { manager.appearance.value.theme.let { it?.seedHex != null && it.followCover } }
@@ -694,14 +753,15 @@ class ModExamplesTest {
             ModPermission.Background to "neri.ui.background", ModPermission.Effect to "neri.ui.effect|neri.ui.coverMotion",
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
-            ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create",
-            ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
+            ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create|neri.library.add",
+            ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Sound to "neri.ui.sound", ModPermission.Volume to "neri.player.setVolume",
             ModPermission.PlatformRead to "neri.platform.", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",
             ModPermission.HistoryRead to "neri.history.", ModPermission.DownloadsRead to "neri.downloads.list",
             ModPermission.DownloadsWrite to "neri.downloads.delete",
-            ModPermission.Page to "neri.ui.page(", ModPermission.Bar to "neri.ui.button("
+            ModPermission.Page to "neri.ui.page(|page) =>", ModPermission.Bar to "neri.ui.button(|neri.ui.tab(|neri.ui.card(",
+            ModPermission.Home to "neri.ui.home("
         )
     }
 }

@@ -73,4 +73,9 @@
     <string name="mod_answer_same">Câu trả lời giống hệt mã của bạn</string>
     <string name="mod_answer_apply">Áp dụng</string>
     <string name="mod_answer_done">Đã cập nhật %1$d tệp</string>
+    <string name="mod_mcp_files">Xem danh sách tệp</string>
+    <string name="mod_mcp_rename_file">Đổi tên một tệp</string>
+    <string name="mod_mcp_delete_file">Xóa một tệp</string>
+    <string name="mod_permission_sound">Phát âm thanh ngắn</string>
+    <string name="mod_permission_sound_desc">Âm thanh ngắn đi kèm mod, dài nhất 10 giây. Không phát khi điện thoại im lặng và nhạc của bạn vẫn tiếp tục</string>
 </resources>

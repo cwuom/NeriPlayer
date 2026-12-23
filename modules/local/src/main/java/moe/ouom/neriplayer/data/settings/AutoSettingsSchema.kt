@@ -723,6 +723,16 @@ object AutoSettingsSchema {
             ui = SettingUiType.None
         )
         val modSourceOrder = autoSetting(titleRes = CoreCommonR.string.mod_source)
+
+        // 开关在首页设置里，和内置的分区排在一起
+        @AutoSetting(
+            key = "mod_home_hidden",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 84,
+            ui = SettingUiType.None
+        )
+        val modHomeHidden = autoSetting(titleRes = CoreCommonR.string.mod_source)
     }
 
     /*

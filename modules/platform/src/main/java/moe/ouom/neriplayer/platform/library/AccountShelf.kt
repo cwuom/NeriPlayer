@@ -75,7 +75,7 @@ private fun withoutAnswer(failure: Exception): String {
 /** [consumed] 是这一页在平台那边占几条，跳过的也算 */
 internal class ShelfPage<T>(val items: List<T>, val consumed: Int, val last: Boolean)
 
-/** 一直读到最后一页。平台反复给同一页时宁可报错，也不能把读到一半的名单当成全部 */
+/** 一直读到最后一页。平台反复给同一页，或者说还有却什么都没给时，宁可报错，也不能把读到一半的名单当成全部 */
 internal suspend fun <T, K> everyPage(
     platform: String, key: (T) -> K, read: suspend (offset: Int) -> ShelfPage<T>
 ): List<T> {
@@ -86,7 +86,8 @@ internal suspend fun <T, K> everyPage(
         val page = read(offset)
         val known = found.size
         page.items.forEach { found.putIfAbsent(key(it), it) }
-        if (page.last || page.consumed == 0) return found.values.toList()
+        if (page.last) return found.values.toList()
+        if (page.consumed == 0) throw ShelfException("$platform said there was more but sent nothing, try again later")
         if (page.items.isNotEmpty() && found.size == known) throw ShelfException("$platform kept sending the same page, try again later")
         offset += page.consumed
     }
