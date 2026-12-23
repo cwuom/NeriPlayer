@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.component.common.awaitNextPage
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import androidx.compose.foundation.clickable
@@ -249,7 +250,10 @@ internal fun ExploreSearchPagerEffect(
 ) {
     LaunchedEffect(pager, sources, selectedSource) {
         val targetPage = sources.indexOf(selectedSource)
-        if (targetPage < 0) return@LaunchedEffect
+        if (targetPage < 0) {
+            sources.getOrNull(pager.awaitNextPage())?.let(onSourceChange)
+            return@LaunchedEffect
+        }
         // a restored page index can refer to a different source before settings load
         if (pager.currentPage != targetPage) pager.scrollToPage(targetPage)
         snapshotFlow { pager.settledPage }.collect { page ->
@@ -612,8 +616,10 @@ fun ExploreScreen(
         vm.applyBrowseDefault(orderedSearchSources.first(), searchQuery)
         browseReady = true
     }
-    LaunchedEffect(browseReady, orderedSearchSources, ui.selectedSearchSource) {
-        exploreSearchSourceFallback(ui.selectedSearchSource, orderedSearchSources, browseReady)?.let(vm::setSearchSource)
+    LaunchedEffect(browseReady, sourceOrder, ui.selectedSearchSource) {
+        // 模组重新启动时它的来源会空一会儿，等它回来
+        val settled = browseReady && !sourceOrder.returning(ui.selectedSearchSource)
+        exploreSearchSourceFallback(ui.selectedSearchSource, orderedSearchSources, settled)?.let(vm::setSearchSource)
     }
     val contentPreferences by YouTubeContentSettings.preferences.collectAsStateWithLifecycle()
     val catalogKey = contentPreferences.catalogKey(YouTubeContentSettings.systemLocale())

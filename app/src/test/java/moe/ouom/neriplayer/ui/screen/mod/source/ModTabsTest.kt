@@ -3,7 +3,10 @@ package moe.ouom.neriplayer.ui.screen.mod.source
 import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -23,7 +26,9 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -99,6 +104,53 @@ class ModTabsTest {
         rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { tabs = rememberModTabs(*ModLibraryMethods) } }
         rule.waitUntil(5_000) { tabs != null }
         assertEquals("searching is not a reason to be in Library", setOf("a.b", "c.d"), tabs!!.map { it.id }.toSet())
+    }
+
+    /** 从歌单返回时媒体库重新搭一遍，标签不能先少一个再补上 */
+    @Test
+    fun theTabsOfModsAreThereAtOnceWhenLibraryIsBuiltAgain() {
+        val fake = FakeModPages()
+        fake.installed.value = listOf(
+            fake.mod(contributions = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists"))), permissions = setOf("source"))
+        )
+        var open by mutableStateOf(true)
+        val seen = mutableListOf<List<LibraryTab>>()
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { if (open) seen += rememberLibraryTabOrder(isInternational = false).tabs }
+        }
+        rule.waitUntil(5_000) { seen.lastOrNull()?.contains(LibraryTab.Mod("a.b")) == true }
+        rule.runOnIdle { open = false }
+        rule.runOnIdle {
+            seen.clear()
+            open = true
+        }
+        rule.waitForIdle()
+        assertTrue(seen.isNotEmpty())
+        assertEquals("every frame has it", emptyList<List<LibraryTab>>(), seen.filterNot { LibraryTab.Mod("a.b") in it })
+    }
+
+    @Test
+    fun theTabOfAModThatIsStartingIsWaitedForButNotForever() {
+        val fake = FakeModPages()
+        val up = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
+        fake.installed.value = listOf(fake.mod(contributions = up, permissions = setOf("source")))
+        var returning: (String) -> Boolean = { false }
+        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { returning = rememberReturningModTabs() } }
+        rule.waitForIdle()
+        assertFalse("it is running and has said what it has", returning("a.b"))
+
+        rule.runOnIdle { fake.installed.value = listOf(fake.mod("2", ModContributions(), setOf("source"))) }
+        rule.waitForIdle()
+        assertTrue(returning("a.b"))
+        assertTrue("its pages come back together with it", returning("a.b/library/x"))
+        assertFalse("a mod that is not installed", returning("c.d"))
+
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.waitForIdle()
+        assertFalse("it does not start", returning("a.b"))
+        rule.runOnIdle { fake.installed.value = listOf(fake.mod("3", ModContributions(), setOf("source")).copy(enabled = false)) }
+        rule.waitForIdle()
+        assertFalse("switched off", returning("a.b"))
     }
 
     /** 旧版本里所有模组共用一个标签，更新以后它原地变成每个模组一个 */

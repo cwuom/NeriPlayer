@@ -3,7 +3,10 @@ package moe.ouom.neriplayer.ui.component.common
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import java.io.IOException
+import kotlinx.coroutines.flow.dropWhile
+import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.common.logging.NPLogger
 
 /** 保存标签顺序，返回是否成功；失败时标签栏要退回原来的顺序 */
@@ -13,6 +16,12 @@ internal suspend fun saveTabOrder(tag: String, save: suspend () -> Unit): Boolea
 } catch (error: IOException) {
     NPLogger.e(tag, "保存标签顺序失败", error)
     false
+}
+
+/** 等用户自己翻一次页，返回停下来时是哪一页 */
+internal suspend fun PagerState.awaitNextPage(): Int {
+    snapshotFlow { isScrollInProgress }.dropWhile { !it }.first { !it }
+    return currentPage
 }
 
 /**

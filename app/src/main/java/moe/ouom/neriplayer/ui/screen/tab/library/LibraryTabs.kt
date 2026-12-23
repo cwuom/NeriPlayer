@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.installedMods
 import moe.ouom.neriplayer.ui.screen.mod.source.modTabIcon
 import moe.ouom.neriplayer.ui.screen.mod.source.modTabLabel
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabs
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberReturningModTabs
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrder
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrderAfterReorder
 
@@ -97,11 +98,12 @@ private fun defaultLibraryTabs(isInternational: Boolean): List<LibraryTab> {
 /** 最后的 [MOD_TAB_ANCHOR] 是没排过的模组标签的位置 */
 private fun defaultTabKeys(isInternational: Boolean): List<String> = defaultLibraryTabs(isInternational).map { it.storageKey } + MOD_TAB_ANCHOR
 
-/** [save] 返回是否保存成功，失败时标签栏退回已保存的顺序。 */
+/** [returning] 判断现在找不到的标签是不是过一会儿还会回来。[save] 返回是否保存成功，失败时标签栏退回已保存的顺序。 */
 internal class LibraryTabOrder(
     val tabs: List<LibraryTab>,
     val loaded: Boolean,
     val customized: Boolean,
+    val returning: (LibraryTab) -> Boolean,
     val save: suspend (List<LibraryTab>) -> Boolean,
     val reset: suspend () -> Boolean
 )
@@ -119,13 +121,15 @@ internal fun rememberLibraryTabOrder(isInternational: Boolean): LibraryTabOrder 
         .collectAsStateWithLifecycle(initialValue = remember { lastTabOrder })
     val modTabs = rememberModTabs(*ModLibraryMethods)
     val signedOutTabs by rememberSignedOutLibraryTabs()
-    return remember(isInternational, youtubeEnabled, customOrder, modTabs, signedOutTabs) {
+    val returning = rememberReturningModTabs()
+    return remember(isInternational, youtubeEnabled, customOrder, modTabs, signedOutTabs, returning) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(
                 isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty()
             ),
             loaded = customOrder != null && signedOutTabs != null && modTabs != null,
             customized = !customOrder.isNullOrEmpty(),
+            returning = { it is LibraryTab.Mod && returning(it.tab) },
             save = { reordered ->
                 val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered, installedMods())
                 order != null && saveTabOrder("LibraryTabOrder") { settings.setLibraryTabOrder(order) }
