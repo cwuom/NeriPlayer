@@ -156,6 +156,7 @@ final class AppSettings {
         historySyncMinutes = fresh.historySyncMinutes
         content = fresh.content
         chosenSearchPlatform = nil
+        store.removeObject(forKey: Key.searchPlatform)
         network = fresh.network
         insight = fresh.insight
         remembersSearches = fresh.remembersSearches

@@ -96093,90 +96093,90 @@
         }
       }
     },
-    "新连接使用所选 DNS。本地域名由系统解析，代理连接由代理解析。": {
+    "新连接使用所选 DNS，代理连接由代理解析。连接局域网里的设备时，请填 IP 地址或 .local 结尾的名字。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For new connections. Not used for local names or behind a proxy."
+            "value": "New connections use the chosen DNS; proxied ones are resolved by the proxy. For devices on your network, use an IP address or a name ending in .local."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "新連線使用所選 DNS。區域網域名稱由系統解析，代理連線由代理伺服器解析。"
+            "value": "新連線使用所選 DNS，代理連線由代理解析。連接區域網路內的裝置時，請填 IP 位址或以 .local 結尾的名稱。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新規接続に適用。ローカル名やプロキシ経由では使いません。"
+            "value": "新しい接続は選んだDNSを使い、プロキシ経由の接続はプロキシが解決します。ローカルネットワークの機器にはIPアドレスか.localで終わる名前を使ってください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 연결에 적용됩니다. 로컬 이름이나 프록시 사용 시에는 적용되지 않습니다."
+            "value": "새 연결은 선택한 DNS를 사용하고 프록시 연결은 프록시가 해석합니다. 로컬 네트워크의 기기는 IP 주소나 .local로 끝나는 이름을 사용하세요."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para conexiones nuevas. No se usa con nombres locales ni tras un proxy."
+            "value": "Las conexiones nuevas usan el DNS elegido; las del proxy las resuelve el proxy. Para los dispositivos de tu red, usa una dirección IP o un nombre acabado en .local."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para novas conexões. Não usado em nomes locais nem com proxy."
+            "value": "As novas conexões usam o DNS escolhido; as do proxy são resolvidas pelo proxy. Para dispositivos da sua rede, use um endereço IP ou um nome terminado em .local."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour les nouvelles connexions. Pas pour les noms locaux ni via proxy."
+            "value": "Les nouvelles connexions utilisent le DNS choisi ; celles du proxy sont résolues par le proxy. Pour les appareils de votre réseau, utilisez une adresse IP ou un nom en .local."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für neue Verbindungen. Nicht für lokale Namen oder hinter einem Proxy."
+            "value": "Neue Verbindungen nutzen den gewählten DNS; Proxy-Verbindungen löst der Proxy auf. Für Geräte im eigenen Netz eine IP-Adresse oder einen Namen mit .local am Ende verwenden."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per nuove connessioni. Non per nomi locali o dietro proxy."
+            "value": "Le nuove connessioni usano il DNS scelto; quelle via proxy sono risolte dal proxy. Per i dispositivi della tua rete usa un indirizzo IP o un nome che termina con .local."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Для новых соединений. Не для локальных имён и не за прокси."
+            "value": "Новые соединения используют выбранный DNS; адреса через прокси определяет сам прокси. Для устройств в локальной сети укажите IP-адрес или имя с окончанием .local."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yeni bağlantılar için. Yerel adlarda veya proxy arkasında kullanılmaz."
+            "value": "Yeni bağlantılar seçilen DNS’i kullanır; proxy bağlantılarını proxy çözer. Ağınızdaki cihazlar için IP adresi veya .local ile biten bir ad kullanın."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Untuk koneksi baru. Tidak dipakai untuk nama lokal atau di balik proksi."
+            "value": "Koneksi baru memakai DNS yang dipilih; koneksi proxy ditangani proxy. Untuk perangkat di jaringan Anda, gunakan alamat IP atau nama berakhiran .local."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cho kết nối mới. Không dùng cho tên nội bộ hoặc khi qua proxy."
+            "value": "Kết nối mới dùng DNS đã chọn; kết nối qua proxy do proxy phân giải. Với thiết bị trong mạng của bạn, hãy dùng địa chỉ IP hoặc tên kết thúc bằng .local."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ใช้กับการเชื่อมต่อใหม่ ไม่ใช้กับชื่อในเครือข่ายภายในหรือเมื่อใช้พร็อกซี"
+            "value": "การเชื่อมต่อใหม่ใช้ DNS ที่เลือก ส่วนการเชื่อมต่อผ่านพร็อกซีให้พร็อกซีจัดการ สำหรับอุปกรณ์ในเครือข่ายของคุณ ให้ใช้ที่อยู่ IP หรือชื่อที่ลงท้ายด้วย .local"
           }
         }
       }
@@ -169501,90 +169501,90 @@
         }
       }
     },
-    "音乐请求、播放和下载使用免认证代理，重新连接后生效。": {
+    "音乐请求和播放使用免认证代理，新连接马上生效。歌曲和模型的下载要重新打开应用后才换过来。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For new requests, playback and downloads. No authentication."
+            "value": "Requests and playback use a proxy without sign-in, from the next connection on. Song and model downloads switch after you reopen the app."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "音樂請求、播放和下載會使用免驗證代理，重新連線後生效。"
+            "value": "音樂請求和播放使用免認證代理，新連線立即生效。歌曲和模型的下載要重新打開應用程式後才會切換。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "新規の通信、再生、ダウンロードに適用。認証は非対応。"
+            "value": "通信と再生は認証なしのプロキシを使い、次の接続から有効です。曲とモデルのダウンロードはアプリを開き直すと切り替わります。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "새 요청, 재생, 다운로드에 적용됩니다. 인증은 지원하지 않습니다."
+            "value": "요청과 재생은 인증 없는 프록시를 사용하며 다음 연결부터 적용됩니다. 곡과 모델 다운로드는 앱을 다시 열면 바뀝니다."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para solicitudes nuevas, reproducción y descargas. Sin autenticación."
+            "value": "Las peticiones y la reproducción usan un proxy sin autenticación desde la próxima conexión. Las descargas de canciones y modelos cambian al volver a abrir la app."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Para novas solicitações, reprodução e downloads. Sem autenticação."
+            "value": "As solicitações e a reprodução usam um proxy sem autenticação a partir da próxima conexão. Os downloads de músicas e modelos mudam ao reabrir o app."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pour les nouvelles requêtes, la lecture et les téléchargements. Sans authentification."
+            "value": "Les requêtes et la lecture utilisent un proxy sans authentification dès la prochaine connexion. Les téléchargements de titres et de modèles changent après réouverture de l’app."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Für neue Anfragen, Wiedergabe und Downloads. Ohne Authentifizierung."
+            "value": "Anfragen und Wiedergabe nutzen ab der nächsten Verbindung einen Proxy ohne Anmeldung. Downloads von Songs und Modellen wechseln nach dem erneuten Öffnen der App."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Per nuove richieste, riproduzione e download. Senza autenticazione."
+            "value": "Richieste e riproduzione usano un proxy senza autenticazione dalla prossima connessione. I download di brani e modelli cambiano riaprendo l’app."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Для новых запросов, воспроизведения и загрузок. Без авторизации."
+            "value": "Запросы и воспроизведение идут через прокси без авторизации со следующего соединения. Загрузки песен и моделей переключатся после перезапуска приложения."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yeni istekler, çalma ve indirmeler için. Kimlik doğrulama yok."
+            "value": "İstekler ve çalma, sonraki bağlantıdan itibaren kimlik doğrulamasız proxy kullanır. Şarkı ve model indirmeleri uygulama yeniden açılınca değişir."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Untuk permintaan baru, pemutaran, dan unduhan. Tanpa autentikasi."
+            "value": "Permintaan dan pemutaran memakai proxy tanpa autentikasi mulai koneksi berikutnya. Unduhan lagu dan model beralih setelah aplikasi dibuka ulang."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cho yêu cầu mới, phát và tải xuống. Không xác thực."
+            "value": "Yêu cầu và phát nhạc dùng proxy không cần xác thực từ kết nối tiếp theo. Việc tải bài hát và mô hình sẽ đổi sau khi mở lại ứng dụng."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ใช้กับคำขอใหม่ การเล่น และการดาวน์โหลด ไม่รองรับการยืนยันตัวตน"
+            "value": "คำขอและการเล่นจะใช้พร็อกซีแบบไม่ต้องยืนยันตัวตนตั้งแต่การเชื่อมต่อถัดไป ส่วนการดาวน์โหลดเพลงและโมเดลจะเปลี่ยนหลังเปิดแอปใหม่"
           }
         }
       }

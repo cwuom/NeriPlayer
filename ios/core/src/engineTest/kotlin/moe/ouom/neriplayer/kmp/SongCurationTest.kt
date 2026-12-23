@@ -22,8 +22,10 @@ import moe.ouom.neriplayer.kmp.app.FileTag
 import moe.ouom.neriplayer.kmp.app.PreparedCover
 import moe.ouom.neriplayer.kmp.app.SongCuration
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
+import moe.ouom.neriplayer.kmp.lyrics.NeteaseLyricSearch
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
@@ -61,7 +63,7 @@ class SongCurationTest {
     private val edits = SongEditStore(device.context)
     private val lyrics = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), SubsonicApi(http), edits)
     private val files = FakeFiles()
-    private fun curation() = SongCuration(scope, device.library, lyrics, edits) { null }.also { it.attach(files) }
+    private fun curation() = SongCuration(scope, device.library, lyrics, edits, device.context::notifyChanged) { null }.also { it.attach(files) }
     private val curation = curation()
     private val states = Channel<CurationState?>(Channel.UNLIMITED)
     private val options = LocalCurationOptions(lyricMode = LocalCurationLyricMode.FILL_MISSING, coverMode = LocalCurationCoverMode.FILL_MISSING, useOnlineCover = false)
@@ -119,5 +121,29 @@ class SongCurationTest {
         withContext(Dispatchers.Default) {
             withTimeout(20_000) { while (curation().options() != chosen) kotlinx.coroutines.delay(20) }
         }
+    }
+
+    /** 一次改几百首时，界面等全部改完再刷新一次，改过的歌名马上就认 */
+    @Test
+    fun quietSavesDoNotRefreshThePages() = runTest {
+        val before = device.context.revision.value
+        edits.save(song("1"), SongEdit(title = "改过的"), isQuiet = true)
+        assertEquals(before, device.context.revision.value)
+        assertEquals("改过的", edits.decorate(song("1")).title)
+        assertEquals("改过的", edits.edit("netease:1")?.title)
+        edits.save(song("1"), SongEdit())
+        assertEquals(song("1").title, edits.decorate(song("1")).title)
+        assertTrue(device.context.revision.value > before)
+    }
+
+    /** 歌词接口不带歌名。十首歌同时在搜，早先搜到的可能已经忘了，要再问一次，不然对不上名字会被丢掉 */
+    @Test
+    fun lyricsKeepTheirSongNames() = runTest {
+        val http = FakeHttp { request ->
+            if ("/song/detail" in request.url) """{"code":200,"songs":[{"id":5,"name":"晴天","ar":[{"id":1,"name":"周杰伦"}],"al":{}}]}"""
+            else """{"code":200,"lrc":{"lyric":"[00:01.00]故事的小黄花"}}"""
+        }
+        val found = NeteaseLyricSearch(NeteaseApi(NeteaseTransport(http))).getSongInfo("5")
+        assertEquals("晴天" to "周杰伦", found.songName to found.singer)
     }
 }
