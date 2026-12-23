@@ -5,6 +5,8 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfiden
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchRequest
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
+import moe.ouom.neriplayer.platform.completion.PlatformSongCompletionSources
+import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.lyrics.api.client.AmllTtmlClient
 import moe.ouom.neriplayer.platform.lyrics.api.client.KugouLyricsClient
 import moe.ouom.neriplayer.platform.lyrics.api.client.LrcLibClient
@@ -24,14 +26,18 @@ import okhttp3.OkHttpClient
 class LyricFinder(netease: SearchApi) {
     private val http = OkHttpClient.Builder().callTimeout(CALL_TIMEOUT_S, TimeUnit.SECONDS).build()
     private val amll = AmllLyricsRepository(AmllTtmlClient(http))
+    private val qqMusic = QQMusicSearchApi(http)
     private val matcher = EditableLyricsMatcher(
         cloudMusicSearchApi = netease,
-        qqMusicSearchApi = QQMusicSearchApi(http),
+        qqMusicSearchApi = qqMusic,
         kugouLyricsClient = KugouLyricsRepository(KugouLyricsClient(http)),
         lrcLibClient = LrcLibLyricsRepository(LrcLibClient(http)),
         amllTtmlClient = amll,
         youtubeMusicClient = YouTubeMusicClient()
     )
+
+    /** 批量补全歌曲信息时找歌和歌词的地方：网易云和 QQ 音乐的曲库，加上各家歌词 */
+    val songs: SongCompletionSources = PlatformSongCompletionSources(listOf(netease, qqMusic), matcher)
 
     /** 给用户自己挑的完整列表，把握大的排前面 */
     suspend fun search(request: EditableLyricMatchRequest): List<RankedEditableLyricMatch> = matcher.matchLyrics(request)

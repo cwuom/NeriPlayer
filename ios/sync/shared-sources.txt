@@ -140,6 +140,19 @@ app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationM
 app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/curation/LocalCurationPolicy.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/local/media/curation/EmbeddedAssets.kt
 
+# 批量补全歌曲信息：认歌、找封面和歌词、核对和分批保存，两端只各写一套读写曲库的接口
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/completion/*.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/completion/PlaylistCurationSongs.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionAnalyzer.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionCoordinator.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionLanes.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionModels.kt
+app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionPolicy.kt
+
+# 自带逐字时间的歌词什么时候挪、什么时候重新对
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignUpdate.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/align/LyricCalibration.kt
+
 # 使用地区、代理和加密解析的规则
 modules/common/src/main/java/moe/ouom/neriplayer/common/locale/RegionSignals.kt
 modules/network/src/main/java/moe/ouom/neriplayer/network/proxy/NetworkProxyEndpoint.kt

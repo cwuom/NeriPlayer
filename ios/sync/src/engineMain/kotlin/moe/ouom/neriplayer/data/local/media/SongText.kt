@@ -1,10 +1,17 @@
 package moe.ouom.neriplayer.data.local.media
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 
 fun SongItem.displayName(): String = customName ?: name
 
 fun SongItem.displayArtist(): String = customArtist ?: artist
+
+fun SongItem.displayCoverUrl(): String? = customCoverUrl ?: coverUrl
+
+fun SongItem.isLocalSong(): Boolean =
+    channelId == ListenTogetherChannels.LOCAL || !localFilePath.isNullOrBlank() || isLocalMediaUri(mediaUri)
 
 /** 文件里没写歌手时各种播放器留下的占位文字，不能当成真名去匹配 */
 internal val LOCAL_METADATA_PLACEHOLDERS = setOf(
