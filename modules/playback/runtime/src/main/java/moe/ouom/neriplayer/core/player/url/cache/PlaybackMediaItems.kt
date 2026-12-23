@@ -9,7 +9,9 @@ import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.quality.TrafficAwarePlaybackQuality
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
+import moe.ouom.neriplayer.core.player.url.playbackQualityRank
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.extension.isModSong
@@ -47,6 +49,14 @@ internal class PlaybackMediaItems(
         }
         val qualities = listOf(selected) + trafficAwarePlaybackQuality.otherPlayableQualities(source, selected, lowerToo)
         return qualities.flatMap { quality -> cacheKeysFor(song, source, quality) }.distinct() - primaryKey
+    }
+
+    /** 模组常给不到要的音质：键名写着高一档，存下的可能反而更低。平台的歌有后台复查，不在这里比 */
+    internal fun reachesSelectedQuality(audio: PlaybackAudioInfo?): Boolean {
+        if (audio?.source != PlaybackAudioSource.MOD) return true
+        val selected = playbackQualityRank(audio.source, trafficAwarePlaybackQuality.effectiveNeteaseQuality()) ?: return true
+        val actual = playbackQualityRank(audio.source, audio.qualityKey) ?: return true
+        return actual >= selected
     }
 
     /** 同一首歌、同一档音质会因开关或取流方式存在不同键名下，先试现在用的那个 */

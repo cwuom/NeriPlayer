@@ -9,9 +9,11 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
@@ -86,6 +88,23 @@ class ReusableCacheKeysTest {
         val song = song(ref.numericId).copy(channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
 
         assertTrue(keys(song, items.computeCacheKey(song)).isEmpty())
+    }
+
+    @Test
+    fun `mod audio counts by the quality it really has`() {
+        `when`(quality.effectiveNeteaseQuality()).thenReturn("exhigh")
+        fun reaches(quality: String?, source: PlaybackAudioSource = PlaybackAudioSource.MOD) =
+            items.reachesSelectedQuality(PlaybackAudioInfo(source = source, qualityKey = quality))
+
+        assertFalse(reaches("standard"))
+        assertTrue(reaches("exhigh"))
+        assertTrue(reaches("lossless"))
+        assertTrue("nothing to compare with", reaches(null))
+        assertTrue(items.reachesSelectedQuality(null))
+        assertTrue("platforms are rechecked in the background", reaches("standard", PlaybackAudioSource.NETEASE))
+
+        `when`(quality.effectiveNeteaseQuality()).thenReturn("unknown")
+        assertTrue(reaches("standard"))
     }
 
     private fun keys(song: SongItem, primary: String) = items.reusableCacheKeys(song, primary, lowerToo = false)

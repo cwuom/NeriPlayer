@@ -9,7 +9,7 @@ import moe.ouom.neriplayer.data.traffic.currentTrafficNetworkType
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
-import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
+import moe.ouom.neriplayer.core.player.url.playbackQualityRank
 
 internal class TrafficAwarePlaybackQuality(
     private val engine: PlayerEngineHandles,
@@ -59,10 +59,9 @@ internal class TrafficAwarePlaybackQuality(
             )
             PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> return emptyList()
         }
-        val scale = if (source == PlaybackAudioSource.MOD) PlaybackAudioSource.NETEASE else source
-        val selectedRank = listenTogetherQualityRank(scale, selected) ?: return emptyList()
+        val selectedRank = playbackQualityRank(source, selected) ?: return emptyList()
         return chosen.filter { quality ->
-            val rank = listenTogetherQualityRank(scale, quality) ?: return@filter false
+            val rank = playbackQualityRank(source, quality) ?: return@filter false
             rank != selectedRank && (lowerToo || rank > selectedRank)
         }
     }
