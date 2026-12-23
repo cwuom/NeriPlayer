@@ -50,6 +50,8 @@ class SafeModeModCrashTest {
     fun tidy() {
         mods.deleteRecursively()
         CrashReportStore.clearPendingCrashReport(context)
+        // 这一条记在进程里，不清掉会影响后面的测试
+        SafeModeManager.settleModCrash(context)
     }
 
     private fun crash(origin: CrashOrigin, clues: String) {
