@@ -269,7 +269,9 @@ internal class LanPlayer(
         val positionMs = (positionSeconds * 1000).toLong().coerceAtLeast(0)
         val resource = source.resource
         val sound = LanSound(resource.mediaId, resource.mimeType, resource.byteLength ?: 0, from.url(resource.mediaId), from.token, publisher.file(resource.mediaId))
-        var problem = if (sound.file == null && resource.mimeType.substringBefore(';') in FOREIGN_FORMATS) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
+        // 自己找来的那份已经在手上时，换个位置就行，不用再取一遍
+        val needsOwn = sound.file == null && resource.mimeType.substringBefore(';') in FOREIGN_FORMATS && output.mediaId != sound.mediaId
+        var problem = if (needsOwn) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
         if (problem == "AUDIO_FORMAT" && !isHost && incoming === source) problem = prepareOwn(output, source, sound, positionMs)
         if (incoming != source || endpoint != from || !isCurrent(source)) return refuse("SOURCE_CHANGED")
         if (problem != null) return refuse(problem)
@@ -551,13 +553,8 @@ internal class LanPlayer(
         }
 
         override fun moveNext(keys: List<String>) {
-            val room = queue?.shown ?: return
-            val shown = player.current.queue
-            val picked = keys.mapNotNullTo(LinkedHashSet()) { key -> rows.getOrNull(shown.songs.indexOfFirst { it.key == key }) }
-            picked.remove(room.currentId)
-            val rest = room.entries.map { it.id }.filter { it !in picked }
-            val position = rest.indexOf(room.currentId) + 1
-            queue?.reorder(rest.take(position) + picked + rest.drop(position))
+            val shown = player.current.queue.songs
+            queue?.moveNext(keys.mapNotNull { key -> rows.getOrNull(shown.indexOfFirst { it.key == key }) })
             showQueue()
         }
 

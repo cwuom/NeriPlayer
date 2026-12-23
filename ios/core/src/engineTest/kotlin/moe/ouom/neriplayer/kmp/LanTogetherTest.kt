@@ -363,10 +363,12 @@ class LanTogetherTest {
         guest.act { guest.player.moveItem(7, 0) }
         assertEquals("8", guest.act { guest.queue.first() }, "松手就该是新的顺序")
         host.waitUntil("拖动") { host.queue.first() == "8" }
-        guest.act { guest.player.removeItems(listOf(song("8").key, song("7").key)) }
-        host.waitUntil("删除") { host.queue == listOf("1", "2", "5", "6", "3", "4") }
-        guest.act { guest.player.playNextFromQueue(listOf(song("4").key)) }
-        host.waitUntil("挪到后面") { host.queue == listOf("1", "2", "4", "5", "6", "3") }
+        // 连着改两下，第二下发出去时还没收到第一下的结果
+        guest.act {
+            guest.player.removeItems(listOf(song("8").key, song("7").key))
+            guest.player.playNextFromQueue(listOf(song("4").key))
+        }
+        host.waitUntil("删除，再挪到后面") { host.queue == listOf("1", "2", "4", "5", "6", "3") }
         guest.act { guest.player.setRepeat(RepeatMode.ONE) }
         host.waitUntil("循环") { host.player.current.queue.repeat == RepeatMode.ONE }
         guest.act { guest.player.jumpTo(3) }
@@ -541,7 +543,12 @@ class LanTogetherTest {
         host.mimeType = "audio/webm"
         connect(host, guest)
         assertInSync(host, guest)
-        assertEquals(listOf(song("2").key), guest.opened)
+        val opened = guest.opened.toList()
+        assertEquals(setOf(song("2").key), opened.toSet())
+        // 拖进度要重新准备，手上那份接着用，不再去取
+        guest.act { guest.player.seekTo(60_000) }
+        guest.waitUntil("从新的位置接着放") { guest.status == PlaybackStatus.PLAYING && guest.player.positionMs() > 60_000 }
+        assertEquals(opened, guest.opened)
         assertNull(guest.state.problem)
     }
 

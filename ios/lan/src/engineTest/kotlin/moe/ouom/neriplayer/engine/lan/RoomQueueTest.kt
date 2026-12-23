@@ -45,6 +45,30 @@ class RoomQueueTest {
     }
 
     @Test
+    fun songsPlayedNextSayWhomTheyFollow() {
+        queue.accept(state(1, "a", "b", "c", "d", current = "b"))
+        queue.moveNext(listOf("d", "b", "a"))
+        assertEquals(listOf("b", "d", "a", "c"), shown)
+        // 不带整张顺序，队列在路上变了也还作数
+        assertEquals(listOf("MOVE d after b", "MOVE a after d"), sent.map { "${it.type} ${it.targetId} ${it.placement} ${it.anchorId}" })
+        queue.accept(state(2, "a", "b", "d", current = "b"))
+        assertEquals(listOf("b", "d", "a"), shown)
+        sent.forEach { queue.finish(LanQueueEditResult(checkNotNull(it.requestId), 3, null)) }
+        queue.accept(state(3, "a", "b", current = null))
+        queue.moveNext(listOf("b"))
+        assertEquals("prepend" to null, sent.last().placement to sent.last().anchorId)
+    }
+
+    @Test
+    fun manySongsPlayedNextGoAsOneOrder() {
+        val ids = ('a'..'l').map { it.toString() }
+        queue.accept(state(1, *ids.toTypedArray(), current = "b"))
+        queue.moveNext(ids.drop(2).reversed())
+        assertEquals("REORDER", sent.single().type)
+        assertEquals(listOf("a", "b") + ids.drop(2).reversed(), shown)
+    }
+
+    @Test
     fun manySongsGoOneByOneInTheRightOrder() {
         queue.accept(state(1, "a"))
         queue.insert((1..10).map(::track), isNext = true)

@@ -100,6 +100,26 @@ class RoomQueue(private val send: (LanQueueEdit) -> Unit) {
     fun move(id: String, anchor: String, isAfter: Boolean) =
         rearrange(LanQueueEdit("MOVE", targetId = id, anchorId = anchor, placement = if (isAfter) "after" else "before"))
 
+    /**
+     * 依次排到正在放的那首后面。
+     *
+     * 一首首说“放在谁后面”，房间的队列刚变过也做得成；整张新顺序只要队列变过就会被拒绝，挪得太多时才用
+     */
+    fun moveNext(ids: Collection<String>) {
+        val queue = shown ?: return
+        val picked = LinkedHashSet(ids) - setOfNotNull(queue.currentId)
+        if (picked.size > MAX_SENDING) {
+            val rest = queue.entries.map { it.id }.filter { it !in picked }
+            val position = rest.indexOf(queue.currentId) + 1
+            return reorder(rest.take(position) + picked + rest.drop(position))
+        }
+        var anchor = queue.currentId
+        for (id in picked) {
+            rearrange(LanQueueEdit("MOVE", targetId = id, anchorId = anchor, placement = if (anchor == null) "prepend" else "after"))
+            anchor = id
+        }
+    }
+
     fun reorder(ids: List<String>) = rearrange(LanQueueEdit("REORDER", ids = ids))
 
     private fun rearrange(edit: LanQueueEdit) {
