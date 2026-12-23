@@ -30,7 +30,7 @@ import androidx.compose.ui.window.DialogProperties
 
 private val CompactWindowHeight = 480.dp
 // 再矮的话，上下排时标题和按钮会占满弹窗，正文一行都看不到，窄一些也只能分左右
-private val ShallowWindowHeight = 320.dp
+private val ShallowWindowHeight = 360.dp
 
 @Composable
 internal fun useCompactAlertLayout(): Boolean {

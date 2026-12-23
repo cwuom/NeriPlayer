@@ -870,7 +870,7 @@ fun ExploreScreen(
                         onSearch = { submitExploreSearch() }
                     )
                     // only the search field stays pinned; everything below scrolls with the list
-                    Column(Modifier.fillMaxWidth().exploreCollapsingHeader(collapsingHeader)) {
+                    Column(Modifier.fillMaxWidth().exploreCollapsingHeader(collapsingHeader, miniPlayerHeight)) {
                     Spacer(Modifier.height(10.dp))
                     ExploreSourceTabs(
                         sources = orderedSearchSources,
