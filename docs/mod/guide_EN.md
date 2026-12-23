@@ -1031,12 +1031,42 @@ Both resolve to whether the item is on now, and show nothing when it already is.
 Permission: `ui.vibrate`. Resolves to whether the phone vibrated.
 
 ```js
-await neri.ui.vibrate()              // click, like a button. Also tick, confirm, heavy
-await neri.ui.vibrate(40)            // 40 milliseconds
-await neri.ui.vibrate([60, 80, 60])  // on, off, on
+await neri.ui.vibrate()              // click, like a button
+await neri.ui.vibrate('heartbeat')   // a ready-made feel
+await neri.ui.vibrate([              // your own, one after another
+  { feel: 'tick', strength: 0.4 },
+  { feel: 'click', strength: 0.7, after: 80 },   // waits 80 ms after the one before
+  'heavy',
+])
+await neri.ui.vibrate({ curve: [     // drawn by you, from rest to each point in turn
+  { strength: 1, sharpness: 0.2, ms: 300 },
+  { strength: 0, sharpness: 0.9, ms: 200 },
+] })
+await neri.ui.vibrate([60, 80, 60])  // on, off, on in ms. A single number is how long it vibrates
 ```
 
-At most 1 second in 9 parts at a time, and 3 seconds within any 10. Beyond that it resolves to `false`. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
+| A single one | Feels like | Made of several | Feels like |
+|---|---|---|---|
+| `tick` | Light and crisp, like one notch | `confirm` | Light, then strong. Something worked |
+| `soft` | Light and dull | `double` | Twice the same |
+| `click` | Pressing a button | `reject` | Three quick ones. It did not work |
+| `heavy` | Strong | `heartbeat` | A heartbeat |
+| `thud` | Low, like something landing on a table | `bounce` | A ball that bounces quicker and lighter |
+| `spin` | A few turns | `ripple` | A row of dots that fade away |
+| `rise`, `swell` | Quickly stronger, slowly stronger | `charge` | Builds up and ends with a strike |
+| `fall` | Quickly gone | `knock` | Three knocks on a door |
+
+`strength` goes from 0 to 1 and is 1 by default, `after` is 0 by default, and `sharpness` is how crisp it feels, 0.5 by default. The ready-made ones take a `strength` too and can be mixed with others.
+
+You write the same for every phone, and the app does what the phone is capable of:
+
+1. Phones that can join feels get the whole sequence at once, and the motor keeps the timing.
+2. Phones that cannot, but come with tuned clicks and heavy clicks, play them one by one. A low `strength` picks a lighter one.
+3. Everything else is imitated with strength that rises and falls. A curve only changes in sharpness on Android 16 with a motor that supports it.
+
+`await neri.ui.haptics()` tells you which it is: `on` is whether it vibrates now, `strength` whether it can tell strengths apart, `curve` whether it can follow a curve, and `tuned` the feels this phone was tuned for. In the API reference of the app, tap a name to feel it. [haptic-lab.js](./examples/haptic-lab.js) puts all of them on one page, and [beat-haptics.js](./examples/beat-haptics.js) follows the drums.
+
+At most 16 parts and 1 second of vibration at a time, 2 seconds with the pauses, and 3 seconds of vibration within any 10. Beyond that it resolves to `false`. A new one takes over from one that has not finished. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
 
 For more content, switches or a list of songs, make a page of your own: [Pages, title bar buttons and tabs](./pages_EN.md).
 
@@ -1295,7 +1325,7 @@ try {
 | Messages | 200 characters |
 | Dialogs | 500 items, or 20 fields |
 | Reason for asking for a permission | 120 characters |
-| Vibration | 1 second in 9 parts at a time, 3 seconds within 10 |
+| Vibration | 16 parts and 1 second at a time, 2 seconds with the pauses, 3 seconds of vibration within 10 |
 | Volume | Raised by at most a tenth, once per second. 10 changes per second in total |
 | Songs handed to the app at a time | 5000 |
 | Accounts of the built-in platforms | 200 songs to look up, 1000 songs to add or remove at a time, 40 characters for a playlist name, 6000 lookups and 4000 changes an hour for each mod, see [how they are counted](#accounts-of-the-built-in-platforms) |

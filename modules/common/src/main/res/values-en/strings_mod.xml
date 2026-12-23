@@ -559,7 +559,8 @@
     <string name="mod_consent_download">Download</string>
     <string name="mod_consent_more">%1$d more</string>
     <string name="mod_permission_vibrate">Vibrate</string>
-    <string name="mod_permission_vibrate_desc">Can make the phone vibrate briefly. One second at most, and it cannot keep vibrating</string>
+    <string name="mod_permission_vibrate_desc">Clicks, a heartbeat, a build-up and other touches you can feel. One second at most, and it cannot keep vibrating</string>
+    <string name="mod_reference_feel">Tap to feel it</string>
     <string name="mod_permission_volume">Change the volume</string>
     <string name="mod_permission_volume_desc">Can read and change the media volume of the phone. It goes up by one small step per second, never suddenly loud</string>
     <string name="mod_consent_title">The mod “%1$s” asks for a permission</string>

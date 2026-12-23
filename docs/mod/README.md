@@ -84,6 +84,8 @@ neri.menu({
 | [listening-page.js](./examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
 | [theme-by-time.js](./examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
 | [gentle-fade.js](./examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
+| [haptic-lab.js](./examples/haptic-lab.js) | 全部触感放在一页上，调轻重、画曲线、自己拼一段 | 页面、震动 |
+| [beat-haptics.js](./examples/beat-haptics.js) | 跟着鼓点震，不长的脚本里用到正在播放的声音和触感 | 读取正在播放的声音、震动 |
 | [play-counter.js](./examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
 | [remote-control.js](./examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
 | [night-listening.js](./examples/night-listening.js) | 声音处理：小声听也能听清，低音、压缩、混响和耳机融合，对比原声 | 处理声音、菜单、提示 |
@@ -133,7 +135,7 @@ neri.menu({
 | 新增自己的页面 | `neri.ui.page`，见[页面、顶栏按钮和标签](./pages.md) | `ui.page` |
 | 在首页、媒体库和探索页的顶栏放按钮，在媒体库和探索页里放标签 | `neri.ui.button`、`neri.ui.tab` | `ui.bar` |
 | 复制、分享、打开网页 | `neri.ui.copy`、`neri.ui.share`、`neri.ui.open` | `ui.share` |
-| 让手机震一下 | `neri.ui.vibrate` | `ui.vibrate` |
+| 让手机震动：点击、心跳、蓄力等触感，自己拼一段或画一条曲线 | `neri.ui.vibrate`，见[手册](./guide.md#震动) | `ui.vibrate` |
 | 请用户打开一项权限或选项 | `neri.permissions.request`、`neri.settings.request` | 不需要 |
 | 调整或替换动态背景 | `neri.ui.background` | `ui.background` |
 | 新增动效、让封面动起来 | `neri.ui.effect` | `ui.effect` |

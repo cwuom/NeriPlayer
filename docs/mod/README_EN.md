@@ -84,6 +84,8 @@ The mods that come with the app are written with the same API, and [their source
 | [listening-page.js](./examples/listening-page.js) | A page of its own and a title bar button, a record shown with figures, bars and songs | Pages, title bars and tabs, playback info, storage |
 | [theme-by-time.js](./examples/theme-by-time.js) | A theme color that follows the time of day | Change the theme color |
 | [gentle-fade.js](./examples/gentle-fade.js) | Turns the volume down slowly at bedtime and pauses, asks for permissions and an option, vibrates | Change the volume, Control playback, Vibrate |
+| [haptic-lab.js](./examples/haptic-lab.js) | Every feel on one page: set the strength, draw a curve, put your own together | Pages, Vibrate |
+| [beat-haptics.js](./examples/beat-haptics.js) | Vibrates with the drums, a short script that uses the playing sound and haptics | Follow the playing sound, Vibrate |
 | [play-counter.js](./examples/play-counter.js) | Playback events, stored data, menus | See what is playing, Store data, Add menu items, Show messages |
 | [remote-control.js](./examples/remote-control.js) | Opening a port, controlling playback from a web page, an interface for shortcuts | Open a port, Port for the local network, See and control playback |
 | [night-listening.js](./examples/night-listening.js) | Sound effects: clear at low volume, with bass, compression, reverb and crossfeed, and a comparison with the original | Shape the sound, Add menu items, Show messages |
@@ -133,7 +135,7 @@ The mods that come with the app are written with the same API, and [their source
 | Add pages of its own | `neri.ui.page`, see [Pages, title bar buttons and tabs](./pages_EN.md) | `ui.page` |
 | Put buttons in the title bars of Home, Library and Explore, and tabs in Library and Explore | `neri.ui.button`, `neri.ui.tab` | `ui.bar` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
-| Make the phone vibrate | `neri.ui.vibrate` | `ui.vibrate` |
+| Make the phone vibrate: clicks, a heartbeat, a build-up, your own sequence or a curve | `neri.ui.vibrate`, see the [guide](./guide_EN.md#vibration) | `ui.vibrate` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |

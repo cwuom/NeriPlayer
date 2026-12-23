@@ -27,13 +27,13 @@ import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
+import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModClosest
 import moe.ouom.neriplayer.mod.broker.ModDevice
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModLibrary
 import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
 import moe.ouom.neriplayer.mod.broker.ModLyrics
-import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModPlatform
 import moe.ouom.neriplayer.mod.broker.ModPlatformPlaylist
 import moe.ouom.neriplayer.mod.broker.ModPlatforms
@@ -46,13 +46,15 @@ import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
 import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
-import moe.ouom.neriplayer.mod.broker.ModVibration
 import moe.ouom.neriplayer.mod.broker.ModVolume
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
+import moe.ouom.neriplayer.mod.haptic.HapticFeel
+import moe.ouom.neriplayer.mod.haptic.ModHaptics
+import moe.ouom.neriplayer.mod.haptic.ModVibration
 import moe.ouom.neriplayer.mod.live.SteadySound
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -205,9 +207,14 @@ internal class FakeServices {
     var volume = 9
     val device = object : ModDevice {
         override fun vibrate(vibration: ModVibration): Boolean {
-            calls += "vibrate:" + if (vibration is ModVibration.Pattern) vibration.millis.joinToString("-") else "$vibration"
+            calls += "vibrate:" + when (vibration) {
+                is ModVibration.Pattern -> vibration.millis.joinToString("-")
+                is ModVibration.Touches -> vibration.touches.joinToString("+") { it.feel.id }
+                is ModVibration.Curve -> "curve"
+            }
             return true
         }
+        override fun haptics() = ModHaptics(on = true, strength = true, curve = false, tuned = setOf(HapticFeel.Click, HapticFeel.Thud))
         override fun volume() = ModVolume(volume, 15)
         override fun setVolume(level: Int) { volume = level }
     }

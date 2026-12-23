@@ -122,6 +122,7 @@ neri.ui.copy
 neri.ui.open
 neri.ui.share
 neri.ui.vibrate
+neri.ui.haptics
 neri.ui.show
 neri.ui.background
 neri.ui.effect

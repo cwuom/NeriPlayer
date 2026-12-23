@@ -789,6 +789,42 @@ declare namespace Neri {
     reason: null | 'idle' | 'paused' | 'background' | 'casting' | 'unsupported'
   }
 
+  /** 单独一下的触感，和由几下拼成的现成触感 */
+  type Feel =
+    | 'tick' | 'soft' | 'click' | 'heavy' | 'thud' | 'spin' | 'rise' | 'swell' | 'fall'
+    | 'confirm' | 'double' | 'reject' | 'heartbeat' | 'bounce' | 'ripple' | 'charge' | 'knock'
+
+  /** 写 feel，或者写 curve 自己画 */
+  type Vibration =
+    | {
+        feel: Feel
+        /** 0 到 1，默认 1 */
+        strength?: number
+        /** 上一下结束以后停多少毫秒再来，默认 0 */
+        after?: number
+      }
+    | { curve: CurvePoint[] }
+
+  interface CurvePoint {
+    /** 变到多强，0 到 1。从静止开始 */
+    strength: number
+    /** 多清脆，0 低沉，1 尖细，默认 0.5。要较新的手机才分得出来 */
+    sharpness?: number
+    /** 用多少毫秒变过去，至少 10 */
+    ms: number
+  }
+
+  interface Haptics {
+    /** 现在会不会震。用户在应用里关掉了震动时是 false */
+    on: boolean
+    /** 分不分得出强弱 */
+    strength: boolean
+    /** 能不能照着 curve 连续变化。不能时应用用强弱起伏来模仿 */
+    curve: boolean
+    /** 手机厂家专门调过的触感，其余的由应用模仿 */
+    tuned: Feel[]
+  }
+
   /** 改写显示的内容，没有写的不变 */
   interface SongDetails {
     title?: string
@@ -1304,10 +1340,12 @@ declare namespace Neri {
       open(url: string): Promise<boolean>
       share(text: string): Promise<void>
       /**
-       * 名字、毫秒数，或者 [震, 停, 震…] 各多少毫秒，不写是 click。一次总共最长 1 秒，最多 9 段。
-       * 返回有没有震，用户关掉了震动或者震得太多时是 false
+       * 触感的名字，一下接一下的几个，一条曲线，毫秒数，或者 [震, 停, 震…] 各多少毫秒，不写是 click。
+       * 一次最多 16 下，真正在震的最长 1 秒，连同停顿最长 2 秒。返回有没有震，用户关掉了震动或者震得太多时是 false
        */
-      vibrate(pattern?: 'tick' | 'click' | 'confirm' | 'heavy' | number | number[]): Promise<boolean>
+      vibrate(pattern?: Feel | Vibration | (Feel | Exclude<Vibration, { curve: CurvePoint[] }>)[] | number | number[]): Promise<boolean>
+      /** 这台手机能震出什么。不看也能用，应用会挑最接近的 */
+      haptics(): Promise<Haptics>
       /** 打开应用自己的一页：播放页、全屏封面、歌词或播放队列。没有在放歌时什么也不做 */
       show(page: 'player' | 'cover' | 'lyrics' | 'queue'): Promise<void>
       /** 传 null 取消 */

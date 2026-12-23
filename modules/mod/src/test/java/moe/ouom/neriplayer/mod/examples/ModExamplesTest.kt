@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
+import moe.ouom.neriplayer.mod.haptic.HapticReader
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModPlayback
@@ -33,8 +34,10 @@ import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.page.ButtonsBlock
 import moe.ouom.neriplayer.mod.page.EmptyBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
 import moe.ouom.neriplayer.mod.page.ModBars
@@ -475,19 +478,51 @@ class ModExamplesTest {
         val host = harness.services
         host.consent = { harness.clock.addAndGet(1_000L); ModConsentAnswer.Allow }
         manager.pressSetting(mod.id, "feel")
-        assertEquals(listOf("vibrate:Confirm"), host.calls.toList())
+        assertEquals(listOf("vibrate:click+click"), host.calls.toList())
         assertEquals("the option stays on", JsonPrimitive(true), manager.settings(mod.id)["vibrate"])
         manager.setGranted(mod.id, ModPermission.PlayerControl, false)
         val clock = launch(Dispatchers.Default) { while (true) { delay(1); harness.clock.addAndGet(1_000L) } }
         manager.pressSetting(mod.id, "start")
         clock.cancel()
         assertEquals(listOf("setting:vibrate", "player.control"), host.consents.map { it.wish.key })
-        assertEquals(listOf("pause", "vibrate:Tick"), host.calls.drop(1))
+        assertEquals(listOf("pause", "vibrate:tick"), host.calls.drop(1))
         assertEquals("the volume is back", 9, host.volume)
         manager.setGranted(mod.id, ModPermission.Volume, false)
         host.consent = { ModConsentAnswer.Deny }
         manager.pressSetting(mod.id, "start")
         assertEquals("a refusal ends it", 2, host.calls.size - 1)
+        assertNoErrors(mod.id)
+    }
+
+    @Test
+    fun hapticLabPlaysWhatIsTapped() = runBlocking {
+        val lab = manager.pages.open(install("haptic-lab.js").id, ModPageTarget("lab"))
+        val calls = harness.services.calls
+        suspend fun button(title: String) = lab.press(
+            checkNotNull(lab.state.value.blocks.filterIsInstance<ButtonsBlock>().flatMap { it.items }.first { it.title == title }.action?.run)
+        )
+        lab.load()
+        val rows = lab.state.value.blocks.filterIsInstance<ListBlock>().flatMap { it.items }
+        assertEquals("every name can be tried", HapticReader.names.sorted(), rows.map { it.key }.sorted())
+        assertEquals(listOf("click", "thud"), rows.filter { "厂家调过" in it.detail }.map { it.key })
+        rows.forEach { row -> harness.clock.addAndGet(10_000L); lab.press(checkNotNull(row.action?.run)) }
+        assertEquals(rows.size, calls.size)
+        for (curve in listOf("呼吸", "拉弓", "引擎")) { harness.clock.addAndGet(10_000L); button(curve) }
+        assertEquals(List(3) { "vibrate:curve" }, calls.takeLast(3))
+        harness.clock.addAndGet(10_000L)
+        repeat(8) { button("落下") }
+        button("震给我看")
+        assertEquals("the longest one still fits", "vibrate:" + List(8) { "thud" }.joinToString("+"), calls.last())
+        lab.close()
+    }
+
+    @Test
+    fun beatHapticsFollowsTheDrums() = runBlocking {
+        val mod = install("beat-haptics.js")
+        val listening = launch(Dispatchers.Default) { manager.keepListening() }
+        harness.waitFor("two beats") { harness.services.calls.size >= 2 }
+        listening.cancel()
+        assertEquals("a beat of 0.8 is not a heavy one yet", setOf("vibrate:click"), harness.services.calls.toSet())
         assertNoErrors(mod.id)
     }
 

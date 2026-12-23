@@ -465,8 +465,14 @@
     },
     {
      "name": "neri.ui.vibrate",
-     "more": "{{返回有没有震：用户在应用里关掉了震动、手机不会震，或者刚才震得太多时是 false。一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒。系统里关掉触摸震动时也不会震。|Resolves to whether it vibrated: false when the user turned vibration off in the app, the phone cannot vibrate, or there was too much of it just now. At most 1 second in up to 9 parts, and 3 seconds within 10. Stays still when touch vibration is off in the system.}}",
-     "code": "await neri.ui.vibrate('confirm')\nawait neri.ui.vibrate(40)\nawait neri.ui.vibrate([60, 80, 60])",
+     "more": "{{四种写法：触感的名字；{ feel, strength, after }，或者把几个放进一个数组，一下接一下；{ curve } 画一条强弱曲线；毫秒数，或者 [震, 停, 震] 各多少毫秒。新手机用系统自带的细腻触感，做不到的由应用模仿，写法都一样。一次最多 16 下，真正在震的最长 1 秒，连同停顿最长 2 秒；10 秒里加起来最多震 3 秒。返回有没有震：用户在应用里关掉了震动、手机不会震，或者刚才震得太多时是 false。系统里关掉触摸震动时也不会震。|Four ways to write it: the name of a feel; { feel, strength, after }, or several in an array, one after another; { curve } for a curve of strength; milliseconds, or [on, off, on] in ms. Newer phones use the fine feels of the system, and the app imitates what a phone cannot do, so one script fits all. Up to 16 parts, 1 second of vibration and 2 seconds with the pauses at a time, and 3 seconds of vibration within 10. Resolves to whether it vibrated: false when the user turned vibration off in the app, the phone cannot vibrate, or there was too much of it just now. Stays still when touch vibration is off in the system.}}",
+     "code": "await neri.ui.vibrate('heartbeat')\nawait new Promise((done) => setTimeout(done, 800))\nawait neri.ui.vibrate([\n  { feel: 'tick', strength: 0.4 },\n  { feel: 'click', strength: 0.7, after: 80 },\n  { feel: 'heavy', after: 80 },\n])\nawait new Promise((done) => setTimeout(done, 800))\nawait neri.ui.vibrate({ curve: [\n  { strength: 1, sharpness: 0.2, ms: 300 },\n  { strength: 0, sharpness: 0.9, ms: 200 },\n] })",
+     "run": true
+    },
+    {
+     "name": "neri.ui.haptics",
+     "more": "{{on 是现在会不会震，strength 是分不分得出强弱，curve 是能不能照着曲线连续变化，tuned 是手机厂家专门调过的触感。只在想给不同的手机准备不同效果时才需要看。|on is whether it vibrates now, strength whether it can tell strengths apart, curve whether it can follow a curve, and tuned lists the feels this phone was tuned for. Only needed to prepare something different for different phones.}}",
+     "code": "const { on, tuned } = await neri.ui.haptics()\nif (on) await neri.ui.vibrate(tuned.includes('thud') ? 'thud' : 'heavy')\nconsole.log(tuned.join(' '))",
      "run": true
     },
     {

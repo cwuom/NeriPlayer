@@ -57,6 +57,16 @@ class ScriptCompletionTest {
         assertEquals(listOf("background", "bands"), labels("neri.audio.listen({ b|").sorted())
     }
 
+    /** 一个参数既能写名字，也能写成对象或者一串 */
+    @Test
+    fun aVibrationIsCompletedInEveryForm() {
+        assertEquals("neri.ui.vibrate('heartbeat|')", accept("neri.ui.vibrate('hear|')", "heartbeat"))
+        assertEquals(listOf("after", "curve", "feel", "strength"), labels("neri.ui.vibrate({ |", explicit = true).sorted())
+        assertEquals(listOf("heartbeat", "heavy"), labels("neri.ui.vibrate([{ feel: 'he|").sorted())
+        assertEquals(listOf("sharpness", "strength"), labels("neri.ui.vibrate({ curve: [{ s|").sorted())
+        assertEquals(listOf("on"), labels("const phone = await neri.ui.haptics()\nphone.o|"))
+    }
+
     @Test
     fun constructorsComeWithNew() {
         assertEquals("const u = new URL('|')", accept("const u = UR|", "URL"))

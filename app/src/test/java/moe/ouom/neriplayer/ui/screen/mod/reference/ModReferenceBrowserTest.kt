@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.mod.reference
 
 import android.app.Application
+import android.os.Vibrator
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -20,6 +21,7 @@ import java.io.File
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
+import moe.ouom.neriplayer.mod.haptic.HapticFeel
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,6 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -77,6 +80,20 @@ class ModReferenceBrowserTest {
         tap("neri.ui.toast(message)")
         assertEquals(ModReferencePage.Group("menu"), state.page())
         rule.onNodeWithText("await neri.ui.toast('已完成')").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun aFeelCanBeTriedRightThere() {
+        val vibrator = shadowOf(rule.activity.getSystemService(Vibrator::class.java))
+        vibrator.setHasVibrator(true)
+        open()
+        rule.runOnIdle { state.show(checkNotNull(manual.find("neri.ui.vibrate"))) }
+        rule.waitForIdle()
+        rule.onNodeWithText("点一下就能感受", substring = true).performScrollTo().assertIsDisplayed()
+        tap("swell")
+        assertEquals(HapticFeel.Swell.steps.size, vibrator.pattern.size)
+        tap("strength")
+        assertEquals("fields are not feels", HapticFeel.Swell.steps.size, vibrator.pattern.size)
     }
 
     /** 排在后面的接口也要直接停在它那里，不能停在这一类的开头 */

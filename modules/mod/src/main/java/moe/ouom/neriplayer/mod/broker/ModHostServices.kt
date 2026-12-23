@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.mod.broker.data.ModUserData
+import moe.ouom.neriplayer.mod.haptic.ModHaptics
+import moe.ouom.neriplayer.mod.haptic.ModVibration
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.dialog.ModDialog
@@ -138,6 +140,7 @@ interface ModScreen {
 interface ModDevice {
     /** 返回有没有震。用户在应用里关掉了震动，或者手机不会震时是 false */
     fun vibrate(vibration: ModVibration): Boolean
+    fun haptics(): ModHaptics
 
     /** 媒体音量。声音正在别的设备上播放时抛出 IOException */
     fun volume(): ModVolume
@@ -146,20 +149,6 @@ interface ModDevice {
 
 /** 第几格和一共几格 */
 class ModVolume(val level: Int, val max: Int)
-
-sealed interface ModVibration {
-    /** 应用自己的按钮用的几种，[id] 是交给模组的名字 */
-    enum class Preset(val id: String) : ModVibration {
-        Tick("tick"), Click("click"), Confirm("confirm"), Heavy("heavy");
-
-        companion object {
-            fun find(id: String): Preset? = entries.firstOrNull { it.id == id }
-        }
-    }
-
-    /** 震、停、震……各多少毫秒 */
-    class Pattern(val millis: List<Long>) : ModVibration
-}
 
 /** 模组能打开的应用自己的页面。`Cover` 是全屏看封面 */
 enum class AppPage(val id: String) {

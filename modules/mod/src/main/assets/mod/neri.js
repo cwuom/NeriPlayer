@@ -849,7 +849,9 @@
       copy: (text) => call('ui.copy', { text: String(text) }),
       open: (url) => call('ui.open', { url: String(url) }),
       share: (text) => call('ui.share', { text: String(text) }),
+      /** 触感的名字、[{ feel, strength, after }]、{ curve } 或者毫秒数 */
       vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
+      haptics: () => call('ui.haptics'),
       /** 打开应用自己的一页：player、cover、lyrics 或 queue */
       show: (page) => call('ui.show', { page: String(page) }),
       background: (definition) => {

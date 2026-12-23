@@ -11,7 +11,8 @@
     {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
     {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
-    {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "needs": "ui.vibrate", "zh": "让手机震一下，也可以写毫秒数，或者 [震, 停, 震] 各多少毫秒", "en": "Vibrate. Also takes a length in ms, or [on, off, on] in ms"},
+    {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "shape": "Vibration", "needs": "ui.vibrate", "zh": "让手机震一下。可以写触感的名字，把几下拼在一起，画一条强弱曲线，或者只写毫秒数", "en": "Vibrate. Takes the name of a feel, several of them in a row, a curve of strength, or plain milliseconds"},
+    {"name": "neri.ui.haptics", "call": "()", "returns": "Haptics", "needs": "ui.vibrate", "zh": "这台手机能震出什么。不看也能用，应用会替你挑最接近的", "en": "What this phone can do. You need not look, the app picks the closest"},
     {"name": "neri.ui.show", "call": "(page)", "insert": "('$0')", "args": ["#pages"], "zh": "打开应用自己的一页：播放页、全屏封面、歌词或播放队列。只能在用户点了菜单、按钮或者做了你接手的手势以后用", "en": "Open a page of the app: the player, the cover in full screen, the lyrics or the queue. Only after a tap or a gesture you took over"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
     {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
@@ -678,6 +679,23 @@
       {"name": "shuffle", "zh": "是不是随机播放", "en": "Whether shuffle is on"},
       {"name": "speed", "zh": "播放速度，1 是原速", "en": "Playback speed, 1 is normal"}
     ]},
+    "Vibration": {"element": "Vibration", "members": [
+      {"name": "feel", "words": "#vibrations", "zh": "哪一种触感", "en": "Which feel"},
+      {"name": "strength", "zh": "0 到 1，默认 1", "en": "0 to 1, 1 by default"},
+      {"name": "after", "zh": "上一下结束以后停多少毫秒再来，默认 0", "en": "How many ms to wait after the one before, 0 by default"},
+      {"name": "curve", "shape": "CurvePoint[]", "zh": "不用现成的触感，自己画强弱曲线。写了它就不看其他几项", "en": "Draw the strength yourself instead of using a feel. The other fields are then ignored"}
+    ]},
+    "CurvePoint": {"members": [
+      {"name": "strength", "zh": "变到多强，0 到 1", "en": "How strong it becomes, 0 to 1"},
+      {"name": "sharpness", "zh": "多清脆，0 是低沉，1 是尖细，默认 0.5。要较新的手机才分得出来", "en": "How crisp, from 0 for dull to 1 for sharp, 0.5 by default. Only newer phones can tell"},
+      {"name": "ms", "zh": "用多少毫秒变过去，至少 10", "en": "How many ms it takes, at least 10"}
+    ]},
+    "Haptics": {"members": [
+      {"name": "on", "zh": "现在会不会震。手机不会震，或者用户在应用里关掉了震动时是 false", "en": "Whether it vibrates now. false when the phone cannot, or the user turned it off in the app"},
+      {"name": "strength", "zh": "能不能分出强弱", "en": "Whether it can tell strengths apart"},
+      {"name": "curve", "zh": "能不能照着 curve 连续变化，包括清脆程度。不能时应用用强弱起伏来模仿", "en": "Whether it can follow a curve, sharpness included. If not, the app imitates it with strength alone"},
+      {"name": "tuned", "zh": "手机厂家专门调过的触感的名字，其余的由应用模仿", "en": "The names of the feels this phone was tuned for. The app imitates the others"}
+    ]},
     "SoundOptions": {"members": [
       {"name": "bands", "zh": "从低音到高音分成几段，1 到 128，默认 32", "en": "How many parts from bass to treble, 1 to 128, 32 by default"},
       {"name": "fps", "zh": "每秒最多几次，1 到 30，默认 20。越少越省电", "en": "At most how many times a second, 1 to 30, 20 by default. Fewer uses less power"},
@@ -1174,8 +1192,14 @@
       {"name": "ui.bar", "zh": "首页、媒体库和探索页顶栏上的按钮，媒体库和探索页里的标签", "en": "Buttons in the title bars of Home, Library and Explore, tabs in Library and Explore"}
     ],
     "#vibrations": [
-      {"name": "tick", "zh": "最轻的一下", "en": "The lightest"}, {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"},
-      {"name": "confirm", "zh": "做成了一件事", "en": "Something worked"}, {"name": "heavy", "zh": "重重的一下", "en": "Strong"}
+      {"name": "tick", "zh": "又轻又脆，像拨过一格", "en": "Light and crisp, like one notch"}, {"name": "soft", "zh": "轻而闷的一下", "en": "Light and dull"},
+      {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"}, {"name": "heavy", "zh": "重重的一下", "en": "Strong"},
+      {"name": "thud", "zh": "低沉，像东西落在桌上", "en": "Low, like something landing on a table"}, {"name": "spin", "zh": "转了几圈", "en": "A few turns"},
+      {"name": "rise", "zh": "很快变强", "en": "Quickly stronger"}, {"name": "swell", "zh": "慢慢变强", "en": "Slowly stronger"}, {"name": "fall", "zh": "很快消失", "en": "Quickly gone"},
+      {"name": "confirm", "zh": "先轻后重两下，做成了一件事", "en": "Light, then strong. Something worked"}, {"name": "double", "zh": "一样重的两下", "en": "Twice the same"},
+      {"name": "reject", "zh": "急促的三下，做不了", "en": "Three quick ones. It did not work"}, {"name": "heartbeat", "zh": "心跳", "en": "A heartbeat"},
+      {"name": "bounce", "zh": "小球落地，越弹越快越轻", "en": "A ball that bounces quicker and lighter"}, {"name": "ripple", "zh": "一串越来越轻的细点", "en": "A row of dots that fade away"},
+      {"name": "charge", "zh": "慢慢蓄力，最后一下重击", "en": "Builds up and ends with a strike"}, {"name": "knock", "zh": "敲三下门", "en": "Three knocks on a door"}
     ],
     "#icons": [
       {"name": "mod", "zh": "模组自己的图标", "en": "The icon of the mod"}, {"name": "MusicNote", "zh": "音符", "en": "Note"}, {"name": "Album", "zh": "唱片", "en": "Album"}, {"name": "Headphones", "zh": "耳机", "en": "Headphones"}, {"name": "GraphicEq", "zh": "频谱", "en": "Spectrum"},

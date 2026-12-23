@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
  * 接口清单里的一条：接口、对象里的一项，或者一个可以选的词
  *
  * [insert] 里的 `$0` 是补全以后光标的位置。[args] 依次说明每个参数要填什么：以 `#` 开头是词表，
- * 以 `@` 开头是回调，其余是对象的名字
+ * 以 `@` 开头是回调，其余是对象的名字。写了词表又写了 [shape] 时，两种写法都可以
  */
 @Serializable
 class ApiEntry(

@@ -1031,12 +1031,42 @@ if (await neri.settings.request('notify', '做完以后告诉你')) await neri.u
 权限：`ui.vibrate`。返回有没有震。
 
 ```js
-await neri.ui.vibrate()              // click，像按下按钮。另有 tick、confirm、heavy
-await neri.ui.vibrate(40)            // 40 毫秒
-await neri.ui.vibrate([60, 80, 60])  // 震、停、震
+await neri.ui.vibrate()              // click，像按下按钮
+await neri.ui.vibrate('heartbeat')   // 现成的触感
+await neri.ui.vibrate([              // 自己拼，一下接一下
+  { feel: 'tick', strength: 0.4 },
+  { feel: 'click', strength: 0.7, after: 80 },   // 上一下结束以后停 80 毫秒
+  'heavy',
+])
+await neri.ui.vibrate({ curve: [     // 自己画，从静止开始依次变到每个点
+  { strength: 1, sharpness: 0.2, ms: 300 },
+  { strength: 0, sharpness: 0.9, ms: 200 },
+] })
+await neri.ui.vibrate([60, 80, 60])  // 震、停、震各多少毫秒，只写一个数就是震多久
 ```
 
-一次总共最长 1 秒，最多 9 段；10 秒里加起来最多震 3 秒，超过时返回 `false`。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
+| 单独一下 | 感觉 | 几下拼成的 | 感觉 |
+|---|---|---|---|
+| `tick` | 又轻又脆，像拨过一格 | `confirm` | 先轻后重，做成了一件事 |
+| `soft` | 轻而闷 | `double` | 一样重的两下 |
+| `click` | 像按下按钮 | `reject` | 急促的三下，做不了 |
+| `heavy` | 重重的一下 | `heartbeat` | 心跳 |
+| `thud` | 低沉，像东西落在桌上 | `bounce` | 小球落地，越弹越快越轻 |
+| `spin` | 转了几圈 | `ripple` | 一串越来越轻的细点 |
+| `rise`、`swell` | 很快变强、慢慢变强 | `charge` | 慢慢蓄力，最后一下重击 |
+| `fall` | 很快消失 | `knock` | 敲三下门 |
+
+`strength` 是 0 到 1，默认 1；`after` 默认 0；`sharpness` 是清脆程度，默认 0.5。现成的几种也能写 `strength`，也能和别的拼在一起。
+
+写法对所有手机都一样，应用按手机的本事来震：
+
+1. 能拼接触感的手机，整段交给系统，快慢由马达自己掌握。
+2. 不能拼，但厂家调好了点击、重击这几种的，一下一下地来。`strength` 小时换成更轻的那一种。
+3. 其余的照着强弱起伏模仿。曲线要 Android 16 而且马达支持，才有清脆程度的变化。
+
+想知道是哪一种，看 `await neri.ui.haptics()`：`on` 是现在会不会震，`strength` 是分不分得出强弱，`curve` 是能不能画曲线，`tuned` 是厂家调过的触感。在应用的接口说明里点一下名字，手机就会震给你看。把全部触感放在一页上的例子见 [haptic-lab.js](./examples/haptic-lab.js)，跟着鼓点震见 [beat-haptics.js](./examples/beat-haptics.js)。
+
+一次最多 16 下，真正在震的最长 1 秒，连同中间的停顿最长 2 秒；10 秒里加起来最多震 3 秒，超过时返回 `false`。没有震完时再来一次，会接替前面那次。用户在应用里关掉了震动，或者在系统里关掉了触摸震动，都不会震。
 
 需要放得下更多内容、开关和歌曲列表时，做一个自己的页面，见[页面、顶栏按钮和标签](./pages.md)。
 
@@ -1295,7 +1325,7 @@ try {
 | 提示 | 200 个字符 |
 | 弹窗 | 500 个选项，或者 20 个字段 |
 | 请求权限的原因 | 120 个字符 |
-| 震动 | 一次 1 秒、9 段；10 秒里 3 秒 |
+| 震动 | 一次 16 下、震 1 秒，连同停顿 2 秒；10 秒里震 3 秒 |
 | 音量 | 调高一次最多十分之一，每秒 1 次；一共每秒 10 次 |
 | 一次交给应用的歌 | 5000 首 |
 | 内置平台的账号 | 一次找 200 首；一次添加或移出 1000 首；歌单名 40 个字符；每个模组每小时查 6000 次、改 4000 次，见[怎样计算](#内置平台的账号) |

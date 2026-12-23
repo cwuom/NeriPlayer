@@ -559,7 +559,8 @@
     <string name="mod_consent_download">下载</string>
     <string name="mod_consent_more">还有 %1$d 首</string>
     <string name="mod_permission_vibrate">震动</string>
-    <string name="mod_permission_vibrate_desc">让手机短短地震一下。一次最长 1 秒，也不能一直震个不停</string>
+    <string name="mod_permission_vibrate_desc">用点击、心跳、蓄力等触感给你反馈。一次最长 1 秒，也不能一直震个不停</string>
+    <string name="mod_reference_feel">点一下就能感受</string>
     <string name="mod_permission_volume">调整音量</string>
     <string name="mod_permission_volume_desc">读取和调整手机的媒体音量。调高时每秒只能加一小格，不会突然变得很响</string>
     <string name="mod_consent_title">模组「%1$s」想要一项权限</string>

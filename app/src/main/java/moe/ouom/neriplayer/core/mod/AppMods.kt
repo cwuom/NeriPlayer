@@ -75,7 +75,7 @@ class AppMods internal constructor(
             language = { appLanguageTag(context) },
             services = ModHostServices(
                 PlayerModPlayer, PlaylistModLibrary(context), screen, AppModPlatforms(context, accounts),
-                appModUserData(context, screen, accounts), AppModDevice(context), AppModLive(visibility.visible), AudioChain::status
+                appModUserData(context, screen, accounts), AppModDevice(context, scope), AppModLive(visibility.visible), AudioChain::status
             ),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,
