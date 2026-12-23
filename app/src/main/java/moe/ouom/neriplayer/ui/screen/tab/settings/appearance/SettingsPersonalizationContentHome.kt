@@ -105,10 +105,10 @@ internal class HomeModSettings(
 
 private fun HomeModSettings.rows(): Map<String, HomeMajorRow> = sections.associate { it.key to rowOf(it) }
 
-private fun HomeModSettings.rowOf(section: HomeModSection): HomeMajorRow {
-    val icon = section.icon?.let(::modIconVector) ?: Icons.Outlined.Extension
-    return HomeMajorRow(UiText.Literal(section.title), icon, section.key !in hidden, owner = section.owner.takeUnless(section.title::equals))
-}
+private fun HomeModSettings.rowOf(section: HomeModSection) =
+    HomeMajorRow(UiText.Literal(section.title), section.look(), section.key !in hidden, owner = section.owner.takeUnless(section.title::equals))
+
+private fun HomeModSection.look(): ImageVector = icon?.let(::modIconVector) ?: Icons.Outlined.Extension
 
 private fun HomeModSettings.editor(saved: List<String>, save: (List<String>) -> Unit) =
     HomeSectionOrderEditor(homeOrderWithMods(saved, sections.map { it.key })) { save(merged(saved, it)) }
