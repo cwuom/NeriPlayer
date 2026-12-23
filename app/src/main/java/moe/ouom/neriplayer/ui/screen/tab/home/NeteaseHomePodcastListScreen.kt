@@ -70,7 +70,7 @@ fun NeteaseHomePodcastListScreen(
             .onSuccess { loaded ->
                 radios = loaded
                 subscribedIds = runCatching {
-                    AppContainer.neteasePodcastRepo.subscribed(limit = 100).items
+                    AppContainer.neteasePodcastRepo.subscribedAll()
                         .mapTo(mutableSetOf()) { it.id }
                 }.getOrDefault(emptySet())
             }

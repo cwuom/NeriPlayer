@@ -4,13 +4,15 @@ import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
-/** 某个订阅电台上次浏览到的节目总数。 */
+/** 某个订阅电台的已读基线，以及基线之后实际浏览过的节目 ID。 */
 data class PodcastReadState(
     val programCount: Int = 0,
-    val newestProgramId: Long = 0L
+    val newestProgramId: Long = 0L,
+    val viewedProgramIds: Set<Long> = emptySet()
 )
 
 /**
@@ -50,14 +52,23 @@ class PodcastReadStateRepository private constructor(context: Context) {
     @Synchronized
     fun markRead(
         radio: moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio,
-        newestProgramId: Long = 0L,
-        programCount: Int = radio.programCount
+        programIds: Collection<Long>
     ) {
         val next = _states.value.toMutableMap()
-        val previous = next[radio.id]
-        next[radio.id] = PodcastReadState(
-            programCount = maxOf(previous?.programCount ?: 0, programCount.coerceAtMost(radio.programCount.coerceAtLeast(0))),
-            newestProgramId = newestProgramId.takeIf { it > 0L } ?: previous?.newestProgramId ?: 0L
+        val previous = next[radio.id] ?: PodcastReadState(programCount = radio.programCount.coerceAtLeast(0))
+        val validIds = programIds.filterTo(mutableSetOf()) { it > 0L }
+        val newlyViewed = validIds - previous.viewedProgramIds
+        val total = radio.programCount.coerceAtLeast(0)
+        val programCount = (previous.programCount + newlyViewed.size).coerceAtMost(total)
+        val viewedProgramIds = if (programCount >= total) {
+            emptySet()
+        } else {
+            previous.viewedProgramIds + newlyViewed
+        }
+        next[radio.id] = previous.copy(
+            programCount = programCount,
+            newestProgramId = validIds.firstOrNull() ?: previous.newestProgramId,
+            viewedProgramIds = viewedProgramIds
         )
         persist(next)
     }
@@ -84,9 +95,12 @@ class PodcastReadStateRepository private constructor(context: Context) {
         if (accountKey.isBlank()) return
         val json = JSONObject()
         states.forEach { (id, state) ->
+            val viewed = JSONArray()
+            state.viewedProgramIds.forEach(viewed::put)
             json.put(id.toString(), JSONObject()
                 .put("count", state.programCount)
-                .put("newest", state.newestProgramId))
+                .put("newest", state.newestProgramId)
+                .put("viewed", viewed))
         }
         prefs.edit().putString(accountKey, json.toString()).apply()
     }
@@ -99,9 +113,19 @@ class PodcastReadStateRepository private constructor(context: Context) {
             root.keys().forEach { key ->
                 val id = key.toLongOrNull() ?: return@forEach
                 val item = root.optJSONObject(key) ?: return@forEach
+                val viewed = item.optJSONArray("viewed")
+                val viewedIds = buildSet {
+                    if (viewed != null) {
+                        for (index in 0 until viewed.length()) {
+                            val programId = viewed.optLong(index, 0L)
+                            if (programId > 0L) add(programId)
+                        }
+                    }
+                }
                 put(id, PodcastReadState(
                     programCount = item.optInt("count", 0).coerceAtLeast(0),
-                    newestProgramId = item.optLong("newest", 0L).coerceAtLeast(0L)
+                    newestProgramId = item.optLong("newest", 0L).coerceAtLeast(0L),
+                    viewedProgramIds = viewedIds
                 ))
             }
         }

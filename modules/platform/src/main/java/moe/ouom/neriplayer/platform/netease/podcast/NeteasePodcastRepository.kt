@@ -20,7 +20,11 @@ package moe.ouom.neriplayer.platform.netease.podcast
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
@@ -37,6 +41,9 @@ private const val TAG = "NERI-NeteasePodcast"
 class NeteasePodcastRepository(
     private val client: NeteaseClient
 ) {
+    private val _subscriptionChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val subscriptionChanges: SharedFlow<Unit> = _subscriptionChanges.asSharedFlow()
+
     fun isLoggedIn(): Boolean = client.hasLogin()
 
     suspend fun categories(): List<NeteasePodcastCategory> = withContext(Dispatchers.IO) {
@@ -91,17 +98,40 @@ class NeteasePodcastRepository(
         }
     }
 
-    /** 订阅 / 取消订阅，返回是否成功。 */
+    /** 加载完整订阅列表，避免默认第一页截断媒体库内容。 */
+    suspend fun subscribedAll(limit: Int = 100): List<NeteasePodcastRadio> {
+        val radios = mutableListOf<NeteasePodcastRadio>()
+        var offset = 0
+        while (true) {
+            val page = subscribed(offset = offset, limit = limit)
+            if (page.items.isEmpty()) break
+            radios.addAll(page.items)
+            if (!page.hasMore) break
+            offset += page.items.size
+        }
+        return radios.distinctBy { it.id }
+    }
+
+    /** 订阅 / 取消订阅，返回是否成功；网络异常按失败处理并通知界面回滚。 */
     suspend fun setSubscribed(radioId: Long, subscribed: Boolean): Boolean {
         if (!client.hasLogin()) return false
-        return withContext(Dispatchers.IO) {
-            val raw = client.setPodcastSubscribedCancellable(radioId, subscribed)
-            runCatching { JSONObject(raw).optInt("code", -1) == 200 }
-                .getOrDefault(false)
-                .also { success ->
-                    if (!success) NPLogger.w(TAG, "setSubscribed($radioId, $subscribed) rejected")
-                }
+        val success = withContext(Dispatchers.IO) {
+            try {
+                val raw = client.setPodcastSubscribedCancellable(radioId, subscribed)
+                JSONObject(raw).optInt("code", -1) == 200
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                NPLogger.w(TAG, "setSubscribed($radioId, $subscribed) failed", error)
+                false
+            }
         }
+        if (!success) {
+            NPLogger.w(TAG, "setSubscribed($radioId, $subscribed) rejected")
+        } else {
+            _subscriptionChanges.emit(Unit)
+        }
+        return success
     }
 
     /** 搜索播客电台（type=1009）。 */

@@ -130,6 +130,8 @@ object NeteasePodcastMapping {
             publishTimeMs = parsePublishTimeMs(item),
             listenerCount = item.optLong("listenerCount", 0L),
             commentCount = item.optLong("commentCount", 0L),
+            albumId = mainSong?.optJSONObject("album")?.optLong("id", 0L)
+                ?: mainSong?.optJSONObject("al")?.optLong("id", 0L) ?: 0L,
             radioId = radio?.optLong("id", 0L) ?: 0L
         )
     }

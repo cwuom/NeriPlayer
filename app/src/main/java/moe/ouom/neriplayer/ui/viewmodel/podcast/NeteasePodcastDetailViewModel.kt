@@ -75,16 +75,18 @@ class NeteasePodcastDetailViewModel(
         )
         if (offlineMode) return
         loadJob?.cancel()
+        moreJob?.cancel()
         loadJob = viewModelScope.launch {
             try {
                 val detail = runCatching { repo.radioDetail(radio.id) }.getOrNull()
                 val firstPage = repo.programs(radio.id, offset = 0, limit = DETAIL_PAGE_SIZE)
                 val subscribed = if (repo.isLoggedIn()) {
-                    runCatching { repo.subscribed(limit = 100).items.any { it.id == radio.id } }
+                    runCatching { repo.subscribedAll().any { it.id == radio.id } }
                         .getOrDefault(false)
                 } else {
                     false
                 }
+                if (startedRadioId != radio.id) return@launch
                 val resolvedRadio = detail ?: radio
                 _uiState.update {
                     it.copy(
@@ -97,19 +99,15 @@ class NeteasePodcastDetailViewModel(
                     )
                 }
                 if (subscribed) {
-                    val previousCount = readStateRepo.states.value[radio.id]?.programCount
-                        ?: resolvedRadio.programCount
-                    readStateRepo.markRead(
-                        radio = resolvedRadio,
-                        newestProgramId = firstPage.items.firstOrNull()?.id ?: 0L,
-                        programCount = previousCount + firstPage.items.size
-                    )
+                    readStateRepo.markRead(resolvedRadio, firstPage.items.map { it.id })
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w("NERI-PodcastDetail", "load failed for radio ${radio.id}", error)
-                _uiState.update { it.copy(loading = false, error = error.message) }
+                if (startedRadioId == radio.id) {
+                    NPLogger.w("NERI-PodcastDetail", "load failed for radio ${radio.id}", error)
+                    _uiState.update { it.copy(loading = false, error = error.message) }
+                }
             }
         }
     }
@@ -123,6 +121,7 @@ class NeteasePodcastDetailViewModel(
             _uiState.update { it.copy(loadingMore = true, error = null) }
             try {
                 val page = repo.programs(radioId, offset = state.programs.size, limit = DETAIL_PAGE_SIZE)
+                if (startedRadioId != radioId || _uiState.value.radio?.id != radioId) return@launch
                 _uiState.update {
                     it.copy(
                         loadingMore = false,
@@ -130,17 +129,16 @@ class NeteasePodcastDetailViewModel(
                         hasMore = page.hasMore
                     )
                 }
+                val currentRadio = _uiState.value.radio ?: return@launch
                 if (_uiState.value.subscribed) {
-                    val previousCount = readStateRepo.states.value[radioId]?.programCount ?: 0
-                    readStateRepo.markRead(
-                        radio = _uiState.value.radio ?: return@launch,
-                        programCount = previousCount + page.items.size
-                    )
+                    readStateRepo.markRead(currentRadio, page.items.map { it.id })
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                if (startedRadioId == radioId && _uiState.value.radio?.id == radioId) {
+                    _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                }
             }
         }
     }
@@ -151,7 +149,14 @@ class NeteasePodcastDetailViewModel(
         _uiState.update { it.copy(subscribing = true, subscribed = subscribed) }
         viewModelScope.launch {
             val success = repo.setSubscribed(radio.id, subscribed)
-            if (success && !subscribed) readStateRepo.remove(radio.id)
+            if (startedRadioId != radio.id) return@launch
+            if (success) {
+                if (subscribed) {
+                    readStateRepo.markAllRead(listOf(radio))
+                } else {
+                    readStateRepo.remove(radio.id)
+                }
+            }
             _uiState.update {
                 it.copy(subscribing = false, subscribed = if (success) subscribed else previous)
             }

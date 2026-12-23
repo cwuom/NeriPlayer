@@ -67,6 +67,7 @@ data class NeteasePodcastProgram(
     val publishTimeMs: Long = 0L,
     val listenerCount: Long = 0L,
     val commentCount: Long = 0L,
+    val albumId: Long = 0L,
     val radioId: Long = 0L
 ) : Parcelable {
     /** 映射为统一播放模型，保持网易云来源身份。 */
@@ -75,7 +76,7 @@ data class NeteasePodcastProgram(
         name = name,
         artist = radioName.ifBlank { "网易云播客" },
         album = SongSourceTags.NETEASE + radioName.ifBlank { "播客" },
-        albumId = radioId,
+        albumId = albumId,
         durationMs = durationMs,
         coverUrl = coverUrl,
         channelId = ListenTogetherChannels.NETEASE,

@@ -68,7 +68,18 @@ class NeteasePodcastDiscoverViewModel(
     private var loadJob: Job? = null
     private var moreJob: Job? = null
     private var searchJob: Job? = null
+    private var categoryJob: Job? = null
     private var started = false
+
+    init {
+        viewModelScope.launch {
+            repo.subscriptionChanges.collect {
+                if (_uiState.value.offlineMode) return@collect
+                val subscribed = runCatching { repo.subscribedAll() }.getOrDefault(emptyList())
+                _uiState.update { it.copy(subscribed = subscribed) }
+            }
+        }
+    }
 
     fun start(offlineMode: Boolean) {
         if (started && _uiState.value.offlineMode == offlineMode) return
@@ -89,17 +100,17 @@ class NeteasePodcastDiscoverViewModel(
             try {
                 val categories = runCatching { repo.categories() }.getOrDefault(emptyList())
                 val recommended = runCatching { repo.recommended() }.getOrDefault(emptyList())
-                val subscribed = runCatching { repo.subscribed() }.getOrDefault(NeteasePodcastPage())
+                val subscribed = runCatching { repo.subscribedAll() }.getOrDefault(emptyList())
                 val selected = _uiState.value.selectedCategory
                 val hot = repo.hot(category = selected, offset = 0, limit = PAGE_SIZE)
-                _uiState.update {
-                    it.copy(
+                _uiState.update { state ->
+                    state.copy(
                         loading = false,
                         categories = categories,
                         recommended = recommended,
-                        subscribed = subscribed.items,
-                        hotRadios = hot.items,
-                        hasMore = hot.hasMore,
+                        subscribed = subscribed,
+                        hotRadios = if (state.selectedCategory == selected) hot.items else state.hotRadios,
+                        hasMore = if (state.selectedCategory == selected) hot.hasMore else state.hasMore,
                         error = null
                     )
                 }
@@ -114,18 +125,22 @@ class NeteasePodcastDiscoverViewModel(
 
     fun selectCategory(category: String?) {
         if (_uiState.value.selectedCategory == category || _uiState.value.offlineMode) return
+        categoryJob?.cancel()
         moreJob?.cancel()
         _uiState.update { it.copy(selectedCategory = category, loadingMore = true, error = null) }
-        viewModelScope.launch {
+        categoryJob = viewModelScope.launch {
             try {
                 val hot = repo.hot(category = category, offset = 0, limit = PAGE_SIZE)
+                if (_uiState.value.selectedCategory != category) return@launch
                 _uiState.update {
                     it.copy(loadingMore = false, hotRadios = hot.items, hasMore = hot.hasMore)
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                if (_uiState.value.selectedCategory == category) {
+                    _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                }
             }
         }
     }
@@ -137,11 +152,13 @@ class NeteasePodcastDiscoverViewModel(
         moreJob = viewModelScope.launch {
             _uiState.update { it.copy(loadingMore = true, error = null) }
             try {
+                val category = state.selectedCategory
                 val page = repo.hot(
-                    category = state.selectedCategory,
+                    category = category,
                     offset = state.hotRadios.size,
                     limit = PAGE_SIZE
                 )
+                if (_uiState.value.selectedCategory != category) return@launch
                 _uiState.update {
                     it.copy(
                         loadingMore = false,
@@ -152,7 +169,9 @@ class NeteasePodcastDiscoverViewModel(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                if (_uiState.value.selectedCategory == state.selectedCategory) {
+                    _uiState.update { it.copy(loadingMore = false, error = error.message) }
+                }
             }
         }
     }

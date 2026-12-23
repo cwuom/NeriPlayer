@@ -119,7 +119,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             }
         },
         loadPodcasts = {
-            val radios = AppContainer.neteasePodcastRepo.subscribed().items
+            val radios = AppContainer.neteasePodcastRepo.subscribedAll()
             val unread = podcastReadStateRepo.refresh(radios)
             _uiState.update { it.copy(podcastUnreadCounts = unread) }
             radios
@@ -195,6 +195,15 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch {
             AppContainer.neteasePlaylistFavoriteSync.subscriptionChanges.collect {
+                if (_uiState.value.neteaseLoggedIn) {
+                    neteaseRefreshOwner.cancel()
+                    refreshNeteaseLibrary()
+                }
+            }
+        }
+
+        viewModelScope.launch {
+            AppContainer.neteasePodcastRepo.subscriptionChanges.collect {
                 if (_uiState.value.neteaseLoggedIn) {
                     neteaseRefreshOwner.cancel()
                     refreshNeteaseLibrary()
