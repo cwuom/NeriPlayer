@@ -8,6 +8,15 @@ object SessionRoute {
     /** 只影响之后建立的会话 */
     @Volatile
     var bypassesSystemProxy: Boolean = false
+        set(value) {
+            field = value
+            generation++
+        }
+
+    /** 网络设置每应用一次就加一，留着没用完的旧连接不会再拿来用 */
+    @Volatile
+    internal var generation: Int = 0
+        private set
 
     fun apply(configuration: NSURLSessionConfiguration) {
         if (bypassesSystemProxy) configuration.connectionProxyDictionary = emptyMap<Any?, Any?>()

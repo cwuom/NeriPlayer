@@ -6,12 +6,14 @@ import java.io.IOException
 import java.net.ConnectException
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.readBytes
+import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import okhttp3.wire.neri_wire_receive
 import okhttp3.wire.neri_wire_send
@@ -19,6 +21,7 @@ import okio.Buffer
 import platform.Foundation.NSCondition
 import platform.Foundation.NSDate
 import platform.Foundation.dateWithTimeIntervalSinceNow
+import platform.Network.nw_connection_access_establishment_report
 import platform.Network.nw_connection_cancel
 import platform.Network.nw_connection_copy_current_path
 import platform.Network.nw_connection_create
@@ -31,11 +34,14 @@ import platform.Network.nw_connection_state_ready
 import platform.Network.nw_connection_state_waiting
 import platform.Network.nw_endpoint_create_host
 import platform.Network.nw_endpoint_get_address
+import platform.Network.nw_endpoint_get_hostname
+import platform.Network.nw_endpoint_get_port
 import platform.Network.nw_error_domain_dns
 import platform.Network.nw_error_domain_tls
 import platform.Network.nw_error_get_error_code
 import platform.Network.nw_error_get_error_domain
 import platform.Network.nw_error_t
+import platform.Network.nw_establishment_report_copy_proxy_endpoint
 import platform.Network.nw_parameters_copy_default_protocol_stack
 import platform.Network.nw_parameters_create
 import platform.Network.nw_parameters_create_secure_tcp
@@ -51,9 +57,10 @@ import platform.darwin.dispatch_queue_create
 /**
  * 系统 Network 框架上的一条 TCP 或 TLS 连接，证书由系统核对
  *
- * 连上以后能看到真正到了哪个地址，这是系统的 HTTP 接口不肯给的。不走 HTTP 代理，走代理时看到的只会是代理自己
+ * 连上以后能看到真正到了哪个地址，这是系统的 HTTP 接口不肯给的。应用里设的代理和加密解析由系统套用在这里，
+ * 走了代理就看不到对面的地址，用没用上要问系统
  */
-internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, private val idleMs: Long) : Wire {
+internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, private val idleMs: Long, private val isDirect: Boolean) : Wire {
     private val condition = NSCondition()
     private val queue = dispatch_queue_create("moe.ouom.neriplayer.wire", null)
     private val received = Buffer()
@@ -64,7 +71,10 @@ internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, priva
     private var isClosed = false
     private var failure: IOException? = null
     private var address: InetSocketAddress? = null
+    private var hasReport = false
 
+    override var proxy: Proxy = Proxy.NO_PROXY
+        private set
     override val peer: InetSocketAddress get() = checkNotNull(address) { "not connected" }
     override val handshake: Handshake? = if (url.isHttps) Handshake() else null
 
@@ -86,7 +96,7 @@ internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, priva
         val parameters = if (url.isHttps) nw_parameters_create_secure_tcp(
             { options -> sec_protocol_options_set_tls_server_name(nw_tls_copy_sec_protocol_options(options), url.host) }, {}
         ) else plainTcp()
-        nw_parameters_set_prefer_no_proxy(parameters, true)
+        nw_parameters_set_prefer_no_proxy(parameters, isDirect)
         val opened = nw_connection_create(nw_endpoint_create_host(host, url.port.toString()), parameters)
         nw_connection_set_queue(opened, queue)
         nw_connection_set_state_changed_handler(opened) { state, error ->
@@ -99,9 +109,23 @@ internal class NetworkWire(private val url: HttpUrl, private val dns: Dns, priva
         nw_connection_start(opened)
         try {
             await(connectMs) { isReady }
+            nw_connection_access_establishment_report(opened, queue) { report ->
+                val used = nw_establishment_report_copy_proxy_endpoint(report)
+                locked {
+                    if (used != null) proxy = Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved(nw_endpoint_get_hostname(used)?.toKString().orEmpty(), nw_endpoint_get_port(used).toInt()))
+                    hasReport = true
+                }
+            }
+            await(connectMs) { hasReport }
+            // “尽量不走代理”在直接连不上时仍会改走代理
+            if (isDirect && proxy.type() != Proxy.Type.DIRECT) throw ConnectException("a proxy is in the way")
         } catch (error: IOException) {
             nw_connection_force_cancel(opened)
             throw error
+        }
+        if (proxy.type() != Proxy.Type.DIRECT) {
+            address = InetSocketAddress.createUnresolved(url.host, url.port)
+            return
         }
         val remote = nw_path_copy_effective_remote_endpoint(nw_connection_copy_current_path(opened))
         val target = remote?.let(::nw_endpoint_get_address)?.let(InetAddress::fromNative)

@@ -18,8 +18,8 @@ import okio.Buffer
 /** 证书对得上就当握手成功，内容仍是明文。没有换过信任名单的客户端照样走系统真正的 TLS，因此一定握不上 */
 fun OkHttpClient.Builder.sslSocketFactory(@Suppress("UNUSED_PARAMETER") factory: PretendSocketFactory, trust: PretendTrust): OkHttpClient.Builder =
     wires { real ->
-        WireFactory { url, dns, idleMs ->
-            if (url.isHttps) PretendWire(real.create(url.newBuilder().scheme("http").build(), dns, idleMs), url, trust) else real.create(url, dns, idleMs)
+        WireFactory { url, dns, idleMs, isDirect ->
+            if (url.isHttps) PretendWire(real.create(url.newBuilder().scheme("http").build(), dns, idleMs, isDirect), url, trust) else real.create(url, dns, idleMs, isDirect)
         }
     }
 
