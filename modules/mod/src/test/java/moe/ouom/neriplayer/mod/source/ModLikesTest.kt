@@ -117,7 +117,7 @@ class ModLikesTest {
         val accounts = harness.manager.accounts
         accounts.login(ID, emptyMap(), listOf("one.example"))
         harness.manager.setSynced(ID, ModSync.Likes, true)
-        harness.waitFor("both sides agree") { "\"old\"" in "${harness.manager.readLikes(ID)}" }
+        harness.waitFor("both sides agree") { "\"old\"" in "${runBlocking { harness.manager.readLikes(ID) }}" }
         accounts.logout(ID)
         accounts.login(ID, emptyMap(), listOf("two.example"))
         harness.waitFor("the other server hears of it") { "like old true" in harness.log(ID) }
