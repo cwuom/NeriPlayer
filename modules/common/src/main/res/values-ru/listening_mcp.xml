@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Правка исходного кода</string>
     <string name="mcp_action_run">Запуск части мода</string>
     <string name="mcp_action_logs">Чтение журнала</string>
+    <string name="mcp_action_trace">Чтение истории действий мода</string>
     <string name="mcp_action_api">Поиск по API</string>
     <string name="mcp_action_icon">Поиск значков</string>
     <string name="mcp_action_texts">Поиск текстов приложения</string>

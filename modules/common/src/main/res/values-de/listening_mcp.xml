@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Quellcode bearbeitet</string>
     <string name="mcp_action_run">Einen Teil ausgeführt</string>
     <string name="mcp_action_logs">Protokoll gelesen</string>
+    <string name="mcp_action_trace">Aktivität einer Mod gelesen</string>
     <string name="mcp_action_api">In der API nachgesehen</string>
     <string name="mcp_action_icon">Symbole gesucht</string>
     <string name="mcp_action_texts">App-Texte nachgesehen</string>

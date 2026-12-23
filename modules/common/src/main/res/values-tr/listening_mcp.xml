@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Kaynak kodunu düzenledi</string>
     <string name="mcp_action_run">Bir parçayı çalıştırdı</string>
     <string name="mcp_action_logs">Günlüğü okudu</string>
+    <string name="mcp_action_trace">Bir modun etkinliğini okudu</string>
     <string name="mcp_action_api">API\'ye baktı</string>
     <string name="mcp_action_icon">Simge aradı</string>
     <string name="mcp_action_texts">Uygulama metinlerine baktı</string>

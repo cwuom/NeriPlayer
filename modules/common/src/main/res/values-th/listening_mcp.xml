@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">แก้ไขซอร์สโค้ด</string>
     <string name="mcp_action_run">เรียกใช้บางส่วน</string>
     <string name="mcp_action_logs">อ่านบันทึกการทำงาน</string>
+    <string name="mcp_action_trace">อ่านกิจกรรมของม็อด</string>
     <string name="mcp_action_api">ค้นหาใน API</string>
     <string name="mcp_action_icon">ค้นหาไอคอน</string>
     <string name="mcp_action_texts">ค้นหาข้อความในแอป</string>

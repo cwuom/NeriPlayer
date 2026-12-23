@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Mengedit kode sumber</string>
     <string name="mcp_action_run">Menjalankan bagian</string>
     <string name="mcp_action_logs">Membaca log</string>
+    <string name="mcp_action_trace">Membaca aktivitas mod</string>
     <string name="mcp_action_api">Mencari di API</string>
     <string name="mcp_action_icon">Mencari ikon</string>
     <string name="mcp_action_texts">Mencari teks aplikasi</string>

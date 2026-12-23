@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Sửa mã nguồn</string>
     <string name="mcp_action_run">Chạy thử một phần</string>
     <string name="mcp_action_logs">Đọc nhật ký</string>
+    <string name="mcp_action_trace">Đọc hoạt động của một mod</string>
     <string name="mcp_action_api">Tra cứu API</string>
     <string name="mcp_action_icon">Tìm biểu tượng</string>
     <string name="mcp_action_texts">Tra cứu văn bản ứng dụng</string>

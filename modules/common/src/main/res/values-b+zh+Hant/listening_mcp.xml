@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">編輯原始碼</string>
     <string name="mcp_action_run">試執行</string>
     <string name="mcp_action_logs">讀取日誌</string>
+    <string name="mcp_action_trace">讀取模組的活動記錄</string>
     <string name="mcp_action_api">查詢 API</string>
     <string name="mcp_action_icon">尋找圖示</string>
     <string name="mcp_action_texts">查詢介面文字</string>

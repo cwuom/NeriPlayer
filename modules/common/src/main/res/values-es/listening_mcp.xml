@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">Editó el código fuente</string>
     <string name="mcp_action_run">Ejecutó una parte</string>
     <string name="mcp_action_logs">Leyó el registro</string>
+    <string name="mcp_action_trace">Leyó qué hizo un mod</string>
     <string name="mcp_action_api">Consultó la API</string>
     <string name="mcp_action_icon">Buscó iconos</string>
     <string name="mcp_action_texts">Consultó textos de la app</string>
