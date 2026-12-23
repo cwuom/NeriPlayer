@@ -1,4 +1,6 @@
 # 安卓模组引擎自己的单元测试, 原样在苹果平台上再跑一遍, 用的是真正的 QuickJS 和随应用附带的脚本。
-# Binder 消息和 JDK 私钥的部分在 SandboxPlatformTest 里, 这里不带
+# Binder 消息和 JDK 私钥的部分在 SandboxPlatformTest 里, 这里不带; 开端口的测试也不带, 这边还开不了
 modules/mod/src/test/java/**/*.kt
 !modules/mod/src/test/java/moe/ouom/neriplayer/mod/sandbox/SandboxPlatformTest.kt
+!modules/mod/src/test/java/moe/ouom/neriplayer/mod/server/*.kt
+!modules/mod/src/test/java/moe/ouom/neriplayer/mod/examples/RemoteControlExampleTest.kt

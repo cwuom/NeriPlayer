@@ -43,6 +43,7 @@ class ConcurrentHashMap<K, V : Any> : AbstractMutableMap<K, V>() {
     operator fun set(key: K, value: V) { put(key, value) }
     fun remove(key: K, value: V): Boolean = synchronized(this) { (table[key] == value).also { if (it) table.remove(key) } }
     fun putIfAbsent(key: K, value: V): V? = synchronized(this) { table[key] ?: null.also { table[key] = value } }
+    fun computeIfAbsent(key: K, create: (K) -> V): V = synchronized(this) { table[key] ?: create(key).also { table[key] = it } }
 
     fun compute(key: K, remap: (K, V?) -> V?): V? = synchronized(this) {
         remap(key, table[key]).also { if (it == null) table.remove(key) else table[key] = it }
