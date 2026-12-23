@@ -62,8 +62,12 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
 
     /** 用户在安全模式里决定停用它们，和自己在设置里关掉一样。返回停用了几个，一个也没停成时抛出异常 */
     @Throws(IOException::class)
-    fun disableSuspects(): Int = turnOff(known()?.mods.orEmpty()) { it.copy(enabled = false, defaulted = true) }
-        .also { if (it == 0) throw IOException("the list of mods could not be read") }
+    fun disableSuspects(): Int {
+        val count = turnOff(known()?.mods.orEmpty()) { it.copy(enabled = false, defaulted = true) }
+        if (count == 0) throw IOException("the list of mods could not be read")
+        unsaved = null
+        return count
+    }
 
     private fun turnOff(modIds: Set<String>, change: (InstalledMod) -> InstalledMod): Int {
         if (modIds.isEmpty()) return 0
