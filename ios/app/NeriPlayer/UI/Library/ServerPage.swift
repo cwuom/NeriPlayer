@@ -1,12 +1,12 @@
 import NeriCore
 import SwiftUI
 
-/// 自建服务器的曲库：专辑、单曲、歌手、歌单
+/// 自建服务器的曲库：专辑、单曲、歌手、歌单和收藏
 struct ServerPage: View {
     let id: String
     let name: String
 
-    private enum Tab: String { case albums, songs, artists, playlists }
+    private enum Tab: String { case albums, songs, artists, playlists, favorites }
 
     @Environment(AppModel.self) private var app
     @AppStorage("server.tab") private var tab = Tab.albums
@@ -23,6 +23,7 @@ struct ServerPage: View {
                 Text("单曲").tag(Tab.songs)
                 Text("歌手").tag(Tab.artists)
                 Text("歌单").tag(Tab.playlists)
+                Text("收藏").tag(Tab.favorites)
             }
             .pickerStyle(.segmented)
             .padding(.horizontal, 20)
@@ -64,6 +65,7 @@ struct ServerPage: View {
         case .songs: try await catalog.serverSongs(serverId: id, page: page)
         case .artists: whole(try await catalog.serverArtists(serverId: id))
         case .playlists: whole(try await app.core.remotePlaylists(platform: .subsonic, serverId: id))
+        case .favorites: SearchPage(songs: try await catalog.serverFavorites(serverId: id), collections: [], hasMore: false, cursor: nil)
         }
     }
 

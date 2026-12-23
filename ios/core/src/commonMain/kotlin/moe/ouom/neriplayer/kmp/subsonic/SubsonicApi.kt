@@ -102,6 +102,12 @@ internal class SubsonicApi(private val http: HttpTransport) {
             .list("song").mapNotNull { it.toSong(account) }
     }
 
+    /** 在服务器上加了星标的歌 */
+    suspend fun favorites(accountId: String): List<Song> {
+        val account = account(accountId)
+        return call(account, "getStarred2")["starred2"].list("song").mapNotNull { it.toSong(account) }.distinctBy { it.id }
+    }
+
     suspend fun playlists(accountId: String): List<CollectionRef> {
         val account = account(accountId)
         return call(account, "getPlaylists")["playlists"].list("playlist").mapNotNull { item ->
@@ -130,7 +136,7 @@ internal class SubsonicApi(private val http: HttpTransport) {
             }
             CollectionKind.PLAYLIST -> {
                 val playlist = call(account, "getPlaylist", id)["playlist"]
-                CollectionDetail(ref, playlist.string("comment").orEmpty(), playlist.list("entry").mapNotNull { it.toSong(account) })
+                CollectionDetail(ref, playlist.string("comment").orEmpty(), playlist.list("entry").mapNotNull { it.toSong(account) }.distinctBy { it.id })
             }
             else -> {
                 val album = call(account, "getAlbum", id)["album"]

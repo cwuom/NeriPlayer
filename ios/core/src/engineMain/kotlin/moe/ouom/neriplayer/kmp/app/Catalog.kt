@@ -135,6 +135,9 @@ class Catalog internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun serverArtists(serverId: String): List<CollectionRef> = guarded { subsonic.artists(serverId) }
 
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun serverFavorites(serverId: String): List<Song> = guarded { subsonic.favorites(serverId) }
+
     /** B 站音乐榜的首页卡片 */
     internal suspend fun biliCharts(): List<CollectionRef> = charts.all()
 

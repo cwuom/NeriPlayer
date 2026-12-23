@@ -96,6 +96,20 @@ class PlatformParsingTest {
     }
 
     @Test
+    fun serverPlaylistsAndFavoritesListEachSongOnce() = runTest {
+        val songs = """[{"id":"s1","title":"一"},{"id":"s2","title":"二"},{"id":"s1","title":"一"}]"""
+        val http = FakeHttp { request ->
+            val content = if ("/rest/getStarred2" in request.url) """"starred2":{"song":$songs}""" else """"playlist":{"id":"p1","name":"通勤","entry":$songs}"""
+            """{"subsonic-response":{"status":"ok","version":"1.16.1",$content}}"""
+        }
+        val api = SubsonicApi(http)
+        api.setAccounts(listOf(ServerAccount("acc", "家", "https://music.example.com", "user", "pass")))
+        val playlist = CollectionRef(Platform.SUBSONIC, CollectionKind.PLAYLIST, "acc/p1", "通勤")
+        assertEquals(listOf("一", "二"), api.favorites("acc").map { it.title })
+        assertEquals(listOf("一", "二"), api.detail(playlist).songs.map { it.title })
+    }
+
+    @Test
     fun unknownServerCoverHasNoAddress() = runTest {
         val api = SubsonicApi(FakeHttp { "{}" })
         assertNull(api.coverUrl("subsonic-cover:gone/c1", 300))
