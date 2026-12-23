@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
@@ -23,6 +25,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,17 +88,24 @@ private fun ModActionButton(action: ModIconAction) {
     }
 }
 
+/** 至少和自己一样高一样宽，字调大以后一个数字的角标还是圆的 */
 @Composable
 private fun ModBadge(text: String) {
-    if (text.isEmpty()) Badge() else Badge { Text(text.take(MAX_BADGE_CHARS), maxLines = 1) }
+    val side = with(LocalDensity.current) { MaterialTheme.typography.labelSmall.lineHeight.toDp() }
+    if (text.isEmpty()) Badge() else Badge(Modifier.defaultMinSize(minWidth = side, minHeight = side)) { Text(text.take(MAX_BADGE_CHARS), maxLines = 1) }
 }
 
 @Composable
 private fun ModActionMenu(actions: List<ModIconAction>) = Box {
     var open by remember { mutableStateOf(false) }
+    // 应用自己的页面上往往已经有三个点了，挨着放两个一样的分不出哪个是哪个
+    val placed = actions.all { it.owner.isNotEmpty() }
     HapticIconButton({ open = true }) {
         BadgedBox(badge = { if (actions.any { it.badge != null }) Badge() }) {
-            Icon(Icons.Filled.MoreVert, stringResource(CoreCommonR.string.cd_more_actions))
+            Icon(
+                if (placed) Icons.Outlined.Extension else Icons.Filled.MoreVert,
+                stringResource(if (placed) CoreCommonR.string.mod_page_title else CoreCommonR.string.cd_more_actions)
+            )
         }
     }
     DropdownMenu(open, onDismissRequest = { open = false }) {
@@ -114,7 +124,7 @@ private fun ModActionMenu(actions: List<ModIconAction>) = Box {
 }
 
 @Composable
-private fun ModMenuTitle(action: ModIconAction) = Column {
+private fun ModMenuTitle(action: ModIconAction) = Column(Modifier.padding(vertical = 6.dp)) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(action.title, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
         action.badge?.let { ModBadge(it) }
