@@ -32,7 +32,7 @@ struct LibraryView: View {
                 let inset = proxy.safeAreaInsets
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
-                        ForEach(app.settings.librarySources) { item in
+                        ForEach(app.settings.shownLibrarySources) { item in
                             ScrollView { page(item).padding(.bottom, 24).padding(.leading, inset.leading).padding(.trailing, inset.trailing) }
                                 .contentMargins(.bottom, inset.bottom, for: .automatic)
                                 .scrollDismissesKeyboard(.immediately)
@@ -61,7 +61,7 @@ struct LibraryView: View {
         }
         .onAppear {
             guard shown == nil else { return }
-            source = app.settings.librarySources.first ?? .local
+            source = app.settings.shownLibrarySources.first ?? .local
             shown = source
         }
         .onChange(of: source) { _, target in if shown != target { withAnimation(Motion.gentle) { shown = target } } }
@@ -91,7 +91,7 @@ private struct SourceBar: View {
         ScrollViewReader { reader in
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
-                    ForEach(app.settings.librarySources) { item in
+                    ForEach(app.settings.shownLibrarySources) { item in
                         let isSelected = item == selection
                         Button { selection = item } label: {
                             Text(item.title)
@@ -132,6 +132,7 @@ private struct SavedShelf: View {
     @AppStorage("library.saved.section") private var section = Section.playlists
     @State private var saved: [CollectionRef]?
     @State private var hot: [Bool: [ListenedSong]] = [:]
+    @State private var filter = ""
     @State private var isManaging = false
     @State private var isImporting = false
 
@@ -156,6 +157,7 @@ private struct SavedShelf: View {
                 hotRow("本月热点", detail: "最近 30 天听了 30 分钟以上的歌", monthly: true)
             }
         }
+        .onChange(of: section) { filter = "" }
         .sheet(isPresented: $isManaging) { ManageCollectionsSheet(items: shownItems, others: (saved ?? []).filter { !shownItems.contains($0) }) }
         .task(id: app.libraryRevision) {
             let list = try? await app.core.savedCollections()
@@ -190,8 +192,14 @@ private struct SavedShelf: View {
     @ViewBuilder
     private func list(_ items: [CollectionRef]?, empty: LocalizedStringKey, symbol: String) -> some View {
         if let items {
-            if items.isEmpty { ContentUnavailableView("还没有收藏", systemImage: symbol, description: Text(empty)).padding(.top, 40) }
-            CollectionRows(items: items, zoom: zoom) { item in
+            if items.count > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
+            let shown = items.filter { matches($0.title + " " + $0.subtitle, filter) }
+            if items.isEmpty {
+                ContentUnavailableView("还没有收藏", systemImage: symbol, description: Text(empty)).padding(.top, 40)
+            } else if shown.isEmpty {
+                ContentUnavailableView.search(text: filter).padding(.top, 30)
+            }
+            CollectionRows(items: shown, zoom: zoom) { item in
                 Button("取消收藏", systemImage: "star.slash", role: .destructive) { app.perform { try await app.core.setCollectionSaved(ref: item, saved: false) } }
             }
         } else {
@@ -338,7 +346,7 @@ private struct ServerShelf: View {
             }
             ForEach(app.accounts.servers, id: \.id) { server in
                 NavigationLink(value: Route.server(id: server.id, name: server.name)) {
-                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text(verbatim: server.address) }
+                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text("专辑、歌手和收藏") }
                 }
                 .buttonStyle(.plain)
                 RemoteRows(key: "server-\(server.id)", zoom: zoom) { try await $0.remotePlaylists(platform: .subsonic, serverId: server.id) }
@@ -590,8 +598,11 @@ struct LibraryTabsPage: View {
         @Bindable var settings = app.settings
         List {
             Section {
-                ForEach(settings.librarySources) { Text($0.title) }
-                    .onMove { settings.librarySources.move(fromOffsets: $0, toOffset: $1) }
+                ForEach(settings.shownLibrarySources) { Text($0.title) }.onMove { source, target in
+                    var next = settings.shownLibrarySources
+                    next.move(fromOffsets: source, toOffset: target)
+                    settings.librarySources = next + settings.librarySources.filter { !next.contains($0) }
+                }
             } footer: { Text("拖动调整媒体库标签的顺序，进入媒体库时默认打开第一个") }
             Button("恢复默认顺序") { withAnimation(Motion.gentle) { settings.librarySources = LibrarySource.allCases } }
                 .disabled(settings.librarySources == LibrarySource.allCases)

@@ -11,6 +11,17 @@ struct SyncPage: View {
         Form {
             section(.webdav)
             section(.github)
+            if !app.syncConnections.isEmpty {
+                @Bindable var settings = app.settings
+                Section {
+                    Picker("播放历史更新频率", selection: $settings.historySyncMinutes) {
+                        ForEach(AppSettings.historySyncChoices, id: \.self) { minutes in
+                            if minutes == 0 { Text("每次播放后立即同步").tag(0) } else { Text("每\(minutes)分钟同步").tag(minutes) }
+                        }
+                    }
+                    .onChange(of: settings.historySyncMinutes) { _, minutes in app.core.sync.historyIntervalMinutes = Int32(minutes) }
+                } footer: { Text("只影响听歌记录。改了歌单和收藏以后，总是过一会儿就自动同步。") }
+            }
             Section {} footer: {
                 Text("同步的内容有本地歌单、收藏、播放历史和听歌统计。音乐文件、下载和情绪识别结果留在各自的设备上。安卓和电脑版要先更新到新版同步格式。")
             }

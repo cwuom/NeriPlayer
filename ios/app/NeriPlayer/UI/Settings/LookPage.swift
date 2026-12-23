@@ -4,8 +4,6 @@ import SwiftUI
 /// 主题与背景：深浅色、主题色、背景图、播放页背景和应用图标
 struct LookPage: View {
     @Environment(AppModel.self) private var app
-    @State private var picked: PhotosPickerItem?
-    @State private var isReading = false
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -14,27 +12,9 @@ struct LookPage: View {
                 Picker("深浅色", selection: $settings.appearance) { ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) } }
                 AccentPicker()
             }
+            Section { WallpaperControls() } header: { Text("背景图片") } footer: { Text("铺在各个页面后面，播放页用的是封面的颜色，不受影响。") }
             Section {
-                let hasPicture = app.wallpaper.image != nil, isReading = isReading
-                PhotosPicker(selection: $picked, matching: .images) {
-                    HStack {
-                        Label(hasPicture ? "换背景图" : "选背景图", systemImage: "photo")
-                        Spacer()
-                        if isReading { ProgressView() }
-                    }
-                }
-                if app.wallpaper.image != nil {
-                    slider("模糊", value: $settings.look.wallpaperBlur, in: LookSettings.blurRange) { Text($0, format: .number.precision(.fractionLength(0))) }
-                    slider("浓淡", value: $settings.look.wallpaperOpacity, in: LookSettings.opacityRange) { Text($0, format: .percent.precision(.fractionLength(0))) }
-                    Button("清除背景", role: .destructive) { app.wallpaper.remove() }
-                }
-            } header: { Text("背景图片") } footer: { Text("铺在各个页面后面，播放页用的是封面的颜色，不受影响。") }
-            Section {
-                Picker("播放页背景", selection: $settings.look.playerBackground) {
-                    ForEach(PlayerBackgroundStyle.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.inline)
-                .labelsHidden()
+                BackgroundTiles().padding(.vertical, 6).alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
                 switch settings.look.playerBackground {
                 case .flowing: Toggle("跟着音乐起伏", isOn: $settings.look.followsMusic)
                 case .blurred:
@@ -43,33 +23,62 @@ struct LookPage: View {
                 case .plain: EmptyView()
                 }
             } header: { Text("播放页背景") } footer: { Text("低电量模式和“减弱动态效果”打开时，流体会停下来。") }
+            Section {
+                Picker("文字大小", selection: $settings.look.textSize) { ForEach(TextSize.allCases) { Text($0.title).tag($0) } }
+            } footer: { Text("只改这个应用里的文字，歌词字号在“歌词”里调。") }
             Section("应用图标") { AppIconPicker() }
         }
         .animation(Motion.gentle, value: app.wallpaper.image == nil)
         .animation(Motion.gentle, value: settings.look.playerBackground)
         .navigationTitle("主题与背景")
         .navigationBarTitleDisplayMode(.inline)
-        .onChange(of: settings.look.wallpaperBlur) { _, value in app.wallpaper.render(blur: value) }
         .onChange(of: settings.look.followsMusic) { app.sound.reload() }
         .onChange(of: settings.look.playerBackground) { app.sound.reload() }
+    }
+}
+
+/// 选背景图，再调模糊和浓淡
+struct WallpaperControls: View {
+    @Environment(AppModel.self) private var app
+    @State private var picked: PhotosPickerItem?
+    @State private var isReading = false
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        let hasPicture = app.wallpaper.image != nil, isReading = isReading
+        PhotosPicker(selection: $picked, matching: .images) {
+            HStack {
+                Label(hasPicture ? "换背景图" : "选背景图", systemImage: "photo")
+                Spacer()
+                if isReading { ProgressView() }
+            }
+            .contentShape(.rect)
+        }
+        .onChange(of: settings.look.wallpaperBlur) { _, value in app.wallpaper.render(blur: value) }
         .onChange(of: picked) { _, item in
             guard let item else { return }
-            isReading = true
+            self.isReading = true
             Task {
                 let data = try? await item.loadTransferable(type: Data.self)
                 let isSet = if let data { await app.wallpaper.set(data, blur: settings.look.wallpaperBlur) } else { false }
-                isReading = false
+                self.isReading = false
                 picked = nil
                 if !isSet { app.show("这张图片打不开，换一张试试", symbol: "photo.badge.exclamationmark") }
             }
         }
-    }
-
-    private func slider(_ title: LocalizedStringKey, value: Binding<Double>, in range: ClosedRange<Double>, @ViewBuilder label: (Double) -> Text) -> some View {
-        VStack(spacing: 6) {
-            LabeledContent(title) { label(value.wrappedValue).monospacedDigit() }
-            Slider(value: value, in: range) { Text(title) }
+        if hasPicture {
+            slider("模糊", value: $settings.look.wallpaperBlur, in: LookSettings.blurRange) { Text($0, format: .number.precision(.fractionLength(0))) }
+            slider("浓淡", value: $settings.look.wallpaperOpacity, in: LookSettings.opacityRange) { Text($0, format: .percent.precision(.fractionLength(0))) }
+            Button("清除背景", role: .destructive) { app.wallpaper.remove() }
         }
+    }
+}
+
+@MainActor
+private func slider(_ title: LocalizedStringKey, value: Binding<Double>, in range: ClosedRange<Double>, @ViewBuilder label: (Double) -> Text) -> some View {
+    VStack(spacing: 6) {
+        LabeledContent(title) { label(value.wrappedValue).monospacedDigit() }
+        Slider(value: value, in: range) { Text(title) }
     }
 }
 
@@ -118,6 +127,7 @@ struct AccentPicker: View {
                         if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false) }
                     }
             }
+            if selection == .custom || !app.settings.look.savedAccents.isEmpty { SavedAccents().transition(.opacity) }
         }
         .padding(.vertical, 4)
         .haptic(.selection, trigger: selection)
@@ -128,6 +138,46 @@ struct AccentPicker: View {
             app.settings.look.customAccent = AccentShade.hex(UIColor(color))
             app.settings.accent = .custom
         })
+    }
+}
+
+/// 自己调出来的颜色可以存几个，换来换去不用重新找
+private struct SavedAccents: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let look = app.settings.look, isCustom = app.settings.accent == .custom
+        ScrollView(.horizontal) {
+            HStack(spacing: 12) {
+                ForEach(look.savedAccents, id: \.self) { hex in
+                    Button {
+                        withAnimation(Motion.snappy) {
+                            app.settings.look.customAccent = hex
+                            app.settings.accent = .custom
+                        }
+                    } label: {
+                        Circle().fill(Color(hex: hex)).frame(width: 26, height: 26)
+                            .overlay { Circle().strokeBorder(.background, lineWidth: 2.5).padding(2).opacity(isCustom && look.customAccent == hex ? 1 : 0) }
+                            .contentShape(.circle.inset(by: -6))
+                    }
+                    .buttonStyle(.pressable)
+                    .contextMenu {
+                        Button("删除该颜色", systemImage: "trash", role: .destructive) { withAnimation(Motion.gentle) { app.settings.look.savedAccents.removeAll { $0 == hex } } }
+                    }
+                    .accessibilityLabel("自定义颜色 \(String(format: "%06X", hex))")
+                    .accessibilityAddTraits(isCustom && look.customAccent == hex ? .isSelected : [])
+                }
+                if isCustom, !look.savedAccents.contains(look.customAccent), look.savedAccents.count < LookSettings.savedAccentLimit {
+                    Button("添加到取色盘", systemImage: "plus") { withAnimation(Motion.gentle) { app.settings.look.savedAccents.append(look.customAccent) } }
+                        .font(.footnote)
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                }
+            }
+            .padding(.vertical, 3)
+        }
+        .scrollIndicators(.hidden)
+        .scrollClipDisabled()
     }
 }
 
@@ -202,9 +252,10 @@ struct HomeLayoutPage: View {
 
     var body: some View {
         let layout = app.settings.home
+        let shown = layout.blocks(isInternational: app.settings.content.isInternational)
         List {
             Section {
-                ForEach(layout.blocks) { block in
+                ForEach(shown) { block in
                     Toggle(isOn: .init(get: { !layout.hidden.contains(block.id) }, set: { isOn in
                         if isOn { app.settings.home.hidden.remove(block.id) } else { app.settings.home.hidden.insert(block.id) }
                     })) {
@@ -217,7 +268,7 @@ struct HomeLayoutPage: View {
                     }
                 }
                 .onMove { from, to in
-                    var blocks = layout.blocks
+                    var blocks = shown
                     blocks.move(fromOffsets: from, toOffset: to)
                     app.settings.home.order = blocks.map(\.id)
                 }

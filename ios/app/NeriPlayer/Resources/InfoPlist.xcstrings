@@ -1,18 +1,194 @@
 {
-  "sourceLanguage" : "zh-Hans",
-  "strings" : {
-    "NSLocalNetworkUsageDescription" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to connect to the music server on your home network" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用来连接你家里的音乐服务器" } }
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to connect to the music server on your home network"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用来连接你家里的音乐服务器"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sert à se connecter au serveur de musique de votre réseau domestique"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird zur Verbindung mit dem Musikserver in deinem Heimnetz genutzt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен для подключения к музыкальному серверу в вашей домашней сети"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ev ağınızdaki müzik sunucusuna bağlanmak için kullanılır"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se usa para conectar con el servidor de música de tu red doméstica"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usado para conectar ao servidor de música da sua rede doméstica"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve per collegarsi al server musicale sulla rete di casa"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用於連接你家中網路上的音樂伺服器"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ご自宅のネットワーク上の音楽サーバーに接続するために使用します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "집 네트워크의 음악 서버에 연결하는 데 사용합니다"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dipakai untuk terhubung ke server musik di jaringan rumah Anda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng để kết nối máy chủ nhạc trong mạng gia đình của bạn"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้เชื่อมต่อกับเซิร์ฟเวอร์เพลงในเครือข่ายภายในบ้านของคุณ"
+          }
+        }
       }
     },
-    "NSPhotoLibraryAddUsageDescription" : {
-      "localizations" : {
-        "en" : { "stringUnit" : { "state" : "translated", "value" : "Used to save covers and pictures to your photo library" } },
-        "zh-Hans" : { "stringUnit" : { "state" : "translated", "value" : "用来把封面和图片存进相册" } }
+    "NSPhotoLibraryAddUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to save covers and pictures to your photo library"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用来把封面和图片存进相册"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sert à enregistrer pochettes et images dans votre photothèque"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird zum Sichern von Covern und Bildern in deiner Fotomediathek genutzt"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен, чтобы сохранять обложки и картинки в медиатеку Фото"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapak ve görselleri fotoğraf arşivinize kaydetmek için kullanılır"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se usa para guardar portadas e imágenes en tu fototeca"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usado para salvar capas e imagens na sua fototeca"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve per salvare copertine e immagini nella libreria foto"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用於將封面和圖片儲存到你的照片圖庫"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ジャケットや画像を写真ライブラリに保存するために使用します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커버와 이미지를 사진 보관함에 저장하는 데 사용합니다"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dipakai untuk menyimpan sampul dan gambar ke galeri foto Anda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng để lưu ảnh bìa và hình ảnh vào thư viện ảnh của bạn"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้บันทึกรูปปกและรูปภาพลงในคลังรูปภาพของคุณ"
+          }
+        }
       }
     }
   },
-  "version" : "1.0"
+  "version": "1.0"
 }

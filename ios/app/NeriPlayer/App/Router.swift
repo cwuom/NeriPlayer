@@ -18,7 +18,7 @@ enum Route: Hashable {
     case shelf(ShelfId)
     case youtubeHome
     case songs
-    case group(kind: CollectionKind, name: String, artist: String, includesHeard: Bool = false)
+    case group(kind: CollectionKind, name: String, artist: String, key: String = "", includesHeard: Bool = false)
     case folder(path: String, name: String)
     case hot(monthly: Bool)
     case listening

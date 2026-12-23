@@ -52,17 +52,19 @@ struct ToastView: View {
     let toast: Toast
 
     var body: some View {
-        Label {
-            Text(toast.text).lineLimit(2)
-        } icon: {
-            Image(systemName: toast.symbol)
+        HStack(spacing: 14) {
+            Label {
+                Text(toast.text).lineLimit(2)
+            } icon: {
+                Image(systemName: toast.symbol)
+            }
+            if let action = toast.action { Button(action.title, action: action.run).buttonStyle(.plain).fontWeight(.semibold).foregroundStyle(.tint) }
         }
         .font(.subheadline.weight(.medium))
         .padding(.horizontal, 18)
         .padding(.vertical, 12)
         .glassSurface()
         .padding(.horizontal, 24)
-        .accessibilityAddTraits(.isStaticText)
     }
 }
 

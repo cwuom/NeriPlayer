@@ -17,26 +17,93 @@ nonisolated enum AudioTags {
         defer { try? source.close() }
         let picture = cover.flatMap(Picture.init)
         guard let head = try source.read(upToCount: 12), head.count == 12 else { throw Problem.damaged }
-        let bytes = [UInt8](head)
-        let plan: Plan
-        if head.starts(with: Data("fLaC".utf8)) {
-            guard let result = try flac(source, fields, picture, keepsRest) else { return false }
-            plan = result
-        } else if head[4..<8] == Data("ftyp".utf8) {
-            guard let result = try mp4(source, fields, picture) else { return false }
-            plan = result
-        } else if head.starts(with: Data("ID3".utf8)) || (bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0 && bytes[1] & 0x06 != 0) {
-            // 后两位是 0 的是裸 AAC，前面加一段它的播放器不一定认
-            guard let result = try id3(source, fields, picture, keepsRest) else { return false }
-            plan = result
-        } else {
-            return false
+        let result = switch Container(head) {
+        case .flac: try flac(source, fields, picture, keepsRest)
+        case .mp4: try mp4(source, fields, picture)
+        case .mp3: try id3(source, fields, picture, keepsRest)
+        case nil: Plan?.none
         }
+        guard let plan = result else { return false }
         let staged = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: staged) }
         try write(plan, from: source, to: staged)
         _ = try FileManager.default.replaceItemAt(url, withItemAt: staged)
         return true
+    }
+
+    /// 写到一半被系统结束时，旁边会留下一份没写完的副本。启动时清掉；正在写的都是刚建的，不会碰到
+    static func removeLeftovers(under folder: URL) {
+        let keys: [URLResourceKey] = [.creationDateKey, .isRegularFileKey]
+        guard let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys) else { return }
+        for case let url as URL in files {
+            let name = url.lastPathComponent
+            guard name.hasPrefix("."), name.hasSuffix(".tmp"), UUID(uuidString: String(name.dropFirst().dropLast(4))) != nil,
+                  let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                  let created = values.creationDate, created.timeIntervalSinceNow < -600
+            else { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
+    private enum Container {
+        case flac, mp4, mp3
+
+        init?(_ head: Data) {
+            let bytes = [UInt8](head)
+            if head.starts(with: Data("fLaC".utf8)) {
+                self = .flac
+            } else if bytes[4..<8].elementsEqual("ftyp".utf8) {
+                self = .mp4
+            } else if head.starts(with: Data("ID3".utf8)) || (bytes[0] == 0xff && bytes[1] & 0xe0 == 0xe0 && bytes[1] & 0x06 != 0) {
+                // 后两位是 0 的是裸 AAC，前面加一段它的播放器不一定认
+                self = .mp3
+            } else {
+                return nil
+            }
+        }
+    }
+
+    /// 文件里已经带着的歌词和封面各有多少字节
+    struct Embedded: Equatable, Sendable {
+        var lyricBytes = 0
+        var coverBytes = 0
+    }
+
+    /// 写不进去的格式返回 nil，和 `write` 认的是同一批
+    static func embedded(in url: URL) throws -> Embedded? {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        guard let head = try file.read(upToCount: 12), head.count == 12, let container = Container(head) else { return nil }
+        var found = Embedded()
+        switch container {
+        case .flac:
+            for block in try flacBlocks(file).blocks {
+                if block.type == 6 { found.coverBytes += Int(block.range.count) }
+                guard block.type == 4 else { continue }
+                guard let known = vorbisComments(try read(file, block.range.lowerBound, Int(block.range.count))) else { return nil }
+                for entry in known.entries where isLyrics(entry.prefix { $0 != UInt8(ascii: "=") }) { found.lyricBytes += entry.count }
+            }
+        case .mp3:
+            guard head.starts(with: Data("ID3".utf8)) else { return found }
+            guard head[3] >= 3, head[5] & 0xc0 == 0, let frames = allID3Frames(try read(file, 10, synchsafe(head[6..<10])), version: head[3]) else { return nil }
+            for frame in frames {
+                if frame.name == "APIC" { found.coverBytes += frame.body.count }
+                if frame.name == "USLT" || (frame.name == "TXXX" && isLyrics(Data((frameTitle(frame.body) ?? "").utf8))) { found.lyricBytes += frame.body.count }
+            }
+        case .mp4:
+            guard let movie = try movie(file) else { return nil }
+            // 每一项前面有 16 个字节的说明
+            for item in movie.items {
+                if item.type == "covr" { found.coverBytes += max(item.body.count - 16, 0) }
+                if item.type == "©lyr" || (item.type == "----" && isLyrics(Data(freeformName(item.body).utf8))) { found.lyricBytes += max(item.body.count - 16, 0) }
+            }
+        }
+        return found
+    }
+
+    /// 只算原文，译文和音译单独一项的不算有歌词
+    private static func isLyrics(_ name: Data) -> Bool {
+        ["LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS"].contains(String(decoding: name, as: UTF8.self).uppercased())
     }
 
     /// 新文件由几段拼成：自己写的内容，或者原文件里照搬的一段
@@ -113,7 +180,8 @@ nonisolated enum AudioTags {
             let isPlain = head[3] >= 3 && head[5] & 0xc0 == 0
             if keepsRest {
                 guard isPlain, let all = allID3Frames(try read(file, 10, size), version: head[3]) else { return nil }
-                kept = all.filter { !isReplaced($0, by: fields, picture) }
+                let replacesCover = replacedCover(all.map { $0.name == "APIC" ? id3PictureKind($0.body) : nil })
+                kept = all.enumerated().filter { index, frame in frame.name == "APIC" ? picture == nil || !replacesCover.contains(index) : !isReplaced(frame, by: fields) }.map(\.element)
             } else if isPlain {
                 kept = keptID3Frames(try read(file, 10, size), version: head[3])
             }
@@ -135,8 +203,8 @@ nonisolated enum AudioTags {
                 add("TXXX", Data([3]) + Data(field.name.utf8) + Data([0]) + text)
             }
         }
-        for frame in kept { add(frame.name, frame.body) }
         if let picture { add("APIC", Data([3]) + Data(picture.mime.utf8) + Data([0, 3, 0]) + picture.data) }
+        for frame in kept { add(frame.name, frame.body) }
         // 留一点空，以后改几个字不用整个重写
         frames += Data(count: 1024)
         return Plan(parts: [.bytes(Data("ID3".utf8) + Data([4, 0, 0]) + synchsafe(frames.count) + frames), .copy(audio..<total)])
@@ -162,22 +230,44 @@ nonisolated enum AudioTags {
 
     /// 有一项读不明白就返回 nil，免得写回去时把它弄丢
     private static func allID3Frames(_ data: Data, version: UInt8) -> [(name: String, body: Data)]? {
+        if version == 3 { return allID3Frames(data, hasPlainSizes: true) }
+        // 旧的 iTunes 写 2.4 版时，长度还按 2.3 版的写法
+        return allID3Frames(data, hasPlainSizes: false) ?? allID3Frames(data, hasPlainSizes: true)
+    }
+
+    private static func allID3Frames(_ data: Data, hasPlainSizes: Bool) -> [(name: String, body: Data)]? {
         var found: [(name: String, body: Data)] = []
         var offset = data.startIndex
         while offset + 10 <= data.endIndex, data[offset] != 0 {
-            let name = String(decoding: data[offset..<offset + 4], as: UTF8.self)
-            let sizeBytes = data[offset + 4..<offset + 8]
-            let size = version == 3 ? sizeBytes.reduce(0) { $0 << 8 | Int($1) } : synchsafe(sizeBytes)
+            let label = data[offset..<offset + 4], sizeBytes = data[offset + 4..<offset + 8]
+            guard label.allSatisfy({ 0x41...0x5a ~= $0 || 0x30...0x39 ~= $0 }), hasPlainSizes || sizeBytes.allSatisfy({ $0 < 0x80 }) else { return nil }
+            let name = String(decoding: label, as: UTF8.self)
+            let size = hasPlainSizes ? sizeBytes.reduce(0) { $0 << 8 | Int($1) } : synchsafe(sizeBytes)
             guard offset + 10 + size <= data.endIndex, data[offset + 9] == 0 else { return nil }
             if size > 0 { found.append((renamedFrames[name] ?? name, Data(data[offset + 10..<offset + 10 + size]))) }
             offset += 10 + size
         }
+        // 后面应该全是留白。不是的话，多半是某一项的长度读错了，跳到了别处
+        guard data[offset...].allSatisfy({ $0 == 0 }) else { return nil }
         return found
     }
 
-    private static func isReplaced(_ frame: (name: String, body: Data), by fields: [Field], _ picture: Picture?) -> Bool {
+    /// 换封面时要拿掉哪几张：标明是正面封面的；一张都没标的话，拿掉第一张。封底和内页留着
+    private static func replacedCover(_ kinds: [UInt32?]) -> Set<Int> {
+        let covers = kinds.indices.filter { kinds[$0] == frontCover }
+        return Set(covers.isEmpty ? Array(kinds.indices.filter { kinds[$0] != nil }.prefix(1)) : covers)
+    }
+
+    private static let frontCover: UInt32 = 3
+
+    /// 编码一个字节，接着是以 0 结尾的图片格式，再后面一个字节说明是哪种图
+    private static func id3PictureKind(_ body: Data) -> UInt32 {
+        guard let end = body.dropFirst().firstIndex(of: 0), end + 1 < body.endIndex else { return 0 }
+        return UInt32(body[end + 1])
+    }
+
+    private static func isReplaced(_ frame: (name: String, body: Data), by fields: [Field]) -> Bool {
         switch frame.name {
-        case "APIC": picture != nil
         case "USLT": fields.contains { $0.name == "LYRICS" }
         case "TXXX": fields.contains { frameTitle(frame.body)?.caseInsensitiveCompare($0.name) == .orderedSame }
         default: fields.contains { id3Frames[$0.name] == frame.name }
@@ -199,18 +289,30 @@ nonisolated enum AudioTags {
 
     // MARK: FLAC
 
-    private static func flac(_ file: FileHandle, _ fields: [Field], _ picture: Picture?, _ keepsRest: Bool) throws -> Plan? {
+    /// 每一块的内容在文件的哪一段，声音从哪里开始
+    private static func flacBlocks(_ file: FileHandle) throws -> (blocks: [(type: UInt8, range: Range<UInt64>)], audio: UInt64) {
         let total = try file.seekToEnd()
         var offset: UInt64 = 4
-        var blocks: [(type: UInt8, body: Data)] = []
+        var blocks: [(type: UInt8, range: Range<UInt64>)] = []
         while true {
             let header = try read(file, offset, 4)
-            let type = header[0] & 0x7f, length = header.dropFirst().reduce(0) { $0 << 8 | Int($1) }
-            // 1 是空白占位，4 是文字标签，6 是图片
-            if type != 1, !(type == 6 && picture != nil) { blocks.append((type, try read(file, offset + 4, length))) }
-            offset += 4 + UInt64(length)
-            if header[0] & 0x80 != 0 { break }
-            guard offset < total else { throw Problem.damaged }
+            let end = offset + 4 + header.dropFirst().reduce(0) { $0 << 8 | UInt64($1) }
+            guard end <= total else { throw Problem.damaged }
+            blocks.append((header[0] & 0x7f, offset + 4..<end))
+            offset = end
+            if header[0] & 0x80 != 0 { return (blocks, offset) }
+        }
+    }
+
+    private static func flac(_ file: FileHandle, _ fields: [Field], _ picture: Picture?, _ keepsRest: Bool) throws -> Plan? {
+        let total = try file.seekToEnd()
+        let layout = try flacBlocks(file)
+        // 1 是空白占位，4 是文字标签，6 是图片
+        var blocks: [(type: UInt8, body: Data)] = try layout.blocks.filter { $0.type != 1 }
+            .map { ($0.type, try read(file, $0.range.lowerBound, Int($0.range.count))) }
+        if picture != nil {
+            let replaced = replacedCover(blocks.map { $0.type == 6 ? $0.body.prefix(4).reduce(0) { $0 << 8 | UInt32($1) } : nil })
+            blocks = blocks.enumerated().filter { !replaced.contains($0.offset) }.map(\.element)
         }
         var old = (vendor: Data("NeriPlayer".utf8), entries: [Data]())
         if let block = blocks.first(where: { $0.type == 4 }) {
@@ -226,20 +328,21 @@ nonisolated enum AudioTags {
         blocks.insert((4, comments), at: min(1, blocks.count))
         if let picture {
             let size = picture.size
-            var body = big(3) + big(UInt32(picture.mime.utf8.count)) + Data(picture.mime.utf8)
+            var body = big(frontCover) + big(UInt32(picture.mime.utf8.count)) + Data(picture.mime.utf8)
             body += big(0) + big(size.width) + big(size.height) + big(24) + big(0) + big(UInt32(picture.data.count)) + picture.data
-            blocks.append((6, body))
+            // 长度只有三个字节，超过 16 MB 的图放不进去
+            guard body.count < 1 << 24 else { return nil }
+            blocks.insert((6, body), at: min(2, blocks.count))
         }
         blocks.append((1, Data(count: 1024)))
         var head = Data("fLaC".utf8)
         for (index, block) in blocks.enumerated() {
-            // 长度只有三个字节，超过 16 MB 的图放不进去
-            guard block.body.count < 1 << 24 else { continue }
+            guard block.body.count < 1 << 24 else { return nil }
             head.append(block.type | (index == blocks.count - 1 ? 0x80 : 0))
             head += big(UInt32(block.body.count)).dropFirst()
             head += block.body
         }
-        return Plan(parts: [.bytes(head), .copy(offset..<total)])
+        return Plan(parts: [.bytes(head), .copy(layout.audio..<total)])
     }
 
     /// 有一条读不全就返回 nil
@@ -271,7 +374,15 @@ nonisolated enum AudioTags {
     private static let atoms = ["TITLE": "©nam", "ARTIST": "©ART", "ALBUM": "©alb", "ALBUMARTIST": "aART", "LYRICS": "©lyr"]
     private static let maxHeader = 32 << 20
 
-    private static func mp4(_ file: FileHandle, _ fields: [Field], _ picture: Picture?) throws -> Plan? {
+    /// 文件头拆开以后的样子，歌名、歌词和封面都在 `items` 里
+    private struct Movie {
+        var range: Range<UInt64>
+        var boxes: [Box]
+        var userData: [Box]
+        var items: [Box]
+    }
+
+    private static func movie(_ file: FileHandle) throws -> Movie? {
         let total = try file.seekToEnd()
         var offset: UInt64 = 0
         var moov: Range<UInt64>?
@@ -295,9 +406,8 @@ nonisolated enum AudioTags {
         guard let moov, !seen.contains("sidx"), moov.count <= maxHeader else { return nil }
         let body = try read(file, moov.lowerBound, Int(moov.count)).dropFirst(8)
         // 有一格读不明白就整个不写，写回去会把它弄丢
-        guard var boxes = children(Data(body)) else { return nil }
-        let udta = boxes.firstIndex { $0.type == "udta" }
-        guard var userData = udta == nil ? [] : children(boxes[udta!].body) else { return nil }
+        guard let boxes = children(Data(body)) else { return nil }
+        guard var userData = boxes.first(where: { $0.type == "udta" }).map({ children($0.body) }) ?? [] else { return nil }
         var items: [Box] = []
         if let old = userData.firstIndex(where: { $0.type == "meta" }) {
             let meta = userData[old].body
@@ -309,6 +419,13 @@ nonisolated enum AudioTags {
             }
             userData.remove(at: old)
         }
+        return Movie(range: moov, boxes: boxes, userData: userData, items: items)
+    }
+
+    private static func mp4(_ file: FileHandle, _ fields: [Field], _ picture: Picture?) throws -> Plan? {
+        guard let movie = try movie(file) else { return nil }
+        let total = try file.seekToEnd(), moov = movie.range
+        var (boxes, userData, items) = (movie.boxes, movie.userData, movie.items)
         let replaced = Set(fields.compactMap { atoms[$0.name] } + (picture == nil ? [] : ["covr"]))
         let freeform = Set(fields.map(\.name))
         items.removeAll { replaced.contains($0.type) || ($0.type == "----" && freeform.contains(freeformName($0.body))) }
@@ -326,7 +443,7 @@ nonisolated enum AudioTags {
         let list = box("ilst", items.reduce(into: Data()) { $0 += box($1.type, $1.body) })
         userData.append(Box(type: "meta", body: big(0) + handler + list))
         let packed = Box(type: "udta", body: userData.reduce(into: Data()) { $0 += box($1.type, $1.body) })
-        if let udta { boxes[udta] = packed } else { boxes.append(packed) }
+        if let udta = boxes.firstIndex(where: { $0.type == "udta" }) { boxes[udta] = packed } else { boxes.append(packed) }
         let size = boxes.reduce(8) { $0 + 8 + $1.body.count }
         let growth = Int64(size) - Int64(moov.count)
         // 声音数据排在文件头后面时，它在文件里的位置整个往后挪了

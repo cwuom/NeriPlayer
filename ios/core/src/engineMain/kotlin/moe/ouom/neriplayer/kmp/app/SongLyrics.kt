@@ -99,13 +99,13 @@ class SongLyrics internal constructor(private val repository: LyricsRepository, 
         preview = LyricsAssembler.fromText(lyrics, durationMs, translatedLyrics)
     )
 
-    /** 同步里只认得这两家，和安卓一样 */
-    private val LyricSource.syncName: String?
-        get() = when (this) {
-            LyricSource.NETEASE -> MusicPlatform.CLOUD_MUSIC.name
-            LyricSource.QQ -> MusicPlatform.QQ_MUSIC.name
-            else -> null
-        }
-
     private companion object { const val MAX_OFFSET_MS = 5_000L }
 }
+
+/** 同步里只认得这两家，和安卓一样 */
+internal val LyricSource.syncName: String?
+    get() = when (this) {
+        LyricSource.NETEASE -> MusicPlatform.CLOUD_MUSIC.name
+        LyricSource.QQ -> MusicPlatform.QQ_MUSIC.name
+        else -> null
+    }

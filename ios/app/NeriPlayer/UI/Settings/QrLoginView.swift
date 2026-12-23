@@ -161,14 +161,7 @@ struct PasteLoginView: View {
             }
             if let failure { Label(String(localized: failure), systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             Section {
-                Button(action: signIn) {
-                    HStack {
-                        Text(isBusy ? "正在登录…" : "登录").fontWeight(.semibold)
-                        if isBusy { ProgressView().padding(.leading, 6) }
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-                .disabled(isBusy || text.trimmed.isEmpty)
+                SignInButton(isBusy: isBusy, isReady: !text.trimmed.isEmpty, action: signIn)
             } footer: { Text("Cookie 等于你的登录身份，不要发给别人。它只存在这台设备的钥匙串里。") }
         }
         .onChange(of: text) { failure = nil }

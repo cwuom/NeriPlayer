@@ -37,8 +37,21 @@ data class DownloadRecord(
     val quality: String?
 )
 
+/** 刚从“本地文件”里移走的歌 */
+class HiddenSongs internal constructor(internal val rows: List<Row>) {
+    val count: Int get() = rows.size
+
+    internal class Row(
+        val key: String, val path: String, val size: Long, val modifiedAt: Long, val addedAt: Long, val albumArtist: String, val year: Long
+    )
+}
+
 /** 扫描到的一个本地文件 */
-data class LocalFile(val song: Song, val relativePath: String, val sizeBytes: Long, val modifiedAt: Long)
+data class LocalFile(
+    val song: Song, val relativePath: String, val sizeBytes: Long, val modifiedAt: Long,
+    /** 专辑归类要用，没写时为空和 0 */
+    val albumArtist: String = "", val year: Int = 0
+)
 
 data class PlayedSong(val song: Song, val playCount: Int, val lastPlayedAt: Long)
 
@@ -242,12 +255,15 @@ internal class LibraryStore(private val context: LibraryContext) {
     // endregion
 
     /** 喜欢、歌单、本地和下载里的歌，每首只出现一次，连同加进来的时间，新的在前 */
-    suspend fun librarySongs(): List<Pair<Song, Long>> = database.use {
+    suspend fun librarySongs(): List<ShelvedSong> = database.use {
         query(
-            "SELECT s.payload, MAX(a.added_at) FROM (SELECT song_key, added_at FROM playlist_items " +
-                "UNION ALL SELECT song_key, added_at FROM local_songs UNION ALL SELECT song_key, completed_at FROM downloads) a " +
-                "JOIN songs s ON s.song_key = a.song_key GROUP BY a.song_key ORDER BY 2 DESC"
-        ) { row -> readSong(row)?.let { it to row.getLong(1) } }.filterNotNull()
+            "SELECT s.payload, a.added, l.album_artist, l.year FROM (SELECT song_key, MAX(added_at) AS added FROM (" +
+                "SELECT song_key, added_at FROM playlist_items UNION ALL SELECT song_key, added_at FROM local_songs " +
+                "UNION ALL SELECT song_key, completed_at FROM downloads) GROUP BY song_key) a " +
+                "JOIN songs s ON s.song_key = a.song_key LEFT JOIN local_songs l ON l.song_key = a.song_key ORDER BY a.added DESC"
+        ) { row ->
+            readSong(row)?.let { ShelvedSong(it, row.getLong(1), if (row.isNull(2)) "" else row.getText(2), if (row.isNull(3)) 0 else row.getLong(3).toInt()) }
+        }.filterNotNull()
     }
 
     // region 本地歌曲
@@ -276,12 +292,29 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun hiddenFileCount(): Int = database.use { hiddenFiles().size }
 
-    /** 只从“本地文件”里移走，文件和其他歌单不受影响 */
-    suspend fun hideLocalSongs(keys: List<String>) = context.change {
-        keys.chunked(MAX_ARGUMENTS).forEach { part ->
-            setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, hiddenFiles() + stamps(part)))
-            executeEach("DELETE FROM local_songs WHERE song_key = ?", part) { arrayOf(it) }
+    /** 只从“本地文件”里移走，文件和其他歌单不受影响。返回的内容用来撤销 */
+    suspend fun hideLocalSongs(keys: List<String>): HiddenSongs {
+        val rows = mutableListOf<HiddenSongs.Row>()
+        context.change {
+            keys.chunked(MAX_ARGUMENTS).forEach { part ->
+                rows += query(
+                    "SELECT song_key, relative_path, size_bytes, modified_at, added_at, album_artist, year FROM local_songs " +
+                        "WHERE song_key IN (${part.joinToString(",") { "?" }})", *part.toTypedArray()
+                ) { HiddenSongs.Row(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3), it.getLong(4), it.getText(5), it.getLong(6)) }
+                setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, hiddenFiles() + stamps(part)))
+                executeEach("DELETE FROM local_songs WHERE song_key = ?", part) { arrayOf(it) }
+            }
         }
+        return HiddenSongs(rows)
+    }
+
+    /** 撤销刚才的移除，加进来的时间也不变。期间文件被删掉的，下次扫描会再清理 */
+    suspend fun unhideLocalSongs(hidden: HiddenSongs) = context.change {
+        val paths = hidden.rows.mapTo(HashSet()) { it.path }
+        setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, hiddenFiles().filterKeys { it !in paths }))
+        executeEach(
+            "INSERT OR IGNORE INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at, album_artist, year) VALUES (?, ?, ?, ?, ?, ?, ?)", hidden.rows
+        ) { arrayOf(it.key, it.path, it.size, it.modifiedAt, it.addedAt, it.albumArtist, it.year) }
     }
 
     /** 之后要重新扫描一次，移走的文件才会回来 */
@@ -290,10 +323,11 @@ internal class LibraryStore(private val context: LibraryContext) {
     /** [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外 */
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) {
         context.change {
+            val arrived = withoutHidden(changed)
             val rows = query("SELECT song_key, relative_path, size_bytes, added_at FROM local_songs") {
                 LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
             }
-            val files = if (changed.isEmpty() || rows.isEmpty()) changed else keepIdentity(rows, changed, existingPaths)
+            val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
             val stale = rows.filter { it.path !in existingPaths && it.key !in kept }.map { it.key }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
@@ -303,10 +337,21 @@ internal class LibraryStore(private val context: LibraryContext) {
             saveSongs(files.map { it.song })
             val addedAt = rows.associate { it.key to it.addedAt }
             val time = now()
-            executeEach("INSERT INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at) VALUES (?, ?, ?, ?, ?)", files) {
-                arrayOf(it.song.key, it.relativePath, it.sizeBytes, it.modifiedAt, addedAt[it.song.key] ?: time)
+            executeEach("INSERT INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at, album_artist, year) VALUES (?, ?, ?, ?, ?, ?, ?)", files) {
+                arrayOf(it.song.key, it.relativePath, it.sizeBytes, it.modifiedAt, addedAt[it.song.key] ?: time, it.albumArtist, it.year)
             }
         }
+    }
+
+    /** 扫描途中被移走的，扫完不能又放回来。大小没变就还是那个文件，顺便记下新的修改时间，下次不用再读 */
+    private fun Database.Session.withoutHidden(changed: List<LocalFile>): List<LocalFile> {
+        val hidden = hiddenFiles()
+        if (hidden.isEmpty()) return changed
+        val (still, visible) = changed.partition { hidden[it.relativePath]?.substringBefore(':') == it.sizeBytes.toString() }
+        if (still.isNotEmpty()) {
+            setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, hidden + still.associate { it.relativePath to "${it.sizeBytes}:${it.modifiedAt}" }))
+        }
+        return visible
     }
 
     private class LocalRow(val key: String, val path: String, val size: Long, val addedAt: Long)

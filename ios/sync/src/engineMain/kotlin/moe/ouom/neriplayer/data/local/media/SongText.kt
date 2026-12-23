@@ -20,3 +20,6 @@ internal object LocalSongSupport {
 
     private val LOCAL_NAMES = setOf("本地文件", "Local Files")
 }
+
+/** 安卓还要清理早期收藏导入时拼在专辑名前的来源，iOS 没有那样的数据 */
+fun SongItem.libraryAlbumTitle(): String = album.trim().takeUnless(LocalSongSupport::isPlaceholderAlbum).orEmpty()

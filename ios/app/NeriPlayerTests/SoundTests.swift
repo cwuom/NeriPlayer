@@ -12,7 +12,7 @@ struct SoundTests {
         return MusicCore(
             config: CoreConfig(
                 databasePath: folder.appending(path: "library.db").path, documentsPath: folder.path, downloadsPath: folder.path,
-                syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", language: "zh"
+                syncPath: folder.path, syncCachePath: folder.path, deviceName: "test"
             ),
             vault: KeychainVault()
         ).sound

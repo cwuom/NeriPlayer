@@ -57,6 +57,9 @@ internal class YouTubeAccount(
         return profile ?: ("YouTube" to null)
     }
 
+    /** 问一次平台现在的昵称和头像；登录已经失效时抛出 [ErrorKind.LOGIN_REQUIRED] */
+    suspend fun profile(): Pair<String, String?>? = YouTubeLogin.profile(api.music("account/account_menu", personal = true) {})
+
     suspend fun signOut() = lock.withLock {
         adopt(null)
         save(null)

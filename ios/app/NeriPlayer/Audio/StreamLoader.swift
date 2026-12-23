@@ -464,6 +464,7 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
 
     private func makeSession() -> URLSession {
         let configuration = URLSessionConfiguration.ephemeral
+        NetworkRoute.prepare(configuration)
         configuration.urlCache = nil
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil

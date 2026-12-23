@@ -1,4 +1,5 @@
 import Foundation
+import NeriCore
 import Testing
 @testable import NeriPlayer
 
@@ -26,16 +27,110 @@ struct SettingsTests {
         }
     }
 
+    /// 旧版本存下的设置里没有新加的项，认不出的值也不能让整份设置作废
+    @Test func olderLookSettingsKeepTheirValues() {
+        let look = SettingsCoder.decode(Data(#"{"customAccent":255,"controlSize":"huge","textSize":"large"}"#.utf8), fallback: LookSettings())
+        #expect(look.customAccent == 255 && look.textSize == .large)
+        #expect(look.controlSize == .medium && look.lyricControlSize == .medium && look.savedAccents.isEmpty)
+    }
+
+    @Test func resetBringsEverythingBackExceptTheWelcome() throws {
+        let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.hasOnboarded = true
+        settings.acceptedStatement = Statement.version
+        settings.look.controlSize = .large
+        settings.historySyncMinutes = 30
+        settings.cacheLimitMegabytes = 0
+        settings.reset()
+        #expect(settings.look == LookSettings() && settings.historySyncMinutes == 10 && settings.cacheLimitMegabytes == 1024)
+        #expect(settings.hasOnboarded && settings.hasConsented)
+        let reopened = AppSettings(store: store)
+        #expect(reopened.look == LookSettings() && reopened.hasConsented)
+    }
+
+    /// 只崩过一次可能是碰巧，连着两次才停下来
+    @Test func safeModeWaitsForTheSecondCrash() {
+        #expect(!LaunchGuard.shouldPause(after: 0) && !LaunchGuard.shouldPause(after: 1) && LaunchGuard.shouldPause(after: 2))
+    }
+
+    /// 只有窗口出来以后没用上的才算，系统在后台拉起来又收走的不算
+    @Test func backgroundLaunchesAreNotCounted() {
+        let store = UserDefaults.standard, key = "launch.unfinished", saved = store.integer(forKey: key)
+        defer { store.set(saved, forKey: key) }
+        LaunchGuard.settled()
+        LaunchGuard.begin()
+        #expect(store.integer(forKey: key) == 1, "建根状态时崩溃也要算")
+        LaunchGuard.built()
+        #expect(store.integer(forKey: key) == 0)
+    }
+
+    /// 没自己选过平台时，搜索默认跟着地区走
+    @Test func theFirstSearchPlatformFollowsTheRegion() throws {
+        let name = "test.region.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.content.region = .mainland
+        #expect(settings.searchPlatform == .netease)
+        settings.content.region = .international
+        #expect(settings.searchPlatform == .youtube)
+        settings.searchPlatform = .bilibili
+        settings.content.region = .mainland
+        #expect(settings.searchPlatform == .bilibili && AppSettings(store: store).searchPlatform == .bilibili)
+    }
+
+    /// 引导的进度条按章节走，每一步都要落在某一章里，顺序不能倒回去
+    @Test func welcomeStepsFollowTheirChapters() {
+        let chapters = WelcomeStep.allCases.map(\.chapter.rawValue)
+        #expect(chapters == chapters.sorted() && Set(chapters).count == WelcomeChapter.allCases.count)
+        #expect(WelcomeStep.privacy.rawValue < WelcomeStep.accounts.rawValue)
+        #expect(Set(WelcomeStep.allCases.map(\.page)).count == WelcomeStep.allCases.count - 1)
+    }
+
     /// 旧版本存下的顺序里没有新加的板块，它要补在后面而不是消失
     @Test func homeKeepsNewBlocks() {
         var layout = HomeLayout()
-        let all = layout.blocks
+        let all = layout.blocks(isInternational: false)
         #expect(all.count > 2)
         layout.order = [all[2].id, "gone", all[0].id]
-        #expect(layout.blocks.count == all.count)
-        #expect(layout.blocks.first?.id == all[2].id)
+        #expect(layout.blocks(isInternational: false).count == all.count)
+        #expect(layout.blocks(isInternational: false).first?.id == all[2].id)
         layout.hidden = [all[0].id]
-        #expect(!layout.visible.contains { $0.id == all[0].id })
+        #expect(!layout.visible(isInternational: false).contains { $0.id == all[0].id })
+    }
+
+    @Test func regionDecidesWhatComesFirst() {
+        var content = ContentSettings()
+        content.region = .mainland
+        #expect(content.streamingPlatforms == [.netease, .bilibili, .youtube])
+        #expect(HomeLayout().blocks(isInternational: content.isInternational).count == HomeLayout().blocks(isInternational: true).count)
+        content.region = .international
+        #expect(content.searchPlatforms(hasServer: true) == [.youtube, .netease, .bilibili, .subsonic, .local])
+        #expect(HomeLayout().blocks(isInternational: true)[2] == .shelf(.youtubePicks))
+    }
+
+    /// 拖动排序时，眼下看不到的平台留在原来的位置
+    @Test func searchOrderKeepsHiddenPlatforms() {
+        var content = ContentSettings()
+        content.region = .mainland
+        content.setSearchOrder([.local, .youtube, .netease, .bilibili])
+        #expect(content.searchPlatforms(hasServer: true) == [.local, .youtube, .netease, .bilibili, .subsonic])
+        content.usesYouTube = false
+        #expect(content.searchPlatforms(hasServer: false) == [.local, .netease, .bilibili])
+        content.setSearchOrder([.bilibili, .local, .netease])
+        content.usesYouTube = true
+        #expect(content.searchPlatforms(hasServer: false) == [.bilibili, .youtube, .local, .netease])
+    }
+
+    @Test func proxyAddressesAreChecked() throws {
+        let route = try #require(NetworkRoute.rules.proxy(isSocks: true, host: " 10.0.0.2 ", port: "1080"))
+        #expect(route.uri == "socks5://10.0.0.2:1080")
+        #expect(NetworkRoute.rules.savedProxy(uri: route.uri) == route)
+        #expect(NetworkRoute.rules.proxy(isSocks: false, host: "bad host", port: "80") == nil)
+        #expect(NetworkRoute.rules.resolver(url: "http://dns.example/dns-query") == nil)
+        #expect(NetworkRoute.rules.resolver(url: "https://dns.google/dns-query")?.title == "Google")
+        #expect(NetworkRoute.rules.resolver(url: "https://dns.example/q")?.servers.isEmpty == true)
     }
 
     @Test func outputButtonStaysInTheMiddle() {
@@ -73,5 +168,21 @@ struct SettingsTests {
         song.isMoving = false
         #expect(song.interval == nil)
         #expect(try JSONDecoder().decode(NowPlayingSnapshot.self, from: JSONEncoder().encode(song)) == song)
+    }
+
+    /// 每一类只算一次，加起来就是文件夹里的全部
+    @Test func storageIsCountedOnce() async throws {
+        let root = URL.temporaryDirectory.appending(path: "storage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appending(path: "documents"), support = root.appending(path: "support"), downloads = documents.appending(path: "NeriPlayer")
+        for (folder, name, size) in [(downloads, "a.flac", 40), (documents, "b.mp3", 20), (support, "library.db", 30), (support.appending(path: "vocal/deep"), "w.bin", 50), (support, "traffic.json", 1)] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(count: size << 10).write(to: folder.appending(path: name))
+        }
+        let usage = await StorageUsage.measure(caches: [], documents: documents, support: support, downloads: downloads)
+        #expect(usage.bytes == StorageUsage.bytes(at: documents) + StorageUsage.bytes(at: support))
+        #expect(usage.groups[1].items.map { $0.bytes > 0 } == [true, true, false])
+        #expect(usage.groups[2].items.count == 3)
+        #expect(StorageUsage.bytes(at: root.appending(path: "missing")) == 0)
     }
 }

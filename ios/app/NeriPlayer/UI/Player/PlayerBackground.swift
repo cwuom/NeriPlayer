@@ -3,28 +3,40 @@ import SwiftUI
 
 /// 播放页背景，三种都和安卓一致：流动的颜色、模糊的封面，或者只有一层从封面取来的暗色
 struct PlayerBackground: View {
+    /// 引导页里的预览没有正在放的歌，自己带一张封面和颜色
+    struct Sample {
+        let palette: CoverPalette
+        let artwork: UIImage?
+    }
+
+    var sample: Sample?
+    /// 空着用设置里选的
+    var style: PlayerBackgroundStyle?
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @State private var lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     var body: some View {
-        let look = app.settings.look, palette = app.player.backdrop.palette, scene = app.mods.scene
+        let look = app.settings.look, palette = sample?.palette ?? app.player.backdrop.palette
+        // 设置里的预览只看这一种背景本来的样子
+        let scene = sample == nil ? app.mods.scene : .plain
         ZStack {
-            switch look.playerBackground {
+            switch style ?? look.playerBackground {
             case _ where scene.background != nil: CalmColor(palette: palette)
             case .flowing where FluidBackground.isSupported:
                 FluidBackground(
-                    palette: palette.tuned(by: scene.tuning), speed: scene.tuning?.speed ?? 1, reactivity: Float(scene.tuning?.reactivity ?? 1), isMoving: !reduceMotion && !lowPower && scenePhase != .background, isPlaying: app.player.isAdvancing,
-                    pulse: look.followsMusic ? { app.sound.pulse() } : nil
+                    palette: palette.tuned(by: scene.tuning), speed: scene.tuning?.speed ?? 1, reactivity: Float(scene.tuning?.reactivity ?? 1),
+                    isMoving: !reduceMotion && !lowPower && scenePhase != .background, isPlaying: sample != nil || app.player.isAdvancing,
+                    pulse: look.followsMusic && sample == nil ? { app.sound.pulse() } : nil
                 )
-            case .blurred: BlurredCover(image: app.player.artwork, blur: look.coverBlur, shade: look.coverShade, palette: palette)
+            case .blurred: BlurredCover(image: sample == nil ? app.player.artwork : sample?.artwork, blur: look.coverBlur, shade: look.coverShade, palette: palette)
             default: CalmColor(palette: palette)
             }
             if let layer = scene.background { ModPicture(layer: layer, patience: ModPicture.backgroundPatience, shortSide: 540).id(layer.key) }
             ModLayers(layers: scene.backdrop)
         }
-        .ignoresSafeArea()
+        .ignoresSafeArea(edges: sample == nil ? .all : [])
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: DispatchQueue.main)) { _ in
             lowPower = ProcessInfo.processInfo.isLowPowerModeEnabled
         }

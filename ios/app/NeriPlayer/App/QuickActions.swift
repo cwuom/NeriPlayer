@@ -41,6 +41,7 @@ enum QuickAction: String, CaseIterable {
 /// SwiftUI 不管快捷操作，只能从场景代理里接
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        LaunchGuard.appeared()
         if let item = options.shortcutItem { Self.run(item) }
     }
 
@@ -48,7 +49,7 @@ final class SceneDelegate: NSObject, UIWindowSceneDelegate {
 
     @discardableResult
     private static func run(_ item: UIApplicationShortcutItem) -> Bool {
-        guard let action = QuickAction(rawValue: item.type) else { return false }
+        guard !LaunchGuard.isPaused, let action = QuickAction(rawValue: item.type) else { return false }
         action.run(app: .shared, router: .shared)
         return true
     }

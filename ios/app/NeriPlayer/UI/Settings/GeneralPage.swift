@@ -4,6 +4,7 @@ import SwiftUI
 struct GeneralPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
+    @State private var asksReset = false
 
     var body: some View {
         @Bindable var settings = app.settings
@@ -22,6 +23,16 @@ struct GeneralPage: View {
                 NavigationLink { LogPage().pageBackdrop() } label: { Text("运行日志") }
                 Button("重新看一遍欢迎页") { settings.hasOnboarded = false }
             }
+            Section {
+                Button("重置所有设置项", role: .destructive) { asksReset = true }
+            } footer: { Text("将所有应用设置恢复为默认值，不会清除登录状态和 Cookie。") }
+            .confirmationDialog("确认重置所有设置项？", isPresented: $asksReset, titleVisibility: .visible) {
+                Button("重置", role: .destructive) {
+                    withAnimation(Motion.gentle) { settings.reset() }
+                    app.settingsRestored()
+                    app.show("所有设置项已重置")
+                }
+            } message: { Text("歌单、下载、账号和同步连接都会留着。") }
         }
         .navigationTitle("通用")
         .navigationBarTitleDisplayMode(.inline)
@@ -136,6 +147,7 @@ struct AboutPage: View {
             Section {
                 Link("项目主页", destination: URL(string: "https://github.com/cwuom/NeriPlayer")!)
                 Link("反馈问题", destination: URL(string: "https://github.com/cwuom/NeriPlayer/issues")!)
+                NavigationLink("使用说明与隐私") { StatementPage().pageBackdrop() }
             } footer: { Text("NeriPlayer 不提供也不存储任何音乐，内容来自你登录的平台、你的服务器和你自己的文件。") }
             Section("开源许可") {
                 ForEach(Self.licenses, id: \.name) { item in

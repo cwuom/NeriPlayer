@@ -3,61 +3,94 @@ import SwiftUI
 @main
 struct NeriPlayerApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var app = AppModel.shared
-    @State private var router = Router.shared
+    @State private var isSafeMode = LaunchGuard.isSafeMode
     @Environment(\.scenePhase) private var scenePhase
 
-    init() { Router.shared.tab = AppModel.shared.settings.look.startPage.tab }
+    init() {
+        LaunchGuard.begin()
+        if !LaunchGuard.isSafeMode { Router.shared.tab = AppModel.shared.settings.look.startPage.tab }
+    }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(app)
-                .environment(router)
-                .tint(app.accentColor)
-                .environment(\.onAccent, app.settings.accent.onColor)
-                .preferredColorScheme(app.settings.appearance.scheme)
-                .task { await app.start() }
-                .onOpenURL { url in DeepLink.handle(url, app: app, router: router) }
+            // 安全模式下连根状态都不建，问题多半就出在那里
+            if isSafeMode { SafeModeView { isSafeMode = false } } else { MainView() }
         }
         // iPad 接键盘时的快捷键，按住 ⌘ 能看到全部
         .commands {
-            CommandMenu("播放控制") {
-                let player = app.player
-                Button(player.isPlaying ? "暂停" : "播放") { player.togglePlay() }.keyboardShortcut(.space, modifiers: []).disabled(!player.hasSong)
-                Button("下一首") { player.next() }.keyboardShortcut(.rightArrow).disabled(!player.hasSong)
-                Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow).disabled(!player.hasSong)
-                Button("打开播放页") { router.showsPlayer = true }.keyboardShortcut("l").disabled(!player.hasSong)
-                Divider()
-                Button("搜索") { router.tab = .explore }.keyboardShortcut("f")
-            }
+            if !isSafeMode { PlayerCommands() }
         }
-        .onChange(of: scenePhase) { _, phase in
-            app.together.sceneChanged(phase)
-            app.vocals.sceneChanged(phase)
-            // 随时可能被系统结束，进后台先把进度存好
-            if phase == .background {
-                app.core.player.persistNow()
-                app.syncBeforeSuspension()
-                app.saveTraffic()
-                app.wasInBackground = true
-                InsightSchedule.plan(app.settings.insight)
+        .onChange(of: scenePhase) { old, phase in
+            guard !isSafeMode else { return }
+            // 用着用着离开前台，说明这次打开没有问题
+            if old == .active { LaunchGuard.settled() }
+            AppModel.shared.sceneChanged(phase)
+        }
+    }
+}
+
+private struct MainView: View {
+    @State private var app = AppModel.shared
+    @State private var router = Router.shared
+
+    var body: some View {
+        RootView()
+            .environment(app)
+            .environment(router)
+            .tint(app.accentColor)
+            .environment(\.onAccent, app.settings.accent.onColor)
+            .preferredColorScheme(app.settings.appearance.scheme)
+            .onChange(of: app.settings.look.textSize, initial: true) { _, size in size.apply() }
+            .task {
+                await app.start()
+                try? await Task.sleep(for: .seconds(5))
+                LaunchGuard.settled()
             }
-            if phase == .active {
-                app.surfaces?.refreshWidgets()
-                app.surfaces?.updateActivity()
-                if app.isReady {
-                    app.core.sync.syncIfStale()
-                    app.mods.core.refreshToday()
-                }
-                app.checkFiles()
+            .onOpenURL { url in DeepLink.handle(url, app: app, router: router) }
+    }
+}
+
+private struct PlayerCommands: Commands {
+    var body: some Commands {
+        CommandMenu("播放控制") {
+            let player = AppModel.shared.player, router = Router.shared
+            Button(player.isPlaying ? "暂停" : "播放") { player.togglePlay() }.keyboardShortcut(.space, modifiers: []).disabled(!player.hasSong)
+            Button("下一首") { player.next() }.keyboardShortcut(.rightArrow).disabled(!player.hasSong)
+            Button("上一首") { player.previous() }.keyboardShortcut(.leftArrow).disabled(!player.hasSong)
+            Button("打开播放页") { router.showsPlayer = true }.keyboardShortcut("l").disabled(!player.hasSong)
+            Divider()
+            Button("搜索") { router.tab = .explore }.keyboardShortcut("f")
+        }
+    }
+}
+
+private extension AppModel {
+    func sceneChanged(_ phase: ScenePhase) {
+        together.sceneChanged(phase)
+        vocals.sceneChanged(phase)
+        // 随时可能被系统结束，进后台先把进度存好
+        if phase == .background {
+            core.player.persistNow()
+            syncBeforeSuspension()
+            saveTraffic()
+            wasInBackground = true
+            InsightSchedule.plan(settings.insight)
+        }
+        if phase == .active {
+            surfaces?.refreshWidgets()
+            surfaces?.updateActivity()
+            if isReady {
+                core.sync.syncIfStale()
+                mods.core.refreshToday()
             }
+            checkFiles()
         }
     }
 }
 
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        LaunchGuard.built()
         QuickAction.install()
         InsightSchedule.register()
         return true
@@ -70,10 +103,13 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     func applicationWillTerminate(_ application: UIApplication) {
+        guard !LaunchGuard.isPaused else { return }
         AppModel.shared.surfaces?.endActivityBeforeExit()
     }
 
     func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String, completionHandler: @escaping () -> Void) {
+        // 停在安全模式时先不收，系统下次打开时会再交过来
+        guard !LaunchGuard.isPaused else { return completionHandler() }
         let app = AppModel.shared
         Task { await app.start() }
         Task {

@@ -83,6 +83,11 @@ final class LocalLibrary {
         return await LocalScanner.saveCover(data, name: "edit-\(UUID().uuidString)", in: covers).map { coverScheme + $0 }
     }
 
+    /// 换掉文件里的封面之前，把原来那张留一份，编辑歌曲信息时可以换回去
+    nonisolated static func originalCover(of key: String) -> String {
+        "original-\(SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined())"
+    }
+
     /// 内嵌歌词或同名 .lrc 文件
     static func lyrics(for song: Song) async -> String? {
         guard let path = song.relativePath else { return nil }
@@ -124,8 +129,11 @@ nonisolated enum LocalScanner {
             func addNext() {
                 guard let file = iterator.next() else { return }
                 group.addTask {
-                    guard let song = await readSong(file.url, relativePath: file.path, covers: covers) else { return nil }
-                    return LocalFile(song: song, relativePath: file.path, sizeBytes: file.size, modifiedAt: file.modified)
+                    guard let (song, tags) = await readSong(file.url, relativePath: file.path, covers: covers) else { return nil }
+                    return LocalFile(
+                        song: song, relativePath: file.path, sizeBytes: file.size, modifiedAt: file.modified,
+                        albumArtist: tags.albumArtist, year: Int32(clamping: tags.year)
+                    )
                 }
             }
             for _ in 0..<4 { addNext() }
@@ -190,7 +198,7 @@ nonisolated enum LocalScanner {
         return target.lastPathComponent
     }
 
-    private static func readSong(_ url: URL, relativePath: String, covers: URL) async -> Song? {
+    private static func readSong(_ url: URL, relativePath: String, covers: URL) async -> (Song, AlbumTags)? {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         guard let (duration, playable, metadata) = try? await asset.load(.duration, .isPlayable, .metadata), playable else { return nil }
         let identifier = SHA256.hash(data: Data(relativePath.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
@@ -199,20 +207,35 @@ nonisolated enum LocalScanner {
         let title = await text(.commonKeyTitle, in: metadata) ?? guess.title
         let artist = await text(.commonKeyArtist, in: metadata) ?? guess.artist
         let album = await text(.commonKeyAlbumName, in: metadata) ?? ""
-        var cover: Data?
-        for item in metadata where item.commonKey == .commonKeyArtwork {
-            cover = try? await item.load(.dataValue)
-            if cover != nil { break }
-        }
-        if cover == nil, url.pathExtension.lowercased() == "flac" { cover = FlacPicture.read(from: url) }
-        let coverName = await saveCover(cover, name: identifier, in: covers)
-        return Song(
+        let coverName = await saveCover(await artwork(in: metadata, of: url), name: identifier, in: covers)
+        let tags = await AlbumTags.read(from: metadata)
+        let song = Song(
             platform: .local, id: identifier, title: title, artist: artist, album: album,
             durationMs: duration.isNumeric ? Int64(duration.seconds * 1000) : 0,
             coverUrl: coverName.map { "local-cover:\($0)" },
             artists: [], albumId: nil, partId: 0, relativePath: relativePath, subtitle: nil, requiresMembership: false,
-            albumPosition: await albumPosition(in: metadata)
+            albumPosition: tags.position
         )
+        return (song, tags)
+    }
+
+    private static func artwork(in metadata: [AVMetadataItem], of url: URL) async -> Data? {
+        for item in metadata where item.commonKey == .commonKeyArtwork {
+            if let data = try? await item.load(.dataValue) { return data }
+        }
+        return url.pathExtension.lowercased() == "flac" ? FlacPicture.read(from: url) : nil
+    }
+
+    /// 文件里带着的封面，原样取出来
+    @concurrent
+    static func artwork(at url: URL) async -> Data? {
+        guard let metadata = try? await AVURLAsset(url: url).load(.metadata) else { return nil }
+        return await artwork(in: metadata, of: url)
+    }
+
+    /// 歌曲旁边的 .lrc
+    static func sidecar(of url: URL) -> String? {
+        (try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("lrc"))).flatMap(decodeText)
     }
 
     private static func text(_ key: AVMetadataKey, in metadata: [AVMetadataItem]) async -> String? {
@@ -221,25 +244,6 @@ nonisolated enum LocalScanner {
             if let value, !value.isEmpty { return value }
         }
         return nil
-    }
-
-    /// 碟号乘一千加曲目号，和 Kotlin 那边一致；没写曲目号时为 0
-    private static func albumPosition(in metadata: [AVMetadataItem]) async -> Int32 {
-        var track = 0, disc = 1
-        for item in metadata {
-            let name = (item.key as? String ?? item.identifier.map { $0.rawValue.components(separatedBy: "/").last ?? "" } ?? "").uppercased()
-            let isTrack = ["TRCK", "TRACKNUMBER", "TRKN"].contains(name), isDisc = ["TPOS", "DISCNUMBER", "DISK"].contains(name)
-            guard isTrack || isDisc, let value = await number(item) else { continue }
-            if isTrack { track = value } else { disc = value }
-        }
-        return track > 0 ? Int32(min(max(disc, 1), 99) * 1000 + min(track, 999)) : 0
-    }
-
-    /// `3`、`3/12`，或者 M4A 里两字节一段的 `[0, 序号, 总数]`
-    private static func number(_ item: AVMetadataItem) async -> Int? {
-        if let text = try? await item.load(.stringValue), let value = Int(text.prefix { $0.isNumber }) { return value }
-        guard let data = try? await item.load(.dataValue), data.count >= 4 else { return nil }
-        return Int(data[data.startIndex + 2]) << 8 | Int(data[data.startIndex + 3])
     }
 
     /// 没有标签的文件大多叫“歌手 - 歌名”
@@ -261,8 +265,7 @@ nonisolated enum LocalScanner {
 
     @concurrent
     static func lyrics(at url: URL) async -> String? {
-        let sidecar = url.deletingPathExtension().appendingPathExtension("lrc")
-        if let data = try? Data(contentsOf: sidecar), let text = decodeText(data) { return text }
+        if let text = sidecar(of: url) { return text }
         let asset = AVURLAsset(url: url)
         if let text = try? await asset.load(.lyrics), !text.isEmpty { return text }
         guard let metadata = try? await asset.load(.metadata) else { return nil }
@@ -279,5 +282,59 @@ nonisolated enum LocalScanner {
         if let text = String(data: data, encoding: .utf8) { return text }
         let gb18030 = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
         return String(data: data, encoding: .init(rawValue: gb18030)) ?? String(data: data, encoding: .utf16)
+    }
+}
+
+/// 系统没有归进常用字段的专辑标签，各种格式的写法都不一样
+nonisolated struct AlbumTags: Equatable, Sendable {
+    var albumArtist = ""
+    var composer = ""
+    var genre = ""
+    /// 没写时都是 0
+    var year = 0
+    var track = 0
+    var disc = 0
+
+    /// 碟号乘一千加曲目号，和 Kotlin 那边一致；没写曲目号时为 0
+    var position: Int32 { track > 0 ? Int32(min(max(disc, 1), 99) * 1000 + min(track, 999)) : 0 }
+
+    var isEmpty: Bool { self == AlbumTags() }
+
+    static func read(from metadata: [AVMetadataItem]) async -> AlbumTags {
+        var tags = AlbumTags()
+        for item in metadata {
+            switch name(of: item) {
+            case "TRCK", "TRACKNUMBER", "TRKN", "TRACK": if tags.track == 0 { tags.track = await number(item) ?? 0 }
+            case "TPOS", "DISCNUMBER", "DISK", "DISC": if tags.disc == 0 { tags.disc = await number(item) ?? 0 }
+            case "TPE2", "ALBUMARTIST", "ALBUM ARTIST", "AART": if tags.albumArtist.isEmpty { tags.albumArtist = await text(item) }
+            case "TCOM", "COMPOSER", "©WRT": if tags.composer.isEmpty { tags.composer = await text(item) }
+            case "TCON", "GENRE", "©GEN": if tags.genre.isEmpty { tags.genre = await text(item) }
+            // 原始发行年份不算：重制版和原版要分得开
+            case "TDRC", "TYER", "DATE", "YEAR", "©DAY": if tags.year == 0 { tags.year = releaseYear(await text(item)) }
+            default: break
+            }
+        }
+        return tags
+    }
+
+    /// `2020`、`2020-03-01`、`01.03.2020` 里的年份
+    static func releaseYear(_ text: String) -> Int {
+        text.split { !$0.isASCII || !$0.isNumber }.lazy.compactMap { $0.count >= 4 ? Int($0.prefix(4)) : nil }.first { (1000...2999).contains($0) } ?? 0
+    }
+
+    private static func name(of item: AVMetadataItem) -> String {
+        let raw = item.key as? String ?? item.identifier.map { $0.rawValue.components(separatedBy: "/").last ?? "" } ?? ""
+        return (raw.removingPercentEncoding ?? raw).uppercased()
+    }
+
+    private static func text(_ item: AVMetadataItem) async -> String {
+        ((try? await item.load(.stringValue)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)) ?? ""
+    }
+
+    /// `3`、`3/12`，或者 M4A 里两字节一段的 `[0, 序号, 总数]`
+    private static func number(_ item: AVMetadataItem) async -> Int? {
+        if let text = try? await item.load(.stringValue), let value = Int(text.prefix { $0.isNumber }) { return value }
+        guard let data = try? await item.load(.dataValue), data.count >= 4 else { return nil }
+        return Int(data[data.startIndex + 2]) << 8 | Int(data[data.startIndex + 3])
     }
 }

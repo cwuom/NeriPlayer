@@ -203,8 +203,9 @@ nonisolated final class StreamCache: @unchecked Sendable {
             let name = url.lastPathComponent
             held[name, default: 0] += 1
             return Hold(key: key, url: url) { [weak self] in
-                self?.queue.async {
-                    guard let self, let users = self.held[name] else { return }
+                guard let self else { return }
+                queue.async {
+                    guard let users = self.held[name] else { return }
                     self.held[name] = users > 1 ? users - 1 : nil
                 }
             }

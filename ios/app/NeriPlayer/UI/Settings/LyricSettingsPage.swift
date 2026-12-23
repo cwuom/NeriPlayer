@@ -11,15 +11,21 @@ struct LyricSettingsPage: View {
             Section { LyricDisplayControls() } header: { Text("显示") }
             Section {
                 Toggle("封面下面显示正在唱的一句", isOn: $settings.lyrics.showsOnCover)
-                Toggle("锁屏和控制中心显示歌词", isOn: $settings.lyrics.showsInSystemPlayer)
+                Toggle(isOn: $settings.lyrics.showsInSystemPlayer) {
+                    Text("歌名位置显示歌词")
+                    Text("锁屏、控制中心、车机和蓝牙音箱上，歌名会换成正在唱的这一句")
+                }
                     .onChange(of: settings.lyrics.showsInSystemPlayer) { app.lyrics.updateSystemPlayer() }
-                Toggle("锁屏和灵动岛歌词", isOn: $settings.lyrics.showsLiveActivity)
+                Toggle(isOn: $settings.lyrics.showsLiveActivity) {
+                    Text("锁屏和灵动岛歌词")
+                    Text("另外一张卡片，带翻译和下一句")
+                }
                     .onChange(of: settings.lyrics.showsLiveActivity) {
                         app.lyrics.updateSystemPlayer()
                         app.surfaces?.updateActivity()
                     }
                 Toggle("看歌词时屏幕常亮", isOn: $settings.keepScreenOn)
-            } footer: { Text("锁屏和控制中心显示歌词时，歌名的位置会换成正在唱的这一句，连着的车机和蓝牙音箱也一样。灵动岛歌词是另外一张卡片，带翻译和下一句。") }
+            }
             Section {
                 Picker("优先用哪家", selection: $settings.lyrics.source) {
                     Text("跟着歌曲的平台").tag(String?.none)

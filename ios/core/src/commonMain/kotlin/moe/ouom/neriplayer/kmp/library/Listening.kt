@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.kmp.library
 
-import moe.ouom.neriplayer.kmp.model.CollectionKind
-import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 
@@ -195,75 +193,8 @@ private fun List<ListenedSong>.ranked(order: ListeningOrder, membersOf: (Song) -
                 .thenByDescending { it.heardMs }.thenByDescending { it.playCount }.thenBy { it.name.lowercase() }
         )
 
-/** 资料库里按歌手或专辑归成的一组歌 */
-data class LibraryGroup(
-    val kind: CollectionKind,
-    val name: String,
-    /** 专辑的歌手；歌手分组为空 */
-    val artist: String,
-    val coverUrl: String?,
-    val songCount: Int,
-    /** 组里最后一首歌加进来的时间 */
-    val addedAt: Long = 0
-)
-
-/** 文稿目录里的一个文件夹，[path] 是相对路径，根目录为空 */
-data class LibraryFolder(val path: String, val name: String, val coverUrl: String?, val songCount: Int, val addedAt: Long)
-
-data class LibraryIndex(
-    val songs: List<Song> = emptyList(),
-    val artists: List<LibraryGroup> = emptyList(),
-    val albums: List<LibraryGroup> = emptyList(),
-    val folders: List<LibraryFolder> = emptyList()
-)
-
-/** [added] 是每首歌加进来的时间，先后顺序就是列表的顺序 */
-internal fun libraryIndex(added: List<Pair<Song, Long>>): LibraryIndex = LibraryIndex(
-    songs = added.map { it.first },
-    artists = added.flatMap { (song, at) -> song.artistNames().map { Triple(it, song, at) } }
-        .groupBy { groupKey(it.first) }
-        .map { (_, items) ->
-            LibraryGroup(CollectionKind.ARTIST, items.first().first, "", items.firstNotNullOfOrNull { it.second.coverUrl }, items.size, items.maxOf { it.third })
-        },
-    albums = added.filter { it.first.hasAlbum }
-        .groupBy { (song, _) -> groupKey(song.album) to groupKey(song.artistNames().firstOrNull().orEmpty()) }
-        .map { (_, items) ->
-            val first = items.first().first
-            LibraryGroup(
-                CollectionKind.ALBUM, first.album, first.artistNames().firstOrNull().orEmpty(),
-                items.firstNotNullOfOrNull { it.first.coverUrl }, items.size, items.maxOf { it.second }
-            )
-        },
-    folders = added.filter { it.first.relativePath != null }
-        .groupBy { it.first.folderPath }
-        .map { (path, items) ->
-            LibraryFolder(path, path.substringAfterLast('/'), items.firstNotNullOfOrNull { it.first.coverUrl }, items.size, items.maxOf { it.second })
-        }
-)
-
-internal val Song.folderPath: String get() = relativePath.orEmpty().substringBeforeLast('/', "")
-
-internal fun List<Song>.inGroup(kind: CollectionKind, name: String, artist: String): List<Song> = when (kind) {
-    CollectionKind.ARTIST -> filter { song -> song.artistNames().any { groupKey(it) == groupKey(name) } }
-    else -> filter {
-        it.hasAlbum && groupKey(it.album) == groupKey(name) && groupKey(it.artistNames().firstOrNull().orEmpty()) == groupKey(artist)
-    }
-}
-
-/** 这组歌在平台上对应的歌手或专辑主页；只有网易云和自建服务器的歌带着标识 */
-internal fun List<Song>.platformPage(kind: CollectionKind, name: String): CollectionRef? = firstNotNullOfOrNull { song ->
-    val id = when {
-        song.platform != Platform.NETEASE && song.platform != Platform.SUBSONIC -> null
-        kind == CollectionKind.ARTIST -> song.artists.firstOrNull { groupKey(it.name) == groupKey(name) }?.id
-        else -> song.albumId
-    }
-    id?.takeIf { it.isNotEmpty() && it != "0" }?.let {
-        CollectionRef(song.platform, kind, it, name, coverUrl = if (kind == CollectionKind.ALBUM) song.coverUrl else null)
-    }
-}
-
 /** B 站的 album 是视频标题，不算专辑 */
-private val Song.hasAlbum: Boolean get() = album.isNotBlank() && platform != Platform.BILIBILI
+internal val Song.hasAlbum: Boolean get() = album.isNotBlank() && platform != Platform.BILIBILI
 
 internal fun Song.artistNames(): List<String> =
     // 只有两边带空格的斜线才分隔歌手，AC/DC 这样的名字不能拆

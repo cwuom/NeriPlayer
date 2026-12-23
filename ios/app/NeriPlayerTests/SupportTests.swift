@@ -4,7 +4,8 @@ import Testing
 
 struct SupportTests {
     /// 译文里的占位要和原文的类型一一对应。把数字当成文字去读，那个界面一打开就会闪退
-    @Test func translationsUseTheSamePlaceholders() throws {
+    @Test(arguments: ["en", "zh-Hant", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "id", "vi", "th"])
+    func translationsUseTheSamePlaceholders(language: String) throws {
         func placeholders(_ text: String) -> [Int: String] {
             var found: [Int: String] = [:]
             for match in text.replacing("%%", with: "").matches(of: /%(?:(\d+)\$)?[-+ 0-9.]*(lld|llu|lf|d|f|@)/) {
@@ -12,10 +13,10 @@ struct SupportTests {
             }
             return found
         }
-        let english = try #require(Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:)))
-        let plain = try #require(english.url(forResource: "Localizable", withExtension: "strings").flatMap { NSDictionary(contentsOf: $0) as? [String: String] })
-        let plural = try #require(english.url(forResource: "Localizable", withExtension: "stringsdict").flatMap { NSDictionary(contentsOf: $0) as? [String: [String: Any]] })
-        #expect(plain.count > 1_000 && plural.count > 20)
+        let translated = try #require(Bundle.main.path(forResource: language, ofType: "lproj").flatMap(Bundle.init(path:)))
+        let plain = try #require(translated.url(forResource: "Localizable", withExtension: "strings").flatMap { NSDictionary(contentsOf: $0) as? [String: String] })
+        let plural = try #require(translated.url(forResource: "Localizable", withExtension: "stringsdict").flatMap { NSDictionary(contentsOf: $0) as? [String: [String: Any]] })
+        #expect(plain.count + plural.count > 1_800)
         var pairs = plain.map { ($0.key, $0.value) }
         for (key, rule) in plural {
             for case let forms as [String: String] in rule.values {

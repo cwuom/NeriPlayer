@@ -24,6 +24,8 @@ nonisolated final class ModelTransfer: NSObject, URLSessionDownloadDelegate, @un
         let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
+        configuration.proxyConfigurations = NetworkRoute.proxies
+        NetworkRoute.prepare(configuration)
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)

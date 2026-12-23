@@ -288,36 +288,37 @@ struct NowPlayingView: View {
     }
 
     private func controls(isWide: Bool) -> some View {
-        VStack(spacing: 8) {
+        let look = app.settings.look, scale = (pane == .cover ? look.controlSize : look.lyricControlSize).scale
+        return VStack(spacing: 8) {
             ProgressBar().overlay(alignment: .bottom) { QualityBadge() }
-            transport
-            tools(isWide: isWide)
+            transport(scale)
+            tools(isWide: isWide).environment(\.controlScale, scale)
         }
     }
 
-    private var transport: some View {
+    private func transport(_ scale: CGFloat) -> some View {
         let player = app.player
         return HStack(spacing: 0) {
-            toggle(player.isHeartbeat ? "bolt.heart" : "shuffle", on: player.isHeartbeat || player.isShuffled, label: player.isHeartbeat ? "心动模式" : "随机播放") { app.cycleOrder() }
+            toggle(player.isHeartbeat ? "bolt.heart" : "shuffle", scale: scale, on: player.isHeartbeat || player.isShuffled, label: player.isHeartbeat ? "心动模式" : "随机播放") { app.cycleOrder() }
                 .symbolEffect(.pulse, isActive: app.heartbeat.isStarting)
             Spacer()
             Button { player.previous() } label: {
-                Image(systemName: "backward.fill").font(.system(size: 24)).frame(width: 52, height: 52).contentShape(.rect)
+                TransportGlyph(symbol: "backward.fill", scale: scale)
             }
             .accessibilityLabel("上一首")
             Spacer()
             Button { player.togglePlay() } label: {
-                PlayGlyph(isPlaying: player.isPlaying, isBuffering: player.isBuffering, size: 36).frame(width: 64, height: 60).contentShape(.rect)
+                PlayGlyph(isPlaying: player.isPlaying, isBuffering: player.isBuffering, size: 36 * scale).frame(width: 64 * scale, height: 60 * scale).contentShape(.rect)
             }
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
             .haptic(.impact(weight: .light), trigger: player.isPlaying)
             Spacer()
             Button { player.next() } label: {
-                Image(systemName: "forward.fill").font(.system(size: 24)).frame(width: 52, height: 52).contentShape(.rect)
+                TransportGlyph(symbol: "forward.fill", scale: scale)
             }
             .accessibilityLabel("下一首")
             Spacer()
-            toggle(player.repeatMode == .one ? "repeat.1" : "repeat", on: player.repeatMode != .off, label: repeatLabel) { player.controller.cycleRepeat() }
+            toggle(player.repeatMode == .one ? "repeat.1" : "repeat", scale: scale, on: player.repeatMode != .off, label: repeatLabel) { player.controller.cycleRepeat() }
         }
         .buttonStyle(.pressable(0.84))
     }
@@ -330,13 +331,13 @@ struct NowPlayingView: View {
         }
     }
 
-    private func toggle(_ symbol: String, on: Bool, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+    private func toggle(_ symbol: String, scale: CGFloat, on: Bool, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 16 * scale, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
                 .foregroundStyle(.white.opacity(on ? 1 : 0.45))
-                .frame(width: 40, height: 44)
+                .frame(width: 40, height: 44 * max(1, scale))
                 .overlay(alignment: .bottom) {
                     Circle().frame(width: 4, height: 4).opacity(on ? 1 : 0).scaleEffect(on ? 1 : 0.2).offset(y: -3)
                 }
@@ -362,6 +363,9 @@ struct NowPlayingView: View {
             }
         }
         .buttonStyle(.pressable)
+        .padding(.horizontal, app.settings.look.docksTools ? 12 : 0)
+        .padding(.vertical, app.settings.look.docksTools ? 2 : 0)
+        .background { if app.settings.look.docksTools { Capsule().fill(.white.opacity(0.11)) } }
         // 长按按钮之间的空处就能改底栏
         .contentShape(.rect)
         .onLongPressGesture(minimumDuration: 0.5) { showsTools = true }
@@ -372,7 +376,7 @@ struct NowPlayingView: View {
         return Button { pane = isOn ? (isWide ? .lyrics : .cover) : target } label: {
             Image(systemName: symbol)
                 .symbolVariant(isOn ? .fill : .none)
-                .font(.system(size: 17, weight: .medium))
+                .modifier(ToolFont())
                 .foregroundStyle(.white.opacity(isOn ? 1 : 0.6))
                 .frame(width: 44, height: 40)
                 .background { Capsule().fill(.white.opacity(isOn ? 0.16 : 0)) }
@@ -382,6 +386,26 @@ struct NowPlayingView: View {
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(isOn ? .isSelected : [])
     }
+}
+
+/// 上一首和下一首
+struct TransportGlyph: View {
+    let symbol: String
+    let scale: CGFloat
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 24 * scale)).frame(width: 52 * scale, height: 52 * scale).contentShape(.rect)
+    }
+}
+
+/// 底栏图标跟着按键大小走，点击范围不变
+struct ToolFont: ViewModifier {
+    @Environment(\.controlScale) private var scale
+    func body(content: Content) -> some View { content.font(.system(size: 17 * scale, weight: .medium)) }
+}
+
+extension EnvironmentValues {
+    @Entry var controlScale: CGFloat = 1
 }
 
 /// 顶上写着几个人在一起听，点开是房间

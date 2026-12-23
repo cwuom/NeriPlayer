@@ -20,9 +20,9 @@ struct RouteView: View {
         case .shelf(let id): ShelfPage(id: id)
         case .youtubeHome: YouTubeHomePage(zoom: zoom)
         case .songs: SongsPage()
-        case .group(let kind, let name, let artist, let heard): LibraryGroupPage(kind: kind, name: name, artist: artist, includesHeard: heard)
-        case .folder(let path, let name):
-            FixedSongsPage(title: name, subtitle: path.contains("/") ? path : "", symbol: "folder.fill") { try await $0.folderSongs(path: path) }
+        case .group(let kind, let name, let artist, let key, let heard):
+            if kind == .artist { LibraryArtistPage(name: name, includesHeard: heard) } else { LibraryAlbumPageView(key: key, name: name, artist: artist, includesHeard: heard) }
+        case .folder(let path, let name): LibraryFolderPageView(path: path, name: name)
         case .hot(let monthly):
             FixedSongsPage(
                 title: monthly ? String(localized: "本月热点") : String(localized: "本周热点"), symbol: "flame",

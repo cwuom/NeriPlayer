@@ -46,6 +46,9 @@ struct EditSongSheet: View {
                 }
                 Section {
                     Button("按歌名自动补全", systemImage: "text.magnifyingglass") { isMatching = true }
+                    if let keptCover, cover != keptCover {
+                        Button("换回文件原来的封面", systemImage: "photo.badge.arrow.down") { cover = keptCover }
+                    }
                     if hasChanges {
                         Button("恢复原样", systemImage: "arrow.uturn.backward", role: .destructive, action: restore)
                     }
@@ -104,6 +107,12 @@ struct EditSongSheet: View {
         .font(.subheadline.weight(.medium))
         .buttonStyle(.bordered)
         .buttonBorderShape(.capsule)
+    }
+
+    /// 批量换封面之前留下的那张
+    private var keptCover: String? {
+        let reference = LocalLibrary.coverScheme + LocalLibrary.originalCover(of: song.key) + ".jpg"
+        return LocalLibrary.coverURL(reference).flatMap { FileManager.default.fileExists(atPath: $0.path) ? reference : nil }
     }
 
     private func field(_ name: LocalizedStringKey, text: Binding<String>, original: String?) -> some View {

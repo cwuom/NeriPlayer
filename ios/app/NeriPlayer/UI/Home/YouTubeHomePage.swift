@@ -39,7 +39,7 @@ struct YouTubeHomePage: View {
         }
         .navigationTitle("YouTube Music")
         .refreshable { await load() }
-        .task(id: "\(attempt)-\(app.accounts.youtube?.userId ?? "")") { await load() }
+        .task(id: "\(attempt)-\(app.accounts.youtube?.userId ?? "")-\(app.settings.content.feedKey)") { await load() }
         .sheet(isPresented: $showsLogin) { SignInSheet(site: .youtube) }
     }
 

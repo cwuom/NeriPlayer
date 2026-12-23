@@ -12,22 +12,29 @@ struct RootView: View {
         Group {
             if let failure = app.startupFailure {
                 FailureView(kind: failure) { Task { await app.start() } }
-            } else {
+            } else if app.settings.hasConsented {
                 tabs
+            } else {
+                // 同意使用说明之前不建首页，免得它先去各平台取内容
+                Color(.systemGroupedBackground).ignoresSafeArea()
             }
         }
         .overlay(alignment: .top) {
             if let toast = app.toast, !router.showsPlayer {
-                ToastView(toast: toast).padding(.top, 6).transition(.move(edge: .top).combined(with: .opacity))
+                // 平板的标签栏在顶上，提示要让开它
+                ToastView(toast: toast).padding(.top, sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad ? 58 : 6).transition(.move(edge: .top).combined(with: .opacity))
             }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if app.isOffline, app.settings.hasConsented { OfflineNotice().transition(.move(edge: .top).combined(with: .opacity)) }
         }
         .fullScreenCover(isPresented: $router.showsPlayer) {
             NowPlayingView()
                 .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
                 .modifier(CommonSheets())
         }
-        .fullScreenCover(isPresented: .init(get: { app.isReady && !app.settings.hasOnboarded }, set: { _ in })) { WelcomeView() }
-        .modifier(CommonSheets(isActive: !router.showsPlayer && app.settings.hasOnboarded))
+        .fullScreenCover(isPresented: .init(get: { app.isReady && !(app.settings.hasOnboarded && app.settings.hasConsented) }, set: { _ in })) { WelcomeView() }
+        .modifier(CommonSheets(isActive: !router.showsPlayer && app.settings.hasOnboarded && app.settings.hasConsented))
         .onChange(of: sizeClass) { _, size in
             if size == .compact { router.leaveSidebar(app.playlists) }
         }
@@ -81,6 +88,31 @@ private struct TabLabel: View {
 
     var body: some View {
         if let icon = app.mods.icon(slot, isSelected: isSelected) { Label { Text(title) } icon: { Image(uiImage: icon) } } else { Label(title, systemImage: symbol) }
+    }
+}
+
+/// 断网时顶上的一小条，恢复以后自己收起
+/// 没网时说清楚还能听什么，点一下就到
+private struct OfflineNotice: View {
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        Button { router.open(.downloads) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "wifi.slash")
+                Text("没有网络，下载过的歌还能听")
+                Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .font(.footnote.weight(.medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 16)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .background(Color(.secondarySystemGroupedBackground))
     }
 }
 

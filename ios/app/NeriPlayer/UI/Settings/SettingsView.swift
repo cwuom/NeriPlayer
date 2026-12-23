@@ -7,7 +7,7 @@ struct SettingsView: View {
     @State private var login: LoginSite?
     @State private var addsServer = false
     @State private var editing: ServerInfo?
-    @State private var signingOut: Platform?
+    @State private var shown: LoginSite?
     @State private var query = ""
 
     var body: some View {
@@ -15,7 +15,6 @@ struct SettingsView: View {
         Form {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
                 accounts
-                if app.accounts.netease != nil { FavoriteSyncSection() }
                 sections
             } else {
                 ForEach(found) { entry in
@@ -36,9 +35,8 @@ struct SettingsView: View {
         .sheet(item: $login) { SignInSheet(site: $0) }
         .sheet(isPresented: $addsServer) { ServerLoginView() }
         .sheet(item: $editing) { ServerEditView(server: $0) }
-        .confirmationDialog("退出登录？", isPresented: .init(get: { signingOut != nil }, set: { if !$0 { signingOut = nil } }), titleVisibility: .visible, presenting: signingOut) { platform in
-            Button("退出\(String(localized: platform.displayName))", role: .destructive) { app.perform { try await app.core.signOut(platform: platform) } }
-        }
+        .sheet(item: $shown) { site in AccountSheet(site: site) { login = site } }
+        .task { try? await app.core.checkAccounts() }
     }
 
     @ViewBuilder
@@ -73,9 +71,11 @@ struct SettingsView: View {
         }
         Section("下载与网络") {
             row(.storage)
+            row(.network)
             row(.traffic)
         }
         Section {
+            row(.content)
             row(.general)
             row(.about)
         }
@@ -91,9 +91,7 @@ struct SettingsView: View {
 
     private var accounts: some View {
         Section {
-            account(.netease, info: app.accounts.netease, site: .netease)
-            account(.bilibili, info: app.accounts.bilibili, site: .bilibili)
-            account(.youtube, info: app.accounts.youtube, site: .youtube)
+            ForEach(app.settings.content.streamingPlatforms.compactMap(LoginSite.init)) { account($0) }
             ForEach(app.accounts.servers, id: \.id) { server in
                 Button { editing = server } label: {
                     HStack(spacing: 12) {
@@ -114,18 +112,21 @@ struct SettingsView: View {
         } header: { Text("账号") } footer: { Text("支持 Navidrome 等兼容 Subsonic 的服务器。登录信息只存在这台设备的钥匙串里。") }
     }
 
-    private func account(_ platform: Platform, info: AccountInfo?, site: LoginSite) -> some View {
-        Button {
-            if info == nil { login = site } else { signingOut = platform }
+    private func account(_ site: LoginSite) -> some View {
+        let info = app.accounts[site]
+        return Button {
+            if info == nil { login = site } else { shown = site }
         } label: {
             HStack(spacing: 12) {
                 CoverImage(reference: info?.avatarUrl, size: 32, cornerRadius: 16, symbol: "person")
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(platform.displayName).foregroundStyle(.primary)
-                    if let info { Text(info.name).font(.footnote).foregroundStyle(.secondary) }
+                    Text(site.platform.displayName).foregroundStyle(.primary)
+                    if let info {
+                        if info.isExpired { AccountStatus(info: info) } else { Text(info.name).font(.footnote).foregroundStyle(.secondary) }
+                    }
                 }
                 Spacer()
-                Text(info == nil ? "登录" : "退出").font(.subheadline).foregroundStyle(info == nil ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                if info == nil { Text("登录").font(.subheadline).foregroundStyle(.tint) } else { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
             }
             .contentShape(.rect)
         }

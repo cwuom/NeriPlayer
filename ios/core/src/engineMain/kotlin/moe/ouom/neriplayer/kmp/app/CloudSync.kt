@@ -89,7 +89,16 @@ class CloudSync internal constructor(
         }
     }
 
-    /** 应用回到前台、听完一段时调用；十分钟内同步过就不再重复 */
+    /** 听到新的一首时，离上次同步至少过这么久才再传一次；0 是每首都传 */
+    var historyIntervalMinutes: Int = DEFAULT_HISTORY_MINUTES
+
+    /** 又听了一首。正在同步时不排队，不然网慢时会越攒越多 */
+    internal fun syncHistory() {
+        if (lock.isLocked || context.now() - lastAttemptAt < historyIntervalMinutes * 60_000L) return
+        scope.launch { runAutomatic() }
+    }
+
+    /** 启动和应用回到前台时调用；十分钟内同步过就不再重复 */
     fun syncIfStale() {
         if (context.now() - lastAttemptAt < STALE_AFTER_MS) return
         scope.launch { runAutomatic() }
@@ -233,5 +242,6 @@ class CloudSync internal constructor(
         const val EDIT_QUIET_MS = 30_000L
         const val MAX_RETRIES = 2
         const val STALE_AFTER_MS = 10 * 60_000L
+        const val DEFAULT_HISTORY_MINUTES = 10
     }
 }

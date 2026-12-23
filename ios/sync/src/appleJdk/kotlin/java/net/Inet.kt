@@ -135,14 +135,25 @@ class Inet6Address internal constructor(address: ByteArray) : InetAddress(addres
     }
 }
 
-class InetSocketAddress(val address: InetAddress, val port: Int)
+class InetSocketAddress private constructor(private val name: String?, private val resolved: InetAddress?, val port: Int) {
+    constructor(address: InetAddress, port: Int) : this(null, address, port)
 
-class Proxy private constructor(private val type: Type) {
+    /** 还没解析的只有名字。核对局域网时宁可当场出错，也不能当成普通地址放行 */
+    val address: InetAddress get() = checkNotNull(resolved) { "unresolved address: $name" }
+    val hostString: String get() = name ?: address.hostAddress
+
+    companion object {
+        fun createUnresolved(host: String, port: Int): InetSocketAddress = InetSocketAddress(host, null, port)
+    }
+}
+
+class Proxy(private val type: Type, private val address: InetSocketAddress?) {
     enum class Type { DIRECT, HTTP, SOCKS }
 
     fun type(): Type = type
+    fun address(): InetSocketAddress = checkNotNull(address) { "no proxy" }
 
     companion object {
-        val NO_PROXY = Proxy(Type.DIRECT)
+        val NO_PROXY = Proxy(Type.DIRECT, null)
     }
 }

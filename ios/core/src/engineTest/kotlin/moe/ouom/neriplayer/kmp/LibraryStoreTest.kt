@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.library.Database
@@ -14,8 +15,7 @@ import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.LocalFile
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
-import moe.ouom.neriplayer.kmp.library.inGroup
-import moe.ouom.neriplayer.kmp.library.libraryIndex
+import moe.ouom.neriplayer.kmp.library.LibraryShelves
 import moe.ouom.neriplayer.kmp.library.platformPage
 import moe.ouom.neriplayer.kmp.model.ArtistRef
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -218,11 +218,20 @@ class LibraryStoreTest {
         fun file(path: String) = LocalFile(song(path, platform = Platform.LOCAL).copy(relativePath = path), path, 1, 1)
         store.syncLocalFiles(listOf(file("根目录.mp3"), file("日语/一.mp3")), setOf("根目录.mp3", "日语/一.mp3"))
         store.syncLocalFiles(listOf(file("日语/二.mp3"), file("日语/现场/三.mp3")), setOf("根目录.mp3", "日语/一.mp3", "日语/二.mp3", "日语/现场/三.mp3"))
-        val folders = libraryIndex(store.librarySongs()).folders.associateBy { it.path }
+        val shelves = LibraryShelves(store.librarySongs())
+        val index = shelves.index()
+        val folders = index.folders.associateBy { it.path }
         assertEquals(setOf("", "日语", "日语/现场"), folders.keys)
+        assertEquals("", index.folderRoot)
         assertEquals("现场" to 1, folders.getValue("日语/现场").let { it.name to it.songCount })
-        assertEquals(2, folders.getValue("日语").songCount, "子文件夹里的歌不算进来")
-        assertTrue(folders.getValue("日语").addedAt > folders.getValue("").addedAt)
+        assertEquals(3 to 1, folders.getValue("日语").let { it.songCount to it.folderCount }, "歌曲数连子文件夹一起算")
+        val page = assertNotNull(shelves.folderPage("日语"))
+        assertEquals(listOf("日语/一.mp3", "日语/二.mp3"), page.songs.map { it.id })
+        assertEquals(listOf("现场"), page.folders.map { it.name })
+        assertEquals("日语/现场/三.mp3", page.allSongs.last().id)
+        assertNull(shelves.folderPage("没有这个"))
+        store.syncLocalFiles(emptyList(), setOf("日语/一.mp3", "日语/现场/三.mp3"))
+        assertEquals("日语", LibraryShelves(store.librarySongs()).index().folderRoot, "一路只有一个文件夹时直接从里面开始")
     }
 
     @Test
@@ -234,13 +243,40 @@ class LibraryStoreTest {
         store.saveDownload(DownloadRecord(entry("2", "a", "first"), "2.mp3", 1, null, null))
         store.addToPlaylist(store.createPlaylist("x"), listOf(entry("1", "A/B", "First"), entry("3", "C", "First"), entry("4", "UP", "视频", Platform.BILIBILI)))
         store.recordPlay(entry("5", "Z", "只听过"))
-        val index = libraryIndex(store.librarySongs())
+        val shelves = LibraryShelves(store.librarySongs())
+        val index = shelves.index()
         assertEquals(4, index.songs.size)
         assertEquals(mapOf("A" to 2, "B" to 1, "C" to 1, "UP" to 1), index.artists.associate { it.name.uppercase() to it.songCount })
         assertEquals(listOf(1, 2), index.albums.map { it.songCount }.sorted(), "同名专辑按歌手分开，B 站视频不算专辑")
-        val group = index.songs.inGroup(CollectionKind.ARTIST, "a", "")
+        val group = shelves.songsBy("a")
         assertEquals(setOf("1", "2"), group.map { it.id }.toSet())
         assertEquals("9A", group.sortedBy { it.id }.platformPage(CollectionKind.ARTIST, "A")?.id)
-        assertEquals("5", index.songs.inGroup(CollectionKind.ALBUM, "First", "C").platformPage(CollectionKind.ALBUM, "First")?.id)
+        assertEquals("5", shelves.album("", "First", "C").songs.platformPage(CollectionKind.ALBUM, "First")?.id)
+    }
+
+    /** 合辑里每首的歌手不同，仍然是一张；多碟的按碟分开 */
+    @Test
+    fun importedAlbumsFollowTheirTags() = runTest {
+        val store = store()
+        fun file(path: String, artist: String, album: String, position: Int, year: Int = 0, owner: String = "") = LocalFile(
+            song(path, platform = Platform.LOCAL).copy(relativePath = path, artist = artist, album = album, albumPosition = position), path, 1, 1, owner, year
+        )
+        val files = listOf(
+            file("合辑/CD2/a.mp3", "甲", "年度精选", 2001, 2020), file("合辑/CD1/b.mp3", "乙", "年度精选", 1002, 2020),
+            file("合辑/CD1/c.mp3", "丙 feat. 丁", "年度精选", 1001, 2020), file("散的.mp3", "", "", 0)
+        )
+        store.syncLocalFiles(files, files.mapTo(HashSet()) { it.relativePath })
+        store.setFavorite(song("9").copy(artist = "戊", album = "年度精选"), true)
+        val shelves = LibraryShelves(store.librarySongs())
+        val index = shelves.index()
+        val compilation = index.albums.single { it.name == "年度精选" && it.artist.isEmpty() }
+        assertEquals(3 to 2020, compilation.songCount to compilation.year)
+        val page = shelves.album(compilation.key, "", "")
+        assertEquals(listOf("合辑/CD1/c.mp3", "合辑/CD1/b.mp3", "合辑/CD2/a.mp3"), page.songs.map { it.id })
+        assertEquals(listOf(1, 1, 2), page.discs)
+        assertEquals(page.songs, shelves.album("", "年度精选", "丁").songs, "从歌曲打开时认得出合辑")
+        assertEquals(listOf("9"), shelves.album("", "年度精选", "戊").songs.map { it.id })
+        assertEquals("", index.albums.single { it.songCount == 1 && it.artist.isEmpty() }.name, "没写专辑的单独一组")
+        assertTrue(index.artists.any { it.name == "丁" })
     }
 }

@@ -15,6 +15,11 @@ object Looper {
     fun getMainLooper(): Looper = this
 }
 
+/** iOS 没有公共的存储根目录，按文件夹整理时退回默认值 */
+object Environment {
+    fun getExternalStorageDirectory(): java.io.File? = null
+}
+
 /** iOS 靠播放本身留在后台，没有唤醒锁这回事 */
 class PowerManager private constructor() {
     fun newWakeLock(@Suppress("UNUSED_PARAMETER") level: Int, @Suppress("UNUSED_PARAMETER") tag: String): WakeLock = WakeLock()

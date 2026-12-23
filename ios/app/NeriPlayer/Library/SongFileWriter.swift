@@ -5,7 +5,7 @@ import NeriCore
 struct SongFileWriter {
     enum Lyrics { case embedded, sidecar }
 
-    struct Target {
+    nonisolated struct Target: Sendable {
         var url: URL
         var isDownload: Bool
     }

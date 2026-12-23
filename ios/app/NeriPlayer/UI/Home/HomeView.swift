@@ -24,7 +24,7 @@ struct HomeView: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 32) {
                 HeroRow(mine: mine, model: model)
-                ForEach(app.settings.home.visible.filter(isAvailable)) { block in
+                ForEach(app.settings.home.visible(isInternational: app.settings.content.isInternational).filter(isAvailable)) { block in
                     switch block {
                     case .opened: ContinueShelf(items: mine.opened)
                     case .recent: RecentGrid(songs: mine.recent)
@@ -61,7 +61,7 @@ struct HomeView: View {
     }
 
     /// 下拉刷新、登录和增减服务器都要重新取
-    private var token: String { "\(refreshes)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)" }
+    private var token: String { "\(refreshes)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)-\(app.settings.content.feedKey)" }
 
     /// 没有内容或者没登录的不占地方
     private func isAvailable(_ block: HomeBlock) -> Bool {
@@ -70,7 +70,7 @@ struct HomeView: View {
         case .recent: !mine.recent.isEmpty
         case .roaming: true
         case .artists: mine.artists.count >= 3
-        case .shelf(let id): id.isAvailable(app.accounts)
+        case .shelf(let id): id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube)
         }
     }
 

@@ -55,6 +55,7 @@ private final class WatchPage: NSObject, WKNavigationDelegate, WKScriptMessageHa
     init(done: @escaping (String?) -> Void) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
+        configuration.websiteDataStore.proxyConfigurations = NetworkRoute.proxies
         view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 640), configuration: configuration)
         self.done = done
         super.init()

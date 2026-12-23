@@ -14,6 +14,8 @@ class HttpUrl private constructor(
     val encodedQuery: String?,
     private val encodedFragment: String?
 ) {
+    val username: String get() = decode(credentials.removeSuffix("@").substringBefore(':'))
+    val password: String get() = decode(credentials.removeSuffix("@").substringAfter(':', ""))
     val encodedPath: String get() = encodedSegments.joinToString("/", prefix = "/")
     val pathSegments: List<String> get() = encodedSegments.map(::decode)
     val pathSize: Int get() = encodedSegments.size
@@ -23,8 +25,6 @@ class HttpUrl private constructor(
 
     val fragment: String? get() = encodedFragment?.let(::decode)
     val isHttps: Boolean get() = scheme == "https"
-    val username: String get() = decode(credentials.removeSuffix("@").substringBefore(':'))
-    val password: String get() = decode(credentials.removeSuffix("@").substringAfter(':', ""))
 
     fun newBuilder(): Builder = Builder(this)
 

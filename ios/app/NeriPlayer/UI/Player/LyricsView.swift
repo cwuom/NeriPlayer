@@ -274,13 +274,13 @@ private struct LyricRowView: View {
     }
 }
 
-nonisolated private struct WordTime: TextAttribute {
+nonisolated struct WordTime: TextAttribute {
     let start: Double
     let end: Double
 }
 
 /// 逐字点亮：没唱到的字压暗，正在唱的字按进度从左往右亮起并轻轻抬高
-nonisolated private struct WordHighlighter: TextRenderer {
+nonisolated struct WordHighlighter: TextRenderer {
     var time: Double
 
     func draw(layout: Text.Layout, in context: inout GraphicsContext) {
@@ -345,11 +345,14 @@ private struct Interlude: View {
 
 /// 上下边缘渐隐
 struct EdgeFade: View {
+    var top = 36.0
+    var bottom = 70.0
+
     var body: some View {
         VStack(spacing: 0) {
-            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: 36)
+            LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom).frame(height: top)
             Rectangle()
-            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: 70)
+            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom).frame(height: bottom)
         }
     }
 }

@@ -7,6 +7,7 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.usePinned
 import kotlinx.coroutines.suspendCancellableCoroutine
+import moe.ouom.neriplayer.engine.network.SessionRoute
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSHTTPCookie
@@ -37,6 +38,7 @@ internal actual fun createPlatformHttpTransport(): HttpTransport = UrlSessionTra
 internal class UrlSessionTransport : HttpTransport {
     private val session: NSURLSession = NSURLSession.sessionWithConfiguration(
         NSURLSessionConfiguration.ephemeralSessionConfiguration.apply {
+            SessionRoute.apply(this)
             // Cookie 由各平台客户端自己管，系统插手会把不同账号的登录态混在一起
             HTTPShouldSetCookies = false
             HTTPCookieAcceptPolicy = NSHTTPCookieAcceptPolicy.NSHTTPCookieAcceptPolicyNever

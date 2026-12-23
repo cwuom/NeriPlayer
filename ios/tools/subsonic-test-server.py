@@ -56,6 +56,8 @@ def answer(method, q):
     if method == "getPlaylist":
         i = int(q["id"][2:])
         return {"playlist": {"id": q["id"], "name": "车上听", "comment": "", "entry": SONGS[i * 40:i * 40 + 30]}}
+    if method == "getStarred2":
+        return {"starred2": {"song": SONGS[5::23]}}
     if method == "getRandomSongs":
         return {"randomSongs": {"song": SONGS[3::11][: int(q.get("size", 10))]}}
     if method == "getSong":

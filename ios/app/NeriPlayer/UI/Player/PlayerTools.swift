@@ -97,7 +97,7 @@ struct PlayerToolButton: View {
                 if let end = app.player.sleepAt {
                     Text(timerInterval: Date.now...max(.now, end), countsDown: true).font(.footnote.monospacedDigit().weight(.semibold))
                 } else {
-                    Image(systemName: app.player.hasSleepTimer ? "moon.fill" : "moon").font(.system(size: 17, weight: .medium))
+                    Image(systemName: app.player.hasSleepTimer ? "moon.fill" : "moon").modifier(ToolFont())
                 }
             }
             .foregroundStyle(.white.opacity(app.player.hasSleepTimer ? 1 : 0.6))
@@ -126,7 +126,7 @@ struct PlayerToolButton: View {
     }
 
     private func icon(_ symbol: String, isOn: Bool = false) -> some View {
-        Image(systemName: symbol).font(.system(size: 17, weight: .medium)).foregroundStyle(.white.opacity(isOn ? 1 : 0.6)).frame(width: 44, height: 40).contentShape(.rect)
+        Image(systemName: symbol).modifier(ToolFont()).foregroundStyle(.white.opacity(isOn ? 1 : 0.6)).frame(width: 44, height: 40).contentShape(.rect)
     }
 }
 
