@@ -496,8 +496,10 @@ class PlaybackStatsRepository internal constructor(
     }
 
     suspend fun applyMergedStats(source: SyncPlaybackSource, playbackStatsClearedAt: Long, respectLocalClear: Boolean = true) {
-        mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
-            access.mergeLegacyBackup(id, moods.learning(source), barrier, respectLocalClear, app)
+        moods.learnAfter(source) { readOnce ->
+            mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
+                access.mergeLegacyBackup(id, readOnce, barrier, respectLocalClear, app)
+            }
         }
     }
 

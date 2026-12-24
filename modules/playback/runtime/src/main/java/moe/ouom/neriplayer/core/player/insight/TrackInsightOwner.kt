@@ -9,9 +9,11 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -39,9 +41,10 @@ internal class TrackInsightOwner(
 
     fun observe(scope: CoroutineScope, song: Flow<SongItem?>, preferences: Flow<TrackInsightPreferences>) {
         val current = song.map { Asked(it, it?.let(port::platformSubject)) }.distinctUntilChanged(Asked::isSameAs)
+            .runningFold(null, ::following).filterNotNull()
         scope.launch {
-            combine(current, preferences, recordings()) { asked, chosen, _ -> asked.song to chosen }.collectLatest { (item, chosen) ->
-                if (item != null && chosen.parts.any) ensure(item, chosen)
+            combine(current, preferences, recordings()) { asked, chosen, _ -> asked to chosen }.collectLatest { (asked, chosen) ->
+                if (asked.song != null && chosen.parts.any) ensure(asked.song, chosen, asked.matchCleared)
             }
         }
     }
@@ -56,10 +59,10 @@ internal class TrackInsightOwner(
         .distinctUntilChanged { known, now -> InsightSource.Local.coversAudio(known, now) }
         .onStart { emit(0L) }
 
-    internal suspend fun ensure(song: SongItem, preferences: TrackInsightPreferences) {
+    internal suspend fun ensure(song: SongItem, preferences: TrackInsightPreferences, matchCleared: Boolean = false) {
         val key = song.stableKey()
         // 只删本机记录，不必等播放；暂停时清除匹配，统计里也要立刻不再算上旧匹配的情绪
-        platform.discardRematched(key, song)
+        platform.discardRematched(key, song, matchCleared)
         awaitSteadyPlayback()
         val online = preferences.source == InsightSource.Netease
         coroutineScope {
@@ -85,7 +88,12 @@ internal class TrackInsightOwner(
         }
     }
 
+    private fun following(before: Asked?, now: Asked): Asked = now.also { it.matchCleared = before != null && it.lostMatchOf(before) }
+
     private class Asked(val song: SongItem?, private val subject: String?) {
+        /** 还是这首歌，刚才对应着平台上的一首，现在没有了 */
+        var matchCleared = false
+
         private val key = song?.stableKey()
         private val lengthMs = song?.durationMs ?: 0L
 
@@ -96,6 +104,8 @@ internal class TrackInsightOwner(
          */
         fun isSameAs(now: Asked): Boolean =
             key == now.key && subject == now.subject && hasSameLength(now.lengthMs)
+
+        fun lostMatchOf(before: Asked): Boolean = key == before.key && before.subject != null && subject == null
 
         private fun hasSameLength(now: Long): Boolean =
             if (lengthMs <= 0L) now <= 0L else InsightSource.Netease.coversAudio(lengthMs, now)
