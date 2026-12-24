@@ -146,6 +146,39 @@ class LikeSyncTest {
     }
 
     @Test
+    fun aLargeCollectionIsCheckedPartByPart() = runBlocking {
+        val ids = List(2_500) { "$it" }
+        theirs += ids - setOf("5", "1500", "2400")
+        ledger = LikeLedger("a", ids.toSet())
+        set(*ids.toTypedArray())
+        assertTrue(sync.check())
+        assertEquals("only so many at once", 1_000, asked)
+        assertEquals(setOf("5"), ids.toSet() - mine().toSet())
+        // 应用重新打开以后也接着来，不会每次都从头问
+        sync = start()
+        sync.check()
+        assertEquals(setOf("5", "1500"), ids.toSet() - mine().toSet())
+        sync.check()
+        assertEquals(setOf("5", "1500", "2400"), ids.toSet() - mine().toSet())
+        assertEquals("the next round starts from the top", 0, ledger.next)
+    }
+
+    @Test
+    fun aNewLikeOutsideThePartThatIsAskedStaysProtected() = runBlocking {
+        val ids = List(1_001) { "$it" }
+        theirs += ids - "1000"
+        ledger = LikeLedger("a", ids.toSet() - "1000")
+        set(*ids.toTypedArray())
+        sync.push()
+        assertEquals(listOf("1000:true"), writes)
+        // 平台的列表还没跟上
+        theirs -= "1000"
+        sync.check()
+        sync.check()
+        assertTrue("it was only just written there", "1000" in mine())
+    }
+
+    @Test
     fun manyFailuresInARowStopTheRound() = runBlocking {
         broken = { IOException("limited") }
         set("1", "2", "3", "4", "5")

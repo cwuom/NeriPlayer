@@ -43,7 +43,8 @@ internal class ModShelf(selected: MutableState<ModTargetKind>) {
         return selected.takeIf { it in kinds } ?: kinds.firstOrNull() ?: ModTargetKind.Playlist
     }
 
-    fun requestOf(source: ModSourceEntry): ModBrowseRequest = requestFor(source, kindOf(source))
+    /** 只能漫游的音源没有可列的，返回空 */
+    fun requestOf(source: ModSourceEntry): ModBrowseRequest? = if (kindsOf(source).isEmpty()) null else requestFor(source, kindOf(source))
 
     fun select(kind: ModTargetKind) {
         selected = kind
@@ -55,8 +56,8 @@ internal class ModShelf(selected: MutableState<ModTargetKind>) {
             ModTargetKind.Artist.takeIf { source.supports("savedArtists") }
         )
 
-        /** 一打开就看到的那一类。漫游的入口放在它上面，没有歌单的音源也要有 */
-        fun firstOf(source: ModSourceEntry): ModBrowseRequest = requestFor(source, kindsOf(source).firstOrNull() ?: ModTargetKind.Playlist)
+        /** 一打开就看到的那一类。漫游的入口放在它上面，没有歌单、甚至什么都列不出来的音源也要有 */
+        fun firstOf(source: ModSourceEntry): ModBrowseRequest? = kindsOf(source).firstOrNull()?.let { requestFor(source, it) }
 
         private fun requestFor(source: ModSourceEntry, kind: ModTargetKind): ModBrowseRequest =
             if (kind == ModTargetKind.Playlist) ModBrowseRequest.Playlists(source.id) else ModBrowseRequest.Saved(source.id, kind)

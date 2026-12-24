@@ -23,7 +23,9 @@ internal class LikeNews(val addLocal: Set<String>, val removeLocal: Set<String>,
  */
 @Serializable
 internal data class LikeLedger(
-    val account: String = "", val shared: Set<String> = emptySet(), val failed: Map<String, Boolean> = emptyMap()
+    val account: String = "", val shared: Set<String> = emptySet(), val failed: Map<String, Boolean> = emptyMap(),
+    /** 收藏太多时一次核对不完，下次从第几首接着来 */
+    val next: Int = 0
 ) {
     /** 要告诉平台的变化。[resting] 是这次启动以后已经失败过的，不自己重试，用户改了主意才再送 */
     fun changes(local: Set<String>, resting: Map<String, Boolean>): List<LikeChange> {
@@ -151,15 +153,20 @@ internal class LikeSync(
         resting[change.id] = change.liked
     }
 
-    /** 问平台收藏着的歌还在不在，后来在别处取消了的，应用里也拿掉。没问成时返回 false */
+    /** 问平台收藏着的歌还在不在，后来在别处取消了的，应用里也拿掉。收藏很多时一次问一段，下次接着问。没问成时返回 false */
     suspend fun check(): Boolean {
         if (!ready()) return false
-        val songs = (local() ?: return false).values.take(MAX_CHECKED)
+        val all = local() ?: return false
+        val start = ledger().next.takeIf { it < all.size } ?: 0
+        val ids = all.keys.drop(start).take(MAX_CHECKED)
+        val songs = ids.map(all::getValue)
         return quietly {
             val answers = HashMap<String, Boolean>()
             songs.chunked(CHUNK).forEach { answers += ask(it) }
-            absorb(answers.filterNot { (id, liked) -> !liked && id in written }, songs)
-            written.clear()
+            val end = start + ids.size
+            absorb(answers.filterNot { (id, liked) -> !liked && id in written }, songs, next = if (end < all.size) end else 0)
+            // 还没轮到的要继续防着
+            written.retainAll(all.keys - ids.toSet())
         }
     }
 
@@ -168,7 +175,7 @@ internal class LikeSync(
         val id = songIdOf(song, platform.modId)?.takeIf { it !in written } ?: return
         if (id in seen || !ready() || id in (local() ?: return)) return
         quietly {
-            absorb(ask(listOf(song)), listOf(song))
+            absorb(ask(listOf(song)), listOf(song), ledger().next)
             seen += id
         }
     }
@@ -190,14 +197,14 @@ internal class LikeSync(
     }
 
     /** 先改应用里的收藏，确认改好了才记账。反过来的话，没改成的会被当成用户自己取消的 */
-    private suspend fun absorb(answers: Map<String, Boolean>, songs: List<SongItem>) {
+    private suspend fun absorb(answers: Map<String, Boolean>, songs: List<SongItem>, next: Int) {
         val news = ledger().compare(answers, (local() ?: return).keys)
         if (news.addLocal.isNotEmpty()) favorites.add(songs.filter { songIdOf(it, platform.modId) in news.addLocal })
         val removing = news.removeLocal.takeIf { it.size <= MAX_REMOVED }.orEmpty()
         if (removing.size < news.removeLocal.size) platform.note("liked: ${news.removeLocal.size} songs at once are gone, keeping them")
         if (removing.isNotEmpty()) favorites.remove(songs.filter { songIdOf(it, platform.modId) in removing })
         val now = (local() ?: return).keys
-        loaded = news.ledger.run { copy(shared = shared + (news.addLocal intersect now) - (removing - now)) }
+        loaded = news.ledger.run { copy(shared = shared + (news.addLocal intersect now) - (removing - now), next = next) }
         record()
     }
 
