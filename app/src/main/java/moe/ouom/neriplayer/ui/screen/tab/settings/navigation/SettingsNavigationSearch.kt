@@ -62,6 +62,8 @@ import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassScene
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCards
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsPageGroupCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
@@ -117,6 +119,8 @@ private fun LazyListScope.settingsHomeSearchFieldItem(navigation: SettingsNaviga
             query = navigation.searchQueryState.value,
             onQueryChange = { navigation.searchQueryState.value = it }
         )
+        // 和搜索框放在同一项里，卡片没有内容时不会多出一段空白
+        if (navigation.searchQueryState.value.isBlank()) ModCards(ModCardPlaces.SETTINGS, Modifier.padding(top = 16.dp))
     }
 }
 

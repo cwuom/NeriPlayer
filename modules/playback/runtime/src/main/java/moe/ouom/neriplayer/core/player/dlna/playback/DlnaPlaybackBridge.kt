@@ -444,8 +444,11 @@ internal class DlnaPlaybackBridge(
                     return DlnaUrlResolution.Failure(null)
                 }
 
-                publishResolvedAudioInfoIfCurrent(song, forPrequeue, initial)
-                return DlnaUrlResolution.Success(initial)
+                // 接收端要的是一整个文件
+                val castable = initial.withoutPlaylists()
+                    ?: return DlnaUrlResolution.Failure(port.getLocalizedString(CoreCommonR.string.mod_cast_no_file))
+                publishResolvedAudioInfoIfCurrent(song, forPrequeue, castable)
+                return DlnaUrlResolution.Success(castable)
             }
             SongUrlResult.RequiresLogin -> return DlnaUrlResolution.RequiresLogin
             else -> {

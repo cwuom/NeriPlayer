@@ -86,6 +86,7 @@ import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.builtInPlatforms
 import moe.ouom.neriplayer.core.mod.isVpnActive
+import moe.ouom.neriplayer.core.mod.source.ModCommentRepository
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
 import moe.ouom.neriplayer.core.startup.logging.resubscribeOnFailure
@@ -571,10 +572,12 @@ object AppContainer {
     private val commentCache = CommentMemoryCache()
     private val neteaseComments = NeteaseCommentRepository(commentCache) { neteaseClient }
     private val biliComments = BiliCommentRepository(commentCache) { biliClient }
+    private val modComments by lazy { ModCommentRepository(mods.sources.comments) }
 
     internal fun commentRepositoryFor(platform: CommentPlatform): CommentRepository = when (platform) {
         CommentPlatform.NETEASE -> neteaseComments
         CommentPlatform.BILIBILI -> biliComments
+        CommentPlatform.MOD -> modComments
     }
     internal val biliSponsorBlockRepository by lazy { BiliSponsorBlockRepository(sharedOkHttpClient) }
     internal val biliVideoSkipRepository by lazy { BiliVideoSkipRepositoryProvider.getInstance(application) }

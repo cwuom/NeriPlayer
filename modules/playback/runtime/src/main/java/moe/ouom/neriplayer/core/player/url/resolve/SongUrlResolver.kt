@@ -293,7 +293,8 @@ internal class SongUrlResolver(
                 cachedFallback = cached?.result,
                 // 手里已有能放的缓存，换更好的音质只试一次，不让起播等重试
                 retryBudget = if (cached?.awaitsBetterQuality == true) SongUrlRetryBudget(maxRetries = 0) else retryBudget,
-                prefetchConfirmedFailure = prefetchConfirmedFailure
+                prefetchConfirmedFailure = prefetchConfirmedFailure,
+                savedCopy = { if (forceRefresh) null else completeCache.read(song, it, shouldApplyCacheMutation) }
             )
         }
         // 模组总要换掉这首歌的音源时，用户要听的就是它给的，不能因为手里有旧缓存又换回去
@@ -316,7 +317,8 @@ internal class SongUrlResolver(
         isYouTubeTrack: Boolean,
         cachedFallback: SongUrlResult.Success?,
         retryBudget: SongUrlRetryBudget,
-        prefetchConfirmedFailure: Boolean
+        prefetchConfirmedFailure: Boolean,
+        savedCopy: suspend (cacheKey: String) -> SongUrlResult.Success?
     ): SongUrlResult {
         val resolverSideEffects = if (
             initialListenTogetherFallback != null || suppressListenTogetherResolverErrors
@@ -331,9 +333,9 @@ internal class SongUrlResolver(
         // 手里已有这首歌的缓存时，别处找来的音源不会比它优先，不必让起播等着去找
         val searchesAlternates = !shouldDeferNeteaseAlternateSources && cachedFallback == null
         // 在途预取刚确认服务端拒绝，不再把音质级联和换源重跑一遍
-        // 模组的歌重跑一遍只查内存，这样提示说的是模组的问题，不是网易云的
+        // 模组的歌要再问一次：为什么放不了是模组说的，预取时没有提示过
         val result = if (prefetchConfirmedFailure && !song.isModSong()) {
-            netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects)
+            netease.reportDefinitiveFailure(suppressResolverError, resolverSideEffects) { retryBudget.limit = it }
         } else retrySongUrlResolution(
             retryCount = retryBudget.maxRetries,
             shouldRetry = retryBudget::allowsRetry
@@ -352,9 +354,8 @@ internal class SongUrlResolver(
             } else null
             when {
                 replaced != null -> replaced
-                song.isModSong() -> mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects) { kind ->
-                    retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1)
-                }
+                song.isModSong() ->
+                    mods.resolveOwnSong(song, suppressResolverError, resolverSideEffects, retryBudget, retryAttempt + 1, savedCopy)
                 isYouTubeTrack -> youtube.getYouTubeMusicAudioUrl(
                     song = song,
                     suppressError = suppressError,
@@ -377,7 +378,8 @@ internal class SongUrlResolver(
                     allowLocalFallback = searchesAlternates,
                     allowAutoBiliFallback = searchesAlternates,
                     deferAutoBiliAlternates = deferNeteaseAutoBiliAlternates && !listenTogetherGate.isActive(),
-                    retryFollows = { kind -> retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1) }
+                    retryFollows = { kind -> retryBudget.recordFailure(kind, retryNumber = retryAttempt + 1) },
+                    limited = { retryBudget.limit = it }
                 )
             }
         }

@@ -47,5 +47,5 @@ data class CommentReplyTarget(
  */
 fun CommentPlatform.commentLengthLimit(): Int = when (this) {
     CommentPlatform.NETEASE -> 140
-    CommentPlatform.BILIBILI -> 1000
+    CommentPlatform.BILIBILI, CommentPlatform.MOD -> 1000
 }

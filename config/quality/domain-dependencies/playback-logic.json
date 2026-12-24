@@ -133,9 +133,13 @@
       "java.lang.*",
       "java.util.*",
       "kotlin.*",
-      "moe.ouom.neriplayer.data.model.playback.*"
+      "moe.ouom.neriplayer.data.model.playback.*",
+      "moe.ouom.neriplayer.data.model.extension.PlaybackLimit"
     ],
-    "bridges": {}
+    "bridges": {},
+    "reasons": {
+      "moe.ouom.neriplayer.data.model.extension.PlaybackLimit": "PlaybackAudioInfo 的一个可空字段的类型，这里复制音质信息时原样带过去"
+    }
   },
   {
     "name": "player-policy-command",

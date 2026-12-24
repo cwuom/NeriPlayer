@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.mod.page
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.mod.page.BarsBlock
+import moe.ouom.neriplayer.mod.page.ChartBlock
 import moe.ouom.neriplayer.mod.page.CoversBlock
 import moe.ouom.neriplayer.mod.page.DividerBlock
 import moe.ouom.neriplayer.mod.page.HeadingBlock
@@ -33,10 +35,11 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 internal val PageInset = 16.dp
 internal val PageMaxWidth = 840.dp
 
-/** 画一页要用到的东西。[width] 是内容能用的宽度，[songs] 只在有歌曲时才有 */
+/** 画一页要用到的东西。[width] 是内容能用的宽度，[songs] 只在有歌曲时才有，[list] 在不能滚动的地方为空 */
 @Stable
 internal class PageScene(
-    val page: ModPageViewModel, val running: Set<Long>, val offlineMode: Boolean, val width: Dp, val songs: ModSongRows?
+    val page: ModPageViewModel, val running: Set<Long>, val offlineMode: Boolean, val width: Dp, val songs: ModSongRows?,
+    val turns: PageTurns, val list: LazyListState? = null
 ) {
     fun isBusy(action: ModPageAction?): Boolean = action?.run?.let(running::contains) == true
 }
@@ -58,7 +61,7 @@ internal fun pageSlots(blocks: List<ModBlock>): List<PageSlot> = blocks.mapIndex
 private fun isPanel(block: ModBlock): Boolean = when (block) {
     is ListBlock -> block.items.isNotEmpty()
     is InputBlock -> block.kind != PageInputKind.Search
-    is SwitchBlock, is SelectBlock, is SliderBlock, is ProgressBlock, is BarsBlock -> true
+    is SwitchBlock, is SelectBlock, is SliderBlock, is ProgressBlock, is BarsBlock, is ChartBlock -> true
     else -> false
 }
 

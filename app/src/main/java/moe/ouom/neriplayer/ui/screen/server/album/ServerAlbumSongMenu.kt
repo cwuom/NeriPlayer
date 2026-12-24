@@ -138,7 +138,7 @@ internal fun ServerAlbumCollectionMenu(
     onAddToPlaylist: () -> Unit,
     onRefresh: () -> Unit,
     onDownloads: () -> Unit,
-    extraItems: @Composable (close: () -> Unit) -> Unit = {}
+    more: @Composable (close: () -> Unit) -> Unit = {}
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
@@ -169,7 +169,7 @@ internal fun ServerAlbumCollectionMenu(
                 leadingIcon = { Icon(Icons.Outlined.DownloadDone, null) },
                 onClick = { expanded = false; onDownloads() }
             )
-            extraItems { expanded = false }
+            more { expanded = false }
         }
     }
 }

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.tab.explore
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -93,6 +92,8 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.server.ServerAlbumRow
 import moe.ouom.neriplayer.ui.screen.server.ServerArtistRow
@@ -761,7 +762,7 @@ private fun ServerExploreAlbumCard(
     val songCountLabel = pluralStringResource(AppR.plurals.explore_song_count, album.songCount, album.songCount)
     val subtitle = listOf(album.artist, songCountLabel).filter { it.isNotBlank() }.joinToString(" · ")
     Column(
-        modifier = modifier.clip(shape).clickable {
+        modifier = modifier.clip(shape).modClickable({ album.modSubject() }) {
             context.performHapticFeedback()
             onClick()
         }

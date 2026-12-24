@@ -210,4 +210,33 @@ class ModPageViewModelTest {
         }
         verify(view).dismissError()
     }
+
+    @Test
+    fun homeShowsItsLastLookFirst() = runTest(dispatcher) {
+        ModPageViewModel(fake.link, fake.mods, PageUse.Home)
+        runCurrent()
+        inOrder(view).run {
+            verify(view).restore()
+            verify(view).renew()
+        }
+    }
+
+    @Test
+    fun aDialogNeedsThePermissionButNoRegisteredPage() = runTest(dispatcher) {
+        val none = ModContributions()
+        fake.installed.value = listOf(fake.mod(contributions = none))
+        val dialog = ModPageViewModel(fake.link, fake.mods, PageUse.Dialog)
+        advanceTimeBy(2_000)
+        assertTrue(dialog.available)
+        verify(view, never()).restore()
+        fake.installed.value = listOf(fake.mod(contributions = none, permissions = setOf("ui.dialog")))
+        advanceTimeBy(2_000)
+        assertFalse(dialog.available)
+    }
+
+    @Test
+    fun aLinkIsAskedAboutBeforeItOpens() = run { page ->
+        page.openLink("https://example.com/news")
+        verify(fake.mods).openLink("a.b", "https://example.com/news")
+    }
 }

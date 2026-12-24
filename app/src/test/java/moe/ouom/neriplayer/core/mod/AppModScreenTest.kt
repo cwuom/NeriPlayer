@@ -13,8 +13,10 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.consent.ModConsent
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
@@ -169,5 +171,32 @@ class AppModScreenTest {
         app.close()
         open("four")
         assertEquals(listOf("app a.b one", "editor two", "app a.b three"), opened)
+    }
+
+    @Test
+    fun theButtonNextToAMessageDoesWhatItSays() = runTest(dispatcher) {
+        val opened = mutableListOf<ModPageLink>()
+        val app = screen.onOpenPage(opened::add)
+        screen.follow(ModAction("a.b", page = "buy", params = """{"id":"7"}"""), "Demo")
+        screen.follow(ModAction("a.b", page = "help"), "Demo")
+        shadowOf(Looper.getMainLooper()).idle()
+        val params = JsonObject(mapOf("id" to JsonPrimitive("7")))
+        assertEquals(listOf(ModPageLink("a.b", ModPageTarget("buy", params)), ModPageLink("a.b", ModPageTarget("help"))), opened)
+        app.close()
+
+        screen.follow(ModAction("a.b", login = true), "Demo")
+        assertEquals("a.b", screen.signingIn.value)
+
+        val page = async { screen.follow(ModAction("a.b", url = "https://example.org/buy"), "Demo") }
+        assertEquals("the address is shown first", "Demo" to "https://example.org/buy", shown()?.let { it.modName to it.dialog.message })
+        shown()?.reply(null)
+        page.await()
+    }
+
+    @Test
+    fun aButtonWithoutWordsIsNamedAfterWhatItDoes() {
+        assertEquals("开通", screen.titleOf(ModAction("a.b", title = "开通", page = "buy")))
+        val names = listOf(ModAction("a.b", login = true), ModAction("a.b", page = "buy")).map(screen::titleOf)
+        assertEquals(2, names.filter(String::isNotBlank).toSet().size)
     }
 }

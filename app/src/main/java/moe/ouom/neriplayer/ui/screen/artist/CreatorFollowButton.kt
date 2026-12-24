@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.artist
 
+import moe.ouom.neriplayer.ui.component.control.neriOutlinedButtonColors
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
@@ -93,7 +94,7 @@ internal fun List<FavoritePlaylist>.containsCreator(favorite: FavoritePlaylist):
     any { it.id == favorite.id && it.source == favorite.source }
 
 /**
- * 关注按钮两态: 未关注时 Clean 描边 / Material 浅色填充, 关注后统一换成主题色实心且去掉描边;
+ * 关注按钮两态: 未关注时 Clean 浅灰填充 / Material 浅色填充, 关注后统一换成主题色实心且去掉描边;
  * 颜色渐变过渡, 切换时不跳
  */
 @Composable
@@ -103,7 +104,7 @@ internal fun creatorFollowButtonColors(followed: Boolean): ButtonColors {
     val container by animateColorAsState(
         targetValue = when {
             followed -> colors.primary
-            clean -> colors.primary.copy(alpha = 0f)
+            clean -> neriOutlinedButtonColors().containerColor
             else -> colors.secondaryContainer
         },
         label = "creatorFollowContainer"
@@ -132,7 +133,8 @@ internal fun creatorFollowButtonBorder(followed: Boolean, enabled: Boolean): Bor
 @Composable
 internal fun CreatorFollowButton(
     favorite: FavoritePlaylist,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onToggled: (followed: Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val repository = remember(context) {
@@ -150,11 +152,13 @@ internal fun CreatorFollowButton(
                     if (!updating) {
                         updating = true
                         error = null
+                        val following = !followed
                         scope.launch {
                             try {
                                 withContext(Dispatchers.IO) {
                                     toggleCreatorFollow(repository, favorite)
                                 }
+                                onToggled(following)
                             } catch (cancellation: CancellationException) {
                                 throw cancellation
                             } catch (failure: Exception) {
@@ -166,11 +170,11 @@ internal fun CreatorFollowButton(
                     }
                 },
                 enabled = !updating,
-                modifier = Modifier.widthIn(min = 132.dp).heightIn(min = 48.dp),
-                shape = neriRoundedShape(18.dp),
+                modifier = Modifier.widthIn(min = 132.dp).heightIn(min = CreatorButtonHeight),
+                shape = neriRoundedShape(CreatorButtonCorner),
                 colors = creatorFollowButtonColors(followed),
                 border = creatorFollowButtonBorder(followed, enabled = !updating),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)
+                contentPadding = CreatorButtonPadding
             ) {
                 if (updating) {
                     CircularProgressIndicator(
@@ -208,3 +212,8 @@ internal fun CreatorFollowButton(
         }
     }
 }
+
+/** 挨着关注按钮的别的按钮也用这一套，才一样高、一样圆 */
+internal val CreatorButtonHeight = 48.dp
+internal val CreatorButtonCorner = 18.dp
+internal val CreatorButtonPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)

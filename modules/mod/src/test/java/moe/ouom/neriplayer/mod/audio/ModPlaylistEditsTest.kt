@@ -74,6 +74,33 @@ class ModPlaylistEditsTest {
     }
 
     @Test
+    fun ownPlaylistsAreRenamedAndDeleted() = runBlocking {
+        install(
+            """
+            rename: async (id, { title, description }) => { const list = lists.find((it) => it.id === id); list.title = title; list.group = description },
+            delete: async (id) => { lists.splice(lists.findIndex((it) => it.id === id), 1) },
+            """.trimIndent()
+        )
+        val (mine, theirs) = catalog.playlists(ID)
+        assertTrue(edits.canRename(mine) && edits.canDelete(mine))
+        assertFalse("someone else's", edits.canRename(theirs) || edits.canDelete(theirs))
+        edits.rename(mine, "新名字", "我建的")
+        val renamed = catalog.playlists(ID).first()
+        assertEquals("新名字", renamed.title)
+        assertEquals("我建的", renamed.group)
+        edits.delete(renamed)
+        assertEquals(listOf("theirs"), catalog.playlists(ID).map(ModPlaylist::id))
+    }
+
+    @Test
+    fun aSourceWithoutTheMethodsOffersNeither() = runBlocking {
+        install()
+        val mine = catalog.playlists(ID).first()
+        assertFalse(edits.canRename(mine) || edits.canDelete(mine))
+        assertEquals("", mine.group)
+    }
+
+    @Test
     fun aNewPlaylistCanBeUsedRightAway() = runBlocking {
         install()
         val created = edits.create(ID, "新的")

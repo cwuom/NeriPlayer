@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.mod
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
@@ -39,5 +40,17 @@ class PlaylistModLibraryTest {
     @Test
     fun songsTheAccountDoesNotKnowNeedNoQuestion() {
         assertEquals(emptyList<SongItem>(), syncedFavorites(favorites, listOf(elsewhere, online.copy(id = 7, audioId = "7"))))
+    }
+
+    private fun ofMod(modId: String, id: String) = with(ModSongRef(modId, id)) {
+        SongItem(numericId, id, "", "", 0, 0, null, channelId = ModSongRef.CHANNEL, audioId = audioId)
+    }
+
+    @Test
+    fun likesOfASyncedSourceAreFoundToo() {
+        val mine = favorites + ofMod("a.b", "1") + ofMod("a.b", "2") + ofMod("c.d", "1")
+        val leaving = listOf(ofMod("a.b", "1").copy(name = "别的"), ofMod("a.b", "9"), ofMod("c.d", "1"), online)
+        assertEquals(listOf(ofMod("a.b", "1")), syncedModFavorites(mine, leaving, setOf("a.b")))
+        assertEquals("the switch is off", emptyList<SongItem>(), syncedModFavorites(mine, leaving, emptySet()))
     }
 }

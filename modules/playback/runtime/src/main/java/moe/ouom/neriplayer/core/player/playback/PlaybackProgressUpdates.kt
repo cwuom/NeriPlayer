@@ -194,7 +194,7 @@ internal class PlaybackProgressUpdates(
         playbackStartupWatchdog.resetRecoveryAttempts()
         // 解析成功不代表能解码，只有真正出声才结束连续失败计数
         playbackAttempt.resetPlayFailures()
-        urlRefresh.resetBiliHttpErrorRefresh()
+        urlRefresh.resetHttpErrorRefresh()
         playbackStartupWatchdog.cancel(reason = "position_advanced")
         PlaybackTransitionWakeLock.release(playbackRequestToken, "position_advanced")
         playbackStatsOwner.onPlayingChanged(true, "progress_position_advanced", writesEnabled = initialized)

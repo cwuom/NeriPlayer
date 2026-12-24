@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.mod.page
 
 import moe.ouom.neriplayer.mod.manifest.ModBarButton
+import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
@@ -9,6 +10,11 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 顶栏上的一个按钮，点了以后可能是某个模组的页面，也可能要问脚本 */
 data class PlacedButton(val modId: String, val modName: String, val button: ModBarButton)
+
+/** 应用自己的页面里的一块 */
+data class PlacedCard(
+    val modId: String, val modName: String, val id: String, val title: String?, val target: ModPageTarget, val modIcon: String = ""
+)
 
 /** 媒体库或者探索页里的一个标签 */
 data class PlacedTab(val modId: String, val id: String, val title: String, val icon: ModIcon?, val target: ModPageTarget)
@@ -22,9 +28,11 @@ object ModBars {
     const val HOME = "home.top"
     const val LIBRARY = "library.top"
     const val EXPLORE = "explore.top"
+    const val PLAYER = "player.top"
     const val LIBRARY_TAB = "library"
     const val EXPLORE_TAB = "explore"
     private const val MAX_PER_MOD = 4
+    private const val MAX_CARDS_PER_MOD = 2
     private const val MAX_TITLE_CHARS = 40
 
     fun buttons(mods: List<InstalledMod>, place: String): List<PlacedButton> = allowed(mods).flatMap { mod ->
@@ -40,9 +48,29 @@ object ModBars {
         }
     }
 
+    /** 详情页顶栏的位置，[kind] 是歌单、专辑还是歌手 */
+    fun topOf(kind: String): String = "$kind.top"
+
+    /** [place] 和标签一样写页面的名字：首页、媒体库、探索、播放页、设置，或者歌单、专辑和歌手 */
+    fun cards(mods: List<InstalledMod>, place: String): List<PlacedCard> = allowed(mods).flatMap { mod ->
+        val pages = pages(mod).mapTo(HashSet(), ModPageSpec::id)
+        mod.contributions.cards.filter { it.place == place && it.page.page in pages }.take(MAX_CARDS_PER_MOD).map { card ->
+            PlacedCard(mod.id, mod.manifest.name, card.id, card.title?.take(MAX_TITLE_CHARS), card.page, mod.manifest.icon)
+        }
+    }
+
     /** 能打开的页面 */
     fun pages(mod: InstalledMod): List<ModPageSpec> =
         if (mod.running && mod.isGranted(ModPermission.Page)) mod.contributions.pages else emptyList()
+
+    /** 写了却没有这一页的入口，它们不会出现。写进模组的日志，不然作者只能猜 */
+    internal fun problems(declared: ModContributions): List<String> {
+        val pages = declared.pages.mapTo(HashSet(), ModPageSpec::id)
+        fun missing(what: String, target: ModPageTarget?): String? =
+            target?.takeUnless { it.isNative || it.page in pages }?.let { "$what is not shown, there is no page \"${it.page}\"" }
+        return declared.buttons.mapNotNull { missing("button ${it.id}", it.page) } + declared.tabs.mapNotNull { missing("tab ${it.id}", it.page) } +
+            declared.cards.mapNotNull { missing("card ${it.id}", it.page) } + listOfNotNull(missing("the page for Home", declared.home?.page))
+    }
 
     private fun allowed(mods: List<InstalledMod>) = mods.filter { it.running && it.isGranted(ModPermission.Bar) }
 }
