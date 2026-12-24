@@ -48,7 +48,7 @@ struct StreamLoaderTests {
 
     /// 播放器和听歌的同时要，同一段只下一次
     @Test @MainActor func sharesTheDownloadWithThePlayer() async throws {
-        let body = try song(), server = try await RangeServer(body), (loader, cache) = loader(server)
+        let body = try song(), server = try await RangeServer(body, pace: 20 << 20), (loader, cache) = loader(server)
         let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
         player.isMuted = true
         _ = try await loader.open()
@@ -58,8 +58,9 @@ struct StreamLoaderTests {
         for _ in 0..<100 where player.currentTime().seconds < 0.3 { try await Task.sleep(for: .milliseconds(50)) }
         #expect(player.currentTime().seconds >= 0.3)
         player.replaceCurrentItem(with: nil)
-        // 两边刚好同时开口的那一下可能重一点
-        #expect(server.requests.withLock { $0 }.reduce(0) { $0 + $1.count } < body.count + 4 << 20)
+        // 播放器常常先要到结尾，马上又取消重要，所以数真正传出去的。两边刚好同时开口的那一下可能重一点
+        let sent = server.sent.withLock { $0 }
+        #expect(sent >= body.count && sent < body.count + 4 << 20, "sent \(sent) of \(body.count)")
         #expect(try Data(contentsOf: try #require(cache.completeFile(key: "song"))) == body)
     }
 }
