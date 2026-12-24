@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.audio.focus
 
 import android.os.Handler
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackTransportPort
@@ -23,6 +25,7 @@ internal object PlayerManagerSystemMixedPlaybackPort : SystemMixedPlaybackPort {
 
     override fun givePlayerFocusBack() = PlayerManagerPlaybackTransportPort.setAudioAttributes(handleFocus = false)
 
+    @OptIn(UnstableApi::class)
     override fun runInPlayerOrder(action: () -> Unit) {
         Handler(PlayerManager.player.playbackLooper).post(action)
     }
