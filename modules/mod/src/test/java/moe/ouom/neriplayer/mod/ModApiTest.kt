@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.dialog.ModDialogIcon
 import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
@@ -110,6 +111,20 @@ class ModApiTest {
         manager.setGranted(ID, ModPermission.PlayerControl, false)
         assertThrows(IOException::class.java) { runBlocking { click() } }
         assertEquals(3, host.calls.size)
+    }
+
+    /** 种子会交给模组自己的音源，没有读取媒体库的权限时不能靠猜编号知道歌单里有什么 */
+    @Test
+    fun aGuessedSongIsNotLookedUpInThePlaylistsForARadio() = runBlocking {
+        val guess = ModSongs.describe(host.localSong).let { "{ id: ${it["id"]}, source: ${it["source"]} }" }
+        install("return await neri.player.startRadio($guess).then(() => 'found', (error) => error.message)")
+        manager.setGranted(ID, ModPermission.LibraryRead, false)
+        val refused = "${click()}"
+        assertTrue(refused, "unknown song" in refused)
+        assertEquals(emptyList<String>(), host.calls.toList())
+        manager.setGranted(ID, ModPermission.LibraryRead, true)
+        assertEquals("\"found\"", "${click()}")
+        assertEquals(listOf("radio:$ID:我的录音"), host.calls.toList())
     }
 
     @Test
