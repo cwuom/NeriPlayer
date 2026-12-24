@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.mod.signal.askWhilePlaying
 import moe.ouom.neriplayer.core.mod.signal.currentNetwork
 import moe.ouom.neriplayer.core.mod.signal.followSignals
 import moe.ouom.neriplayer.core.mod.source.ModSourceActions
+import moe.ouom.neriplayer.core.mod.source.ModStationControl
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.core.player.audio.live.LiveSound
@@ -100,7 +101,7 @@ class AppMods internal constructor(
                     visibility.visible, DlnaCastManager::isCastingActive, LiveSound.state, PlayerManager.playbackPositionFlow::value,
                     speed = { PlayerManager.playbackSoundStateFlow.value.speed }
                 ),
-                AudioChain::status
+                AudioChain::status, ModStationControl { sources.station }
             ),
             vault = EncryptedModSessionVault(context),
             httpClient = httpClient,

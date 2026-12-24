@@ -40,7 +40,7 @@ neri.ui.page({
 neri.ui.home({ page: 'front' })
 ```
 
-页面的写法和[别的页面](./pages.md)完全一样，也可以带 `params`。只写页面的 `id` 也行：`neri.ui.home('front')`。
+页面的写法和[别的页面](./pages.md)完全一样，也可以带 `params`。想和应用自己的首页一样整齐，页面写 `inset: 24`，分区标题用能点的 `heading`，歌曲用 `paged: true`。只写页面的 `id` 也行：`neri.ui.home('front')`。
 
 标题栏、边距、下拉刷新、平板上的宽度和两种界面风格都跟应用自己的首页一样，不用你管：
 

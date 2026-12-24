@@ -103,7 +103,7 @@ internal fun HomeModPage(owner: HomeOwner, stage: HomeStageState, offlineMode: B
     val tablet = LocalConfiguration.current.smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP
     BoxWithConstraints(modifier.fillMaxSize()) {
         // 屏幕很宽时内容在中间，标题跟着内容的左边走
-        val inset = ((maxWidth - PageMaxWidth) / 2).coerceAtLeast(0.dp) + PageInset
+        val inset = ((maxWidth - PageMaxWidth) / 2).coerceAtLeast(0.dp) + (page.inset ?: PageInset)
         Column(Modifier.fillMaxSize().statusBarsPadding().padding(top = if (tablet) 8.dp else 0.dp).nestedScroll(behavior.nestedScrollConnection)) {
             HomeTitleBar(
                 title = state.title.ifBlank { stringResource(CoreCommonR.string.app_name) },

@@ -35,6 +35,23 @@
 | `stack` | 叠在一起，后写的在上面 |
 | `flow` | 从左往右，排不下就换行 |
 
+`row` 写上 `scroll: true`，放不下时就能左右滑：
+
+```js
+{
+  type: 'view', layout: 'row', scroll: true, bleed: true,
+  style: { gap: 12, padding: [0, 16] },
+  items: albums.map(({ title, coverUrl }) => ({
+    type: 'view', style: { width: 120, gap: 6 }, items: [
+      { type: 'image', url: coverUrl, ratio: 1, style: { corner: 16 } },
+      { type: 'text', text: title, lines: 1 },
+    ],
+  })),
+}
+```
+
+和 `bleed` 一起用时，滑过去的内容会一直到屏幕边上，`padding` 是头尾留的空。只画看得见的几项，所以多一点也不慢。给每一项写上宽度：数字，或者 `'80%'` 这样按看得见的宽度算。`weight` 在这里没有意义。
+
 `items` 里可以直接写文字，也可以写 `条件 && 内容块`。连着的列表和控件照样合成一张卡片。
 
 ## 2. 样子
@@ -58,8 +75,9 @@
 | `alpha` | 透明度，0 到 1 |
 | `rotate` `scale` | 转多少度，放大几倍 |
 | `offset` | `[往右, 往下]` 挪多少 |
+| `blur` | 虚化，0 到 64。连同里面的内容一起糊，一般用在当背景的图上。Android 12 以前照原样画 |
 
-`rotate`、`scale` 和 `offset` 只改画出来的样子，不会挤开旁边的内容。
+`rotate`、`scale`、`offset` 和 `blur` 只改画出来的样子，不会挤开旁边的内容。虚化比别的都费电，一页里用一两处就好，不要放进长列表的每一行。
 
 `text` 的 `style` 平时是 `'title'` 这样的名字。要写大小和底色时改成对象，名字放进 `text`：`style: { text: 'title', padding: 8, color: 'surfaceContainer' }`。
 

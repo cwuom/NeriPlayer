@@ -10,6 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.dialog.ModDialogIcon
 import moe.ouom.neriplayer.mod.dialog.ModDialogStyle
@@ -88,6 +89,47 @@ class ModApiTest {
             ),
             host.calls.toList()
         )
+    }
+
+    /** 用户在音源页里点的“开始漫游”，模组自己的页面里也要能有 */
+    @Test
+    fun aSourceStartsItsOwnRadio() = runBlocking {
+        install(
+            """
+            const before = await neri.player.radio()
+            await neri.player.startRadio()
+            await neri.player.startRadio(song)
+            const now = await neri.player.radio()
+            await neri.player.stopRadio()
+            const wrong = await neri.player.startRadio({ nothing: true }).catch((error) => error.message)
+            return [before, now, wrong]
+            """
+        )
+        val answer = "${click()}"
+        assertTrue(answer, answer.startsWith("""["off","starting",""") && !answer.endsWith("null]"))
+        assertEquals(listOf("radio:$ID:null", "radio:$ID:晴天", "radioStop:$ID"), host.calls.toList())
+        manager.setGranted(ID, ModPermission.PlayerControl, false)
+        assertThrows(IOException::class.java) { runBlocking { click() } }
+        assertEquals(3, host.calls.size)
+    }
+
+    /** 种子会交给模组自己的音源，没有读取媒体库的权限时不能靠猜编号知道歌单里有什么，也不能知道别的模组看到了什么 */
+    @Test
+    fun aGuessedSongIsNotTakenForARadio() = runBlocking {
+        val guess = ModSongs.describe(host.localSong).let { "{ id: ${it["id"]}, source: ${it["source"]} }" }
+        install(
+            """
+            const start = (song) => neri.player.startRadio(song).then(() => 'started', (error) => error.message)
+            const queue = await neri.player.queue()
+            return [await start($guess), await start(queue.items[1])]
+            """
+        )
+        manager.setGranted(ID, ModPermission.LibraryRead, false)
+        val answers = "${click()}"
+        assertTrue(answers, "unknown song" in answers && answers.endsWith("\"started\"]"))
+        assertEquals(listOf("radio:$ID:我的录音"), host.calls.toList())
+        manager.setGranted(ID, ModPermission.LibraryRead, true)
+        assertEquals("""["started","started"]""", "${click()}")
     }
 
     @Test

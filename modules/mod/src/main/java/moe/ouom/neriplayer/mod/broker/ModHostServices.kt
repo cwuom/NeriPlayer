@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.broker
 
+import java.io.IOException
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
@@ -21,7 +22,7 @@ import moe.ouom.neriplayer.mod.page.ModHomeSection
 class ModHostServices(
     val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms, val data: ModUserData,
     val device: ModDevice, val live: ModLive = ModLive.None,
-    val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }
+    val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }, val radio: ModRadioPlayer = ModRadioPlayer.None
 ) {
     /** 队列和歌单里的全部歌曲。要读完所有歌单，只在认不出模组交回来的歌时才用 */
     internal suspend fun everySong(): List<SongItem> =
@@ -31,6 +32,25 @@ class ModHostServices(
 /** 播放器里真正处理声音的那一段，模组只能问它现在怎么样 */
 fun interface ModSoundOutput {
     fun status(): AudioChainStatus
+}
+
+/** [id] 是交给模组的名字 */
+enum class ModRadioPhase(val id: String) { Off("off"), Starting("starting"), Playing("playing") }
+
+/** 模组自己音源的无限漫游，放完了应用接着去要。[modId] 总是正在调用的那个模组，管不到别人的 */
+interface ModRadioPlayer {
+    /** [song] 不为空时从它开始放相近的。音源不会挑歌，或者还没登录时抛出 [IOException] */
+    suspend fun start(modId: String, song: SongItem?)
+
+    /** 正在放的不是它的漫游时什么也不做 */
+    suspend fun stop(modId: String)
+    suspend fun phase(modId: String): ModRadioPhase
+
+    object None : ModRadioPlayer {
+        override suspend fun start(modId: String, song: SongItem?) = throw IOException("there is no radio here")
+        override suspend fun stop(modId: String) = Unit
+        override suspend fun phase(modId: String) = ModRadioPhase.Off
+    }
 }
 
 /** [id] 是交给模组的名字 */

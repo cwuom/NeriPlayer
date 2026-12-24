@@ -41,7 +41,8 @@ internal fun layoutKinds(): Map<String, BlockKind<*>> = mapOf(
         old.copy(
             layout = new.choice("layout", old.layout, ViewLayout.entries), style = style(new, old.style),
             inside = new["items"]?.let { inside(old.key, it) } ?: old.inside, action = action(new, old.action), longAction = longAction(new, old.longAction),
-            title = new.text("title", old.title), animate = new.flag("animate", old.animate), bleed = new.flag("bleed", old.bleed)
+            title = new.text("title", old.title), animate = new.flag("animate", old.animate), bleed = new.flag("bleed", old.bleed),
+            scroll = new.flag("scroll", old.scroll)
         )
     }
 )
@@ -131,7 +132,7 @@ internal fun BlockReader.style(fields: BlockFields, old: ViewStyle): ViewStyle {
         border = new.read("border", old.border, null) { border(it) }, corners = new.read("corner", old.corners, emptyList(), ::corners),
         shadow = new.number("shadow", old.shadow).coerceIn(0f, 32f), alpha = new.number("alpha", old.alpha, 1f).coerceIn(0f, 1f),
         rotate = new.number("rotate", old.rotate).coerceIn(-MAX_TURN, MAX_TURN), scale = new.number("scale", old.scale, 1f).coerceIn(0f, 4f),
-        offsetX = offset[0].coerceIn(-MAX_SIDE, MAX_SIDE), offsetY = offset[1].coerceIn(-MAX_SIDE, MAX_SIDE)
+        offsetX = offset[0].coerceIn(-MAX_SIDE, MAX_SIDE), offsetY = offset[1].coerceIn(-MAX_SIDE, MAX_SIDE), blur = new.number("blur", old.blur).coerceIn(0f, MAX_BLUR)
     )
 }
 
@@ -196,3 +197,4 @@ private const val MAX_BORDER = 16f
 private const val MAX_EDGE = 200f
 private const val MAX_SIDE = 2_000f
 private const val MAX_TURN = 3_600f
+private const val MAX_BLUR = 64f

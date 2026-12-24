@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowState
@@ -48,11 +49,15 @@ import moe.ouom.neriplayer.ui.screen.tab.explore.SongRow
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 
+/** 四首一页的那种歌曲列表另外要用到的 */
+internal class SongPageTools(val favorites: FavoriteSongLookup, val onFavorite: (SongItem) -> Unit, val onMessage: (String) -> Unit)
+
 /** 列表里每首歌的状态与动作，由所在页面提供 */
 internal class ModSongRows(
     val isFavorite: (SongItem) -> Boolean,
     val favoriteEnabled: Boolean,
     val offlineMode: Boolean,
+    val pages: SongPageTools? = null,
     val actions: (song: SongItem, songs: List<SongItem>, index: Int) -> ExploreSongRowActions
 )
 

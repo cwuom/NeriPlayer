@@ -41,10 +41,13 @@ internal object PageOutline {
             lines.text.filter(String::isNotBlank).takeIf(List<String>::isNotEmpty)?.let { put("text", it.joinToString(" · ")) }
             if (shown.isNotEmpty()) put("items", names(shown))
             if (lines.items.size > shown.size) put("count", lines.items.size)
-            if ((block as? ModPagedBlock)?.paging != null) put("more", true)
+            if (turnsOn(block)) put("more", true)
             if (block is ModHolderBlock) put("blocks", JsonArray(block.inside.take(MAX_ITEMS).map(::block)))
         }
     }
+
+    /** 分页的歌曲不会接着取下一批 */
+    private fun turnsOn(block: ModBlock): Boolean = block is ModPagedBlock && block.paging != null && (block as? SongsBlock)?.paged != true
 
     private fun pager(block: PagerBlock): JsonElement = buildJsonObject {
         put("type", block.type)
@@ -92,7 +95,7 @@ internal object PageOutline {
 
     private fun listed(block: ModBlock): Lines? = when (block) {
         is ListBlock -> Lines(emptyList(), block.items.map { line(it.title, it.detail, it.value) })
-        is SongsBlock -> Lines(emptyList(), block.items.map { line(it.name, it.artist) })
+        is SongsBlock -> Lines(emptyList(), block.reachable.map { line(it.name, it.artist) })
         is CoversBlock -> Lines(emptyList(), block.items.map { line(it.title, it.detail) })
         is StatsBlock -> Lines(emptyList(), block.items.map { line(it.title, it.value, it.detail) })
         is BarsBlock -> Lines(emptyList(), block.items.map { line(it.title, it.label.ifEmpty { it.value.toString() }) })
@@ -112,7 +115,7 @@ internal object PageOutline {
     private fun touch(id: String, button: ModPageButton?): PageTouch? = button?.action?.let { PageTouch(button.title, id, it) }
 
     private fun tapped(block: ModBlock): List<PageTouch>? = when (block) {
-        is HeadingBlock -> listOfNotNull(touch(block.key, block.button))
+        is HeadingBlock -> listOfNotNull(block.action?.let { PageTouch(block.text, block.key, it) }, touch(block.key, block.button))
         is NoteBlock -> listOfNotNull(touch(block.key, block.button))
         is EmptyBlock -> listOfNotNull(touch(block.key, block.button))
         is ButtonsBlock -> block.items.mapNotNull { touch(block.key, it) }
@@ -120,7 +123,7 @@ internal object PageOutline {
         is CoversBlock -> block.items.flatMap { cover ->
             listOfNotNull(cover.action?.let { PageTouch(cover.title, cover.key, it) }, touch(cover.key, cover.overlay))
         }
-        is SongsBlock -> block.items.mapNotNull { song -> block.action?.let { PageTouch(song.name, block.key, it, ModSongs.describe(song)) } }
+        is SongsBlock -> block.reachable.mapNotNull { song -> block.action?.let { PageTouch(song.name, block.key, it, ModSongs.describe(song)) } }
         else -> null
     }
 

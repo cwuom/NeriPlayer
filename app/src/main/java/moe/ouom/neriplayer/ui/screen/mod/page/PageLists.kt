@@ -73,7 +73,7 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion
 internal fun LazyListScope.pageBlocks(slots: List<PageSlot>, scene: PageScene, pager: PagerBlock? = null): Unit = slots.forEach { slot ->
     when (val block = slot.block) {
         is ListBlock -> pageRows(slot, block, scene, pager)
-        is SongsBlock -> if (block.rows == 0) pageSongs(slot, block, scene, pager) else single(slot, scene, pager)
+        is SongsBlock -> if (block.isPlain) pageSongs(slot, block, scene, pager) else single(slot, scene, pager)
         is CoversBlock -> if (block.grid) coverGrid(slot, block, scene, pager) else single(slot, scene, pager)
         is GridBlock -> pageGrid(slot, block, scene, pager)
         is PagerBlock -> pagePager(slot, block, scene, pager)
@@ -86,7 +86,7 @@ internal fun LazyListScope.pageBlocks(slots: List<PageSlot>, scene: PageScene, p
 private val ModPagedBlock.isLong: Boolean
     get() = when (this) {
         is ListBlock -> true
-        is SongsBlock -> rows == 0
+        is SongsBlock -> isPlain
         is CoversBlock -> grid
     }
 
@@ -127,11 +127,11 @@ private fun LazyListScope.pagePager(slot: PageSlot, block: PagerBlock, scene: Pa
 
 private fun LazyListScope.pageGrid(slot: PageSlot, block: GridBlock, scene: PageScene, pager: PagerBlock?) {
     if (block.inside.isEmpty()) return
-    val columns = gridColumns(block, scene.width - PageInset * 2)
+    val columns = gridColumns(block, scene.inner)
     items(linesOf(block.inside.size, columns), { itemKey(block.key, block.inside[it * columns].key) }, { "grid $columns" }) { line ->
         PageGridLine(
             block, columns, line, scene,
-            Modifier.placed(this, pager, scene).padding(top = if (line == 0) slot.gap else block.gap.dp).padding(horizontal = PageInset)
+            Modifier.placed(this, pager, scene).padding(top = if (line == 0) slot.gap else block.gap.dp).padding(horizontal = scene.inset)
         )
     }
 }
@@ -193,11 +193,11 @@ private fun ExploreSongRowActions.withClick(click: () -> Unit) =
     ExploreSongRowActions(click, onPlayNow, onPlayNext, onAddToQueueEnd, onDownload, onToggleFavorite, onCopyInfo)
 
 private fun LazyListScope.coverGrid(slot: PageSlot, block: CoversBlock, scene: PageScene, pager: PagerBlock?) {
-    val columns = coverColumns(scene.width, block)
+    val columns = coverColumns(scene.inner, block)
     items(linesOf(block.items.size, columns), { itemKey(block.key, block.items[it * columns].key) }, { "cover line $columns" }) { line ->
         PageCoverLine(
             block, columns, line, scene,
-            Modifier.placed(this, pager, scene).padding(top = if (line == 0) slot.gap else 12.dp).padding(horizontal = PageInset)
+            Modifier.placed(this, pager, scene).padding(top = if (line == 0) slot.gap else 12.dp).padding(horizontal = scene.inset)
         )
     }
 }

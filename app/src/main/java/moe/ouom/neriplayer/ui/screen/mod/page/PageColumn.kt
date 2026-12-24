@@ -48,12 +48,15 @@ internal fun ModBlockColumn(
 /** 只有真的变了才换一个，不然脚本每更新一次进度，看得见的每一块都要重画 */
 @Composable
 internal fun rememberPageScene(
-    page: ModPageViewModel, blocks: List<ModBlock>, width: Dp, snackbar: SnackbarHostState, offlineMode: Boolean, list: LazyListState? = null
+    page: ModPageViewModel, blocks: List<ModBlock>, width: Dp, snackbar: SnackbarHostState, offlineMode: Boolean, list: LazyListState? = null,
+    inset: Dp = PageInset
 ): PageScene {
     val state = page.shown()
     val hasSongs = remember(blocks) { blocks.everyBlock().any { it is SongsBlock } }
     val songs = if (hasSongs) rememberPageSongs(page.link, snackbar, offlineMode) else null
     val scope = rememberCoroutineScope()
     val turns = remember(page) { PageTurns(scope) }
-    return remember(page, state.running, offlineMode, width, songs, list) { PageScene(page, state.running, offlineMode, width, songs, turns, list) }
+    return remember(page, state.running, offlineMode, width, songs, list, inset) {
+        PageScene(page, state.running, offlineMode, width, songs, turns, list, inset)
+    }
 }

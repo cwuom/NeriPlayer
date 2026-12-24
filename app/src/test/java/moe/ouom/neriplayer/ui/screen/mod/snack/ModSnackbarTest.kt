@@ -148,6 +148,7 @@ class ModSnackbarTest {
         val height = rule.onNodeWithTag(NeriSnackbarTestTag).fetchSemanticsNode().size.height / rule.density.density
         assertTrue("both can be read", lift(MOD_SNACKBAR_TAG) >= lift(NeriSnackbarTestTag) + height)
         native.currentSnackbarData?.dismiss()
+        rule.waitUntil { native.currentSnackbarData == null }
         rule.waitForIdle()
         assertEquals(152f, lift(MOD_SNACKBAR_TAG), 1.5f)
         playing = true

@@ -70,6 +70,18 @@ class ModPageViewTest {
         assertEquals("page.shown true", told.last())
     }
 
+    /** 载入时是看不见的，等的时候用户回来了，不然它的定时更新一直停着 */
+    @Test
+    fun aPageThatComesBackWhileItLoadsIsToldAfterwards() = runTest {
+        view.setShown(false)
+        val loading = async(start = CoroutineStart.UNDISPATCHED) { view.load() }
+        view.setShown(true)
+        assertEquals("nobody is there to hear it", emptyList<String>(), told)
+        started.complete(Unit)
+        loading.await()
+        assertEquals(listOf("page.shown true"), told)
+    }
+
     @Test
     fun aPageThatIsSeenOrFailedIsNotLeftGuessing() = runTest {
         started.complete(Unit)

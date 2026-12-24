@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.mod.page.ModPaging
 import moe.ouom.neriplayer.mod.page.PageCover
 import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.PlacedCard
+import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.cardBlocks
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
@@ -118,6 +119,9 @@ class ModPlaceRulesTest {
         assertEquals(rows.take(5), (short[0] as ListBlock).items)
         assertNull("a card never loads the next page", (short[0] as ListBlock).paging)
         assertEquals(listOf(6, 20), short.filterIsInstance<CoversBlock>().map { it.items.size })
+        val songs = List(12) { song.copy(id = it + 10L) }
+        val lists = cardBlocks(listOf(SongsBlock("down", songs), SongsBlock("columns", songs, rows = 3), SongsBlock("pages", songs, paged = true)))
+        assertEquals("what slides sideways has room for more", listOf(5, 12, 12), lists.map { (it as SongsBlock).items.size })
     }
 
     @Test

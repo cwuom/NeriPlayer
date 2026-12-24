@@ -48,6 +48,13 @@ class BlockReaderTest {
         assertNull("null takes the link away", (change(picture, """{"open":null}""") as ImageBlock).action)
         assertEquals(PageTone.Info, (change(note, """{"tone":"unheard"}""") as NoteBlock).tone)
 
+        val heading = one("""{"type":"heading","text":"Mine","open":"all"}""") as HeadingBlock
+        assertEquals("all", heading.action?.open?.page)
+        assertNull((change(heading, """{"open":null}""") as HeadingBlock).action)
+        assertNull("words alone cannot be tapped", (one("""{"type":"heading","text":"x"}""") as HeadingBlock).action)
+        val songs = one("""{"type":"songs","paged":true}""") as SongsBlock
+        assertTrue(songs.paged && !(change(songs, """{"paged":false}""") as SongsBlock).paged)
+
         val button = one("""{"type":"button","title":"Save","onClick":{"@":1}}""") as ButtonsBlock
         assertEquals(listOf(ModPageButton("Save", enabled = false, action = ModPageAction(1L))), (change(button, """{"enabled":false}""") as ButtonsBlock).items)
 

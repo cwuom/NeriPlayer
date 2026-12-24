@@ -31,7 +31,11 @@ data class ModContributions(
 
 /** 模组自己的一个页面。内容要打开以后才由脚本给出 */
 @Serializable
-data class ModPageSpec(val id: String, val title: String, val icon: ModIcon? = null, val description: String = "")
+data class ModPageSpec(
+    val id: String, val title: String, val icon: ModIcon? = null, val description: String = "",
+    /** 两边留多宽，为空时和应用的列表一样 */
+    val inset: Float? = null
+)
 
 /**
  * 要打开的页面和交给它的参数。[playlist]、[album] 和 [artist] 不为空时打开的是自己音源里的那一个，
@@ -61,10 +65,10 @@ data class ModBarButton(
     val page: ModPageTarget? = null
 )
 
-/** 直接显示一个页面的标签，[title] 省略时用页面的标题 */
+/** 直接显示一个页面的标签，[title] 省略时用页面的标题。[source] 时它代替应用给这个模组的音源画的那一页，不另外多出一个标签 */
 @Serializable
 data class ModPageTab(
-    val id: String, val place: String, val page: ModPageTarget, val title: String? = null, val icon: ModIcon? = null
+    val id: String, val place: String, val page: ModPageTarget, val title: String? = null, val icon: ModIcon? = null, val source: Boolean = false
 )
 
 /** 放在应用自己的页面里的一块，内容是 [page] 那一页的前面几块。[title] 为空时不写标题 */

@@ -45,7 +45,7 @@ fun cardBlocks(blocks: List<ModBlock>): List<ModBlock> = blocks.take(MAX_CARD_BL
 
 private fun shortened(block: ModBlock): ModBlock = when (block) {
     is ListBlock -> block.copy(items = block.items.take(MAX_CARD_ROWS), paging = null)
-    is SongsBlock -> block.copy(items = block.items.take(if (block.rows > 0) MAX_CARD_SHELF else MAX_CARD_ROWS), paging = null)
+    is SongsBlock -> block.copy(items = block.items.take(if (block.isPlain) MAX_CARD_ROWS else MAX_CARD_SHELF), paging = null)
     is CoversBlock -> block.copy(items = block.items.take(if (block.grid) MAX_CARD_GRID else MAX_CARD_SHELF), paging = null)
     else -> block
 }
