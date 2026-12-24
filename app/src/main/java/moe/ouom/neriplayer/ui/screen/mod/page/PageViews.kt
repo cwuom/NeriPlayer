@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.mod.page.ViewAlign
 import moe.ouom.neriplayer.mod.page.ViewBlock
 import moe.ouom.neriplayer.mod.page.ViewJustify
 import moe.ouom.neriplayer.mod.page.ViewLayout
+import moe.ouom.neriplayer.mod.page.ViewSize
 import moe.ouom.neriplayer.mod.page.ViewStyle
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
@@ -94,7 +95,9 @@ private fun SlidingRow(block: ViewBlock, scene: PageScene, modifier: Modifier) {
         horizontalArrangement = across(style), verticalAlignment = style.align.vertical
     ) {
         items(block.inside, key = ModBlock::key, contentType = ModBlock::type) { child ->
-            PageChild(child, scene, boxOf(child)?.width?.part?.let { Modifier.fillParentMaxWidth(it) } ?: Modifier.widthIn(max = scene.width))
+            val part = boxOf(child)?.width?.part
+            if (part == null) PageChild(child, scene, Modifier.widthIn(max = scene.width))
+            else PageChild(filling(child), scene, Modifier.fillParentMaxWidth(part))
         }
     }
 }
@@ -132,6 +135,10 @@ internal fun boxOf(block: ModBlock): ViewStyle? = when (block) {
     is IconBlock -> block.box
     else -> null
 }
+
+/** 百分比已经由外面算好了，图在里面占满就行，不能再乘一遍 */
+private fun filling(block: ModBlock): ModBlock =
+    if (block is ImageBlock) block.copy(box = block.box.copy(width = ViewSize(part = 1f))) else block
 
 private inline fun weighted(block: ModBlock, weight: (Float) -> Modifier): Modifier = boxOf(block)?.weight?.let(weight) ?: Modifier
 
