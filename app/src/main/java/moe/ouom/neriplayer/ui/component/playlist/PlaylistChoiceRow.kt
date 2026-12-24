@@ -28,7 +28,7 @@ import moe.ouom.neriplayer.ui.screen.tab.library.LibraryCoverTone
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPlaylistCoverImage
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 
-private val ChoiceCoverSize = 52.dp
+internal val ChoiceCoverSize = 52.dp
 
 /** 选歌单时的一行：封面、名称和歌曲数，点按区域由 [modifier] 给出，铺满整行。 */
 @Composable
@@ -57,7 +57,7 @@ internal fun PlaylistChoiceRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
+            if (summary.isNotEmpty()) Text(
                 text = summary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

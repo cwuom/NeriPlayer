@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
@@ -201,9 +202,9 @@ internal fun modInitial(name: String): String {
 @Composable
 internal fun rememberModIcon(icon: ModIcon?): ImageVector? = remember(icon) { icon?.let(::modIconVector) }
 
-/** 圆形或方形的图标底，跟随当前界面风格，与设置首页一致 */
+/** 圆形或方形的图标底，跟随当前界面风格，与设置首页一致。[slot] 是封面的形状，写了就和旁边的封面一样占满 [size] */
 @Composable
-internal fun ModIconTile(icon: ImageVector, size: Dp = 40.dp, warning: Boolean = false) {
+internal fun ModIconTile(icon: ImageVector, size: Dp = 40.dp, warning: Boolean = false, slot: Shape? = null) {
     val colors = MaterialTheme.colorScheme
     val clean = NeriDesign.isClean
     val background = when {
@@ -217,8 +218,8 @@ internal fun ModIconTile(icon: ImageVector, size: Dp = 40.dp, warning: Boolean =
         else -> colors.onSecondaryContainer
     }
     Box(
-        Modifier.size(if (clean) size * 0.8f else size)
-            .clip(if (clean) RoundedCornerShape(size * 0.22f) else CircleShape).background(background),
+        Modifier.size(if (clean && slot == null) size * 0.8f else size)
+            .clip(slot ?: if (clean) RoundedCornerShape(size * 0.22f) else CircleShape).background(background),
         contentAlignment = Alignment.Center
     ) { Icon(icon, contentDescription = null, Modifier.size(size * 0.54f), tint = content) }
 }

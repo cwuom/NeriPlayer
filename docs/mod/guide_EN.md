@@ -587,7 +587,7 @@ delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 | With | The app offers |
 |---|---|
 | `create` | A button for a new playlist on the page of this source in Library |
-| `add` (`playlists` is needed as well) | "Add to a … playlist" in the menu of every song, wherever it comes from |
+| `add` (`playlists` is needed as well) | A group for this source in the "Add to playlist" window, for songs from anywhere. With several songs selected it is in the menu |
 | `remove` | Removing selected songs in a playlist. The app asks the user first |
 | `rename` | Renaming in the menu of a playlist, title and description together |
 | `delete` | Deleting in the menu of a playlist. The app asks the user first |

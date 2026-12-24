@@ -317,7 +317,7 @@ When your mod has a source, the app already draws a page for it. To draw it your
 neri.ui.tab({ place: 'library', page: 'mine', source: true })
 ```
 
-It is still the same tab. The place the user gave it, the sign-in notice, the button for a new playlist and "Add to playlist" in the song menu all stay, and only the content is your page. The page loads again after a change of account, and when the user changes a playlist of this platform in the app. In Explore the results of your source show up as soon as the user types something.
+It is still the same tab. The place the user gave it, the sign-in notice, the button for a new playlist and its group in "Add to playlist" all stay, and only the content is your page. The page loads again after a change of account, and when the user changes a playlist of this platform in the app. In Explore the results of your source show up as soon as the user types something.
 
 A page can also take the place of Home with `neri.ui.home`, see [Taking over Home](./home_EN.md).
 
