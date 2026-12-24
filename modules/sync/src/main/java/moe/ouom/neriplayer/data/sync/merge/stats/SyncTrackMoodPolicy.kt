@@ -35,11 +35,8 @@ object SyncTrackMoodPolicy {
         mood.source.isNotBlank() && (mood.moods.isNotBlank() || mood.tags.isNotBlank() || (mood.bpm ?: 0) > 0)
 
     // “没有”只留一种写法，否则内容相同的两条会被当成不同
-    private fun tidied(mood: SyncTrackMood): SyncTrackMood {
-        val bpm = mood.bpm?.takeIf { it > 0 }
-        val subject = mood.subject?.takeIf(String::isNotBlank)
-        return if (bpm == mood.bpm && subject == mood.subject) mood else mood.copy(bpm = bpm, subject = subject)
-    }
+    private fun tidied(mood: SyncTrackMood): SyncTrackMood =
+        mood.copy(bpm = mood.bpm?.takeIf { it > 0 }, subject = mood.subject?.takeIf(String::isNotBlank))
 
     private fun improves(own: SyncTrackMood?, offered: SyncTrackMood): Boolean =
         own == null || own.subject == offered.subject && preference.compare(offered, own) > 0

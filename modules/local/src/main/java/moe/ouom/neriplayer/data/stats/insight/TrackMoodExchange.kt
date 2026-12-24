@@ -16,49 +16,71 @@ import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 
 /** 情绪跟着收听统计同步：带上这台设备认出来的，记下其他设备认出来的。 */
 internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabase) {
+    /** 情绪读不出来时照样交出统计，不能因此同步不了、备份不了。 */
     suspend fun attach(tracks: List<SyncTrackStat>): List<SyncTrackStat> {
         if (tracks.isEmpty()) return tracks
+        return attempt("read the moods found on this device") { withMoods(tracks) } ?: tracks
+    }
+
+    private suspend fun withMoods(tracks: List<SyncTrackStat>): List<SyncTrackStat> {
         val known = moodsOf(database().trackInsightDao().findAll(tracks.map(SyncTrackStat::identityKey)))
         return tracks.map { track -> known[track.identityKey]?.let { track.copy(moods = it) } ?: track }
     }
 
     /** 统计已经写好了，情绪没记成不影响它，下次同步再记。 */
-    suspend fun learn(source: SyncPlaybackSource) = attempt {
+    suspend fun learn(source: SyncPlaybackSource) = attempt(LEARNING) {
         source.openTracks().use { cursor ->
             while (true) {
                 val page = cursor.nextPage()
                 if (page.isEmpty()) break
-                learnPage(page)
+                learnPage(offeredBy(page))
             }
         }
     }
 
-    suspend fun learn(tracks: List<SyncTrackStat>) = tracks.chunked(SYNC_PLAYBACK_PAGE_RECORDS).forEach { attempt { learnPage(it) } }
+    suspend fun learn(tracks: List<SyncTrackStat>) = learnAll(offeredBy(tracks))
 
-    /** 恢复备份时统计只能读一遍，读到哪里就记到哪里。 */
-    fun learning(source: SyncPlaybackSource): SyncPlaybackSource = object : SyncPlaybackSource by source {
-        override fun openTracks(): SyncPlaybackCursor<SyncTrackStat> {
-            val cursor = source.openTracks()
-            return object : SyncPlaybackCursor<SyncTrackStat> by cursor {
-                override suspend fun nextPage() = cursor.nextPage().also { learn(it) }
+    /**
+     * 恢复备份时统计只能读一遍，先把读到的情绪留着，[restore] 成功了才记下来。
+     *
+     * 统计没恢复成的话，已有的收听记录不能平白换上备份里的情绪。
+     */
+    suspend fun learnAfter(source: SyncPlaybackSource, restore: suspend (SyncPlaybackSource) -> Unit) {
+        val offered = ArrayList<OfferedMoods>()
+        restore(object : SyncPlaybackSource by source {
+            override fun openTracks(): SyncPlaybackCursor<SyncTrackStat> {
+                val cursor = source.openTracks()
+                return object : SyncPlaybackCursor<SyncTrackStat> by cursor {
+                    override suspend fun nextPage() = cursor.nextPage().also { offered += offeredBy(it) }
+                }
             }
-        }
+        })
+        learnAll(offered)
     }
 
-    private suspend fun attempt(block: suspend () -> Unit) = try {
+    private suspend fun learnAll(offered: List<OfferedMoods>) =
+        offered.chunked(SYNC_PLAYBACK_PAGE_RECORDS).forEach { attempt(LEARNING) { learnPage(it) } }
+
+    /** 只留要用的两项，几万首歌也不占多少内存 */
+    private fun offeredBy(tracks: List<SyncTrackStat>): List<OfferedMoods> =
+        tracks.filter { it.moods.isNotEmpty() }.map { OfferedMoods(it.identityKey, it.moods) }
+
+    private class OfferedMoods(val identityKey: String, val moods: List<SyncTrackMood>)
+
+    private suspend fun <T> attempt(what: String, block: suspend () -> T): T? = try {
         block()
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Exception) {
-        NPLogger.w("TrackMoodExchange", "Failed to keep the moods found on other devices", error)
+        NPLogger.w("TrackMoodExchange", "Failed to $what", error)
+        null
     }
 
-    private suspend fun learnPage(tracks: List<SyncTrackStat>) {
-        val offered = tracks.filter { it.moods.isNotEmpty() }
+    private suspend fun learnPage(offered: List<OfferedMoods>) {
         if (offered.isEmpty()) return
         val database = database()
         database.withTransaction {
-            val stored = database.trackInsightDao().findAll(offered.map(SyncTrackStat::identityKey))
+            val stored = database.trackInsightDao().findAll(offered.map(OfferedMoods::identityKey))
             val updates = updates(offered, stored)
             if (updates.isNotEmpty()) {
                 database.trackInsightDao().upsertAll(updates)
@@ -67,7 +89,7 @@ internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabas
         }
     }
 
-    private fun updates(offered: List<SyncTrackStat>, stored: List<TrackInsightEntity>): List<TrackInsightEntity> {
+    private fun updates(offered: List<OfferedMoods>, stored: List<TrackInsightEntity>): List<TrackInsightEntity> {
         val rows = stored.associateBy { it.identityKey to it.source }
         val known = moodsOf(stored)
         return offered.flatMap { track ->
@@ -80,6 +102,10 @@ internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabas
         rows.groupBy(TrackInsightEntity::identityKey).mapValues { (_, own) ->
             SyncTrackMoodPolicy.normalize(own.map(TrackInsightEntity::toSyncMood))
         }
+
+    private companion object {
+        const val LEARNING = "keep the moods found on other devices"
+    }
 }
 
 /** 问过但没有、或还没问过的，都不带出去。 */

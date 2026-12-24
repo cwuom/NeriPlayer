@@ -484,6 +484,27 @@ class TrackInsightOwnerTest {
         port.assertPlatformAnswerForgotten("1")
     }
 
+    /** 同步来的情绪和“从来没匹配过”的记录长得一样，只能靠匹配刚刚没了这件事认出来 */
+    @Test
+    fun aMoodFromAnotherDeviceGoesWithTheClearedMatchEvenWhilePaused() = runTest {
+        val learned = TrackInsightRecord(InsightSource.Netease, null, InsightAnswer(mood), subject = "1", revision = 2, updatedAt = 0)
+        for (matchedBefore in listOf(true, false)) {
+            val port = port().apply { isPlaying.value = false; if (!matchedBefore) subject = null }
+            val current = MutableStateFlow<SongItem?>(song)
+            owner(port).observe(backgroundScope, current, MutableStateFlow(both))
+            advanceTimeBy(1_000)
+            port.saved[song.stableKey() to InsightSource.Netease] = learned
+            port.subject = "1"
+            current.value = song.copy(name = "matched")
+            advanceTimeBy(1_000)
+            assertEquals(learned, port.record(InsightSource.Netease))
+            port.subject = null
+            current.value = song.copy(name = "cleared")
+            advanceTimeBy(1_000)
+            port.assertPlatformAnswerForgotten()
+        }
+    }
+
     private fun FakePort.assertPlatformAnswerForgotten(subject: String? = null) {
         val left = record(InsightSource.Netease)
         assertNull(left?.chorus)

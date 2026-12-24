@@ -17,11 +17,16 @@ import moe.ouom.neriplayer.platform.netease.insight.NeteaseMoodTags
  * 两项各自成败：一项失败不影响另一项落库，失败的那项不留记录，下次播放再问。
  */
 internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
-    /** 用户更换或清除匹配后，旧曲目的结论不再属于这首歌。 */
-    suspend fun discardRematched(key: String, song: SongItem) {
+    /**
+     * 用户更换或清除匹配后，旧曲目的结论不再属于这首歌。
+     *
+     * [matchCleared] 表示刚才还对应着某首曲目，现在没有了。光看记录分不出“清除了匹配”和“从来没有匹配过”。
+     */
+    suspend fun discardRematched(key: String, song: SongItem, matchCleared: Boolean = false) {
         val stored = port.find(key, InsightSource.Netease) ?: return
         val subject = port.platformSubject(song)
-        if (stored.subject == subject || subject == null && stored.isBorrowed) return
+        val neverMatched = subject == null && !matchCleared && stored.isBorrowed
+        if (stored.subject == subject || neverMatched) return
         port.rematch(key, subject)
     }
 
