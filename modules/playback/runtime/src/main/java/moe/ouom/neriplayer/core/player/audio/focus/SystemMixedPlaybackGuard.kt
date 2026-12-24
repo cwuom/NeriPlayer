@@ -19,6 +19,10 @@ internal interface SystemMixedPlaybackPort {
     fun playerSoundCount(): Int
     /** 后台保活用的静音，播放器没出声时也在列表里 */
     fun silentAnchorCount(): Int
+    /** 播放器暂停后仍占着焦点，不先交出来，请别人停下时会连自己一起停掉 */
+    fun givePlayerFocusBack()
+    /** 排在此前给播放器的指令之后、之后的指令之前执行 */
+    fun runInPlayerOrder(action: () -> Unit)
     fun pauseForOtherApp()
 }
 
@@ -48,20 +52,22 @@ internal class SystemMixedPlaybackGuard(
     private var stoppedAtMs: Long? = null
     private var yielding = false
 
-    /** 播放器申请焦点之前调用；播放器已经持有焦点时再申请，会让它自己停下来 */
+    /** 播放器申请焦点之前调用；播放器的焦点会先交出来，调用方要随后重新下发焦点策略 */
     fun beforePlaybackStart(playWhenReady: Boolean) {
         if (playWhenReady || !systemCanHideFocusLoss()) return
         // 播放器还没出声，此刻的声音都来自别的应用
         val others = othersWhileSilent(activeMediaCount())
         othersBeforeStart = others
-        if (others > 0 && !stoppedJustNow() && shouldGuard()) askOtherAppsToStop()
+        if (others == 0 || !shouldGuard()) return
+        port.givePlayerFocusBack()
+        port.runInPlayerOrder(::askOtherAppsToStop)
     }
 
     /** 播放途中关掉混音，播放器即将第一次申请焦点时调用 */
     fun beforePlayerTakesFocus() {
         if (!watching || !shouldGuard()) return
         val own = if (port.isPlaying()) port.playerSoundCount() else 0
-        if (othersWhileSilent(activeMediaCount()) > own) askOtherAppsToStop()
+        if (othersWhileSilent(activeMediaCount()) > own) port.runInPlayerOrder(::askOtherAppsToStop)
     }
 
     private fun askOtherAppsToStop() {

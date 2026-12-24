@@ -250,16 +250,15 @@ class SystemMixedPlaybackGuardTest {
     }
 
     @Test
-    fun `a player that still holds focus is not asked to stop itself`() {
+    fun `a player that still holds focus gives it back before others are asked`() {
         startMusic(OWN, OTHER)
         guard.beforePlaybackStart(playWhenReady = true)
-        stopMusic()
-        guard.beforePlaybackStart(playWhenReady = false)
         assertNull(audio.lastAudioFocusRequest)
 
-        settle()
+        stopMusic()
         guard.beforePlaybackStart(playWhenReady = false)
         assertNotNull(audio.lastAudioFocusRequest)
+        assertEquals(listOf("give back", "ask"), port.steps)
     }
 
     @Test
@@ -305,6 +304,7 @@ class SystemMixedPlaybackGuardTest {
     private inner class FakePort : SystemMixedPlaybackPort {
         var mixed = false
         var anchors = 0
+        val steps = mutableListOf<String>()
         var playing = false
         var pauses = 0
 
@@ -312,6 +312,15 @@ class SystemMixedPlaybackGuardTest {
         override fun isPlaying() = playing
         override fun playerSoundCount() = 1
         override fun silentAnchorCount() = anchors
+        override fun givePlayerFocusBack() {
+            steps += "give back"
+        }
+
+        override fun runInPlayerOrder(action: () -> Unit) {
+            steps += "ask"
+            action()
+        }
+
         override fun pauseForOtherApp() {
             pauses++
             stopMusic()

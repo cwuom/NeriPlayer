@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.core.player.audio.focus
 
+import android.os.Handler
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
+import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackTransportPort
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
@@ -17,6 +19,12 @@ internal object PlayerManagerSystemMixedPlaybackPort : SystemMixedPlaybackPort {
     override fun playerSoundCount(): Int {
         val path = UsbExclusiveAudioPathTracker.state.value.effectivePath
         return if (path == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB) 0 else 1
+    }
+
+    override fun givePlayerFocusBack() = PlayerManagerPlaybackTransportPort.setAudioAttributes(handleFocus = false)
+
+    override fun runInPlayerOrder(action: () -> Unit) {
+        Handler(PlayerManager.player.playbackLooper).post(action)
     }
 
     override fun pauseForOtherApp() = PlayerManager.pauseImpl(

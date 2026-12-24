@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.audio.focus
 
 import android.app.Application
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
@@ -22,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -125,6 +127,37 @@ class SystemOutputAudioFocusTest {
             PlayerManager.runtimeSession.stopSystemMixedPlaybackGuard()
         }
     }
+
+    @Test
+    fun `resuming a paused song gives its focus back before other apps are asked to stop`() =
+        withPlayingPlayer { player ->
+            Settings.System.putInt(application.contentResolver, "multi_sounds_play", 1)
+            val own = audioManager.lastAudioFocusRequest.audioFocusRequest
+            player.pause()
+            player.settle()
+            assertNull("a paused player keeps its focus", audioManager.lastAbandonedAudioFocusRequest)
+
+            val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            audioManager.setActivePlaybackConfigurationsFor(listOf(media))
+            val real = PlayerManagerSystemMixedPlaybackPort
+            var givenBack: AudioFocusRequest? = null
+            val guard = SystemMixedPlaybackGuard(application, object : SystemMixedPlaybackPort by real {
+                override fun runInPlayerOrder(action: () -> Unit) = real.runInPlayerOrder {
+                    givenBack = audioManager.lastAbandonedAudioFocusRequest
+                    action()
+                }
+            })
+            guard.beforePlaybackStart(player.playWhenReady)
+            PlayerManager.applyAudioFocusPolicyOnMainThread()
+            player.play()
+            player.settle()
+
+            assertSame(own, givenBack)
+            assertEquals(AudioAttributes.USAGE_UNKNOWN, audioManager.lastAbandonedAudioFocusRequest.audioAttributes.usage)
+            val held = audioManager.lastAudioFocusRequest.audioFocusRequest
+            assertEquals(AudioAttributes.USAGE_MEDIA, held.audioAttributes.usage)
+            assertTrue(player.playWhenReady)
+        }
 
     private fun withPlayingPlayer(block: (ExoPlayer) -> Unit) {
         PlayerTestEnvironment.install()
