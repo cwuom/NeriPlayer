@@ -136,7 +136,7 @@ final class DownloadManager {
     func add(_ songs: [Song], wifiOnly: Bool = false) {
         let known = Set(pending.map(\.id)).union(downloadedKeys)
         var seen = known
-        let fresh = core.originals(songs: songs.filter { $0.isRemote && seen.insert($0.key).inserted })
+        let fresh = core.originals(songs: songs.filter { $0.canDownload && seen.insert($0.key).inserted })
         if core.mods.downloads.asks, !fresh.isEmpty { Task { await ask(about: fresh, wifiOnly: wifiOnly) } } else { enqueue(fresh, wifiOnly: wifiOnly) }
         if !wifiOnly { wake(Set(songs.map(\.key))) }
         save()
@@ -180,7 +180,7 @@ final class DownloadManager {
 
     /// 模组请求、用户同意的下载，和用户自己点的一样，返回真的开始下几首
     func start(_ songs: [Song]) async -> Int {
-        let wanted = core.originals(songs: songs.filter(\.isRemote))
+        let wanted = core.originals(songs: songs.filter(\.canDownload))
         let failed = wake(Set(wanted.map(\.key)))
         return await failed + ask(about: wanted, wifiOnly: false)
     }

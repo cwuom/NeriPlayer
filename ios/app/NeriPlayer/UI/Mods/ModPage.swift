@@ -203,7 +203,14 @@ struct ModPage: View {
                     }
                 } icon: { Image(systemName: "point.topleft.down.to.point.bottomright.curvepath") }
             }
-            NavigationLink { ModSourcePage(id: mod.id, name: mod.name).pageBackdrop() } label: { Label("源码", systemImage: "chevron.left.forwardslash.chevron.right") }
+            NavigationLink { ModCodePage(mod: mod).pageBackdrop() } label: {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(mod.fileCount > 0 ? "文件" : "源码")
+                        if mod.fileCount > 0 { Text(verbatim: modFilesSummary(count: Int(mod.fileCount), bytes: mod.sizeBytes)).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                } icon: { Image(systemName: mod.fileCount > 0 ? "folder" : "chevron.left.forwardslash.chevron.right") }
+            }
             NavigationLink { ModLogPage(id: mod.id).pageBackdrop() } label: { Label("日志", systemImage: "list.bullet.rectangle") }
             if mod.isBundled, mod.isEdited { Button("恢复原版", systemImage: "arrow.uturn.backward") { app.mods.restore(mod) } }
             if !mod.isBundled {
@@ -278,29 +285,5 @@ struct ModLogPage: View {
             }
         }
         .toolbar(lines.isEmpty ? .hidden : .automatic, for: .bottomBar)
-    }
-}
-
-struct ModSourcePage: View {
-    let id: String
-    let name: String
-    @Environment(AppModel.self) private var app
-    @State private var source: String?
-
-    var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            if let source {
-                Text(verbatim: source).font(.footnote.monospaced()).textSelection(.enabled).padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            } else {
-                ProgressView().padding(40)
-            }
-        }
-        .defaultScrollAnchor(.topLeading)
-        .navigationTitle("源码")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { if let source { ShareLink(item: source, preview: SharePreview(Text(verbatim: name))) } }
-        .task {
-            do { source = try await app.mods.core.source(id: id) } catch { app.report(error) }
-        }
     }
 }

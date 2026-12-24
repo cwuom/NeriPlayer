@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
-import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationCoverMode
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationItemPhase
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationLyricMode
@@ -61,7 +60,7 @@ class SongCurationTest {
     private val http = FakeHttp { """{"code":200}""" }
     private val device = Device("手机") { 1_790_000_000_000L }
     private val edits = SongEditStore(device.context)
-    private val lyrics = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), SubsonicApi(http), edits)
+    private val lyrics = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits)
     private val files = FakeFiles()
     private fun curation() = SongCuration(scope, device.library, lyrics, edits, device.context::notifyChanged) { null }.also { it.attach(files) }
     private val curation = curation()

@@ -20,7 +20,7 @@ import Testing
             platform: .local, id: "1", title: "旧名字", artist: "旧歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
             partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
         )
-        controller.play(songs: [song], startIndex: 0, shuffle: false, playlistId: 0, source: nil)
+        controller.play(songs: [song], startIndex: 0, shuffle: false, playlistId: 0, source: nil, positionMs: 0)
         let center = NowPlayingCenter(controller: controller)
         func shown() -> [String?] {
             center.update(controller.current, artwork: nil, lyric: nil)

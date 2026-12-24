@@ -4,7 +4,8 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ProtocolException
 import java.net.Proxy
-import kotlin.time.Duration.Companion.minutes
+import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import moe.ouom.neriplayer.engine.network.SessionRoute
@@ -63,12 +64,13 @@ internal class PooledConnection(val key: String, val wire: Wire) : Connection {
 }
 
 /** 用完的连接留一会儿，连着发给同一台服务器的请求不必每次重新握手 */
-internal class ConnectionPool {
+class ConnectionPool(private val maxIdle: Int = 5, keepAlive: Long = 1L, unit: TimeUnit = TimeUnit.MINUTES) {
+    private val keep = unit.toMillis(keepAlive).milliseconds
     private val idle = ArrayList<PooledConnection>()
 
-    fun take(key: String): PooledConnection? {
+    internal fun take(key: String): PooledConnection? {
         val (expired, found) = synchronized(this) {
-            val old = idle.filter { it.idleSince.elapsedNow() > KEEP }
+            val old = idle.filter { it.idleSince.elapsedNow() > keep }
             idle.removeAll(old.toSet())
             old to idle.lastOrNull { it.key == key }?.also(idle::remove)
         }
@@ -76,18 +78,13 @@ internal class ConnectionPool {
         return found
     }
 
-    fun put(connection: PooledConnection) {
+    internal fun put(connection: PooledConnection) {
         connection.idleSince = TimeSource.Monotonic.markNow()
         val extra = synchronized(this) {
             idle += connection
-            if (idle.size > MAX_IDLE) idle.removeAt(0) else null
+            if (idle.size > maxIdle) idle.removeAt(0) else null
         }
         extra?.wire?.close()
-    }
-
-    private companion object {
-        const val MAX_IDLE = 5
-        val KEEP = 1.minutes
     }
 }
 
@@ -147,7 +144,7 @@ internal class SocketExchange(private val client: ClientSettings, private val ca
             try {
                 return talk(reused, request) { answered = true }
             } catch (error: IOException) {
-                if (answered || call.isCanceled() || !isDisconnect(error)) throw error
+                if (answered || !client.retries || call.isCanceled() || !isDisconnect(error)) throw error
             }
         }
         val wire = client.wires.create(request.url, client.dns, client.idleMs, isDirect)

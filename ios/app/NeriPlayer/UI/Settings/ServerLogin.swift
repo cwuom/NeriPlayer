@@ -77,6 +77,7 @@ struct ServerEditView: View {
                     SecureField("新密码", text: $password).textContentType(.password)
                 } footer: { Text("密码留空就不变。要换地址或用户名，请另外添加一个服务器，已经收藏的歌不会自动跟过去。") }
                 if let failure { Label(String(localized: failure.text), systemImage: failure.symbol).foregroundStyle(.red) }
+                ServerLikesSection()
                 Section { Button("移除服务器", role: .destructive) { confirmsRemoval = true } }
                     .confirmationDialog("移除“\(server.name)”？", isPresented: $confirmsRemoval, titleVisibility: .visible) {
                         Button("移除", role: .destructive) {

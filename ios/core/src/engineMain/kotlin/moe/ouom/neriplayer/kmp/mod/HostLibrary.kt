@@ -19,6 +19,9 @@ internal interface LibraryEdits {
     /** “我喜欢的音乐”正在和网易云账号互相同步 */
     val syncsFavorites: Boolean
 
+    /** 和音乐服务器上加了星标的歌互相同步 */
+    val syncsServerFavorites: Boolean get() = false
+
     /** 用户自己改过的名字和封面，比模组改的优先 */
     fun dressed(song: Song): Song
 
@@ -65,16 +68,25 @@ internal class HostLibrary(
     override suspend fun syncedRemoval(playlistId: Long?, songs: List<SongItem>): ModRemoval? = forMods {
         if (!isSynced(playlistId)) return@forMods null
         val sources = syncedSources()
-        val leaving = this.songs.songs(songs).filter { it.modRef?.modId in sources || it.platform == Platform.NETEASE && edits.syncsFavorites }.mapTo(HashSet()) { it.key }
+        val leaving = this.songs.songs(songs).filter { it.modRef?.modId in sources || it.platform in syncedPlatforms() }.mapTo(HashSet()) { it.key }
         val found = library.playlistSongs(Database.FAVORITES_ID).filter { it.key in leaving }
         if (found.isEmpty()) return@forMods null
-        val platform = if (found.any { it.platform == Platform.NETEASE }) ModSongs.SOURCE_NETEASE else ModSongRef.CHANNEL
-        ModRemoval(platform, null, this.songs.items(found))
+        val places = found.map {
+            when (it.platform) {
+                Platform.NETEASE -> ModSongs.SOURCE_NETEASE
+                Platform.SUBSONIC -> ModSongs.SOURCE_SERVER
+                else -> ModSongRef.CHANNEL
+            }
+        }.distinct()
+        ModRemoval(places.joinToString("/"), null, this.songs.items(found))
     }
 
     /** 这时还不知道是哪个平台的歌，有一个在同步就算 */
     override suspend fun isSynced(playlistId: Long?): Boolean =
-        (edits.syncsFavorites || syncedSources().isNotEmpty()) && (playlistId == null || playlistId == Database.FAVORITES_ID)
+        (syncedPlatforms().isNotEmpty() || syncedSources().isNotEmpty()) && (playlistId == null || playlistId == Database.FAVORITES_ID)
+
+    private fun syncedPlatforms(): Set<Platform> =
+        setOfNotNull(Platform.NETEASE.takeIf { edits.syncsFavorites }, Platform.SUBSONIC.takeIf { edits.syncsServerFavorites })
 
     private suspend fun requireSong(song: SongItem): Song = songs.song(song) ?: throw IOException("the song is not in the library any more")
 

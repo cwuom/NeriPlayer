@@ -6,7 +6,7 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/SongSourceTags.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/skip/BiliVideoSkipModels.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/ltw/track/ListenTogetherChannels.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/music/MusicPlatform.kt
-modules/model/src/main/java/moe/ouom/neriplayer/data/model/server/ServerSongRef.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/server/*.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/stats/PlaybackStatsModels.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/stats/TrackStat.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/sync/SyncBiliVideoSkipModels.kt

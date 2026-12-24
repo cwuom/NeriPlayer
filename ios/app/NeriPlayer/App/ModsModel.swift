@@ -10,6 +10,8 @@ extension ModInfo: @retroactive @unchecked Sendable {}
 extension ModSource: @retroactive @unchecked Sendable {}
 extension ModSources: @retroactive @unchecked Sendable {}
 extension ModAdded: @retroactive @unchecked Sendable {}
+extension ModPlaylistGroup: @retroactive @unchecked Sendable {}
+extension ModArchive: @retroactive @unchecked Sendable {}
 extension ModCandidate: @retroactive @unchecked Sendable {}
 extension ModField: @retroactive @unchecked Sendable {}
 extension ModQuestion: @retroactive @unchecked Sendable {}
@@ -322,6 +324,14 @@ final class ModsModel {
         }
     }
 
+    /// 写成一个文件再交给系统的分享面板，也能从那里存进“文件”
+    func export(_ mod: ModInfo, forEditor: Bool = false) {
+        busy {
+            let made = try await self.core.export(id: mod.id, forEditor: forEditor)
+            self.questions.share(try await ModExports.write(made.data, named: made.fileName))
+        }
+    }
+
     func uninstall(_ mod: ModInfo) { busy { try await self.core.uninstall(id: mod.id) } }
 
     func restore(_ mod: ModInfo) {
@@ -412,6 +422,8 @@ extension ModsModel: ModSurface {
         return true
     }
 
+    nonisolated func playSound(sound: Data, volume: Float) -> String? { ModChime.play(sound, volume: volume) }
+
     nonisolated func showWork(work: ModWork?) {
         MainActor.assumeIsolated {
             self.work = work
@@ -460,6 +472,23 @@ extension ModsModel: ModSurface {
     }
 }
 
+/// 等着别的应用来读的文件。对方可能读得很慢，所以隔一会儿、下次再分享时才删
+nonisolated private enum ModExports {
+    @concurrent static func write(_ data: Data, named name: String) async throws -> URL {
+        let files = FileManager.default, folder = files.temporaryDirectory.appending(path: "mod-exports", directoryHint: .isDirectory)
+        for old in (try? files.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.creationDateKey])) ?? [] {
+            let made = (try? old.resourceValues(forKeys: [.creationDateKey]).creationDate) ?? .distantPast
+            if made.timeIntervalSinceNow < -3600 { try? files.removeItem(at: old) }
+        }
+        // 每次单独一个文件夹，对方看到的文件名就不用带编号
+        let own = folder.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try files.createDirectory(at: own, withIntermediateDirectories: true)
+        let file = own.appending(path: name)
+        try data.write(to: file)
+        return file
+    }
+}
+
 /// 模组的弹窗放在单独一层，播放页、歌词页或别的面板开着时也看得到、答得了
 final class ModQuestionWindow {
     private unowned let model: ModsModel
@@ -475,11 +504,12 @@ final class ModQuestionWindow {
         if window == nil || isSharing { host(AnyView(ModQuestionHost(model: model))) }
     }
 
-    func share(_ text: String) {
+    /// 一段文字，或者一个文件的位置
+    func share(_ item: Any) {
         host(AnyView(Color.clear))
         isSharing = true
         guard let root = window?.rootViewController else { return }
-        let sheet = UIActivityViewController(activityItems: [text], applicationActivities: nil)
+        let sheet = UIActivityViewController(activityItems: [item], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = root.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: root.view.bounds.midX, y: root.view.bounds.maxY - 40, width: 1, height: 1)
         sheet.completionWithItemsHandler = { [weak self] _, _, _, _ in self?.close() }

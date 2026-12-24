@@ -73,7 +73,9 @@ data class ModInfo(
     /** 现在能打开的页面 */
     val pages: List<ModPageEntry>,
     /** 能和平台账号同步的，开没开着都列出来 */
-    val syncs: List<ModSyncChoice>
+    val syncs: List<ModSyncChoice>,
+    /** 由几个文件组成，单个脚本时是 0 */
+    val fileCount: Int, val sizeBytes: Long
 )
 
 /** 等用户看过再装的一份脚本 */
@@ -86,7 +88,7 @@ class ModCandidate internal constructor(internal val preview: ModInstallPreview)
     }
     val isUpdate: Boolean get() = preview.isUpdate
     val newHosts: List<String> get() = if (preview.isUpdate) preview.newHosts else emptyList()
-    val script: String get() = preview.script
+    val contents: ModContents = ModContents(preview.code)
 
     /**
      * 默认勾上哪些：高风险的不替用户勾，更新时沿用原来的选择、新增的一律不勾。
@@ -120,7 +122,7 @@ private fun ModManifest.info(rights: List<ModRight>, isOn: Boolean) = ModInfo(
     id, name, version, author, description, homepage, isScript = kind == ModKind.Lx, isScriptHost = id == BundledMods.LX_HOST,
     isBundled = false, isEdited = false, isOn = isOn, isRunning = isOn, haltReason = null, canCheckUpdate = updateUrl.isNotEmpty(),
     updateNotice = null, updateLink = null, look = look(), rights = rights, hosts = networkHosts, hasSettings = settings.isNotEmpty(), login = null,
-    asksScriptsFirst = false, muted = emptyList(), pages = emptyList(), syncs = emptyList()
+    asksScriptsFirst = false, muted = emptyList(), pages = emptyList(), syncs = emptyList(), fileCount = 0, sizeBytes = 0L
 )
 
 internal fun InstalledMod.info(): ModInfo = manifest.info(
@@ -130,7 +132,7 @@ internal fun InstalledMod.info(): ModInfo = manifest.info(
     updateNotice = updateNotice?.log, updateLink = updateNotice?.url, hosts = manifest.networkHosts + serverHosts, login = login(),
     asksScriptsFirst = lxMode == LxMode.Always, muted = muted.mapNotNull { ModWish.find(manifest, it) }.map(::mutedWish),
     pages = ModBars.pages(this).map { ModPageEntry(ModPageLink(id, ModPageTarget(it.id)), it.title, it.description, it.icon?.shapes().orEmpty()) },
-    syncs = syncChoices()
+    syncs = syncChoices(), fileCount = files.size, sizeBytes = sizeBytes
 )
 
 private fun mutedWish(wish: ModWish) = when (wish) {

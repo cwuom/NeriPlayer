@@ -193,18 +193,21 @@ class PlayerController internal constructor(
     // region 界面操作
 
     /** [playlistId] 是这些歌所在的本地歌单，不是从本地歌单放的传 0；[source] 是平台上的那一页，没有就不传 */
-    fun play(songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long = 0, source: CollectionRef? = null) {
+    /** [positionMs] 是第一首从哪里开始放，接着听别的设备上的列表时才有 */
+    fun play(songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long = 0, source: CollectionRef? = null, positionMs: Long = 0) {
         val playable = songs.filter { it.blockedReason == null }
         if (playable.isEmpty()) return
         // 模组说放不了的不进队列，不然放到它时会停下来。从它开始放就换成后面那首
         val start = startIndex - songs.take(startIndex.coerceAtLeast(0)).count { it.blockedReason != null }
-        begin(playable, start.coerceAtMost(playable.lastIndex), shuffle, playlistId, source, isFromMod = false)
+        begin(playable, start.coerceAtMost(playable.lastIndex), shuffle, playlistId, source, isFromMod = false, positionMs)
     }
 
     /** 模组放的一批歌，不会再拿去问模组怎么排 */
     internal fun playFromMod(songs: List<Song>, index: Int) = begin(songs, index, shuffle = false, playlistId = 0, source = null, isFromMod = true)
 
-    private fun begin(songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long, source: CollectionRef?, isFromMod: Boolean) {
+    private fun begin(
+        songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long, source: CollectionRef?, isFromMod: Boolean, positionMs: Long = 0
+    ) {
         val base = if (shuffle) current.queue.copy(shuffled = true) else current.queue
         val start = if (shuffle && startIndex < 0) songs.indices.randomOrNull() ?: 0 else startIndex.coerceAtLeast(0)
         director?.let { return it.play(songs.map(dress), start, base.shuffled) }
@@ -215,7 +218,7 @@ class PlayerController internal constructor(
         leaveCurrent()
         update { it.copy(queue = queue) }
         persistQueue()
-        start(positionMs = 0, autoplay = true)
+        start(positionMs, autoplay = true)
         tell(LocalAction.PLAY_LIST)
         val plain = songs.map(dress).distinctBy { it.key }
         starts.tryEmit(QueueStart(plain, plain.indexOfFirst { it.key == song.key }, isFromMod))
@@ -380,7 +383,11 @@ class PlayerController internal constructor(
         persistPosition()
     }
 
-    fun positionMs(): Long = director?.positionMs() ?: if (loadedToken == NO_TOKEN) resumeMs else engine?.positionMs() ?: lastPositionMs
+    fun positionMs(): Long = when {
+        // 直播没有第几秒，断开重连也总是从现在接着听
+        current.song?.isStation == true -> 0
+        else -> director?.positionMs() ?: if (loadedToken == NO_TOKEN) resumeMs else engine?.positionMs() ?: lastPositionMs
+    }
 
     fun playNext(songs: List<Song>) = director?.insertNext(songs.map(dress)) ?: change { it.insertNext(songs.map(dress)) }
 
@@ -925,6 +932,8 @@ class PlayerController internal constructor(
         // 要问模组的歌轮到它时才问，提前接好就等于没问
         if (activeRoom != null || stopsAfterCurrent || loadedToken == NO_TOKEN || enqueued != null || asksFirst) return
         val song = state.queue.upcoming ?: return
+        // 电台放不到头，等着也没有下一首；它自己也要到点再连
+        if (state.song?.isStation == true || song.isStation) return
         prefetchJob = scope.launch {
             delay(PREFETCH_DELAY_MS)
             // 要从中间接着放的长音频不能提前接在后面，轮到它时再加载

@@ -14,7 +14,18 @@ interface SyncSecrets {
     fun write(name: String, value: String?)
 }
 
-/** 一个同步目标的进度记录，每次修改整份替换，写到一半断电仍是上一份 */
+/** 整份替换，写到一半断电仍是上一份 */
+internal fun File.replaceText(text: String) {
+    parentFile?.mkdirs()
+    val staged = File("$path.tmp")
+    FileOutputStream(staged).use { output ->
+        output.write(text.toByteArray(Charsets.UTF_8))
+        output.fd.sync()
+    }
+    if (!staged.renameTo(this)) throw IOException("Failed to replace $name")
+}
+
+/** 一个同步目标的进度记录 */
 internal class SyncPreferences(private val file: File) {
     private val lock = Any()
     private var values: Map<String, String> = load()
@@ -48,15 +59,7 @@ internal class SyncPreferences(private val file: File) {
         values = next
     }
 
-    private fun save(next: Map<String, String>) {
-        file.parentFile?.mkdirs()
-        val staged = File("${file.path}.tmp")
-        FileOutputStream(staged).use { output ->
-            output.write(Json.encodeToString(serializer, next).toByteArray(Charsets.UTF_8))
-            output.fd.sync()
-        }
-        if (!staged.renameTo(file)) throw IOException("Failed to persist sync progress")
-    }
+    private fun save(next: Map<String, String>) = file.replaceText(Json.encodeToString(serializer, next))
 
     private companion object {
         val serializer = MapSerializer(String.serializer(), String.serializer())

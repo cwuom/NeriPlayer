@@ -10,6 +10,11 @@ struct ProgressBar: View {
     @GestureState private var isTouching = false
 
     var body: some View {
+        if app.player.song?.isStation == true { LiveBar() } else { bar }
+    }
+
+    @ViewBuilder
+    private var bar: some View {
         let player = app.player
         let duration = max(1, Double(player.durationMs))
         let _ = player.seeks
@@ -75,5 +80,34 @@ struct ProgressBar: View {
                 if let target = dragging { app.player.seek(to: Int64(target * duration)) }
                 (dragging, dragSong) = (nil, nil)
             }
+    }
+}
+
+/// 电台没有进度，只告诉人正在直播
+private struct LiveBar: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack(spacing: 12) {
+            line(fades: .leading)
+            Label {
+                Text("直播")
+            } icon: {
+                Image(systemName: "dot.radiowaves.left.and.right").symbolEffect(.variableColor.iterative, isActive: app.player.isAdvancing)
+            }
+            .font(.footnote.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.85))
+            .fixedSize()
+            line(fades: .trailing)
+        }
+        // 和进度条一样高，换到电台时下面的按钮不会跳
+        .frame(height: 38)
+        .accessibilityElement(children: .combine)
+    }
+
+    private func line(fades edge: UnitPoint) -> some View {
+        LinearGradient(colors: [.clear, .white.opacity(0.3)], startPoint: edge, endPoint: edge == .leading ? .trailing : .leading)
+            .frame(height: 3)
+            .clipShape(.capsule)
     }
 }

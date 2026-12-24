@@ -59,8 +59,8 @@ import platform.darwin.dispatch_get_global_queue
 import platform.darwin.dispatch_time
 import platform.posix.memcpy
 
-/** 归档里的文件最大 12 MB，多收一点让上层报“太大”，再多就直接断开 */
-private const val MAX_BODY_BYTES = 13L * 1024 * 1024
+/** 最大的是模组的安装包，32 MB。多收一点让上层报“太大”，再多就直接断开 */
+private const val MAX_BODY_BYTES = 33L * 1024 * 1024
 private const val MAX_REDIRECTS = 20
 private const val DEFAULT_IDLE_MS = 60_000L
 private const val DEFAULT_CONNECT_MS = 10_000L
@@ -81,6 +81,8 @@ internal data class ClientSettings(
     val dns: Dns = Dns.SYSTEM,
     val dispatcher: Dispatcher = Dispatcher(),
     val pool: ConnectionPool = ConnectionPool(),
+    /** 闲置的连接断开时换一条再发。会改动数据的请求不能重发 */
+    val retries: Boolean = true,
     val wires: WireFactory = WireFactory(::NetworkWire)
 ) {
     /** 系统网络栈不给看连到了哪个地址，也不让换解析方式。要用到这些的客户端自己走套接字 */
@@ -119,6 +121,9 @@ class OkHttpClient internal constructor(internal val settings: ClientSettings) {
         fun addNetworkInterceptor(interceptor: Interceptor): Builder = apply { networkInterceptors += interceptor }
         fun cookieJar(jar: CookieJar): Builder = change { copy(cookies = jar) }
         fun dns(dns: Dns): Builder = change { copy(dns = dns) }
+        fun connectionPool(pool: ConnectionPool): Builder = change { copy(pool = pool) }
+        /** 系统的网络库自己会重发，要不重发还得加上网络拦截器，改走自己的套接字 */
+        fun retryOnConnectionFailure(retry: Boolean): Builder = change { copy(retries = retry) }
         fun dispatcher(dispatcher: Dispatcher): Builder = change { copy(dispatcher = dispatcher) }
         /** 从来不缓存 */
         fun cache(@Suppress("UNUSED_PARAMETER") cache: Nothing?): Builder = this

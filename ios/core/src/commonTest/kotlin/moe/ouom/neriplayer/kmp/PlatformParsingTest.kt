@@ -105,7 +105,7 @@ class PlatformParsingTest {
         val api = SubsonicApi(http)
         api.setAccounts(listOf(ServerAccount("acc", "家", "https://music.example.com", "user", "pass")))
         val playlist = CollectionRef(Platform.SUBSONIC, CollectionKind.PLAYLIST, "acc/p1", "通勤")
-        assertEquals(listOf("一", "二"), api.favorites("acc").map { it.title })
+        assertEquals(listOf("一", "二"), api.starred("acc").songs.map { it.title })
         assertEquals(listOf("一", "二"), api.detail(playlist).songs.map { it.title })
     }
 

@@ -345,7 +345,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 let count = more == nil ? songs.count : header.songCount
                 if count > 0 { chip("music.note", Text("\(count) 首")) }
             }
-            if let count = header.playCount, count > 0 { chip("play.fill", Text("播放 \(compactCount(count)) 次")) }
+            if let count = header.playCount, count > 0 { chip("play.fill", Text(count == 1 ? "播放 1 次" : "播放 \(compactCount(count)) 次")) }
             if let sorting, let label = sorting.label { Button(action: sorting.open) { chip(sorting.isDescending ? "arrow.down" : "arrow.up", Text(label), isOn: true) }.buttonStyle(.plain) }
         }
         .lineLimit(1)

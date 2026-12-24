@@ -10,7 +10,7 @@ enum ModRightText: String, CaseIterable {
     case dialog = "ui.dialog", share = "ui.share", background = "ui.background", effect = "ui.effect", icon = "ui.icon", theme = "ui.theme", text = "ui.text"
     case audioEffects = "audio.effects", audioRead = "audio.read", historyRead = "history.read", downloadsRead = "downloads.read"
     case downloadsWrite = "downloads.write", vibrate = "ui.vibrate", volume = "player.volume", device = "device.state", historyModify = "history.modify"
-    case gesture = "ui.gesture", page = "ui.page", bar = "ui.bar", home = "ui.home"
+    case gesture = "ui.gesture", sound = "ui.sound", page = "ui.page", bar = "ui.bar", home = "ui.home"
 
     var title: LocalizedStringResource {
         switch self {
@@ -48,6 +48,7 @@ enum ModRightText: String, CaseIterable {
         case .downloadsRead: "查看下载的歌曲"
         case .downloadsWrite: "下载和删除歌曲"
         case .vibrate: "震动"
+        case .sound: "播放提示音"
         case .volume: "调整音量"
         case .device: "了解手机状态"
         case .historyModify: "过问最近播放"
@@ -97,6 +98,7 @@ enum ModRightText: String, CaseIterable {
         case .downloadsRead: "可以看到你下载了哪些歌、文件多大和什么时候下载的，看不到文件在哪里。能联网的模组可以把这份名单发出去"
         case .downloadsWrite: "可以替你下载歌曲，或者删掉已经下载的文件。每次都会先列出歌曲问你"
         case .vibrate: "用点击、心跳、蓄力等触感给你反馈。一次最长 1 秒，也不能一直震个不停"
+        case .sound: "响一下模组自带的短声音，最长 10 秒。手机静音时不响，也不打断正在放的歌"
         case .volume: "读取和调整手机的媒体音量。iOS 只让用户自己调音量，所以这一项在这里不起作用"
         case .device: "知道用的是 Wi-Fi 还是流量、是否在充电、应用是否开着、界面是深色还是浅色。不知道是哪个 Wi-Fi，也不知道电量"
         case .historyModify: "歌曲记进最近播放前会问它，它可以让某首歌不记下来。看不到也改不了已有的记录"
@@ -143,6 +145,7 @@ enum ModRightText: String, CaseIterable {
         case .downloadsRead: "tray.full"
         case .downloadsWrite: "square.and.arrow.down.on.square"
         case .vibrate: "iphone.radiowaves.left.and.right"
+        case .sound: "bell.badge"
         case .volume: "speaker.wave.2"
         case .device: "iphone"
         case .historyModify: "clock.badge.checkmark"
@@ -163,14 +166,19 @@ enum ModRightText: String, CaseIterable {
     }
 }
 
-/// 模组说的平台编号换成平台的名字
-func modPlatformName(_ id: String) -> String {
-    switch id {
-    case "netease": String(localized: Platform.netease.displayName)
-    case "bilibili": String(localized: Platform.bilibili.displayName)
-    case "youtube": String(localized: Platform.youtube.displayName)
-    default: id
+/// 模组说的平台编号换成平台的名字。一次牵涉几个平台时编号用斜杠隔开
+func modPlatformName(_ ids: String) -> String {
+    ids.split(separator: "/").map { id in
+        switch id {
+        case "netease": String(localized: Platform.netease.displayName)
+        case "bilibili": String(localized: Platform.bilibili.displayName)
+        case "youtube": String(localized: Platform.youtube.displayName)
+        case "server": String(localized: Platform.subsonic.displayName)
+        case "mod": String(localized: Platform.mod.displayName)
+        default: String(id)
+        }
     }
+    .formatted(.list(type: .and))
 }
 
 extension ModTrouble {
@@ -196,6 +204,11 @@ extension ModTrouble {
         case .badSetting: "模组的设置项写得不对：\(detail)"
         case .badUpdateUrl: "模组的更新地址必须是 https：\(detail)"
         case .tooLarge: "脚本太大"
+        case .badArchive: "这个 ZIP 文件损坏了，或者打不开"
+        case .noEntry: "这个 ZIP 不是模组：里面没有 mod.js"
+        case .badPath: "模组里有个文件用不了。\(detail)"
+        case .badWords: "有个语言文件写得不对。\(detail)"
+        case .packageTooLarge: "模组太大了。最多 \(Int(ModLimits.shared.FILES)) 个文件，加起来不超过 \(Int(ModLimits.shared.MEGABYTES)) MB"
         case .reason: "\(detail)"
         default: nil
         }

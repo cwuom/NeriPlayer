@@ -59,7 +59,12 @@ struct LyricsView: View {
 
     private var lead: Int64 { max(0, 220 - max(0, model.offsetMs)) }
 
+    @ViewBuilder
     private var empty: some View {
+        if app.player.song?.isStation == true { ContentUnavailableView("电台没有歌词", systemImage: "radio") } else { missing }
+    }
+
+    private var missing: some View {
         ContentUnavailableView {
             Label("没有找到歌词", systemImage: "quote.bubble")
         } description: {

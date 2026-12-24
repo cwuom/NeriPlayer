@@ -61,7 +61,7 @@ struct StorageSettingsPage: View {
 
     private func askExisting() {
         app.perform {
-            let songs = try await app.core.playlistSongs(id: LocalPlaylist.favoritesId).filter { $0.isRemote && !app.downloads.isDownloaded($0) }
+            let songs = try await app.core.playlistSongs(id: LocalPlaylist.favoritesId).filter { $0.canDownload && !app.downloads.isDownloaded($0) }
             if !songs.isEmpty { existing = songs }
         }
     }

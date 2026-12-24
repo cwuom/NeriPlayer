@@ -149,11 +149,13 @@ extension Song {
     }
 
     nonisolated var isRemote: Bool { platform != .local }
+    /// 电台没有结尾，下不完
+    nonisolated var canDownload: Bool { isRemote && !isStation }
 }
 
 extension CollectionRef {
     static func make(platform: Platform, kind: CollectionKind, id: String, title: String, coverUrl: String?) -> CollectionRef {
-        CollectionRef(platform: platform, kind: kind, id: id, title: title, subtitle: "", coverUrl: coverUrl, trackCount: 0, playCount: 0, highlights: [], ownerId: "", isEditable: false)
+        CollectionRef(platform: platform, kind: kind, id: id, title: title, subtitle: "", coverUrl: coverUrl, trackCount: 0, playCount: 0, highlights: [], ownerId: "", isEditable: false, isPublic: false)
     }
 
     /// 没有封面时显示的图标
@@ -168,6 +170,7 @@ extension CollectionRef {
         case .watchLater: "clock"
         case .cloudDrive: "icloud"
         case .creatorItems: "square.grid.2x2"
+        case .genre: "guitars"
         default: "music.note.list"
         }
     }
@@ -257,6 +260,13 @@ extension ErrorKind {
         case .storage: "读写本机数据失败"
         case .nameInvalid: "名字不能为空，也不能和系统歌单重名"
         case .nameTaken: "已经有同名的歌单了"
+        case .forbidden: "这个账号没有权限这么做"
+        case .notFound: "服务器上找不到它，或者服务器没有这个功能"
+        case .serverDown: "音乐服务器暂时不可用，请稍后再试"
+        case .insecure: "和音乐服务器建立不了安全连接，请检查它的证书"
+        case .unsupported: "音乐服务器的版本太旧，做不了这件事"
+        case .tooManySongs: "歌太多，这台服务器一次收不下"
+        case .sharingOff: "这台服务器没有开启分享"
         default: "出了点问题，请重试"
         }
     }
@@ -274,7 +284,9 @@ extension ErrorKind {
     var symbol: String {
         switch self {
         case .offline, .timeout: "wifi.slash"
-        case .loginRequired, .badCredentials: "person.crop.circle.badge.exclamationmark"
+        case .loginRequired, .badCredentials, .forbidden: "person.crop.circle.badge.exclamationmark"
+        case .serverDown: "server.rack"
+        case .insecure: "lock.open"
         case .purchaseRequired: "lock"
         case .unavailable: "music.note.slash"
         default: "exclamationmark.triangle"

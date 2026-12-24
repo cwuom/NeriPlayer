@@ -12,6 +12,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -28,6 +30,7 @@ import moe.ouom.neriplayer.mod.page.ChipsBlock
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.ModPageView
 import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.mod.page.PagerBlock
 import moe.ouom.neriplayer.mod.page.SelectBlock
@@ -70,7 +73,14 @@ class ModPageSession internal constructor(
     private class Typed(val edit: PageEdit, val job: Job)
 
     private val scope = ui + SupervisorJob(ui.coroutineContext[Job])
-    private val view = manager.pages.run { if (use == ModPageUse.HOME) openHome(link.modId, link.target) else open(link.modId, link.target) }
+
+    /** 页面是照着哪个版本、哪个账号画的。弹窗正开着时登录，里面的内容还要留着，所以它不看账号 */
+    private data class Edition(val sha256: String, val signIn: Long?)
+
+    /** 换了账号就换成新的。上一个账号的标题、内容和没填完的输入都跟着旧的走，它还没做完的事也不会写到新的上面 */
+    private val opened = MutableStateFlow(open())
+    private val view: ModPageView get() = opened.value
+    private var isSeen = true
     private val maker = ModPartMaker(songs)
     private val gone = MutableStateFlow(false)
     private val typed = LinkedHashMap<String, Typed>()
@@ -87,29 +97,44 @@ class ModPageSession internal constructor(
             manager.awaitLoaded()
             // 首页先画上次最后的样子，不等脚本启动
             if (use == ModPageUse.HOME) view.restore()
-            manager.mods.map(::version).distinctUntilChanged().collectLatest { version ->
-                if (version == null) {
+            // 更新以后重新启动要几秒，标签还在，页面也不能先说自己关掉了
+            var drawn: Edition? = null
+            manager.steadyMods.filterNotNull().map(::edition).distinctUntilChanged().collectLatest { edition ->
+                if (edition == null) {
                     // 换新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
                     delay(GONE_AFTER)
                     gone.value = true
                 } else {
                     gone.value = false
+                    val moved = drawn.let { it != null && it.signIn != edition.signIn }
+                    drawn = edition
+                    if (moved) startOver()
                     view.renew()
                 }
             }
         }
     }
 
-    /** 换了源码就是另一个版本，正开着的页面跟着重新载入 */
-    private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
-        ?.takeIf(::offers)?.sha256
+    private fun open(): ModPageView =
+        manager.pages.run { if (use == ModPageUse.HOME) openHome(link.modId, link.target) else open(link.modId, link.target) }
+
+    private suspend fun startOver() {
+        takeTyped()
+        retire()
+        opened.value = open()
+        if (!isSeen) view.setShown(false)
+    }
+
+    /** 换了源码就是另一个版本，正开着的页面跟着重新载入。换了账号也一样 */
+    private fun edition(installed: List<InstalledMod>): Edition? = installed.firstOrNull { it.id == link.modId }?.takeIf(::offers)
+        ?.let { mod -> Edition(mod.sha256, if (use == ModPageUse.DIALOG) null else mod.signIn) }
 
     private fun offers(mod: InstalledMod): Boolean =
         if (use == ModPageUse.DIALOG) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }
 
     /** 同时只有一处在看 */
     fun observe(onChange: (ModPageLook) -> Unit): Subscription = Subscription(scope.launch {
-        combine(view.state, gone, ::Pair).collect { (state, isGone) -> onChange(look(state, isGone)) }
+        combine(opened.flatMapLatest { it.state }, gone, ::Pair).collect { (state, isGone) -> onChange(look(state, isGone)) }
     })
 
     private suspend fun look(state: ModPageState, isGone: Boolean) = ModPageLook(
@@ -119,6 +144,7 @@ class ModPageSession internal constructor(
 
     /** 被别的页面盖住或者退到后台时，脚本停下定时的更新 */
     fun setShown(isShown: Boolean) {
+        isSeen = isShown
         scope.launch { view.setShown(isShown) }
     }
 
@@ -138,6 +164,7 @@ class ModPageSession internal constructor(
     fun act(press: ModPress) {
         press.action.open?.let { openPage(ModPageLink(link.modId, it)) }
         val run = press.action.run ?: return
+        val view = view
         // 刚输入的内容可能还没告诉脚本，或者脚本还没存好，“保存”这样的按钮要用到它
         val telling = edits.filter(Job::isActive)
         val waiting = takeTyped()
@@ -207,6 +234,7 @@ class ModPageSession internal constructor(
     fun textOf(key: String): String = (block(key) as? InputBlock)?.value.orEmpty()
 
     private fun settle(edit: PageEdit?, submit: Boolean) {
+        val view = view
         if (edit != null) edits.keep(acts.run(link.modId, "page control") { view.settle(edit, submit) })
     }
 
@@ -222,10 +250,15 @@ class ModPageSession internal constructor(
         add(job)
     }
 
-    /** 脚本手里的页面一关，还没轮到的动作就找不到它了，所以等都做完再关 */
     fun close() {
         takeTyped().forEach { settle(it, submit = false) }
         scope.cancel()
+        retire()
+    }
+
+    /** 脚本手里的页面一关，还没轮到的动作就找不到它了，所以等都做完再关 */
+    private fun retire() {
+        val view = view
         val left = (edits + presses).filter(Job::isActive)
         if (left.isEmpty()) return view.close()
         acts.run(link.modId, "page close") {

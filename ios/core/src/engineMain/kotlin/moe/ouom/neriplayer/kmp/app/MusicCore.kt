@@ -20,6 +20,7 @@ import kotlinx.serialization.builtins.serializer
 import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
 import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.data.sync.store.FilePreferences
 import moe.ouom.neriplayer.engine.account.PastedLogin
 import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
@@ -34,9 +35,13 @@ import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
+import moe.ouom.neriplayer.kmp.library.HiddenSongs
 import moe.ouom.neriplayer.kmp.library.KeptAudio
+import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
 import moe.ouom.neriplayer.kmp.library.LibraryContext
+import moe.ouom.neriplayer.kmp.library.LibraryFolderPage
 import moe.ouom.neriplayer.kmp.library.LibraryIndex
+import moe.ouom.neriplayer.kmp.library.LibraryShelves
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ListenedSong
 import moe.ouom.neriplayer.kmp.library.ListeningOrder
@@ -48,19 +53,20 @@ import moe.ouom.neriplayer.kmp.library.LocalPlaylist
 import moe.ouom.neriplayer.kmp.library.PlayedSong
 import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.RecentCollection
+import moe.ouom.neriplayer.kmp.library.ShelvedSong
+import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.VideoSkips
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
-import moe.ouom.neriplayer.kmp.library.HiddenSongs
-import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
-import moe.ouom.neriplayer.kmp.library.LibraryFolderPage
-import moe.ouom.neriplayer.kmp.library.LibraryShelves
-import moe.ouom.neriplayer.kmp.library.ShelvedSong
-import moe.ouom.neriplayer.kmp.library.ShownLabels
 import moe.ouom.neriplayer.kmp.library.platformPage
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.WordTimings
+import moe.ouom.neriplayer.kmp.mod.LibraryEdits
+import moe.ouom.neriplayer.kmp.mod.Mods
+import moe.ouom.neriplayer.kmp.mod.ModsConfig
+import moe.ouom.neriplayer.kmp.mod.createMods
+import moe.ouom.neriplayer.kmp.mod.hostAccounts
 import moe.ouom.neriplayer.kmp.model.AudioQuality
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -81,11 +87,6 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
-import moe.ouom.neriplayer.kmp.mod.LibraryEdits
-import moe.ouom.neriplayer.kmp.mod.Mods
-import moe.ouom.neriplayer.kmp.mod.ModsConfig
-import moe.ouom.neriplayer.kmp.mod.createMods
-import moe.ouom.neriplayer.kmp.mod.hostAccounts
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
@@ -99,6 +100,8 @@ import moe.ouom.neriplayer.kmp.playback.PlaybackOptions
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.kmp.playback.isMainThread
+import moe.ouom.neriplayer.kmp.server.ServerLibrary
+import moe.ouom.neriplayer.kmp.server.ServerLikes
 import moe.ouom.neriplayer.kmp.sound.SoundStudio
 import moe.ouom.neriplayer.kmp.sound.TextCache
 import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
@@ -108,6 +111,7 @@ import moe.ouom.neriplayer.kmp.youtube.YouTubeAccount
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
 import moe.ouom.neriplayer.kmp.youtube.YouTubeRules
+import okhttp3.OkHttpClient
 
 /** 登录凭据的存放处，iOS 上是系统钥匙串 */
 interface CredentialVault {
@@ -157,7 +161,8 @@ class MusicCore internal constructor(
     private val vault: CredentialVault,
     transport: HttpTransport,
     database: Database,
-    private val mainDispatcher: CoroutineDispatcher
+    private val mainDispatcher: CoroutineDispatcher,
+    serverHttp: OkHttpClient = OkHttpClient.Builder().build()
 ) {
     constructor(config: CoreConfig, vault: CredentialVault) : this(
         config = config,
@@ -184,7 +189,9 @@ class MusicCore internal constructor(
     private val statistics = ListeningStore(libraryContext)
     private val collections = CollectionStore(libraryContext)
     private val edits = SongEditStore(libraryContext)
-    private val lyricsRepository = LyricsRepository(database, netease, bili, subsonic, edits)
+    /** 音乐服务器上的歌单、星标、评分、电台和公开链接 */
+    val servers: ServerLibrary = ServerLibrary(scope, subsonic, serverHttp)
+    private val lyricsRepository = LyricsRepository(database, netease, bili, edits).also { it.serverLyrics = servers::lyrics }
     private val accounts = MutableStateFlow(AccountsState())
     private val favorites = MutableStateFlow<Set<String>>(emptySet())
 
@@ -326,6 +333,11 @@ class MusicCore internal constructor(
         library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist
     ) { showFavorites() }
 
+    /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */
+    val serverLikes: ServerLikes = ServerLikes.create(
+        scope, libraryContext, library, servers, subsonic, { FilePreferences(File("${config.syncPath}/server-likes.json")) }
+    ) { showFavorites() }
+
     val organizer: PlaylistOrganizer = PlaylistOrganizer(library)
 
     val history: PlaylistHistory = PlaylistHistory(libraryContext)
@@ -341,6 +353,7 @@ class MusicCore internal constructor(
         lyricTexts = { lyricsRepository.texts(it, null) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
+            override val syncsServerFavorites: Boolean get() = serverLikes.isOn
 
             override fun dressed(song: Song): Song = this@MusicCore.edits.decorate(song)
 
@@ -411,6 +424,7 @@ class MusicCore internal constructor(
         // 播放状态只允许在主线程改
         withContext(mainDispatcher) { player.restoreSession() }
         library.removeOrphans()
+        serverLikes.start()
         sync.start()
     }
 
@@ -419,7 +433,7 @@ class MusicCore internal constructor(
         bili.setCookies(readCookies(KEY_BILI))
         youtubeAccount.restore(vault.read(KEY_YOUTUBE))
         val servers = readServers()
-        subsonic.setAccounts(servers)
+        useServers(servers)
         val neteaseAccount = readAccount(KEY_NETEASE)
         rememberLogin(neteaseAccount)
         accounts.value = AccountsState(
@@ -508,17 +522,22 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun browse(category: String, page: Int): SearchPage = guarded { discovery.playlists(category, page) }
 
-    /** 只有网易云的歌有相似推荐 */
+    /** 只有网易云和音乐服务器的歌有相似推荐 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun similarSongs(song: Song): List<Song> = guarded {
-        if (song.platform == Platform.NETEASE) discovery.similarSongs(song.id) else emptyList()
+        when (song.platform) {
+            Platform.NETEASE -> discovery.similarSongs(song.id)
+            Platform.SUBSONIC -> servers.similarSongs(song)
+            else -> emptyList()
+        }
     }
 
     /** 把封面引用换成能直接请求的地址；普通网址原样返回，网易云的图顺便按显示尺寸取 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun imageUrl(reference: String, pixels: Int): String? = guarded {
+        val serverCover = if (reference.startsWith(SubsonicApi.COVER_SCHEME)) reference else servers.coverReference(reference)
         when {
-            reference.startsWith(SubsonicApi.COVER_SCHEME) -> subsonic.coverUrl(reference, pixels)
+            serverCover != null -> subsonic.coverUrl(serverCover, pixels)
             // 只有一行高的小图才问房主要，那边也只给这么大的
             pixels <= THUMBNAIL_PIXELS && lan.isActive -> withContext(mainDispatcher) { lan.thumbnail(reference) } ?: sized(reference, pixels)
             else -> sized(reference, pixels)
@@ -546,6 +565,7 @@ class MusicCore internal constructor(
 
     /** [asksMods] 是能不能用模组找来的音源 */
     private suspend fun resolveAnywhere(song: Song, options: PlaybackOptions, asksMods: Boolean = true): ResolvedStream {
+        if (song.isStation) return servers.stationStream(song)
         if (song.platform == Platform.LOCAL) {
             // 队列里存的可能还是文件挪动之前的位置
             val path = library.localPath(song.key) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
@@ -615,6 +635,7 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun resolveForDownload(song: Song, quality: AudioQuality): ResolvedStream = guarded {
+        if (song.isStation) throw NeriException(ErrorKind.UNSUPPORTED, "a station never ends")
         suspend fun fromMods(unavailable: Boolean) = if (song.platform == Platform.NETEASE) mods.sounds.replacement(song, quality, unavailable) else null
         fromMods(unavailable = false)?.let { return@guarded it }
         val refusal = try {
@@ -863,9 +884,14 @@ class MusicCore internal constructor(
 
     private suspend fun saveServers(servers: List<ServerAccount>) {
         vault.write(KEY_SERVERS, encodeServers(servers))
-        subsonic.setAccounts(servers)
+        useServers(servers)
         forgetShelves(ShelfId.SERVER_RECENT)
         accounts.value = accounts.value.copy(servers = servers.map { it.toInfo() })
+    }
+
+    private suspend fun useServers(list: List<ServerAccount>) {
+        subsonic.setAccounts(list)
+        servers.accounts.set(list)
     }
 
     private fun readServers(): List<ServerAccount> = decodeServers(vault.read(KEY_SERVERS))

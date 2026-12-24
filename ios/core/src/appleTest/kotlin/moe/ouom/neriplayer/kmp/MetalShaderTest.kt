@@ -39,9 +39,17 @@ class MetalShaderTest {
 
     private fun assets() = File(NSProcessInfo.processInfo.environment["NERI_MOD_ASSETS"] as String)
 
-    private fun shaders(folder: String): Map<String, List<String>> = File(assets(), folder).listFiles().orEmpty().filter { it.name.endsWith(".js") }
-        .associate { file -> file.name to Regex("`([^`]*\\bmain\\s*\\([^`]*)`").findAll(file.readBytes().decodeToString()).map { it.groupValues[1] }.toList() }
-        .filterValues { it.isNotEmpty() }
+    /** 写在脚本的反引号里，或者单独放成一个 .agsl 文件 */
+    private fun shaders(folder: String): Map<String, List<String>> = files(File(assets(), folder)).associate { file ->
+        val text = file.readBytes().decodeToString()
+        file.path.substringAfter("$folder/") to when {
+            file.name.endsWith(".agsl") -> listOf(text)
+            file.name.endsWith(".js") -> Regex("`([^`]*\\bmain\\s*\\([^`]*)`").findAll(text).map { it.groupValues[1] }.toList()
+            else -> emptyList()
+        }
+    }.filterValues { it.isNotEmpty() }
+
+    private fun files(folder: File): List<File> = folder.listFiles().orEmpty().flatMap { if (it.isDirectory) files(it) else listOf(it) }
 
     /** 画一张 8×8 的图，返回 (4, 4) 那个点。[values] 按声明的顺序，每个占四个数 */
     private fun draw(agsl: String, values: Map<String, List<Float>> = emptyMap()): List<Float> {
@@ -106,7 +114,7 @@ class MetalShaderTest {
     @Test
     fun everyShippedShaderCompilesAndDraws() {
         val found = shaders("bundled") + shaders("starters")
-        assertTrue(found.size >= 10, "only found ${found.keys}")
+        assertTrue(found.size >= 10 && found.keys.any { it.endsWith(".agsl") }, "only found ${found.keys}")
         if (device == null) return
         val values = mapOf("resolution" to listOf(8f, 8f), "time" to listOf(12f), "level" to listOf(0.4f), "beat" to listOf(0.5f), "accent" to listOf(0.6f, 0.4f, 0.9f))
         for ((name, sources) in found) for (source in sources) {

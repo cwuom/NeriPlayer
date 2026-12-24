@@ -41,9 +41,9 @@ import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
 /** 链接指向一首歌，或者一张歌单、专辑、歌手页 */
 class LinkContent internal constructor(val song: Song?, val collection: CollectionRef?)
 
-/** 服务器专辑的几种排法；[RECENT] 和 [FREQUENT] 来自服务器自己的播放记录 */
+/** 服务器专辑的几种排法；[RECENT] 和 [FREQUENT] 来自服务器自己的播放记录，[HIGHEST] 按评分 */
 enum class ServerAlbumOrder(internal val type: String) {
-    NEWEST("newest"), RECENT("recent"), FREQUENT("frequent"), RANDOM("random"), ALPHABETICAL("alphabeticalByName")
+    NEWEST("newest"), RECENT("recent"), FREQUENT("frequent"), HIGHEST("highest"), RANDOM("random"), ALPHABETICAL("alphabeticalByName")
 }
 
 /** 各平台的搜索、歌单、专辑和歌手页 */
@@ -133,7 +133,8 @@ class Catalog internal constructor(
             Platform.BILIBILI -> (cursor?.toIntOrNull() ?: 1).let { if (isItems) creators.contents(ref, it) else creators.videos(ref, it) }
             Platform.YOUTUBE -> youtube.more(ref, cursor)
             Platform.MOD -> mods.more(ref, cursor)
-            Platform.SUBSONIC, Platform.LOCAL -> SearchPage()
+            Platform.SUBSONIC -> if (ref.kind == CollectionKind.GENRE) subsonic.genreSongs(ref, cursor?.toIntOrNull() ?: 0) else SearchPage()
+            Platform.LOCAL -> SearchPage()
         }
     }
 
@@ -155,7 +156,7 @@ class Catalog internal constructor(
     suspend fun serverArtists(serverId: String): List<CollectionRef> = guarded { subsonic.artists(serverId) }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun serverFavorites(serverId: String): List<Song> = guarded { subsonic.favorites(serverId) }
+    suspend fun serverFavorites(serverId: String): List<Song> = guarded { subsonic.starred(serverId).songs }
 
     /** B 站音乐榜的首页卡片 */
     internal suspend fun biliCharts(): List<CollectionRef> = charts.all()

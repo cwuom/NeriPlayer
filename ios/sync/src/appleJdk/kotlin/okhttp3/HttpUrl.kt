@@ -20,9 +20,13 @@ class HttpUrl private constructor(
     val pathSegments: List<String> get() = encodedSegments.map(::decode)
     val pathSize: Int get() = encodedSegments.size
     val query: String? get() = encodedQuery?.let { URLDecoder.decode(it, "UTF-8") }
-    fun queryParameter(name: String): String? =
-        encodedQuery?.split('&')?.firstOrNull { URLDecoder.decode(it.substringBefore('='), "UTF-8") == name }?.substringAfter('=', "")?.let { URLDecoder.decode(it, "UTF-8") }
+    fun queryParameter(name: String): String? = queryParameterValues(name).firstOrNull()
 
+    fun queryParameterValues(name: String): List<String?> = encodedQuery?.split('&').orEmpty()
+        .filter { URLDecoder.decode(it.substringBefore('='), "UTF-8") == name }.map { URLDecoder.decode(it.substringAfter('=', ""), "UTF-8") }
+
+    val querySize: Int get() = encodedQuery?.split('&')?.size ?: 0
+    val queryParameterNames: Set<String> get() = encodedQuery?.split('&')?.mapTo(LinkedHashSet()) { URLDecoder.decode(it.substringBefore('='), "UTF-8") }.orEmpty()
     val fragment: String? get() = encodedFragment?.let(::decode)
     val isHttps: Boolean get() = scheme == "https"
 

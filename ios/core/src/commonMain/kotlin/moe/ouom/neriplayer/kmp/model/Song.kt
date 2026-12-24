@@ -58,8 +58,12 @@ data class Song(
     /** 在局域网里跟着别人的手机听的歌，这台设备上没有，不能收藏、下载，也不进历史 */
     val isBorrowed: Boolean get() = platform == Platform.LOCAL && id.startsWith(BORROWED)
 
+    /** 音乐服务器上存的网络电台，没有结尾，不能拖动、下载和评分。[id] 是 `radio:账号标识/电台标识` */
+    val isStation: Boolean get() = platform == Platform.SUBSONIC && id.startsWith(STATION)
+
     companion object {
         internal const val BORROWED = "lan-session:"
+        internal const val STATION = "radio:"
     }
 }
 
@@ -71,7 +75,9 @@ enum class CollectionKind {
     /** 网易云的云盘 */
     CLOUD_DRIVE,
     /** 歌手或频道的某一栏：全部专辑、全部合集。YouTube 的 [CollectionRef.ownerId] 是这一栏的参数 */
-    CREATOR_ITEMS
+    CREATOR_ITEMS,
+    /** 音乐服务器上的一个流派，编号就是流派名 */
+    GENRE
 }
 
 /** 歌单、专辑、歌手、收藏夹在列表里的样子，点进去再按 [kind] 取详情 */
@@ -89,8 +95,10 @@ data class CollectionRef(
     val highlights: List<String> = emptyList(),
     /** B 站合集和别人的收藏夹要连同主人的编号才能取到内容，其余为空 */
     val ownerId: String = "",
-    /** 模组的歌单能不能加歌、移歌，别人的歌单只能听。平台的歌单不看这一项 */
-    val isEditable: Boolean = false
+    /** 模组和音乐服务器的歌单能不能加歌、移歌，别人的歌单只能听。其他平台的歌单不看这一项 */
+    val isEditable: Boolean = false,
+    /** 音乐服务器的歌单是否对其他用户公开 */
+    val isPublic: Boolean = false
 ) {
     val key: String get() = "$platform:$kind:$id"
 }
@@ -224,7 +232,9 @@ data class ResolvedStream(
     /** 原平台放不了、换成了这个平台的声音 */
     val replacement: Platform? = null,
     /** 一起听时用的是房主给的地址，这里留着原文，用来认出它 */
-    val roomUrl: String? = null
+    val roomUrl: String? = null,
+    /** 没有结尾的直播流，播放器自己连，不经过流缓存 */
+    val isLive: Boolean = false
 ) {
     /** 声音已经在这台设备上，地址给别人也没有用 */
     val isOnDevice: Boolean get() = isLocalFile || isKept

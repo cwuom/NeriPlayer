@@ -36,6 +36,7 @@ final class NowPlayingCenter {
         shownOwn = own
         let own = own?.songKey == song.key ? own : nil
         shownSong = song
+        MPRemoteCommandCenter.shared().changePlaybackPositionCommand.isEnabled = !song.isStation
         shownArtwork = artwork
         shownPlaying = playing
         shownDuration = state.durationMs
@@ -54,6 +55,10 @@ final class NowPlayingCenter {
             MPNowPlayingInfoPropertyPlaybackQueueIndex: Int(state.queue.index),
             MPNowPlayingInfoPropertyPlaybackQueueCount: state.queue.songs.count
         ]
+        if song.isStation {
+            info[MPNowPlayingInfoPropertyIsLiveStream] = true
+            info[MPMediaItemPropertyPlaybackDuration] = nil
+        }
         if let artwork { info[MPMediaItemPropertyArtwork] = Self.artwork(artwork) }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         // 真机按音频会话判断是否在放，模拟器和 Mac 上要自己说

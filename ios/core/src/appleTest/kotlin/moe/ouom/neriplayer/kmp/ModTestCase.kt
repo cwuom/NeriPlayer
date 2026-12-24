@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.kmp.mod.ModSurface
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
 import moe.ouom.neriplayer.kmp.mod.ModWork
 import moe.ouom.neriplayer.kmp.mod.ModsConfig
+import moe.ouom.neriplayer.kmp.mod.PlatformData
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
@@ -210,9 +211,11 @@ internal class RecordingSurface : ModSurface {
         deleted += job.songs
         job.finish(job.songs.size)
     }
+    val sounds = mutableListOf<Pair<Int, Float>>()
     val beats = mutableListOf<ModBuzzBeat>()
     override fun vibrate(beats: List<ModBuzzBeat>): Boolean = this.beats.addAll(beats)
     override fun canVibrate() = true
+    override fun playSound(sound: PlatformData, volume: Float): String? = null.also { sounds += sound.length.toInt() to volume }
     var work: ModWork? = null
     override fun showWork(work: ModWork?) {
         this.work = work

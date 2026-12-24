@@ -10,16 +10,23 @@ struct CollectionPage: View {
     @State private var results = PagedResults()
     @State private var attempt = 0
     @State private var isSaved: Bool?
+    /// 取到的内容是模组的哪一份、哪个账号给的
+    @State private var loadedOwner: String?
     /// 等着确认要从模组账号里移走的歌
     @State private var removing: [Song] = []
     @State private var confirmsRemoval = false
+    /// 服务器上的歌手，简介和热门歌曲比专辑晚到
+    @State private var about: ServerArtistAbout?
+    @State private var asks: ServerListQuestion?
+    /// 取到的内容是在服务器上改过几次以后的
+    @State private var loadedEdits = 0
 
     var body: some View {
         let shown = detail.value?.ref ?? ref
         let sections = detail.value?.sections ?? []
         TrackListPage(
             header: .init(
-                title: shown.title, subtitle: subtitle(shown), description: detail.value?.description_ ?? "",
+                title: shown.title, subtitle: subtitle(shown), description: about?.biography ?? detail.value?.description_ ?? "",
                 covers: [shown.coverUrl ?? ref.coverUrl].compactMap { $0 }, symbol: ref.symbol, isRound: isArtist,
                 playCount: shown.playCount, songCount: Int(shown.trackCount)
             ),
@@ -34,8 +41,10 @@ struct CollectionPage: View {
                 Button("存为本地歌单", systemImage: "square.and.arrow.down.on.square") { app.saveAsPlaylist(results.songs, name: shown.title) }
             }
             if app.mods.core.deeds.canLink(collection: shown) { Button("分享", systemImage: "square.and.arrow.up") { app.mods.share(shown) } }
+            if ref.platform == .subsonic { ServerListActions(ref: shown, asks: $asks) }
         } extra: {
             ForEach(Array(sections.enumerated()), id: \.offset) { _, section in DetailShelf(section: section, fillsPage: sections.count == 1 && results.songs.isEmpty, zoom: zoom) }
+            if let about { ServerArtistMore(about: about, zoom: zoom) }
         }
         .toolbar {
             if ref.canSave, let isSaved {
@@ -43,12 +52,19 @@ struct CollectionPage: View {
                     .contentTransition(.symbolEffect(.replace))
                     .haptic(.selection, trigger: isSaved)
             }
+            if ref.platform == .subsonic, ref.kind == .album || ref.kind == .artist { ServerHeart(ref: shown) }
         }
         .alert("从「\(shown.title)」移出 \(removing.count) 首歌？", isPresented: $confirmsRemoval) {
             Button("移出", role: .destructive) { remove(removing, from: shown) }
             Button("取消", role: .cancel) {}
-        } message: { Text("会直接改动你在这个音源的账号") }
-        .task(id: attempt) { await load() }
+        } message: { if ref.platform == .subsonic { Text("会直接改动服务器上的歌单") } else { Text("会直接改动你在这个音源的账号") } }
+        .modifier(ServerListQuestions(ref: shown, asks: $asks))
+        .task(id: "\(attempt)-\(owner ?? "")") { await load() }
+        .task(id: app.servers.edits(of: ref)) { await reloadEdited() }
+        .task {
+            guard ref.platform == .subsonic, isArtist, about == nil, let found = try? await app.core.servers.about(artist: ref) else { return }
+            withAnimation(Motion.gentle) { about = found }
+        }
         .task(id: app.libraryRevision) {
             guard let list = try? await app.core.savedCollections() else { return }
             isSaved = list.contains { $0.key == ref.key }
@@ -56,10 +72,24 @@ struct CollectionPage: View {
     }
 
     private var isArtist: Bool { ref.kind == .artist }
-    private var canRemove: Bool { ref.isEditable && ref.modSource.flatMap(app.mods.source)?.canRemove == true }
+    private var owner: String? { ref.modSource.flatMap(app.mods.source)?.owner }
+    private var canRemove: Bool {
+        guard (detail.value?.ref ?? ref).isEditable else { return false }
+        return ref.platform == .subsonic || ref.modSource.flatMap(app.mods.source)?.canRemove == true
+    }
+
+    /// 歌单在这台设备上改过了，悄悄换成新的样子
+    private func reloadEdited() async {
+        let edits = app.servers.edits(of: ref)
+        guard edits != loadedEdits, detail.value != nil else { return loadedEdits = edits }
+        guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled else { return }
+        loadedEdits = edits
+        withAnimation(Motion.gentle) { (results.songs, detail) = (value.songs, .ready(value)) }
+    }
 
     private func remove(_ songs: [Song], from playlist: CollectionRef) {
         app.perform {
+            if playlist.platform == .subsonic { return try await app.servers.remove(songs, from: playlist) }
             try await app.mods.remove(songs, from: playlist)
             let gone = Set(songs.map(\.key))
             withAnimation(Motion.gentle) { results.songs.removeAll { gone.contains($0.key) } }
@@ -86,6 +116,11 @@ struct CollectionPage: View {
     }
 
     private func load() async {
+        // 换了账号，编号一样也可能是另一个歌单。来源还没读出来时不算
+        if let owner {
+            if let loadedOwner, loadedOwner != owner { (detail, results) = (.loading, PagedResults()) }
+            loadedOwner = owner
+        }
         if detail.value == nil {
             detail = .loading
             do {
@@ -118,16 +153,20 @@ struct DetailShelf: View {
     let zoom: Namespace.ID
     @Environment(Router.self) private var router
 
+    @State private var width: CGFloat = 0
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            // 列表行里的 NavigationLink 会被系统加上箭头
-            SectionTitle(title) { if let more = section.more { Button("全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
-            if fillsPage, !section.collections.isEmpty {
-                CollectionGrid(collections: section.collections, zoom: zoom)
-            } else if !section.collections.isEmpty {
-                Rail { ForEach(section.collections, id: \.key) { CollectionCard(collection: $0, size: 132, zoom: zoom) } }
+        Group {
+            VStack(alignment: .leading, spacing: 12) {
+                SectionTitle(title) { if let more = section.more { Button("全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
+                if !fillsPage, !section.collections.isEmpty {
+                    Rail { ForEach(section.collections, id: \.key) { CollectionCard(collection: $0, size: 132, zoom: zoom) } }
+                }
+                if !section.songs.isEmpty { SongPages(songs: section.songs) }
             }
-            if !section.songs.isEmpty { SongPages(songs: section.songs) }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            // 列表里放懒加载的网格，行高会算错。一排就是列表的一行
+            if fillsPage, width > 0 { grid }
         }
         .padding(.vertical, 10)
         .listRowInsets(.init())
@@ -135,6 +174,19 @@ struct DetailShelf: View {
         .selectionDisabled()
         .moveDisabled(true)
         .deleteDisabled(true)
+        // 列表行里的 NavigationLink 会被系统加上箭头
+        .navigationLinkIndicatorVisibility(.hidden)
+    }
+
+    private var grid: some View {
+        let layout = CollectionGrid.layout(in: width), all = section.collections
+        return ForEach(Array(stride(from: 0, to: all.count, by: layout.columns)), id: \.self) { start in
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(all[start..<min(start + layout.columns, all.count)], id: \.key) { CollectionCard(collection: $0, size: layout.size, zoom: zoom) }
+            }
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private var title: Text {
@@ -157,7 +209,7 @@ struct CreatorItemsPage: View {
 
     var body: some View {
         ScrollView {
-            PagedContent(id: ref.key + ref.ownerId, zoom: zoom) { _, cursor in try await app.core.catalog.more(ref: ref, cursor: cursor) }
+            PagedContent(id: ref.key + ref.ownerId + (ref.modSource.flatMap(app.mods.source)?.owner ?? ""), zoom: zoom) { _, cursor in try await app.core.catalog.more(ref: ref, cursor: cursor) }
         }
         .navigationTitle(ref.title)
         .toolbarTitleDisplayMode(.inline)

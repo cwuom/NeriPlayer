@@ -63,6 +63,11 @@ private fun manifestTrouble(problem: ManifestProblem): ModTroubleKind = when (pr
     ManifestProblem.InvalidSetting -> ModTroubleKind.BAD_SETTING
     ManifestProblem.InvalidUpdateUrl -> ModTroubleKind.BAD_UPDATE_URL
     ManifestProblem.TooLarge -> ModTroubleKind.TOO_LARGE
+    ManifestProblem.InvalidArchive -> ModTroubleKind.BAD_ARCHIVE
+    ManifestProblem.PackageTooLarge -> ModTroubleKind.PACKAGE_TOO_LARGE
+    ManifestProblem.MissingEntry -> ModTroubleKind.NO_ENTRY
+    ManifestProblem.InvalidPath -> ModTroubleKind.BAD_PATH
+    ManifestProblem.InvalidWords -> ModTroubleKind.BAD_WORDS
 }
 
 /** 交给 Swift 的模组操作都经过这里 */

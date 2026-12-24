@@ -32,7 +32,7 @@ internal class ModsTest : ModTestCase() {
         core.mods.setOn("neri.snow", true)
         until("snow is on") { mod("neri.snow").isRunning }
         assertEquals(emptyList(), core.mods.logs("neri.snow").filter { it.isError })
-        assertTrue(core.mods.source("neri.snow").contains("neri.snow"))
+        assertTrue(core.mods.files("neri.snow").text("mod.js").contains("neri.snow"))
     }
 
     @Test

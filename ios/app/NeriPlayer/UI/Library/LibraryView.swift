@@ -367,10 +367,10 @@ private struct ServerShelf: View {
             }
             ForEach(app.accounts.servers, id: \.id) { server in
                 NavigationLink(value: Route.server(id: server.id, name: server.name)) {
-                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text("专辑、歌手和收藏") }
+                    ShelfRow(covers: [], symbol: "server.rack") { Text(server.name) } detail: { Text("专辑、歌手、流派和电台") }
                 }
                 .buttonStyle(.plain)
-                RemoteRows(key: "server-\(server.id)", zoom: zoom) { try await $0.remotePlaylists(platform: .subsonic, serverId: server.id) }
+                RemoteRows(key: "server-\(server.id)-\(app.servers.playlistEdits(on: server.id))", zoom: zoom) { try await $0.remotePlaylists(platform: .subsonic, serverId: server.id) }
             }
         }
         .sheet(isPresented: $addsServer) { ServerLoginView() }
@@ -460,6 +460,12 @@ extension CollectionRows where Actions == EmptyView {
     }
 }
 
+/// 列表里的一组，没有标题的不写
+struct RowGroup: Sendable {
+    var title = ""
+    let items: [CollectionRef]
+}
+
 /// 从平台取一组列表。来回滑动不会重复请求，下拉别处改动后 `key` 变了才重新取
 struct RemoteRows: View {
     let key: String
@@ -468,10 +474,10 @@ struct RemoteRows: View {
     var source: String?
     /// 上面已经有登录的提示了，没有内容时不用再说一遍
     var isQuiet = false
-    let load: @Sendable (MusicCore) async throws -> [CollectionRef]
+    let load: @Sendable (MusicCore) async throws -> [RowGroup]
 
     @Environment(AppModel.self) private var app
-    @State private var state = Loadable<[CollectionRef]>.loading
+    @State private var state = Loadable<[RowGroup]>.loading
     @State private var attempt = 0
     @State private var loaded: String?
     @State private var filter = ""
@@ -481,12 +487,18 @@ struct RemoteRows: View {
             switch state {
             case .loading: RowPlaceholder()
             case .failed(let kind): if !isQuiet { FailureView(kind: kind, source: source) { attempt += 1 }.padding(.top, 30) }
-            case .ready(let list) where list.isEmpty: if !isQuiet { ContentUnavailableView("这里还是空的", systemImage: "music.note.list").padding(.top, 30) }
-            case .ready(let list):
-                if list.count > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
-                let shown = filter.trimmed.isEmpty ? list : list.filter { matches($0.title + " " + $0.subtitle, filter) }
+            case .ready(let groups) where groups.allSatisfy(\.items.isEmpty): if !isQuiet { ContentUnavailableView("这里还是空的", systemImage: "music.note.list").padding(.top, 30) }
+            case .ready(let groups):
+                if groups.reduce(0, { $0 + $1.items.count }) > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
+                let shown = filtered(groups)
                 if shown.isEmpty { ContentUnavailableView.search(text: filter).padding(.top, 30) }
-                CollectionRows(items: shown, zoom: zoom)
+                ForEach(shown, id: \.title) { group in
+                    if !group.title.isEmpty {
+                        SectionTitle(Text(verbatim: group.title)) { Text(group.items.count, format: .number).monospacedDigit().foregroundStyle(.secondary) }
+                            .padding(.top, 8).accessibilityElement(children: .combine)
+                    }
+                    CollectionRows(items: group.items, zoom: zoom)
+                }
             }
         }
         .task(id: "\(key)-\(attempt)") {
@@ -500,6 +512,16 @@ struct RemoteRows: View {
                 withAnimation(Motion.gentle) { state = .failed(error.kind) }
             }
         }
+    }
+    private func filtered(_ groups: [RowGroup]) -> [RowGroup] {
+        guard !filter.trimmed.isEmpty else { return groups }
+        return groups.map { .init(title: $0.title, items: $0.items.filter { matches($0.title + " " + $0.subtitle, filter) }) }.filter { !$0.items.isEmpty }
+    }
+}
+
+extension RemoteRows {
+    init(key: String, zoom: Namespace.ID, load: @escaping @Sendable (MusicCore) async throws -> [CollectionRef]) {
+        self.init(key: key, zoom: zoom) { [RowGroup(items: try await load($0))] }
     }
 }
 

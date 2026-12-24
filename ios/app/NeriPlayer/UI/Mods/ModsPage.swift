@@ -74,8 +74,8 @@ private struct ModAddSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    Button { picksFile = true } label: { Label("选择脚本文件", systemImage: "folder") }
-                } header: { Text("从文件安装") } footer: { Text("作者发给你的 .js 文件，存进“文件”以后就能选。") }
+                    Button { picksFile = true } label: { Label("选择模组文件", systemImage: "folder") }
+                } header: { Text("从文件安装") } footer: { Text("作者发给你的 .js 或 .zip 文件，存进“文件”以后就能选。") }
                 Section {
                     TextField(text: $link, prompt: Text(verbatim: "https://")) { Text("链接") }
                         .keyboardType(.URL)
@@ -90,13 +90,13 @@ private struct ModAddSheet: View {
                     .labelStyle(.titleAndIcon)
                     .buttonBorderShape(.capsule)
                     Button("加载", action: load).disabled(link.trimmed.isEmpty)
-                } header: { Text("从链接安装") } footer: { Text("填写脚本文件的 https 链接。加载后会先显示它需要的权限，不会直接运行") }
+                } header: { Text("从链接安装") } footer: { Text("填写模组文件的 https 链接。加载后会先显示它需要的权限，不会直接运行") }
             }
             .navigationTitle("添加模组")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } } }
             // 不同来源给出的类型五花八门，这里不按类型过滤，内容由解析器核对
-            .fileImporter(isPresented: $picksFile, allowedContentTypes: [.javaScript, .plainText, .data]) { result in
+            .fileImporter(isPresented: $picksFile, allowedContentTypes: [.javaScript, .zip, .plainText, .data]) { result in
                 switch result {
                 case .success(let url):
                     dismiss()
@@ -128,8 +128,13 @@ private struct ModInstallSheet: View {
     }
 
     var body: some View {
+        // 盖在确认页上面看文件，看完回来刚才的选择都还在
+        NavigationStack { page.toolbar(.hidden, for: .navigationBar) }.presentationDragIndicator(.visible)
+    }
+
+    private var page: some View {
         let mod = candidate.info
-        Form {
+        return Form {
             Section {
                 ModIdentity(mod: mod)
                 if !mod.summary.isEmpty { Text(verbatim: mod.summary).font(.subheadline) }
@@ -138,6 +143,16 @@ private struct ModInstallSheet: View {
                 note("模组由第三方编写，未经 NeriPlayer 审核。它只能做你允许的事")
                 if mod.isScript { note("洛雪音源脚本没有权限声明，按它的规则需要能访问任意网址。它看不到你的登录信息和文件，也不能访问局域网") }
                 if !candidate.newHosts.isEmpty { note("这次更新后还会访问：\(candidate.newHosts.formatted(.list(type: .and)))", isWarning: true) }
+            }
+            if candidate.contents.isPackage {
+                NavigationLink { ModFilesPage(contents: candidate.contents) } label: {
+                    Label {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("文件")
+                            Text(verbatim: candidate.contents.summary).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } icon: { Image(systemName: "folder") }
+                }
             }
             if mod.rights.isEmpty { Section("权限") { Text("这个模组不需要任何权限").foregroundStyle(.secondary) } }
             rights(mod.rights.filter(\.isRisky), title: "需要留意", footer: "这几项影响比较大，默认没有打开。用不到的功能可以先不给，以后在模组详情里也能改。")
@@ -156,7 +171,6 @@ private struct ModInstallSheet: View {
             .padding(.vertical, 12)
             .background(.bar)
         }
-        .presentationDragIndicator(.visible)
     }
 
     private func note(_ text: LocalizedStringKey, isWarning: Bool = false) -> some View {

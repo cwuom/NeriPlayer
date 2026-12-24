@@ -175,6 +175,15 @@ open class File(path: String) : Comparable<File> {
         return delete() || !exists()
     }
 
+    /** 自己在最前面，然后一层一层往下 */
+    fun walk(): Sequence<File> = sequence {
+        yield(this@File)
+        if (isDirectory) listFiles().orEmpty().forEach { yieldAll(it.walk()) }
+    }
+
+    fun relativeTo(base: File): File = File(path.removePrefix(base.path).removePrefix("/"))
+    val invariantSeparatorsPath: String get() = path
+
     fun inputStream(): FileInputStream = FileInputStream(this)
     fun outputStream(): FileOutputStream = FileOutputStream(this)
     fun readBytes(): ByteArray = inputStream().use { it.readBytes() }

@@ -34,7 +34,8 @@ NeriScript* neri_script_create(void* host, NeriScriptCall call, NeriScriptTransf
 
 /** 返回 script_engine.h 里的 Outcome。结果留在引擎里，下一次调用之前用 value 或 error 取走 */
 int32_t neri_script_evaluate(
-    NeriScript* script, const uint16_t* source, size_t sourceLength, const char* fileName, int64_t budgetMillis, bool compileOnly);
+    NeriScript* script, const uint16_t* source, size_t sourceLength, const char* fileName, int64_t budgetMillis, bool compileOnly,
+    bool isModule);
 int32_t neri_script_dispatch(
     NeriScript* script, const uint16_t* type, size_t typeLength,
     const uint16_t* payload, size_t payloadLength, int64_t budgetMillis);

@@ -208,7 +208,7 @@ internal class ModPlacesTest : ModPlayerCase() {
         const val SNACK = """
             neri.menu({ id: 'go', title: '整理', onClick: () => {
               neri.ui.snackbar({ text: '移出了 3 首', tone: 'success', duration: 'long', action: { title: '撤销', onClick: () => console.log('undone') } })
-              neri.ui.snackbar({ text: '第二条' })
+              setTimeout(() => neri.ui.snackbar({ text: '第二条' }), 300)
             } })
         """
 

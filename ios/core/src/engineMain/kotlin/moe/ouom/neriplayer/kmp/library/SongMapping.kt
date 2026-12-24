@@ -32,7 +32,7 @@ internal object SongMapping {
         }
         Platform.YOUTUBE -> song.base(YouTubeSongs.numericId(song.id))
             .copy(mediaUri = YouTubeSongs.mediaUri(song.id), channelId = YOUTUBE, audioId = song.id)
-        Platform.SUBSONIC -> ServerSongs.reference(song.id.substringBefore('/'), song.id.substringAfter('/'))?.let { ref ->
+        Platform.SUBSONIC -> if (song.isStation) station(song) else ServerSongs.reference(song.id.substringBefore('/'), song.id.substringAfter('/'))?.let { ref ->
             song.base(ref.numericId).copy(
                 coverUrl = song.coverUrl?.let(::toServerCover), mediaUri = ref.mediaUri, channelId = SERVER, audioId = ref.audioId
             )
@@ -40,6 +40,13 @@ internal object SongMapping {
         Platform.MOD -> ModSongRef.fromAudioId(song.id)?.let { ref ->
             song.base(ref.numericId).copy(mediaUri = ref.mediaUri, channelId = ModSongRef.CHANNEL, audioId = ref.audioId)
         }
+    }
+
+    private fun station(song: Song): SyncSong? {
+        val place = song.id.removePrefix(Song.STATION)
+        val item = ServerSongs.station(place.substringBefore('/'), place.substringAfter('/'), song.title, song.artist, song.coverUrl?.let(::toServerCover))
+            ?: return null
+        return song.base(item.id).copy(coverUrl = item.coverUrl, durationMs = 0, mediaUri = item.mediaUri, channelId = SERVER, audioId = item.audioId)
     }
 
     fun toSong(sync: SyncSong): Song {
@@ -57,6 +64,9 @@ internal object SongMapping {
         }
         ServerSongs.find(sync.mediaUri, sync.audioId.takeIf { sync.channelId == SERVER })?.let { (profile, id) ->
             return shown.copy(platform = Platform.SUBSONIC, id = "$profile/$id", coverUrl = shown.coverUrl?.let(::fromServerCover))
+        }
+        ServerSongs.findStation(sync.mediaUri)?.let { (profile, id) ->
+            return shown.copy(platform = Platform.SUBSONIC, id = "${Song.STATION}$profile/$id", durationMs = 0, coverUrl = shown.coverUrl?.let(::fromServerCover))
         }
         YouTubeSongs.videoId(sync.mediaUri, sync.audioId.takeIf { sync.channelId == YOUTUBE })?.let { videoId ->
             return shown.copy(platform = Platform.YOUTUBE, id = videoId)
@@ -108,8 +118,9 @@ internal object SongMapping {
         coverUrl = coverUrl?.takeIf { it.startsWith("http") }, syncMetadataVersion = CURRENT_SYNC_METADATA_VERSION
     )
 
+    /** 从安卓同步来的封面本来就是网址，原样还回去 */
     private fun toServerCover(reference: String): String? {
-        val body = reference.removePrefix(SubsonicApi.COVER_SCHEME).takeIf { it != reference } ?: return null
+        val body = reference.removePrefix(SubsonicApi.COVER_SCHEME).takeIf { it != reference } ?: return reference.takeIf { it.startsWith("http") }
         return ServerSongs.coverUrl(body.substringBefore('/'), body.substringAfter('/'))
     }
 

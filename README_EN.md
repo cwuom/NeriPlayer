@@ -159,6 +159,16 @@ You do not have to come back here for updates: open Settings → About → App u
 
 Most of the main Android features are there: songs from every platform, word-by-word lyrics, karaoke, mood recognition, listening together, sync, and mods. The differences from Android are listed in the [iOS notes](./ios/README.md#和安卓不一样的地方) (in Chinese).
 
+**The folding iPhone Duo has its own layouts for closed, open, and half-folded:**
+
+<p align="center"><img src="./docs/images/readme/ios-duo-en.webp" width="900" alt="NeriPlayer on iPhone Duo: cover and controls when closed, cover on the left and lyrics on the right when open, lyrics above and controls below when half-folded on a table"></p>
+
+- **Closed**: everything works on the outer screen, with the buttons on the right within reach of one hand.
+- **Open**: the player splits along the fold, with the cover and controls on the left and a full page of lyrics on the right. Playlists and albums go from two columns to four.
+- **Half-folded on a table**: the cover or the lyrics are on the upper half and the controls on the lower half, with nothing on the crease. Good for singing along or reading lyrics while you cook.
+
+Folding and unfolding never interrupts the music, and you stay on the page you were on.
+
 You need iOS 18 or iPadOS 18 or newer. The app is not on the App Store, so you sign it with your own Apple ID to install it:
 
 1. Open the [releases page](https://github.com/cwuom/NeriPlayer/releases) and, under **Assets** of the most recent version, download the file with **`iOS-preview`** in its name that ends in `.ipa`.

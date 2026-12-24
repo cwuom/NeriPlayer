@@ -74,7 +74,10 @@ struct PlayerToolButton: View {
         case .lyrics, .queue: EmptyView()
         case .sleep: sleep
         case .output: RouteButton().frame(width: 44, height: 40).accessibilityLabel("选择播放设备")
-        case .vocals: VocalToolButton(show: showVocals)
+        case .vocals:
+            // 直播没有可以提前算的内容，分不出人声
+            let isStation = app.player.song?.isStation == true
+            VocalToolButton(show: showVocals).disabled(isStation).opacity(isStation ? 0.4 : 1)
         case .sound: button(action: showSound)
         case .comments:
             if let song = app.player.song, app.core.comments.isAvailable(song: song) { sheet(.comments) } else {
@@ -82,7 +85,7 @@ struct PlayerToolButton: View {
             }
         case .playlist: button { if let song = app.player.song { router.addingToPlaylist = AddRequest(songs: [song]) } }.disabled(isBorrowed)
         case .download: download
-        case .insight: sheet(.insight).disabled(isBorrowed)
+        case .insight: sheet(.insight).disabled(isBorrowed || app.player.song?.isStation == true)
         case .info: sheet(.info).disabled(isBorrowed)
         case .together: Button { router.showsTogether = true } label: { icon(app.isListeningTogether ? "person.2.fill" : tool.symbol, isOn: app.isListeningTogether) }.accessibilityLabel("一起听")
         case .share:
@@ -118,7 +121,7 @@ struct PlayerToolButton: View {
         if let song = app.player.song {
             let isDone = !song.isBorrowed && (!song.isRemote || app.downloads.isDownloaded(song))
             Button { app.download([song]) } label: { icon(isDone ? "checkmark.circle" : tool.symbol).contentTransition(.symbolEffect(.replace)) }
-                .disabled(isDone || song.isBorrowed)
+                .disabled(isDone || song.isBorrowed || song.isStation)
                 .accessibilityLabel(isDone ? "已下载" : "下载歌曲")
         }
     }

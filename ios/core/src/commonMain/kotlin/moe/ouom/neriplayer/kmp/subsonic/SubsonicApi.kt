@@ -102,28 +102,60 @@ internal class SubsonicApi(private val http: HttpTransport) {
             .list("song").mapNotNull { it.toSong(account) }
     }
 
-    /** 在服务器上加了星标的歌 */
-    suspend fun favorites(accountId: String): List<Song> {
+    class Starred(val songs: List<Song>, val albums: List<CollectionRef>, val artists: List<CollectionRef>)
+
+    /** 在服务器上加了星标的歌、专辑和歌手 */
+    suspend fun starred(accountId: String): Starred {
         val account = account(accountId)
-        return call(account, "getStarred2")["starred2"].list("song").mapNotNull { it.toSong(account) }.distinctBy { it.id }
+        val answer = call(account, "getStarred2")["starred2"]
+        return Starred(
+            answer.list("song").mapNotNull { it.toSong(account) }.distinctBy { it.id },
+            answer.list("album").mapNotNull { it.toAlbum(account) }.distinctBy { it.id },
+            answer.list("artist").mapNotNull { it.toArtist(account) }.distinctBy { it.id }
+        )
     }
 
     suspend fun playlists(accountId: String): List<CollectionRef> {
         val account = account(accountId)
-        return call(account, "getPlaylists")["playlists"].list("playlist").mapNotNull { item ->
-            CollectionRef(
-                platform = Platform.SUBSONIC,
-                kind = CollectionKind.PLAYLIST,
-                id = "${account.id}/${item.string("id") ?: return@mapNotNull null}",
-                title = item.string("name") ?: return@mapNotNull null,
-                subtitle = item.string("owner").orEmpty(),
-                coverUrl = coverReference(account, item.string("coverArt")),
-                trackCount = item.int("songCount") ?: 0
-            )
-        }
+        return call(account, "getPlaylists")["playlists"].list("playlist").mapNotNull { it.toPlaylist(account) }
+    }
+
+    /** 流派没有编号，用名字认。没有歌的点开是空页，不列出来 */
+    suspend fun genres(accountId: String): List<CollectionRef> {
+        val account = account(accountId)
+        return call(account, "getGenres")["genres"].list("genre").mapNotNull { item ->
+            val name = item.string("value")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val count = item.int("songCount") ?: 0
+            if (count > 0) CollectionRef(Platform.SUBSONIC, CollectionKind.GENRE, "${account.id}/$name", name, trackCount = count) else null
+        }.distinctBy { it.id }
+    }
+
+    suspend fun genreSongs(ref: CollectionRef, offset: Int): SearchPage {
+        val account = account(ref.id.substringBefore('/'))
+        val songs = call(
+            account, "getSongsByGenre", mapOf("genre" to ref.id.substringAfter('/'), "count" to GENRE_PAGE.toString(), "offset" to offset.toString())
+        )["songsByGenre"].list("song").mapNotNull { it.toSong(account) }
+        val hasMore = songs.size >= GENRE_PAGE
+        return SearchPage(songs, hasMore = hasMore, cursor = if (hasMore) (offset + songs.size).toString() else null)
+    }
+
+    /** 协议只要求歌手名；新版 Navidrome 认得编号，同名的歌手才分得开 */
+    suspend fun topSongs(artist: CollectionRef): List<Song> {
+        val account = account(artist.id.substringBefore('/'))
+        val query = mapOf("id" to artist.id.substringAfter('/'), "artist" to artist.title, "count" to RELATED.toString())
+        return call(account, "getTopSongs", query)["topSongs"].list("song").mapNotNull { it.toSong(account) }.distinctBy { it.id }
+    }
+
+    /** 歌曲和歌手分两个接口：有的服务器两种编号各编各的，问错了会拿到别的歌的结果 */
+    suspend fun similarSongs(id: String, ofArtist: Boolean): List<Song> {
+        val account = account(id.substringBefore('/'))
+        val suffix = if (ofArtist) "2" else ""
+        return call(account, "getSimilarSongs$suffix", mapOf("id" to id.substringAfter('/'), "count" to RELATED.toString()))["similarSongs$suffix"]
+            .list("song").mapNotNull { it.toSong(account) }.distinctBy { it.id }
     }
 
     suspend fun detail(ref: CollectionRef): CollectionDetail {
+        if (ref.kind == CollectionKind.GENRE) return genreSongs(ref, 0).let { CollectionDetail(ref, songs = it.songs, next = it.cursor) }
         val account = account(ref.id.substringBefore('/'))
         val id = mapOf("id" to ref.id.substringAfter('/'))
         return when (ref.kind) {
@@ -136,7 +168,11 @@ internal class SubsonicApi(private val http: HttpTransport) {
             }
             CollectionKind.PLAYLIST -> {
                 val playlist = call(account, "getPlaylist", id)["playlist"]
-                CollectionDetail(ref, playlist.string("comment").orEmpty(), playlist.list("entry").mapNotNull { it.toSong(account) }.distinctBy { it.id })
+                // 名字、能不能改这些以服务器现在说的为准，列表里的可能是改之前的
+                CollectionDetail(
+                    playlist.toPlaylist(account) ?: ref, playlist.string("comment").orEmpty(),
+                    playlist.list("entry").mapNotNull { it.toSong(account) }.distinctBy { it.id }
+                )
             }
             else -> {
                 val album = call(account, "getAlbum", id)["album"]
@@ -172,20 +208,6 @@ internal class SubsonicApi(private val http: HttpTransport) {
         call(account, "scrobble", mapOf("id" to song.id.substringAfter('/'), "submission" to "true", "time" to playedAtMs.toString()))
     }
 
-    /** 返回可直接交给歌词解析器的 LRC 文本 */
-    suspend fun lyrics(song: Song): String? {
-        val account = account(song.id.substringBefore('/'))
-        val tracks = call(account, "getLyricsBySongId", mapOf("id" to song.id.substringAfter('/')))["lyricsList"]
-            .list("structuredLyrics")
-        val track = tracks.firstOrNull { it.string("synced") == "true" } ?: tracks.firstOrNull() ?: return null
-        val synced = track.string("synced") == "true"
-        val offset = track.long("offset") ?: 0L
-        return track.list("line").joinToString("\n") { line ->
-            val text = line.string("value").orEmpty()
-            if (synced) "[${lrcTimestamp(((line.long("start") ?: 0L) - offset).coerceAtLeast(0L))}]$text" else text
-        }.takeIf { it.isNotBlank() }
-    }
-
     /** 封面地址里不能存登录令牌，存成 `subsonic-cover:` 引用，显示时再换成真正的地址 */
     suspend fun coverUrl(reference: String, size: Int): String? {
         val body = reference.removePrefix(COVER_SCHEME).takeIf { it != reference } ?: return null
@@ -203,7 +225,8 @@ internal class SubsonicApi(private val http: HttpTransport) {
             if (root.string("status") == "ok") return@withContext root
             val code = root["error"].int("code") ?: -1
             val kind = when (code) {
-                40, 41, 42, 43, 44, 50 -> ErrorKind.BAD_CREDENTIALS
+                40, 41, 42, 43, 44 -> ErrorKind.BAD_CREDENTIALS
+                50 -> ErrorKind.FORBIDDEN
                 70 -> ErrorKind.UNAVAILABLE
                 else -> ErrorKind.BAD_RESPONSE
             }
@@ -249,6 +272,22 @@ internal class SubsonicApi(private val http: HttpTransport) {
         trackCount = int("songCount") ?: 0
     )
 
+    private fun JsonElement?.toPlaylist(account: ServerAccount): CollectionRef? {
+        val owner = string("owner").orEmpty()
+        return CollectionRef(
+            platform = Platform.SUBSONIC,
+            kind = CollectionKind.PLAYLIST,
+            id = "${account.id}/${string("id") ?: return null}",
+            title = string("name") ?: return null,
+            subtitle = owner,
+            coverUrl = coverReference(account, string("coverArt")),
+            trackCount = int("songCount") ?: 0,
+            // 新的服务器直接说能不能改，智能歌单也算不能；旧的只能看是谁建的
+            isEditable = string("readonly")?.let { it != "true" } ?: (owner.isBlank() || owner.equals(account.username, ignoreCase = true)),
+            isPublic = string("public") == "true"
+        )
+    }
+
     private fun JsonElement?.toArtist(account: ServerAccount): CollectionRef? = CollectionRef(
         platform = Platform.SUBSONIC,
         kind = CollectionKind.ARTIST,
@@ -261,6 +300,10 @@ internal class SubsonicApi(private val http: HttpTransport) {
     companion object {
         const val COVER_SCHEME = "subsonic-cover:"
         private const val PAGE_SIZE = 30
+        private const val GENRE_PAGE = 100
+
+        /** 相似的歌和热门歌曲一次最多要这么多，要得越多服务器问外部服务越慢 */
+        private const val RELATED = 50
         private val PLAYABLE_SUFFIXES = setOf("mp3", "m4a", "mp4", "aac", "flac", "wav", "alac", "aif", "aiff", "caf")
 
         /** 补全协议并去掉末尾斜杠；不认识的写法返回 null */
@@ -274,9 +317,4 @@ internal class SubsonicApi(private val http: HttpTransport) {
             return "$scheme://$rest".removeSuffix("/rest")
         }
     }
-}
-
-internal fun lrcTimestamp(ms: Long): String {
-    fun pad(value: Long, width: Int) = value.toString().padStart(width, '0')
-    return "${pad(ms / 60_000, 2)}:${pad(ms / 1000 % 60, 2)}.${pad(ms % 1000, 3)}"
 }

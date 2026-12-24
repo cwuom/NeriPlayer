@@ -52,6 +52,7 @@ final class AppModel {
     @ObservationIgnored let together: TogetherModel
     @ObservationIgnored let lan: LanModel
     @ObservationIgnored let mods: ModsModel
+    @ObservationIgnored let servers: ServersModel
     /// 第一次用到时才建
     @ObservationIgnored lazy var curation = CurationModel(core: core, downloads: downloads) { [weak self] applied, failed in self?.curationFinished(applied, failed) }
     @ObservationIgnored lazy var dataServer = DataServer(core: core.listeningData)
@@ -139,7 +140,9 @@ final class AppModel {
         together = TogetherModel(core: core.together)
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
         mods = ModsModel(core: core.mods)
+        servers = ServersModel(core: core)
         mods.app = self
+        servers.app = self
         ModMediaProtocol.start(core.mods)
         wallpaper.load(blur: settings.look.wallpaperBlur)
         mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }
@@ -180,6 +183,7 @@ final class AppModel {
             AppLog.app.error("start failed: \(error.localizedDescription, privacy: .public)")
             return
         }
+        servers.setSyncsLikes(settings.syncsServerLikes)
         knownFavorites = try? await core.localFavoriteKeys()
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
@@ -416,6 +420,7 @@ final class AppModel {
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
+        servers.setSyncsLikes(settings.syncsServerLikes)
         NetworkRoute.apply(settings.network)
         Task {
             try? await core.setFavoriteTarget(target: settings.favoriteTarget)
@@ -616,7 +621,7 @@ final class AppModel {
     func refuse(_ reason: String) { show("\(reason)", symbol: "exclamationmark.circle") }
 
     func download(_ songs: [Song]) {
-        let remote = songs.filter { $0.isRemote && !downloads.isDownloaded($0) }
+        let remote = songs.filter { $0.canDownload && !downloads.isDownloaded($0) }
         guard !remote.isEmpty else { return show("已经下载过了") }
         downloads.add(remote)
         switch downloads.hold {

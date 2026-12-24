@@ -224,7 +224,8 @@ class SongCompleter internal constructor(
         this.onFinish = onFinish
     }
 
-    fun sort(songs: List<Song>): CompletionSongs = CompletionSongs(songs)
+    /** 电台的名字是台名，找来的只会是碰巧同名的歌 */
+    fun sort(songs: List<Song>): CompletionSongs = CompletionSongs(songs.filterNot { it.isStation })
 
     /** 上次选的，没有选过时是默认的 */
     @Throws(NeriException::class, CancellationException::class)

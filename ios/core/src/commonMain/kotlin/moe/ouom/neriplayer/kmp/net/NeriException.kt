@@ -18,6 +18,20 @@ enum class ErrorKind {
     /** 服务器地址、用户名或密码不对 */
     BAD_CREDENTIALS,
     BAD_RESPONSE,
+    /** 登录没问题，但这个账号不许做这件事 */
+    FORBIDDEN,
+    /** 服务器上没有这样东西，或者没有这个功能 */
+    NOT_FOUND,
+    /** 服务器自己出错了 */
+    SERVER_DOWN,
+    /** 证书有问题，没有建立安全连接 */
+    INSECURE,
+    /** 服务器的版本或登录方式太旧，做不了 */
+    UNSUPPORTED,
+    /** 服务器一次收不下这么多歌 */
+    TOO_MANY_SONGS,
+    /** 服务器没有开启公开链接 */
+    SHARING_OFF,
     STORAGE,
     /** 歌单名为空或太长 */
     NAME_INVALID,

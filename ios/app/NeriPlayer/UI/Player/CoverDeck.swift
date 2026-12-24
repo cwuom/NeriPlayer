@@ -313,7 +313,7 @@ struct ArtworkView: View {
             if let image {
                 Image(uiImage: image).resizable().aspectRatio(contentMode: .fill).id(ObjectIdentifier(image)).transition(.opacity)
             } else {
-                Image(systemName: "music.note").font(.system(size: size * 0.28, weight: .medium)).foregroundStyle(.white.opacity(0.35))
+                Image(systemName: (song ?? app.player.song)?.symbol ?? "music.note").font(.system(size: size * 0.28, weight: .medium)).foregroundStyle(.white.opacity(0.35))
             }
         }
         .animation(fades ? .smooth(duration: 0.5) : nil, value: image)

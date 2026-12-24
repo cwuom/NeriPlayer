@@ -62,14 +62,14 @@ struct CollectionGrid: View {
     var nearEnd: () -> Void = {}
     @State private var width: CGFloat = 0
 
-    private var layout: (columns: Int, size: CGFloat) {
+    static func layout(in width: CGFloat) -> (columns: Int, size: CGFloat) {
         let room = max(0, width - 40)
         let columns = max(2, Int((room + 16) / 200))
         return (columns, max(0, (room - CGFloat(columns - 1) * 16) / CGFloat(columns)))
     }
 
     var body: some View {
-        let layout = layout
+        let layout = Self.layout(in: width)
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: layout.columns), spacing: 20) {
             ForEach(Array(collections.enumerated()), id: \.element.key) { index, item in
                 CollectionCard(collection: item, size: layout.size, zoom: zoom).onAppear { if index >= collections.count - 6 { nearEnd() } }

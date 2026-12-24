@@ -4,6 +4,17 @@ import Testing
 @testable import NeriPlayer
 
 struct SettingsTests {
+    /// 会改动服务器的开关默认关着，恢复默认时也要关上
+    @Test func favoritesStayOffTheServersUntilAsked() throws {
+        let name = "test.servers.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        #expect(!AppSettings(store: store).syncsServerLikes)
+        AppSettings(store: store).syncsServerLikes = true
+        #expect(AppSettings(store: store).syncsServerLikes)
+        AppSettings(store: store).reset()
+        #expect(!AppSettings(store: store).syncsServerLikes)
+    }
+
     @Test func plainFileLeavesLoginsOut() throws {
         let data = try SettingsFile.write(.init(settings: ["accent": "indigo"], logins: "secret"), password: nil)
         #expect(!String(decoding: data, as: UTF8.self).contains("secret"))

@@ -13,7 +13,7 @@ struct MiniPlayer: View {
         HStack(spacing: 10) {
             Button { router.showsPlayer = true } label: {
                 HStack(spacing: 10) {
-                    CoverImage(reference: player.song?.coverUrl, size: 34, cornerRadius: 7)
+                    CoverImage(reference: player.song?.coverUrl, size: 34, cornerRadius: 7, symbol: player.song?.symbol ?? "music.note")
                     VStack(alignment: .leading, spacing: 1) {
                         Text(player.song?.title ?? String(localized: "还没有播放的歌"))
                             .font(.subheadline.weight(.semibold))

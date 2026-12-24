@@ -130,9 +130,11 @@ internal fun Database.Session.playlistStates(ids: Collection<Long>? = null): Lis
 }
 
 /** 执行 [block] 并把它对 [ids] 这些歌单的影响记成一条；歌单没有变化时不记 */
-internal fun <T> Database.Session.recording(ids: Collection<Long>, now: Long, action: PlaylistAction? = null, block: () -> T): T {
+internal fun <T> Database.Session.recording(
+    ids: Collection<Long>, now: Long, action: PlaylistAction? = null, fromSync: Boolean = false, block: () -> T
+): T {
     val before = playlistStates(ids)
-    return block().also { recordChange(before, playlistStates(ids), now, action) }
+    return block().also { recordChange(before, playlistStates(ids), now, action, fromSync) }
 }
 
 internal fun Database.Session.recordChange(
@@ -147,6 +149,11 @@ internal fun Database.Session.recordChange(
     val diffs = diffPlaylists(before, after)
     if (diffs.isEmpty()) return
     val kind = action ?: inferAction(diffs)
+    if (diffs.any { it.playlistId == Database.FAVORITES_ID }) {
+        fun List<PlaylistState>.favorites() = firstOrNull { it.id == Database.FAVORITES_ID }?.keys.orEmpty()
+        // 恢复备份里的歌不是用户一首首点的
+        onFavoritesChange?.invoke(before.favorites(), after.favorites(), !fromSync && kind != PlaylistAction.IMPORT)
+    }
     if (!fromSync && kind == PlaylistAction.REORDER && mergeReorder(before, after, diffs, now)) return
     val id = maxOf(now, (queryOne("SELECT MAX(id) FROM playlist_changes") { if (it.isNull(0)) 0L else it.getLong(0) } ?: 0L) + 1)
     writeChange(summarize(id, now, kind, diffs).copy(fromSync = fromSync, revertOf = revertOf, scope = scope), diffs)

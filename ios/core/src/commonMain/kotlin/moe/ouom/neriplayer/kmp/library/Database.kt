@@ -5,6 +5,7 @@ import androidx.sqlite.SQLiteDriver
 import androidx.sqlite.SQLiteStatement
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.kmp.net.ErrorKind
@@ -33,6 +34,10 @@ internal class Database(
         }
     }
 
+    /** “我喜欢的音乐”里的歌变了，在写它的那次事务里调用。参数是改之前和之后的 `song_key`，以及是不是用户自己改的 */
+    @Volatile
+    var onFavoritesChange: ((before: List<String>, after: List<String>, byUser: Boolean) -> Unit)? = null
+
     suspend fun <T> use(block: Session.() -> T): T = withContext(dispatcher) { runBlock(block) }
 
     /** 中途失败整段回滚，歌单的顺序和内容不会只改一半 */
@@ -49,7 +54,7 @@ internal class Database(
     }
 
     private fun <T> runBlock(block: Session.() -> T): T = try {
-        Session(connection).block()
+        Session(connection, onFavoritesChange).block()
     } catch (error: NeriException) {
         throw error
     } catch (error: Exception) {
@@ -57,7 +62,7 @@ internal class Database(
     }
 
     private fun migrate(connection: SQLiteConnection) {
-        val session = Session(connection)
+        val session = Session(connection, null)
         val version = session.queryOne("PRAGMA user_version") { it.getLong(0).toInt() } ?: 0
         if (version > MIGRATIONS.size) {
             throw NeriException(ErrorKind.STORAGE, "database version $version is newer than this app")
@@ -75,7 +80,9 @@ internal class Database(
         }
     }
 
-    class Session(private val connection: SQLiteConnection) {
+    class Session(
+        private val connection: SQLiteConnection, internal val onFavoritesChange: ((List<String>, List<String>, Boolean) -> Unit)?
+    ) {
         fun execute(sql: String, vararg args: Any?) {
             prepared(sql, args) { it.step() }
         }

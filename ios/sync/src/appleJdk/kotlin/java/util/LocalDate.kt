@@ -2,6 +2,7 @@
 
 package java.time
 
+import java.time.format.DateTimeFormatter
 import platform.Foundation.NSDate
 import platform.Foundation.NSTimeZone
 import platform.Foundation.dateWithTimeIntervalSince1970
@@ -97,6 +98,11 @@ class LocalDateTime internal constructor(private val localSeconds: Long) {
 
 class ZonedDateTime internal constructor(private val epochSeconds: Long) {
     fun toInstant(): Instant = Instant(epochSeconds)
+
+    companion object {
+        fun parse(text: String, formatter: DateTimeFormatter): ZonedDateTime =
+            ZonedDateTime(formatter.epochSeconds(text) ?: throw DateTimeException("Text '$text' could not be parsed"))
+    }
 }
 
 class Instant internal constructor(internal val epochSeconds: Long) {

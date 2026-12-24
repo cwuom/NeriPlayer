@@ -11,8 +11,8 @@ extension ModSource {
         }
     }
 
-    /// 换了账号，原来的歌单和推荐都不再属于它。重新登录好了，刚才没取到的也再取一次
-    var accountKey: String { "\(id)-\(accountName ?? "")-\(login.name)" }
+    /// 换了账号，原来的歌单和推荐都不再属于它，更新了模组也要重新取。重新登录好了，刚才没取到的也再取一次
+    var accountKey: String { "\(id)-\(owner)-\(login.name)" }
 }
 
 extension Collection where Element == ModSource {
@@ -149,10 +149,11 @@ struct ModShelf: View {
             if part == .playlists {
                 RemoteRows(
                     key: "mod-\(source.accountKey)-\(app.mods.playlistRevision)-\(refreshes)", zoom: zoom, source: source.id, isQuiet: source.login != .notNeeded
-                ) { try await $0.remotePlaylists(platform: .mod, serverId: source.id) }
-                    .id(source.id)
+                ) { [id = source.id] core in try await core.mods.sources.playlistGroups(sourceId: id).map { RowGroup(title: $0.title, items: $0.playlists) } }
+                    // 换了账号就不能再露出上一个账号的
+                    .id("\(source.id)-\(source.owner)")
             } else if source.login == .notNeeded {
-                ModSavedRows(source: source, showsArtists: part == .artists, key: "\(source.accountKey)-\(refreshes)", zoom: zoom).id("\(source.id)-\(part.rawValue)")
+                ModSavedRows(source: source, showsArtists: part == .artists, key: "\(source.accountKey)-\(refreshes)", zoom: zoom).id("\(source.id)-\(source.owner)-\(part.rawValue)")
             }
         }
     }

@@ -6,6 +6,8 @@ nonisolated struct EngineTrack: Sendable {
     enum Location: Sendable {
         case file(URL)
         case stream(StreamSource)
+        /// 没有结尾的直播，由系统直接连，不缓存，也不经过音效和人声分离
+        case live(URL)
     }
 
     var token: Int64
@@ -50,6 +52,9 @@ final class QueueEngine {
         /// 给模组听的
         let ear = SoundEar()
         var format: (rate: Int, seconds: Double)?
+        /// 直播停下以后要重新连才是现在的声音，所以留着地址
+        var live: EngineTrack?
+        var isLive: Bool { live != nil }
     }
 
     private let cache: StreamCache
@@ -216,6 +221,10 @@ final class QueueEngine {
         stoppedBySystemAt = nil
         wantsToPlay = true
         guard handover == nil else { return }
+        // 停过以后，手里存着的是刚才的声音，连接多半也断了
+        if let track = current?.live, player.timeControlStatus == .paused, player.currentTime().seconds > 0 {
+            return load(track, startMs: 0, autoplay: true)
+        }
         // 单曲循环是先跳回开头再播放，要接得上，不淡入
         if !isAudible || ramp.isRunning { fadeIn = fades.onPlay && seekTarget == nil ? fades.playIn : 0 }
         if pendingSeek == nil { startPlayer() }
@@ -245,6 +254,7 @@ final class QueueEngine {
     }
 
     func seek(_ positionMs: Int64) {
+        if current?.isLive == true { return }
         let time = CMTime(value: positionMs, timescale: 1000)
         guard let current, handover == nil, current.item.status == .readyToPlay else {
             pendingSeek = time
@@ -328,7 +338,7 @@ final class QueueEngine {
     private var needsSound: Bool { usesSound || usesChain || isListening }
 
     private func attachSound() {
-        for slot in [current, next].compactMap(\.self) where (needsSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil {
+        for slot in [current, next].compactMap(\.self) where !slot.isLive && ((needsSound || followsMusic) && (slot.item.audioMix == nil || shiftsPitch && !slot.shiftsPitch) || usesVocals && slot.format == nil) {
             attachSound(to: slot)
         }
     }
@@ -366,7 +376,7 @@ final class QueueEngine {
     }
 
     private var lacksVocals: Bool {
-        guard usesVocals, waitsForVocals, let current else { return false }
+        guard usesVocals, waitsForVocals, let current, !current.isLive else { return false }
         return !current.feed.covers(positionMs, seconds: 1)
     }
 
@@ -452,7 +462,12 @@ final class QueueEngine {
         var cached: StreamCache.Hold?
         let asset: AVURLAsset
         let audio: SongSource
+        var live: EngineTrack?
         switch track.location {
+        case .live(let url):
+            live = track
+            audio = .file(url)
+            asset = AVURLAsset(url: url)
         case .file(let url):
             audio = .file(url)
             asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
@@ -471,8 +486,9 @@ final class QueueEngine {
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = pitchAlgorithm
         // 调用的地方随后就把它存进 current 或 next，等轨道信息读出来时已经找得到
-        let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget))
+        let slot = Slot(token: track.token, item: item, loader: loader, cached: cached, songKey: track.songKey, origin: track.origin, source: audio, feed: VocalFeed(target: vocalTarget), live: live)
         slot.ear.listen(isListening)
+        guard !slot.isLive else { return slot }
         if needsSound || usesVocals || followsMusic && UIApplication.shared.applicationState != .background { attachSound(to: slot) }
         return slot
     }
@@ -542,6 +558,8 @@ final class QueueEngine {
                 pendingSeek = nil
                 perform(seek: target)
             }
+            // 直播没有总时长，去读会一直等
+            guard !current.isLive else { return }
             Task { [weak self, asset = current.item.asset] in
                 guard let details = await AudioDetails.read(asset), let self, self.current?.token == token else { return }
                 self.delegate?.engine(self, token: token, didRead: details)

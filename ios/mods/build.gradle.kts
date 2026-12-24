@@ -41,6 +41,8 @@ fun KotlinNativeTarget.scriptEngine(sdk: String, triple: String) {
     compilations.getByName("test").cinterops.create("route") { definitionFile.set(layout.projectDirectory.file("src/native/route_test.def")) }
 }
 
+refreshScriptEngineBeforeLinking()
+
 kotlin {
     compilerOptions {
         optIn.addAll("kotlin.time.ExperimentalTime", "kotlinx.serialization.ExperimentalSerializationApi")

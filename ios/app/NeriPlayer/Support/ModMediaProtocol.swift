@@ -21,6 +21,8 @@ nonisolated final class ModMediaProtocol: URLProtocol, @unchecked Sendable {
     }
 
     static func handles(_ url: URL) -> Bool {
+        // 模组包里自带的图片，不联网
+        if url.host() == "mod-files.invalid" { return true }
         guard let fragment = url.fragment(percentEncoded: false) else { return false }
         return fragment.hasPrefix("neri-mod=") || fragment.hasPrefix("neri-mod-list=")
     }

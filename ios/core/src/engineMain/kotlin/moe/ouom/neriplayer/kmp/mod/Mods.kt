@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 
@@ -82,7 +83,7 @@ class Mods internal constructor(
     val deeds: ModSourceDeeds,
     /** 模组音源的电台 */
     val radio: ModRadioStation,
-    readManual: () -> ApiManual, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
+    readManual: () -> ApiManual, private val readEditorFiles: () -> Map<String, String>, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
     private val acts = ModActs(manager, screen, work)
     val logins: ModLogins = ModLogins(manager.accounts, manager::find, ui)
@@ -173,7 +174,7 @@ class Mods internal constructor(
         found.takeUnless { it.preview.isUnchanged }
     }
 
-    private suspend fun inspect(script: String): ModCandidate = withContext(Dispatchers.Default) { ModCandidate(manager.inspect(script)) }
+    private suspend fun inspect(code: ModPackage): ModCandidate = withContext(Dispatchers.Default) { ModCandidate(manager.inspect(code)) }
 
     /** [granted] 是用户在确认页勾着的权限编号 */
     @Throws(NeriException::class, CancellationException::class)
@@ -190,8 +191,19 @@ class Mods internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun restore(id: String) = modGuarded { manager.restore(id) }
 
+    /** 装着的这一份的全部文件，单个脚本时只有一个 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun source(id: String): String = modGuarded { manager.source(id) }
+    suspend fun files(id: String): ModContents = modGuarded { ModContents(manager.code(id)) }
+
+    /** 分享给别人，或者拿到电脑上接着写。[forEditor] 时带上编辑器做补全和检查要用的文件 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun export(id: String, forEditor: Boolean): ModArchive = modGuarded {
+        withContext(Dispatchers.Default) {
+            val contents = ModContents(manager.code(id))
+            val name = fileNameOf(manager.find(id)?.manifest?.name.orEmpty())
+            ModArchive(if (contents.isPackage || forEditor) "$name.zip" else "$name.js", contents.archive(if (forEditor) readEditorFiles() else emptyMap()))
+        }
+    }
 
     // endregion
 

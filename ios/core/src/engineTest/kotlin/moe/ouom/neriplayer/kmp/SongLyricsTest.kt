@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
-import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 
 class SongLyricsTest {
     private val http = FakeHttp {
@@ -24,7 +23,7 @@ class SongLyricsTest {
     private val device = Device("手机") { 1_790_000_000_000L }
     private val edits = SongEditStore(device.context)
     private val lyrics = SongLyrics(
-        LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), SubsonicApi(http), edits), edits
+        LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits), edits
     )
 
     @Test
@@ -79,7 +78,7 @@ class SongLyricsTest {
             }
         }
         val api = BiliApi(site).also { it.setCookies(mapOf("SESSDATA" to "test")) }
-        val repository = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), api, SubsonicApi(http), edits)
+        val repository = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), api, edits)
         val videos = SongLyrics(repository, edits)
         assertEquals(listOf("ai-zh" to true, "ja" to false), videos.subtitles(video).map { it.language to it.isAiGenerated })
         assertEquals("自动中文", videos.load(video, null).lines.first().text)

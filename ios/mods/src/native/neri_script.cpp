@@ -16,6 +16,7 @@
 #include "script_engine.h"
 
 using neri::script::Engine;
+using neri::script::Grammar;
 using neri::script::HostBridge;
 using neri::script::Outcome;
 using neri::script::Result;
@@ -182,10 +183,12 @@ NeriScript* neri_script_create(void* host, NeriScriptCall call, NeriScriptTransf
 }
 
 int32_t neri_script_evaluate(
-    NeriScript* script, const uint16_t* source, size_t sourceLength, const char* fileName, int64_t budgetMillis, bool compileOnly) {
+    NeriScript* script, const uint16_t* source, size_t sourceLength, const char* fileName, int64_t budgetMillis, bool compileOnly,
+    bool isModule) {
     const std::u16string text = wide(source, sourceLength);
     const std::string name(fileName);
-    return run(script, [&] { script->result = script->engine->evaluate(text, name, budgetMillis, compileOnly); });
+    const Grammar grammar = isModule ? Grammar::kModule : Grammar::kScript;
+    return run(script, [&] { script->result = script->engine->evaluate(text, name, budgetMillis, compileOnly, grammar); });
 }
 
 int32_t neri_script_dispatch(

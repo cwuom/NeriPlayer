@@ -50,12 +50,15 @@ class NativeScriptEngine(host: ScriptHost, limits: ScriptLimits = ScriptLimits()
         check(handle != null) { "script engine could not be created" }
     }
 
-    override fun evaluate(source: String, fileName: String, budgetMillis: Long) = run(source, fileName, budgetMillis, compileOnly = false)
-    override fun check(source: String, fileName: String, budgetMillis: Long) = run(source, fileName, budgetMillis, compileOnly = true)
+    override fun evaluate(source: String, fileName: String, budgetMillis: Long, isModule: Boolean) =
+        run(source, fileName, budgetMillis, compileOnly = false, isModule)
 
-    private fun run(source: String, fileName: String, budgetMillis: Long, compileOnly: Boolean) {
+    override fun check(source: String, fileName: String, budgetMillis: Long, isModule: Boolean) =
+        run(source, fileName, budgetMillis, compileOnly = true, isModule)
+
+    private fun run(source: String, fileName: String, budgetMillis: Long, compileOnly: Boolean, isModule: Boolean) {
         val script = requireHandle()
-        val outcome = source.utf16 { text, length -> neri_script_evaluate(script, text, length, fileName, budgetMillis, compileOnly) }
+        val outcome = source.utf16 { text, length -> neri_script_evaluate(script, text, length, fileName, budgetMillis, compileOnly, isModule) }
         if (outcome != 0) throw failure(script, outcome)
     }
 

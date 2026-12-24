@@ -167,7 +167,8 @@ class ResponseBody internal constructor(
 
     companion object {
         fun String.toResponseBody(contentType: MediaType? = null): ResponseBody =
-            encodeToByteArray().let { ResponseBody(it, it.size.toLong(), contentType?.toString()) }
+            encodeToByteArray().toResponseBody(contentType)
+        fun ByteArray.toResponseBody(contentType: MediaType? = null): ResponseBody = ResponseBody(this, size.toLong(), contentType?.toString())
         fun BufferedSource.asResponseBody(contentType: MediaType? = null, contentLength: Long = -1L): ResponseBody = ResponseBody(this, contentLength, contentType?.toString())
     }
 }
@@ -206,6 +207,7 @@ class Response internal constructor(
             headers += name to value
         }
 
+        fun removeHeader(name: String): Builder = apply { headers.removeAll { it.first.equals(name, ignoreCase = true) } }
         fun body(body: ResponseBody): Builder = apply { this.body = body }
         fun build(): Response = Response(checkNotNull(request) { "request == null" }, code, message, Headers(headers.toList()), checkNotNull(body) { "body == null" })
     }

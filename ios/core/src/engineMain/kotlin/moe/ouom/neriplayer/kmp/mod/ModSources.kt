@@ -11,6 +11,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -83,11 +84,16 @@ data class ModSource(
     /** 平台能自己选歌一直放下去 */
     val hasRadio: Boolean = false,
     /** 画得出专辑页和歌手页，歌曲菜单里才有对应的入口 */
-    val opensAlbums: Boolean = false, val opensArtists: Boolean = false
+    val opensAlbums: Boolean = false, val opensArtists: Boolean = false,
+    /** 变了说明模组换了一份或者换了账号，从它那里取到的内容要重新取 */
+    val owner: String = ""
 )
 
 /** 评论没取到的原因记在这个名下，查的时候也用它 */
 internal fun commentsOf(sourceId: String): String = "$sourceId/comments"
+
+/** 账号里的一组歌单，[title] 是音源写的，没有写的排在最前面 */
+data class ModPlaylistGroup(val title: String, val playlists: List<CollectionRef>)
 
 /** [missing] 是在这个音源里没找到同一首的有几首 */
 class ModAdded(val added: Int, val missing: Int)
@@ -106,7 +112,8 @@ class ModSources internal constructor(
     private val trails = LinkedHashMap<String, HashSet<String?>>()
 
     fun observe(onChange: (List<ModSource>) -> Unit): Subscription = Subscription(ui.launch {
-        manager.mods.map(::sources).distinctUntilChanged().collect { onChange(it) }
+        // 更新以后重新启动要几秒，标签先沿用原来的
+        manager.steadyMods.filterNotNull().map(::sources).distinctUntilChanged().collect { onChange(it) }
     })
 
     /** 这个来源最近一次没取到内容是因为什么 */
@@ -134,7 +141,7 @@ class ModSources internal constructor(
             shapes = source.icon?.shapes().orEmpty(), kinds = source.kinds.map { ModSourceKind(it.id, it.title.orEmpty(), it.listType.searched) },
             topics = source.tags.map { ModTopic(it.id, it.title) }, canSuggest = source.supports("suggest"),
             hasAlbums = source.supports("savedAlbums"), hasArtists = source.supports("savedArtists"), hasRadio = radio.canStart(mod.id, song = null),
-            opensAlbums = source.supports("album"), opensArtists = source.supports("artist")
+            opensAlbums = source.supports("album"), opensArtists = source.supports("artist"), owner = mod.contentOwner
         )
     }
 
@@ -170,7 +177,7 @@ class ModSources internal constructor(
         combine(manager.mods.map { it.filter(ModHome::hasHome) }.distinctUntilChanged(), manager.home.sections, ::Pair).map { (mods, given) ->
             mods.flatMap { mod ->
                 val owner = mod.contributions.source?.name ?: mod.manifest.name
-                val own = given[mod.id].orEmpty()
+                val own = given[mod.id]?.of(mod).orEmpty()
                 own.zip(sections(mod.id, own)) { section, shown -> ModHomeShelf("mod:${mod.id}:${percentEncode(section.id)}", shown.copy(title = shown.title.ifBlank { owner })) }
             }
         }.distinctUntilChanged().collect { onChange(it) }
@@ -202,6 +209,13 @@ class ModSources internal constructor(
 
     internal suspend fun playlists(sourceId: String): List<CollectionRef> =
         browsing(sourceId) { catalog.playlists(sourceId).map(::ref).distinctBy(CollectionRef::key) }
+
+    /** 账号里的歌单，照音源分的组排 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun playlistGroups(sourceId: String): List<ModPlaylistGroup> = browsing(sourceId) {
+        catalog.playlists(sourceId).distinctBy(ModPlaylist::id).groupBy(ModPlaylist::group).toList().sortedBy { (title, _) -> title.isNotEmpty() }
+            .map { (title, playlists) -> ModPlaylistGroup(title, playlists.map(::ref)) }
+    }
 
     /** 账号里收藏的专辑，[isArtists] 时是关注的歌手。[page] 从 1 开始 */
     @Throws(NeriException::class, CancellationException::class)

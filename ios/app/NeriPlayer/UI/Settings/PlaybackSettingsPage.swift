@@ -102,6 +102,7 @@ struct ReportingPage: View {
                     note: "播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效。", missing: "登录对应平台后才能开启", action: "登录") { login = .bilibili }
             section("同步到音乐服务器", isOn: $settings.playback.reportsServers, isAvailable: !app.accounts.servers.isEmpty,
                     note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启", action: "添加") { addsServer = true }
+            if !app.accounts.servers.isEmpty { ServerLikesSection() }
             if app.accounts.netease != nil { FavoriteSyncSection() }
             ForEach(app.mods.list, id: \.id) { ModSyncSection(mod: $0, isNamed: true) }
         }

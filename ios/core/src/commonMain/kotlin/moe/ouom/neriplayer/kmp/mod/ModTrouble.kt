@@ -21,6 +21,8 @@ enum class ModTroubleKind {
     /** 登录表单里的服务器地址写错了 */
     BAD_SERVER,
     NO_HEADER, NO_NAME, BAD_ID, UNSUPPORTED_API, UNKNOWN_PERMISSION, BAD_HOST, BAD_SETTING, BAD_UPDATE_URL, TOO_LARGE,
+    /** 由几个文件组成的包哪里不对 */
+    BAD_ARCHIVE, PACKAGE_TOO_LARGE, NO_ENTRY, BAD_PATH, BAD_WORDS,
     OTHER
 }
 

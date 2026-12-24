@@ -171,9 +171,12 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     fun notifyChanged() = context.notifyChanged()
 
-    suspend fun addToPlaylist(id: Long, songs: List<Song>): Int = context.edit { recording(listOf(id), now()) { insertOnTop(id, songs, now()) } }
+    /** [fromSync] 表示不是用户点的，是和别处对齐时改的 */
+    suspend fun addToPlaylist(id: Long, songs: List<Song>, fromSync: Boolean = false): Int =
+        context.edit { recording(listOf(id), now(), fromSync = fromSync) { insertOnTop(id, songs, now()) } }
 
-    suspend fun removeFromPlaylist(id: Long, keys: List<String>) = context.edit { recording(listOf(id), now()) { removeItems(id, keys, now()) } }
+    suspend fun removeFromPlaylist(id: Long, keys: List<String>, fromSync: Boolean = false) =
+        context.edit { recording(listOf(id), now(), fromSync = fromSync) { removeItems(id, keys, now()) } }
 
     suspend fun reorderPlaylist(id: Long, keys: List<String>, action: PlaylistAction? = null) = context.edit {
         recording(listOf(id), now(), action) { writeOrder(id, keys, now()) }

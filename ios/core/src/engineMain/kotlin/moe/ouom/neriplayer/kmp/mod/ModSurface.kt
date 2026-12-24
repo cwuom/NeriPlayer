@@ -123,6 +123,9 @@ interface ModSurface {
     /** 这台设备能震，用户也没有关掉震动 */
     fun canVibrate(): Boolean
 
+    /** 响一下模组自己带的提示音，新的接替还没响完的。放不了时返回原因。在后台线程上调用 */
+    fun playSound(sound: PlatformData, volume: Float): String?
+
     /** 正在做的一件事，null 表示收起。盖着它的弹窗关掉以后还要看得到 */
     fun showWork(work: ModWork?)
 

@@ -36,6 +36,8 @@ private const val HAN = "[⺀-⺙⺛-⻳⼀-⿕々〇〡-〩〸-〻㐀-䶿一-\u
 private val appleNames = listOf(
     "kotlin.io.path.createTempDirectory" to "createTempDirectory",
     "javaClass.simpleName" to "javaClass.simpleName.orEmpty()",
+    // 苹果平台上 IO 不在 Dispatchers 里，和这边的替身同名，写明用哪一个
+    "import kotlinx.coroutines.*" to "import kotlinx.coroutines.*; import kotlinx.coroutines.IO",
     "Clock::systemDefaultZone" to "{ Clock.systemDefaultZone() }",
     "\\\\p{IsHan}" to HAN,
     "\\p{IsHan}" to HAN
@@ -99,11 +101,26 @@ private class SynchronizedFunctions : (String) -> String {
     }
 }
 
+/** 只有别的 Kotlin 代码才用的共用代码。交给 Swift 的话，它们用到的网络和 JSON 替身也会一起写进头文件 */
+private val hiddenPackages = Regex("moe\\.ouom\\.neriplayer\\.(?:platform\\.subsonic\\..+|data\\.local\\.playlist(?:\\.favorites|\\.system)?)")
+private val publicDeclaration = Regex("^(?:(?:data|enum|sealed|abstract|open|suspend|inline) )*(?:class|interface|object|fun|val) ")
+
+/** 注解接在声明前面, 行数不变 */
+private class HiddenFromSwift : (String) -> String {
+    private var hides = false
+
+    override fun invoke(line: String): String {
+        if (line.startsWith("package ")) hides = hiddenPackages.matches(line.removePrefix("package ").trim())
+        return if (hides && publicDeclaration.containsMatchIn(line)) "@OptIn(kotlin.experimental.ExperimentalObjCRefinement::class) @kotlin.native.HiddenFromObjC $line" else line
+    }
+}
+
 /** 默认引入的 JDK 替身接在 package 后面而不是另起一行, 报错的行号仍与原文件一致 */
 fun Sync.useAppleNames() {
     // 改写规则写在代码里，Gradle 看不到，规则变了也要重新生成
     inputs.file(project.rootProject.file("buildSrc/src/main/kotlin/SharedSources.kt"))
     filter(SynchronizedFunctions())
+    filter(HiddenFromSwift())
     filter { line ->
         when {
             line.startsWith("package ") -> "$line; import moe.ouom.neriplayer.kmp.jdk.*"

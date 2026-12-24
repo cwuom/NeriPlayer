@@ -27,7 +27,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
-import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
+import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.search.api.SearchApi
@@ -50,11 +50,13 @@ internal class LyricsRepository(
     private val database: Database,
     private val netease: NeteaseApi,
     private val bili: BiliApi,
-    private val subsonic: SubsonicApi,
     private val edits: SongEditStore,
     private val finder: LyricFinder = LyricFinder(NeteaseLyricSearch(netease))
 ) {
     var preferences = LyricPreferences()
+
+    /** 自建服务器给的歌词，可能带逐字时间 */
+    var serverLyrics: suspend (Song) -> List<LyricEntry> = { emptyList() }
 
     /** 模组自己的歌带的歌词，模组系统建好以后接上 */
     var modLyrics: suspend (Song) -> LyricTexts? = { null }
@@ -78,6 +80,8 @@ internal class LyricsRepository(
             val own = LyricsAssembler.fromText(embedded, song.durationMs)
             if (own.lines.isNotEmpty()) return own.copy(source = LyricSource.FILE)
         }
+        // 电台报的是台名，按台名找来的歌词只会是别的歌
+        if (song.isStation) return Lyrics.EMPTY
         val wanted = preferences
         val key = cacheKey(song, wanted)
         cached(key)?.let { return it }
@@ -139,7 +143,7 @@ internal class LyricsRepository(
         }
         val lyrics = when (song.platform) {
             Platform.NETEASE -> fromNetease(song.id)
-            Platform.SUBSONIC -> runCatchingApi { subsonic.lyrics(song) }?.let { LyricsAssembler.fromText(it, song.durationMs).copy(source = LyricSource.SERVER) }
+            Platform.SUBSONIC -> runCatchingApi { serverLyrics(song) }?.let { LyricsAssembler.assemble(it, emptyList()).copy(isSynced = it.hasRealLineTimes(), source = LyricSource.SERVER) }
             Platform.BILIBILI -> if (wanted.usesSubtitles) subtitles(song, wanted) else null
             Platform.MOD -> modLyrics(song)?.let { LyricsAssembler.fromText(it.lyric, song.durationMs, it.translation, it.romanization).copy(source = LyricSource.MOD) }
             else -> null

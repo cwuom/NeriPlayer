@@ -31,7 +31,8 @@ internal class LanSongs {
         tracks[song.key]?.let { return it }
         val track = when (song.platform) {
             Platform.LOCAL -> anonymous(ListenTogetherChannels.LOCAL, "$salt|${song.key}", song)
-            Platform.SUBSONIC -> SongMapping.toSync(song)?.audioId?.let { anonymous(SERVER, it, song) }
+            // 电台没有长度，大家对不上时间
+            Platform.SUBSONIC -> if (song.isStation) null else SongMapping.toSync(song)?.audioId?.let { anonymous(SERVER, it, song) }
             else -> with(mapper) { RoomSongs.convert(song).toListenTogetherTrackOrNull(includeLocal = false) }
         } ?: return null
         val clean = track.copy(

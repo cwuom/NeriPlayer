@@ -10,7 +10,7 @@ import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.mod.ModSessionVault
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
-import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,12 +30,12 @@ internal class KeychainModSessions(private val vault: CredentialVault) : ModSess
     }
 }
 
-/** 只取回脚本文本，不执行。安装与否由用户看过权限以后决定 */
+/** 只取回内容，不执行。单个脚本和 ZIP 都收，安装与否由用户看过权限以后决定 */
 internal class ScriptLoader(client: OkHttpClient) {
     // 跳转到明文地址时宁可失败，脚本在路上被换掉用户是看不出来的
     private val client = client.newBuilder().followSslRedirects(false).build()
 
-    suspend fun fromUrl(address: String): String {
+    suspend fun fromUrl(address: String): ModPackage {
         val url = address.trim().toHttpUrlOrNull()?.takeIf { it.isHttps } ?: throw InsecureAddressException()
         return client.newCall(Request.Builder().url(url).build()).awaitResponse { response ->
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
@@ -45,25 +45,20 @@ internal class ScriptLoader(client: OkHttpClient) {
             while (true) {
                 val read = stream.read(chunk)
                 if (read < 0) break
-                if (output.size() + read > MAX_BYTES) throw ManifestException(ManifestProblem.TooLarge)
+                if (output.size() + read > ModPackage.MAX_TOTAL_BYTES) throw ManifestException(ManifestProblem.PackageTooLarge)
                 output.write(chunk, 0, read)
             }
-            decode(output.toByteArray())
+            ModPackage.read(output.toByteArray())
         }
     }
 
-    suspend fun fromFile(path: String): String = withContext(Dispatchers.Default) {
+    suspend fun fromFile(path: String): ModPackage = withContext(Dispatchers.Default) {
         val file = File(path)
-        if (file.length() > MAX_BYTES) throw ManifestException(ManifestProblem.TooLarge)
-        decode(file.readBytes())
+        if (file.length() > ModPackage.MAX_TOTAL_BYTES) throw ManifestException(ManifestProblem.PackageTooLarge)
+        ModPackage.read(file.readBytes())
     }
-
-    private fun decode(bytes: ByteArray): String = bytes.decodeToString()
 
     private companion object {
         const val CHUNK_BYTES = 16 * 1024
-
-        /** 一个汉字三个字节，按上限字数留足空间 */
-        const val MAX_BYTES = ModManifestParser.MAX_SCRIPT_CHARS * 3
     }
 }

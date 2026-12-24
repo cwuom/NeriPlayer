@@ -51,9 +51,9 @@ class ModRadioStation internal constructor(
 
     fun stop() = station.stop()
 
-    /** 模组停用以后返回 null，和没有登录的音源分得开。两台服务器上可能有同名的账号，所以服务器也算在里面 */
+    /** 模组停用以后返回 null，和没有登录的音源分得开。重新登录过就算换了账号，昵称一样也可能是另一个人 */
     private fun accountOf(mode: Mode): String? = manager.find(mode.modId)?.takeIf { canStart(mode.modId, mode.seed) }
-        ?.let { (listOf(it.accountName.orEmpty()) + it.serverHosts).joinToString("\n") }
+        ?.let { "account:${it.signIn}" }
 
     private suspend fun fetch(mode: Mode, queue: List<Song>): List<Song> = withContext(Dispatchers.Default) {
         modGuarded {

@@ -103,6 +103,7 @@ private extension AppModel {
             surfaces?.updateActivity()
             if isReady {
                 core.sync.syncIfStale()
+                servers.refreshLikes()
             }
             checkFiles()
         }

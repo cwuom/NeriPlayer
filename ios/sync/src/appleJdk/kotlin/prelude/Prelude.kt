@@ -49,6 +49,8 @@ fun String(bytes: ByteArray, charset: Charset): String = charset.decode(bytes, 0
 fun String(bytes: ByteArray, offset: Int, length: Int, charset: Charset): String = charset.decode(bytes, offset, length)
 
 fun File.readText(charset: Charset = Charset.UTF_8): String = readBytes().toString(charset)
+/** 末尾的换行后面没有东西时，不算一行 */
+fun File.readLines(charset: Charset = Charset.UTF_8): List<String> = readText(charset).lines().let { if (it.last().isEmpty()) it.dropLast(1) else it }
 fun File.writeText(text: String, charset: Charset = Charset.UTF_8) = writeBytes(text.toByteArray(charset))
 
 fun String.lowercase(@Suppress("UNUSED_PARAMETER") locale: Locale): String = lowercase()
@@ -306,6 +308,8 @@ private val ioDispatcher: CoroutineDispatcher = with(kotlinx.coroutines.Dispatch
 /** 排好序的一份，之后不会再变 */
 fun <K, V> Map<K, V>.toSortedMap(comparator: Comparator<in K>): Map<K, V> =
     entries.sortedWith { first, second -> comparator.compare(first.key, second.key) }.associate { it.key to it.value }
+
+fun <K : Comparable<K>, V> Map<K, V>.toSortedMap(): Map<K, V> = toSortedMap(naturalOrder())
 
 /** 原生平台没有字符串池，原样返回 */
 fun String.intern(): String = this

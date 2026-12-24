@@ -28,6 +28,8 @@ final class AppSettings {
     static let historySyncChoices = [0, 10, 15, 30]
     /// 收藏网易云歌单时，账号里也收藏
     var syncsNeteasePlaylists: Bool { didSet { store.set(syncsNeteasePlaylists, forKey: Key.syncsNeteasePlaylists) } }
+    /// 喜欢的歌和音乐服务器上的星标互相同步。会改动服务器，换设备以后要重新打开，所以不写进备份
+    var syncsServerLikes: Bool { didSet { store.set(syncsServerLikes, forKey: Key.syncsServerLikes) } }
     var content: ContentSettings { didSet { save(content, Key.content) } }
     var network: NetworkSettings { didSet { save(network, Key.network) } }
     var dataServer: DataServerSettings { didSet { save(dataServer, Key.dataServer) } }
@@ -77,6 +79,7 @@ final class AppSettings {
         favoriteTarget = .named(store.string(forKey: Key.favoriteTarget))
         syncsNeteasePlaylists = store.bool(forKey: Key.syncsNeteasePlaylists)
         historySyncMinutes = store.integer(forKey: Key.historySyncMinutes)
+        syncsServerLikes = store.bool(forKey: Key.syncsServerLikes)
         let content = SettingsCoder.decode(store.data(forKey: Key.content), fallback: ContentSettings())
         self.content = content
         network = SettingsCoder.decode(store.data(forKey: Key.network), fallback: NetworkSettings())
@@ -155,6 +158,7 @@ final class AppSettings {
         favoriteTarget = fresh.favoriteTarget
         syncsNeteasePlaylists = fresh.syncsNeteasePlaylists
         historySyncMinutes = fresh.historySyncMinutes
+        syncsServerLikes = false
         content = fresh.content
         chosenSearchPlatform = nil
         store.removeObject(forKey: Key.searchPlatform)
@@ -181,6 +185,7 @@ final class AppSettings {
         static let favoriteTarget = "favorites.target"
         static let syncsNeteasePlaylists = "playlists.sync.netease"
         static let historySyncMinutes = "sync.history.minutes"
+        static let syncsServerLikes = "favorites.sync.servers"
         static let content = "content"
         static let network = "network"
         static let dataServer = "data.server"

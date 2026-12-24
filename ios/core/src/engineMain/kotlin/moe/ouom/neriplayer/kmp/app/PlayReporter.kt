@@ -81,7 +81,7 @@ internal class PlayReporter(
         when (session.song.platform) {
             Platform.BILIBILI -> if (wanted.reportsBilibili && session.heardMs > 0) reportProgress(session, if (completed) FINISHED else session.positionMs)
             Platform.NETEASE -> if (wanted.reportsNetease && session.counts(completed)) reportNetease(session, completed)
-            Platform.SUBSONIC -> if (wanted.reportsServers && session.counts(completed)) {
+            Platform.SUBSONIC -> if (wanted.reportsServers && !session.song.isStation && session.counts(completed)) {
                 val song = session.song
                 val startedAt = session.startedAtMs
                 queue.trySend { servers.scrobble(song, startedAt) }

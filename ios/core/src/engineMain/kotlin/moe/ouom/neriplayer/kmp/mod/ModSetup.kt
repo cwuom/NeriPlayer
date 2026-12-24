@@ -101,10 +101,11 @@ internal fun createMods(
     }
     val radio = ModRadioStation(manager, songs, player, ui) { modId, error -> deeds.failed(modId, "radio", error, error.stationNotice) }
     val likes = ModLikes(manager, HostFavorites(library, songs, edits), now) { modId, error -> deeds.failed(modId, "like", error, ModNoticeKind.NOT_LIKED) }
+    val authoring = ModAuthoring(readAsset) { config.language }
     return Mods(
         manager, screen, ScriptLoader(client), songs, sounds, catalog, files, ModLyricEdits(manager, audio, songs), lines,
         ModDownloads(playback, songs), playback, questions, facts, ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears, deeds, radio,
-        { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
+        authoring::manual, authoring::editorFiles, ports, work, ui
     ) {
         // 播放器只在主线程上碰
         ui.launch { player.gate = HostGate(playback, songs, screen, facts, sounds::limit) }

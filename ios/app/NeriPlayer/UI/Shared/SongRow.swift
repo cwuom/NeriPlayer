@@ -110,7 +110,7 @@ struct SongRow: View {
             .padding(.trailing, showsCover ? -4 : 0)
         }
         if showsCover {
-            CoverImage(reference: song.coverUrl, size: 48, cornerRadius: 7)
+            CoverImage(reference: song.coverUrl, size: 48, cornerRadius: 7, symbol: song.symbol)
                 .overlay {
                     if isCurrent {
                         RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.black.opacity(0.45))
@@ -225,7 +225,7 @@ struct SongMenu: View {
             let liked = app.isFavorite(song)
             Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
             Button("添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: [song]) }
-            if song.isRemote {
+            if song.canDownload {
                 if app.downloads.isDownloaded(song) {
                     Button("删除下载", systemImage: "trash", role: .destructive) {
                         app.perform {
@@ -249,6 +249,11 @@ struct SongMenu: View {
             if let source = song.modId, app.mods.core.radio.canStart(seed: song) {
                 Button("播放相似歌曲", systemImage: "infinity") { app.roam(in: source, from: song) }
             }
+            if song.serverId != nil, !song.isStation {
+                Button("播放相似歌曲", systemImage: "infinity") { app.servers.playSimilar(to: song) }
+                RatingMenu(song: song)
+                Button("生成公开链接", systemImage: "link") { app.servers.link(to: song) }
+            }
             if song.platform == .netease { DislikeMenu(song: song) }
             if song.platform == .bilibili {
                 Button("查看全部分 P", systemImage: "list.number") {
@@ -260,9 +265,9 @@ struct SongMenu: View {
             if app.core.comments.isAvailable(song: song) { sheet("评论", "text.bubble", .comments) }
             Menu("歌曲资料", systemImage: "info.circle") {
                 sheet("歌曲信息", "info.circle", .info)
-                sheet("情绪与高潮", "waveform.path.ecg", .insight)
+                if !song.isStation { sheet("情绪与高潮", "waveform.path.ecg", .insight) }
                 if song.platform == .netease { sheet("歌曲百科", "book.closed", .encyclopedia) }
-                sheet("编辑歌曲信息", "pencil", .edit)
+                if !song.isStation { sheet("编辑歌曲信息", "pencil", .edit) }
                 copyButton
             }
             if song.canShare { SongShareLink(song: song) { Label("分享", systemImage: "square.and.arrow.up") } }

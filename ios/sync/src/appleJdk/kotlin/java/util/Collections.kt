@@ -32,6 +32,8 @@ class TreeMap<K, V>(private val comparator: Comparator<in K>? = null) : Abstract
 
     private val slots = ArrayList<Slot<K, V>>()
 
+    constructor(values: Map<K, V>) : this() { putAll(values) }
+
     @Suppress("UNCHECKED_CAST")
     private fun compare(left: K, right: K): Int = comparator?.compare(left, right) ?: (left as Comparable<K>).compareTo(right)
 

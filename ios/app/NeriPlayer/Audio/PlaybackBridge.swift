@@ -106,7 +106,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         guard !stream.isLocalFile, let url = URL(string: stream.url) else {
             return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: .file(URL(filePath: stream.url)))
         }
-        return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: .stream(StreamSource(stream, url: url)))
+        return EngineTrack(token: item.token, songKey: item.song.key, origin: origin, location: stream.isLive ? .live(url) : .stream(StreamSource(stream, url: url)))
     }
 
     // MARK: QueueEngineDelegate

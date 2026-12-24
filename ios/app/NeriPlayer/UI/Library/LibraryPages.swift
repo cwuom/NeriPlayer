@@ -386,11 +386,12 @@ struct AddToPlaylistSheet: View {
     @State private var place = Place.local
 
     /// 歌单在哪里。模组的写来源的标识
-    private enum Place: Hashable { case local, netease, mod(String) }
+    private enum Place: Hashable { case local, netease, server(String), mod(String) }
 
     private var places: [Place] {
         let canCopy = app.accounts.netease != nil && songs.contains { $0.platform == .netease }
-        return [.local] + (canCopy ? [.netease] : []) + app.mods.sources.filter(\.canAdd).map { .mod($0.id) }
+        let servers = app.accounts.servers.filter { server in songs.contains { $0.serverId == server.id && !$0.isStation } }
+        return [.local] + (canCopy ? [.netease] : []) + servers.map { .server($0.id) } + app.mods.sources.filter(\.canAdd).map { .mod($0.id) }
     }
 
     /// 换了账号也要重新取
@@ -398,6 +399,7 @@ struct AddToPlaylistSheet: View {
         switch place {
         case .local: ""
         case .netease: "netease-\(attempt)"
+        case .server(let id): "\(id)-\(attempt)"
         case .mod(let id): "\(app.mods.source(id)?.accountKey ?? id)-\(attempt)"
         }
     }
@@ -411,6 +413,15 @@ struct AddToPlaylistSheet: View {
                 case .netease:
                     NeteaseTargets(playlists: remote, retry: { attempt += 1 }) { target in
                         app.copyToNetease(songs, target: target)
+                        dismiss()
+                    }
+                case .server(let id):
+                    let own = songs.filter { $0.serverId == id && !$0.isStation }
+                    ServerPlaylistTargets(playlists: remote, retry: { attempt += 1 }) { name in
+                        app.servers.create(name, with: own, on: id)
+                        dismiss()
+                    } choose: { target in
+                        app.servers.add(own, to: target)
                         dismiss()
                     }
                 case .mod(let id):
@@ -460,6 +471,7 @@ struct AddToPlaylistSheet: View {
         switch place {
         case .local: Text("本地歌单")
         case .netease: Text("网易云歌单")
+        case .server(let id): Text("\(app.accounts.servers.first { $0.id == id }?.name ?? "") 上的歌单")
         case .mod(let id): Text(verbatim: app.mods.source(id)?.title ?? "")
         }
     }
@@ -468,9 +480,11 @@ struct AddToPlaylistSheet: View {
         guard place != .local else { return }
         remote = .loading
         do {
-            let list = if case .mod(let id) = place {
-                try await app.core.remotePlaylists(platform: .mod, serverId: id).filter(\.isEditable)
-            } else { try await app.core.likes.ownPlaylists() }
+            let list = switch place {
+            case .mod(let id): try await app.core.remotePlaylists(platform: .mod, serverId: id).filter(\.isEditable)
+            case .server(let id): try await app.core.servers.ownPlaylists(serverId: id)
+            default: try await app.core.likes.ownPlaylists()
+            }
             if !Task.isCancelled { remote = .ready(list) }
         } catch { if !error.isCancellation, !Task.isCancelled { remote = .failed(error.kind) } }
     }

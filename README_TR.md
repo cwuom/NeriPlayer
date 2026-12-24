@@ -146,6 +146,16 @@ Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkın
 
 Android'deki başlıca özelliklerin çoğu burada da var: tüm platformlardaki şarkılar, kelime kelime sözler, karaoke, ruh hâli tanıma, birlikte dinleme, senkronizasyon ve modlar. Android'den farkları [iOS notlarında](./ios/README.md#和安卓不一样的地方) (Çince) bulabilirsiniz.
 
+**Katlanabilir iPhone Duo'da kapalı, açık ve yarı katlı hâlin her biri için ayrı bir düzen var:**
+
+<p align="center"><img src="./docs/images/readme/ios-duo-en.webp" width="900" alt="iPhone Duo üzerinde NeriPlayer: kapalıyken kapak ve düğmeler, açıkken solda kapak sağda sözler, masada yarı katlıyken üstte sözler altta düğmeler"></p>
+
+- **Kapalı**: her şey dış ekrandan yapılır, düğmeler sağda ve tek elle ulaşılacak yerdedir.
+- **Açık**: oynatıcı kat yerinden ikiye ayrılır; solda kapak ve düğmeler, sağda tam sayfa sözler bulunur. Çalma listeleri ve albümler iki sütundan dörde çıkar.
+- **Masada yarı katlı**: kapak veya sözler üst yarıda, düğmeler alt yarıdadır, kat yerine hiçbir şey gelmez. Şarkıya eşlik ederken ya da yemek yaparken sözleri okumak için uygundur.
+
+Telefonu açıp kapatmak müziği kesmez, bulunduğunuz sayfada kalırsınız.
+
 iOS 18 veya iPadOS 18 ve üzeri gerekir. Uygulama App Store'da olmadığı için yüklemeden önce kendi Apple kimliğinizle imzalamanız gerekir:
 
 1. [Sürümler sayfasını](https://github.com/cwuom/NeriPlayer/releases) açın, en yeni sürümün **Assets** bölümünden adında **`iOS-preview`** geçen ve `.ipa` ile biten dosyayı indirin.

@@ -152,7 +152,7 @@ struct QueueView: View {
                         .contentTransition(.symbolEffect(.replace))
                         .transition(.move(edge: .leading).combined(with: .opacity))
                 }
-                CoverImage(reference: song.coverUrl, size: 42, cornerRadius: 6)
+                CoverImage(reference: song.coverUrl, size: 42, cornerRadius: 6, symbol: song.symbol)
                     .overlay {
                         if isCurrent {
                             RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.black.opacity(0.45))
