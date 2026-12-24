@@ -37,7 +37,7 @@ final class DownloadManager {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let cache: StreamCache
     @ObservationIgnored private let transfer = DownloadTransfer()
-    /// 正在解析或传输的歌，值是这一次的编号；取消后马上又下载时，上一次解析到的地址不能算数
+    /// 正在解析或传输的歌，值是这一次的编号；取消后马上又下载时，上一次的地址和结果都不能算数
     @ObservationIgnored private var active: [String: UUID] = [:]
     /// 地址过期后已经换过一次的歌
     @ObservationIgnored private var renewed: Set<String> = []
@@ -47,7 +47,7 @@ final class DownloadManager {
     /// 每全部取消一次加一
     @ObservationIgnored private var clearances = 0
     /// 系统可能在界面出现之前就在后台送来结果，这时排队清单还没读进来，不能往回写
-    @ObservationIgnored private var isRestored = false
+    @ObservationIgnored private(set) var isRestored = false
     /// 已经分给谁的文件名。落盘之前别的歌不能再用
     @ObservationIgnored private var names: [String: String] = [:]
     /// 下好了，但标签和封面还没写进文件的歌
@@ -102,7 +102,7 @@ final class DownloadManager {
         } + pending
         let known = Set(pending.map(\.id))
         for job in jobs where known.contains(job.key) {
-            active[job.key] = UUID()
+            active[job.key] = job.attempt ?? UUID()
             // 名字已经定了，文件还没落地，别让后来的同名歌曲占了去
             names[job.key] = job.fileName
         }
@@ -280,6 +280,7 @@ final class DownloadManager {
         if isOnCellular {
             for key in active.keys {
                 transfer.cancel(key)
+                names[key] = nil
                 update(key, .waiting)
             }
             active = [:]
@@ -350,7 +351,7 @@ final class DownloadManager {
             let job = DownloadJob(
                 key: song.key, song: core.encodeSong(song: song),
                 fileName: fileName(song, extension: stream.fileExtension),
-                mimeType: stream.mimeType, quality: stream.quality?.name, isFromMod: ModMediaProtocol.handles(url)
+                mimeType: stream.mimeType, quality: stream.quality?.name, isFromMod: ModMediaProtocol.handles(url), attempt: turn
             )
             // 听过一遍的歌已经完整在缓存里，直接拷贝，不再花流量
             if let cached = cache.completeFile(key: stream.cacheKey) {
@@ -406,45 +407,78 @@ final class DownloadManager {
         Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
     }
 
-    private func handle(_ event: DownloadTransfer.Event) {
+    func handle(_ event: DownloadTransfer.Event) {
+        guard let job = event.job else { return hasDrained = true }
+        guard isCurrent(job) else {
+            if case .finished = event { run { await self.discard(job) } }
+            return
+        }
         switch event {
-        // 已经收回来的任务，路上的最后一次进度不能再把它变回“正在下”
-        case .progress(let key, let fraction): if active[key] != nil { update(key, .running(fraction)) }
-        case .finished(let job, let bytes): run { await self.finished(job, bytes: bytes) }
-        case .failed(let key, let kind): fail(key, kind)
-        case .refused(let key):
-            guard renewed.insert(key).inserted else { return fail(key, .unavailable) }
+        case .progress(_, let fraction): update(job.key, .running(fraction))
+        case .finished(_, let bytes):
+            // 清单还没读进来时先占住，免得读完以后又去下一遍
+            if active[job.key] == nil { active[job.key] = job.attempt ?? UUID() }
+            run { await self.finished(job, bytes: bytes) }
+        case .failed(_, let kind): fail(job.key, kind)
+        case .refused:
+            guard renewed.insert(job.key).inserted else { return fail(job.key, .unavailable) }
             // 等 Wi‑Fi 等得太久，地址过期了，换一个再来
-            active[key] = nil
-            update(key, .waiting)
-            startNext()
-        case .interrupted(let key):
-            guard active[key] != nil else { return }
-            active[key] = nil
-            update(key, .waiting)
-            startNext()
-        case .drained: hasDrained = true
+            requeue(job.key)
+        case .interrupted: requeue(job.key)
+        case .drained: break
         }
     }
 
-    private func finished(_ job: DownloadJob, bytes: Int64) async {
-        let job = corrected(job)
-        active[job.key] = nil
-        names[job.key] = nil
-        renewed.remove(job.key)
+    private func requeue(_ key: String) {
+        active[key] = nil
+        update(key, .waiting)
+        startNext()
+    }
+
+    /// 消息从系统线程送过来要一会儿，这期间用户可能已经取消，甚至又重新下载了。
+    /// 清单读进来之前到的是上次启动留下的，都算数；旧版本交给系统的任务没有编号，只看歌还在不在下
+    private func isCurrent(_ job: DownloadJob) -> Bool {
+        guard isRestored else { return true }
+        guard let turn = active[job.key] else { return false }
+        return job.attempt == nil || job.attempt == turn
+    }
+
+    /// 取消得晚了一步，文件已经放好，把它收拾掉。名字可能已经分给了别的下载，那就不能碰
+    private func discard(_ job: DownloadJob) async {
+        let record = try? await core.downloads().first { $0.song.key == job.key }
+        if names.values.contains(job.fileName) { return }
+        // 记录里就是这个文件，但这次下载已经不算数了
+        if record?.fileName == job.fileName {
+            guard !downloadedKeys.contains(job.key) else { return }
+            try? await core.removeDownload(key: job.key)
+        }
+        try? FileManager.default.removeItem(at: Self.folder.appending(path: job.fileName))
+    }
+
+    private func finished(_ given: DownloadJob, bytes: Int64) async {
+        guard isCurrent(given) else { return await discard(given) }
+        let job = corrected(given)
         guard let song = core.decodeSong(text: job.song), bytes > 0 else { return fail(job.key, .badResponse) }
         do {
             try await core.saveDownload(record: DownloadRecord(
                 song: song, fileName: job.fileName, sizeBytes: bytes, mimeType: job.mimeType, quality: job.quality
             ))
-            Self.log.notice("saved \(bytes) bytes, \(job.quality ?? "-", privacy: .public)")
-            downloadedKeys.insert(job.key)
-            untagged.insert(job.key)
-            core.mods.downloads.finished(song: song)
-            if pending.contains(where: { $0.id == job.key }) { round.done += 1 }
-            pending.removeAll { $0.id == job.key }
-            save()
-        } catch { return fail(job.key, error.kind) }
+        } catch {
+            guard isCurrent(job) else { return await discard(job) }
+            return fail(job.key, error.kind)
+        }
+        // 存记录的工夫也可能取消
+        guard isCurrent(job) else { return await discard(job) }
+        active[job.key] = nil
+        names[job.key] = nil
+        renewed.remove(job.key)
+        Self.log.notice("saved \(bytes) bytes, \(job.quality ?? "-", privacy: .public)")
+        downloadedKeys.insert(job.key)
+        untagged.insert(job.key)
+        core.mods.downloads.finished(song: song)
+        if pending.contains(where: { $0.id == job.key }) { round.done += 1 }
+        pending.removeAll { $0.id == job.key }
+        save()
         run { await self.finishTouches(song, fileName: job.fileName) }
         startNext()
     }
@@ -530,20 +564,29 @@ nonisolated struct DownloadJob: Codable, Sendable {
     var mimeType: String?
     var quality: String?
     var isFromMod: Bool?
+    /// 哪一次下载，同一首歌取消了再下就是另一次。旧版本交给系统的没有
+    var attempt: UUID?
 }
 
 /// 后台会话的回调在系统线程上，搬完文件再回主线程通知
 nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
     enum Event: Sendable {
-        case progress(String, Double)
+        case progress(DownloadJob, Double)
         case finished(DownloadJob, Int64)
-        case failed(String, ErrorKind)
+        case failed(DownloadJob, ErrorKind)
         /// 服务器不认这个地址了
-        case refused(String)
+        case refused(DownloadJob)
         /// 应用被挂起，自己收的那种断在了半路
-        case interrupted(String)
+        case interrupted(DownloadJob)
         /// 应用不在时攒下的结果都已经送完
         case drained
+
+        var job: DownloadJob? {
+            switch self {
+            case .progress(let job, _), .finished(let job, _), .failed(let job, _), .refused(let job), .interrupted(let job): job
+            case .drained: nil
+            }
+        }
     }
 
     static let identifier = "moe.ouom.neriplayer.downloads"
@@ -556,6 +599,8 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     private var lastFraction: [ObjectIdentifier: Double] = [:]
     private var tasks: [String: URLSessionTask] = [:]
     private var suspended: Set<ObjectIdentifier> = []
+    /// 取消了，但系统还没说结束的。已经收完的那种也不能再放进下载文件夹
+    private var withdrawn: Set<ObjectIdentifier> = []
 
     override init() {
         super.init()
@@ -588,7 +633,11 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     }
 
     func cancel(_ key: String) {
-        lock.withLock { tasks.removeValue(forKey: key) }?.cancel()
+        lock.withLock {
+            let task = tasks.removeValue(forKey: key)
+            if let task { withdrawn.insert(ObjectIdentifier(task)) }
+            return task
+        }?.cancel()
     }
 
     /// 系统里还在跑的任务
@@ -607,13 +656,13 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     }
 
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let job = Self.job(downloadTask) else { return }
+        guard let job = Self.job(downloadTask), !lock.withLock({ withdrawn.contains(ObjectIdentifier(downloadTask)) }) else { return }
         let status = (downloadTask.response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(status) else {
-            return send([401, 403, 404, 410].contains(status) ? .refused(job.key) : .failed(job.key, .badResponse))
+            return send([401, 403, 404, 410].contains(status) ? .refused(job) : .failed(job, .badResponse))
         }
         // 公共 Wi‑Fi 的登录页也会返回 200，别把网页存成歌
-        guard isMedia(mimeType: downloadTask.response?.mimeType) else { return send(.failed(job.key, .badResponse)) }
+        guard isMedia(mimeType: downloadTask.response?.mimeType) else { return send(.failed(job, .badResponse)) }
         // 临时文件在这个回调返回后就会被删，必须当场搬走
         let folder = DownloadManager.folder
         let target = folder.appending(path: job.fileName)
@@ -624,7 +673,7 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
             Mp4Header.repair(target)
             let bytes = Int64((try target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             send(.finished(job, bytes))
-        } catch { send(.failed(job.key, .storage)) }
+        } catch { send(.failed(job, .storage)) }
     }
 
     func urlSession(
@@ -640,20 +689,21 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
             lastFraction[ObjectIdentifier(downloadTask)] = fraction
             return true
         }
-        if shouldSend { send(.progress(job.key, fraction)) }
+        if shouldSend { send(.progress(job, fraction)) }
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
         let job = Self.job(task)
         let wasSuspended = lock.withLock {
             lastFraction[ObjectIdentifier(task)] = nil
+            withdrawn.remove(ObjectIdentifier(task))
             if let key = job?.key, tasks[key] === task { tasks[key] = nil }
             return suspended.remove(ObjectIdentifier(task)) != nil
         }
         guard let error, let job else { return }
         let code = (error as? URLError)?.code
         guard code != .cancelled else { return }
-        send(wasSuspended ? .interrupted(job.key) : .failed(job.key, code == .timedOut ? .timeout : .offline))
+        send(wasSuspended ? .interrupted(job) : .failed(job, code == .timedOut ? .timeout : .offline))
     }
 
     func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
