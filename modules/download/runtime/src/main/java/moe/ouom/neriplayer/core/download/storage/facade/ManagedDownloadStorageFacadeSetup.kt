@@ -84,7 +84,7 @@ internal class ManagedDownloadStorageBootstrap(
                     )
                 }.onFailure { error ->
                     if (error is CancellationException) throw error
-                    NPLogger.w(TAG, "后台初始化下载存储失败: ${error.message}", error)
+                    NPLogger.w(TAG, "后台初始化下载存储失败: ${error.javaClass.simpleName}")
                 }.getOrDefault(StartupRecoveryResult())
             }
             startupRecovery.record(result)

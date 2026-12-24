@@ -346,7 +346,7 @@ internal class DownloadArtifactRecovery(
                     )
                 }.getOrElse { error ->
                     if (error is CancellationException) throw error
-                    NPLogger.w(TAG, "读取历史缺失封面失败，等待下次恢复: ${error.message}", error)
+                    NPLogger.w(TAG, "读取下载快照失败，推迟封面修复: ${error.javaClass.simpleName}")
                     return@launch
                 }
                 val candidates = snapshot.audioEntries.mapNotNull { audio ->
