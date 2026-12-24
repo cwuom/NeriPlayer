@@ -18,6 +18,19 @@ class SyncTrackMoodPolicyTest {
         assertEquals(emptyList<SyncTrackMood>(), SyncTrackMoodPolicy.normalize(null))
         val tagsOnly = netease.copy(moods = "")
         assertEquals(listOf(tagsOnly), SyncTrackMoodPolicy.normalize(listOf(tagsOnly)))
+        val tempoOnly = local.copy(moods = "")
+        assertEquals(listOf(tempoOnly), SyncTrackMoodPolicy.normalize(listOf(tempoOnly, tempoOnly.copy(bpm = 0), tempoOnly.copy(bpm = null))))
+    }
+
+    /** 只有写法不同的两条，谁先谁后都要得到同一个结果 */
+    @Test
+    fun `different spellings of nothing are the same`() {
+        val plain = local.copy(bpm = null)
+        val spelled = plain.copy(bpm = 0, subject = "")
+        for (pair in listOf(listOf(plain, spelled), listOf(spelled, plain))) {
+            assertEquals(listOf(plain), SyncTrackMoodPolicy.normalize(pair))
+        }
+        assertTrue(SyncTrackMoodPolicy.lessons(listOf(plain), listOf(spelled)).isEmpty())
     }
 
     @Test

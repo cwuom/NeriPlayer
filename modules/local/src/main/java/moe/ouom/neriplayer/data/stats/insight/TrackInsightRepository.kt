@@ -38,13 +38,12 @@ data class TrackInsightRecord(
     val revision: Int,
     val updatedAt: Long
 ) {
-    /** 本地第 3 至 6 版共用高潮算法，升级时只重算情绪和节拍 */
+    /** 升级时能留下的部分：平台的都留，本地只留高潮，情绪和节拍要重算 */
     fun reusableAt(targetRevision: Int): TrackInsightRecord? = when {
         revision == targetRevision -> this
-        source == InsightSource.Netease && revision == 1 && targetRevision == 2 -> copy(revision = targetRevision)
-        source == InsightSource.Local && revision in 3 until targetRevision && targetRevision <= LOCAL_REVISION ->
-            copy(revision = targetRevision, mood = null)
-        else -> null
+        !keepsChorus(source, revision, targetRevision) -> null
+        source == InsightSource.Netease -> copy(revision = targetRevision)
+        else -> copy(revision = targetRevision, mood = null)
     }
 
     fun completedBy(known: TrackInsightRecord?): TrackInsightRecord {
@@ -97,6 +96,12 @@ data class TrackInsightRecord(
     companion object {
         const val LOCAL_REVISION = InsightRevision.LOCAL
         const val EMPTY_ANSWER_TTL_MS = 14L * 24 * 60 * 60 * 1000
+
+        /** 本地第 3 至 6 版共用高潮算法，平台的第 2 版只改了情绪 */
+        internal fun keepsChorus(source: InsightSource, from: Int, to: Int): Boolean = from == to || when (source) {
+            InsightSource.Netease -> from == 1 && to == 2
+            InsightSource.Local -> from in 3 until to && to <= LOCAL_REVISION
+        }
     }
 }
 
@@ -156,9 +161,16 @@ class TrackInsightRepository internal constructor(
         )
     }
 
-    suspend fun forget(identityKey: String, source: InsightSource) = database().withTransaction {
-        dao.delete(identityKey, source.storageKey)
-        TrackMoodRevision.advance(database())
+    /**
+     * 换过或清除了匹配，旧曲目的平台结论作废。
+     *
+     * 留一行记着现在对应的 [subject]：其他设备上旧匹配的情绪同步过来时，靠它认出说的不是这首。
+     */
+    suspend fun rematch(identityKey: String, subject: String?, now: Long) = database().withTransaction {
+        val stored = dao.find(identityKey, InsightSource.Netease.storageKey)
+        val unasked = TrackInsightRecord(InsightSource.Netease, null, null, subject, revision = InsightRevision.NETEASE, updatedAt = now)
+        dao.upsert(unasked.toEntity(identityKey))
+        if (stored?.toSyncMood() != null) TrackMoodRevision.advance(database())
     }
 
     /**

@@ -6,7 +6,9 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.gson.Gson
 import com.google.gson.stream.JsonWriter
+import java.io.IOException
 import java.io.StringWriter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -24,6 +26,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -72,6 +75,7 @@ class TrackMoodExchangeTest {
         sink.seal().use { source ->
             val revision = checkNotNull(other.store.readPrimaryState()).revision
             assertTrue(other.stats.applySyncSnapshot(source, captured.clearedAt, revision))
+            other.stats.learnMoods(source)
         }
     }
 
@@ -80,6 +84,8 @@ class TrackMoodExchangeTest {
     ) = TrackInsightRecord(
         source, chorus, InsightAnswer(mood?.let { TrackMood(listOf(MoodShare(it, 1f)), listOf("流行"), 96, source) }), subject, revision = revision, updatedAt = 1_000L
     )
+
+    private val chorus = InsightAnswer(TrackChorus(ChorusSpan(50_000, 70_000), source = InsightSource.Local))
 
     @Test
     fun `moods found on one device show up on the other`() = runTest {
@@ -103,19 +109,86 @@ class TrackMoodExchangeTest {
 
     @Test
     fun `an older answer is replaced without touching the chorus next to it`() = runTest {
+        for (revision in 3..5) {
+            val phone = device("phone")
+            val tablet = device("tablet")
+            phone.listen(7)
+            val key = phone.tracks().single().identityKey
+            tablet.insights.save(key, record(InsightSource.Local, MusicMood.Happy, chorus, revision = revision).copy(audioMs = 180_000))
+            val before = checkNotNull(tablet.row(key, InsightSource.Local))
+            phone.insights.save(key, record(InsightSource.Local, MusicMood.Calm))
+
+            phone.sendTo(tablet)
+
+            val wanted = checkNotNull(phone.row(key, InsightSource.Local))
+            assertEquals(before.copy(moods = wanted.moods, revision = wanted.revision), tablet.row(key, InsightSource.Local))
+        }
+    }
+
+    /** 第 1、2 版的高潮算法已经换掉，跟着情绪标成最新的话就再也不会重算 */
+    @Test
+    fun `a chorus found by a retired algorithm is looked for again`() = runTest {
         val phone = device("phone")
         val tablet = device("tablet")
         phone.listen(7)
         val key = phone.tracks().single().identityKey
-        val chorus = InsightAnswer(TrackChorus(ChorusSpan(50_000, 70_000), source = InsightSource.Local))
-        tablet.insights.save(key, record(InsightSource.Local, MusicMood.Happy, chorus, revision = 5))
-        val before = checkNotNull(tablet.row(key, InsightSource.Local))
+        tablet.insights.save(key, record(InsightSource.Local, MusicMood.Happy, chorus, revision = 2).copy(audioMs = 180_000))
         phone.insights.save(key, record(InsightSource.Local, MusicMood.Calm))
 
         phone.sendTo(tablet)
 
-        val wanted = checkNotNull(phone.row(key, InsightSource.Local))
-        assertEquals(before.copy(moods = wanted.moods, revision = wanted.revision), tablet.row(key, InsightSource.Local))
+        val learned = checkNotNull(tablet.insights.find(key, InsightSource.Local))
+        assertNull(learned.chorus)
+        assertNull(learned.audioMs)
+        assertEquals(MusicMood.Calm, learned.mood?.value?.moods?.single()?.mood)
+    }
+
+    @Test
+    fun `an answer from a newer version is not replaced by an older one`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        phone.listen(7)
+        val key = phone.tracks().single().identityKey
+        tablet.insights.save(key, record(InsightSource.Local, null, chorus, revision = InsightSource.Local.revision + 1))
+        val before = tablet.row(key, InsightSource.Local)
+        phone.insights.save(key, record(InsightSource.Local, MusicMood.Calm))
+
+        phone.sendTo(tablet)
+
+        assertEquals(before, tablet.row(key, InsightSource.Local))
+    }
+
+    @Test
+    fun `a tempo without a mood travels too`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        phone.listen(7)
+        val key = phone.tracks().single().identityKey
+        val tempo = record(InsightSource.Local, null).copy(mood = InsightAnswer(TrackMood(emptyList(), emptyList(), 128, InsightSource.Local)))
+        phone.insights.save(key, tempo)
+
+        phone.sendTo(tablet)
+
+        assertEquals(128, tablet.row(key, InsightSource.Local)?.bpm)
+    }
+
+    /** 清除匹配之后，归档里还有旧匹配的情绪，下次同步不能又把它带回来 */
+    @Test
+    fun `the mood of a cleared match does not come back`() = runTest {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        phone.listen(7)
+        val key = phone.tracks().single().identityKey
+        val old = record(InsightSource.Netease, MusicMood.Sad, subject = "7")
+        for (device in listOf(phone, tablet)) device.insights.save(key, old)
+        tablet.insights.rematch(key, null, 2_000L)
+
+        phone.sendTo(tablet)
+        assertNull(tablet.insights.find(key, InsightSource.Netease)?.mood)
+
+        tablet.insights.rematch(key, "7", 3_000L)
+        phone.sendTo(tablet)
+        assertEquals(old.mood, tablet.insights.find(key, InsightSource.Netease)?.mood)
     }
 
     @Test
@@ -148,9 +221,37 @@ class TrackMoodExchangeTest {
         phone.stats.applyMergedStats(phone.tracks(), 0)
         assertEquals(changed?.moodRevision, phone.store.readConfirmedCaptureStamp()?.moodRevision)
 
-        phone.insights.forget(key, InsightSource.Local)
-        assertNotEquals(changed?.moodRevision, phone.store.readConfirmedCaptureStamp()?.moodRevision)
-        assertTrue(phone.tracks().single().moods.isEmpty())
+        phone.insights.save(key, record(InsightSource.Netease, null, subject = "7"))
+        phone.insights.rematch(key, "8", 2_000L)
+        assertEquals("there was no mood to lose", changed?.moodRevision, phone.store.readConfirmedCaptureStamp()?.moodRevision)
+
+        phone.insights.save(key, record(InsightSource.Netease, MusicMood.Sad, subject = "8"))
+        val matched = phone.store.readConfirmedCaptureStamp()?.moodRevision
+        phone.insights.rematch(key, null, 3_000L)
+        assertNotEquals(matched, phone.store.readConfirmedCaptureStamp()?.moodRevision)
+        assertEquals(listOf("local"), phone.tracks().single().moods.map { it.source })
+    }
+
+    /** 情绪没记成时，已经写好的统计和后面的步骤照常 */
+    @Test
+    fun `a failure while learning is not passed on`() = runTest {
+        val phone = device("phone")
+        phone.listen(7)
+        datasets.newOrderedSink().use { sink ->
+            phone.stats.captureSyncSnapshot(sink)
+            sink.seal().use { source ->
+                phone.stats.learnMoods(object : SyncPlaybackSource by source {
+                    override fun openTracks() = throw IOException("disk full")
+                })
+                val cancelled = CancellationException("stopped")
+                val stopped = runCatching {
+                    phone.stats.learnMoods(object : SyncPlaybackSource by source {
+                        override fun openTracks() = throw cancelled
+                    })
+                }.exceptionOrNull()
+                assertTrue(stopped is CancellationException)
+            }
+        }
     }
 
     @Test
@@ -170,6 +271,12 @@ class TrackMoodExchangeTest {
         val restored = device("restored")
         restored.stats.applyMergedStats(phone.tracks(), 0)
         assertEquals(phone.tracks().single().moods, restored.tracks().single().moods)
+        val paged = device("paged")
+        datasets.newOrderedSink().use { sink ->
+            phone.stats.captureSyncSnapshot(sink)
+            sink.seal().use { paged.stats.applyMergedStats(it, 0) }
+        }
+        assertEquals(phone.tracks().single().moods, paged.tracks().single().moods)
     }
 
     @Test fun aBackupWrittenBeforeMoodsExistedReadsAsHavingNone() {

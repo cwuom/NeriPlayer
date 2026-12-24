@@ -36,9 +36,6 @@ interface TrackInsightDao {
     @Query("SELECT COUNT(*) FROM track_insight")
     fun observeChanges(): Flow<Int>
 
-    @Query("DELETE FROM track_insight WHERE identity_key = :identityKey AND source = :source")
-    suspend fun delete(identityKey: String, source: String)
-
     @Upsert
     suspend fun upsert(entity: TrackInsightEntity)
 

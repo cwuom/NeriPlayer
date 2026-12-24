@@ -175,9 +175,15 @@ internal class AndroidSyncLocalDataStore(
         if (!awaitInitialized()) return false
         val revision = checkNotNull(dataset.capturedPlaybackRevision) { "Playback snapshot revision is missing" }
         return applier.apply(sanitizer.sanitize(dataset.data), remoteChanged, expectedMutationVersion, onPlaylistsApplied) {
-            if (dataset.playbackMatchesCaptured) playbackStatsRepo.checkCapturedRevision(revision)
-            else playbackStatsRepo.applySyncSnapshot(dataset.playback, dataset.data.playbackStatsClearedAt, revision)
+            applyPlayback(dataset, revision)
         }
+    }
+
+    private suspend fun applyPlayback(dataset: SyncDataset, revision: Long): Boolean {
+        val applied = if (dataset.playbackMatchesCaptured) playbackStatsRepo.checkCapturedRevision(revision)
+        else playbackStatsRepo.applySyncSnapshot(dataset.playback, dataset.data.playbackStatsClearedAt, revision)
+        if (applied && dataset.playbackOffersMoods) playbackStatsRepo.learnMoods(dataset.playback)
+        return applied
     }
 
     private fun logDuration(stage: String, started: Long) {
