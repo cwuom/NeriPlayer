@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.page.InputBlock
+import moe.ouom.neriplayer.mod.page.ModPageOption
 import moe.ouom.neriplayer.mod.page.PageInputKind
 import moe.ouom.neriplayer.mod.page.SelectBlock
 import moe.ouom.neriplayer.mod.page.SliderBlock
@@ -153,18 +154,21 @@ internal fun PageDetail(text: String) = Text(
 
 /** 四个以内的短标签平分一行，再多就能左右滑 */
 @Composable
-internal fun PageTabs(block: TabsBlock, scene: PageScene) {
-    val selected = block.options.indexOfFirst { it.value == block.shown }
-    val select: (Int) -> Unit = { scene.page.change(block.key, block.options[it].value) }
-    if (block.options.size <= MAX_SEGMENTS && block.options.sumOf { it.title.length } <= MAX_SEGMENT_CHARS) {
-        NeriSegmentedTabs(block.options.map { it.title }, selected, select, Modifier.fillMaxWidth().padding(horizontal = PageInset))
+internal fun PageTabs(block: TabsBlock, scene: PageScene) =
+    PageTabRow(block.options, block.options.indexOfFirst { it.value == block.shown }) { scene.page.change(block.key, block.options[it].value) }
+
+@Composable
+internal fun PageTabRow(options: List<ModPageOption>, selected: Int, select: (Int) -> Unit) {
+    if (options.size <= MAX_SEGMENTS && options.sumOf { it.title.length } <= MAX_SEGMENT_CHARS) {
+        NeriSegmentedTabs(options.map { it.title }, selected, select, Modifier.fillMaxWidth().padding(horizontal = LocalPageInset.current))
         return
     }
     val translucent = LocalHasCustomBackground.current
     Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = PageInset), horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = LocalPageInset.current),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        block.options.forEachIndexed { index, option ->
+        options.forEachIndexed { index, option ->
             ExploreTagChip(
                 option.title, index == selected, { select(index) }, selectedAlpha = if (translucent) 0.86f else 1f,
                 unselectedAlpha = if (translucent) 0.74f else 1f, borderAlpha = if (translucent) 0.58f else 1f
@@ -202,7 +206,7 @@ internal fun PageSearch(block: InputBlock, scene: PageScene) {
             typing.text = it
             scene.page.type(block.key, it)
         },
-        block.placeholder.ifEmpty { block.title }, Modifier.fillMaxWidth().padding(horizontal = PageInset),
+        block.placeholder.ifEmpty { block.title }, Modifier.fillMaxWidth().padding(horizontal = LocalPageInset.current),
         onSearch = { scene.page.submit(block.key, typing.text) }
     )
 }

@@ -36,6 +36,8 @@ internal fun platformPlayHistoryTarget(song: SongItem): PlatformPlayHistoryTarge
     return when (source.platform) {
         CommentPlatform.NETEASE -> PlatformPlayHistoryTarget.Netease(source.resourceId)
         CommentPlatform.BILIBILI -> PlatformPlayHistoryTarget.Bili
+        // 模组音源的歌由模组自己上报
+        CommentPlatform.MOD -> null
     }
 }
 

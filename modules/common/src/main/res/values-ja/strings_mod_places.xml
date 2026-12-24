@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">表示される場所</string>
+    <string name="mod_permission_menu_desc">曲、プレイリスト、アルバム、アーティストのメニューに操作を追加します</string>
+    <string name="mod_permission_bar">アプリにボタン、タブ、カードを追加</string>
+    <string name="mod_permission_bar_desc">タイトルバーにボタンを、ライブラリと「探索」にタブを、ホームやプレイリスト、再生画面の「その他」パネルなどに小さなカードを置けます。多すぎるボタンはメニューにまとめられ、アプリ自体のボタンが押し出されることはありません</string>
+</resources>

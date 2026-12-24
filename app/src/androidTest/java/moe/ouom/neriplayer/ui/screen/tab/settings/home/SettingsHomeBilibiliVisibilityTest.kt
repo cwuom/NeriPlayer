@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.HomeModSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
 import moe.ouom.neriplayer.ui.settings.route.AppHomeSettingsActions
 import moe.ouom.neriplayer.ui.settings.route.AppHomeCardsSettingsState
@@ -69,7 +70,8 @@ class SettingsHomeBilibiliVisibilityTest {
                             internationalEnabled = false,
                             homeStartAvailable = isSettingsHomeStartAvailable(false, false, false, false, false, enabled),
                             state = AppHomeCardsSettingsState(false, false, false, false, enabled),
-                            actions = actions
+                            actions = actions,
+                            mods = HomeModSettings()
                         )
                     }
                 }

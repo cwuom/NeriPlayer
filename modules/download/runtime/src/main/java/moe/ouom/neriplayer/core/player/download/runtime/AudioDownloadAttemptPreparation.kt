@@ -19,9 +19,11 @@ import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPu
 import moe.ouom.neriplayer.core.player.download.source.AudioDownloadSourceResolver
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsResumeStore
+import moe.ouom.neriplayer.core.player.download.transfer.withContentId
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadStage
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.server.isServerSong
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
@@ -45,13 +47,17 @@ internal class AudioDownloadAttemptPreparation(
         downloadAudioQuality: DownloadAudioQualitySelection,
         isYouTubeMusic: Boolean,
         isBili: Boolean,
-        state: DownloadExecutionAttemptState
+        state: DownloadExecutionAttemptState,
+        followsPlayback: Boolean = false
     ): ResolvedDownloadSource? {
         state.takeSpareSource()?.let { return it }
         return sourceResolveSemaphore.withPermit {
             when {
                 song.isServerSong() -> AudioDownloadSourceResolver.resolveServer(song)
-                song.isModSong() -> resolveModSong(song, downloadAudioQuality.neteaseQuality)
+                song.isModSong() -> resolveModSong(
+                    song, downloadAudioQuality.neteaseQuality,
+                    use = if (followsPlayback) ModQualityUse.Stream else ModQualityUse.Download, rejected = state.rejectedUrl
+                )
                 isYouTubeMusic -> AudioDownloadSourceResolver.resolveYouTubeMusic(
                     song = song,
                     preferredQuality = downloadAudioQuality.youtubeQuality,
@@ -111,7 +117,7 @@ internal class AudioDownloadAttemptPreparation(
                 "下载来源长度提示: file=$fileName, sourceExpected=$sourceExpectedBytes"
             )
         }
-        val request = buildDownloadRequest(song, url)
+        val request = buildDownloadRequest(song, url).withContentId(resolved.contentId)
         val transportKind = AudioDownloadTransferPolicy.resolveDownloadTransportKind(
             streamType = resolved.streamType,
             request = request

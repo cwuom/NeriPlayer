@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.download.YouTubeDownloadResolveAttempt
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModNetworkException
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.network.range.ChunkRequestIOException
 import moe.ouom.neriplayer.network.range.ResumableHttpRangeSupport
@@ -28,6 +29,15 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVid
 import okhttp3.Request
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.updateWorkingResumeFingerprint
+
+/** 来源给文件的编号跟着请求走，传输和续传都不用多传一个参数 */
+@JvmInline
+internal value class DownloadContentId(val value: String)
+
+internal fun Request.withContentId(id: String?): Request =
+    if (id == null) this else newBuilder().tag(DownloadContentId::class.java, DownloadContentId(id)).build()
+
+internal val Request.contentId: String? get() = tag(DownloadContentId::class.java)?.value
 
 internal class DownloadRangeRestartRequiredException(
     cause: Throwable? = null
@@ -138,9 +148,10 @@ internal object AudioDownloadTransferPolicy {
     /** 已有前缀能否续传：强 ETag，或同一媒体版本的 googlevideo 签名直链 */
     internal fun hasResumeValidator(
         requestUrl: String,
-        fingerprint: WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?,
+        contentId: String? = null
     ): Boolean {
-        if (!resolveResumeValidatorHeader(fingerprint).isNullOrBlank()) {
+        if (!resolveResumeValidatorHeader(fingerprint).isNullOrBlank() || isSameContent(fingerprint, contentId)) {
             return true
         }
         return fingerprint != null && isSameSignedGoogleVideoVersion(fingerprint, requestUrl)
@@ -182,10 +193,16 @@ internal object AudioDownloadTransferPolicy {
             trimmed.endsWith('"')
     }
 
+    /** 来源说是同一个文件。总长度也记着，接上以后还要对得上 */
+    private fun isSameContent(fingerprint: WorkingResumeFingerprint?, contentId: String?): Boolean =
+        contentId != null && fingerprint?.contentId == contentId && fingerprint.expectedContentLength != null
+
     internal fun shouldDiscardWorkingFileForResume(
         requestUrl: String,
-        fingerprint: WorkingResumeFingerprint?
+        fingerprint: WorkingResumeFingerprint?,
+        contentId: String? = null
     ): Boolean {
+        if (isSameContent(fingerprint, contentId)) return false
         val recordedUrl = fingerprint?.sourceUrl
             ?.trim()
             ?.takeIf(String::isNotBlank)
@@ -239,7 +256,9 @@ internal object AudioDownloadTransferPolicy {
         fingerprint: WorkingResumeFingerprint?
     ): Request {
         val resumeRangeHeader = buildResumeRangeHeader(completedBytes) ?: return request
-        val validator = resolveResumeValidatorHeader(fingerprint)
+        // 编号已经说明是同一个文件，换了服务器以后旧的 ETag 反而对不上
+        val moved = isSameContent(fingerprint, request.contentId) && fingerprint?.sourceUrl != request.url.toString()
+        val validator = resolveResumeValidatorHeader(fingerprint).takeUnless { moved }
         return request.newBuilder()
             .header("Range", resumeRangeHeader)
             .header("Accept-Encoding", "identity")
@@ -331,8 +350,10 @@ internal object AudioDownloadTransferPolicy {
     internal fun isResumeResponseCompatible(
         fingerprint: WorkingResumeFingerprint?,
         headers: Map<String, List<String>>,
-        totalBytes: Long
+        totalBytes: Long,
+        contentId: String? = null
     ): Boolean {
+        if (isSameContent(fingerprint, contentId)) return fingerprint?.expectedContentLength == totalBytes
         val expectedEtag = fingerprint?.etag?.trim()?.takeIf(::isStrongEtag) ?: return false
         val actualEtag = responseHeaderValue(headers, "ETag")
             ?.trim()
@@ -364,7 +385,8 @@ internal object AudioDownloadTransferPolicy {
         destFile: File,
         requestUrl: String,
         headers: Map<String, List<String>>,
-        expectedContentLength: Long?
+        expectedContentLength: Long?,
+        contentId: String? = null
     ): Boolean {
         return runCatching {
             updateWorkingResumeFingerprint(
@@ -373,7 +395,8 @@ internal object AudioDownloadTransferPolicy {
                     sourceUrl = requestUrl,
                     etag = responseHeaderValue(headers, "ETag"),
                     lastModified = responseHeaderValue(headers, "Last-Modified"),
-                    expectedContentLength = expectedContentLength?.takeIf { it > 0L }
+                    expectedContentLength = expectedContentLength?.takeIf { it > 0L },
+                    contentId = contentId
                 )
             )
         }.onFailure { error ->
@@ -500,7 +523,8 @@ internal object AudioDownloadTransferPolicy {
                 is SocketTimeoutException,
                 is InterruptedIOException,
                 is EOFException,
-                is SSLException -> true
+                is SSLException,
+                is ModNetworkException -> true
 
                 is SocketException -> true
                 is IOException -> isTransientNetworkMessage(cause.message)

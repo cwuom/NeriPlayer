@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Gestire la Home</string>
+    <string name="mod_permission_home_desc">Può mostrare una propria pagina al posto della Home, oppure cambiare l’ordine delle sezioni della Home e nasconderne alcune. Puoi tornare alla Home dell’app quando vuoi</string>
+    <string name="mod_home_title">Home di una mod</string>
+    <string name="mod_home_replaced">%1$s mostra una propria pagina come Home. Le impostazioni qui sotto restano salvate e tornano attive quando riprendi la Home dell’app</string>
+    <string name="mod_home_arranged">%1$s decide l’ordine delle sezioni della Home e può nasconderne alcune. Quelle che disattivi qui sotto restano disattivate</string>
+    <string name="mod_home_free">Ora vedi la Home dell’app. Scegli una mod per affidarle la Home</string>
+    <string name="mod_home_own">Usa la Home dell’app</string>
+    <string name="mod_home_returned">È tornata la Home dell’app. Puoi scegliere di nuovo la mod nelle Impostazioni, in “%1$s”</string>
+    <string name="mod_home_failed">%1$s non è riuscita a caricare la Home</string>
+    <string name="mod_home_from">Home di %1$s</string>
+    <string name="mod_home_settings">Impostazioni della Home</string>
+    <string name="mod_home_settings_of">Impostazioni di %1$s</string>
+    <string name="mod_trace_home_sections">Lettura delle sezioni della Home</string>
+</resources>

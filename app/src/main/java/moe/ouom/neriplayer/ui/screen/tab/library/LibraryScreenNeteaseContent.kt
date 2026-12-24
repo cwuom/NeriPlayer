@@ -26,7 +26,6 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 import androidx.compose.ui.graphics.Shape
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +69,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 @Composable
 internal fun NeteaseLibraryList(
     playlists: List<PlaylistSummary>,
@@ -310,7 +311,7 @@ internal fun NeteasePlaylistRow(
         modifier = Modifier
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clip(cardShape)
-            .clickable(onClick = onClick)
+            .modClickable({ playlist.modSubject() }, onClick = onClick)
     ) {
         ListItem(
             headlineContent = { Text(playlist.name) },
@@ -363,7 +364,7 @@ internal fun NeteaseAlbumRow(
         modifier = Modifier
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clip(cardShape)
-            .clickable(onClick = onClick)
+            .modClickable({ album.modSubject() }, onClick = onClick)
     ) {
         ListItem(
             headlineContent = { Text(album.name) },

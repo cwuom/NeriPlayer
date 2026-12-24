@@ -227,6 +227,7 @@ private fun SongRowTrailing(
     } else {
         Text(
             text = formatDuration(durationMs),
+            modifier = Modifier.padding(start = 8.dp),
             style = MaterialTheme.typography.bodySmall,
             color = playlistModernListSecondaryContentColor()
         )

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.page
 
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -23,7 +24,7 @@ data class ModPageButton(
 )
 
 /** 几选一里的一项，[value] 原样交还给脚本 */
-data class ModPageOption(val value: JsonPrimitive, val title: String)
+data class ModPageOption(val value: JsonPrimitive, val title: String, val icon: ModIcon? = null)
 
 /** 还有下一页。[run] 取第 [next] 页，[failed] 时要由用户点重试 */
 data class ModPaging(val run: Long, val next: Int = 2, val failed: Boolean = false)
@@ -31,11 +32,13 @@ data class ModPaging(val run: Long, val next: Int = 2, val failed: Boolean = fal
 /**
  * 页面上的一块内容
  *
- * [key] 在一页里不重复，内容换过以后同一块还是同一个。[type] 是脚本里写的种类
+ * [key] 在一页里不重复，内容换过以后同一块还是同一个。[type] 是脚本里写的种类，
+ * [sticky] 的滚到顶上就停住，直到下一个 [sticky] 的把它推走
  */
 sealed interface ModBlock {
     val key: String
     val type: String
+    val sticky: Boolean get() = false
 }
 
 /** 能接着往下翻的列表 */
@@ -46,26 +49,33 @@ sealed interface ModPagedBlock : ModBlock {
 
 /** 用户能改的控件。[given] 为空表示脚本没有写值，由应用记着用户改成了什么，[shown] 是这时显示的样子 */
 sealed interface ModValueBlock : ModBlock {
-    val given: JsonPrimitive?
-    val shown: JsonPrimitive? get() = given
+    val given: JsonElement?
+    val shown: JsonElement? get() = given
     val onChange: Long?
-    fun with(value: JsonPrimitive): ModValueBlock
+    fun with(value: JsonElement): ModValueBlock
 }
 
+private val JsonElement.single: JsonPrimitive? get() = this as? JsonPrimitive
+
 data class HeadingBlock(
-    override val key: String, val text: String = "", val detail: String = "", val button: ModPageButton? = null
+    override val key: String, val text: String = "", val detail: String = "", val button: ModPageButton? = null, override val sticky: Boolean = false
 ) : ModBlock {
     override val type get() = "heading"
 }
 
 enum class PageTextStyle { Body, Title, Caption, Code }
 
+/** [rich] 有内容时按它画，[text] 是同样的话去掉了样式。[markdown] 记着文字是不是按标记写的，只改文字时还照样读 */
 data class TextBlock(
     override val key: String,
     val text: String = "",
     val style: PageTextStyle = PageTextStyle.Body,
     val centered: Boolean = false,
-    val selectable: Boolean = false
+    val selectable: Boolean = false,
+    val markdown: Boolean = false,
+    val rich: List<PageParagraph> = emptyList(),
+    val look: PageTextLook = PageTextLook.Plain,
+    val box: ViewStyle = ViewStyle.Plain
 ) : ModBlock {
     override val type get() = "text"
 }
@@ -80,7 +90,8 @@ data class NoteBlock(
 
 /** [ratio] 是宽除以高，图还没下载好时先按它留出位置 */
 data class ImageBlock(
-    override val key: String, val url: String? = null, val ratio: Float = 16f / 9f, val caption: String = "", val action: ModPageAction? = null
+    override val key: String, val url: String? = null, val ratio: Float = 16f / 9f, val caption: String = "", val action: ModPageAction? = null,
+    val box: ViewStyle = ViewStyle.Plain
 ) : ModBlock {
     override val type get() = "image"
 }
@@ -90,6 +101,10 @@ data class ButtonsBlock(
     override val key: String, override val type: String, val items: List<ModPageButton> = emptyList()
 ) : ModBlock
 
+/** 往旁边滑一行能做的事。[start] 是往右滑露出来的，[end] 是往左滑露出来的 */
+data class PageSwipe(val start: ModPageButton? = null, val end: ModPageButton? = null)
+
+/** [buttons] 直接露在右边，[menu] 收在三个点里 */
 data class PageRow(
     val key: String,
     val title: String = "",
@@ -99,7 +114,10 @@ data class PageRow(
     val value: String = "",
     val danger: Boolean = false,
     val enabled: Boolean = true,
-    val action: ModPageAction? = null
+    val action: ModPageAction? = null,
+    val menu: List<ModPageButton> = emptyList(),
+    val buttons: List<ModPageButton> = emptyList(),
+    val swipe: PageSwipe? = null
 )
 
 data class ListBlock(
@@ -109,19 +127,20 @@ data class ListBlock(
     override val size get() = items.size
 }
 
-/** 点一首就从那一首开始放这一组。[action] 不为空时改由脚本处理点击 */
+/** 点一首就从那一首开始放这一组。[action] 不为空时改由脚本处理点击，[rows] 大于 0 时几行一列地横着排 */
 data class SongsBlock(
     override val key: String,
     val items: List<SongItem> = emptyList(),
     val numbered: Boolean = true,
     val action: ModPageAction? = null,
-    override val paging: ModPaging? = null
+    override val paging: ModPaging? = null,
+    val rows: Int = 0
 ) : ModPagedBlock {
     override val type get() = "songs"
     override val size get() = items.size
 }
 
-/** [count] 是歌单里有几首歌 */
+/** [count] 是歌单里有几首歌。[badge] 是封面角上的小字，[overlay] 是盖在封面上单独点的按钮 */
 data class PageCover(
     val key: String,
     val title: String = "",
@@ -129,30 +148,34 @@ data class PageCover(
     val count: Int? = null,
     val cover: String? = null,
     val icon: ModIcon? = null,
-    val action: ModPageAction? = null
+    val action: ModPageAction? = null,
+    val badge: String = "",
+    val overlay: ModPageButton? = null
 )
 
 enum class PageCoverShape { Square, Round, Wide }
 
-/** 封面排成一行或者一片。`playlists` 也是它，只是点了直接打开歌单 */
+/** 封面排成一行或者一片，[rows] 是横着排时有几行。`playlists` 也是它，只是点了直接打开歌单 */
 data class CoversBlock(
     override val key: String,
     override val type: String,
     val items: List<PageCover> = emptyList(),
     val grid: Boolean = false,
     val shape: PageCoverShape = PageCoverShape.Square,
-    override val paging: ModPaging? = null
+    override val paging: ModPaging? = null,
+    val rows: Int = 1
 ) : ModPagedBlock {
     override val size get() = items.size
 }
 
 data class TabsBlock(
-    override val key: String, val options: List<ModPageOption> = emptyList(), val value: JsonPrimitive? = null, override val onChange: Long? = null
+    override val key: String, val options: List<ModPageOption> = emptyList(), val value: JsonPrimitive? = null, override val onChange: Long? = null,
+    override val sticky: Boolean = false
 ) : ModValueBlock {
     override val type get() = "tabs"
     override val given get() = value
     override val shown get() = value ?: options.firstOrNull()?.value
-    override fun with(value: JsonPrimitive) = copy(value = value.takeIf { it != JsonNull })
+    override fun with(value: JsonElement) = copy(value = value.single?.takeIf { it != JsonNull })
 }
 
 enum class PageInputKind { Text, Search, Number, Password, Multiline }
@@ -170,7 +193,7 @@ data class InputBlock(
 ) : ModValueBlock {
     override val given get() = value?.let(::JsonPrimitive)
     override val shown get() = JsonPrimitive(value.orEmpty())
-    override fun with(value: JsonPrimitive) = copy(value = value.contentOrNull)
+    override fun with(value: JsonElement) = copy(value = value.single?.contentOrNull)
 }
 
 data class SwitchBlock(
@@ -186,7 +209,7 @@ data class SwitchBlock(
     override val given get() = value?.let(::JsonPrimitive)
     override val shown get() = JsonPrimitive(isOn)
     val isOn: Boolean get() = value == true
-    override fun with(value: JsonPrimitive) = copy(value = value.booleanOrNull == true)
+    override fun with(value: JsonElement) = copy(value = value.single?.booleanOrNull == true)
 }
 
 data class SelectBlock(
@@ -201,7 +224,7 @@ data class SelectBlock(
 ) : ModValueBlock {
     override val type get() = "select"
     override val given get() = value
-    override fun with(value: JsonPrimitive) = copy(value = value.takeIf { it != JsonNull })
+    override fun with(value: JsonElement) = copy(value = value.single?.takeIf { it != JsonNull })
 }
 
 data class SliderBlock(
@@ -220,7 +243,7 @@ data class SliderBlock(
     override val given get() = value?.let(::JsonPrimitive)
     override val shown get() = JsonPrimitive(position)
     val position: Float get() = value ?: min
-    override fun with(value: JsonPrimitive) = copy(value = (value.floatOrNull ?: min).coerceIn(min, max))
+    override fun with(value: JsonElement) = copy(value = (value.single?.floatOrNull ?: min).coerceIn(min, max))
 }
 
 /** [value] 从 0 到 1，为空时表示不知道还要多久 */
