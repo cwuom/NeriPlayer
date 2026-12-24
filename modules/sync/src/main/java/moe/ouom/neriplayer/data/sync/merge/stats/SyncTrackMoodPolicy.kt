@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.data.sync.merge.stats
 
-import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 
 /** 各设备认出来的情绪怎样合到一起。 */
@@ -28,14 +27,11 @@ object SyncTrackMoodPolicy {
     fun lessons(known: List<SyncTrackMood>, offered: List<SyncTrackMood>): List<SyncTrackMood> {
         if (known == offered) return emptyList()
         val own = known.associateBy(SyncTrackMood::source)
-        return normalize(offered).filter { isUnderstood(it) && improves(own[it.source], it) }
+        return normalize(offered).filter { it.isUnderstood && improves(own[it.source], it) }
     }
 
     private fun isAnswered(mood: SyncTrackMood): Boolean =
         mood.source.isNotBlank() && (mood.moods.isNotBlank() || mood.tags.isNotBlank())
-
-    private fun isUnderstood(mood: SyncTrackMood): Boolean =
-        mood.revision <= (InsightSource.fromStorageKey(mood.source)?.revision ?: return false)
 
     private fun improves(own: SyncTrackMood?, offered: SyncTrackMood): Boolean =
         own == null || own.subject == offered.subject && preference.compare(offered, own) > 0

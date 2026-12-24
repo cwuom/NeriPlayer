@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.playlist.LEGACY_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.stableKey
@@ -287,7 +288,10 @@ data class SyncTrackMood(
     /** 平台结论取自哪首曲目，本地分析为 null */
     @ProtoNumber(5) val subject: String? = null,
     @ProtoNumber(6) val revision: Int = 0
-)
+) {
+    /** 这一版应用自己也会产出这样的结论。来源认不出来，或者出自更新的版本时，只带着它，留给升级后的版本处理 */
+    val isUnderstood: Boolean get() = InsightSource.fromStorageKey(source)?.let { revision <= it.revision } == true
+}
 
 @Serializable
 data class SyncPlaybackStatBucket(
