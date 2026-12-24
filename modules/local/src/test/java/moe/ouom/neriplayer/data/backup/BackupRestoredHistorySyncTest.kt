@@ -45,9 +45,12 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.anySet
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.`when`
 
 /** 备份、历史仓库、删除记录和同步合并都用真的，只替掉歌单、统计和数据库 */
@@ -88,14 +91,11 @@ class BackupRestoredHistorySyncTest {
     }
 
     @Test
-    fun `a single restored play returns to its place and stays there after the next sync`() = runBlocking {
+    fun `a single restored play keeps its place among the restored ones after the next sync`() = runBlocking {
         Phone(listOf(entry(3), entry(2), entry(1))).use { phone ->
             phone.backUp()
-            // 备份里没有的一首，和备份之后又听了一段的一首
-            phone.change { record(entry(4).toSongItem(), now = 40) }
+            // 备份之后又听了一段，恢复不能把进度退回去
             phone.change { updateRememberedPlaybackPosition(entry(3).toSongItem(), 5_000L, now = 50) }
-            val before = phone.names()
-            assertEquals(listOf("song 3", "song 4", "song 2", "song 1"), before)
             phone.change { removeSongs(listOf(entry(1).toSongItem())) }
             val cloud = merge(phone.snapshot(), SyncData())
             val later = System.currentTimeMillis() + 60_000L
@@ -103,10 +103,11 @@ class BackupRestoredHistorySyncTest {
 
             phone.restore()
 
-            assertEquals(listOf("song 9") + before, phone.names())
+            val expected = listOf("song 9", "song 3", "song 2", "song 1")
+            assertEquals(expected, phone.names())
             assertEquals("a play after the deletion is not touched", later, phone.history.syncSnapshot().first().playedAt)
             val merged = merge(phone.snapshot(), cloud)
-            assertEquals(listOf("song 9") + before, merged.recentPlays.map { it.song.name })
+            assertEquals(expected, merged.recentPlays.map { it.song.name })
             assertEquals(5_000L, merged.recentPlays.single { it.songId == 3L }.resumePositionMs)
 
             val settled = phone.history.syncSnapshot()
@@ -116,22 +117,79 @@ class BackupRestoredHistorySyncTest {
     }
 
     @Test
-    fun `plays above a moved one make room only as far as needed`() = runBlocking {
+    fun `songs outside the backup keep their time so deletions from other devices still count`() = runBlocking {
         Phone(listOf(entry(2).copy(playedAt = 200), entry(1).copy(playedAt = 100))).use { phone ->
             phone.backUp()
             phone.apply(SyncData())
             phone.change { record(entry(6).toSongItem(), now = 10) }
             phone.change { record(entry(3).toSongItem(), now = 250) }
             phone.change { record(entry(4).toSongItem(), now = 400) }
-            // 6 不在备份里，恢复别的歌不能顺带把它的删除作废
-            val untouched = deletion(6, 20)
+            val untouched = deletion(6, 5)
             phone.storage.addRecentPlayDeletions(listOf(deletion(1, 300), untouched))
 
             phone.restore()
 
-            assertEquals(listOf(4L to 400L, 3L to 303L, 2L to 302L, 1L to 301L, 6L to 10L),
+            assertEquals(listOf(4L to 400L, 2L to 302L, 1L to 301L, 3L to 250L, 6L to 10L),
                 phone.history.syncSnapshot().map { it.id to it.playedAt })
             assertEquals(listOf(untouched), phone.storage.getRecentPlayDeletions())
+            // 平板删掉了 3，这条删除记录恢复之后才传到手机
+            val merged = merge(phone.snapshot(), SyncData(recentPlayDeletions = listOf(deletion(3, 280))))
+            assertEquals(listOf(4L, 2L, 1L, 6L), merged.recentPlays.map { it.songId })
+        }
+    }
+
+    @Test
+    fun `history restored past a deletion from a fast clock can be resumed, played over and cleared`() = runBlocking {
+        Phone(listOf(entry(2), entry(1))).use { phone ->
+            phone.backUp()
+            phone.apply(SyncData())
+            val ahead = System.currentTimeMillis() + 3_600_000L
+            phone.storage.addRecentPlayDeletions(listOf(deletion(1, ahead), deletion(2, ahead)))
+            phone.restore()
+            assertEquals(listOf(2L to ahead + 2, 1L to ahead + 1), phone.history.syncSnapshot().map { it.id to it.playedAt })
+
+            phone.change { updateRememberedPlaybackPosition(entry(1).toSongItem(), 5_000L) }
+            assertEquals(listOf(2L to 0L, 1L to 5_000L), phone.history.syncSnapshot().map { it.id to it.resumePositionMs })
+            assertEquals("the position does not move it back before the deletion", ahead + 1, phone.history.syncSnapshot().last().playedAt)
+
+            phone.change { record(entry(7).toSongItem()) }
+            assertEquals("what was just played is on top", listOf("song 7", "song 2", "song 1"), phone.names())
+
+            val cloud = merge(phone.snapshot(), SyncData())
+            phone.change { removeSongs(listOf(entry(2).toSongItem())) }
+            assertEquals(listOf("song 7", "song 1"), merge(phone.snapshot(), cloud).recentPlays.map { it.song.name })
+            phone.change { clear() }
+            assertTrue(merge(phone.snapshot(), cloud).recentPlays.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a failed cleanup does not stop the rest of the restore`() = runBlocking {
+        Phone(listOf(entry(1))).use { phone ->
+            phone.backUp()
+            phone.change { clear() }
+            val cloud = merge(phone.snapshot(), SyncData())
+            doThrow(IllegalStateException("disk full")).`when`(phone.storage).removeRecentPlayDeletions(anySet())
+
+            phone.restore()
+
+            assertEquals(1, phone.storage.getRecentPlayDeletions().size)
+            val merged = merge(phone.snapshot(), cloud)
+            assertEquals(listOf("song 1"), merged.recentPlays.map { it.song.name })
+            assertTrue(merged.recentPlayDeletions.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a deletion at the end of time does not turn the play time negative`() = runBlocking {
+        Phone(listOf(entry(1))).use { phone ->
+            phone.backUp()
+            phone.apply(SyncData())
+            phone.storage.addRecentPlayDeletions(listOf(deletion(1, Long.MAX_VALUE)))
+
+            phone.restore()
+
+            assertEquals(Long.MAX_VALUE, phone.history.syncSnapshot().single().playedAt)
         }
     }
 
@@ -193,7 +251,7 @@ class BackupRestoredHistorySyncTest {
         private val output = ByteArrayOutputStream()
         private var rows = initial
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val storage = SecureTokenStorage.forTest(InMemorySharedPreferences())
+        val storage: SecureTokenStorage = spy(SecureTokenStorage.forTest(InMemorySharedPreferences()))
         val history: PlayHistoryRepository
         private val manager: BackupManager
 
