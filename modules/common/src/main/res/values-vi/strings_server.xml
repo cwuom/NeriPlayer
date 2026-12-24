@@ -66,6 +66,9 @@
     <string name="server_tab_favorites">Yêu thích</string>
     <string name="server_tab_genres">Thể loại</string>
     <string name="server_search_genres_hint">Tìm thể loại</string>
+    <string name="server_tab_radio">Radio</string>
+    <string name="server_search_radio_hint">Tìm đài</string>
+    <string name="server_radio_empty">Máy chủ này chưa có đài radio nào. Quản trị viên có thể thêm trên trang web của máy chủ</string>
     <string name="server_similar_play">Phát bài hát tương tự</string>
     <string name="server_similar_empty">Máy chủ không có bài hát tương tự</string>
     <string name="server_queue_continue">Phát tiếp từ thiết bị khác</string>

@@ -66,6 +66,9 @@
     <string name="server_tab_favorites">Favoriler</string>
     <string name="server_tab_genres">Türler</string>
     <string name="server_search_genres_hint">Tür ara</string>
+    <string name="server_tab_radio">Radyo</string>
+    <string name="server_search_radio_hint">İstasyon ara</string>
+    <string name="server_radio_empty">Bu sunucuda radyo istasyonu yok. Bir yönetici sunucunun web sitesinden ekleyebilir</string>
     <string name="server_similar_play">Benzer şarkıları çal</string>
     <string name="server_similar_empty">Sunucuda buna benzer şarkı yok</string>
     <string name="server_queue_continue">Başka cihazdan devam et</string>

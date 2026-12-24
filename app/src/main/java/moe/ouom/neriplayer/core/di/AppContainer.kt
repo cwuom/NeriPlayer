@@ -434,7 +434,7 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
-                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(host)) {
+                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(request.url)) {
                     return@addInterceptor chain.proceed(request)
                 }
 

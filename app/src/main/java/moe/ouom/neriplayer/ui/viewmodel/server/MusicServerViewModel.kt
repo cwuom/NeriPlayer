@@ -80,6 +80,7 @@ internal fun musicServerListItemKeys(
             if (!selectionMode) add("song-actions")
             songKeys.forEach { add("song:$it") }
         }
+        ServerLibraryCategory.RADIO -> songKeys.forEach { add("station:$it") }
         ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
         ServerLibraryCategory.FAVORITE_ALBUMS -> state.albums.forEach { add("album:${it.id}") }
         ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> state.artists.forEach { add("artist:${it.id}") }
@@ -95,7 +96,7 @@ internal val MusicServerState.hasCategoryOption: Boolean
 internal fun MusicServerState.isEmpty(songCount: Int): Boolean = when (category) {
     ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
     ServerLibraryCategory.FAVORITE_ALBUMS -> albums.isEmpty()
-    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> songCount == 0
+    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES, ServerLibraryCategory.RADIO -> songCount == 0
     ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> artists.isEmpty()
 }
 

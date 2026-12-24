@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomSt
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRecord
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 class SubsonicBrowseRoomStore(private val store: PlatformPlaylistCacheRoomStore) : ServerBrowseStore {
@@ -36,6 +37,8 @@ class SubsonicBrowseRoomStore(private val store: PlatformPlaylistCacheRoomStore)
                 SongItem(id = ref.numericId, name = track.name, artist = track.artist, album = track.album,
                     albumId = track.albumId ?: 0L, durationMs = track.durationMs, coverUrl = track.coverUrl,
                     mediaUri = ref.mediaUri, channelId = ServerSongRef.CHANNEL, audioId = ref.audioId)
+            } else if (key.kind == RADIO_CATALOG_KIND) record.tracks.map { track ->
+                ServerRadioRef(key.profileId, requireNotNull(track.itemKey)).toSong(track.name, track.artist, track.coverUrl)
             } else emptyList(), savedAtMs = record.savedAtMs, hasMore = record.hasMore == true,
             artists = if (key.kind in ARTIST_KINDS) record.tracks.map { track ->
                 ServerArtist(key.profileId, requireNotNull(track.itemKey), track.name,
@@ -54,7 +57,7 @@ class SubsonicBrowseRoomStore(private val store: PlatformPlaylistCacheRoomStore)
             PlatformPlaylistCacheTrackRecord(itemKey = it.id, name = it.name, artist = "",
                 coverUrl = it.coverUrl, addedAt = it.albumCount.toLong())
         } else page.songs.map {
-            PlatformPlaylistCacheTrackRecord(itemKey = requireNotNull(ServerSongRef.from(it)).songId,
+            PlatformPlaylistCacheTrackRecord(itemKey = requireNotNull(ServerSongRef.from(it)?.songId ?: ServerRadioRef.from(it)?.stationId),
                 name = it.name, artist = it.artist, album = it.album, albumId = it.albumId,
                 durationMs = it.durationMs, coverUrl = it.coverUrl, audioId = it.audioId)
         }

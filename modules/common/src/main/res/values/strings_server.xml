@@ -66,6 +66,9 @@
     <string name="server_tab_favorites">Favorites</string>
     <string name="server_tab_genres">Genres</string>
     <string name="server_search_genres_hint">Search genres</string>
+    <string name="server_tab_radio">Radio</string>
+    <string name="server_search_radio_hint">Search stations</string>
+    <string name="server_radio_empty">No radio stations on this server. An administrator can add them on the server\'s website</string>
     <string name="server_similar_play">Play similar songs</string>
     <string name="server_similar_empty">The server has no similar songs for this</string>
     <string name="server_queue_continue">Continue from another device</string>

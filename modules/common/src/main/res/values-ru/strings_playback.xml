@@ -180,6 +180,7 @@
     <string name="dlna_err_listen_together_active">Перед трансляцией покиньте общую комнату</string>
     <string name="dlna_err_login_required">Для трансляции этого трека нужно войти</string>
     <string name="dlna_err_no_playable_url">Не найден адрес воспроизведения для «%1$s»</string>
+    <string name="dlna_err_radio">Радиостанции нельзя транслировать на другие устройства</string>
     <string name="dlna_err_materialize_failed">Не удалось буферизовать или прочитать аудиопоток</string>
     <string name="dlna_err_no_lan_ip">Подключите телефон и устройство к одной сети Wi-Fi</string>
     <string name="dlna_err_set_uri_failed">Не удалось отправить URI на устройство: %1$s</string>

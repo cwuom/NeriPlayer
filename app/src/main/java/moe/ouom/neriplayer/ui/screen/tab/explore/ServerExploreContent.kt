@@ -33,6 +33,7 @@ import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -812,6 +813,7 @@ private fun serverSearchCategoryIcon(category: ServerLibraryCategory): ImageVect
     ServerLibraryCategory.ARTISTS -> Icons.Filled.AccountCircle
     ServerLibraryCategory.PLAYLISTS -> Icons.AutoMirrored.Outlined.QueueMusic
     ServerLibraryCategory.GENRES -> Icons.Outlined.LibraryMusic
+    ServerLibraryCategory.RADIO -> Icons.Outlined.Radio
     ServerLibraryCategory.FAVORITES, ServerLibraryCategory.FAVORITE_ALBUMS,
     ServerLibraryCategory.FAVORITE_ARTISTS -> Icons.Outlined.FavoriteBorder
 }

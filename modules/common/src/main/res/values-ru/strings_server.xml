@@ -66,6 +66,9 @@
     <string name="server_tab_favorites">Избранное</string>
     <string name="server_tab_genres">Жанры</string>
     <string name="server_search_genres_hint">Поиск жанров</string>
+    <string name="server_tab_radio">Радио</string>
+    <string name="server_search_radio_hint">Поиск станций</string>
+    <string name="server_radio_empty">На этом сервере нет радиостанций. Администратор может добавить их на сайте сервера</string>
     <string name="server_similar_play">Слушать похожие песни</string>
     <string name="server_similar_empty">На сервере нет похожих песен</string>
     <string name="server_queue_continue">Продолжить с другого устройства</string>

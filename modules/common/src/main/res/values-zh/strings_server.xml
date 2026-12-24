@@ -66,6 +66,9 @@
     <string name="server_tab_favorites">喜欢</string>
     <string name="server_tab_genres">流派</string>
     <string name="server_search_genres_hint">搜索流派</string>
+    <string name="server_tab_radio">电台</string>
+    <string name="server_search_radio_hint">搜索电台</string>
+    <string name="server_radio_empty">这台服务器上还没有电台，管理员可以在服务器网页上添加</string>
     <string name="server_similar_play">播放相似歌曲</string>
     <string name="server_similar_empty">服务器没有提供相似歌曲</string>
     <string name="server_queue_continue">继续其他设备的播放</string>
