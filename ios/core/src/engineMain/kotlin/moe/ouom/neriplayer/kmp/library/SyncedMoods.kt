@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.kmp.library
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
 import moe.ouom.neriplayer.data.model.insight.InsightSource
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
@@ -32,7 +34,8 @@ internal fun Database.Session.learnMoods(identities: List<String>, now: Long): B
     val own = storedMoods(offered.map { it.first })
     var learned = false
     for ((key, moods) in offered) {
-        val usable = moods.filter { it.source != InsightSource.Netease.storageKey || neteaseId(key).let { id -> id == null || id == it.subject } }
+        val subjects by lazy { neteaseSubjects(key) }
+        val usable = moods.filter { it.source != InsightSource.Netease.storageKey || subjects.isEmpty() || it.subject in subjects }
         val known = own[key].orEmpty().map { mine -> mine.copy(subject = usable.firstOrNull { it.source == mine.source }?.subject) }
         for (mood in SyncTrackMoodPolicy.lessons(known, usable)) {
             save(key, mood, now)
@@ -63,6 +66,23 @@ private fun Database.Session.storedMoods(songKeys: List<String>): Map<String, Li
 }.groupBy({ it.first }, { it.second }).mapValues { SyncTrackMoodPolicy.normalize(it.value) }
 
 private fun neteaseId(songKey: String): String? = songKey.removePrefix("netease:").takeIf { it != songKey }
+
+/**
+ * 这首歌现在对应着哪首网易云曲目，不知道时为空。
+ *
+ * 匹配和情绪各自合并，同步来的可能是新匹配配着旧匹配的情绪。同一首歌可能在几张歌单里，都算
+ */
+private fun Database.Session.neteaseSubjects(songKey: String): Set<String> {
+    neteaseId(songKey)?.let { return setOf(it) }
+    val edit = storedEdit(songKey)?.takeIf { it.lyricRevision > 0 }?.edit
+    matchedId(edit?.lyricSource, edit?.lyricSongId)?.let { return setOf(it) }
+    return query("SELECT sync FROM playlist_items WHERE song_key = ? UNION ALL SELECT sync FROM history WHERE song_key = ?", songKey, songKey) { row ->
+        row.blobOrNull(0)?.let { SyncSong.serializer().unpack(it) }?.let { matchedId(it.matchedLyricSource, it.matchedSongId) }
+    }.filterNotNull().toSet()
+}
+
+private fun matchedId(source: String?, id: String?): String? =
+    id?.takeIf { source == MusicPlatform.CLOUD_MUSIC.name && (it.toLongOrNull() ?: 0L) > 0L }
 
 private fun places(values: List<String>) = values.joinToString { "?" }
 

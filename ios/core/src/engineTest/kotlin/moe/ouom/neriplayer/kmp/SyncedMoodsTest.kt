@@ -13,6 +13,8 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.kmp.insight.SongInsights
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.netease.NeteaseSongFacts
@@ -74,6 +76,21 @@ class SyncedMoodsTest {
         phone.sendTo(tablet) { it.copy(moods = listOf(netease("99"))) }
         assertNull(tablet.insights().stored(song("1"), 0))
         assertEquals(listOf(netease("99")), tablet.tracks().single().moods)
+    }
+
+    /** 新匹配和旧匹配的情绪可能一起同步过来，只有歌曲自己带着的匹配能认出旧的 */
+    @Test
+    fun anAnswerAboutThePreviousMatchIsNotLearned() = runTest {
+        val phone = Device("手机", clock)
+        val tablet = Device("平板", clock)
+        val video = song("BV1GJ411x7h7", platform = Platform.BILIBILI)
+        phone.hear(video)
+        tablet.hear(video)
+        SongEditStore(tablet.context).save(video, SongEdit(lyric = "[00:01.00]新匹配", lyricSource = "CLOUD_MUSIC", lyricSongId = "88"))
+        phone.sendTo(tablet) { it.copy(moods = listOf(netease("77"))) }
+        assertNull(tablet.insights().stored(video, 0))
+        phone.sendTo(tablet) { it.copy(moods = listOf(netease("88"))) }
+        assertEquals("happy", tablet.insights().stored(video, 0)?.moods?.first()?.mood)
     }
 
     /** 更新的版本分析过、没有结论，旧版本认出来的不能盖掉它 */
