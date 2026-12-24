@@ -49,8 +49,8 @@ import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
-import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
+import moe.ouom.neriplayer.ui.screen.mod.account.ModSourceFace
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
 import moe.ouom.neriplayer.ui.screen.mod.page.PageActions
@@ -285,7 +285,7 @@ private fun ModSourceLoginNotice(source: ModSourceEntry, library: Boolean) {
     if (source.login == ModSourceLogin.NotNeeded || source.login == ModSourceLogin.Missing && !library) return
     val mod = shownMods.manager.find(source.id) ?: return
     var signingIn by rememberSaveable(source.id) { mutableStateOf(false) }
-    ModAccountRow(mod, { ModAvatar(mod.id, source.name, 40.dp) }, onLogin = { signingIn = true })
+    ModAccountRow(mod, { ModSourceFace(mod, 40.dp) }, onLogin = { signingIn = true })
     if (signingIn) ModLoginDialog(mod) { signingIn = false }
 }
 

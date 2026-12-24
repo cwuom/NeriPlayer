@@ -47,7 +47,7 @@ All the code is in [native-platform.js](./examples/native-platform.js), so you c
 | `lyric` | Lyrics on the player page, also saved with downloads | No lyrics |
 | `login`, `neri.account` | Settings → Third-party Sign-in, and the window that opens when a sign-in is needed | No sign-in |
 | One of `playlists`, `savedAlbums`, `savedArtists` or `radio` | Your tab in Library | Nothing of yours in Library |
-| `create`, `add`, `remove`, `rename`, `delete` | The button for a new playlist, "Add to playlist" in the menu of a song, the menu of a playlist and selecting songs in it | Playlists can only be viewed |
+| `create`, `add`, `remove`, `rename`, `delete` | The button for a new playlist, the group of this source in "Add to playlist", the menu of a playlist and selecting songs in it | Playlists can only be viewed |
 | `like`, `liked`, `save` | The heart, and the save buttons of playlists, albums and artists | Saved in the app only, the platform is not told |
 | `comments`, `comment`, `likeComment` | Comments on the player page | No comments, or reading only |
 | `link`, `linkHosts`, `open` | The share menu, links pasted into the search box | Only the song's name is shared, links are not recognized |
@@ -372,7 +372,7 @@ neri.ui.page({ id: 'mine', title: 'Library', load: loadLibrary })
 neri.ui.tab({ place: 'library', page: 'mine', source: true })
 ```
 
-With `source: true` the page stays inside the tab of your source. `playlists`, `create`, `add` and the like still belong in `neri.source`, because "Add to playlist" in the song menu depends on them. While nobody is signed in, the app shows the sign-in notice above your page, so do not write one yourself.
+With `source: true` the page stays inside the tab of your source. `playlists`, `create`, `add` and the like still belong in `neri.source`, because the group of your source in "Add to playlist" depends on them. While nobody is signed in, the app shows the sign-in notice above your page, so do not write one yourself.
 
 ## When to say something
 

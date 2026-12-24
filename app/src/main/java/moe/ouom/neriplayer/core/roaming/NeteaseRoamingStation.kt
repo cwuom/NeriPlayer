@@ -131,24 +131,30 @@ internal class RoamingStation<Mode : Any>(
             val result = open(next)
             // 新场景没开起来时，旧场景的歌多半还在放，接着给它补歌，别让它放完就停
             val current = if (result == OpenResult.Opened) next else previous?.takeIf(::isStillPlaying)
-            playing = current
-            stateFlow.value = RoamingState(mode = current?.mode)
+            show(current)
             if (result is OpenResult.Failed) onFailure(result.failure, result.error)
-            if (current == null) return@launch
-            keepQueueFilled(current)
-            goIdle()
+            if (current != null) follow(current)
         }
     }
 
-    fun stop() {
+    fun stop() = stopExcept { false }
+
+    /** 新场景还没开播就停下时，歌还在放的旧场景只要 [keep] 认它就接着补歌 */
+    fun stopExcept(keep: (Mode) -> Boolean) {
         job?.cancel()
-        job = null
-        goIdle()
+        val kept = playing?.takeIf { keep(it.mode) && isStillPlaying(it) }
+        show(kept)
+        job = kept?.let { scope.launch { follow(it) } }
     }
 
-    private fun goIdle() {
-        playing = null
-        stateFlow.value = RoamingState()
+    private suspend fun follow(session: Session<Mode>) {
+        keepQueueFilled(session)
+        show(null)
+    }
+
+    private fun show(session: Session<Mode>?) {
+        playing = session
+        stateFlow.value = RoamingState(mode = session?.mode)
     }
 
     /** 取第一批歌并交给播放器，等队列真的换成这批歌才算开播 */

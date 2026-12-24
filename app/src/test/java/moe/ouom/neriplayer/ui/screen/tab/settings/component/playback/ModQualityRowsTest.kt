@@ -14,6 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -51,6 +53,16 @@ class ModQualityRowsTest {
         for (other in listOf(common, mod.copy(enabled = false), mod.copy(grants = emptySet()), mod.copy(contributions = ModContributions()))) {
             assertTrue(choices(other).isEmpty())
         }
+    }
+
+    @Test
+    fun aSourceWithAnIconLooksLikeTheBuiltInPlatforms() {
+        val icon = ModIcon(listOf(ModIconLayer("M4 4h16v16h-16z")))
+        val drawn = mod.copy(contributions = ModContributions(source = source.copy(icon = icon)))
+        assertEquals(listOf(icon, null), choices(drawn, mod).map { it.icon })
+        rule.setContent { MaterialTheme { Column { ModQualityRows(choices(drawn)) { _, _ -> } } } }
+        rule.onNodeWithText("示例音源").assertExists()
+        rule.onNodeWithText("示").assertDoesNotExist()
     }
 
     @Test

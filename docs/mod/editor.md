@@ -158,7 +158,7 @@ claude mcp add --transport http neriplayer http://192.168.1.20:8765/mcp --header
 | `mod_read` | 读其中一个文件，长文件分几次读；也可以先看整个模组的大纲 |
 | `mod_files` | 有哪些文件，各有多大 |
 | `mod_check` | 只检查，不安装也不运行 |
-| `mod_write` | 交上整个模组，或者只交改过和新增的几个文件，安装或更新 |
+| `mod_write` | 交上整个模组，或者只交改过和新增的几个文件，安装或更新。内容写 `null` 就删掉那个文件 |
 | `mod_edit` | 替换一个或几个文件里的几处，然后更新 |
 | `mod_rename_file` | 给一个文件改名或换位置，引用它的地方一起改好 |
 | `mod_delete_file` | 删掉用不到的文件。还有别的文件引用它时会拒绝，并说明是哪些 |

@@ -16,7 +16,7 @@ data class PlacedCard(
     val modId: String, val modName: String, val id: String, val title: String?, val target: ModPageTarget, val modIcon: String = ""
 )
 
-/** 媒体库或者探索页里的一个标签。[forSource] 时它占着自己音源的那个标签 */
+/** 媒体库或者探索页里的一个标签。[forSource] 时它占着自己音源的那个标签，每处只有一个，多写的照常各占一个标签 */
 data class PlacedTab(
     val modId: String, val id: String, val title: String, val icon: ModIcon?, val target: ModPageTarget, val forSource: Boolean = false
 )
@@ -44,10 +44,12 @@ object ModBars {
 
     fun tabs(mods: List<InstalledMod>, place: String): List<PlacedTab> = allowed(mods).flatMap { mod ->
         val pages = pages(mod).associateBy(ModPageSpec::id)
-        mod.contributions.tabs.filter { it.place == place }.take(MAX_PER_MOD).mapNotNull { tab ->
-            val page = pages[tab.page.page] ?: return@mapNotNull null
+        val tabs = mod.contributions.tabs.filter { it.place == place }.take(MAX_PER_MOD).filter { it.page.page in pages }
+        val own = if (mod.showsSource) tabs.firstOrNull { it.source } else null
+        tabs.map { tab ->
+            val page = pages.getValue(tab.page.page)
             PlacedTab(
-                mod.id, tab.id, (tab.title ?: page.title).take(MAX_TITLE_CHARS), tab.icon ?: page.icon, tab.page, tab.source && mod.showsSource
+                mod.id, tab.id, (tab.title ?: page.title).take(MAX_TITLE_CHARS), tab.icon ?: page.icon, tab.page, tab === own
             )
         }
     }
