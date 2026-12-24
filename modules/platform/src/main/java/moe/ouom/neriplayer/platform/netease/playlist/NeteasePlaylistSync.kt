@@ -17,9 +17,10 @@ enum class NeteasePlaylistSyncMessage {
     ALL_SYNCED
 }
 
-/** [pause] 阻塞当前线程指定毫秒数, 用于网易云限流时退避 */
+/** [pause] 阻塞当前线程指定毫秒数, 用于网易云限流时退避。[once] 为 true 时写入的请求只发一次, 没有得到答复就停下 */
 class NeteasePlaylistSync(
     private val pause: (Long) -> Unit,
+    private val once: Boolean = false,
     private val message: (NeteasePlaylistSyncMessage) -> String?
 ) {
     fun filterNeteaseLikeSyncCandidates(songs: List<SongItem>): List<SongItem> {
@@ -245,6 +246,8 @@ class NeteasePlaylistSync(
         songs: List<SongItem>
     ): NeteaseLikeSyncResult {
         return withContext(Dispatchers.IO) {
+            // 比对以前就定下是哪个账号，比对的时候换了账号就写不进去
+            val session = if (once) client.openFavoriteSession(once = true) ?: throw IOException(message(NeteasePlaylistSyncMessage.LOGIN_REQUIRED)) else null
             val plan = prepareNeteasePlaylistSyncPlan(client, targetPlaylistId, songs)
             if (songs.isEmpty()) {
                 return@withContext plan.toLikeSyncResult(targetPlaylistId)
@@ -260,11 +263,16 @@ class NeteasePlaylistSync(
                 return@withContext plan.toLikeSyncResult(targetPlaylistId)
             }
 
-            val addSession = NeteasePlaylistAddSession(client, targetPlaylistId, pause)
+            val addSession = if (session != null) {
+                NeteasePlaylistAddSession(client, targetPlaylistId, pause, once = true) { session.addToPlaylist(targetPlaylistId, it) }
+            } else {
+                NeteasePlaylistAddSession(client, targetPlaylistId, pause)
+            }
             val addResult = addNeteasePlaylistSongIdsInBatches(
                 songIds = candidates.map(NeteaseResolvedCandidate::neteaseId),
                 batchSize = NETEASE_PLAYLIST_ADD_BATCH_SIZE,
                 pause = pause,
+                maxRetries = if (once) 0 else NETEASE_PLAYLIST_ADD_MAX_TRANSIENT_RETRIES,
                 addBatch = addSession::add
             )
             val reconciled = reconcileNeteasePlaylistAddResult(client, targetPlaylistId, addResult)

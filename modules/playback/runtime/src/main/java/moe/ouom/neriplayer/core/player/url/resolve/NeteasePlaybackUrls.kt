@@ -18,6 +18,8 @@ import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -32,6 +34,7 @@ import moe.ouom.neriplayer.core.player.url.buildNeteaseSuccessResult
 import moe.ouom.neriplayer.core.player.url.decorateListenTogetherStreamUrl
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.neteaseStreamUrl
+import moe.ouom.neriplayer.core.player.url.resolveNeteasePlaybackQualityKey
 import moe.ouom.neriplayer.core.player.url.sanitizeNeteasePlaybackLogSummary
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQuality
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQualityAfterLogin
@@ -43,7 +46,8 @@ internal class NeteasePlaybackUrls(
     private val trafficAwarePlaybackQuality: TrafficAwarePlaybackQuality,
     private val neteaseFallbackResolver: NeteaseFallbackResolver,
     private val listenTogetherStreams: ListenTogetherStreams,
-    private val events: PlaybackUrlEventsPort
+    private val events: PlaybackUrlEventsPort,
+    private val mods: ModPlaybackUrls
 ) {
     internal suspend fun getNeteaseSongUrl(
         song: SongItem,
@@ -53,7 +57,8 @@ internal class NeteasePlaybackUrls(
         allowPreviewFallback: Boolean = true,
         allowAutoBiliFallback: Boolean = true,
         deferAutoBiliAlternates: Boolean = false,
-        retryFollows: (SongUrlFailureKind) -> Boolean = { false }
+        retryFollows: (SongUrlFailureKind) -> Boolean = { false },
+        limited: (PlaybackLimit) -> Unit = {}
     ): SongUrlResult = withContext(Dispatchers.IO) {
         try {
             val effectiveQuality = trafficAwarePlaybackQuality.effectiveNeteaseQuality()
@@ -129,6 +134,7 @@ internal class NeteasePlaybackUrls(
                 }
             }
 
+            val askedMods = allowAutoBiliFallback && mods.canRescue(song)
             var searchedAutoBiliSource = false
             if (previewFallback != null ||
                 lastFailureReason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
@@ -136,17 +142,21 @@ internal class NeteasePlaybackUrls(
                 resolveNeteaseAlternateSource(song, allowLocalFallback, allowAutoBiliFallback, deferAutoBiliAlternates)
                     ?.let { return@withContext it }
                 searchedAutoBiliSource = allowAutoBiliFallback && neteaseFallbackResolver.isAutoBiliSourceEnabled()
+            } else if (allowAutoBiliFallback) {
+                mods.replacement(song, unavailable = true)?.let { return@withContext it }
             }
 
             if (allowPreviewFallback) {
                 previewFallback?.let { return@withContext it }
             }
 
-            if (requiresLogin) {
-                return@withContext SongUrlResult.RequiresLogin
-            }
+            refusalOf(requiresLogin, lastFailureReason)?.let(limited)
+            if (requiresLogin) return@withContext SongUrlResult.RequiresLogin
 
-            finishNeteaseFailure(lastFailureReason, suppressError, sideEffects, retryFollows, searchedAutoBiliSource)
+            finishNeteaseFailure(
+                lastFailureReason, suppressError, sideEffects, retryFollows,
+                searchedAlternates = searchedAutoBiliSource || askedMods
+            )
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             NPLogger.e("NERI-PlayerManager", "Failed to get Netease url: id=${song.id}, song=${song.name}", e)
@@ -179,7 +189,21 @@ internal class NeteasePlaybackUrls(
         listOf(neteaseStreamUrl(parsed.url))
     }
 
-    /** 无版权或只有试听片段时，先找本地匹配，再按设置找 B 站替代音源 */
+    /** 平台现在肯给的整首音质，从用户选的音质往下问，问到 [betterThan] 就停；没有更好的时为空 */
+    internal suspend fun availableQuality(song: SongItem, betterThan: String): String? = withContext(Dispatchers.IO) {
+        buildNeteaseQualityCandidates(trafficAwarePlaybackQuality.effectiveNeteaseQuality())
+            .takeWhile { it != betterThan }
+            .firstNotNullOfOrNull { level ->
+                val response = neteaseClient().getSongDownloadUrl(song.id, level = level)
+                val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+                    as? NeteasePlaybackResponseParser.PlaybackResult.Success
+                parsed
+                    ?.takeIf { it.notice != NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP }
+                    ?.let { resolveNeteasePlaybackQualityKey(it, requestedQualityKey = level) }
+            }
+    }
+
+    /** 无版权或只有试听片段时，先找本地匹配，再问模组，最后按设置找 B 站替代音源 */
     private suspend fun resolveNeteaseAlternateSource(
         song: SongItem,
         allowLocalFallback: Boolean,
@@ -195,19 +219,26 @@ internal class NeteasePlaybackUrls(
             neteaseFallbackResolver.tryResolveNeteaseMatchedLocalSource(song)?.let { return it }
         }
         if (!allowAutoBiliFallback) return null
+        mods.replacement(song, unavailable = true)?.let { return it }
         return neteaseFallbackResolver.tryResolveNeteaseAutoBiliSource(song, deferAlternates = deferAutoBiliAlternates)
     }
 
     /** 预取刚确认服务端拒绝时沿用它的结论，提示和本轮解析失败时一致 */
     internal fun reportDefinitiveFailure(
         suppressError: Boolean,
-        sideEffects: RefreshResolverSideEffects
-    ): SongUrlResult = finishNeteaseFailure(
-        lastFailureReason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION,
-        suppressError = suppressError,
-        sideEffects = sideEffects,
-        retryFollows = { false }
-    )
+        sideEffects: RefreshResolverSideEffects,
+        limited: (PlaybackLimit) -> Unit = {}
+    ): SongUrlResult {
+        val reason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
+        refusalOf(requiresLogin = false, reason)?.let(limited)
+        return finishNeteaseFailure(reason, suppressError, sideEffects, retryFollows = { false })
+    }
+
+    private fun refusalOf(requiresLogin: Boolean, reason: NeteasePlaybackResponseParser.FailureReason?): PlaybackLimit? = when {
+        requiresLogin -> ModFailure.Login
+        reason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION -> ModFailure.Unavailable
+        else -> null
+    }?.let { PlaybackLimit(PlaybackLimit.Kind.Refused, it.id) }
 
     /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
     private fun finishNeteaseFailure(
@@ -215,11 +246,11 @@ internal class NeteasePlaybackUrls(
         suppressError: Boolean,
         sideEffects: RefreshResolverSideEffects,
         retryFollows: (SongUrlFailureKind) -> Boolean,
-        searchedAutoBiliSource: Boolean = false
+        searchedAlternates: Boolean = false
     ): SongUrlResult {
         val serverKind = neteaseFailureKind(lastFailureReason)
-        // 网易云的拒绝是确定的，但 B 站换源靠搜索和网络，没找到可能只是一时失败，给换源留一次机会
-        val kind = if (serverKind == SongUrlFailureKind.DEFINITIVE && searchedAutoBiliSource) {
+        // 网易云的拒绝是确定的，但模组和 B 站换源靠搜索和网络，没找到可能只是一时失败，给换源留一次机会
+        val kind = if (serverKind == SongUrlFailureKind.DEFINITIVE && searchedAlternates) {
             SongUrlFailureKind.UNCONFIRMED
         } else {
             serverKind
@@ -227,7 +258,7 @@ internal class NeteasePlaybackUrls(
         val retrying = retryFollows(kind)
         NPLogger.w(
             "NERI-PlayerManager",
-            "网易云取流失败: reason=$lastFailureReason, kind=$kind, retrying=$retrying, searchedAutoBili=$searchedAutoBiliSource"
+            "网易云取流失败: reason=$lastFailureReason, kind=$kind, retrying=$retrying, searchedAlternates=$searchedAlternates"
         )
         if (!suppressError && !retrying) {
             reportNeteaseResolutionFailure(lastFailureReason, sideEffects)

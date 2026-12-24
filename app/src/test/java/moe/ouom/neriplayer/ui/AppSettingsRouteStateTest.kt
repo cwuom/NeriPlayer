@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.ui.settings.owner.AppUsbExclusiveSettingsActions
@@ -48,6 +49,7 @@ class AppSettingsRouteStateTest {
             theme, playback, AdvancedBlurQuality.Default, fontScales.copy(coverTranslation = 0.9f)
         )
 
+        assertEquals(1f, initial.lyrics.lyricPresentation.lyricLineSpacingScale, 0f)
         assertEquals(initial.copy(appearance = initial.appearance.copy(
             theme = initial.appearance.theme.copy(dynamicColorEnabled = false)
         )), changedTheme)
@@ -65,6 +67,22 @@ class AppSettingsRouteStateTest {
     }
 
     @Test
+    fun lyricLineSpacingPreferenceReachesSettingsDomainState() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val repository = SettingsRepository(context)
+        val original = context.dataStore.data.first()
+        try {
+            withTimeout(10_000) {
+                repository.setLyricLineSpacingScale(1.6f)
+                val updated = appSettingsRouteStateFlow(repository).first()
+                assertEquals(1.6f, updated.lyrics.lyricPresentation.lyricLineSpacingScale, 0f)
+            }
+        } finally {
+            context.dataStore.updateData { original }
+        }
+    }
+
+    @Test
     fun internationalizationAndUsbPreferencesReachTheSettingsDomainState() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Application>()
         val repository = SettingsRepository(context)
@@ -73,21 +91,23 @@ class AppSettingsRouteStateTest {
             withTimeout(10_000) {
                 val initial = appSettingsRouteStateFlow(repository).first()
                 val international = !initial.other.internationalizationEnabled
+                val region = if (international) ContentRegion.INTERNATIONAL else ContentRegion.MAINLAND_CHINA
                 val bitPerfect = !initial.playback.usbExclusivePreferences.bitPerfect
                 val showBilibili = !initial.other.homeCards.showHomeBilibiliCard
                 coroutineScope {
                     AppAppearanceSettingsActions(repository, this) {}
-                        .onInternationalizationEnabledChange(international)
+                        .onContentRegionChange(region)
                     AppUsbExclusiveSettingsActions(repository, this).onBitPerfectChange(bitPerfect)
                     AppHomeSettingsActions(repository, this).setMajorVisible(HomeMajorSectionIds.BILIBILI, showBilibili)
                 }
 
                 val updated = appSettingsRouteStateFlow(repository).first()
                 assertEquals(international, updated.other.internationalizationEnabled)
+                assertEquals(region, updated.other.contentRegion)
                 assertEquals(bitPerfect, updated.playback.usbExclusivePreferences.bitPerfect)
                 assertEquals(showBilibili, updated.other.homeCards.showHomeBilibiliCard)
 
-                repository.setInternationalizationEnabled(true)
+                repository.setContentRegion(ContentRegion.INTERNATIONAL)
                 repository.setInternationalHomeSectionVisible(InternationalHomeSectionIds.FEED, false)
                 repository.setYouTubeEnabled(false)
                 val withoutYouTube = appSettingsRouteStateFlow(repository).first().other

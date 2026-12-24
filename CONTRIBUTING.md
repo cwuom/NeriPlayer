@@ -11,6 +11,7 @@
 - NeriPlayer 是原生 Android 音频播放器，不提供公共云端曲库。
 - 在线内容来自网易云音乐、Bilibili 与 YouTube Music。
 - **不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。欢迎改进现有平台。
+- 用户可以自己安装[模组](docs/mod/README.md)来增加音源、换外观和改行为。应用不内置、不推荐、也不审核任何音源。
 - 播放页元数据与歌词补全使用网易云和 QQ 音乐，并接入 LRCLIB、酷狗和 AMLL TTML 外部歌词来源。
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
@@ -24,8 +25,9 @@
 | --- | --- |
 | [README](README.md) | 面向普通用户的首页：下载安装、第一次怎么用、主要功能和常见问题。写给没有技术背景的人看，细节放进使用手册。 |
 | [使用手册](docs/user-guide.md) | 每项功能的详细说明：平台支持范围、音乐服务器、同步、已知问题、隐私和其他安装方式。 |
-| [实现概览](docs/implementation.md) | 构建版本、15 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
+| [实现概览](docs/implementation.md) | 构建版本、16 个自有库职责、入口与导航、播放与缓存、数据来源、下载备份。 |
 | [架构速查](docs/architecture/README.md) | 面向维护者和 AI agent 的单页入口：改动落点、由快到慢的检查、减少合并冲突的约定；附自动生成的[模块依赖图](docs/architecture/module-graph.md)。 |
+| [模组开发](docs/mod/README.md) | 模组脚本的写法、接口、示例、安全模板和兼容性约定；[设计说明](docs/architecture/mod-system.md)写给修改模组系统本身的人。 |
 | [贡献指南](CONTRIBUTING.md) | 面向开发者：模块边界、扩展路径、测试和提交要求。 |
 | [Kotlin 辅助工具](docs/kotlin-helpers.md) | 请求代次、单位、播放器读取和协程结果等辅助工具的用法与边界。 |
 | [音乐服务器 API](docs/music-server-api.md) | **预览版本，缺乏充分测试。** HTTP 接口、认证、来源身份与缓存约定。 |
@@ -67,7 +69,7 @@
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。
 - 运行完整测试或 `verifyModularization` 时，将 Gradle JDK / `JAVA_HOME` 设为 21，并保留可被 Gradle 发现的 JDK 17；生产字节码目标仍为 17。
 - 依赖版本由 `gradle/libs.versions.toml` 与各模块 `build.gradle.kts` 管理。
-- 应用只保留 `zh` 与 `en` 资源，见 `build-logic` 的 locale filter。
+- 应用保留 15 种语言的资源，见 `build-logic` 的 locale filter。`values/` 是英文，简体中文在 `values-zh/`。
 
 ---
 
@@ -86,6 +88,7 @@ NeriPlayer 功能面较宽，提交前优先保护以下链路。
 - **存储与缓存 UI**：`StorageUsageAnalyzer`、缓存清理选项、下载目录索引、SAF 快照。
 - **一起听**：Android 客户端、Worker 协议字段、角色权限、队列、版本门控更新、会话候选共享开关、房主离线恢复。
 - **诊断恢复**：安全模式、JVM / Native 崩溃日志、ANR 记录、Debug 探针。
+- **模组**：权限判断、隔离进程、联网代发、执行轨迹、洛雪脚本兼容、41 个示例和 11 个自带模组。对外的接口只增不改，动手前看[改动清单](docs/architecture/mod-system.md#7-改动时的检查清单)。
 - **本地持久化**：播放与流量统计的批量写入、生命周期 flush、原子文件替换、SAF / 本地歌单初始化就绪状态。
 
 测试位于 app 与各库模块的 `src/test/` 和 `src/androidTest/`。修改上述链路时，先搜索同名目录或相邻测试类，再补充覆盖。
@@ -200,7 +203,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 
 自有库的入口与完整职责见 [docs/implementation.md](docs/implementation.md#模块结构)。
 
-- 15 个库由 `gradle/owned-modules.txt` 统一登记，构建、lint 和结构检查读取同一份登记。
+- 16 个库由 `gradle/owned-modules.txt` 统一登记，构建、lint 和结构检查读取同一份登记。
 - 覆盖率只收集包含 Kotlin / Java 生产源码的库。
 - `:native` 使用独立的 host 测试与四 ABI 编译。
 - 一级目录表达业务领域，远程来源集中在 `:platform`。
@@ -240,7 +243,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 业务通过宿主接口接入播放器、资源和 Android 服务。
 - **局域网一起听**：`:ltwlan` 维护房间发现、音源共享和 BeatSync 同步调度。
 - **应用与工具**：`:app` 维护 Android 入口、Compose 页面和依赖组装。
-  - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 15 个库。
+  - KSP 工具、上游歌词子模块、`build-logic` 和一起听服务端不计入 16 个库。
   - Miuix 的上游源码与文档树不参与主应用构建。
   - `:baselineprofile` 是 Baseline Profile 生成与启动基准的测试模块，同样不计入。
 
@@ -304,7 +307,6 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `LyricShareSheet.kt` 负责歌词行选择、复制、歌曲分享和歌词卡片生成。
 - LRC / YRC / TTML 解析和翻译对齐位于 `modules/lyrics` 的 `lyrics.parser` 包。
 - 共享歌词数据位于 `:model` 的 `lyrics` 包。
-- 旧 `AppleMusicLyric` 名称只存在于 `ui/component/LyricsCompatibility.kt` 的 `@Deprecated` 包装，新代码使用 `SyncedLyricsView`。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
 
@@ -317,7 +319,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `NeriMiniPlayer.kt` 负责底部迷你播放器、播放暂停和横向滑动切歌。
 - 睡眠定时器面板在同一目录。
 - 音效与倍速设置页位于 `ui/screen/tab/settings/audio/`。
-- `ui/component/` 根目录的同名文件是旧包兼容入口，新增实现放入 `lyrics/`、`playback/`、`download/`、`navigation/` 等职责子包。
+- 新增界面组件放进 `ui/component/` 下 `lyrics/`、`playback/`、`download/`、`navigation/` 等职责子包，不放在根目录。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/`**
 
@@ -325,7 +327,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 本地内容可在歌单 / 歌手之间切换。
   - 收藏页展示歌单、已关注艺术家和热点歌单。
   - 提供自建音乐服务器入口（预览版）。
-- `LocalArtistLibraryGrid.kt` 展示本地艺术家网格、空状态和艺术家卡片。
+- `LocalArtistLibrarySection.kt` 展示本地艺术家分区，`LocalArtistGridCard.kt` 是艺术家卡片。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/`**
 
@@ -336,6 +338,12 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 文件写入在全局元数据锁外并行，同一文件由本地媒体层按目标排队。
   - 锁内只基于最新副本合并歌词与封面字段。
   - `LocalCurationPolicy` 提供可单测的规划、自动勾选与空间估算规则。
+- `completion/` 批量补全在线歌曲的歌名、封面和歌词，主要面向 Bilibili 歌曲。
+  - `SongCompletionCoordinator` 持有进程级会话，通过 `SongCompletionPorts` 访问网络、逐词分析和保存；用户确认前不写入任何内容。
+  - `SongCompletionPolicy` 提供可单测的范围、缺失项与自动勾选规则。
+  - 视频标题解析与候选查找位于 `:platform` 的 `platform/completion/`。
+  - 平台歌单没有本地副本，换上的歌名和封面由 `:local` 的 `OnlineSongInfoStore` 保存在本机。
+  - `PlaylistCurationEntry` 是各歌单页共用的入口：本地文件进入 `curation/`，在线歌曲进入 `completion/`，两种都有时先选择。
 - 文件侧的嵌入资产检查、封面压缩、文件夹封面定位与媒体写入授权位于 `modules/local` 的 `data/local/media/curation/`。
 - 时间轴、现场版与 LRC 标签加权位于 `:platform` 的 `LyricMatchSupplementalSignals.kt`。
 
@@ -352,7 +360,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - 首次启动引导，依次覆盖语言、界面风格、按机型推荐的动效、使用说明与隐私、平台账号、播放源兜底、权限说明、播放控件、歌词、个性化、GitHub / WebDAV 同步和功能指引。
 - 同意使用说明之后才创建平台账号与同步会话，不在同意前读取登录态。
 - 播放控件和歌词两步的实机预览复用真实的 `AppNowPlayingOverlay`、`NowPlayingScreen` 和 `LyricsScreen`，通过 `StartupPreviewPlaybackSource` 播放内存中的示例歌曲，不改动真实播放器、队列、历史和音频焦点。
-- 播放页与歌词页通过 `LocalNowPlayingPlaybackSource` 读写播放状态，默认实现转发 `PlayerManager`。给播放页新增状态读取或播放操作时加到该接口，不在页面里直接调用 `PlayerManager`。会改动真实数据的入口（队列、定时、音量、加歌单、评论、更多操作、歌词分享）受 `secondaryActionsEnabled` 控制。
+- 播放页与歌词页通过 `LocalNowPlayingPlaybackSource` 读写播放状态，默认实现转发 `PlayerManager`。给播放页新增状态读取或播放操作时加到该接口，不在页面里直接调用 `PlayerManager`。会改动真实数据的入口（队列、定时、音量、加歌单、评论、更多操作、歌词分享）受 `secondaryActionsEnabled` 控制。示例播放页的按钮都要有点按反馈：歌词按钮照常切换页面，爱心只在内存里切换，其余按钮通过 `rememberPreviewNotice` 提示完成引导后可用。
 
 **`modules/platform/src/main/java/moe/ouom/neriplayer/platform/`**
 
@@ -554,7 +562,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 首页、搜索与平台
 
 - `Explore` 由网易精选歌单、YouTube Music 歌单，以及网易 / Bilibili / YouTube Music 的按平台独立搜索组成，不做混合聚合搜索。
-- `Home` 在中文默认模式下展示本地继续播放、网易云全部可用推荐源和雷达歌单，国际化模式下优先展示 YouTube Music 首页货架。
+- `Home` 在中文默认模式下展示本地继续播放、网易云全部可用推荐源和雷达歌单，使用地区为海外时优先展示 YouTube Music 首页货架。
 - `Library` 中的 QQ 音乐入口仍是占位。
 - 本地艺术家分类由本地已导入 / 已保存歌曲的展示艺术家聚合而成，不是在线艺术家资料库。
 - 网易云艺术家详情依赖网易云 artist 元数据和接口。
@@ -748,7 +756,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
    - `SettingsPlaybackControlLayout.kt`：播放控件位置和尺寸的对话框状态与偏好变更决策。
    - `SettingsPersonalizationContent.kt`：个性化和歌词外观卡片，按卡片独立订阅设置流。
 7. 新增或改名设置时，同步补齐：
-   - 中英文字符串
+   - 全部 15 种语言的字符串。`values/` 是英文，简体中文在 `values-zh/`，缺任何一种语言 lint 都不会通过。只在调试版出现的文字放进文件名带 `debug` 的资源文件，只写中英文
    - `SettingsSearchIndex.kt` 搜索关键词
    - 设置页可见性 / 过滤测试
    - `AutoSettingsGeneratedTest`
@@ -849,6 +857,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 4. 日语歌词翻译间距区分假名和普通 CJK 文本。修改时同时检查 app 侧 `resolveLyricTranslationExtraGap` 与 `:accompanist-lyrics-ui` 子模块的 `resolveJapaneseLyricTranslationTopPadding`。
 5. 长按歌词打开分享面板。修改手势时，同时检查点击跳转、手动歌词偏移和高级歌词视口滚动。
 6. 歌词卡片通过 `FileProvider` 分享缓存文件。修改输出位置时，同步检查 `file_paths.xml` 和缓存清理。
+7. 简繁转换由 `lyric_chinese_conversion_enabled` 设置控制，只在显示时进行：播放页经 `LoadedLyricsState.inScript`，悬浮、蓝牙等外部歌词经 `ReaderLyricScript`。保存、下载、编辑、局域网共享和逐字对齐一律使用原文；歌词卡片和复制的文字与页面上显示的一致。
+8. 转换表 `modules/lyrics/src/main/resources/chinese-script/` 由 `python3 -B tools_pub/lyrics/chinese_script_tables.py` 从固定版本的 OpenCC 词典生成，不要手改。换字前后长度必须一致，否则逐字时间会错位。简转繁只保留逐字转换会转错的词，以及防止跨词误配的常用词（少了“思念”，“思念的”会变成“思唸的”）。
+9. 日文和韩文歌里也有只写汉字的句子，不能当成中文转换。出现日文不写的字（你、这、们等）的句子一定是中文，其余只有汉字的句子要看上下文。原文和译文的先后整首歌都一样，所以把同一时刻的第一行归为一份，后面的行归为另一份，分开判断。这一份夹着假名或谚文时，要出现过日文不写的字，并且只有汉字的行超过外文行的一半，才算中文。没有夹着时直接算中文；只有另一份是外文、这一份又从没出现过那些字时，才要求行数超过对方外文行的一半，避免误改同时唱的日文和声。
 
 #### 10. 修改存储占用与缓存清理
 
@@ -926,7 +937,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
 2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
-4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、中英文字符串和 `LauncherShortcutsTest`。
+4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、各语言字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。
 6. 歌单批量导出、删除撤销和同步删除记录相互关联。修改任一项时，同时检查：
    - `PlaylistExportSheetTest`

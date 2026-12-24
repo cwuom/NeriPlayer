@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
 import moe.ouom.neriplayer.ui.navigation.AppStartupDestinationEffect
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
@@ -59,6 +60,8 @@ import moe.ouom.neriplayer.ui.playback.visual.AppNowPlayingOverlay
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayBackground
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayCover
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
+import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
+import moe.ouom.neriplayer.ui.screen.mod.page.ModPageOpener
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreen
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -69,6 +72,7 @@ import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.navigation.AppInteractionQuiet
 import moe.ouom.neriplayer.ui.navigation.rememberAppMainTabRetention
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingPreparation
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 
 /**
  * 主界面场景：背景层、导航层、播放页覆盖层、主题揭示和全局弹窗按层级叠放，
@@ -113,10 +117,13 @@ internal fun NeriAppScene(
     )
     val interactionQuiet = remember { AppInteractionQuiet() }
     CompositionLocalProvider(
+        LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
         LocalSharedCoverFlight provides sceneTheme.sharedCoverFlight,
         LocalHasCustomBackground provides prefs.hasCustomBackground,
-        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled
+        LocalPredictiveBackPreviewEnabled provides style.predictiveBackPreviewEnabled,
+        LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }
     ) {
+    ModPageOpener(detail::navigateToModPage)
     AppGlassHost(sceneTheme.glass, activeAdvancedGlassOwners, prefs.hasCustomBackground) {
         Box(modifier = Modifier.fillMaxSize().then(interactionQuiet.observer)) {
             AppSceneBackground(
@@ -471,7 +478,8 @@ internal fun AppNowPlayingLayer(
             colorSpec = sceneTheme.palette.colorSpec,
             uiStyle = style.uiStyle,
             liquidGlass = sceneTheme.glass.controller.isLiquidGlassEnabled,
-            enhancedEffects = sceneTheme.glass.enhancedVisualEffectsActive
+            enhancedEffects = sceneTheme.glass.enhancedVisualEffectsActive,
+            mod = LocalModVisuals.current?.appearance?.theme
         ),
         background = NowPlayingOverlayBackground(
             blurEnabled = prefs.nowPlayingCoverBlurBackgroundEnabled,

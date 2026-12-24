@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligenceRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.RETURNS_DEFAULTS
@@ -55,7 +56,7 @@ class PlaylistSwitchHeartbeatTest {
         fixture.startHeartbeatOn(fixture.original)
         assertEquals(listOf(1L, 101L, 102L, 2L, 3L), fixture.queueIds())
 
-        fixture.commands.playPlaylistImpl(fixture.other, 0)
+        assertTrue(fixture.commands.playPlaylistImpl(fixture.other, 0))
         runCurrent()
 
         assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
@@ -98,19 +99,56 @@ class PlaylistSwitchHeartbeatTest {
         fixture.startHeartbeatOn(fixture.original)
         fixture.blocked = true
 
-        fixture.commands.playPlaylistImpl(fixture.other, 0)
+        assertFalse(fixture.commands.playPlaylistImpl(fixture.other, 0))
         runCurrent()
 
         assertEquals(HeartbeatMode.ON, fixture.heartbeat.heartbeatMode)
         assertEquals(listOf(1L, 101L, 102L, 2L, 3L), fixture.queueIds())
     }
 
+    @Test
+    fun `whoever starts a playlist hears about it only once it really starts`() = runTest {
+        val fixture = Fixture(this)
+        var starts = 0
+        fun start() = fixture.commands.playPlaylistImpl(fixture.other, 0, onStarting = { starts++ })
+        fixture.blocked = true
+        assertFalse(start())
+        fixture.blocked = false
+        fixture.asksAboutVolume = true
+        assertFalse(start())
+        assertEquals("the user has not said yes", 0, starts)
+
+        fixture.confirmed()
+        assertEquals(1, starts)
+        assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
+        fixture.asksAboutVolume = false
+        assertTrue(start())
+        assertEquals(2, starts)
+    }
+
+    @Test
+    fun `a queue continued from another device keeps its order and position even in shuffle mode`() = runTest {
+        val fixture = Fixture(this)
+        fixture.queue.setShuffleMode(true)
+
+        fixture.commands.playPlaylistImpl(fixture.other, 1, continueFromMs = 42_000L)
+
+        assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
+        assertEquals(1, fixture.queue.snapshot().currentIndex)
+        // 参数依次是序号、起始位置，最后一个是能不能改用本机记住的位置
+        val start = fixture.starts.single()
+        assertEquals(listOf(1, 42_000L, false), listOf(start[0], start[1], start.last()))
+    }
+
     private class Fixture(private val scope: TestScope) {
+        val starts = mutableListOf<List<Any?>>()
         val original = listOf(song(1L), song(2L), song(3L))
         val other = listOf(song(11L), song(12L), song(13L))
         private val recommendations = listOf(song(101L), song(102L))
 
         var blocked = false
+        var asksAboutVolume = false
+        var confirmed: () -> Unit = {}
         var selections = 0
         var selectionGate: CompletableDeferred<Unit>? = null
 
@@ -118,7 +156,7 @@ class PlaylistSwitchHeartbeatTest {
         private val playbackStatus = PlaybackStatusOwner()
         private val playbackResume = mock(PlaybackResumeOwner::class.java)
         private val playbackAttempt = mock(PlaybackAttemptOwner::class.java)
-        private val queue = PlayerQueueStateStore(AppQueueSongIdentity)
+        val queue = PlayerQueueStateStore(AppQueueSongIdentity)
         private val queueSessionBindings = PlayerQueueSessionBindings(queue)
 
         val heartbeat = PlaybackHeartbeat(
@@ -181,7 +219,10 @@ class PlaylistSwitchHeartbeatTest {
             heartbeat = heartbeat,
             // 起播时发布当前歌，心动模式由此检查要不要补歌，与 PlayerManager 的接线一致
             songPlaybackStart = mock(SongPlaybackStart::class.java) { call ->
-                if (call.method.name == "playAtIndex") publishCurrentSong(call.getArgument(0))
+                if (call.method.name == "playAtIndex") {
+                    starts += call.arguments.toList()
+                    publishCurrentSong(call.getArgument(0))
+                }
                 RETURNS_DEFAULTS.answer(call)
             },
             queueNavigation = mock(PlaybackQueueNavigation::class.java),
@@ -196,7 +237,7 @@ class PlaylistSwitchHeartbeatTest {
                     commandSource: PlaybackCommandSource,
                     bypassWarning: Boolean,
                     continuePlayback: () -> Unit,
-                ) = false
+                ) = (asksAboutVolume && !bypassWarning).also { if (it) confirmed = continuePlayback }
             },
         )
 

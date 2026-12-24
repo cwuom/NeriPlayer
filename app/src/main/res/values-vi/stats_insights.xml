@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">Đang nghe nhiều</string>
+    <string name="stats_rank_description">Tỷ lệ thời gian nghe</string>
+    <string name="stats_artist_tab">Nghệ sĩ · %1$s</string>
+    <string name="stats_album_tab">Album · %1$s</string>
+    <string name="stats_spotlight">Bài nghe lâu nhất</string>
+    <string name="stats_weekday_mode">Thứ</string>
+    <string name="stats_hour_mode">Giờ</string>
+    <string name="stats_rhythm">Nhịp nghe nhạc</string>
+    <string name="stats_peak">Cao điểm</string>
+    <string name="stats_previous_slot">Khung giờ trước</string>
+    <string name="stats_next_slot">Khung giờ sau</string>
+    <string name="stats_active_days">Số ngày có nghe</string>
+    <string name="stats_daily_average">Trung bình mỗi ngày nghe</string>
+    <string name="stats_play_average">Trung bình mỗi lượt</string>
+    <string name="stats_share_label">Tỷ lệ thời gian</string>
+    <string name="stats_exact_duration">%1$d giờ %2$d phút %3$d giây</string>
+    <string name="stats_short_hour">%1$d giờ %2$d ph</string>
+    <string name="stats_short_min">%1$d ph</string>
+    <string name="stats_short_sec">%1$d giây</string>
+    <string name="stats_rank_detail_close">Đóng</string>
+    <string name="stats_chart_selected">%1$s, đã nghe %2$s</string>
+    <string name="stats_rank_more">Xem top %1$d</string>
+    <string name="stats_rank_less">Thu gọn</string>
+    <string name="stats_top_track_action">Phát %1$s</string>
+    <string name="stats_since_date">Ghi nhận từ %1$s</string>
+    <string name="stats_exact_minutes">%1$d ph %2$d giây</string>
+    <string name="stats_album_rank">Album · Hạng %1$d</string>
+    <string name="stats_artist_rank">Nghệ sĩ · Hạng %1$d</string>
+</resources>

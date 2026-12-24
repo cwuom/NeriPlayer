@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -25,6 +26,7 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.ui.navigation.startupHomeAvailability
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueDiagnostics
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
+import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeUsageSnapshot
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.isSettingsHomeStartAvailable
 
@@ -59,6 +61,7 @@ internal class NeriAppPreferences(
     nowPlayingCoverBlurAmount: State<Float>,
     nowPlayingCoverBlurDarken: State<Float>,
     lyricFontScales: State<LyricFontScales>,
+    lyricLineSpacingScale: State<Float>,
     backgroundImageUri: State<String?>,
     backgroundImageBlur: State<Float>,
     backgroundImageAlpha: State<Float>,
@@ -101,6 +104,7 @@ internal class NeriAppPreferences(
     val nowPlayingCoverBlurAmount by nowPlayingCoverBlurAmount
     val nowPlayingCoverBlurDarken by nowPlayingCoverBlurDarken
     val lyricFontScales by lyricFontScales
+    val lyricLineSpacingScale by lyricLineSpacingScale
     val backgroundImageUri by backgroundImageUri
     val backgroundImageBlur by backgroundImageBlur
     val backgroundImageAlpha by backgroundImageAlpha
@@ -188,6 +192,9 @@ internal fun rememberNeriAppPreferences(
     val lyricFontScales = repo.lyricFontScalesFlow.collectAsStateWithLifecycle(
         initialValue = repo.defaultLyricFontScales
     )
+    val lyricLineSpacingScale = repo.lyricLineSpacingScaleFlow.collectAsStateWithLifecycle(
+        initialValue = DEFAULT_LYRIC_LINE_SPACING_SCALE
+    )
     val backgroundImageUri = repo.backgroundImageUriFlow.collectAsStateWithLifecycle(initialValue = null)
     val backgroundImageBlur = repo.backgroundImageBlurFlow.collectAsStateWithLifecycle(initialValue = 0f)
     val backgroundImageAlpha = repo.backgroundImageAlphaFlow.collectAsStateWithLifecycle(initialValue = 0.3f)
@@ -241,6 +248,7 @@ internal fun rememberNeriAppPreferences(
             nowPlayingCoverBlurAmount = nowPlayingCoverBlurAmount,
             nowPlayingCoverBlurDarken = nowPlayingCoverBlurDarken,
             lyricFontScales = lyricFontScales,
+            lyricLineSpacingScale = lyricLineSpacingScale,
             backgroundImageUri = backgroundImageUri,
             backgroundImageBlur = backgroundImageBlur,
             backgroundImageAlpha = backgroundImageAlpha,
@@ -295,10 +303,11 @@ internal fun rememberAppHomeAvailability(
         hasRecentUsage = homeHasRecentUsage,
         showBilibili = prefs.showHomeBilibiliCard
     )
-    val homeAvailable = startupHomeAvailability(
+    val nativeAvailable = startupHomeAvailability(
         internationalizationEnabled, activeInternationalLayout,
         homeHasRecentUsage.takeIf { homeUsageSnapshot.isLoaded }, domesticHomeAvailable
     )
+    val homeAvailable = if (nativeAvailable == false) rememberHomeHeldByMods() else nativeAvailable
     return AppHomeAvailability(
         usageSnapshot = homeUsageSnapshot,
         hasRecentUsage = homeHasRecentUsage,

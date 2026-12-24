@@ -11,6 +11,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.compose.AsyncImagePainter
+import moe.ouom.neriplayer.ui.playback.visual.mod.modShaderBackdrop
 import moe.ouom.neriplayer.ui.view.HyperBackground
 
 internal data class NowPlayingBackdropFrame(
@@ -39,11 +40,13 @@ internal fun NowPlayingBackdropLayers(frame: NowPlayingBackdropFrame) {
             accentCoverUrl,
             frame.cover.songKey,
             true,
-            frame.cover.assetRefreshKey,
+            31 * frame.cover.assetRefreshKey + frame.cover.retryKey,
             frame.background.offlineMode
         ),
         modifier = Modifier.fillMaxSize()
     )
+    // 打开一个带背景的模组就是想看它，不再受内置背景的开关影响
+    if (modShaderBackdrop()) return
     if (useBlur) {
         NowPlayingBlurredBackdrop(frame)
     } else {
@@ -138,8 +141,8 @@ private fun NowPlayingDynamicBackdrop(frame: NowPlayingBackdropFrame) {
             .graphicsLayer { alpha = 0.80f },
         isDark = true,
         coverUrl = frame.cover.url,
-        refreshKey = frame.cover.assetRefreshKey,
+        refreshKey = frame.cover.retryKey,
         offlineMode = frame.background.offlineMode,
-        coverIdentityKey = frame.cover.songKey
+        coverIdentityKey = "${frame.cover.songKey}:${frame.cover.assetRefreshKey}"
     )
 }

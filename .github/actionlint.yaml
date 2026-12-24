@@ -1,0 +1,4 @@
+self-hosted-runner:
+  labels:
+    # GitHub 自己的机器，actionlint 还不认识这个名字
+    - xcode-27

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">不明なアーティスト</string>
+    <string name="music_get_detail_failed">詳細を取得できません</string>
+    <string name="music_edit_info">曲情報を編集</string>
+    <string name="music_edit_cover">アートワークを編集</string>
+    <string name="music_edit_title">タイトルを編集</string>
+    <string name="music_edit_artist">アーティストを編集</string>
+    <string name="music_cover_url">画像のURL</string>
+    <string name="music_cover_url_hint">画像のURLを入力</string>
+    <string name="music_auto_fill">自動入力</string>
+    <string name="music_auto_fill_custom_title">検索用の曲名</string>
+    <string name="music_auto_fill_custom_title_hint">自動入力の検索に使う曲名を入力</string>
+    <string name="music_save_changes">保存</string>
+    <string name="music_select_result">検索結果を選択</string>
+    <string name="music_edit_lyrics">歌詞を編集</string>
+    <string name="music_auto_fill_select">入力する項目を選択</string>
+    <string name="music_auto_fill_lyrics">歌詞を入力</string>
+    <string name="music_auto_fill_cover">画像を入力</string>
+    <string name="music_auto_fill_title">曲名を入力</string>
+    <string name="music_auto_fill_artist">歌手を入力</string>
+    <string name="cover_download_unavailable">保存できる画像がありません</string>
+    <string name="cover_download_success">画像を保存しました：%s</string>
+    <string name="cover_download_failed">画像を保存できません：%s</string>
+    <string name="music_cover_import_failed">選択した画像を読み込めません</string>
+    <string name="cover_download_permission_required">画像を保存する前にストレージの権限を許可してください</string>
+    <string name="cover_preview_unavailable">プレビューできる画像がありません</string>
+    <string name="cover_preview_title">アートワーク</string>
+    <string name="cover_preview_image_content_description">曲のアートワーク（原寸）</string>
+    <string name="cover_preview_image_content_description_named">%sのアートワーク（原寸）</string>
+    <string name="cover_preview_zoom_hint">ピンチで拡大・ドラッグで移動</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">拡大をリセット</string>
+    <string name="music_view_album">アルバム %s を表示</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">登录后才能播放这首歌</string>
+    <string name="mod_play_refused">这首歌现在放不了</string>
+    <string name="mod_cast_no_file">这首歌的音源不支持投送</string>
+    <string name="mod_quality_follow">跟随应用的设置</string>
+</resources>

@@ -11,6 +11,8 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lifecycle.recordStorageCacheOwner
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModLevelOption
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackQualityOption
@@ -48,7 +50,11 @@ internal data class CachedPlaybackDescriptor(
     val qualityOptionKeys: List<String>,
     val expectedContentLength: Long?,
     val representationIdentity: String?,
-    val representationFingerprint: String
+    val representationFingerprint: String,
+    /** 只用于显示，不参与比较：换个名字的同一份音频仍然可用 */
+    val sourceName: String? = null,
+    /** 模组自己起的音质名字，同样只用于显示。模组卸载以后还说得出缓存的是哪一档 */
+    val ownLevels: List<ModLevelOption> = emptyList()
 )
 
 internal fun cachedPlaybackDescriptorFromAudioInfo(
@@ -71,9 +77,17 @@ internal fun cachedPlaybackDescriptorFromAudioInfo(
             .distinct(),
         expectedContentLength = expectedContentLength?.takeIf { it > 0L },
         representationIdentity = representationIdentity.normalizedDescriptorValue(),
-        representationFingerprint = ""
+        representationFingerprint = "",
+        sourceName = audioInfo.sourceName.normalizedDescriptorValue(),
+        ownLevels = ownLevelsOf(audioInfo)
     )
     return descriptor.copy(representationFingerprint = descriptor.fingerprint())
+}
+
+private fun ownLevelsOf(audioInfo: PlaybackAudioInfo): List<ModLevelOption> {
+    val current = audioInfo.qualityKey?.let { ModLevelOption(it, audioInfo.qualityLabel) }
+    return (audioInfo.qualityOptions.map { ModLevelOption(it.key, it.label, it.detail) } + listOfNotNull(current))
+        .filter { ModQualityKey.idOf(it.key) != null }.distinctBy(ModLevelOption::key)
 }
 
 private fun String?.normalizedDescriptorValue(): String? = this
@@ -143,15 +157,13 @@ internal fun CachedPlaybackDescriptor.toPlaybackAudioInfo(
 ): PlaybackAudioInfo? {
     if (version != CACHED_PLAYBACK_DESCRIPTOR_VERSION) return null
     if (representationFingerprint != fingerprint()) return null
-    val options = qualityOptionKeys.map { key ->
-        PlaybackQualityOption(key, qualityLabelForCachedSource(source, key, getLocalizedString))
-    }
+    val names = ownLevels.associateBy(ModLevelOption::key)
+    fun labelOf(key: String) = names[key]?.title ?: qualityLabelForCachedSource(source, key, getLocalizedString)
+    val options = qualityOptionKeys.map { key -> PlaybackQualityOption(key, labelOf(key), names[key]?.detail) }
     return PlaybackAudioInfo(
         source = source,
         qualityKey = qualityKey,
-        qualityLabel = qualityKey?.let {
-            qualityLabelForCachedSource(source, it, getLocalizedString)
-        },
+        qualityLabel = qualityKey?.let(::labelOf),
         qualityOptions = options,
         codecLabel = if (source == PlaybackAudioSource.SUBSONIC &&
             mimeType in setOf("audio/mp4", "audio/m4a", "audio/x-m4a")) "M4A" else codecLabel,
@@ -159,7 +171,8 @@ internal fun CachedPlaybackDescriptor.toPlaybackAudioInfo(
         bitrateKbps = bitrateKbps,
         sampleRateHz = sampleRateHz,
         bitDepth = bitDepth,
-        channelCount = channelCount
+        channelCount = channelCount,
+        sourceName = sourceName
     )
 }
 
@@ -169,7 +182,7 @@ private fun qualityLabelForCachedSource(
     getLocalizedString: (Int) -> String
 ): String {
     return when (source) {
-        PlaybackAudioSource.NETEASE -> qualityLabelForNetease(key, getLocalizedString)
+        PlaybackAudioSource.NETEASE, PlaybackAudioSource.MOD -> qualityLabelForNetease(key, getLocalizedString)
         PlaybackAudioSource.BILIBILI -> qualityLabelForBili(key, getLocalizedString)
         PlaybackAudioSource.YOUTUBE_MUSIC -> qualityLabelForYouTube(key, getLocalizedString)
         PlaybackAudioSource.SUBSONIC -> getLocalizedString(moe.ouom.neriplayer.common.R.string.server_quality_original)
@@ -193,9 +206,23 @@ internal fun encodeCachedPlaybackDescriptor(
         put("qualityOptionKeys", JSONArray(descriptor.qualityOptionKeys))
         putNullable("expectedContentLength", descriptor.expectedContentLength)
         putNullable("representationIdentity", descriptor.representationIdentity)
+        putNullable("sourceName", descriptor.sourceName)
         put("representationFingerprint", descriptor.representationFingerprint)
+        if (descriptor.ownLevels.isNotEmpty()) put(OWN_LEVELS, encodeOwnLevels(descriptor.ownLevels))
     }.toString()
 }
+
+private fun encodeOwnLevels(levels: List<ModLevelOption>) = JSONArray().apply {
+    for (level in levels) put(JSONObject().put("key", level.key).putNullable("title", level.title).putNullable("detail", level.detail))
+}
+
+private fun JSONObject.ownLevels(): List<ModLevelOption> {
+    val levels = optJSONArray(OWN_LEVELS) ?: return emptyList()
+    return (0 until levels.length()).mapNotNull(levels::optJSONObject)
+        .map { ModLevelOption(it.optString("key"), it.optNullableString("title"), it.optNullableString("detail")) }
+}
+
+private const val OWN_LEVELS = "ownLevels"
 
 internal fun decodeCachedPlaybackDescriptor(raw: String?): CachedPlaybackDescriptor? {
     if (raw.isNullOrBlank()) return null
@@ -221,14 +248,14 @@ internal fun decodeCachedPlaybackDescriptor(raw: String?): CachedPlaybackDescrip
             qualityOptionKeys = qualityOptionKeys,
             expectedContentLength = json.optNullableLong("expectedContentLength"),
             representationIdentity = json.optNullableString("representationIdentity"),
-            representationFingerprint = json.optString("representationFingerprint")
+            representationFingerprint = json.optString("representationFingerprint"),
+            sourceName = json.optNullableString("sourceName"),
+            ownLevels = json.ownLevels()
         )
     }.getOrNull()
 }
 
-private fun JSONObject.putNullable(key: String, value: Any?) {
-    put(key, value ?: JSONObject.NULL)
-}
+private fun JSONObject.putNullable(key: String, value: Any?): JSONObject = put(key, value ?: JSONObject.NULL)
 
 private fun JSONObject.optNullableString(key: String): String? {
     if (!has(key) || isNull(key)) return null

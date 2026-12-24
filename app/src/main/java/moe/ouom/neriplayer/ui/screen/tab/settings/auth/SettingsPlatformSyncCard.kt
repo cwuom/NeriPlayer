@@ -14,14 +14,19 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 
+/** [hideSignedOutPlatforms] 为 true 时不显示没登录的网易云和 B 站，海外用户用不上这些开关 */
 @Composable
 internal fun SettingsPlatformSyncCard(
     neteaseSignedIn: Boolean,
     biliSignedIn: Boolean,
-    serverConfigured: Boolean = false
+    serverConfigured: Boolean = false,
+    hideSignedOutPlatforms: Boolean = false
 ) {
+    val showNetease = neteaseSignedIn || !hideSignedOutPlatforms
+    val showBili = biliSignedIn || !hideSignedOutPlatforms
     SettingsAccountCardSurface(modifier = Modifier.testTag("settingsPlatformSyncCard")) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -38,31 +43,44 @@ internal fun SettingsPlatformSyncCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            PlatformSyncSwitch(
-                setting = AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled,
-                enabled = neteaseSignedIn,
-                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required
-            )
-            PlatformSyncSwitch(
-                setting = AutoSettingsSchema.playback.biliPlayHistorySyncEnabled,
-                enabled = biliSignedIn,
-                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required
-            )
+            if (showNetease) AccountSyncSwitch(AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled, neteaseSignedIn)
+            if (showBili) AccountSyncSwitch(AutoSettingsSchema.playback.biliPlayHistorySyncEnabled, biliSignedIn)
             PlatformSyncSwitch(
                 setting = AutoSettingsSchema.playback.serverPlayHistorySyncEnabled,
                 enabled = serverConfigured,
                 disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_server_required
             )
-            FavoriteTargetSetting()
-            PlatformSyncSwitch(
+            ServerFavoriteSyncSwitch(enabled = serverConfigured)
+            FavoriteTargetSetting(hideUnusedNetease = !showNetease)
+            if (showNetease) AccountSyncSwitch(
                 setting = AutoSettingsSchema.playback.neteasePlaylistSyncEnabled,
-                testTag = "settingsNeteasePlaylistSync",
-                enabled = neteaseSignedIn,
-                disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required
+                signedIn = neteaseSignedIn,
+                testTag = "settingsNeteasePlaylistSync"
             )
         }
     }
 }
+
+/** 海外用户没登录的平台不显示同步开关，设置搜索里也不该出现 */
+internal fun signedOutSyncSettingKeys(signedOut: Set<LibraryTab>): Set<String> = buildSet {
+    if (LibraryTab.NETEASE in signedOut) {
+        add(AutoSettingsSchema.playback.neteasePlayHistorySyncEnabled.key)
+        add(AutoSettingsSchema.playback.neteasePlaylistSyncEnabled.key)
+    }
+    if (LibraryTab.BILI in signedOut) add(AutoSettingsSchema.playback.biliPlayHistorySyncEnabled.key)
+}
+
+@Composable
+private fun AccountSyncSwitch(
+    setting: AutoSettingSpec<Boolean>,
+    signedIn: Boolean,
+    testTag: String = "settingsPlayHistorySync:${setting.key}"
+) = PlatformSyncSwitch(
+    setting = setting,
+    enabled = signedIn,
+    disabledDescriptionRes = CoreCommonR.string.settings_play_history_sync_sign_in_required,
+    testTag = testTag
+)
 
 @Composable
 private fun PlatformSyncSwitch(

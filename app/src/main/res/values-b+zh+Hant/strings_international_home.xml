@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">內容與發現</string>
+    <string name="youtube_featured_playlists">精選播放清單</string>
+    <string name="youtube_community_playlists">社群播放清單</string>
+    <string name="youtube_home_no_items">目前內容偏好和首頁設定下尚無推薦。</string>
+    <string name="youtube_explore_no_playlists">目前沒有可顯示的播放清單。可以搜尋歌曲、藝人或專輯。</string>
+    <string name="international_home_all">全部</string>
+    <string name="international_home_offline">離線模式</string>
+    <string name="international_home_disabled">YouTube Music 已關閉</string>
+    <string name="international_home_open_general">開啟通用設定</string>
+    <string name="international_home_no_category">已載入的推薦中沒有此類內容。</string>
+    <string name="international_home_no_history">尚無最近播放</string>
+    <string name="youtube_sign_in">登入 YouTube</string>
+    <string name="home_feed_failed_title">推薦載入失敗</string>
+    <string name="home_feed_empty_title">尚無推薦</string>
+    <string name="home_feed_offline_hint">關閉離線模式後會顯示線上推薦</string>
+    <string name="home_feed_disabled_hint">在通用設定中開啟 YouTube 後會顯示推薦</string>
+    <string name="home_feed_retry">重試</string>
+</resources>

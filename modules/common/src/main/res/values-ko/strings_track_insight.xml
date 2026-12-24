@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">행복</string>
+    <string name="music_mood_energetic">활기</string>
+    <string name="music_mood_euphoric">황홀</string>
+    <string name="music_mood_passionate">열정</string>
+    <string name="music_mood_confident">자신감</string>
+    <string name="music_mood_sweet">달콤</string>
+    <string name="music_mood_romantic">로맨틱</string>
+    <string name="music_mood_healing">힐링</string>
+    <string name="music_mood_relaxed">편안</string>
+    <string name="music_mood_calm">차분</string>
+    <string name="music_mood_dreamy">몽환</string>
+    <string name="music_mood_longing">그리움</string>
+    <string name="music_mood_lonely">외로움</string>
+    <string name="music_mood_sad">슬픔</string>
+    <string name="music_mood_heartbroken">상심</string>
+    <string name="music_mood_melancholy">우울</string>
+    <string name="music_mood_tense">긴장</string>
+    <string name="track_insight_jump_to_chorus">후렴으로 이동</string>
+    <string name="track_insight_mood_title">음악 분위기</string>
+    <string name="track_insight_mood_coverage">%2$s곡 중 %1$s곡 인식됨</string>
+    <string name="track_insight_mood_tags">장르 및 태그</string>
+    <string name="track_insight_mood_spectrum">분위기 분포: %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">출처: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">출처: 후렴은 %1$s, 분위기는 %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">후렴 %1$s</string>
+</resources>

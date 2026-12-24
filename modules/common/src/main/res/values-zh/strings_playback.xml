@@ -43,6 +43,8 @@
     <string name="player_loud_volume_risk_elevated">需注意</string>
     <string name="player_loud_volume_risk_high">高风险</string>
     <string name="player_loud_volume_risk_critical">极高风险</string>
+    <string name="player_usb_exclusive_blocked_hint">可以检查设备后重试，或关闭 USB 独占，改用系统输出继续播放。</string>
+    <string name="player_usb_exclusive_turn_off_and_play">关闭独占并继续播放</string>
     <string name="player_shuffle_play">随机播放</string>
     <string name="player_play_all">全部播放</string>
     <string name="player_play_selected">播放所选</string>
@@ -137,7 +139,6 @@
 
     <!-- DLNA Lossless Casting -->
     <string name="dlna_section_title">DLNA 无损投送</string>
-    <string name="dlna_local_output">本机播放</string>
     <string name="dlna_switch_to_local">切回本机</string>
     <string name="dlna_scan_devices">扫描设备</string>
     <string name="dlna_scanning">正在搜索局域网设备…</string>
@@ -185,6 +186,7 @@
     <string name="dlna_err_listen_together_active">正在一起听，请先退出房间再投送到 DLNA 设备</string>
     <string name="dlna_err_login_required">需要登录对应平台账号后才可投送此曲目</string>
     <string name="dlna_err_no_playable_url">无法获取「%1$s」的有效播放地址</string>
+    <string name="dlna_err_radio">电台不能投放到其他设备</string>
     <string name="dlna_err_materialize_failed">无法缓存或读取音频流，请检查网络或文件权限</string>
     <string name="dlna_err_no_lan_ip">未检测到可用的局域网 IPv4 接口，请确认手机与设备在同一 Wi-Fi 下</string>
     <string name="dlna_err_set_uri_failed">推送媒体地址到设备失败：%1$s</string>
@@ -192,4 +194,5 @@
     <string name="dlna_err_cached_format_unsupported">本机缓存音频格式（%1$s）不受当前 DLNA 设备支持，且离线状态下无法获取兼容音源</string>
     <string name="dlna_device_options">打开设备选项</string>
     <string name="dlna_remove_manual_device">删除手动设备</string>
+    <string name="player_queue_refused_by_mod">模组没有允许播放队列里的任何一首歌</string>
 </resources>

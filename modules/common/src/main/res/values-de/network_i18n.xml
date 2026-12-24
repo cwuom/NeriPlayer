@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_custom_proxy">Eigener Proxy</string>
+    <string name="settings_custom_proxy_desc">Für neue Anfragen, Wiedergabe und Downloads. Ohne Authentifizierung.</string>
+    <string name="network_proxy_off">Aus</string>
+    <string name="network_proxy_disabled">Eigener Proxy aus</string>
+    <string name="network_proxy_priority">Der eigene Proxy ist aktiv.</string>
+    <string name="network_proxy_host">Hostname oder IP-Adresse</string>
+    <string name="network_proxy_port">Port (1–65535)</string>
+    <string name="settings_dns_over_https">DNS over HTTPS (DoH)</string>
+    <string name="settings_dns_over_https_desc">Für neue Verbindungen. Nicht für lokale Namen oder hinter einem Proxy.</string>
+    <string name="network_system_dns">System-DNS</string>
+    <string name="network_custom_dns">Eigener Anbieter</string>
+    <string name="network_resolver_url">HTTPS-Resolver-URL</string>
+    <string name="network_webview_proxy_unavailable">WebView konnte den Proxy nicht nutzen. Aktualisiere Android System WebView oder deaktiviere eigenen Proxy und „Systemproxy umgehen“ und öffne die Anmeldung erneut.</string>
+</resources>

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="server_add_playlist_confirm_message">
+        <item quantity="one">Seçili şarkı “%2$s” listesine eklensin mi?</item>
+        <item quantity="other">Seçili %1$d şarkı “%2$s” listesine eklensin mi?</item>
+    </plurals>
+    <plurals name="server_artist_album_count">
+        <item quantity="one">%1$d albüm</item>
+        <item quantity="other">%1$d albüm</item>
+    </plurals>
+</resources>

@@ -236,7 +236,7 @@ class ConfigFileManagerSectionImportTest {
 
     @Test
     fun `unknown languages are ignored and empty auth sections clear saved logins`() = runTest {
-        val result = importSections(""""language":{"code":"fr"},"neteaseAuth":{},"biliAuth":{},"youTubeAuth":{}""")
+        val result = importSections(""""language":{"code":"ar"},"neteaseAuth":{},"biliAuth":{},"youTubeAuth":{}""")
 
         assertEquals(AppConfigImportResult(0, 0, 0, 0, emptyList(), requiresActivityRecreate = false), result)
         verify(netease).clear()

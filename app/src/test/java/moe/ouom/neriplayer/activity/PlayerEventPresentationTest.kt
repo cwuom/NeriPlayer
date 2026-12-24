@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.activity
 
+import moe.ouom.neriplayer.data.model.extension.ModAction
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.StoragePermissionFallback
 import moe.ouom.neriplayer.data.model.playback.StoragePermissionScope
@@ -21,6 +22,21 @@ class PlayerEventPresentationTest {
         assertEquals(
             PlayerEventPresentation.Notice("preview only"),
             playerEventPresentation(PlayerEvent.ShowNotice("preview only"))
+        )
+    }
+
+    @Test
+    fun `a button of a mod stays next to its message`() {
+        val action = ModAction("a.b", login = true)
+        assertEquals(PlayerEventPresentation.ModDialog("failed", action), playerEventPresentation(PlayerEvent.ShowError("failed", action)))
+        assertEquals(PlayerEventPresentation.Notice("preview only", action), playerEventPresentation(PlayerEvent.ShowNotice("preview only", action)))
+    }
+
+    @Test
+    fun `playback blocked by USB exclusive offers a way to continue`() {
+        assertEquals(
+            PlayerEventPresentation.UsbExclusiveBlocked("no device"),
+            playerEventPresentation(PlayerEvent.UsbExclusivePlaybackBlocked("no device"))
         )
     }
 

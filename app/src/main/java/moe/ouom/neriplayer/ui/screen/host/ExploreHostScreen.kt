@@ -72,6 +72,8 @@ import moe.ouom.neriplayer.ui.navigation.rememberMainTabSceneRestoredEntry
 import moe.ouom.neriplayer.ui.screen.artist.NeteaseArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorDetailScreen
 import moe.ouom.neriplayer.ui.screen.artist.YouTubeMusicCreatorItemsScreen
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.source.modPlaylistDetailKey
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
@@ -109,15 +111,20 @@ internal sealed class ExploreSelectedItem {
     sealed class Server : ExploreSelectedItem() {
         abstract val contentKey: String
 
+        data class ModSongs(val playlist: ModPlaylist) : Server() {
+            override val contentKey: String get() = modPlaylistDetailKey(playlist)
+        }
+
         data class Album(val album: ServerAlbum) : Server() {
             override val contentKey: String get() = "server_album_${album.profileId}_${album.id}"
         }
 
-        data class Artist(val artist: ServerArtist) : Server() {
+        /** [parent] 是相似歌手的来处，返回时逐层退回 */
+        data class Artist(val artist: ServerArtist, val parent: Artist? = null) : Server() {
             override val contentKey: String get() = serverArtistDetailKey(artist)
         }
 
-        data class ArtistAlbum(val artist: ServerArtist, val album: ServerAlbum) : Server() {
+        data class ArtistAlbum(val from: Artist, val album: ServerAlbum) : Server() {
             override val contentKey: String get() = "server_artist_album_${album.profileId}_${album.id}"
         }
     }
@@ -134,7 +141,8 @@ private val ExploreSelectedItem?.navigationDepth: Int
         null -> 0
         is ExploreSelectedItem.NeteaseArtistAlbum -> 2
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> 2
-        is ExploreSelectedItem.Server.ArtistAlbum -> 2
+        is ExploreSelectedItem.Server.ArtistAlbum -> from.navigationDepth + 1
+        is ExploreSelectedItem.Server.Artist -> parent.navigationDepth + 1
         is ExploreSelectedItem.YouTubeMusic -> if (parentCreator == null) 1 else 2
         is ExploreSelectedItem.YouTubeMusicCreator -> if (parentCreator == null) 1 else 2
         else -> 1
@@ -147,9 +155,8 @@ internal fun resolveExploreSelectedDetailBackTarget(
         is ExploreSelectedItem.NeteaseArtistAlbum -> {
             ExploreSelectedItem.NeteaseArtist(selected.artist)
         }
-        is ExploreSelectedItem.Server.ArtistAlbum -> {
-            ExploreSelectedItem.Server.Artist(selected.artist)
-        }
+        is ExploreSelectedItem.Server.ArtistAlbum -> selected.from
+        is ExploreSelectedItem.Server.Artist -> selected.parent
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> {
             ExploreSelectedItem.YouTubeMusicCreator(selected.creator)
         }
@@ -323,11 +330,9 @@ internal fun ExploreHostScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .clipMainTabDetailCloseRoot(
-                                    detailCloseRootRevealFraction
-                                )
+                                .clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                         ) {
-                            ExploreScreen(
+                            ExploreModPlaylistOpener({ captureExploreScrollPosition(); openExploreSelectedItem(it) }) { ExploreScreen(
                                 gridState = gridState,
                                 topAppBarState = topAppBarState,
                                 reselectRequests = exploreRootReselectRequests,
@@ -335,9 +340,7 @@ internal fun ExploreHostScreen(
                                 onSearchQueryChange = { searchQuery = it },
                                 searchListState = searchListState,
                                 searchScrollContextKey = searchScrollContextKey,
-                                onSearchScrollContextKeyChange = {
-                                    searchScrollContextKey = it
-                                },
+                                onSearchScrollContextKeyChange = { searchScrollContextKey = it },
                                 serverListState = serverListState,
                                 serverScrollContextKey = serverScrollContextKey,
                                 onServerScrollContextKeyChange = {
@@ -385,7 +388,7 @@ internal fun ExploreHostScreen(
                                     captureExploreScrollPosition()
                                     openExploreSelectedItem(ExploreSelectedItem.Server.Artist(artist))
                                 }
-                            )
+                            ) }
                         }
                     } else {
                         when (current) {

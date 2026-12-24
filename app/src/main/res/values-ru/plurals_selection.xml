@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="one">%d выбранный трек не из NetEase и не синхронизирован</item>
+        <item quantity="few">%d выбранных трека не из NetEase и не синхронизированы</item>
+        <item quantity="many">%d выбранных треков не из NetEase и не синхронизированы</item>
+        <item quantity="other">%d выбранного трека не из NetEase и не синхронизированы</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="one">%d выбранный трек не из NetEase и не синхронизируется.</item>
+        <item quantity="few">%d выбранных трека не из NetEase и не синхронизируются.</item>
+        <item quantity="many">%d выбранных треков не из NetEase и не синхронизируются.</item>
+        <item quantity="other">%d выбранного трека не из NetEase и не синхронизируются.</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="one">Синхронизировать оставшийся %d трек с «%s»?</item>
+        <item quantity="few">Синхронизировать оставшиеся %d трека с «%s»?</item>
+        <item quantity="many">Синхронизировать оставшиеся %d треков с «%s»?</item>
+        <item quantity="other">Синхронизировать оставшиеся %d трека с «%s»?</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="one">Выбран %d</item>
+        <item quantity="few">Выбрано %d</item>
+        <item quantity="many">Выбрано %d</item>
+        <item quantity="other">Выбрано %d</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="one">Выбран %d трек</item>
+        <item quantity="few">Выбрано %d трека</item>
+        <item quantity="many">Выбрано %d треков</item>
+        <item quantity="other">Выбрано %d трека</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="one">Удалить %d трек? Это нельзя отменить.</item>
+        <item quantity="few">Удалить %d трека? Это нельзя отменить.</item>
+        <item quantity="many">Удалить %d треков? Это нельзя отменить.</item>
+        <item quantity="other">Удалить %d трека? Это нельзя отменить.</item>
+    </plurals>
+</resources>

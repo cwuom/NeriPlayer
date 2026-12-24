@@ -15,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,9 +50,11 @@ import moe.ouom.neriplayer.lyrics.offset.resolveEffectiveLyricOffsetMs
 import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.screen.lyrics.LyricsSecondaryLineMode
 import moe.ouom.neriplayer.ui.screen.lyrics.resolveLyricsSecondaryLineMode
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.LyricChineseConversionToggle
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private val LyricOffsetStepMsFloat = LYRIC_DEFAULT_OFFSET_STEP_MS.toFloat()
 
@@ -306,7 +307,7 @@ private fun LyricBehaviorActionLayer(
     lyricTranslationUsePhonetic: Boolean,
     onDismiss: () -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val alignment = LocalShownLyrics.current?.wordAlignment
     val actions = remember(song, offsetState, alignment) {
         LyricBehaviorActionOwner(scope, AppContainer.settingsRepo, song, offsetState) { alignment?.onOffsetCommitted() }
@@ -335,6 +336,7 @@ private fun LyricBehaviorActionLayer(
             actions.commitOffset()
             onDismiss()
         },
+        chineseConversion = { LyricChineseConversionToggle() },
         wordAlignment = { LyricWordAlignmentToggle() },
         calibration = { onCalibrated -> LyricOffsetCalibration(song, offsetState, onCalibrated) },
         preview = {
@@ -373,6 +375,7 @@ internal fun LyricBehaviorContent(
     onOffsetCommit: () -> Unit,
     onDismiss: () -> Unit,
     calibration: @Composable (onCalibrated: (Long) -> Unit) -> Unit,
+    chineseConversion: @Composable () -> Unit = {},
     wordAlignment: @Composable () -> Unit = {},
     preview: @Composable () -> Unit = {}
 ) {
@@ -392,6 +395,7 @@ internal fun LyricBehaviorContent(
                 checked = phoneticSwitchChecked,
                 onCheckedChange = onPhoneticChange
             )
+            chineseConversion()
             wordAlignment()
         }
         LyricOffsetControls(offsetState, onOffsetCommit, calibration)

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">Aggiornamenti dell\'app</string>
+    <string name="settings_app_update_desc">Controlli automatici, canali e aggiornamenti delta</string>
+    <string name="settings_app_update_check">Controlla in automatico</string>
+    <string name="settings_app_update_check_desc">Cerca nuove versioni all\'avvio</string>
+    <string name="settings_app_update_channel">Canale di aggiornamento</string>
+    <string name="settings_app_update_channel_desc">Quali build ricevi</string>
+    <string name="settings_app_update_delta">Aggiornamenti delta</string>
+    <string name="settings_app_update_delta_desc">Scarica solo le differenze</string>
+</resources>

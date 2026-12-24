@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.region.rememberIsInternational
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.LoginSuccessDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountPlatform
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsBiliAuthDialogs
@@ -188,12 +189,13 @@ internal fun rememberStartupNoPlatformConnected(session: StartupOnboardingSessio
     return shouldWarnStartupNoPlatformConnected(
         biliState = biliState.health.state,
         neteaseState = neteaseState.health.state,
-        youTubeState = youTubeState.health.state
+        youTubeState = youTubeState.health.state,
+        worksSignedOut = rememberIsInternational()
     )
 }
 
 @Composable
-internal fun StartupPlatformsStepBody(session: StartupOnboardingSession, isActive: Boolean) {
+internal fun StartupPlatformsStepBody(session: StartupOnboardingSession, isActive: Boolean, international: Boolean) {
     val neteaseState by session.neteaseVm.uiState.collectAsStateWithLifecycle()
     val biliState by session.biliVm.uiState.collectAsStateWithLifecycle()
     val youTubeState by session.youTubeVm.uiState.collectAsStateWithLifecycle()
@@ -204,6 +206,7 @@ internal fun StartupPlatformsStepBody(session: StartupOnboardingSession, isActiv
         neteaseState = neteaseState,
         youTubeState = youTubeState,
         isActive = isActive,
+        international = international,
         onLogin = session::openLogin,
         onManageSaved = session::openSavedCookies
     )

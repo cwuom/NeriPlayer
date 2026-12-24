@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="heartbeat_dislike_kind_all">Todo</string>
+    <string name="heartbeat_dislike_kind_song">Canciones</string>
+    <string name="heartbeat_dislike_kind_artist">Artistas</string>
+    <string name="heartbeat_dislike_kind_song_single">Canción</string>
+    <string name="heartbeat_dislike_kind_artist_single">Artista</string>
+    <string name="heartbeat_dislike_overview_blocking">bloqueados ahora</string>
+    <string name="heartbeat_dislike_status_permanent">Siempre</string>
+    <string name="heartbeat_dislike_status_count">Por saltos</string>
+    <string name="heartbeat_dislike_status_date">Temporal</string>
+    <string name="heartbeat_dislike_status_expired">Caducado</string>
+    <string name="heartbeat_dislike_default_label">Regla para marcas nuevas</string>
+    <string name="heartbeat_dislike_default_hint">Se aplica a lo que marques desde ahora</string>
+    <string name="heartbeat_dislike_template_permanent">Bloquear para siempre</string>
+    <string name="heartbeat_dislike_separator">" · "</string>
+    <string name="heartbeat_dislike_search_hint">Buscar canciones o artistas</string>
+    <string name="heartbeat_dislike_sort">Ordenar</string>
+    <string name="heartbeat_dislike_sort_recent">Más nuevos primero</string>
+    <string name="heartbeat_dislike_sort_oldest">Más antiguos primero</string>
+    <string name="heartbeat_dislike_sort_name_asc">Nombre A–Z</string>
+    <string name="heartbeat_dislike_sort_name_desc">Nombre Z–A</string>
+    <string name="heartbeat_dislike_select">Seleccionar</string>
+    <string name="heartbeat_dislike_select_all">Seleccionar todo</string>
+    <string name="heartbeat_dislike_deselect_all">No seleccionar nada</string>
+    <string name="heartbeat_dislike_exit_selection">Salir de la selección</string>
+    <string name="heartbeat_dislike_batch_edit">Cambiar regla</string>
+    <string name="heartbeat_dislike_remove">Quitar</string>
+    <string name="heartbeat_dislike_confirm_remove_message">El modo Latido podría recomendarlos otra vez.</string>
+    <string name="heartbeat_dislike_confirm_remove_action">Quitar</string>
+    <string name="heartbeat_dislike_cancel">Cancelar</string>
+    <string name="heartbeat_dislike_empty_title">Aún no hay nada</string>
+    <string name="heartbeat_dislike_empty_hint">Al reproducir, abre Más y toca \"No me gusta esta canción\" o \"No me gusta este artista\". Latido lo saltará.</string>
+    <string name="heartbeat_dislike_empty_filtered">Nada coincide con este filtro</string>
+    <string name="heartbeat_dislike_empty_query">Sin resultados para \"%1$s\"</string>
+    <string name="heartbeat_dislike_footer">Solo afecta a Latido. Los caducados se quitan tras 2 días.</string>
+    <string name="heartbeat_dislike_artist_subtitle">Artista · todas sus canciones</string>
+    <string name="heartbeat_dislike_song_subtitle">Canción</string>
+    <string name="heartbeat_dislike_unknown_song">Canción %1$s</string>
+    <string name="heartbeat_dislike_unknown_artist">Artista %1$s</string>
+    <string name="heartbeat_dislike_badge_permanent">Siempre</string>
+    <string name="heartbeat_dislike_badge_expired">Caducado</string>
+    <string name="heartbeat_dislike_badge_days">Quedan %1$d d</string>
+    <string name="heartbeat_dislike_badge_days_short">%1$d d</string>
+    <string name="heartbeat_dislike_badge_count">Saltos %1$d/%2$d</string>
+    <string name="heartbeat_dislike_section_policy">Regla</string>
+    <string name="heartbeat_dislike_mode_permanent">Para siempre</string>
+    <string name="heartbeat_dislike_mode_temporary">Por un tiempo</string>
+    <string name="heartbeat_dislike_count_title">Desbloquear tras saltos</string>
+    <string name="heartbeat_dislike_days_title">Desbloquear tras días</string>
+    <string name="heartbeat_dislike_both_hint">Con ambos activos, el bloqueo acaba cuando se agote cualquiera.</string>
+    <string name="heartbeat_dislike_decrease">Disminuir</string>
+    <string name="heartbeat_dislike_increase">Aumentar</string>
+    <string name="heartbeat_dislike_policy_reset_note">Al guardar, el recuento de saltos se reinicia.</string>
+    <string name="heartbeat_dislike_save">Guardar</string>
+    <string name="heartbeat_dislike_default_sheet_title">Regla para marcas nuevas</string>
+    <string name="heartbeat_dislike_default_sheet_desc">Se aplica a lo que marques desde ahora</string>
+    <string name="heartbeat_dislike_batch_sheet_desc">El recuento de saltos se reinicia.</string>
+    <string name="heartbeat_dislike_hero_permanent_title">Bloqueado para siempre</string>
+    <string name="heartbeat_dislike_hero_permanent_body">El modo Latido no lo recomendará.</string>
+    <string name="heartbeat_dislike_hero_count_title">Saltado %1$d de %2$d</string>
+    <string name="heartbeat_dislike_hero_count_done">Saltos agotados. Sonará la próxima vez y te avisaremos.</string>
+    <string name="heartbeat_dislike_hero_date_body">Vuelve a la rotación después del %1$s</string>
+    <string name="heartbeat_dislike_hero_expired_title">Caducado</string>
+    <string name="heartbeat_dislike_hero_both_note">Lo que se agote antes levanta el bloqueo.</string>
+    <string name="heartbeat_dislike_marked_at">Marcado el %1$s</string>
+    <string name="heartbeat_dislike_marked_early">Marcado en una versión anterior</string>
+    <string name="heartbeat_dislike_artist_picker_title">¿Qué artista?</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Latido salta todas las canciones de estos artistas</string>
+    <string name="heartbeat_dislike_artist_picker_done">Listo</string>
+    <plurals name="heartbeat_dislike_template_count">
+        <item quantity="one">Saltar %d vez</item>
+        <item quantity="other">Saltar %d veces</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_template_days">
+        <item quantity="one">Bloquear %d día</item>
+        <item quantity="other">Bloquear %d días</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_count_desc">
+        <item quantity="one">Se salta cuando se recomienda, %d vez</item>
+        <item quantity="other">Se salta cuando se recomienda, %d veces</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_days_desc">
+        <item quantity="one">Bloqueado %d día; luego vuelve a la rotación</item>
+        <item quantity="other">Bloqueado %d días; luego vuelve a la rotación</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_times">
+        <item quantity="one">%d salto</item>
+        <item quantity="other">%d saltos</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_unit_days">
+        <item quantity="one">%d día</item>
+        <item quantity="other">%d días</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_selected_count">
+        <item quantity="one">%d seleccionado</item>
+        <item quantity="other">%d seleccionados</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_confirm_remove_title">
+        <item quantity="one">¿Quitar %d elemento?</item>
+        <item quantity="other">¿Quitar %d elementos?</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_batch_sheet_title">
+        <item quantity="one">Cambiar la regla de %d elemento</item>
+        <item quantity="other">Cambiar la regla de %d elementos</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_apply_to">
+        <item quantity="one">Aplicar a %d elemento</item>
+        <item quantity="other">Aplicar a %d elementos</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_date_title">
+        <item quantity="one">Queda %d día</item>
+        <item quantity="other">Quedan %d días</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_count_body">
+        <item quantity="one">Vuelve a la rotación tras %d salto más</item>
+        <item quantity="other">Vuelve a la rotación tras %d saltos más</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_hero_expired_body">
+        <item quantity="one">Latido lo trata con normalidad. Se quita en %d día</item>
+        <item quantity="other">Latido lo trata con normalidad. Se quita en %d días</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_entry_count">
+        <item quantity="one">%d elemento</item>
+        <item quantity="other">%d elementos</item>
+    </plurals>
+</resources>

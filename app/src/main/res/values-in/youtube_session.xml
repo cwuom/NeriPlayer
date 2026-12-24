@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">Dijeda saat YouTube Music nonaktif</string>
+    <string name="youtube_session_incomplete">Detail login tidak lengkap. Login lagi di browser.</string>
+    <string name="youtube_session_waiting">Diperbarui otomatis. Menunggu pemeriksaan pertama.</string>
+    <string name="youtube_session_checked">Diperbarui otomatis. Terakhir diperiksa: %1$s</string>
+    <string name="youtube_session_failed">Pemeriksaan terakhir gagal (%1$s). Akan dicoba lagi. Jika terus terjadi, login lagi.</string>
+</resources>

@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include "native_crash_signal.h"
+#include "native_crash_work.h"
 
 #include <android/log.h>
 #include <cerrno>
@@ -59,7 +60,11 @@ stack_t g_alternate_stack {};
 bool g_alternate_stack_ready = false;
 bool g_signal_handlers_installed = false;
 bool g_terminate_handler_installed = false;
-std::atomic<int> g_handling_crash{0};
+neri::crash::ActiveFaults g_active_faults;
+enum class SignalFlag { kNone, kWritten, kWithdrawn };
+std::atomic<SignalFlag> g_signal_flag{SignalFlag::kNone};
+char g_signal_crash_file_name[160] = {};
+neri::crash::FaultRetryGuard g_fault_retry;
 std::terminate_handler g_previous_terminate = nullptr;
 
 char g_crash_directory[kMaxPathLength] = {};
@@ -485,6 +490,28 @@ void WritePendingFlag(const char* origin, const char* file_name) {
     close(fd);
 }
 
+void WriteSignalFlag() {
+    WritePendingFlag("native", g_signal_crash_file_name);
+    g_signal_flag.store(SignalFlag::kWritten, std::memory_order_release);
+}
+
+// 进程继续运行时撤回标记，否则下次启动会误进安全模式；报告文件留着。报告没写成时，留着的标记属于别的崩溃，不能动
+void WithdrawSignalFlag() {
+    char path[kMaxPathLength] = {};
+    SignalFlag expected = SignalFlag::kWritten;
+    if (BuildPath(path, sizeof(path), kPendingStartupCrashFlag) &&
+        g_signal_flag.compare_exchange_strong(expected, SignalFlag::kWithdrawn, std::memory_order_acq_rel)) {
+        unlink(path);
+    }
+}
+
+// 进程还是要退出，把撤回的标记补上
+void RestoreSignalFlag() {
+    if (g_signal_flag.load(std::memory_order_acquire) == SignalFlag::kWithdrawn) {
+        WriteSignalFlag();
+    }
+}
+
 void FinalizeCrashFile(int fd, const char* file_name) {
     if (fd >= 0) {
         fsync(fd);
@@ -698,6 +725,10 @@ void WriteCommonMetadata(int fd, pid_t tid) {
     WriteKeyText(fd, "Thread: ", thread_name);
     WriteKeySignedDecimal(fd, "PID: ", static_cast<int64_t>(getpid()));
     WriteKeySignedDecimal(fd, "TID: ", static_cast<int64_t>(tid));
+    // 下次启动时由 ModCrashReport 读这一行，两边要一起改
+    if (neri::crash::isModSoundThread(tid)) {
+        WriteText(fd, "Mod work: sound effects\n");
+    }
     WriteText(fd, "Unix Time: ");
     WriteSignedDecimal(fd, static_cast<int64_t>(current_time.tv_sec));
     WriteText(fd, ".");
@@ -728,6 +759,9 @@ void WriteSignalCrashLog(int signal_number, const siginfo_t* info, void* context
     if (fd < 0) {
         return;
     }
+    // 栈已损坏时，后面的回溯可能再次出错并直接结束进程，标记要先落盘
+    CopyString(file_name, g_signal_crash_file_name, sizeof(g_signal_crash_file_name));
+    WriteSignalFlag();
 
     WriteText(fd, "=== Native Crash Report ===\n");
     WriteText(fd, "Category: Native Signal\n");
@@ -751,7 +785,8 @@ void WriteSignalCrashLog(int signal_number, const siginfo_t* info, void* context
     DumpBacktrace(fd, false);
     DumpFileSection(fd, "Process Status (/proc/self/status)", "/proc/self/status");
     DumpFileSection(fd, "Memory Maps (/proc/self/maps)", "/proc/self/maps");
-    FinalizeCrashFile(fd, file_name);
+    fsync(fd);
+    close(fd);
 }
 
 void WriteTerminateLog(const char* reason) {
@@ -783,17 +818,38 @@ SignalHandlerEntry* FindSignalEntry(int signal_number) {
     return nullptr;
 }
 
-void ForwardSignalToPreviousHandler(int signal_number, siginfo_t* info, void* context) {
-    const SignalHandlerEntry* entry = FindSignalEntry(signal_number);
+const void* FaultAddress(const siginfo_t* info) {
+    return info == nullptr ? nullptr : info->si_addr;
+}
+
+void ForwardSignalToPreviousHandler(
+    int signal_number,
+    siginfo_t* info,
+    void* context,
+    bool repeated_fault
+) {
+    // 系统处理器在致命路径上不会释放内部锁，同一故障不能再交给它第二次
+    const SignalHandlerEntry* entry = repeated_fault ? nullptr : FindSignalEntry(signal_number);
     const bool invoked_previous = entry != nullptr && entry->installed &&
         neri::crash::invokePreviousSignalHandler(
             entry->previous_action, signal_number, info, context
         );
+    if (invoked_previous && neri::crash::canRetryFaultingInstruction(signal_number, info) &&
+        g_fault_retry.tryRetry(GetCurrentThreadId(), FaultAddress(info))) {
+        if (g_active_faults.isOnlyOne() && neri::crash::isHandlerStillInstalled(signal_number)) {
+            WithdrawSignalFlag();
+        }
+        // 撤回途中别的线程也出了故障，它不会再写报告，标记要还给它
+        if (g_active_faults.leave()) {
+            RestoreSignalFlag();
+        }
+        return;
+    }
     struct sigaction default_action {};
     default_action.sa_handler = SIG_DFL;
     sigemptyset(&default_action.sa_mask);
     const bool restored_default = sigaction(signal_number, &default_action, nullptr) == 0;
-    // 自定义处理器可能改写上下文，只有未调用它时才依赖原指令再次触发故障
+    // 没有调用过系统处理器时，恢复默认处理后让原指令再次触发故障，退出原因更准确
     if (restored_default && !invoked_previous &&
         neri::crash::canRetryFaultingInstruction(signal_number, info)) {
         return;
@@ -809,14 +865,20 @@ void ForwardSignalToPreviousHandler(int signal_number, siginfo_t* info, void* co
 }
 
 void HandleSignal(int signal_number, siginfo_t* info, void* context) {
-    if (neri::crash::tryClaimCrashLog(g_handling_crash)) {
-        WriteSignalCrashLog(signal_number, info, context);
+    const bool repeated_fault = g_fault_retry.isRepeat(GetCurrentThreadId(), FaultAddress(info));
+    if (g_active_faults.enter()) {
+        // 同一处故障再次触发时进程真的要退出，报告已经写过，只需补上标记
+        if (repeated_fault) {
+            RestoreSignalFlag();
+        } else {
+            WriteSignalCrashLog(signal_number, info, context);
+        }
     }
-    ForwardSignalToPreviousHandler(signal_number, info, context);
+    ForwardSignalToPreviousHandler(signal_number, info, context, repeated_fault);
 }
 
 void HandleTerminate() {
-    if (!neri::crash::tryClaimCrashLog(g_handling_crash)) {
+    if (!g_active_faults.enter()) {
         abort();
     }
 

@@ -1,0 +1,66 @@
+package moe.ouom.neriplayer.kmp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.bilibili.BiliMatcher
+import moe.ouom.neriplayer.kmp.bilibili.SponsorBlock
+import moe.ouom.neriplayer.kmp.sound.SoundStudio
+
+class PlaybackExtrasTest {
+    @Test
+    fun onlySkippableSegmentsOfThisPartAreUsed() {
+        fun segment(id: String, category: String = "intro", cid: String = "7", type: String = "skip", duration: String = "200", from: Int = 1, to: Int = 9) =
+            """{"UUID":"$id","category":"$category","cid":"$cid","actionType":"$type","videoDuration":$duration,"segment":[$from,$to.5]}"""
+        val body = """[{"videoID":"BV1","segments":[${segment("ok")},${segment("poi", category = "poi_highlight")},${segment("other", cid = "8")},
+            ${segment("mute", type = "mute")},${segment("replaced", duration = "150")},${segment("long", category = "OUTRO", from = 190, to = 250)}]},
+            {"videoID":"BV2","segments":[${segment("wrong video")}]}]"""
+        val found = SponsorBlock.parse(body, "BV1", 7, 200_000)
+        assertEquals(listOf("ok", "long"), found.map { it.uuid })
+        assertEquals(1_000L to 9_500L, found[0].startMs to found[0].endMs)
+        assertEquals(200_000L, found[1].endMs)
+        assertTrue(SponsorBlock.parse("oops", "BV1", 7, 0).isEmpty())
+    }
+
+    @Test
+    fun theReplacementIsTheClosestVideoNotTheFirst() = runTest {
+        val wanted = song("1", durationMs = 240_000).copy(title = "晴天", artist = "周杰伦")
+        val http = FakeHttp { request ->
+            when {
+                "search/type" in request.url -> """{"code":0,"data":{"result":[
+                    {"type":"video","bvid":"BV1aaaaaaaaa","title":"吉他教学 三天学会弹唱","author":"老师","duration":"30:00"},
+                    {"type":"video","bvid":"BV1bbbbbbbbb","title":"周杰伦《晴天》无损","author":"音乐","duration":"4:01"}]}}"""
+                "wbi/view" in request.url -> """{"code":0,"data":{"title":"周杰伦《晴天》无损","owner":{"name":"音乐"},"pages":[
+                    {"cid":5,"part":"花絮","duration":20},{"cid":6,"part":"晴天","duration":241}]}}"""
+                "nav" in request.url -> """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/${"a".repeat(32)}.png","sub_url":"https://i0.hdslb.com/${"b".repeat(32)}.png"}}}"""
+                else -> """{"code":0,"data":{"b_3":"x","b_4":"y"}}"""
+            }
+        }
+        val matcher = BiliMatcher(BiliApi(http))
+        val found = matcher.find(wanted)
+        assertEquals("BV1bbbbbbbbb" to 6L, found?.id to found?.partId)
+        val asked = http.requests.size
+        matcher.find(wanted)
+        assertEquals(asked, http.requests.size)
+        assertNull(matcher.find(song("2", durationMs = 100_000).copy(title = "完全没有关系", artist = "别人")))
+    }
+
+    @Test
+    fun onlyRealHeadphoneEntriesAreRead() {
+        val index = """
+            # Index
+            - [AirPods Pro](./Rtings/in-ear/AirPods%20Pro) by Rtings
+            - [Out (v2)](./oratory1990/over-ear/Out%20(v2)) by oratory1990
+            - [Escape](./../secret/file) by nobody
+            - [Too short](./only/two) by nobody
+            some other text
+        """
+        val found = SoundStudio.parseHeadphones(index)
+        assertEquals(listOf("AirPods Pro", "Out (v2)"), found.map { it.name })
+        assertEquals("Rtings/in-ear/AirPods%20Pro/AirPods%20Pro%20ParametricEQ.txt", found[0].path)
+        assertEquals("oratory1990", found[1].source)
+    }
+}

@@ -1,118 +1,129 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="playlist_import_title">导入歌单</string>
-    <string name="playlist_import_entry">从剪贴板导入歌单</string>
-    <string name="playlist_import_default_name">导入的歌单</string>
+    <string name="playlist_import_title">Import playlist</string>
+    <string name="playlist_import_entry">Import playlist from clipboard</string>
+    <string name="playlist_import_default_name">Imported playlist</string>
 
-    <string name="playlist_import_status_uncertain">待确认</string>
-    <string name="playlist_import_pick">选择</string>
-    <string name="playlist_import_input_placeholder">每行一首歌曲：歌名 - 歌手\n也可粘贴歌单链接</string>
-    <string name="playlist_import_paste">从剪贴板粘贴</string>
-    <string name="playlist_import_clear">清空</string>
-    <string name="playlist_import_clipboard_empty">剪贴板中没有文本</string>
+    <string name="playlist_import_status_uncertain">To confirm</string>
+    <string name="playlist_import_pick">Select</string>
+    <string name="playlist_import_input_placeholder">One song per line: Title - Artist\nPlaylist links work too</string>
+    <string name="playlist_import_paste">Paste from clipboard</string>
+    <string name="playlist_import_clear">Clear</string>
+    <string name="playlist_import_clipboard_empty">No text on the clipboard</string>
     <plurals name="playlist_import_line_count">
-        <item quantity="other">%1$d 行</item>
+        <item quantity="one">%1$d line</item>
+        <item quantity="other">%1$d lines</item>
     </plurals>
 
-    <string name="playlist_import_detected_empty">未识别到歌曲，请检查内容格式</string>
-    <string name="playlist_import_parsing">正在识别</string>
+    <string name="playlist_import_detected_empty">No songs recognized. Check the format of the text.</string>
+    <string name="playlist_import_parsing">Recognising</string>
     <plurals name="playlist_import_song_count">
-        <item quantity="other">%1$d 首歌曲</item>
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
     </plurals>
     <plurals name="playlist_import_link_count">
-        <item quantity="other">%1$d 个歌单链接</item>
+        <item quantity="one">%1$d playlist link</item>
+        <item quantity="other">%1$d playlist links</item>
     </plurals>
     <plurals name="playlist_import_duplicate_count">
-        <item quantity="other">已去除 %1$d 首重复歌曲</item>
+        <item quantity="one">%1$d duplicate removed</item>
+        <item quantity="other">%1$d duplicates removed</item>
     </plurals>
     <plurals name="playlist_import_truncated_count">
-        <item quantity="other">超出数量上限，末尾 %1$d 首不会导入</item>
+        <item quantity="one">Limit exceeded. The last %1$d song will not be imported.</item>
+        <item quantity="other">Limit exceeded. The last %1$d songs will not be imported.</item>
     </plurals>
     <plurals name="playlist_import_more_count">
-        <item quantity="other">另有 %1$d 首</item>
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
     </plurals>
-    <string name="playlist_import_link_hint">链接中的歌曲将在开始匹配后读取</string>
+    <string name="playlist_import_link_hint">Songs in the links are loaded after matching starts</string>
 
-    <string name="playlist_import_order_title">每行顺序</string>
-    <string name="playlist_import_order_auto">自动判断</string>
-    <string name="playlist_import_order_title_first">歌名在前</string>
-    <string name="playlist_import_order_artist_first">歌手在前</string>
+    <string name="playlist_import_order_title">Order on each line</string>
+    <string name="playlist_import_order_auto">Auto</string>
+    <string name="playlist_import_order_title_first">Title first</string>
+    <string name="playlist_import_order_artist_first">Artist first</string>
 
-    <string name="playlist_import_start">开始匹配</string>
-    <string name="playlist_import_resolving">正在读取歌单链接</string>
-    <string name="playlist_import_matching">正在匹配歌曲</string>
+    <string name="playlist_import_start">Start matching</string>
+    <string name="playlist_import_resolving">Loading playlist links</string>
+    <string name="playlist_import_matching">Matching songs</string>
     <string name="playlist_import_count_progress">%1$d / %2$d</string>
-    <string name="playlist_import_cancel">取消</string>
+    <string name="playlist_import_cancel">Cancel</string>
 
-    <string name="playlist_import_name_label">歌单名称</string>
-    <string name="playlist_import_name_append">已存在同名歌单，歌曲将添加到该歌单</string>
-    <string name="playlist_import_fetch_lyrics">为 B 站歌曲补充歌词</string>
-    <string name="playlist_import_fetch_lyrics_hint">优先使用酷狗，其次使用 QQ 音乐</string>
+    <string name="playlist_import_name_label">Playlist name</string>
+    <string name="playlist_import_name_append">This playlist already exists. Songs will be added to it.</string>
+    <string name="playlist_import_fetch_lyrics">Add lyrics to Bilibili tracks</string>
+    <string name="playlist_import_fetch_lyrics_hint">Kugou is used first, then QQ Music</string>
 
-    <string name="playlist_import_select_all">全选</string>
-    <string name="playlist_import_filter_empty">暂无歌曲</string>
+    <string name="playlist_import_select_all">Select all</string>
+    <string name="playlist_import_filter_empty">No songs</string>
 
-    <string name="playlist_import_source_netease">网易云</string>
-    <string name="playlist_import_source_bilibili">B 站</string>
-    <string name="playlist_import_status_unmatched">未找到匹配的音源</string>
-    <string name="playlist_import_original_text">原文：%1$s</string>
-    <string name="playlist_import_include">导入此歌曲</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">No matching source found</string>
+    <string name="playlist_import_original_text">Original text: %1$s</string>
+    <string name="playlist_import_include">Import this song</string>
 
     <plurals name="playlist_import_notice_links_failed">
-        <item quantity="other">%1$d 个链接读取失败，歌单可能未公开或链接已失效</item>
+        <item quantity="one">Couldn\'t load %1$d link. It may be private or expired.</item>
+        <item quantity="other">Couldn\'t load %1$d links. They may be private or expired.</item>
     </plurals>
     <plurals name="playlist_import_notice_remote_missing">
-        <item quantity="other">平台未返回歌单中的 %1$d 首歌曲</item>
+        <item quantity="one">The platform did not return %1$d song from the playlist</item>
+        <item quantity="other">The platform did not return %1$d songs from the playlist</item>
     </plurals>
     <plurals name="playlist_import_notice_netease_unavailable">
-        <item quantity="other">网易云搜索暂不可用，%1$d 首歌曲仅在 B 站搜索</item>
+        <item quantity="one">NetEase is unavailable. Searched %1$d song on Bilibili only.</item>
+        <item quantity="other">NetEase is unavailable. Searched %1$d songs on Bilibili only.</item>
     </plurals>
 
-    <string name="playlist_import_candidates_title">选择音源</string>
-    <string name="playlist_import_candidates_empty">未找到可用音源</string>
-    <string name="playlist_import_candidates_skip">不导入此歌曲</string>
+    <string name="playlist_import_candidates_title">Choose a source</string>
+    <string name="playlist_import_candidates_empty">No sources found</string>
+    <string name="playlist_import_candidates_skip">Don\'t import this song</string>
 
-    <string name="playlist_import_importing">正在补充封面和歌词</string>
-    <string name="playlist_import_importing_plain">正在保存歌单</string>
+    <string name="playlist_import_importing">Adding covers and lyrics</string>
+    <string name="playlist_import_importing_plain">Saving the playlist</string>
 
     <plurals name="playlist_import_done_skipped">
-        <item quantity="other">%1$d 首歌曲已在歌单中，未重复添加</item>
+        <item quantity="one">%1$d song was already in the playlist</item>
+        <item quantity="other">%1$d songs were already in the playlist</item>
     </plurals>
-    <string name="playlist_import_done_open">打开歌单</string>
-    <string name="playlist_import_done_again">继续导入</string>
+    <string name="playlist_import_done_open">Open playlist</string>
+    <string name="playlist_import_done_again">Import another</string>
 
-    <string name="playlist_import_error_nothing_found">未识别到可导入的歌曲</string>
-    <string name="playlist_import_error_links_failed">链接读取失败，歌单可能未公开或链接已失效</string>
-    <string name="playlist_import_error_nothing_selected">请选择要导入的歌曲</string>
-    <string name="playlist_import_error_name_reserved">该名称为系统歌单保留，请使用其他名称</string>
-    <string name="playlist_import_error_save_failed">导入失败，请稍后重试</string>
-    <string name="playlist_import_leave_title">放弃本次导入？</string>
-    <string name="playlist_import_leave_message">已完成的匹配结果将不会保留。</string>
-    <string name="playlist_import_leave_confirm">放弃</string>
-    <string name="playlist_import_leave_stay">继续导入</string>
+    <string name="playlist_import_error_nothing_found">No songs to import were found</string>
+    <string name="playlist_import_error_links_failed">Couldn\'t load the link. It may be private or expired.</string>
+    <string name="playlist_import_error_nothing_selected">Select the songs to import</string>
+    <string name="playlist_import_error_name_reserved">This name is reserved. Try another one.</string>
+    <string name="playlist_import_error_save_failed">Import failed. Try again later.</string>
+    <string name="playlist_import_leave_title">Discard this import?</string>
+    <string name="playlist_import_leave_message">Completed matches will not be kept.</string>
+    <string name="playlist_import_leave_confirm">Discard</string>
+    <string name="playlist_import_leave_stay">Continue</string>
 
-    <string name="playlist_import_first_line_as_name">首行作为歌单名称</string>
-    <string name="playlist_import_source_summary">网易云 %1$d · B 站 %2$d</string>
-    <string name="playlist_import_filter_all">全部</string>
-    <string name="playlist_import_filter_uncertain">待确认</string>
-    <string name="playlist_import_filter_unmatched">未匹配</string>
-    <string name="playlist_import_action">导入</string>
-    <string name="playlist_import_stop">停止</string>
-    <string name="playlist_import_preview">试听</string>
-    <string name="playlist_import_preview_stop">停止试听</string>
-    <string name="playlist_import_error_preview_failed">试听失败，请稍后重试</string>
-    <string name="playlist_import_error_preview_blocked">一起听期间无法试听</string>
-    <string name="playlist_import_done_stat_added">已导入</string>
-    <string name="playlist_import_done_stat_lyrics">补充歌词</string>
-    <string name="playlist_import_done_finish">完成</string>
+    <string name="playlist_import_first_line_as_name">Use the first line as the playlist name</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">All</string>
+    <string name="playlist_import_filter_uncertain">To check</string>
+    <string name="playlist_import_filter_unmatched">No match</string>
+    <string name="playlist_import_action">Import</string>
+    <string name="playlist_import_stop">Stop</string>
+    <string name="playlist_import_preview">Preview</string>
+    <string name="playlist_import_preview_stop">Stop preview</string>
+    <string name="playlist_import_error_preview_failed">Preview failed. Try again later.</string>
+    <string name="playlist_import_error_preview_blocked">Preview is unavailable while listening together</string>
+    <string name="playlist_import_done_stat_added">Imported</string>
+    <string name="playlist_import_done_stat_lyrics">Lyrics</string>
+    <string name="playlist_import_done_finish">Done</string>
     <plurals name="playlist_import_selected_count">
-        <item quantity="other">已选 %1$d 首</item>
+        <item quantity="one">%1$d song selected</item>
+        <item quantity="other">%1$d songs selected</item>
     </plurals>
-    <string name="playlist_import_review_ready">匹配完成</string>
-    <string name="playlist_import_section_tracks">歌曲</string>
-    <string name="playlist_import_select_none">全不选</string>
-    <string name="playlist_import_name_new">将新建歌单</string>
-    <string name="playlist_import_done_title">导入完成</string>
-    <string name="playlist_import_done_created">已新建歌单「%1$s」</string>
-    <string name="playlist_import_done_appended">已添加到歌单「%1$s」</string>
+    <string name="playlist_import_review_ready">Matching complete</string>
+    <string name="playlist_import_section_tracks">Songs</string>
+    <string name="playlist_import_select_none">Select none</string>
+    <string name="playlist_import_name_new">A new playlist will be created</string>
+    <string name="playlist_import_done_title">Import complete</string>
+    <string name="playlist_import_done_created">Created “%1$s”</string>
+    <string name="playlist_import_done_appended">Added to “%1$s”</string>
 </resources>

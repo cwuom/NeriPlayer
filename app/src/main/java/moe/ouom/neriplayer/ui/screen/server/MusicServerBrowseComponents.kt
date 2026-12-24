@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.server
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -10,9 +9,11 @@ import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.component.control.FilterChip
 import moe.ouom.neriplayer.ui.component.control.OutlinedTextField
 import androidx.compose.runtime.Composable
@@ -40,6 +41,8 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.ui.component.common.CleanSearchField
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistArtwork
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -52,7 +55,8 @@ internal fun ServerBrowserHeader(
     canRefresh: Boolean,
     onRefresh: () -> Unit,
     onDownloads: () -> Unit,
-    onBack: (() -> Unit)?
+    onBack: (() -> Unit)?,
+    menu: @Composable () -> Unit = {}
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) HapticIconButton(onClick = onBack) {
@@ -60,7 +64,7 @@ internal fun ServerBrowserHeader(
         }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
-        ServerBrowserActions(refreshing, canRefresh, onRefresh, onDownloads)
+        ServerBrowserActions(refreshing, canRefresh, onRefresh, onDownloads, menu)
     }
 }
 
@@ -69,7 +73,8 @@ internal fun ServerBrowserActions(
     refreshing: Boolean,
     canRefresh: Boolean,
     onRefresh: () -> Unit,
-    onDownloads: () -> Unit
+    onDownloads: () -> Unit,
+    menu: @Composable () -> Unit = {}
 ) {
     HapticIconButton(onClick = onDownloads) {
         Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.download_manager))
@@ -77,6 +82,7 @@ internal fun ServerBrowserActions(
     HapticIconButton(onClick = onRefresh, enabled = canRefresh && !refreshing) {
         Icon(Icons.Outlined.Refresh, stringResource(CoreCommonR.string.server_refresh))
     }
+    menu()
 }
 
 @Composable
@@ -104,24 +110,41 @@ internal fun ServerProfileSelector(
     }
 }
 
+internal fun serverLibraryCategoryLabel(category: ServerLibraryCategory): Int = when (category) {
+    ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_tab_albums
+    ServerLibraryCategory.SONGS -> CoreCommonR.string.server_tab_songs
+    ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_tab_artists
+    ServerLibraryCategory.PLAYLISTS -> CoreCommonR.string.server_tab_playlists
+    ServerLibraryCategory.FAVORITES, ServerLibraryCategory.FAVORITE_ALBUMS,
+    ServerLibraryCategory.FAVORITE_ARTISTS -> CoreCommonR.string.server_tab_favorites
+    ServerLibraryCategory.GENRES -> CoreCommonR.string.server_tab_genres
+    ServerLibraryCategory.RADIO -> CoreCommonR.string.server_tab_radio
+}
+
+internal fun serverLibrarySearchHint(category: ServerLibraryCategory): Int = when (category) {
+    ServerLibraryCategory.ALBUMS, ServerLibraryCategory.FAVORITE_ALBUMS -> CoreCommonR.string.server_search_albums_hint
+    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> CoreCommonR.string.server_search_songs_hint
+    ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> CoreCommonR.string.server_search_artists_hint
+    ServerLibraryCategory.PLAYLISTS -> CoreCommonR.string.server_search_playlists_hint
+    ServerLibraryCategory.GENRES -> CoreCommonR.string.server_search_genres_hint
+    ServerLibraryCategory.RADIO -> CoreCommonR.string.server_search_radio_hint
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ServerLibraryTabs(category: ServerLibraryCategory, onSelect: (ServerLibraryCategory) -> Unit) {
-    val labels = ServerLibraryCategory.entries.map { entry ->
-        stringResource(when (entry) {
-            ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_tab_albums
-            ServerLibraryCategory.SONGS -> CoreCommonR.string.server_tab_songs
-            ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_tab_artists
-        })
-    }
+    val tabs = ServerLibraryCategory.tabs
+    val selected = tabs.indexOf(category.tab)
+    val labels = tabs.map { stringResource(serverLibraryCategoryLabel(it)) }
     if (NeriDesign.isClean) {
-        CleanSegmentedTabs(labels, category.ordinal, { onSelect(ServerLibraryCategory.entries[it]) },
+        CleanSegmentedTabs(labels, selected, { onSelect(tabs[it]) },
             modifier = Modifier.padding(bottom = 12.dp))
     } else {
-        PrimaryTabRow(selectedTabIndex = category.ordinal, containerColor = Color.Transparent,
-            modifier = Modifier.padding(bottom = 12.dp)) {
+        // 窄屏放不下全部分类时可横向滚动，标签按文字宽度排布
+        PrimaryScrollableTabRow(selectedTabIndex = selected, containerColor = Color.Transparent,
+            edgePadding = 0.dp, minTabWidth = 0.dp, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             labels.forEachIndexed { index, label ->
-                Tab(selected = index == category.ordinal, onClick = { onSelect(ServerLibraryCategory.entries[index]) },
+                Tab(selected = index == selected, onClick = { onSelect(tabs[index]) },
                     text = { Text(label) })
             }
         }
@@ -181,13 +204,13 @@ internal fun ServerBrowseMessage(message: String, error: Boolean = false, onRetr
 
 @Composable
 internal fun ServerAlbumRow(album: ServerAlbum, offlineMode: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clip(NeriDesign.tokens.cardShape).clickable(onClick = onClick)
+    Row(Modifier.fillMaxWidth().clip(NeriDesign.tokens.cardShape).modClickable({ album.modSubject() }, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         ServerAlbumCover(album, offlineMode, Modifier.size(60.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(album.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(album.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            if (album.artist.isNotBlank()) Text(album.artist, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(pluralStringResource(AppR.plurals.explore_song_count, album.songCount, album.songCount),
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -201,7 +224,9 @@ internal fun ServerAlbumRow(album: ServerAlbum, offlineMode: Boolean = false, on
 private fun ServerAlbumCover(album: ServerAlbum, offlineMode: Boolean, modifier: Modifier) {
     Surface(modifier, shape = NeriDesign.tokens.coverSmallShape,
         color = MaterialTheme.colorScheme.surfaceVariant) {
-        if (album.coverUrl.isNullOrBlank()) Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.Album, null) }
+        if (album.coverUrl.isNullOrBlank()) Box(contentAlignment = Alignment.Center) {
+            Icon(if (album.kind == ServerCollectionKind.GENRE) Icons.Outlined.LibraryMusic else Icons.Outlined.Album, null)
+        }
         else AsyncImage(model = offlineCachedImageRequest(LocalContext.current, album.coverUrl, offlineMode = offlineMode),
             contentDescription = null, contentScale = ContentScale.Crop)
     }
@@ -210,7 +235,7 @@ private fun ServerAlbumCover(album: ServerAlbum, offlineMode: Boolean, modifier:
 @Composable
 internal fun ServerArtistRow(artist: ServerArtist, modifier: Modifier = Modifier, offlineMode: Boolean = false, onClick: () -> Unit) {
     Row(modifier.fillMaxWidth().testTag("serverArtist:${artist.profileId}:${artist.id}")
-        .clip(NeriDesign.tokens.cardShape).clickable(onClick = onClick)
+        .clip(NeriDesign.tokens.cardShape).modClickable({ artist.modSubject() }, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         Surface(Modifier.size(60.dp), shape = NeriDesign.tokens.cardShape,

@@ -249,6 +249,34 @@ class DownloadExecutionRoomOperationTransitionTest {
     }
 
     @Test
+    fun `taking over an automatic download uses the confirmed network and leaves its recovery batch`() = runTest {
+        val onMobile = testSong(1L)
+        val onWifi = testSong(2L)
+        val batch = fixture.createBatch(listOf(onMobile, onWifi), networkGeneration = 0L)
+        listOf(onMobile, onWifi).forEach { song ->
+            fixture.upsert(
+                request(song, userInitiated = false, requiresWifiNetwork = true).copy(
+                    wifiOnly = true, batchId = batch.batchId, batchGeneration = batch.generation
+                ),
+                "RETRYABLE"
+            )
+        }
+
+        store.promoteUserInitiatedOperation(context, "op-1", onMobile.stableKey(), database, requiresWifiNetwork = false)
+        store.promoteUserInitiatedOperation(context, "op-2", onWifi.stableKey(), database, requiresWifiNetwork = true)
+
+        listOf("op-1" to false, "op-2" to true).forEach { (operationId, requiresWifiNetwork) ->
+            val taken = fixture.read(operationId)!!
+            assertTrue(taken.userInitiated)
+            assertFalse(taken.wifiOnly)
+            assertEquals(requiresWifiNetwork, taken.requiresWifiNetwork)
+            assertEquals(requiresWifiNetwork, store.readCachedNetworkPolicyForTesting(operationId))
+            assertNull(taken.batchId)
+            assertNull(fixture.operationDao.findHeader(operationId)?.batchId)
+        }
+    }
+
+    @Test
     fun `attempt ids are written once for legacy rows`() = runTest {
         val legacy = testSong(1L)
         val attempted = testSong(2L)

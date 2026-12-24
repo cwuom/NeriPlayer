@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP jaringan lokal</string>
+    <string name="mcp_desc">Mulai layanan, lalu tempel prompt ke aplikasi AI di jaringan yang sama untuk menanyakan kebiasaan mendengarkan Anda atau memintanya menulis mod.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Memulai…</string>
+    <string name="mcp_running">MCP jaringan lokal berjalan</string>
+    <string name="mcp_start">Mulai layanan</string>
+    <string name="mcp_stop">Hentikan layanan</string>
+    <string name="mcp_copy_prompt">Salin prompt</string>
+    <string name="mcp_prompt">Hubungkan ke layanan MCP NeriPlayer menggunakan Streamable HTTP.\nURL server: %1$s\nHeader permintaan: Authorization: Bearer %2$s\nPanggil get_listening_stats untuk periode yang saya tanyakan (untuk rentang berjalan, berikan bilangan bulat positif days, mis. days=14 untuk 14 hari terakhir termasuk hari ini) lalu rangkum statistik mendengarkan saya. Jangan sertakan token akses dalam balasan Anda.</string>
+    <string name="mcp_reset">Reset token</string>
+    <string name="mcp_reset_done">Token akses direset</string>
+    <string name="mcp_unavailable">Tidak ada jaringan lokal. Periksa Wi-Fi atau hotspot.</string>
+    <string name="mcp_failed">Tidak bisa memulai layanan. Coba port lain.</string>
+    <string name="mcp_token_failed">Tidak bisa membaca atau menyimpan token akses. Coba lagi.</string>
+    <string name="mcp_share">Bagikan lewat MCP</string>
+    <string name="mcp_mods">Izinkan alat AI membuat mod</string>
+    <string name="mcp_mods_desc">Alat AI yang terhubung bisa menulis mod, menjalankannya, dan membaca log-nya. Alat itu hanya menjangkau mod yang ditulisnya dan mod yang Anda bagikan kepadanya. Setiap mod dan izin baru tetap harus Anda setujui di perangkat ini</string>
+    <string name="mcp_usb">Hanya koneksi USB</string>
+    <string name="mcp_usb_desc">Tidak bisa dijangkau dari jaringan lokal. Hubungkan komputer dengan kabel dan teruskan port dengan adb</string>
+    <string name="mcp_copy_config">Salin konfigurasi klien</string>
+    <string name="mcp_recent">Aktivitas terbaru</string>
+    <string name="mcp_prompt_mods">Anda juga bisa menulis mod untuk NeriPlayer dengan alat yang diawali mod_. Panggil mod_guide sebelum mulai.</string>
+    <string name="mcp_requests">Permintaan mod dari alat AI</string>
+    <string name="mcp_request_title">Alat AI ingin memasang “%1$s”</string>
+    <string name="mcp_request_text">Ketuk untuk melihat izin yang diperlukan</string>
+    <string name="mcp_action_guide">Membaca panduan</string>
+    <string name="mcp_action_list">Melihat daftar mod</string>
+    <string name="mcp_action_read">Membaca kode sumber</string>
+    <string name="mcp_action_check">Memeriksa kode</string>
+    <string name="mcp_action_write">Mengirim mod</string>
+    <string name="mcp_action_edit">Mengedit kode sumber</string>
+    <string name="mcp_action_run">Menjalankan bagian</string>
+    <string name="mcp_action_logs">Membaca log</string>
+    <string name="mcp_action_trace">Membaca aktivitas mod</string>
+    <string name="mcp_action_api">Mencari di API</string>
+    <string name="mcp_action_icon">Mencari ikon</string>
+    <string name="mcp_action_texts">Mencari teks aplikasi</string>
+    <string name="mcp_action_undo">Kembali satu versi</string>
+    <string name="mcp_action_preview">Melihat pratinjau</string>
+    <string name="mcp_action_settings">Membaca atau mengubah setelan</string>
+    <string name="mcp_action_storage">Membaca atau mengubah data tersimpan</string>
+    <string name="mcp_action_other">Lainnya</string>
+</resources>

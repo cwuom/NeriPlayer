@@ -170,12 +170,7 @@ internal class ManagedDownloadStorageMetadata(
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                NPLogger.w(
-                    TAG,
-                    "读取清理 metadata 失败，保留 pending 证据: " +
-                        "name=${entry.name}, error=${error.message}",
-                    error
-                )
+                NPLogger.w(TAG, "读取下载元数据失败，保留待处理记录: ${error.javaClass.simpleName}")
                 ManagedMetadataReadResult.Unavailable(error)
             }
         }

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_history_title">Hoạt động</string>
+    <string name="playlist_history_open">Hoạt động danh sách phát</string>
+    <string name="playlist_history_subtitle">Chỉ lưu trên thiết bị này · %1$s</string>
+    <plurals name="playlist_history_count">
+        <item quantity="other">%1$d mục</item>
+    </plurals>
+    <string name="playlist_history_clear">Xóa</string>
+    <string name="playlist_history_clear_confirm_title">Xóa hoạt động?</string>
+    <string name="playlist_history_clear_confirm_message">Bạn sẽ không thể hoàn tác các thay đổi này nữa. Danh sách phát giữ nguyên.</string>
+    <string name="playlist_history_empty_title">Chưa có hoạt động</string>
+    <string name="playlist_history_empty_message">Thay đổi danh sách phát từ thiết bị này và đồng bộ hiện ở đây trong 30 ngày. Bạn có thể hoàn tác.</string>
+    <string name="playlist_history_today">Hôm nay</string>
+    <string name="playlist_history_yesterday">Hôm qua</string>
+    <string name="playlist_history_undo">Hoàn tác</string>
+    <string name="playlist_history_redo">Làm lại</string>
+    <string name="playlist_history_reverted">Đã hoàn tác</string>
+    <string name="playlist_history_rollback">Quay về trước bước này</string>
+    <plurals name="playlist_history_rollback_confirm_message">
+        <item quantity="other">Hoàn tác %1$d bước, từ mới nhất? Bạn có thể làm lại sau.</item>
+    </plurals>
+    <string name="playlist_history_rollback_confirm_title">Quay lại danh sách phát?</string>
+    <string name="playlist_history_undo_create_title">Hoàn tác việc tạo?</string>
+    <plurals name="playlist_history_undo_create_message">
+        <item quantity="other">\"%2$s\" có %1$d bài hát. Hoàn tác sẽ xóa danh sách phát.</item>
+    </plurals>
+    <string name="playlist_history_confirm">OK</string>
+    <string name="playlist_history_result_done">Đã hoàn tác</string>
+    <string name="playlist_history_result_partial">Một số mục đã đổi sau đó. Đã hoàn tác phần có thể.</string>
+    <string name="playlist_history_result_nothing">Đã trở về như cũ</string>
+    <string name="playlist_history_result_missing">Mục này không còn nữa</string>
+    <string name="playlist_history_result_unreadable">Một số mục bị hỏng nên không có gì thay đổi</string>
+    <string name="playlist_history_action_create">Đã tạo \"%1$s\"</string>
+    <string name="playlist_history_action_delete">Đã xóa \"%1$s\"</string>
+    <string name="playlist_history_action_rename">Đã đổi tên \"%1$s\" thành \"%2$s\"</string>
+    <plurals name="playlist_history_action_add">
+        <item quantity="other">Đã thêm %1$d bài hát</item>
+    </plurals>
+    <plurals name="playlist_history_action_remove">
+        <item quantity="other">Đã xóa %1$d bài hát</item>
+    </plurals>
+    <plurals name="playlist_history_action_reorder">
+        <item quantity="other">Đã di chuyển %1$d bài hát</item>
+    </plurals>
+    <plurals name="playlist_history_action_insert">
+        <item quantity="other">Đã chuyển %1$d bài đến một vị trí</item>
+    </plurals>
+    <string name="playlist_history_action_apply_sort">Đã áp dụng sắp xếp vĩnh viễn</string>
+    <string name="playlist_history_action_shuffle">Đã xáo trộn thứ tự</string>
+    <plurals name="playlist_history_action_import_scan">
+        <item quantity="other">Đã nhập %1$d bài hát quét được</item>
+    </plurals>
+    <string name="playlist_history_action_import_backup">Đã nhập từ bản sao lưu</string>
+    <string name="playlist_history_action_edit">Đã sửa danh sách phát</string>
+    <string name="playlist_history_action_undo">Đã hoàn tác một thay đổi</string>
+    <string name="playlist_history_action_undo_named">Đã hoàn tác: %1$s</string>
+    <plurals name="playlist_history_action_rollback">
+        <item quantity="other">Đã quay lại %1$d bước</item>
+    </plurals>
+    <string name="playlist_history_songs_sample">%1$s (tổng %2$d bài hát)</string>
+    <string name="playlist_history_songs_more">Còn %1$d bài</string>
+    <string name="playlist_history_section_added">Đã thêm</string>
+    <string name="playlist_history_section_removed">Đã xóa</string>
+    <string name="playlist_history_section_moved">Đã di chuyển</string>
+    <string name="playlist_history_multi_playlist">%1$s (tổng %2$d danh sách phát)</string>
+    <string name="playlist_history_filter_all">Tất cả</string>
+    <string name="playlist_history_source_local">Trên thiết bị này</string>
+    <string name="playlist_history_source_sync">Đồng bộ đám mây</string>
+    <string name="playlist_history_category_playlist">Danh sách phát</string>
+    <string name="playlist_history_category_songs">Bài hát</string>
+    <string name="playlist_history_category_order">Thứ tự</string>
+    <string name="playlist_history_category_import">Lượt nhập</string>
+    <string name="playlist_history_category_undo">Hoàn tác và quay lại</string>
+    <string name="playlist_history_chip_count">%1$s %2$d</string>
+    <string name="playlist_history_filter_empty">Không có mục khớp bộ lọc</string>
+    <string name="playlist_history_clear_playlist_confirm_message">Chỉ xóa lịch sử của danh sách phát này. Danh sách phát vẫn còn.</string>
+    <string name="playlist_history_action_redo_named">Đã làm lại: %1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="other">Hoàn tác sẽ xóa %3$d danh sách phát, gồm \"%2$s\" (tổng %1$d bài hát).</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">Không xóa được hoạt động. Hãy thử lại</string>
+    <string name="playlist_history_redo_delete_title">Làm lại việc xóa?</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="other">\"%2$s\" có %1$d bài hát. Làm lại sẽ xóa danh sách phát.</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="other">Làm lại sẽ xóa %3$d danh sách phát, gồm \"%2$s\" (tổng %1$d bài hát).</item>
+    </plurals>
+</resources>

@@ -7,6 +7,7 @@ import androidx.media3.datasource.cache.DefaultContentMetadata
 import java.io.File
 import java.util.TreeSet
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.extension.ModLevelOption
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableAudio
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -34,6 +35,39 @@ class CachedPlaybackDescriptorTest {
     fun clearCacheReference() {
         PlayerManager.engine.installForTest(cache = null)
         PlayerManager.playbackCacheDescriptors.clearPlaybackCacheSafetyForTesting()
+    }
+
+    @Test
+    fun `renaming a mod keeps its cached audio and the cached name is shown`() {
+        val audioInfo = PlaybackAudioInfo(PlaybackAudioSource.MOD, qualityKey = "exhigh", mimeType = "audio/mpeg", sourceName = "星尘音乐源")
+        val stored = encodeCachedPlaybackDescriptor(cachedPlaybackDescriptorFromAudioInfo(audioInfo, 1_000L))
+        val decoded = checkNotNull(decodeCachedPlaybackDescriptor(stored))
+
+        assertEquals("星尘音乐源", decoded.toPlaybackAudioInfo { "" }?.sourceName)
+        assertTrue(decoded.matches(audioInfo.copy(sourceName = "改名"), 1_000L))
+        assertNull(decodeCachedPlaybackDescriptor(stored.replace("sourceName", "unknown"))?.sourceName)
+    }
+
+    @Test
+    fun `the cache remembers what a mod called its own levels`() {
+        val audioInfo = PlaybackAudioInfo(
+            PlaybackAudioSource.MOD, qualityKey = "mod:Master", qualityLabel = "臻品母带", mimeType = "audio/flac",
+            qualityOptions = listOf(PlaybackQualityOption("exhigh", "较高"), PlaybackQualityOption("mod:Master", "臻品母带", "192 kHz"))
+        )
+        val stored = encodeCachedPlaybackDescriptor(cachedPlaybackDescriptorFromAudioInfo(audioInfo, 1_000L))
+        val decoded = checkNotNull(decodeCachedPlaybackDescriptor(stored))
+        assertEquals(listOf(ModLevelOption("mod:Master", "臻品母带", "192 kHz")), decoded.ownLevels)
+        val shown = checkNotNull(decoded.toPlaybackAudioInfo { "app name" })
+        assertEquals("臻品母带", shown.qualityLabel)
+        assertEquals(PlaybackQualityOption("mod:Master", "臻品母带", "192 kHz"), shown.qualityOptions[1])
+        assertEquals("app name", shown.qualityOptions[0].label)
+
+        assertTrue("another language does not make it another file", decoded.matches(audioInfo.copy(qualityLabel = "Master"), 1_000L))
+        val nameOnly = cachedPlaybackDescriptorFromAudioInfo(audioInfo.copy(qualityOptions = emptyList()), 1_000L)
+        assertEquals(listOf(ModLevelOption("mod:Master", "臻品母带")), nameOnly.ownLevels)
+        val common = cachedPlaybackDescriptorFromAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.MOD, qualityKey = "exhigh"), 1_000L)
+        assertFalse("nothing new for the four common levels", encodeCachedPlaybackDescriptor(common).contains("ownLevels"))
+        assertTrue(checkNotNull(decodeCachedPlaybackDescriptor(encodeCachedPlaybackDescriptor(common))).ownLevels.isEmpty())
     }
 
     @Test

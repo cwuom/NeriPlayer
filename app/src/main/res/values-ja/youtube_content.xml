@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">コンテンツの言語</string>
+    <string name="youtube_content_country">コンテンツの国・地域</string>
+    <string name="youtube_content_automatic">自動（%1$s）</string>
+    <string name="youtube_content_hide_explicit">露骨なコンテンツを非表示</string>
+    <string name="youtube_content_hide_videos">ミュージックビデオを非表示</string>
+</resources>

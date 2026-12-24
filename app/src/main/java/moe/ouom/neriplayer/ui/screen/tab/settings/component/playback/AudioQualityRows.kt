@@ -104,7 +104,10 @@ internal class AudioQualityChoice(
 
 /** One row per platform; each opens its own list of levels. */
 @Composable
-internal fun AudioQualityRows(vararg choices: AudioQualityChoice) {
+internal fun AudioQualityRows(vararg platforms: AudioQualityChoice, international: Boolean = false) {
+    val choices = if (international) {
+        platforms.sortedByDescending { it.platform == AudioQualityPlatform.YouTube }
+    } else platforms.toList()
     var editing by remember { mutableStateOf<String?>(null) }
     var notice by remember { mutableStateOf<Int?>(null) }
     Column(Modifier.fillMaxWidth()) {
@@ -139,6 +142,7 @@ internal fun QualityOptionsDialog(
     selectedValue: String,
     options: List<Pair<String, String>>,
     onDismiss: () -> Unit,
+    details: Map<String, String?> = emptyMap(),
     onSelect: (String) -> Unit
 ) {
     MiuixSettingsDialog(
@@ -149,6 +153,7 @@ internal fun QualityOptionsDialog(
                 options.forEach { (level, label) ->
                     MiuixSettingsChoiceRow(
                         title = label,
+                        subtitle = details[level],
                         selected = level == selectedValue,
                         onClick = { onSelect(level) }
                     )

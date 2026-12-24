@@ -13,6 +13,7 @@
 | 清空下载的阶段与不变量 | [下载执行 README](../../modules/download/runtime/README.md) |
 | `PlayerManager` 的 owner 地图与约定 | [PlayerManager 与它的 owner](./player-manager.md) |
 | `GlobalDownloadManager` 的 owner 地图与约定 | [GlobalDownloadManager 与它的 owner](./global-download-manager.md) |
+| 模组系统的设计、安全边界和实测开销 | [模组系统](./mod-system.md) |
 | 可维护性评分、审查结论与拆分路线 | [可维护性评分](./maintainability.md) |
 
 ## 1. 改动落点

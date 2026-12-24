@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
+import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.signedOutSyncSettingKeys
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsSearchEntry
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
@@ -59,7 +61,7 @@ internal fun shouldUseSettingsSplitLayout(
  * About draws its own brand hero, so it never takes the generic one.
  */
 internal fun shouldShowSettingsDetailHeader(page: SettingsPage, clean: Boolean = false): Boolean =
-    page != SettingsPage.Accounts && page != SettingsPage.About && !clean
+    page != SettingsPage.Accounts && page != SettingsPage.About && page != SettingsPage.ModDetail && !clean
 
 /** Search anchors count the header as item 0; shift them when the header is not rendered. */
 internal fun settingsDetailListIndex(anchorIndex: Int, page: SettingsPage, clean: Boolean): Int =
@@ -95,7 +97,12 @@ private fun rememberSettingsSearchResults(
     internationalEnabled: Boolean
 ): State<List<SettingsSearchEntry>> {
     val resources = LocalResources.current
-    val unavailableKeys = rememberUnavailableSettingKeys()
+    val signedOutKeys = if (internationalEnabled) {
+        signedOutSyncSettingKeys(rememberSignedOutLibraryTabs().value.orEmpty())
+    } else {
+        emptySet()
+    }
+    val unavailableKeys = rememberUnavailableSettingKeys() + signedOutKeys
     val configurations = Configuration(LocalConfiguration.current) to Configuration(resources.configuration)
     // 宿主 Context 身份不变时，搜索文案和关键词也必须随语言配置刷新
     val searchEntries = remember(resources, configurations, internationalEnabled, unavailableKeys) {

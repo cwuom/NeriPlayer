@@ -1,0 +1,64 @@
+name: iOS preview
+
+# 每次改动都打一个能自己签名安装的 IPA，在这次运行的 Artifacts 里下载
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'ios/**'
+      - 'modules/**/*.kt'
+      - 'modules/native/src/main/cpp/**'
+      - 'app/src/main/java/**/*.kt'
+      - '.github/workflows/ios_ipa.yml'
+      - '.github/actions/ios-ipa/**'
+      - '.github/scripts/ios_ipa.py'
+  pull_request:
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios_ipa.yml'
+      - '.github/actions/ios-ipa/**'
+      - '.github/scripts/ios_ipa.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    name: Build IPA
+    runs-on: xcode-27
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+          submodules: recursive
+
+      - name: Prepare build identity
+        id: identity
+        run: python3 -B .github/scripts/release_artifacts.py prepare
+
+      - name: Build the IPA
+        uses: ./.github/actions/ios-ipa
+        with:
+          build-timestamp: ${{ steps.identity.outputs.build_timestamp }}
+          build-version-timestamp: ${{ steps.identity.outputs.build_version_timestamp }}
+
+      - name: Upload the IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: neri-ios-preview
+          path: ipa-output/*.ipa
+          if-no-files-found: error
+
+      - name: Upload crash symbols
+        uses: actions/upload-artifact@v6
+        with:
+          name: neri-ios-symbols
+          path: ipa-output/*.zip
+          if-no-files-found: error

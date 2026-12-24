@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">通信量の管理</string>
+    <string name="settings_traffic_management_desc">データ使用量とモバイル通信の警告</string>
+    <string name="settings_mobile_data_high_risk_prompt">モバイル通信で注意が必要な操作を確認</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">モバイル通信でのダウンロードやWi-Fi切断時に確認します</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">モバイル通信でも通常の音質設定を使う</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Wi-Fiと同じ音質を使います</string>
+    <string name="settings_mobile_data_netease_audio_quality">NetEaseのモバイル通信時の音質</string>
+    <string name="settings_mobile_data_youtube_audio_quality">YouTubeのモバイル通信時の音質</string>
+    <string name="settings_mobile_data_bili_audio_quality">Bilibiliのモバイル通信時の音質</string>
+    <string name="settings_mobile_data_downgrade_quality">モバイル通信時に音質を下げる</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">モバイル通信やローミング中は低い音質を使います</string>
+    <string name="traffic_period_empty">この期間の通信統計はありません</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">モバイルデータ</string>
+    <string name="traffic_roaming">ローミング</string>
+    <string name="traffic_playback_network">再生の通信量</string>
+    <string name="traffic_download_network">ダウンロードの通信量</string>
+    <string name="traffic_cache_hit_bytes">キャッシュヒット量</string>
+    <string name="traffic_cache_hit_rate">キャッシュヒット率</string>
+    <string name="traffic_total_network">合計通信量</string>
+    <string name="traffic_stats_clear">通信統計を消去</string>
+    <string name="traffic_stats_clear_title">通信統計を消去しますか？</string>
+    <string name="traffic_stats_clear_message">すべての通信量の統計を削除しますか？</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">モバイルデータ</string>
+    <string name="traffic_risk_network_roaming">ローミング回線</string>
+    <string name="traffic_risk_download_title">ダウンロードの確認</string>
+    <string name="traffic_risk_download_single_message">%1$sを使用中です。「%2$s」のダウンロードは通信量が多くなる可能性があります。</string>
+    <string name="traffic_risk_download_confirm">ダウンロードを続ける</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fiが切断されました</string>
+    <string name="mobile_data_download_wait_wifi">Wi-Fiを待つ</string>
+    <string name="mobile_data_download_cancel_all">すべてのタスクを中止</string>
+</resources>

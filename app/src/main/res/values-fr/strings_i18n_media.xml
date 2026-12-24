@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">Pochette %1$s - %2$s</string>
+    <string name="media_folder_persist_permission_failed">Accès au dossier non conservé. Des titres peuvent manquer après redémarrage.</string>
+    <string name="media_favorite_netease_album">Album NetEase</string>
+    <string name="media_follow_load_failed">Impossible de charger les favoris locaux</string>
+    <string name="media_follow_save_failed">Impossible d’enregistrer le suivi local</string>
+    <string name="storage_permission_lost_title">Accès au stockage expiré</string>
+    <string name="storage_permission_lost_download_streaming">Dossier de téléchargement inaccessible : lecture en streaming. Réautorisez pour écouter hors ligne.</string>
+    <string name="storage_permission_lost_download_check">Dossier de téléchargement inaccessible. Lecture en streaming, téléchargements compromis. Réautorisez.</string>
+    <string name="storage_permission_lost_local_streaming">Dossier du titre inaccessible : lecture en streaming. Réautorisez pour lire le fichier.</string>
+    <string name="storage_permission_lost_local_skipped">Dossier inaccessible : des titres ont été ignorés. Réautorisez pour les lire.</string>
+    <string name="storage_permission_lost_directory">Dossier : %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Impossible d’ouvrir ce titre. Réimportez-le depuis Musique locale.</string>
+    <string name="storage_permission_lost_skipped_notice">Accès au dossier perdu. Des titres ont été ignorés.</string>
+    <string name="storage_permission_reauthorize">Réautoriser</string>
+    <string name="storage_permission_later">Plus tard</string>
+    <string name="storage_permission_restored">Accès rétabli</string>
+    <string name="storage_permission_mismatch">Ce n’est pas le bon dossier. Choisissez celui d’origine.</string>
+    <string name="storage_permission_restore_failed">Accès non rétabli. Choisissez le dossier d’origine et réessayez.</string>
+</resources>

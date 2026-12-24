@@ -15,6 +15,9 @@ internal enum class LyricCreditLineKind {
     /** 已知制作角色 + 分隔符 + 内容, 如"制作人 Producer：某某" */
     CREDIT,
 
+    /** 词典里没有这个角色，但它含有已知的角色词，如"电吉他""人声监修"；挨着已知角色行时就是制作信息 */
+    LIKELY_CREDIT,
+
     /** 形似"未知角色：内容"或首行标题, 只有被已知角色行包夹在边缘区内时才删除 */
     WEAK_CREDIT,
 
@@ -84,7 +87,7 @@ private fun leadingCreditBlockEnd(kinds: List<LyricCreditLineKind>): Int {
     var lastStrong = -1
     for (index in kinds.indices) {
         val kind = kinds[index]
-        if (kind.isStrongCredit()) {
+        if (kind.isStrongCredit() || kind == LyricCreditLineKind.LIKELY_CREDIT && lastStrong >= 0) {
             lastStrong = index
         } else if (!kind.isCreditGap()) {
             break
@@ -98,7 +101,7 @@ private fun trailingCreditBlockStart(kinds: List<LyricCreditLineKind>): Int {
     var firstStrong = kinds.size
     for (index in kinds.lastIndex downTo 0) {
         val kind = kinds[index]
-        if (kind.isStrongCredit()) {
+        if (kind.isStrongCredit() || kind == LyricCreditLineKind.LIKELY_CREDIT && firstStrong < kinds.size) {
             firstStrong = index
         } else if (!kind.isCreditGap()) {
             break
@@ -113,6 +116,7 @@ private fun LyricCreditLineKind.isStrongCredit(): Boolean {
 
 private fun LyricCreditLineKind.isCreditGap(): Boolean {
     return this == LyricCreditLineKind.BLANK ||
+        this == LyricCreditLineKind.LIKELY_CREDIT ||
         this == LyricCreditLineKind.WEAK_CREDIT ||
         this == LyricCreditLineKind.PROMOTION
 }
@@ -135,7 +139,7 @@ private fun classifyLyricRoleLine(line: String): LyricCreditLineKind {
     val prefix = creditPrefixOf(line) ?: return classifyEnglishByLine(line)
     return when {
         isCreditRolePrefix(prefix) -> LyricCreditLineKind.CREDIT
-        isGenericCreditPrefix(prefix) -> LyricCreditLineKind.WEAK_CREDIT
+        isGenericCreditPrefix(prefix) -> if (hasRoleWordAtEdge(prefix)) LyricCreditLineKind.LIKELY_CREDIT else LyricCreditLineKind.WEAK_CREDIT
         else -> LyricCreditLineKind.LYRIC
     }
 }
@@ -223,6 +227,10 @@ private fun hasRoleWordEndingAt(token: String, end: Int, reachable: BooleanArray
     return false
 }
 
+/** 单字的"歌""词""群"太常见，不能作数 */
+private fun hasRoleWordAtEdge(prefix: String): Boolean =
+    CjkCreditRoleWords.any { it.length > 1 && (prefix.startsWith(it) || prefix.endsWith(it)) }
+
 private const val MAX_TITLE_LINE_LENGTH = 40
 private const val MAX_CREDIT_PREFIX_LENGTH = 40
 private const val MAX_CREDIT_PREFIX_TOKENS = 8
@@ -279,7 +287,8 @@ private val LyricNoticePhrases = listOf(
     "未经著作权人", "未經著作權人", "不得翻唱", "不得翻录", "不得翻錄", "请勿翻唱", "請勿翻唱", "禁止翻唱",
     "严禁翻唱", "不得转载", "禁止转载", "不得商用", "禁止商用", "版权所有", "版權所有", "享有本翻译作品",
     "翻译作品的著作权", "歌词翻译由", "大模型提供", "歌词贡献者", "翻译贡献者", "all rights reserved",
-    "unauthorized reproduction"
+    "unauthorized reproduction", "嚴禁翻唱", "不得轉載", "禁止轉載", "享有本翻譯作品", "翻譯作品的著作權",
+    "歌詞翻譯由", "歌詞貢獻者", "翻譯貢獻者"
 )
 
 private val EnglishCreditStopWords = setOf("by", "and", "of", "the", "feat", "ft", "featuring", "co", "with", "for")
@@ -306,7 +315,7 @@ private val EnglishCreditRoleWords = setOf(
 )
 
 private val CjkCreditRoleWords = setOf(
-    "作词", "作詞", "作曲", "词曲", "詞曲", "填词", "填詞", "词", "詞", "曲", "歌", "作词人", "作曲人", "编曲人",
+    "作词", "作詞", "作曲", "词曲", "詞曲", "填词", "填詞", "词", "詞", "曲", "歌", "作词人", "作詞人", "作曲人", "编曲人", "編曲人",
     "词作者", "曲作者", "作者", "歌词", "歌詞", "翻译", "翻譯", "校对", "校對",
     "编曲", "編曲", "编配", "編配", "配器", "编写", "編寫", "制作", "製作", "制作人", "製作人", "制作方", "製作方",
     "出品", "出品人", "出品方", "联合", "聯合", "发行", "發行", "发行方", "發行方", "出版", "版权", "版權",
@@ -316,15 +325,15 @@ private val CjkCreditRoleWords = setOf(
     "运营", "運營", "项目", "項目", "负责人", "負責人", "助理", "制片", "製片", "制片人", "製片人", "全网", "全網",
     "数字", "數字", "音乐", "音樂", "人声", "人聲", "和声", "和聲", "和音", "伴唱", "配唱", "演唱", "演唱者",
     "原唱", "歌手", "主唱", "录音", "錄音", "录音师", "錄音師", "录音棚", "錄音棚", "录音室", "錄音室", "录制",
-    "錄製", "混音", "混音师", "混音師", "缩混", "縮混", "混缩", "混縮", "母带", "母帶", "处理", "處理", "工程师",
+    "錄製", "混音", "混音师", "混音師", "缩混", "縮混", "混缩", "混縮", "母带", "母帶", "处理", "處理", "工程", "工程师",
     "工程師", "后期", "後期", "编辑", "編輯", "修音", "调音", "調音", "音频", "音頻", "音效", "采样", "採樣",
-    "编程", "編程", "节奏", "節奏", "鼓", "鼓手", "吉他", "吉他手", "贝斯", "貝斯", "贝司", "键盘", "鍵盤",
-    "钢琴", "鋼琴", "合成器", "弦乐", "弦樂", "弦乐团", "弦樂團", "乐团", "樂團", "乐队", "樂隊", "管乐", "管樂",
+    "编程", "編程", "节奏", "節奏", "鼓", "鼓手", "吉他", "吉他手", "贝斯", "貝斯", "贝司", "貝司", "键盘", "鍵盤",
+    "钢琴", "鋼琴", "合成器", "弦乐", "弦樂", "絃樂", "弦乐团", "弦樂團", "絃樂團", "乐团", "樂團", "乐队", "樂隊", "管乐", "管樂",
     "铜管", "銅管", "木管", "打击乐", "打擊樂", "提琴", "小提琴", "中提琴", "大提琴", "长笛", "長笛", "萨克斯",
     "薩克斯", "小号", "小號", "古筝", "古箏", "二胡", "琵琶", "笛子", "竹笛", "唢呐", "嗩吶", "扬琴", "揚琴",
     "口琴", "手风琴", "手風琴", "指挥", "指揮", "首席", "演奏", "乐手", "樂手", "器乐", "器樂", "封面", "设计",
     "設計", "视觉", "視覺", "美术", "美術", "摄影", "攝影", "插画", "插畫", "海报", "海報", "视频", "視頻",
     "影像", "导演", "導演", "文案", "鸣谢", "鳴謝", "特别", "特別", "感谢", "感謝", "工作室", "公司", "厂牌",
     "廠牌", "监听", "監聽", "微博", "公众号", "公眾號", "抖音", "快手", "微信", "邮箱", "郵箱", "联系", "聯繫",
-    "群", "작사", "작곡", "편곡", "보컬"
+    "群", "羣", "작사", "작곡", "편곡", "보컬"
 )

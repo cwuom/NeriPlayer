@@ -196,6 +196,29 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `every surface shows the reader's script while the alignment still hears the original`() {
+        port.song = song
+        port.positionMs = 2_500L
+        port.externalBluetoothLyricsEnabled = true
+        port.externalBluetoothTranslationEnabled = true
+        port.lyricsResult = lyrics
+        port.translationsResult = listOf(LyricEntry(text = "second in Chinese", startTimeMs = 2_000L, endTimeMs = 4_000L))
+        port.aligned = CompletableDeferred()
+        port.readerScript = String::uppercase
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        assertEquals("SECOND", owner.lyricLine.value)
+        assertEquals("SECOND IN CHINESE", owner.translatedLyricLine.value)
+
+        port.aligned.complete(alignedLyrics)
+        scheduler.advanceUntilIdle()
+        assertEquals(alignedLyrics.lyrics.map { it.copy(text = it.text.uppercase()) }, owner.lyrics)
+        assertEquals("FIRST", owner.lyricLine.value)
+        assertEquals(listOf(lyrics.sortedBy { it.startTimeMs }), port.alignmentRequests)
+    }
+
+    @Test
     fun `translations that arrive after the alignment follow the new times`() {
         port.song = song
         port.positionMs = 2_500L
@@ -573,8 +596,9 @@ class ExternalLyricOutputOwnerTest {
 
         assertEquals(
             FloatingLyricsContent(songKey = song.stableKey(), lyric = "second"),
-            owner.floatingLyricsContent.value
+            owner.floatingLyricsContent.value.copy(line = null, offsetMs = 0L)
         )
+        assertEquals("second", owner.floatingLyricsContent.value.line?.text)
         assertEquals("second", owner.lyricLine.value)
 
         port.floatingLyricsEnabled = false
@@ -583,6 +607,22 @@ class ExternalLyricOutputOwnerTest {
 
         assertEquals(FloatingLyricsContent(), owner.floatingLyricsContent.value)
         assertEquals("second", owner.lyricLine.value)
+    }
+
+    @Test
+    fun `a seek clears the held line even inside the same short break`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        val first = LyricEntry("first", 0, 1_000)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), listOf(first, LyricEntry("second", 5_000, 6_000)))
+        owner.updateLine(500)
+        owner.updateLine(3_000)
+        assertNull(owner.floatingLyricsContent.value.lyric)
+        assertEquals(first, owner.floatingLyricsContent.value.islandLine)
+
+        owner.updateLine(3_500, fromSeek = true)
+        owner.updateLine(3_600)
+        assertNull(owner.floatingLyricsContent.value.islandLine)
     }
 
     @Test
@@ -714,6 +754,24 @@ class ExternalLyricOutputOwnerTest {
             .filter { it.method.name == "publish" }
             .map { it.arguments.single() as LiveUpdateFrame }
 
+    @Test
+    fun `lyrics load for a mod only while it wants them`() {
+        port.song = song
+        port.lyricsResult = lyrics
+        port.positionMs = 1L
+        owner.syncLyrics(song)
+        scheduler.runCurrent()
+        assertNull(owner.modLyricLines.line.value)
+
+        owner.provideLinesToMods(true)
+        scheduler.runCurrent()
+        assertEquals(song.stableKey(), owner.modLyricLines.line.value?.songKey)
+
+        owner.provideLinesToMods(false)
+        scheduler.runCurrent()
+        assertNull(owner.modLyricLines.line.value)
+    }
+
     private class FakePort(scope: CoroutineScope) : ExternalLyricOutputPort {
         override val ioScope: CoroutineScope = scope
         override val mainScope: CoroutineScope = scope
@@ -809,11 +867,20 @@ class ExternalLyricOutputOwnerTest {
 
         var aligned: CompletableDeferred<AlignedLyrics?> = CompletableDeferred(value = null)
         val alignmentOffsets = mutableListOf<Long>()
+        val alignmentRequests = mutableListOf<List<LyricEntry>>()
+        var readerScript: (String) -> String = { it }
+
+        override fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> =
+            lyrics.map { it.copy(text = readerScript(it.text)) }
+
         override suspend fun alignedLyrics(
             song: SongItem,
             lyrics: List<LyricEntry>,
             lyricOffsetMs: () -> Long
-        ): AlignedLyrics? = aligned.await().also { alignmentOffsets += lyricOffsetMs() }
+        ): AlignedLyrics? {
+            alignmentRequests += lyrics
+            return aligned.await().also { alignmentOffsets += lyricOffsetMs() }
+        }
     }
 
     private val lyrics = listOf(

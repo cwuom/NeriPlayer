@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -59,17 +61,23 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.material3.Icon
 
 private const val SEGMENTED_MAX_FIXED_ITEMS = 4
 private val SegmentedHeight = 36.dp
 private val SegmentedInset = 3.dp
 private val SegmentedLabelVerticalPadding = 4.dp
+private val SegmentedLabelHorizontalPadding = 4.dp
+private const val MIN_LABEL_SCALE = 0.7f
+// 字宽不完全随字号等比缩小，留一点余量
+private const val LABEL_FIT_MARGIN = 0.97f
 
 /**
  * Clean-style tab selector. Up to four labels render as an equal-width segmented control with
  * a sliding thumb; longer lists fall back to a scrollable capsule row.
  * With [reorder] the capsule row is always used, and its tabs can be long-pressed and dragged;
- * [labels] must then follow `reorder.order`.
+ * [labels] must then follow `reorder.order`. [icons] are drawn in the capsule row only.
  */
 @Composable
 fun CleanSegmentedTabs(
@@ -80,7 +88,8 @@ fun CleanSegmentedTabs(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     maxFixedItems: Int = SEGMENTED_MAX_FIXED_ITEMS,
     badged: (Int) -> Boolean = { false },
-    reorder: TabReorderState? = null
+    reorder: TabReorderState? = null,
+    icons: List<ImageVector?> = emptyList()
 ) {
     if (labels.isEmpty()) return
     val density = LocalDensity.current
@@ -96,7 +105,7 @@ fun CleanSegmentedTabs(
     if (labels.size <= maxFixedItems && reorder == null) {
         FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged)
     } else {
-        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder)
+        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder, icons)
     }
 }
 
@@ -122,6 +131,7 @@ private fun FixedSegmentedTabs(
             .padding(SegmentedInset)
     ) {
         val segmentWidth: Dp = maxWidth / labels.size
+        val labelStyle = rememberFittingLabelStyle(labels, segmentWidth - SegmentedLabelHorizontalPadding * 2)
         val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
         val thumbOffset = animateFloatAsState(
             targetValue = with(LocalDensity.current) {
@@ -175,7 +185,8 @@ private fun FixedSegmentedTabs(
                         label = label,
                         color = textColor,
                         badge = badged(index),
-                        modifier = Modifier.padding(horizontal = 8.dp)
+                        modifier = Modifier.padding(horizontal = SegmentedLabelHorizontalPadding),
+                        style = labelStyle
                     )
                 }
             }
@@ -183,6 +194,26 @@ private fun FixedSegmentedTabs(
     }
     }
 }
+
+/** 有的语言标签长，一格放不下时整排一起缩小，各格字号保持一致 */
+@Composable
+private fun rememberFittingLabelStyle(labels: List<String>, maxWidth: Dp): TextStyle {
+    val style = MaterialTheme.typography.labelLarge
+    return style.copy(fontSize = style.fontSize * segmentedLabelScale(rememberWidestLabel(labels), maxWidth))
+}
+
+@Composable
+internal fun rememberWidestLabel(labels: List<String>): Dp {
+    val style = MaterialTheme.typography.labelLarge
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    return remember(labels, style, density, textMeasurer) {
+        with(density) { labels.maxOf { textMeasurer.measure(it, style = style, maxLines = 1).size.width }.toDp() }
+    }
+}
+
+internal fun segmentedLabelScale(widest: Dp, available: Dp): Float =
+    if (widest <= available) 1f else (available / widest * LABEL_FIT_MARGIN).coerceAtLeast(MIN_LABEL_SCALE)
 
 /**
  * Track for clean tabs. Over a custom background it becomes a real glass region so the
@@ -273,7 +304,8 @@ private fun ScrollableCapsuleTabs(
     contentPadding: PaddingValues,
     height: Dp,
     badged: (Int) -> Boolean,
-    reorder: TabReorderState?
+    reorder: TabReorderState?,
+    icons: List<ImageVector?>
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -293,6 +325,8 @@ private fun ScrollableCapsuleTabs(
         if (selectedIndex !in labels.indices) return@LaunchedEffect
         // 拖动选中的标签时下标会变，此时自动滚动会让整行在手指下乱跑
         if (reorder?.draggingKey != null) return@LaunchedEffect
+        // 模组的标签来得晚，下标刚变的时候排版还是上一次的，等这一帧排好再看
+        withFrameNanos { }
         val layout = listState.layoutInfo
         val item = layout.visibleItemsInfo.firstOrNull { it.index == selectedIndex }
         val viewportStart = layout.viewportStartOffset
@@ -325,7 +359,7 @@ private fun ScrollableCapsuleTabs(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // 可拖动时按标签身份做 key，换位后每个标签保留自己的动画状态
-        val itemKey: ((Int, String) -> Any)? = reorder?.let { state -> { index, _ -> state.order[index] } }
+        val itemKey: ((Int, String) -> Any)? = reorder?.let { state -> { index, _ -> state.order[index].let { (it as? StoredTab)?.storageKey ?: it } } }
         itemsIndexed(labels, key = itemKey) { index, label ->
             val selected = index == selectedIndex
             val content by animateColorAsState(
@@ -352,7 +386,7 @@ private fun ScrollableCapsuleTabs(
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        TabLabel(label = label, color = content, badge = badged(index), bounded = false)
+                        TabLabel(label = label, color = content, badge = badged(index), bounded = false, icon = icons.getOrNull(index))
                     }
                 }
             }
@@ -385,7 +419,9 @@ private fun TabLabel(
     color: Color,
     badge: Boolean,
     modifier: Modifier = Modifier,
-    bounded: Boolean = true
+    bounded: Boolean = true,
+    style: TextStyle = MaterialTheme.typography.labelLarge,
+    icon: ImageVector? = null
 ) {
     val badgeAlpha by animateFloatAsState(
         targetValue = if (badge) 1f else 0f,
@@ -394,9 +430,10 @@ private fun TabLabel(
     )
     val badgeColor = MaterialTheme.colorScheme.primary
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = color)
         Text(
             text = label,
-            style = MaterialTheme.typography.labelLarge,
+            style = style,
             color = color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

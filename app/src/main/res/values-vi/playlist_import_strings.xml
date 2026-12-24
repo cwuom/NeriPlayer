@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_import_title">Nhập danh sách phát</string>
+    <string name="playlist_import_entry">Nhập danh sách phát từ bảng nhớ tạm</string>
+    <string name="playlist_import_default_name">Danh sách phát đã nhập</string>
+    <string name="playlist_import_status_uncertain">Cần xác nhận</string>
+    <string name="playlist_import_pick">Chọn</string>
+    <string name="playlist_import_input_placeholder">Mỗi dòng một bài: Tên - Nghệ sĩ\nCó thể dán liên kết danh sách phát</string>
+    <string name="playlist_import_paste">Dán từ bảng nhớ tạm</string>
+    <string name="playlist_import_clear">Xóa</string>
+    <string name="playlist_import_clipboard_empty">Bảng nhớ tạm không có văn bản</string>
+    <plurals name="playlist_import_line_count">
+        <item quantity="other">%1$d dòng</item>
+    </plurals>
+    <string name="playlist_import_detected_empty">Không nhận ra bài nào. Hãy kiểm tra định dạng văn bản.</string>
+    <string name="playlist_import_parsing">Đang nhận dạng</string>
+    <plurals name="playlist_import_song_count">
+        <item quantity="other">%1$d bài hát</item>
+    </plurals>
+    <plurals name="playlist_import_link_count">
+        <item quantity="other">%1$d liên kết danh sách phát</item>
+    </plurals>
+    <plurals name="playlist_import_duplicate_count">
+        <item quantity="other">Đã bỏ %1$d bài trùng</item>
+    </plurals>
+    <plurals name="playlist_import_truncated_count">
+        <item quantity="other">Vượt giới hạn. %1$d bài cuối sẽ không được nhập.</item>
+    </plurals>
+    <plurals name="playlist_import_more_count">
+        <item quantity="other">Còn %1$d bài</item>
+    </plurals>
+    <string name="playlist_import_link_hint">Bài hát trong liên kết được tải khi bắt đầu khớp</string>
+    <string name="playlist_import_order_title">Thứ tự trên mỗi dòng</string>
+    <string name="playlist_import_order_auto">Tự động</string>
+    <string name="playlist_import_order_title_first">Tên bài trước</string>
+    <string name="playlist_import_order_artist_first">Nghệ sĩ trước</string>
+    <string name="playlist_import_start">Bắt đầu khớp</string>
+    <string name="playlist_import_resolving">Đang tải liên kết danh sách phát</string>
+    <string name="playlist_import_matching">Đang khớp bài hát</string>
+    <string name="playlist_import_count_progress">%1$d / %2$d</string>
+    <string name="playlist_import_cancel">Hủy</string>
+    <string name="playlist_import_name_label">Tên danh sách phát</string>
+    <string name="playlist_import_name_append">Danh sách phát này đã có. Bài hát sẽ được thêm vào.</string>
+    <string name="playlist_import_fetch_lyrics">Thêm lời cho bài Bilibili</string>
+    <string name="playlist_import_fetch_lyrics_hint">Ưu tiên Kugou, sau đó đến QQ Music</string>
+    <string name="playlist_import_select_all">Chọn tất cả</string>
+    <string name="playlist_import_filter_empty">Không có bài hát</string>
+    <string name="playlist_import_source_netease">NetEase</string>
+    <string name="playlist_import_source_bilibili">Bilibili</string>
+    <string name="playlist_import_status_unmatched">Không tìm thấy nguồn phù hợp</string>
+    <string name="playlist_import_original_text">Văn bản gốc: %1$s</string>
+    <string name="playlist_import_include">Nhập bài này</string>
+    <plurals name="playlist_import_notice_links_failed">
+        <item quantity="other">Không tải được %1$d liên kết. Có thể là riêng tư hoặc đã hết hạn.</item>
+    </plurals>
+    <plurals name="playlist_import_notice_remote_missing">
+        <item quantity="other">Nền tảng không trả về %1$d bài của danh sách phát</item>
+    </plurals>
+    <plurals name="playlist_import_notice_netease_unavailable">
+        <item quantity="other">NetEase không khả dụng. %1$d bài chỉ được tìm trên Bilibili.</item>
+    </plurals>
+    <string name="playlist_import_candidates_title">Chọn nguồn</string>
+    <string name="playlist_import_candidates_empty">Không tìm thấy nguồn</string>
+    <string name="playlist_import_candidates_skip">Không nhập bài này</string>
+    <string name="playlist_import_importing">Đang thêm ảnh bìa và lời</string>
+    <string name="playlist_import_importing_plain">Đang lưu danh sách phát</string>
+    <plurals name="playlist_import_done_skipped">
+        <item quantity="other">%1$d bài đã có trong danh sách phát</item>
+    </plurals>
+    <string name="playlist_import_done_open">Mở danh sách phát</string>
+    <string name="playlist_import_done_again">Nhập tiếp</string>
+    <string name="playlist_import_error_nothing_found">Không tìm thấy bài hát nào để nhập</string>
+    <string name="playlist_import_error_links_failed">Không tải được liên kết. Có thể là riêng tư hoặc đã hết hạn.</string>
+    <string name="playlist_import_error_nothing_selected">Hãy chọn bài cần nhập</string>
+    <string name="playlist_import_error_name_reserved">Tên này được dành riêng. Hãy dùng tên khác.</string>
+    <string name="playlist_import_error_save_failed">Nhập không thành công. Hãy thử lại sau.</string>
+    <string name="playlist_import_leave_title">Hủy lượt nhập này?</string>
+    <string name="playlist_import_leave_message">Kết quả đã khớp sẽ không được giữ.</string>
+    <string name="playlist_import_leave_confirm">Bỏ</string>
+    <string name="playlist_import_leave_stay">Tiếp tục</string>
+    <string name="playlist_import_first_line_as_name">Dùng dòng đầu làm tên danh sách phát</string>
+    <string name="playlist_import_source_summary">NetEase %1$d · Bilibili %2$d</string>
+    <string name="playlist_import_filter_all">Tất cả</string>
+    <string name="playlist_import_filter_uncertain">Cần kiểm tra</string>
+    <string name="playlist_import_filter_unmatched">Không khớp</string>
+    <string name="playlist_import_action">Nhập</string>
+    <string name="playlist_import_stop">Dừng</string>
+    <string name="playlist_import_preview">Nghe thử</string>
+    <string name="playlist_import_preview_stop">Dừng nghe thử</string>
+    <string name="playlist_import_error_preview_failed">Không nghe thử được. Hãy thử lại sau.</string>
+    <string name="playlist_import_error_preview_blocked">Không thể nghe thử khi đang nghe cùng nhau</string>
+    <string name="playlist_import_done_stat_added">Đã nhập</string>
+    <string name="playlist_import_done_stat_lyrics">Lời bài hát</string>
+    <string name="playlist_import_done_finish">Xong</string>
+    <plurals name="playlist_import_selected_count">
+        <item quantity="other">Đã chọn %1$d bài hát</item>
+    </plurals>
+    <string name="playlist_import_review_ready">Đã khớp xong</string>
+    <string name="playlist_import_section_tracks">Bài hát</string>
+    <string name="playlist_import_select_none">Bỏ chọn tất cả</string>
+    <string name="playlist_import_name_new">Sẽ tạo danh sách phát mới</string>
+    <string name="playlist_import_done_title">Đã nhập xong</string>
+    <string name="playlist_import_done_created">Đã tạo “%1$s”</string>
+    <string name="playlist_import_done_appended">Đã thêm vào “%1$s”</string>
+</resources>

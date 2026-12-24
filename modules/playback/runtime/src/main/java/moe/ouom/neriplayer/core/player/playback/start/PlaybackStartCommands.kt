@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.LocalPlaylistPlaybackSource
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
@@ -46,25 +47,33 @@ internal class PlaybackStartCommands(
     private val playbackPositionFlow get() = playbackStatus.positionMs
     private val initialized get() = engine.initialized
 
+    /**
+     * 返回有没有真的放起来，放起来了就一定发过 PLAY_PLAYLIST。房间不让换歌、交给了别的设备、要先确认音量时都没有
+     *
+     * [onStarting] 在换队列之前调用。要先确认音量时，等用户确认了才调用，没有确认就不调用
+     * [continueFromMs] 表示接着听一份已有的队列：从这个位置开始，并保留给出的顺序
+     */
     fun playPlaylistImpl(
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
         bypassLoudVolumeWarning: Boolean = false,
-        localPlaylistId: Long? = null
-    ) {
+        localPlaylistId: Long? = null,
+        continueFromMs: Long? = null,
+        onStarting: () -> Unit = {}
+    ): Boolean {
         lifecycle.ensureInitialized()
-        if (!playerReadyForCommand()) return
+        if (!playerReadyForCommand()) return false
         if (songs.isEmpty()) {
             NPLogger.w("NERI-Player", "playPlaylist called with EMPTY list")
-            return
+            return false
         }
-        if (LanPlaybackBinding.playlist(songs, startIndex.coerceIn(0, songs.lastIndex), commandSource)) return
+        if (LanPlaybackBinding.playlist(songs, startIndex.coerceIn(0, songs.lastIndex), commandSource)) return false
         val targetSong = songs.getOrNull(startIndex.coerceIn(0, songs.lastIndex)) ?: songs.first()
         if (commandGuard.shouldBlockLocalRoomControl(commandSource) ||
             commandGuard.shouldBlockLocalSongSwitch(targetSong, commandSource)
         ) {
-            return
+            return false
         }
         if (commandGuard.requestUsbExclusiveLoudPlaybackConfirmation(
                 commandSource = commandSource,
@@ -75,17 +84,20 @@ internal class PlaybackStartCommands(
                         startIndex = startIndex,
                         commandSource = commandSource,
                         bypassLoudVolumeWarning = true,
-                        localPlaylistId = localPlaylistId
+                        localPlaylistId = localPlaylistId,
+                        continueFromMs = continueFromMs,
+                        onStarting = onStarting
                     )
                 }
             )
         ) {
-            return
+            return false
         }
         NPLogger.d(
             "NERI-PlayerManager",
             "playPlaylist: size=${songs.size}, requestedStart=$startIndex, resolvedStart=${startIndex.coerceIn(0, songs.lastIndex)}, source=$commandSource, target=${targetSong.name}/${targetSong.id}, stack=[${debugStackHint()}]"
         )
+        onStarting()
         playbackResume.allowAutoResumeForSession()
         playbackAttempt.resetPlayFailures()
         nowPlaying.bindLocalPlaylistSource(localPlaylistId?.let { playlistId ->
@@ -93,9 +105,16 @@ internal class PlaybackStartCommands(
         })
         // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
         heartbeat.onQueueReplacing(songs, commandSource)
-        queueNavigation.publishShuffledCurrentSong(queueSessionBindings.startPlaylist(songs, startIndex, commandSource))
+        queueNavigation.publishShuffledCurrentSong(
+            queueSessionBindings.startPlaylist(songs, startIndex, commandSource, keepOrder = continueFromMs != null)
+        )
 
-        songPlaybackStart.playAtIndex(currentIndex, commandSource = commandSource)
+        songPlaybackStart.playAtIndex(
+            currentIndex,
+            resumePositionMs = continueFromMs ?: 0L,
+            commandSource = commandSource,
+            allowRememberedLongFormPosition = commandSource == PlaybackCommandSource.LOCAL && continueFromMs == null
+        )
         eventChannels.emitPlaybackCommand(
             type = "PLAY_PLAYLIST",
             source = commandSource,
@@ -104,6 +123,7 @@ internal class PlaybackStartCommands(
             positionMs = playbackPositionFlow.value
         )
         statePersistence.scheduleStatePersist()
+        return true
     }
 
     fun playBiliVideoPartsImpl(
@@ -113,7 +133,7 @@ internal class PlaybackStartCommands(
     ) {
         lifecycle.ensureInitialized()
         if (!playerReadyForCommand()) return
-        val songs = videoInfo.pages.map { page -> buildBiliPartSong(page, videoInfo, coverUrl) }
+        val songs = videoInfo.pages.map { page -> buildBiliPartSong(page, videoInfo, coverUrl) }.withSavedInfo()
         NPLogger.d(
             "NERI-PlayerManager",
             "playBiliVideoParts: bvid=${videoInfo.bvid}, pages=${songs.size}, requestedStart=$startIndex, title=${videoInfo.title}"
@@ -128,7 +148,7 @@ internal class PlaybackStartCommands(
             NPLogger.w("NERI-Player", "playBiliVideoAsAudio called with EMPTY list")
             return
         }
-        val songs = videos.map { it.toSongItem() }
+        val songs = videos.map { it.toSongItem() }.withSavedInfo()
         playPlaylistImpl(songs, startIndex)
     }
 

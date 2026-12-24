@@ -318,9 +318,9 @@ class LocalizedAppContentTest {
         val cancel = stringResource(CoreCommonR.string.action_cancel)
         val singleSong = pluralStringResource(AppR.plurals.home_song_count_format, 1, 1)
         val multipleSongs = pluralStringResource(AppR.plurals.home_song_count_format, 2, 2)
-        val formattedNumber = stringResource(CoreCommonR.string.number_ten_thousand, 1.5)
+        val withArgument = stringResource(CoreCommonR.string.content_region_automatic, "A")
         Text(
-            text = "$confirm|$cancel|$singleSong|$multipleSongs|$formattedNumber",
+            text = "$confirm|$cancel|$singleSong|$multipleSongs|$withArgument",
             modifier = Modifier.testTag("$tag-resources")
         )
     }
@@ -365,7 +365,7 @@ class LocalizedAppContentTest {
             val locale = context.resources.configuration.locales[0].language
             assertEquals(expectedContext, "$confirm|$locale|$configurationLanguage")
         }
-        val expectedPlayCount = if (selected == LanguageManager.Language.CHINESE) "1.5万" else "15.0K"
+        val expectedPlayCount = if (selected == LanguageManager.Language.CHINESE) "1.5万" else "15K"
         val expectedPlaylistCount = if (selected == LanguageManager.Language.CHINESE) {
             "$expectedPlayCount 次播放"
         } else {
@@ -379,9 +379,9 @@ class LocalizedAppContentTest {
 
     private fun assertResourceLanguage(tag: String, selected: LanguageManager.Language) {
         val expected = when (selected) {
-            LanguageManager.Language.CHINESE -> "确定|取消|1首|2首|1.5万"
-            LanguageManager.Language.ENGLISH -> "Confirm|Cancel|1 song|2 songs|1.5K"
-            LanguageManager.Language.SYSTEM -> error("This fixture exercises explicit language changes")
+            LanguageManager.Language.CHINESE -> "确定|取消|1首|2首|自动（A）"
+            LanguageManager.Language.ENGLISH -> "Confirm|Cancel|1 song|2 songs|Automatic (A)"
+            else -> error("This fixture only switches between Chinese and English")
         }
         composeRule.onNodeWithTag("$tag-resources").assertTextEquals(expected)
     }

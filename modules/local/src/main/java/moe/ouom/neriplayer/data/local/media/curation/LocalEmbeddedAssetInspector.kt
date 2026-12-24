@@ -11,20 +11,6 @@ import moe.ouom.neriplayer.data.local.media.localMediaUriCandidates
 import moe.ouom.neriplayer.data.local.media.inspection.resolveInspectableLocalMedia
 import moe.ouom.neriplayer.data.model.SongItem
 
-/** 音频文件自身携带的词图状态；只描述嵌入标签，不包含侧载 `.lrc` 或 Covers 目录 */
-data class LocalEmbeddedAssetState(
-    val embeddedLyricBytes: Int,
-    val embeddedCoverBytes: Int,
-    val fileSizeBytes: Long?,
-    val audioExtension: String?
-) {
-    val hasEmbeddedLyrics: Boolean
-        get() = embeddedLyricBytes > 0
-
-    val hasEmbeddedCover: Boolean
-        get() = embeddedCoverBytes > 0
-}
-
 object LocalEmbeddedAssetInspector {
     private const val TAG = "LocalEmbeddedAssets"
 

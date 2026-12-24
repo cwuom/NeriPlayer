@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">Sfondo personalizzato</string>
+    <string name="background_clear">Rimuovi</string>
+    <string name="background_blur">Sfocatura sfondo</string>
+    <string name="background_opacity">Opacità sfondo</string>
+</resources>

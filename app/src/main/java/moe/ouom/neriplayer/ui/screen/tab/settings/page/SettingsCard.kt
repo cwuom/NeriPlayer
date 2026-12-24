@@ -36,7 +36,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         Accounts,
         "manual:netease_login", "manual:bili_login", "manual:youtube_login", "favorite_target",
         "netease_playlist_sync_enabled", "netease_play_history_sync_enabled",
-        "bili_play_history_sync_enabled", "server_play_history_sync_enabled"
+        "bili_play_history_sync_enabled", "server_play_history_sync_enabled", "server_favorite_sync_enabled"
     ),
 
     BackupFiles(
@@ -89,8 +89,9 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     LyricsAppearance(
         Lyrics,
-        "show_lyric_translation", "lyric_translation_use_phonetic", "advanced_lyrics_enabled",
-        "lyric_blur_enabled", "nowplaying_cover_lyric_font_scale", "nowplaying_cover_translation_font_scale",
+        "show_lyric_translation", "lyric_translation_use_phonetic", "lyric_chinese_conversion_enabled",
+        "advanced_lyrics_enabled", "lyric_blur_enabled", "lyric_line_spacing_scale",
+        "nowplaying_cover_lyric_font_scale", "nowplaying_cover_translation_font_scale",
         "lyrics_page_lyric_font_scale", "lyrics_page_translation_font_scale"
     ),
     LyricsSource(
@@ -118,7 +119,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "bluetooth_metadata_mode", "lyricon_enabled"
     ),
 
-    AiWordAlignment(Ai, "lyric_word_alignment_enabled"),
+    AiWordAlignment(Ai, "lyric_word_alignment_enabled", "lyric_word_alignment_always_calibrate"),
     AiVocalSeparation(Ai, "karaoke_settings"),
     AiSongAnalysis(Ai, "track_chorus_enabled", "track_mood_enabled", "track_insight_source"),
 
@@ -161,6 +162,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "manual:international_home_feed_album", "manual:international_home_feed_artist"
     ),
     HomeLibrary(Personalization, "library_tab_order"),
+    HomeExplore(Personalization, "explore_source_order"),
 
     MotionGeneral(
         Motion,
@@ -183,7 +185,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     NetworkConnection(Network, "bypass_proxy", "network_proxy_endpoint", "network_doh_endpoint"),
     NetworkTraffic(Network, "mobile_data_high_risk_prompt_enabled"),
-    NetworkMcp(Network, "listening_mcp_port"),
+    NetworkMcp(Network, "listening_mcp_port", "listening_mcp_mods", "listening_mcp_usb_only"),
 
     GeneralBasics(
         General,
@@ -192,7 +194,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     LanguageBasics(
         Language,
-        "manual:language", "manual:internationalization", "youtube_enabled",
+        "manual:language", "manual:content_region", "youtube_enabled",
         "manual:youtube_content_language", "manual:youtube_content_country"
     ),
     LanguageDiscovery(Language, "manual:youtube_content_hide_explicit", "manual:youtube_content_hide_videos"),

@@ -111,6 +111,7 @@
 
 - 错误显示使用本地描述，不展示服务器错误原文或完整认证 URL。
 - JSON 响应上限 4 MiB，曲库较大时依靠分页，单个超大专辑会明确失败，上限暂不可配置。
+- `getPlaylist` 与 `getStarred2` 没有分页参数，上限放宽到 16 MiB，约可容纳一万首以上。
 - 仓库为每次 JSON 调用设置 15 秒预算，SubsonicClient 本身不配置该预算。
 - 连接检查超时由账号 UI 单独处理。
 - 曲库、歌曲、歌词请求的内部超时转为 TIMEOUT，外部取消继续传播。
@@ -169,17 +170,34 @@
 | --- | --- | --- | --- |
 | ping | 无 | 响应根 | 连接检查 |
 | getOpenSubsonicExtensions | 无 | openSubsonicExtensions[] | name、versions[] |
-| getAlbumList2 | type、size、offset | albumList2.album[] | 专辑分页与探索发现（`alphabeticalByName`、`newest`、`recent`、`frequent`） |
+| getAlbumList2 | type、size、offset | albumList2.album[] | 专辑分页与探索发现（`alphabeticalByName`、`newest`、`recent`、`frequent`、`highest`） |
 | getRandomSongs | size | randomSongs.song[] | 探索页随机单曲歌单（`discover-random`） |
 | getAlbum | id | album，album.song[] | 专辑和完整曲目列表 |
 | getArtists | 无 | artists.index[].artist[] | 按 ID3 歌手分类，保留原始歌手 ID |
 | getArtist | id | artist，artist.album[] | 指定歌手的专辑，不预取各专辑的歌曲 |
 | search3 | query；专辑：albumCount/albumOffset；单曲：songCount/songOffset；歌手：artistCount/artistOffset；其余两类 count=0 | searchResult3.album[]、song[] 或 artist[] | 提供分页仓库入口，页面的单曲目录使用空 query |
+| getPlaylists | 无 | playlists.playlist[] | 当前账号可见的歌单，包括其他用户公开的歌单；`owner` 显示为所有者 |
+| getPlaylist | id | playlist，playlist.entry[] | 歌单完整曲目，保留服务器顺序，重复歌曲只显示一次 |
+| getStarred2 | 无 | starred2.song[]、album[]、artist[] | 当前账号在服务器上收藏的歌曲、专辑和歌手，保留服务器顺序，三类各存一份快照 |
+| getInternetRadioStations | 无 | internetRadioStations.internetRadioStation[] | 电台只取名称和网站显示，播放时重新读取 `streamUrl`；.pls / .m3u 文件取其中第一个地址，请求电台地址时不带服务器账号，也不经过播放缓存 |
+| getGenres | 无 | genres.genre[] | 流派没有 ID，后续请求用名称 `value`；没有歌曲的流派不列出 |
+| getSongsByGenre | genre、count、offset | songsByGenre.song[] | 流派下的全部歌曲，每页 500 条遍历到底 |
+| getSimilarSongs / getSimilarSongs2 | id、count | similarSongs.song[] / similarSongs2.song[] | “播放相似歌曲”，歌曲用前者，专辑以其中第一首歌查询，歌手用后者，最多 50 首；不缓存，每次都由服务器给出 |
+| getArtistInfo2 | id、count | artistInfo2.biography、similarArtist[] | 歌手简介和曲库里已有的相似歌手 |
+| getTopSongs | artist、id、count | topSongs.song[] | 歌手热门歌曲，接口按歌手名查询；另带歌手 ID，支持它的服务器能分清同名歌手 |
+| createPlaylist | name、songId（可重复） | playlist | 新建歌单，前 100 首随请求一起提交，其余用 updatePlaylist 追加 |
+| updatePlaylist | playlistId；name、public、songIdToAdd（可重复）、songIndexToRemove（可重复） | 无 | 改名、公开状态、加歌和移除；每次最多 100 首 |
+| deletePlaylist | id | 无 | 删除歌单，不影响歌曲文件 |
+| setRating | id、rating（0–5） | 无 | 当前账号的评分，0 为清除；原评分取自 getSong 的 `userRating` |
+| star / unstar | id（可重复）、albumId、artistId | 无 | 歌曲在开启收藏同步后写入，按编码后的地址长度分批（ID 部分不超过 1500 字节），代理答 414 时对半拆开重发，整批被拒绝时改为逐首提交；专辑和歌手在各自页面点收藏时写入 |
+| getPlayQueue / savePlayQueue | 保存时：id（可重复）、current、position | playQueue.entry[]、current、position、changedBy | 手动存取跨设备的播放队列，每次最多存 200 首；取回时保留服务器上的顺序和位置，随机播放打开时也不重新打乱 |
+| createShare | id（歌曲、专辑或歌单） | shares.share[].url | 生成公开链接，返回后打开系统分享；Navidrome 直接分享歌单，其他服务器把歌单拆成歌曲，超过 200 首时提示分享不了 |
+| startScan | 无 | scanStatus | 让服务器扫描曲库，需要管理员账号 |
 | getSong | id | song | 读取服务器声明的音频元数据，forceRefresh 绕过进程缓存 |
 | stream | id、format=raw | 二进制音频 | Media3 在线播放 |
 | download | id、format=raw | 二进制音频 | 原文件下载，遵循服务器下载权限 |
 | getCoverArt | id、size | 二进制图片 | Coil 与系统封面 |
-| getLyricsBySongId | id | lyricsList.structuredLyrics[] | 需已知 songLyrics 版本，逐行/普通歌词 |
+| getLyricsBySongId | id；第 2 版另加 enhanced=true | lyricsList.structuredLyrics[] | 需已知 songLyrics 版本，逐行/普通歌词；第 2 版的 `cueLine` 提供逐字时间 |
 | getLyrics | artist、title（省略空字段） | lyrics.value | 不支持结构化歌词时的标准文本/LRC 回退 |
 
 主接口依据：[专辑列表](https://opensubsonic.netlify.app/docs/endpoints/getalbumlist2/)、[专辑详情](https://opensubsonic.netlify.app/docs/endpoints/getalbum/)、[搜索](https://opensubsonic.netlify.app/docs/endpoints/search3/)、[歌曲详情](https://opensubsonic.netlify.app/docs/endpoints/getsong/)。
@@ -197,7 +215,11 @@
 | 单曲目录 | search3，query 为空串、songCount=500、songOffset；albumCount=0、artistCount=0 | 自动遍历全部页，完成后保存完整快照 |
 | 歌手目录 | getArtists | 保存完整 ID3 歌手列表，同名不同 ID 不合并 |
 | 歌手专辑 | getArtist，id 为原始歌手 ID | 按需加载专辑元数据，点击专辑后使用共享歌单详情 |
-| 分类内搜索 | 无额外搜索请求 | 对完整目录按名称、歌手或专辑文本筛选，歌手分类按名称筛选 |
+| 歌单目录 | getPlaylists | 一次返回全部歌单，点击后用 getPlaylist 读取曲目，使用共享歌单详情 |
+| 喜欢 | getStarred2 | 页面顶部切换单曲、专辑、歌手；单曲的操作与单曲目录相同，专辑和歌手打开各自的详情 |
+| 电台目录 | getInternetRadioStations | 点击后按列表顺序播放；电台没有时长，不缓存、不下载、不投送到其他设备，也不上报播放记录 |
+| 流派目录 | getGenres，getSongsByGenre | 流派列表带歌曲数，点击后读取该流派全部歌曲，使用共享歌单详情 |
+| 分类内搜索 | 无额外搜索请求 | 对完整目录按名称、歌手或专辑文本筛选，歌手分类按名称筛选，歌单分类按名称或所有者筛选 |
 | 专辑详情筛选 | 无新增网络请求 | 对当前专辑已取得的曲目按名称/歌手/专辑文本即时筛选 |
 
 - [OpenSubsonic search3](https://opensubsonic.netlify.app/docs/endpoints/search3/) 要求支持空 query 返回曲库数据。
@@ -213,7 +235,9 @@
 - 各服务器、分类、关键词分别保存状态。
 - 切分类保留已提交关键词，进入专辑清空详情筛选，返回时恢复父列表和位置。
 - 本地筛选保留目录顺序，不做相关性重排。
-- 探索页在至少启用 1 个服务器时展示“音乐服务器”标签页：空关键词按 `ServerAlbumDiscovery`（`newest` / `recent` / `frequent` 专辑网格，以及 `random` 调用 `getRandomSongs` 生成可连播的随机单曲歌单）发现内容，输入关键词按服务器并发搜索单曲、专辑或歌手；各服务器独立分页、刷新与重试。
+- 相似歌曲、歌手简介、相似歌手和热门歌曲由服务器向外部服务（如 Last.fm）查询。歌手页先显示专辑，这些内容单独加载，没有或失败时对应位置不出现；相似歌曲为空时保持当前播放并提示。
+- 简介按纯文本展示：去掉 HTML 标记和末尾的外部链接，不加载其中的网页或图片。
+- 探索页在至少启用 1 个服务器时展示“音乐服务器”标签页：空关键词按 `ServerAlbumDiscovery`（`newest` / `recent` / `frequent` / `highest` 专辑网格，以及 `random` 调用 `getRandomSongs` 生成可连播的随机单曲歌单）发现内容，输入关键词按服务器并发搜索单曲、专辑或歌手；各服务器独立分页、刷新与重试。
 - 服务器不提供可靠的全库变更校验标记，客户端不用文件系统索引的修改时间推断 ID3 元数据未变化。
 
 ### 4.2 歌曲映射
@@ -361,8 +385,8 @@ fragment 的解析与认证：
 | --- | --- | --- |
 | 音频 | Media3 播放缓存，完整引用 + raw 表示 | 普通播放和预取共用，认证 salt 不改变缓存键 |
 | 图片 | Coil/系统封面链路，配置 + coverArt ID + 引用版本 | 请求固定 600 像素 |
-| 完整曲库 | SubsonicBrowseCache + PlatformPlaylistCacheRoomStore | 按 profile/revision 保存专辑、单曲、歌手三类完整快照，复用 24 小时 |
-| 普通分页与详情 | 同一缓存与 Room 存储 | 内存页最多 64 页/20000 项，持久记录最多 128 条/20000 项；分页、探索发现（`discover-*` 仅存内存）与专辑曲目 60 秒，歌手专辑 24 小时 |
+| 完整曲库 | SubsonicBrowseCache + PlatformPlaylistCacheRoomStore | 按 profile/revision 保存专辑、单曲、歌手、歌单、喜欢五类完整快照；前三类复用 24 小时，歌单与喜欢会在其他客户端改动，只复用 60 秒 |
+| 普通分页与详情 | 同一缓存与 Room 存储 | 内存页最多 64 页/20000 项，持久记录最多 128 条/20000 项；分页、探索发现（`discover-*` 仅存内存）、专辑曲目与歌单曲目 60 秒，歌手专辑 24 小时 |
 | 搜索 | 页面筛选完整目录；仓库保留分页搜索 | 页面搜索不发额外请求，仓库搜索页只存内存 |
 | 音频元数据 | getSong / 曲目映射的短期缓存 | 最多 256 项，5 分钟，按配置 revision，forceRefresh 绕过 |
 | 歌词 | SubsonicLyricsCache，完整歌曲引用 + revision | 最多 32 首，非空成功 10 分钟，确定的空结果 60 秒 |
@@ -399,7 +423,7 @@ fragment 的解析与认证：
 
 目录刷新：
 
-- 页面先展示完整缓存快照，再按新鲜度刷新，首次打开预热其余两个分类。
+- 页面先展示完整缓存快照，再按新鲜度刷新，首次打开预热其余分类。
 - 服务器页可手动刷新当前分类，刷新失败时保留旧完整目录。
 - 扫描中已完成的短期分页可被普通重试复用。
 - 没有同键进行中的扫描时，手动强制刷新重取所有页，在途同键请求按共享规则复用。
@@ -475,7 +499,24 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 
 ## 7. 本地操作与能力边界
 
-- 收藏和添加歌单只修改音理本地数据，不调用服务端 star/歌单写接口，也不上传播放统计。
+- 服务器歌单可以新建、改名、公开或隐藏、删除、加歌和移除歌曲。服务器返回 `readonly` 时以它为准（智能歌单为只读），没有这个字段时只允许修改自己的歌单，连所有者也没给出时按自己的处理；权限只取自本次运行的联网读取，离线缓存里的歌单不提供修改入口。
+- 加歌前重新读取歌单，已有的歌曲跳过。`updatePlaylist` 只接受行号，因此每次移除前都重新读取，再按歌曲 ID 换算成行号；同一首歌的重复行会一起移除。加完后再读一次，提示里的数量以歌单里真正有的为准，因为 Navidrome 会跳过已不在曲库里的歌却照样回答成功。同一歌单的改动排队执行，写请求在连接中断后不自动重发，新建后加歌失败会删掉这个没填完的歌单。
+- 有的服务器（包括 Navidrome 0.61 至 0.64）读歌单时跳过文件缺失的歌，移除时的行号却把它们算在内。除了 Navidrome 0.65 及以后的版本，移除前都会核对歌单总数，有歌没给出就拒绝移除，避免删错。
+- 只有选中的歌都来自同一台服务器时，才会列出该服务器的歌单作为添加目标。
+- 写入成功后重新读取对应目录；重读失败只影响显示的新旧，不会报成修改失败。
+- 歌单内排序未接入：接口只能整张覆盖，会丢掉其他客户端同时做的改动。
+- 在音理里收藏默认只修改本地数据。在“设置 → 账号”或“喜欢”分类里打开“音乐服务器收藏同步”（`server_favorite_sync_enabled`，默认关闭，不随配置导出）后，`ServerFavoriteSync` 让“我喜欢的音乐”里的服务器歌曲与服务器上喜欢的歌曲保持一致：
+  - 第一次同步取两边的并集，之后只在一边新出现的歌补到另一边。
+  - 只有用户在本机亲手取消过的歌才会取消服务器上的星标。`ServerFavoriteRecords` 在歌单提交时就把每次喜欢和取消写进本机存储，断网或关掉应用后也能接着写到服务器，成功后才删除；同一首歌以最后一次为准。
+  - 本机少了歌但用户没有点过取消（例如其他设备的删除经云同步合并进来）时，两边都不动，也不会从服务器加回来。
+  - 服务器的喜欢列表可能不完整：文件暂时读不到的歌会从 `getStarred2` 里消失，但 `getSong` 仍带着 `starred`。所以在列表里见过、后来不见了的歌要逐首用 `getSong` 确认还在、而且没有 `starred`，才从本机移除；这类移除记在歌单的操作记录里，可以撤销。两边列表里都不见了的歌也要这样确认过才忘记，否则文件回来后会被当成新收藏。
+  - 服务器一次少了至少 3 首且超过一半，或者超过 20 首时，可能是重建了数据库或恢复了旧备份，本机全部保留，开关下方会说明。这个状态会保存下来，直到服务器什么都不缺为止，用户把最后一首补回去时也立即解除；关掉再打开开关就重新取并集，在本机取消喜欢则算确认不要。
+  - 本地收藏变化 0.8 秒后同步，应用回到前台时最多每 60 秒同步一次，上次失败时立即重试。个别歌曲被服务器拒绝时不影响其他歌曲，也不会因此从本机移除；曲库里已经没有的歌，在重新收藏或重启应用之前不再重复提交。
+  - 一次同步按“加到本机、写服务器、逐首核实”的顺序进行，每一步的结果都立即保存：断网后只补没做完的，已经写成的不会重发，也不会被当成新的改动。写每批之前重新看一遍本机的收藏，用户中途改了主意的歌不再提交。
+  - 模组把服务器歌曲移出收藏前，和网易云双向同步一样先问用户。
+  - 地址和用户名都相同的配置只有一份参与同步。同一台服务器用两个地址各加一次时无法识别，每首收藏会有两份，取消其中一份会连带取消另一份。
+  - 歌曲引用带着添加它的那台设备上的配置 ID，因此两台设备既用云同步共享歌单、又各自和同一台服务器同步收藏时，每首收藏在每台设备上各有一份。
+  - 关闭开关会清除记录，不会改动任何一边的收藏。
 - GitHub/WebDAV 同步携带无凭据歌曲引用，不携带服务器配置和密码。
 - 另一设备缺少相同配置 ID 时不可播放，不按同名服务器自动重绑定。
 - 本地下载复用持久队列、工作文件、受管目录和 SAF 提交流程。
@@ -497,7 +538,10 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 | addAccount | label、address、username、password | ping 成功后保存，失败不保存 |
 | updateAccount | original profile、label、address、password | address 规范化后须与原地址一致；空密码沿用原密码；ping 成功后保留 ID、增加 revision，并检查并发修改 |
 | browseKey / browse | profileId、albumId/query、category、offset、size；force | ServerBrowseKey / ServerBrowsePage，绑定配置 revision，支持缓存及强制刷新 |
-| catalogKey / catalog | profileId、category；force | 完整分类快照键 / ServerBrowsePage，复用 24 小时，默认 500 条自动遍历 |
+| catalogKey / catalog | profileId、category；force | 完整分类快照键 / ServerBrowsePage，专辑与单曲默认 500 条自动遍历；歌单目录的摘要放在 albums 并带 `playlist` 标记 |
+| playlistKey / songsKey | profileId、playlistId / 专辑或歌单摘要 | 歌单曲目快照键 / 按摘要类型选择专辑或歌单曲目键，同 ID 的专辑与歌单互不覆盖 |
+| editor | - | SubsonicLibraryEditor，修改服务器的喜欢、歌单和评分，`changes` 通知正在显示该内容的页面重新读取 |
+| playlistAccess | 歌单摘要 | 当前账号能否修改及是否公开；本次运行没有联网读过时为空 |
 | artistAlbumsKey / artistAlbums | profileId、artistId；force | 歌手专辑快照键 / ServerBrowsePage，含专辑与服务器歌手信息，缓存 24 小时 |
 | cachedArtist / cachedArtists | 歌手摘要 / profileId、歌手摘要列表 | 只读缓存，合并服务器头像与歌曲封面，批量读取不逐歌手请求网络或 Room |
 | albums | profileId、offset、size=30 | `List<ServerAlbum>`，根专辑目录 |

@@ -1,0 +1,100 @@
+package moe.ouom.neriplayer.kmp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.app.SongLyrics
+import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
+import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+
+class SongLyricsTest {
+    private val http = FakeHttp {
+        """{"code":200,"lrc":{"lyric":"[00:01.00]頭の中\n[00:04.50]整理される"},"tlyric":{"lyric":"[00:01.00]脑海里"},"romalrc":{"lyric":"[00:01.00]a ta ma"}}"""
+    }
+    private val device = Device("手机") { 1_790_000_000_000L }
+    private val edits = SongEditStore(device.context)
+    private val lyrics = SongLyrics(
+        LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits), edits
+    )
+
+    @Test
+    fun platformLyricsAreFetchedOnceAndRemembered() = runTest {
+        val first = lyrics.load(song("1"), null)
+        assertEquals(listOf("脑海里", null), first.lines.map { it.translation })
+        assertEquals("a ta ma", first.lines[0].romanized)
+        assertEquals(LyricSource.NETEASE, first.source)
+        val asked = http.requests.size
+        assertEquals(first, lyrics.load(song("1"), null))
+        assertEquals(asked, http.requests.size)
+        assertEquals(LyricSource.FILE, lyrics.load(song("1"), "[00:02.00]文件里的词").source)
+    }
+
+    @Test
+    fun editedLyricsWinAndCanBeRestored() = runTest {
+        val original = lyrics.load(song("1"), null)
+        lyrics.setOffset(song("1"), 300)
+        lyrics.save(song("1"), LyricTexts("[00:01.00]改过的词", "[00:01.00]改过的译文", ""))
+        val edited = lyrics.load(song("1"), "[00:02.00]文件里的词")
+        assertEquals("改过的词", edited.lines.single().text)
+        assertEquals("改过的译文", edited.lines.single().translation)
+        assertTrue(edited.isEdited)
+        assertEquals(300, edited.offsetMs)
+        assertEquals("[00:01.00]改过的词", lyrics.texts(song("1"), null).lyric)
+        lyrics.reset(song("1"))
+        assertEquals(original.copy(offsetMs = 300), lyrics.load(song("1"), null))
+    }
+
+    @Test
+    fun clearedLyricsStayEmpty() = runTest {
+        lyrics.save(song("1"), LyricTexts("", "", ""))
+        assertTrue(lyrics.load(song("1"), null).lines.isEmpty())
+        assertFalse(lyrics.texts(song("1"), null).lyric.isNotEmpty())
+    }
+
+    /** 默认中文优先；点名要哪种就用哪种，没有的话退回自动；不要自动生成的就一条都不用 */
+    @Test
+    fun subtitleLanguageIsUpToTheUser() = runTest {
+        val video = song("BV1xx411c7mD", platform = Platform.BILIBILI)
+        val site = FakeHttp {
+            fun cues(text: String) = """{"body":[{"from":1.0,"to":3.0,"content":"$text"},{"from":3.0,"to":5.0,"content":"$text 2"}]}"""
+            when {
+                "nav" in it.url -> """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}"""
+                "pagelist" in it.url -> """{"code":0,"data":[{"cid":7}]}"""
+                "zh.json" in it.url -> cues("自动中文")
+                "ja.json" in it.url -> cues("日本語")
+                "player/wbi/v2" in it.url -> """{"code":0,"data":{"subtitle":{"subtitles":[
+                    {"id":1,"lan":"ai-zh","lan_doc":"中文（自动生成）","subtitle_url":"//aisubtitle.hdslb.com/zh.json"},
+                    {"id":2,"lan":"ja","lan_doc":"日本語","subtitle_url":"//aisubtitle.hdslb.com/ja.json"}]}}}"""
+                else -> """{"code":0,"data":{}}"""
+            }
+        }
+        val api = BiliApi(site).also { it.setCookies(mapOf("SESSDATA" to "test")) }
+        val repository = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), api, edits)
+        val videos = SongLyrics(repository, edits)
+        assertEquals(listOf("ai-zh" to true, "ja" to false), videos.subtitles(video).map { it.language to it.isAiGenerated })
+        assertEquals("自动中文", videos.load(video, null).lines.first().text)
+        videos.setPreferences(LyricPreferences(subtitleLanguage = "ja"))
+        assertEquals("日本語", videos.load(video, null).lines.first().text)
+        videos.setPreferences(LyricPreferences(subtitleLanguage = "ko", usesAiSubtitles = false))
+        assertEquals(listOf("日本語" to null), videos.load(video, null).lines.take(1).map { it.text to it.translation })
+        assertTrue(videos.subtitles(song("1")).isEmpty())
+    }
+
+    @Test
+    fun editorTextGivesBackTheSameLyrics() = runTest {
+        val original = lyrics.load(song("1"), null)
+        val texts = lyrics.texts(song("1"), null)
+        lyrics.save(song("1"), texts)
+        val again = lyrics.load(song("1"), null)
+        assertEquals(original.lines.map { listOf(it.text, it.translation, it.romanized, it.startMs) }, again.lines.map { listOf(it.text, it.translation, it.romanized, it.startMs) })
+    }
+}

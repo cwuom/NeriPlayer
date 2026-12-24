@@ -1,0 +1,6 @@
+{
+  "source_patterns": [
+    "moe/ouom/neriplayer/mod/broker/**/*.kt",
+    "moe/ouom/neriplayer/mod/manifest/**/*.kt"
+  ]
+}

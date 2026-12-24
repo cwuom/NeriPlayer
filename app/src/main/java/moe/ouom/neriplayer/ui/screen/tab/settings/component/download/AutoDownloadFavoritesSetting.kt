@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.download.favorite.downloadExistingFavorites
 import moe.ouom.neriplayer.core.download.favorite.notDownloaded
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.withoutLocalCopies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
@@ -83,5 +84,6 @@ private fun ExistingFavoritesDialog(count: Int, onDownload: () -> Unit, onSkip: 
 private suspend fun loadFavoritesToDownload(context: Context): List<SongItem> = withContext(Dispatchers.IO) {
     val repository = LocalPlaylistRepository.getInstance(context)
     if (!repository.awaitInitialized()) return@withContext emptyList()
-    FavoritesPlaylist.firstOrNull(repository.playlists.value, context)?.songs.orEmpty().notDownloaded()
+    val playlists = repository.playlists.value
+    FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty().notDownloaded().withoutLocalCopies(context, playlists)
 }

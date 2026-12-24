@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="webdav_cleartext_warning">HTTP n’est pas chiffré. Mot de passe et données peuvent être lus. Préférez HTTPS.</string>
+    <string name="webdav_cleartext_confirm_title">Utiliser une connexion HTTP non sécurisée ?</string>
+    <string name="webdav_cleartext_confirm_message">Votre mot de passe WebDAV sera envoyé sans chiffrement et lisible sur le réseau. Préférez HTTPS.</string>
+    <string name="webdav_cleartext_confirm">Valider et enregistrer</string>
+    <string name="webdav_cleartext_cancel">Revenir modifier</string>
+</resources>

@@ -11,7 +11,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -28,6 +27,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.screen.playlist.localPlaylistReorderScrollFraction
 import moe.ouom.neriplayer.ui.navigation.LocalAppDragBounds
 import moe.ouom.neriplayer.ui.navigation.LocalAppDragOverlay
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import org.burnoutcrew.reorderable.DragCancelledAnimation
 import org.burnoutcrew.reorderable.ItemPosition
 import org.burnoutcrew.reorderable.SpringDragCancelledAnimation
@@ -42,7 +42,7 @@ internal fun rememberLocalPlaylistReorderState(
     val currentOnMove = rememberUpdatedState(onMove)
     val currentCanDragOver = rememberUpdatedState(canDragOver)
     val currentOnDragEnd = rememberUpdatedState(onDragEnd)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val density = LocalDensity.current
     val currentDragBounds by rememberUpdatedState(LocalAppDragBounds.current)
     val currentDragOverlayAvailable = rememberUpdatedState(LocalAppDragOverlay.current != null)

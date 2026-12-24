@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">ซิงค์เนื้อเพลงทีละคำ</string>
+    <string name="settings_lyric_word_alignment_desc">ฟังเพลงในอุปกรณ์นี้และจับเวลาทุกคำ ดาวน์โหลดโมเดลครั้งเดียว เพลงสตรีมใช้อินเทอร์เน็ตเพิ่มเล็กน้อย</string>
+    <string name="settings_lyric_always_calibrate">ปรับเทียบเวลาทีละคำเสมอ</string>
+    <string name="settings_lyric_always_calibrate_desc">ตรวจเนื้อเพลงที่มีเวลาทีละคำอยู่แล้วด้วย หากคลาดเคลื่อนเท่ากันจะเลื่อนทั้งบรรทัด หากไม่เท่ากันจะจับเวลาทุกคำใหม่</string>
+    <string name="lyric_word_alignment_ready">เพลงที่ไม่มีเวลาทีละคำจะถูกจัดการขณะเล่น</string>
+    <string name="lyric_word_alignment_ready_always">เพลงจะถูกปรับเทียบขณะเล่น</string>
+    <string name="lyric_word_alignment_waiting">จะเริ่มเมื่อโหลดเพลงแล้ว</string>
+    <string name="lyric_word_alignment_listening">กำลังฟังเพลงนี้ %1$d%%</string>
+    <string name="lyric_word_alignment_reading">กำลังโหลดเพลง</string>
+    <string name="lyric_word_alignment_done">จับคู่ได้ %1$d จาก %2$d บรรทัด</string>
+    <string name="lyric_word_alignment_native">เนื้อเพลงนี้มีเวลาทีละคำอยู่แล้ว</string>
+    <string name="lyric_word_alignment_no_lyrics">เพลงนี้ไม่มีเนื้อเพลง</string>
+    <string name="lyric_word_alignment_no_match">เนื้อเพลงไม่ตรงกับเพลงฉบับนี้</string>
+    <string name="lyric_word_alignment_language">ใช้ได้กับเนื้อเพลงภาษาจีน อังกฤษ และญี่ปุ่น</string>
+    <string name="lyric_word_alignment_failed">อ่านเสียงไม่ได้ เนื้อเพลงไม่เปลี่ยนแปลง</string>
+    <string name="lyric_word_alignment_device">อุปกรณ์นี้ไม่รองรับ</string>
+    <string name="lyric_word_alignment_not_published">ยังไม่มีโมเดลให้ดาวน์โหลด นำเข้าจากไฟล์ได้</string>
+    <string name="lyric_word_alignment_installed">โมเดลที่ติดตั้งยังใช้พื้นที่อยู่</string>
+    <string name="lyric_word_alignment_recalibrate">ปรับเทียบใหม่ตามเสียงร้อง</string>
+    <string name="lyric_word_alignment_restore">ใช้ของเดิม</string>
+    <string name="lyric_word_alignment_recalibrated">จับคู่กับเสียงร้องแล้ว อัปเดต %1$d จาก %2$d บรรทัด</string>
+    <string name="lyric_word_alignment_shifted">เลื่อนให้ตรงกับเสียงร้องแล้ว เวลาทีละคำไม่เปลี่ยน</string>
+    <string name="lyric_offset_calibrate">ปรับเทียบ</string>
+    <string name="lyric_offset_calibrate_desc">ฟังเพลงแล้วจัดเนื้อเพลงให้ตรง</string>
+    <string name="lyric_offset_calibrate_model">ต้องดาวน์โหลดโมเดลฟังเสียงก่อน</string>
+    <string name="lyric_offset_calibrated">ตรงกับเสียงร้องแล้ว</string>
+    <string name="lyric_offset_uneven">เลื่อนเวลาค่าเดียวแก้เพลงนี้ไม่ได้ ลองเนื้อเพลงทีละคำด้านบน</string>
+    <string name="lyric_offset_no_match">เนื้อเพลงไม่ตรงกับเพลงฉบับนี้ ไม่มีการเปลี่ยนแปลง</string>
+    <string name="lyric_offset_failed">อ่านเสียงไม่ได้ จึงไม่มีการเปลี่ยนแปลง</string>
+</resources>

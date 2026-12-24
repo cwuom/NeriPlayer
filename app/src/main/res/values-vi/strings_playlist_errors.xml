@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_error_title">Không tải được danh sách phát</string>
+    <string name="playlist_error_bili_risk_control">Bilibili đang giới hạn yêu cầu (412). Hãy thử lại sau.</string>
+    <string name="playlist_error_http">Danh sách phát này hiện không khả dụng (HTTP %1$d). Hãy thử lại sau.</string>
+    <string name="playlist_error_network">Không kết nối được. Kiểm tra mạng và thử lại.</string>
+    <string name="playlist_error_unknown">Hiện không tải được danh sách phát. Hãy thử lại sau.</string>
+    <string name="playlist_error_offline_no_cache">Bạn đang ngoại tuyến và danh sách này chưa được lưu trên máy</string>
+</resources>

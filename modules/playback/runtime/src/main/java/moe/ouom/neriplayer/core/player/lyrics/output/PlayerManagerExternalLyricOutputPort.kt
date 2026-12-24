@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.lyrics.LyricSourceDefaultOffsets
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.core.player.lyrics.script.ReaderLyricScript
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.metadata.peekResolvedServerLyricSource
 import moe.ouom.neriplayer.core.player.service.lyrics.LiveLyricNotificationBridge
@@ -115,4 +116,6 @@ internal object PlayerManagerExternalLyricOutputPort : ExternalLyricOutputPort {
         lyrics: List<LyricEntry>,
         lyricOffsetMs: () -> Long
     ): AlignedLyrics? = LyricWordAlignment.alignerOrNull()?.await(song, lyrics, lyricOffsetMs)
+
+    override fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> = ReaderLyricScript.convert(lyrics)
 }

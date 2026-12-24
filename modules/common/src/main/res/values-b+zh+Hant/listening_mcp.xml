@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">區域網路 MCP</string>
+    <string name="mcp_desc">開啟服務後，將提示詞貼到同一區域網路內的 AI 用戶端，即可查詢聽歌統計，或請它幫你編寫模組。</string>
+    <string name="mcp_port">連接埠</string>
+    <string name="mcp_starting">正在啟動…</string>
+    <string name="mcp_running">區域網路 MCP 已開啟</string>
+    <string name="mcp_start">開啟服務</string>
+    <string name="mcp_stop">停止服務</string>
+    <string name="mcp_copy_prompt">複製提示詞</string>
+    <string name="mcp_prompt">請使用 Streamable HTTP 連線 NeriPlayer 的 MCP 服務。\n服務位址：%1$s\n要求標頭：Authorization: Bearer %2$s\n請呼叫 get_listening_stats，依我指定的時段總結聽歌情況。查近幾天時請傳入正整數 days，例如近 14 天傳 days=14，包含今天。回覆時請勿顯示存取權杖。</string>
+    <string name="mcp_reset">重設權杖</string>
+    <string name="mcp_reset_done">存取權杖已重設</string>
+    <string name="mcp_unavailable">無法連上區域網路，請檢查 Wi-Fi 或熱點</string>
+    <string name="mcp_failed">服務啟動失敗，請檢查連接埠或更換連接埠後重試</string>
+    <string name="mcp_token_failed">無法讀取或儲存存取權杖，請重試</string>
+    <string name="mcp_share">MCP 分享</string>
+    <string name="mcp_mods">允許 AI 工具開發模組</string>
+    <string name="mcp_mods_desc">已連線的 AI 工具可以編寫模組、執行模組並讀取日誌，但只能接觸它們自己寫的模組，以及你與它們共用的模組。每個新模組和新權限仍需由你在這台裝置上同意</string>
+    <string name="mcp_usb">只允許 USB 連線</string>
+    <string name="mcp_usb_desc">無法從區域網路存取。請用傳輸線連接電腦，再以 adb 轉送連接埠</string>
+    <string name="mcp_copy_config">複製用戶端設定</string>
+    <string name="mcp_recent">最近的操作</string>
+    <string name="mcp_prompt_mods">你也可以用以 mod_ 開頭的工具為 NeriPlayer 編寫模組。開始之前請先呼叫 mod_guide。</string>
+    <string name="mcp_requests">AI 工具的模組請求</string>
+    <string name="mcp_request_title">AI 工具想要安裝「%1$s」</string>
+    <string name="mcp_request_text">點按檢視它需要的權限</string>
+    <string name="mcp_action_guide">閱讀指南</string>
+    <string name="mcp_action_list">列出模組</string>
+    <string name="mcp_action_read">讀取原始碼</string>
+    <string name="mcp_action_check">檢查程式碼</string>
+    <string name="mcp_action_write">提交模組</string>
+    <string name="mcp_action_edit">編輯原始碼</string>
+    <string name="mcp_action_run">試執行</string>
+    <string name="mcp_action_logs">讀取日誌</string>
+    <string name="mcp_action_trace">讀取模組的活動記錄</string>
+    <string name="mcp_action_api">查詢 API</string>
+    <string name="mcp_action_icon">尋找圖示</string>
+    <string name="mcp_action_texts">查詢介面文字</string>
+    <string name="mcp_action_undo">還原到上一版</string>
+    <string name="mcp_action_preview">檢視預覽</string>
+    <string name="mcp_action_settings">讀取或變更設定</string>
+    <string name="mcp_action_storage">讀取或變更已儲存的資料</string>
+    <string name="mcp_action_other">其他操作</string>
+</resources>

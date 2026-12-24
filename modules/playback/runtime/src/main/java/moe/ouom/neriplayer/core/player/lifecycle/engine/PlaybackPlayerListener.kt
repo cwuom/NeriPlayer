@@ -5,6 +5,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.audio.loudness.PlaybackLoudnessMemory
 import moe.ouom.neriplayer.core.player.audio.wake.PlaybackTransitionWakeLock
 import moe.ouom.neriplayer.core.player.currentPositionMsOr
@@ -73,8 +74,11 @@ internal class PlaybackPlayerListener(
 
     override fun onTimelineChanged(timeline: Timeline, reason: Int) = handleTimelineChanged(timeline)
 
-    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) =
+    override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        // 单曲循环由引擎自己重来，不会走到曲目结束那里
+        if (reason == Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
         handleMediaItemTransition(mediaItem)
+    }
 
     override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
         queueStore.setShuffleMode(shuffleModeEnabled)

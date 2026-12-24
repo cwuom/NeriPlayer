@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">首頁</string>
+    <string name="nav_explore">探索</string>
+    <string name="nav_library">媒體庫</string>
+    <string name="nav_settings">設定</string>
+    <string name="nav_debug">偵錯</string>
+    <string name="launcher_shortcut_continue_short">繼續播放</string>
+    <string name="launcher_shortcut_continue_long">繼續播放上次佇列</string>
+    <string name="launcher_shortcut_explore_short">探索</string>
+    <string name="launcher_shortcut_explore_long">開啟探索</string>
+    <string name="launcher_shortcut_library_short">媒體庫</string>
+    <string name="launcher_shortcut_library_long">開啟媒體庫</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">隨機喜歡</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">隨機播放我喜歡的音樂</string>
+    <string name="launcher_shortcut_no_resumable_queue">尚無可繼續播放的佇列</string>
+    <string name="launcher_shortcut_favorites_empty">我喜歡的音樂尚無可播放歌曲</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">網易雲音樂</string>
+    <string name="platform_netease_short">網易雲</string>
+    <string name="action_scroll_to_top">回到頂部</string>
+</resources>

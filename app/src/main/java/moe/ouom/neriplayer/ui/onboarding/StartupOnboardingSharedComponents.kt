@@ -15,11 +15,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 @Composable
 internal fun OnboardingActionButton(
@@ -75,11 +77,37 @@ private fun standardStatusPillTextStyle(labelLength: Int): TextStyle {
     else MaterialTheme.typography.labelLarge
 }
 
+/** 浅色 Material 的 surfaceContainerHigh 偏灰，铺在带主色光晕的背景上显脏，改用最浅的一档 */
+internal fun usesBrightOnboardingCards(clean: Boolean, surface: Color): Boolean = !clean && surface.luminance() > 0.5f
+
+@Composable
+internal fun onboardingCardColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    val bright = usesBrightOnboardingCards(NeriDesign.isClean, colors.surface)
+    return if (bright) colors.surfaceContainerLowest else colors.surfaceContainerHigh
+}
+
+/** 可以点选的卡片没选中时的底色 */
+@Composable
+internal fun onboardingOptionColor(): Color {
+    val colors = MaterialTheme.colorScheme
+    val bright = usesBrightOnboardingCards(NeriDesign.isClean, colors.surface)
+    return if (bright) colors.surfaceContainerLowest else colors.surfaceContainerLow
+}
+
+/**
+ * Material 选中的卡片铺着 secondaryContainer，里面的字和图标要用配套的 onSecondaryContainer：
+ * 系统对比度调高时这个底色会变深，换成别的颜色就看不清
+ */
+@Composable
+internal fun startupSelectedInk(selected: Boolean, otherwise: Color): Color =
+    if (selected && !NeriDesign.isClean) MaterialTheme.colorScheme.onSecondaryContainer else otherwise
+
 @Composable
 private fun statusPillBackground(connected: Boolean): Color {
     val colors = MaterialTheme.colorScheme
     return if (connected) colors.primary.copy(alpha = 0.14f)
-    else colors.outlineVariant.copy(alpha = 0.6f)
+    else colors.onSurfaceVariant.copy(alpha = 0.08f)
 }
 
 @Composable
@@ -121,7 +149,7 @@ private fun HintCardSurface(content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     OnboardingGlassSurface(
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Column(
             modifier = Modifier

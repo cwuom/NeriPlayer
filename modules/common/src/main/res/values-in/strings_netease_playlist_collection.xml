@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">Tambah ke playlist NetEase</string>
+    <string name="nowplaying_netease_playlist_adding">Menambahkan ke “%1$s”</string>
+    <string name="nowplaying_netease_playlist_added">Ditambahkan ke “%1$s”</string>
+    <string name="nowplaying_netease_playlist_existing">Lagu sudah ada di “%1$s”</string>
+    <string name="nowplaying_netease_playlist_failed">Tidak bisa menambahkan ke “%1$s”. Coba lagi nanti.</string>
+    <string name="nowplaying_netease_playlist_login_required">Login ke NetEase untuk menambah lagu ke playlist</string>
+    <string name="nowplaying_netease_playlist_offline">Anda offline. Sambungkan untuk menambah lagu ke playlist NetEase.</string>
+</resources>

@@ -23,10 +23,9 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
  * Updated: 2026/3/23
  */
 
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.currentNowPlayingCoverViewport
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberPlaybackToolbarActions
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -35,7 +34,6 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.Manifest
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,7 +84,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +106,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import moe.ouom.neriplayer.platform.comments.resolveCommentSource
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -140,6 +136,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.comment.clampCommentTimestampPosition
+import moe.ouom.neriplayer.ui.component.comment.rememberCommentSource
 import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
 import moe.ouom.neriplayer.ui.component.playback.scaleButtonSize
 import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
@@ -199,6 +196,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.ShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberWordTimedLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.rememberReaderScriptLyrics
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
@@ -207,9 +205,16 @@ import moe.ouom.neriplayer.util.media.saveCoverToPictures
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.ui.screen.host.rememberHostPredictiveBackTransition
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.ui.component.insight.LocalTrackInsight
 import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
 import moe.ouom.neriplayer.ui.i18n.describeFailure
+import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedQueue
+import moe.ouom.neriplayer.ui.playback.gesture.modGestures
+import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.screen.mod.place.hasRoomForModButton
+import moe.ouom.neriplayer.ui.screen.lyrics.rememberLyricsPageMenu
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal val LocalNowPlayingInteraction = staticCompositionLocalOf<() -> Unit> { {} }
 
@@ -384,6 +389,7 @@ internal fun resolveNowPlayingPlaybackSourceType(
 
     when (playbackAudioSource) {
         PlaybackAudioSource.SUBSONIC -> return PlaybackSourceType.SUBSONIC
+        PlaybackAudioSource.MOD -> return PlaybackSourceType.MOD
         PlaybackAudioSource.NETEASE -> return PlaybackSourceType.NETEASE
         PlaybackAudioSource.BILIBILI -> return PlaybackSourceType.BILIBILI
         PlaybackAudioSource.YOUTUBE_MUSIC -> return PlaybackSourceType.YOUTUBE_MUSIC
@@ -588,11 +594,11 @@ fun NowPlayingScreen(
     val coverOwner = rememberNowPlayingCoverOwner()
     val coverSource = remember(
         currentCoverUrl, coverSongKey, coverSongKeyAliases,
-        downloadPresenceVersion, coverAssetRootGeneration, coverAssetSongRevision, currentSong
+        coverAssetRootGeneration, coverAssetSongRevision, currentSong
     ) {
         buildNowPlayingCoverSource(
             currentCoverUrl, coverSongKey, coverSongKeyAliases,
-            downloadPresenceVersion, coverAssetRootGeneration, coverAssetSongRevision, currentSong
+            coverAssetRootGeneration, coverAssetSongRevision, currentSong
         )
     }
 
@@ -604,19 +610,23 @@ fun NowPlayingScreen(
     }
 
     var showAddSheet by remember { mutableStateOf(false) }
-    var showQueueSheet by remember { mutableStateOf(false) }
+    val queueSheet = remember { mutableStateOf(false) }
+    OpenWantedQueue(queueSheet)
+    var showQueueSheet by queueSheet
     var showSleepTimer by remember { mutableStateOf(false) }
     var showCoverPageSourceBadge by remember { mutableStateOf(false) }
     var animateCoverPageSourceBadge by remember { mutableStateOf(true) }
     var previousLyricsScreenState by remember { mutableStateOf(false) }
     var showMoreOptions by remember { mutableStateOf(false) }
     var showVolumeSheet by remember { mutableStateOf(false) }
-    var showCommentSheet by remember { mutableStateOf(false) }
-    var showQualitySwitchDialog by remember { mutableStateOf(false) }
+    val commentSheetShown = remember { mutableStateOf(false) }
+    var showCommentSheet by commentSheetShown
+    val qualitySwitchShown = remember { mutableStateOf(false) }
+    var showQualitySwitchDialog by qualitySwitchShown
     val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // 评论来源只由「逻辑音源」决定 (平台 + 原始资源 id), 与最终播放地址无关 (§3/§49.2)
-    val commentSource = remember(currentSong) { resolveCommentSource(currentSong) }
+    val commentSource = rememberCommentSource(currentSong)
 
     // 歌曲切到不支持评论的音源时一并收起面板标记, 否则后续歌曲又能取到评论时,
     // 面板会在没有任何点击的情况下自己重新弹出来 (§8/§48)
@@ -630,7 +640,7 @@ fun NowPlayingScreen(
     var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingSyncConfirmLabel by remember { mutableIntStateOf(CoreCommonR.string.favorite_add) }
 
-    val screenScope = rememberCoroutineScope()
+    val screenScope = rememberStorageSafeScope()
     val toggleImmersiveMode: () -> Unit = {
         val enable = !immersiveMode
         context.performHapticFeedback()
@@ -716,7 +726,7 @@ fun NowPlayingScreen(
     val totalOffset = rememberNowPlayingLyricOffset(settingsRepo, currentSong, sourceLyrics.preferredSource,
         isBiliCcSubtitleLyrics = playbackSource.isBiliCcSubtitleLyricsActive(currentSong))
     val wordAlignment = rememberNowPlayingWordAlignment(currentSong, sourceLyrics.lyrics, totalOffset, RunningLyricAligner)
-    val loadedLyricsState = rememberWordTimedLyrics(sourceLyrics, wordAlignment)
+    val loadedLyricsState = rememberReaderScriptLyrics(rememberWordTimedLyrics(sourceLyrics, wordAlignment))
     val secondaryLyricsResolved = lyricsLoadOwner.secondaryResolved
     LaunchedEffect(lyricsLoadOwner, lyricsLoadOwner.errorMessage) {
         val message = lyricsLoadOwner.errorMessage ?: return@LaunchedEffect
@@ -870,6 +880,8 @@ fun NowPlayingScreen(
 
     val openCurrentArtist: () -> Unit = {
         when {
+            currentSong?.let { openModArtist(it) } == true -> Unit
+
             currentSong?.let(::isBiliUploaderNavigationSource) == true -> {
                 openCurrentBiliUploader()
             }
@@ -888,11 +900,16 @@ fun NowPlayingScreen(
     val hasTranslation = remember(rawTranslatedLyricsText, translatedLyrics, lyrics) {
         hasDisplayableLyricTranslation(rawTranslatedLyricsText, translatedLyrics, lyrics)
     }
+    val hasPhonetic = phoneticLyrics.any { it.text.isNotBlank() }
     val secondaryMode = resolveLyricsSecondaryLineMode(
         showSecondaryLine = showLyricTranslation,
         preferPhonetic = lyricTranslationUsePhonetic,
         hasTranslation = hasTranslation,
-        hasPhonetic = phoneticLyrics.any { it.text.isNotBlank() }
+        hasPhonetic = hasPhonetic
+    )
+    val lyricsPageMenu = rememberLyricsPageMenu(
+        sourceLyrics, hasTranslation, hasPhonetic, currentPlaybackAudioInfo,
+        qualitySwitchShown, commentSheetShown, onEnterArtist, onEnterPlaylist
     )
     val showSecondaryLyrics = secondaryMode != LyricsSecondaryLineMode.NONE
     val usePhoneticTranslation = secondaryMode == LyricsSecondaryLineMode.PHONETIC
@@ -921,7 +938,7 @@ fun NowPlayingScreen(
     val currentIndexInDisplay = queueDisplayState.currentDisplayIndex
 
     val configuration = LocalConfiguration.current
-    val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val isLandscape = isNowPlayingLandscape(configuration.orientation, currentNowPlayingCoverViewport().windowWidth)
     val phoneLandscape = isNowPlayingPhoneLandscape(isLandscape, configuration.smallestScreenWidthDp)
     val tabletLandscape = isLandscape && !phoneLandscape
     // 平板横屏始终同时呈现封面与完整歌词，保留的手机页状态不能多消费一次返回
@@ -1132,6 +1149,7 @@ fun NowPlayingScreen(
                                 animatedContentScope = this@AnimatedContent,
                                 coverFlight = coverFlight,
                                 offlineMode = offlineMode,
+                                menu = lyricsPageMenu,
                                 toolbarItems = toolbarItems,
                                 coverArtwork = { modifier ->
                                     StableNowPlayingCoverImage(
@@ -1211,6 +1229,7 @@ fun NowPlayingScreen(
                                     direction = NowPlayingPageSwipeDirection.Left
                                 ) { onShowLyricsScreenChange(true) }
                             }
+                            contentModifier = contentModifier.modGestures(GestureArea.Player)
 
                             val mainPlaybackControls: @Composable () -> Unit = {
                                 BoxWithConstraints(
@@ -1352,7 +1371,7 @@ fun NowPlayingScreen(
                                     isPlaybackWaiting = isPlaybackWaiting,
                                     playbackSpeed = playbackSoundState.speed,
                                     progressInfoPresentation = progressInfoPresentation,
-                                    seekEnabled = playbackProgressSeekEnabled,
+                                    seekEnabled = playbackProgressSeekEnabled && currentSong?.isServerRadio() != true,
                                     activeContentColor = targetNowPlayingActiveIconColor,
                                     onPreviewPositionChange = { previewPositionOverrideMs = it },
                                     progressRowModifier = Modifier
@@ -1387,27 +1406,24 @@ fun NowPlayingScreen(
                                 onLyricSeek(entry.startTimeMs)
                             }
                             // 引导预览不开放会改动真实数据的二级入口
-                            val secondaryActionsEnabled = playbackSource.secondaryActionsEnabled
-                            fun secondaryAction(action: () -> Unit): () -> Unit =
-                                if (secondaryActionsEnabled) action else ({})
+                            val previewNotice = rememberPreviewNotice(snackbarHostState)
+                            fun secondaryAction(title: Int, action: () -> Unit): () -> Unit =
+                                if (previewNotice == null) action else ({ previewNotice(title) })
                             val onEmbeddedLyricLongClick: (LyricEntry) -> Unit = { entry ->
-                                if (secondaryActionsEnabled) lyricShareInitialLine = entry
+                                if (previewNotice == null) lyricShareInitialLine = entry
                             }
-                            val onCoverComment: () -> Unit = secondaryAction { showCommentSheet = true }
-                            val onCoverMoreOptions: () -> Unit = secondaryAction { showMoreOptions = true }
+                            val onCoverComment: () -> Unit = secondaryAction(AppR.string.comment_entry) { showCommentSheet = true }
+                            val onCoverMoreOptions: () -> Unit = secondaryAction(CoreCommonR.string.nowplaying_more_options) { showMoreOptions = true }
                             val dismissCoverMoreOptions: () -> Unit = { showMoreOptions = false }
-                            val coverToolbarActions = PlaybackToolbarActions(
+                            val coverToolbarActions = rememberPlaybackToolbarActions(
                                 items = toolbarItems,
-                                enabled = secondaryActionsEnabled,
-                                sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
+                                previewNotice = previewNotice,
+                                playback = pagePlayback,
+                                snackbar = snackbarHostState,
                                 onQueue = { showQueueSheet = true },
                                 onSleepTimer = { showSleepTimer = true },
                                 onVolume = { showVolumeSheet = true },
                                 onAddToPlaylist = { showAddSheet = true },
-                                onShare = rememberShareSongAction(
-                                    currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState
-                                ),
-                                onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
                                 onLyrics = nowPlayingLyricsToggle(tabletLandscape, isLyricsMode, onShowLyricsScreenChange),
                                 lyricsShown = isLyricsMode
                             )
@@ -1462,7 +1478,8 @@ fun NowPlayingScreen(
                                         onFavorite = onFavoriteCover,
                                         onComment = onCoverComment,
                                         onMoreOptions = onCoverMoreOptions,
-                                        modifier = Modifier.align(Alignment.CenterEnd)
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                        fitsModButton = hasRoomForModButton(maxWidth * 0.5f, actionButtonSize, if (coverCommentAvailable) 3 else 2)
                                     )
                                 }
                             }
@@ -1707,14 +1724,7 @@ fun NowPlayingScreen(
                                     viewModel = nowPlayingViewModel,
                                     originalSong = currentSong!!,
                                     queue = displayedQueue,
-                                    lyricContent = MoreOptionsLyricContent(
-                                        // 编辑信息会保存这里的歌词，算出来的时间不能混进去
-                                        lyrics = sourceLyrics.lyrics,
-                                        translatedLyrics = sourceLyrics.translatedLyrics,
-                                        romanizedLyrics = sourceLyrics.effectivePhoneticLyrics(),
-                                        hasTranslation = hasTranslation,
-                                        hasPhonetic = phoneticLyrics.any { it.text.isNotBlank() }
-                                    ),
+                                    lyricContent = lyricsPageMenu.lyricContent(),
                                     navigation = MoreOptionsSheetNavigation(
                                         onDismiss = dismissCoverMoreOptions,
                                         onShowSongDetails = { detailSong = it },

@@ -23,8 +23,10 @@ internal interface PlaybackQueueStateStore {
         now: Long
     )
 
+    /** 队列内容不变时只写播放状态这一行 */
     suspend fun updatePlaybackState(
         state: PersistedPlaybackState,
+        shuffleRestoreIndex: Int?,
         now: Long
     )
 
@@ -81,22 +83,16 @@ class PlaybackQueueRoomStore(
         }
     }
 
-    suspend fun updatePlaybackState(state: PersistedPlaybackState) {
-        updatePlaybackState(state, System.currentTimeMillis())
-    }
-
     override suspend fun updatePlaybackState(
         state: PersistedPlaybackState,
+        shuffleRestoreIndex: Int?,
         now: Long
     ) {
         database.withTransaction {
-            val dao = database.playbackQueueDao()
-            val previous = dao.getState()
-            dao.upsertState(
+            database.playbackQueueDao().upsertState(
                 state.toEntity(
                     now = now,
-                    shuffleRestoreIndex = previous?.shuffleRestoreIndex
-                        ?.takeIf { state.shuffleEnabled == true }
+                    shuffleRestoreIndex = shuffleRestoreIndex.takeIf { state.shuffleEnabled == true }
                 )
             )
             markRoomPrimary(now)
@@ -213,7 +209,7 @@ private fun PersistedSongItem.toEntity(
         ),
         lyricSyncPayloadJson = LyricSyncPersistence(
             revision = lyricSyncRevision, edited = lyricSyncEdited,
-            romanized = matchedRomanizedLyric, originalRomanized = originalRomanizedLyric
+            romanized = matchedRomanizedLyric, originalRomanized = originalRomanizedLyric, modInfo = modInfo
         ).toPersistenceJson()
     )
 }
@@ -257,7 +253,8 @@ private fun PlaybackQueueSongEntity.toPersistedSong(): PersistedSongItem {
         streamUrl = streamUrl,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
-        )
+        ),
+        modInfo = lyrics.modInfo
     )
 }
 

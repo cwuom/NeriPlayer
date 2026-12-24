@@ -23,11 +23,9 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
-import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import androidx.compose.ui.graphics.Shape
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -71,6 +69,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 @Composable
 internal fun NeteaseLibraryList(
     playlists: List<PlaylistSummary>,
@@ -311,7 +311,7 @@ internal fun NeteasePlaylistRow(
         modifier = Modifier
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clip(cardShape)
-            .clickable(onClick = onClick)
+            .modClickable({ playlist.modSubject() }, onClick = onClick)
     ) {
         ListItem(
             headlineContent = { Text(playlist.name) },
@@ -364,7 +364,7 @@ internal fun NeteaseAlbumRow(
         modifier = Modifier
             .padding(horizontal = 8.dp, vertical = 4.dp)
             .clip(cardShape)
-            .clickable(onClick = onClick)
+            .modClickable({ album.modSubject() }, onClick = onClick)
     ) {
         ListItem(
             headlineContent = { Text(album.name) },
@@ -399,159 +399,5 @@ internal fun NeteaseAlbumRow(
                 )
             }
         )
-    }
-}
-
-@Composable
-internal fun NeteaseAlbumList(
-    playlists: List<AlbumSummary>,
-    listState: LazyListState,
-    selectedCategory: Int,
-    onCategoryChange: (Int) -> Unit,
-    onClick: (AlbumSummary) -> Unit,
-    offlineMode: Boolean
-) {
-    val context = LocalContext.current
-    val miniPlayerHeight = LocalMiniPlayerHeight.current
-    var searchQuery by rememberSaveable { mutableStateOf("") }
-    val filteredAlbums = remember(playlists, searchQuery) {
-        filterNeteaseAlbums(playlists, searchQuery)
-    }
-
-    val cardShape = neriRoundedShape(12.dp)
-    LazyColumn(
-        state = listState,
-        contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + miniPlayerHeight),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.fillMaxSize()
-    ) {
-        item(key = "netease_library_header") {
-            NeteaseLibraryHeaderContent(
-                selectedCategory = selectedCategory,
-                onCategoryChange = onCategoryChange
-            )
-        }
-        item(key = "netease_album_search") {
-            NeriSearchField(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                placeholder = stringResource(CoreCommonR.string.library_netease_search_hint),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            )
-        }
-        if (playlists.isNotEmpty() && filteredAlbums.isEmpty()) {
-            item {
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clip(cardShape)
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(stringResource(CoreCommonR.string.library_netease_search_empty))
-                        },
-                        supportingContent = {
-                            Text(
-                                stringResource(CoreCommonR.string.library_netease_search_empty_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
-                            Icon(
-                                imageVector = Icons.Filled.Album,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(56.dp)
-                            )
-                        }
-                    )
-                }
-            }
-        } else if (filteredAlbums.isEmpty()) {
-            item {
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clip(cardShape)
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(stringResource(CoreCommonR.string.library_netease_album_empty))
-                        },
-                        supportingContent = {
-                            Text(
-                                stringResource(CoreCommonR.string.library_netease_search_hint),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
-                            Icon(
-                                imageVector = Icons.Filled.Album,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(56.dp)
-                            )
-                        }
-                    )
-                }
-            }
-        }
-        items(
-            items = filteredAlbums,
-            key = { it.id }
-        ) { pl ->
-            Card(
-                shape = cardShape,
-                colors = CardDefaults.cardColors(containerColor = Color.Transparent),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                modifier = Modifier
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .animateItem()
-                    .clip(cardShape)
-                    .clickable { onClick(pl) }
-            ) {
-                ListItem(
-                    headlineContent = { Text(pl.name) },
-                    supportingContent = {
-                        Text(
-                            pluralStringResource(AppR.plurals.library_song_count, pl.size, pl.size),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent
-                    ),
-                    leadingContent = {
-                        val coverRequest = remember(context, pl.picUrl, offlineMode) {
-                            offlineCachedImageRequest(
-                                context = context,
-                                data = pl.picUrl,
-                                sizePx = 192,
-                                allowHardware = true,
-                                offlineMode = offlineMode
-                            )
-                        }
-                        AsyncImage(
-                            model = coverRequest,
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(neriRoundedShape(8.dp))
-                        )
-                    }
-                )
-            }
-        }
     }
 }

@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.host
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
@@ -35,7 +36,10 @@ import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
+import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
+import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
@@ -132,6 +136,15 @@ internal fun rememberLibraryStateHolder(
     return stateHolder
 }
 
+/** 媒体库各页打开详情的入口都汇到宿主的 [open]，页面本身不用层层传回调 */
+@Composable
+internal fun LibraryBrowserProviders(open: (LibrarySelectedItem) -> Unit, content: @Composable () -> Unit) =
+    CompositionLocalProvider(
+        LocalLocalLibraryBrowser provides localLibraryBrowser(open),
+        LocalModPlaylistOpener provides { open(LibrarySelectedItem.ModSongs(it)) },
+        content = content
+    )
+
 /** 本地页的专辑、文件夹入口统一换算成导航项，再交给宿主自己的打开流程 */
 internal fun localLibraryBrowser(open: (LibrarySelectedItem) -> Unit) = LocalLibraryBrowser(
     openAlbum = { album ->
@@ -185,6 +198,7 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "localImport" to { LibrarySelectedItem.LocalImport },
     "serverAlbum" to ::restoreServerAlbumItem,
     "serverArtist" to ::restoreServerArtistItem,
+    "modPlaylist" to ::restoreModPlaylistItem,
     "hot" to { saved -> LibrarySelectedItem.Hot(saved["monthly"] == true) },
     "neteaseAlbum" to { saved -> restoreAlbumSummary(saved.savedMap("album"))?.let(LibrarySelectedItem::NeteaseAlbum) },
     "neteaseCloud" to { LibrarySelectedItem.NeteaseCloud },
@@ -197,12 +211,26 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "youtubeArtist" to ::restoreYouTubeCreatorItem
 )
 
+/** 认不出的类型按专辑处理 */
+private fun savedServerCollectionKind(saved: Map<String, Any?>): ServerCollectionKind =
+    ServerCollectionKind.entries.firstOrNull { it.name == saved["kind"] } ?: ServerCollectionKind.ALBUM
+
 private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedItem? {
     val profileId = saved.savedNonBlankString("profileId") ?: return null
     val albumId = saved.savedNonBlankString("albumId") ?: return null
     return LibrarySelectedItem.ServerAlbum(
         profileId, albumId, saved.savedString("name").orEmpty(), saved.savedString("artist").orEmpty(),
-        saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0
+        saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0,
+        savedServerCollectionKind(saved)
+    )
+}
+
+private fun restoreModPlaylistItem(saved: Map<String, Any?>): LibrarySelectedItem? {
+    val modId = saved.savedNonBlankString("modId") ?: return null
+    val playlistId = saved.savedNonBlankString("playlistId") ?: return null
+    return LibrarySelectedItem.ModSongs(
+        modId, playlistId, saved.savedString("title").orEmpty(), saved.savedString("description").orEmpty(),
+        saved.savedString("coverUrl"), editable = saved["editable"] != false
     )
 }
 

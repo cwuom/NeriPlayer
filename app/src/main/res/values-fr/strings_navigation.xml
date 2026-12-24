@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Accueil</string>
+    <string name="nav_explore">Explorer</string>
+    <string name="nav_library">Bibliothèque</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="nav_debug">Débogage</string>
+    <string name="launcher_shortcut_continue_short">Reprendre</string>
+    <string name="launcher_shortcut_continue_long">Reprendre la lecture</string>
+    <string name="launcher_shortcut_explore_short">Explorer</string>
+    <string name="launcher_shortcut_explore_long">Ouvrir Explorer</string>
+    <string name="launcher_shortcut_library_short">Bibliothèque</string>
+    <string name="launcher_shortcut_library_long">Ouvrir la bibliothèque</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">Aléatoire</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">Favoris en aléatoire</string>
+    <string name="launcher_shortcut_no_resumable_queue">Rien à reprendre</string>
+    <string name="launcher_shortcut_favorites_empty">Aucun favori lisible</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">Revenir en haut</string>
+</resources>

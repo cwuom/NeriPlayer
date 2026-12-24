@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="other">インポート成功：%d件のプレイリスト</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">非表示リスト項目%d件</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="other">スマート統合：%d件のプレイリスト</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="other">重複をスキップ：%d件のプレイリスト</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="other">%d件のプレイリスト</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="other">プレイリスト「%1$s」に統合し、%2$d曲を追加</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="other">プレイリスト「%1$s」を作成（%2$d曲）</item>
+    </plurals>
+</resources>

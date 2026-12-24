@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">การจัดการข้อมูล</string>
+    <string name="settings_traffic_management_desc">การใช้ข้อมูลและคำเตือนเน็ตมือถือ</string>
+    <string name="settings_mobile_data_high_risk_prompt">เตือนก่อนทำรายการที่เปลืองเน็ตมือถือ</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">ถามก่อนดาวน์โหลดด้วยเน็ตมือถือหรือเมื่อ Wi-Fi หลุด</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">ใช้การตั้งค่าคุณภาพเดิมบนเน็ตมือถือ</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">ใช้คุณภาพเดียวกับ Wi-Fi</string>
+    <string name="settings_mobile_data_netease_audio_quality">คุณภาพ NetEase บนเน็ตมือถือ</string>
+    <string name="settings_mobile_data_youtube_audio_quality">คุณภาพ YouTube บนเน็ตมือถือ</string>
+    <string name="settings_mobile_data_bili_audio_quality">คุณภาพ Bilibili บนเน็ตมือถือ</string>
+    <string name="settings_mobile_data_downgrade_quality">คุณภาพที่ลดลงบนเน็ตมือถือ</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">ใช้คุณภาพต่ำลงบนเน็ตมือถือหรือโรมมิ่ง</string>
+    <string name="traffic_period_empty">ยังไม่มีสถิติการใช้ข้อมูลในช่วงนี้</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">เน็ตมือถือ</string>
+    <string name="traffic_roaming">โรมมิ่ง</string>
+    <string name="traffic_playback_network">ข้อมูลเครือข่ายจากการเล่น</string>
+    <string name="traffic_download_network">ข้อมูลเครือข่ายจากการดาวน์โหลด</string>
+    <string name="traffic_cache_hit_bytes">ไบต์ที่ได้จากแคช</string>
+    <string name="traffic_cache_hit_rate">อัตราการใช้แคช</string>
+    <string name="traffic_total_network">ข้อมูลเครือข่ายรวม</string>
+    <string name="traffic_stats_clear">ล้างสถิติการใช้ข้อมูล</string>
+    <string name="traffic_stats_clear_title">ล้างสถิติการใช้ข้อมูลใช่ไหม</string>
+    <string name="traffic_stats_clear_message">ลบสถิติการใช้ข้อมูลทั้งหมดใช่ไหม</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">เน็ตมือถือ</string>
+    <string name="traffic_risk_network_roaming">เครือข่ายโรมมิ่ง</string>
+    <string name="traffic_risk_download_title">ยืนยันการดาวน์โหลด</string>
+    <string name="traffic_risk_download_single_message">คุณใช้ %1$s อยู่ การดาวน์โหลด “%2$s” อาจใช้ข้อมูลมาก</string>
+    <string name="traffic_risk_download_confirm">ดาวน์โหลดต่อ</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi หลุด</string>
+    <string name="mobile_data_download_wait_wifi">รอ Wi-Fi</string>
+    <string name="mobile_data_download_cancel_all">ยกเลิกงานทั้งหมด</string>
+</resources>

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.viewmodel.server
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -11,14 +12,18 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryChange
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicBrowseCache
+import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicLibraryEditor
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -45,6 +50,7 @@ class MusicServerViewModelTest {
     private val rootKey = ServerBrowseKey(profile.id, profile.revision, "catalog-albums", size = 500)
     private lateinit var repository: SubsonicRepository
     private val artworkUpdates = MutableStateFlow(0L)
+    private val serverChanges = MutableSharedFlow<ServerLibraryChange>()
     private var resolveArtwork: (ServerArtist) -> ServerArtist = { it }
 
     @Before fun setUp() = kotlinx.coroutines.test.runTest(dispatcher) {
@@ -63,6 +69,9 @@ class MusicServerViewModelTest {
         val cache = mock(SubsonicBrowseCache::class.java)
         `when`(cache.updates).thenReturn(artworkUpdates)
         `when`(repository.browseCache).thenReturn(cache)
+        val editor = mock(SubsonicLibraryEditor::class.java)
+        `when`(editor.changes).thenReturn(serverChanges)
+        `when`(repository.editor).thenReturn(editor)
         val page = ServerBrowsePage(savedAtMs = System.currentTimeMillis())
         ServerLibraryCategory.entries.forEach { category ->
             val key = rootKey.copy(kind = "catalog-${category.name.lowercase()}")
@@ -94,7 +103,95 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    @Test fun `starred artists get their artwork as soon as it is known`() = runTest(dispatcher) {
+        `when`(repository.catalog(profile.id, ServerLibraryCategory.FAVORITE_ARTISTS, false)).thenReturn(ServerBrowsePage(
+            artists = listOf(ServerArtist(profile.id, "raw-artist", "Artist", null, 2)), savedAtMs = System.currentTimeMillis()))
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.FAVORITE_ARTISTS)
+            runCurrent()
+            resolveArtwork = { it.copy(fallbackCoverUrl = "https://example.test/last-song.jpg") }
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals("https://example.test/last-song.jpg", vm.state.value.artists.single().imageUrl)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     @After fun tearDown() { Dispatchers.resetMain() }
+
+    @Test fun `only the page that shows changed server content reloads`() = runTest(dispatcher) {
+        val created = ServerAlbum(profile.id, "new", "New list", "user", null, 0, kind = ServerCollectionKind.PLAYLIST)
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.PLAYLISTS)
+            runCurrent()
+            assertTrue(vm.state.value.albums.isEmpty())
+            doReturn(ServerBrowsePage(albums = listOf(created), savedAtMs = System.currentTimeMillis()))
+                .`when`(repository).catalog(profile.id, ServerLibraryCategory.PLAYLISTS, false)
+
+            serverChanges.emit(ServerLibraryChange("another-server", ServerLibraryCategory.PLAYLISTS))
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.FAVORITES))
+            runCurrent()
+            assertTrue(vm.state.value.albums.isEmpty())
+
+            serverChanges.emit(ServerLibraryChange(profile.id, ServerLibraryCategory.PLAYLISTS))
+            runCurrent()
+            assertEquals(listOf(created), vm.state.value.albums)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `favorites read by a sync in the background appear on the open page`() = runTest(dispatcher) {
+        val key = rootKey.copy(kind = "catalog-favorites")
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.FAVORITES)
+            runCurrent()
+            val synced = ServerBrowsePage(songs = listOf(mock(SongItem::class.java)), savedAtMs = Long.MAX_VALUE)
+            doReturn(synced).`when`(repository).cached(key)
+            var reads = 0
+            doAnswer { reads++; synced }.`when`(repository).catalog(profile.id, ServerLibraryCategory.FAVORITES, false)
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals(1, vm.state.value.songs.size)
+            // 缓存再次更新但喜欢列表没变时不重复读取
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals(1, reads)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `a favorites page that failed to load shows what a later sync has read`() = runTest(dispatcher) {
+        val key = rootKey.copy(kind = "catalog-favorites")
+        doAnswer { throw SubsonicException.protocol(0) }.`when`(repository).catalog(profile.id, ServerLibraryCategory.FAVORITES, false)
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.FAVORITES)
+            runCurrent()
+            assertFalse(vm.state.value.loaded)
+            val synced = ServerBrowsePage(songs = listOf(mock(SongItem::class.java)), savedAtMs = Long.MAX_VALUE)
+            doReturn(synced).`when`(repository).cached(key)
+            doReturn(synced).`when`(repository).catalog(profile.id, ServerLibraryCategory.FAVORITES, false)
+            artworkUpdates.value++
+            runCurrent()
+            assertEquals(1, vm.state.value.songs.size)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `playlist and favorite pages offer an option row outside search and selection`() {
+        fun keys(state: MusicServerState, selecting: Boolean = false) =
+            musicServerListItemKeys(state, false, true, selecting, emptyList())
+        val state = MusicServerState(profileId = profile.id)
+        for (category in ServerLibraryCategory.entries) {
+            val offered = category == ServerLibraryCategory.PLAYLISTS || category.tab == ServerLibraryCategory.FAVORITES
+            assertEquals(offered, "category-option" in keys(state.copy(category = category)))
+            assertFalse("category-option" in keys(state.copy(category = category, query = "words")))
+            assertFalse("category-option" in keys(state.copy(category = category), selecting = true))
+        }
+    }
 
     @Test fun `saved item anchor follows the same album after loading row disappears`() {
         val album = ServerAlbum(profile.id, "first", "Album", "Artist", null, 1)
@@ -318,6 +415,38 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    @Test fun `playlists and favorites open as their own categories with local search`() = runTest(dispatcher) {
+        val page = ServerBrowsePage(savedAtMs = System.currentTimeMillis())
+        val lists = listOf(ServerAlbum(profile.id, "one", "Commute", "me", null, 5, kind = ServerCollectionKind.PLAYLIST),
+            ServerAlbum(profile.id, "two", "Focus", "me", null, 3, kind = ServerCollectionKind.PLAYLIST))
+        val songs = listOf(SongItem(1L, "Night", "First", "A", 0L, 1000L, null), SongItem(2L, "Day", "Second", "B", 0L, 1000L, null))
+        `when`(repository.catalog(profile.id, ServerLibraryCategory.PLAYLISTS, false)).thenReturn(page.copy(albums = lists))
+        `when`(repository.catalog(profile.id, ServerLibraryCategory.FAVORITES, false)).thenReturn(page.copy(songs = songs))
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.PLAYLISTS)
+            runCurrent()
+            assertEquals(lists, vm.state.value.albums)
+            assertTrue(musicServerListItemKeys(vm.state.value, false, true, false, emptyList())
+                .containsAll(listOf("album:one", "album:two")))
+            vm.search("focus")
+            runCurrent()
+            assertEquals(lists.drop(1), vm.state.value.albums)
+            val playlistLocation = vm.locationKey
+            vm.setCategory(ServerLibraryCategory.FAVORITES)
+            runCurrent()
+            assertNotEquals(playlistLocation, vm.locationKey)
+            assertTrue(vm.state.value.songs.isEmpty())
+            assertTrue(musicServerListItemKeys(vm.state.value, false, true, false, emptyList()).contains("empty"))
+            vm.search("")
+            runCurrent()
+            assertEquals(songs, vm.state.value.songs)
+            assertEquals(listOf("song-actions", "song:first", "song:second"),
+                musicServerListItemKeys(vm.state.value, false, true, false, listOf("first", "second")).takeLast(3))
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     @Test fun `failed refresh retains complete cached catalog and retry replaces it atomically`() = runTest(dispatcher) {
         val old = ServerAlbum(profile.id, "old", "Old", "Artist", null, 1)
         val page = ServerBrowsePage(albums = listOf(old), savedAtMs = System.currentTimeMillis())
@@ -342,12 +471,12 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
-    @Test fun `opening profile warms the other two categories without manual selection`() = runTest(dispatcher) {
+    @Test fun `opening profile warms every tab once without manual selection`() = runTest(dispatcher) {
         val vm = MusicServerViewModel(repository)
         try {
             runCurrent()
             ServerLibraryCategory.entries.forEach { category ->
-                verify(repository, times(1)).catalog(profile.id, category, false)
+                verify(repository, times(if (category.tab == category) 1 else 0)).catalog(profile.id, category, false)
             }
             assertEquals(ServerLibraryCategory.ALBUMS, vm.state.value.category)
         } finally { vm.viewModelScope.cancel() }

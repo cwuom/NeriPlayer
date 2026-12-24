@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="other">재생목록 %d개 가져옴</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">싫어요 목록 항목 %d개</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="other">재생목록 %d개 스마트 병합</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="other">중복 재생목록 %d개 건너뜀</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="other">재생목록 %d개</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="other">\'%1$s\' 재생목록 병합, %2$d곡 추가</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="other">\'%1$s\' 재생목록 생성, %2$d곡 포함</item>
+    </plurals>
+</resources>

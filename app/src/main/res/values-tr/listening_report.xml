@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">Dinleme raporu oluştur</string>
+    <string name="report_month">Aylık dinleme raporu</string>
+    <string name="report_year">Yıllık dinleme raporu</string>
+    <string name="report_period">%1$s – %2$s</string>
+    <string name="report_summary">%1$s dinlediniz: %2$s, %3$s ve %4$s.</string>
+    <string name="report_favorite">En çok dinlediğiniz şarkı: %1$s.</string>
+    <string name="report_tracks">Dinleme süresine göre şarkılar</string>
+    <string name="report_artists">Dinleme süresine göre sanatçılar</string>
+    <string name="report_rank_line">%1$s — %2$s, %3$s</string>
+    <string name="report_old_all">Toplamlar tarihsiz eski kayıtları içerir. Aktif günler içermez.</string>
+    <string name="report_summary_without_days">%1$s dinlediniz: %2$s ve %3$s.</string>
+    <string name="report_at_least">en az %1$s</string>
+    <string name="report_old">Bazı eski kayıtların tarihi olmadığı için burada sayılmadı.</string>
+    <string name="report_export">Markdown olarak dışa aktar</string>
+    <string name="report_saved">Rapor kaydedildi</string>
+    <string name="report_save_failed">Rapor kaydedilemedi. Tekrar deneyin.</string>
+    <plurals name="report_active_days">
+        <item quantity="one">%d aktif gün</item>
+        <item quantity="other">%d aktif gün</item>
+    </plurals>
+    <string name="report_day">Günlük dinleme raporu</string>
+    <string name="report_week">Haftalık dinleme raporu</string>
+    <string name="report_range">Dinleme raporu</string>
+    <string name="report_all">Tüm zamanların dinleme raporu</string>
+    <string name="stats_custom_days">Özel gün sayısı</string>
+    <string name="stats_days_count">Gün sayısı (1–%1$d)</string>
+    <string name="report_active_day_average">Aktif gün başına ortalama: %1$s</string>
+    <string name="report_play_average">Çalma başına ortalama: %1$s</string>
+    <string name="report_peak_weekdays">En çok dinlenen günler: %1$s</string>
+    <string name="report_active_day_average_partial">Bilinen aktif gün başına ortalama: %1$s</string>
+    <string name="report_peak_weekdays_partial">Tarihli dinlemelerde yoğun günler: %1$s</string>
+    <string name="report_peak_hours">En yoğun dinleme saatleri: %1$s</string>
+    <string name="report_peak_hours_partial">Saatli dinlemelerde yoğun saatler: %1$s</string>
+    <string name="report_first_track_listen">Eşleşen bir şarkının kayıtlı ilk dinlenmesi: %1$s</string>
+</resources>

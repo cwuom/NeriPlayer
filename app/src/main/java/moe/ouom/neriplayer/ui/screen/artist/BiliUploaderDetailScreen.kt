@@ -112,11 +112,16 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.viewmodel.artist.BiliUploaderDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.artist.BiliUploaderDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.artist.BiliUploaderHeader
 import moe.ouom.neriplayer.ui.viewmodel.artist.toBiliVideoItem
 import moe.ouom.neriplayer.ui.screen.playlist.preloadBiliPlaylistDetailVisuals
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -182,7 +187,7 @@ fun BiliUploaderDetailScreen(
         }
     )
     val ui by viewModel.uiState.collectAsState()
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var selectedTab by rememberSaveable(uploader.mid) { mutableIntStateOf(0) }
     val tabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600
     val videosListState = rememberSaveable(uploader.mid, saver = LazyListState.Saver) {
@@ -222,6 +227,7 @@ fun BiliUploaderDetailScreen(
                         )
                     }
                 },
+                actions = { ModSubjectActions(createBiliUploaderFavorite(uploader, ui.header).modSubject()) },
                 modifier = Modifier.scrollToTopOnTitleBarTap { listState.scrollToTopForReselect() },
                 windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -301,6 +307,7 @@ internal fun BiliUploaderContent(
                 offlineMode = offlineMode,
                 isTabletLayout = true
             )
+            ModSubjectCards(followFavorite.modSubject(), offlineMode = offlineMode)
         }
     ) { tabletLayout ->
         Column(modifier = Modifier.fillMaxSize()) {
@@ -334,6 +341,7 @@ internal fun BiliUploaderContent(
                         offlineMode = offlineMode,
                         isTabletLayout = false
                     )
+                    if (!tabletLayout) ModSubjectCards(followFavorite.modSubject(), offlineMode = offlineMode)
                 }
 
                 if (ui.error != null && !ui.loading) {
@@ -746,7 +754,7 @@ private fun BiliUploaderContentRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .modClickable({ content.toBiliPlaylist("").modSubject() }, onClick = onClick)
             .padding(vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

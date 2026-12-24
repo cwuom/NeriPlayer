@@ -6,12 +6,16 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PreferredQualityKeys
 import moe.ouom.neriplayer.data.model.playback.forSource
 
 interface PlaybackQualityPort {
     fun currentAudioSource(): PlaybackAudioSource?
+
+    /** 模组给这首歌选的音质不再算数。返回刚才用的是不是它 */
+    fun forgetModChoice(): Boolean
     suspend fun persistPreferredQuality(source: PlaybackAudioSource, key: String)
     suspend fun refreshCurrentSong(source: PlaybackAudioSource, reason: String)
 }
@@ -40,22 +44,28 @@ class PlaybackQualityOwner(
             PlaybackAudioSource.NETEASE -> current.copy(netease = key)
             PlaybackAudioSource.YOUTUBE_MUSIC -> current.copy(youtube = key)
             PlaybackAudioSource.BILIBILI -> current.copy(bili = key)
-            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC -> current
+            PlaybackAudioSource.LOCAL, PlaybackAudioSource.SUBSONIC, PlaybackAudioSource.MOD -> current
         }
     }
 
     fun changeCurrentPlaybackQuality(optionKey: String) {
-        val key = optionKey.trim().lowercase()
+        // 模组自己起的编号分大小写
+        val key = optionKey.trim().let { if (ModQualityKey.idOf(it) != null) it else it.lowercase() }
         if (key.isBlank()) return
         val source = port.currentAudioSource() ?: return
-        if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
-        if (key == mutablePreferredKeys.value.forSource(source)) return
+        if (source.hasFixedQuality) return
+        val chosenByMod = port.forgetModChoice()
+        if (key == mutablePreferredKeys.value.forSource(source)) {
+            // 设置没有变，但是这首歌正按模组选的音质在放，要换回用户选的
+            if (chosenByMod) scheduleRefresh(source, "quality_chosen_by_user")
+            return
+        }
         NPLogger.d("NERI-PlayerManager", "quality changed by user: source=$source, quality=$key")
         scope.launch { port.persistPreferredQuality(source, key) }
     }
 
     fun scheduleRefresh(source: PlaybackAudioSource, reason: String) {
-        if (source == PlaybackAudioSource.LOCAL || source == PlaybackAudioSource.SUBSONIC) return
+        if (source.hasFixedQuality) return
         NPLogger.d("NERI-PlayerManager", "schedule quality refresh: source=$source, reason=$reason")
         refreshJobs.remove(source)?.cancel()
         refreshJobs[source] = scope.launch { port.refreshCurrentSong(source, reason) }

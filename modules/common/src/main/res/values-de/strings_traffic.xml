@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">Datenverkehr</string>
+    <string name="settings_traffic_management_desc">Datenverbrauch und Warnungen bei mobilen Daten</string>
+    <string name="settings_mobile_data_high_risk_prompt">Bei Risiko mit mobilen Daten nachfragen</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">Vor Downloads über mobile Daten oder bei WLAN-Verlust fragen</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">Bei mobilen Daten normale Qualität nutzen</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Gleiche Qualität wie im WLAN</string>
+    <string name="settings_mobile_data_netease_audio_quality">NetEase-Qualität bei mobilen Daten</string>
+    <string name="settings_mobile_data_youtube_audio_quality">YouTube-Qualität bei mobilen Daten</string>
+    <string name="settings_mobile_data_bili_audio_quality">Bilibili-Qualität bei mobilen Daten</string>
+    <string name="settings_mobile_data_downgrade_quality">Reduzierte Qualität bei mobilen Daten</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">Niedrigere Qualität bei mobilen Daten oder Roaming</string>
+    <string name="traffic_period_empty">Noch keine Daten für diesen Zeitraum</string>
+    <string name="traffic_wifi">WLAN</string>
+    <string name="traffic_mobile">Mobile Daten</string>
+    <string name="traffic_roaming">Roaming</string>
+    <string name="traffic_playback_network">Datenverkehr der Wiedergabe</string>
+    <string name="traffic_download_network">Datenverkehr der Downloads</string>
+    <string name="traffic_cache_hit_bytes">Bytes aus dem Cache</string>
+    <string name="traffic_cache_hit_rate">Cache-Trefferquote</string>
+    <string name="traffic_total_network">Gesamter Datenverkehr</string>
+    <string name="traffic_stats_clear">Datenstatistik löschen</string>
+    <string name="traffic_stats_clear_title">Datenstatistik löschen?</string>
+    <string name="traffic_stats_clear_message">Alle Datenverbrauchsstatistiken löschen?</string>
+    <string name="traffic_risk_network_wifi">WLAN</string>
+    <string name="traffic_risk_network_mobile">mobile Daten</string>
+    <string name="traffic_risk_network_roaming">Roaming</string>
+    <string name="traffic_risk_download_title">Download bestätigen</string>
+    <string name="traffic_risk_download_single_message">Du nutzt %1$s. Der Download von „%2$s“ kann viel Datenvolumen verbrauchen.</string>
+    <string name="traffic_risk_download_confirm">Trotzdem laden</string>
+    <string name="mobile_data_download_interruption_title">WLAN getrennt</string>
+    <string name="mobile_data_download_wait_wifi">Auf WLAN warten</string>
+    <string name="mobile_data_download_cancel_all">Alle Aufgaben abbrechen</string>
+</resources>

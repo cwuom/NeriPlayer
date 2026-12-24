@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.identity
 
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 import moe.ouom.neriplayer.data.model.SongIdentity
@@ -11,11 +12,19 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 
 private const val YOUTUBE_MUSIC_IDENTITY_ALBUM = "youtube_music"
 
-fun SyncSong.identity(): SongIdentity {
-    val serverRef = ServerSongRef.fromMediaUri(mediaUri)
+fun SyncSong.identity(): SongIdentity =
+    serverIdentity() ?: modIdentity() ?: normalizedRemoteIdentity() ?: SongIdentity(id, album, mediaUri)
+
+private fun SyncSong.serverIdentity(): SongIdentity? {
+    val ref = ServerSongRef.fromMediaUri(mediaUri)
         ?: ServerSongRef.fromAudioId(audioId)?.takeIf { channelId == ServerSongRef.CHANNEL }
-    serverRef?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
-    return normalizedRemoteIdentity() ?: SongIdentity(id, album, mediaUri)
+    return ref?.let { SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+}
+
+private fun SyncSong.modIdentity(): SongIdentity? {
+    val ref = ModSongRef.fromMediaUri(mediaUri)
+        ?: ModSongRef.fromAudioId(audioId)?.takeIf { channelId == ModSongRef.CHANNEL }
+    return ref?.let { SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
 }
 
 fun SyncSong.stableKey(): String = identity().stableKey()

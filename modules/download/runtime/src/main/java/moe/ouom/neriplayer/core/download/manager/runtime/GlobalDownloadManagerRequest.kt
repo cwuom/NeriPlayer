@@ -34,12 +34,16 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
 private class UserDownloadAdmissionState {
     var inFlightRequestToRecover: DownloadExecutionRequest? = null
     var inFlightStateToRecover: String? = null
     var operationPersisted = false
+    var requiresWifiNetwork = true
 }
 
 internal class DownloadUserRequests(
@@ -67,7 +71,8 @@ internal class DownloadUserRequests(
         manualRetry: Boolean = false
     ) {
         val appContext = context.applicationContext
-        if (LocalSongSupport.isLocalSong(song, appContext)) return
+        // 电台没有结尾，存不成文件
+        if (song.isServerRadio() || LocalSongSupport.isLocalSong(song, appContext)) return
         // 请求创建时记录代次，清空开始后旧协程只能退出不能重新登记任务
         val songKey = song.stableKey()
         val capturedAdmissionTicket = requestedAdmissionTicket
@@ -109,7 +114,10 @@ internal class DownloadUserRequests(
                 admissionTicket = admissionTicket,
                 stableKey = songKey
             ) admission@{
-                if (!prepareUserDownloadAdmission(appContext, song, songKey, skipTrafficRiskPrompt)) {
+                // 流量检查和写入任务用同一次读到的网络：检查完才切到流量时，任务仍只走 WIFI
+                val networkType = appContext.currentDownloadNetworkTypeOrNull()
+                state.requiresWifiNetwork = networkType == null || networkType == TrafficNetworkType.WIFI
+                if (!prepareUserDownloadAdmission(appContext, song, songKey, skipTrafficRiskPrompt, networkType)) {
                     return@admission
                 }
                 if (reuseInFlightUserDownload(
@@ -163,7 +171,8 @@ internal class DownloadUserRequests(
         appContext: Context,
         song: SongItem,
         songKey: String,
-        skipTrafficRiskPrompt: Boolean
+        skipTrafficRiskPrompt: Boolean,
+        networkType: TrafficNetworkType?
     ): Boolean {
         if (!cancellationRecovery.clearSongCancellationForFreshStart(appContext, setOf(songKey))) {
             NPLogger.w(
@@ -177,7 +186,8 @@ internal class DownloadUserRequests(
                 context = appContext,
                 songs = listOf(song),
                 isBatch = false,
-                skipTrafficRiskPrompt = skipTrafficRiskPrompt
+                skipTrafficRiskPrompt = skipTrafficRiskPrompt,
+                networkType = networkType
             )
         ) {
             return false
@@ -207,7 +217,8 @@ internal class DownloadUserRequests(
             state.inFlightRequestToRecover = admission.promoteUserInitiatedInFlightRequests(
                 context = appContext,
                 requests = listOf(existingInFlightRequest),
-                userInitiated = true
+                userInitiated = true,
+                requiresWifiNetwork = state.requiresWifiNetwork
             ).single()
             state.inFlightStateToRecover = DownloadExecutionRoomStore.state(
                 context = appContext,
@@ -242,7 +253,8 @@ internal class DownloadUserRequests(
         val stagedQueue = admission.stageAndPromotePendingDownloadQueue(
             context = appContext,
             songs = listOf(song),
-            userInitiated = true
+            userInitiated = true,
+            requiresWifiNetworkOverride = state.requiresWifiNetwork
         )
         val operationId = stagedQueue.operationIds.singleOrNull()
         if (operationId == null) {

@@ -1,75 +1,83 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="local_library_tab_albums">专辑</string>
-    <string name="local_library_tab_folders">文件夹</string>
-    <string name="local_library_album_search_hint">搜索专辑 / 歌手 / 歌曲</string>
-    <string name="local_library_folder_search_hint">搜索文件夹</string>
-    <string name="local_library_album_empty">暂无本地专辑</string>
-    <string name="local_library_album_hint">在「文件夹」里添加音乐后，会按专辑自动归类</string>
-    <string name="local_library_folder_empty">暂无本地文件夹</string>
-    <string name="local_library_folder_hint">添加存放音乐的文件夹，里面的歌曲会按目录显示在这里</string>
-    <string name="local_library_search_empty">没有找到匹配的内容</string>
-    <string name="local_library_search_empty_hint">换一个关键词试试</string>
-    <string name="local_library_sort">排序方式</string>
-    <string name="local_library_folder_menu">添加文件夹与排序</string>
-    <string name="local_library_sort_name">按名称排序</string>
-    <string name="local_library_sort_artist">按歌手排序</string>
-    <string name="local_library_sort_year">按发行年份排序</string>
-    <string name="local_library_sort_count">按歌曲数量排序</string>
-    <string name="local_library_sort_recent">按最近添加排序</string>
-    <string name="local_library_indexing">正在读取曲目信息 %1$d / %2$d</string>
-    <string name="local_album_unknown">未知专辑</string>
-    <string name="local_album_various_artists">群星</string>
-    <string name="local_album_disc">第 %1$d 碟</string>
-    <string name="local_album_search_hint">搜索专辑内歌曲</string>
-    <string name="local_album_empty">这张专辑里已经没有本地歌曲了</string>
-    <string name="local_folder_search_hint">搜索文件夹内歌曲</string>
-    <string name="local_folder_empty">这个文件夹里已经没有本地歌曲了</string>
-    <string name="local_folder_internal_storage">内部存储</string>
-    <string name="local_folder_removable_storage">存储卡 %1$s</string>
-    <string name="local_folder_all_storage">全部位置</string>
-    <string name="local_folder_other_locations">其他位置</string>
-    <string name="local_folder_other_locations_hint">无法确定所在文件夹的歌曲</string>
-    <string name="local_folder_section_folders">文件夹</string>
-    <string name="local_folder_section_songs">歌曲</string>
-    <string name="local_audio_import_undone">已撤销导入</string>
-    <string name="local_audio_import_undo_failed">撤销导入失败</string>
-    <string name="local_library_remove">从本地库移除</string>
-    <string name="local_library_remove_action">移除</string>
-    <string name="local_library_remove_from_playlists">这些歌曲来自其他歌单，请到对应的歌单里移除</string>
-    <string name="local_songs_already_downloaded">已经在本地了，不用重复下载</string>
-    <string name="moved_local_songs_title">手动添加的歌曲移到「文件夹」了</string>
-    <string name="moved_local_songs_confirm">知道了</string>
-    <string name="local_song_view_artist">查看歌手</string>
-    <string name="local_song_view_album">查看专辑</string>
-    <string name="local_song_view_folder">查看所在文件夹</string>
+    <string name="local_library_tab_albums">Albums</string>
+    <string name="local_library_tab_folders">Folders</string>
+    <string name="local_library_album_search_hint">Search albums, artists or songs</string>
+    <string name="local_library_folder_search_hint">Search folders</string>
+    <string name="local_library_album_empty">No local albums yet</string>
+    <string name="local_library_album_hint">Add music in Folders to see albums here</string>
+    <string name="local_library_folder_empty">No local folders yet</string>
+    <string name="local_library_folder_hint">Add a music folder to browse its songs here</string>
+    <string name="local_library_search_empty">Nothing matches</string>
+    <string name="local_library_search_empty_hint">Try a different keyword</string>
+    <string name="local_library_sort">Sort</string>
+    <string name="local_library_folder_menu">Add folder and sort</string>
+    <string name="local_library_sort_name">Sort by name</string>
+    <string name="local_library_sort_artist">Sort by artist</string>
+    <string name="local_library_sort_year">Sort by release year</string>
+    <string name="local_library_sort_count">Sort by song count</string>
+    <string name="local_library_sort_recent">Sort by recently added</string>
+    <string name="local_library_indexing">Reading track info %1$d / %2$d</string>
+    <string name="local_album_unknown">Unknown album</string>
+    <string name="local_album_various_artists">Various artists</string>
+    <string name="local_album_disc">Disc %1$d</string>
+    <string name="local_album_search_hint">Search in this album</string>
+    <string name="local_album_empty">This album no longer has any local songs</string>
+    <string name="local_folder_search_hint">Search in this folder</string>
+    <string name="local_folder_empty">This folder no longer has any local songs</string>
+    <string name="local_folder_internal_storage">Internal storage</string>
+    <string name="local_folder_removable_storage">SD card %1$s</string>
+    <string name="local_folder_all_storage">All locations</string>
+    <string name="local_folder_other_locations">Other locations</string>
+    <string name="local_folder_other_locations_hint">Songs whose folder can\'t be determined</string>
+    <string name="local_folder_section_folders">Folders</string>
+    <string name="local_folder_section_songs">Songs</string>
+    <string name="local_audio_import_undone">Import undone</string>
+    <string name="local_audio_import_undo_failed">Couldn\'t undo the import</string>
+    <string name="local_library_remove">Remove from library</string>
+    <string name="local_library_remove_action">Remove</string>
+    <string name="local_library_remove_from_playlists">These songs are in other playlists. Remove them there.</string>
+    <string name="local_songs_already_downloaded">Already on this device, no need to download again</string>
+    <string name="moved_local_songs_title">Manually added songs moved to Folders</string>
+    <string name="moved_local_songs_confirm">Got it</string>
+    <string name="local_song_view_artist">Go to artist</string>
+    <string name="local_song_view_album">Go to album</string>
+    <string name="local_song_view_folder">Go to folder</string>
 
     <plurals name="local_folder_count">
-        <item quantity="other">%1$d 个文件夹</item>
+        <item quantity="one">%1$d folder</item>
+        <item quantity="other">%1$d folders</item>
     </plurals>
     <plurals name="local_album_song_count">
-        <item quantity="other">%1$d 首</item>
+        <item quantity="one">%1$d song</item>
+        <item quantity="other">%1$d songs</item>
     </plurals>
     <plurals name="local_library_remove_confirm">
-        <item quantity="other">要移除所选的 %1$d 首歌曲吗？音频文件会保留在原来的位置。</item>
+        <item quantity="one">Remove this song? The audio file is kept.</item>
+        <item quantity="other">Remove %1$d songs? The audio files are kept.</item>
     </plurals>
     <plurals name="local_folder_remove_confirm">
-        <item quantity="other">「%2$s」里的 %1$d 首歌曲会移出本地库，以后也不再自动扫描这个文件夹。手机里的文件夹和音频文件都会保留。</item>
+        <item quantity="one">%1$d song in “%2$s” will leave your library. The folder and its file stay on your device.</item>
+        <item quantity="other">%1$d songs in “%2$s” will leave your library. The folder and its files stay on your device.</item>
     </plurals>
     <plurals name="local_library_removed">
-        <item quantity="other">已从本地库移除 %1$d 首歌曲</item>
+        <item quantity="one">Removed %1$d song from the library</item>
+        <item quantity="other">Removed %1$d songs from the library</item>
     </plurals>
     <plurals name="local_library_removed_still_listed">
-        <item quantity="other">已移除 %1$d 首歌曲，其中 %2$d 首还在其他歌单里，会继续显示</item>
+        <item quantity="one">Removed %1$d song. %2$d still in other playlists.</item>
+        <item quantity="other">Removed %1$d songs. %2$d still in other playlists.</item>
     </plurals>
     <plurals name="local_files_remove_imported_confirm">
-        <item quantity="other">%1$d 首从文件夹导入的歌曲只会移出本地库，音频文件会保留。</item>
+        <item quantity="one">%1$d imported song only leaves the library. Its file is kept.</item>
+        <item quantity="other">%1$d imported songs only leave the library. Their files are kept.</item>
     </plurals>
     <plurals name="moved_local_songs_message">
-        <item quantity="other">之前手动添加的 %1$d 首歌曲，现在到「媒体库 → 本地 → 文件夹」里按目录查看，音频文件没有改动。\n\n这里改为只显示已下载的歌曲。手动添加的歌曲如果能认出是网易云的，也算已下载，会一起显示。</item>
+        <item quantity="one">The song you added is now in Library → Local → Folders. Its file wasn\'t changed.\n\nThis list now shows downloads only, including added songs matched to NetEase.</item>
+        <item quantity="other">The %1$d songs you added are now in Library → Local → Folders. Their files weren\'t changed.\n\nThis list now shows downloads only, including added songs matched to NetEase.</item>
     </plurals>
 
-    <string name="local_library_sort_reset">恢复默认顺序</string>
-    <string name="local_library_sort_switched">已切换为自定义顺序</string>
-    <string name="local_library_sort_save_failed">没能保存顺序，请重试</string>
+    <string name="local_library_sort_reset">Back to the default order</string>
+    <string name="local_library_sort_switched">Switched to custom order</string>
+    <string name="local_library_sort_save_failed">Couldn\'t save the order. Try again</string>
 </resources>

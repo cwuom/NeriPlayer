@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_update_every_minutes">
+        <item quantity="other">Perbarui tiap %1$d menit</item>
+    </plurals>
+</resources>

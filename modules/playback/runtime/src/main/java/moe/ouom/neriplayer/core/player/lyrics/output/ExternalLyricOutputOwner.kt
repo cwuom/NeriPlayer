@@ -99,6 +99,9 @@ internal interface ExternalLyricOutputPort {
 
     /** 给逐行歌词补上逐字时间；没有开启或者对不上时返回 null，歌词没缓存完时会等 */
     suspend fun alignedLyrics(song: SongItem, lyrics: List<LyricEntry>, lyricOffsetMs: () -> Long): AlignedLyrics?
+
+    /** 对齐认的是原文，换字形要放在对齐以后 */
+    fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> = lyrics
 }
 
 /**
@@ -146,6 +149,7 @@ internal class ExternalLyricOutputOwner(
     val floatingLyricsContent: StateFlow<FloatingLyricsContent> = floatingLyricsContentSource.content
     private val mutablePayload = MutableStateFlow(ExternalBluetoothLyricPayload())
     val payload: StateFlow<ExternalBluetoothLyricPayload> = mutablePayload
+    val modLyricLines = ModLyricLineFeed()
     val colorOsLyricTimelineOwner = ColorOsLyricTimelineOwner()
     val colorOsLyricTimeline: StateFlow<ColorOsLyricTimeline?> = colorOsLyricTimelineOwner.timeline
     private var lyricRequest: ColorOsLyricRequest? = null
@@ -174,6 +178,7 @@ internal class ExternalLyricOutputOwner(
         lyricsLoadJob = port.ioScope.launch {
             val (loadedLyrics, preferredSource, fromPreferredResult) = loadLyrics(song)
             val sortedLyrics = loadedLyrics.sortedBy { it.startTimeMs }
+            val shownLyrics = port.inReaderScript(sortedLyrics)
             currentCoroutineContext().ensureActive()
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -185,7 +190,7 @@ internal class ExternalLyricOutputOwner(
                 if (!shouldProvideLyricLine() || !isStillShowing(song, request)) return@launch
 
                 lyricsSongKey = songKey
-                lyrics = sortedLyrics
+                lyrics = shownLyrics
                 preferredLyricSource = preferredSource
                 lyricsFromPreferredResult = fromPreferredResult
                 publishColorOsLyricTimeline(song)
@@ -209,11 +214,12 @@ internal class ExternalLyricOutputOwner(
             // 等待期间用户可能调过偏移
             lyricOffsetMs(port.currentSong()?.takeIf { it.sameIdentityAs(song) } ?: song)
         } ?: return
+        val shownLyrics = port.inReaderScript(aligned.lyrics)
         currentCoroutineContext().ensureActive()
         synchronized(monitor) {
             if (!isStillShowing(song, request)) return
             alignedLyrics = aligned
-            lyrics = aligned.lyrics
+            lyrics = shownLyrics
             showTranslations(loadedTranslations)
             publishColorOsLyricTimeline(song)
             updateLine(port.playbackPositionMs())
@@ -268,11 +274,9 @@ internal class ExternalLyricOutputOwner(
         val request = lyricRequest
         val skipPreferredSource = !lyricsFromPreferredResult
         translationLoadJob = port.ioScope.launch {
-            val translations = loadTranslatedLyrics(
-                song,
-                skipPreferredSource = skipPreferredSource
+            val translations = port.inReaderScript(
+                loadTranslatedLyrics(song, skipPreferredSource = skipPreferredSource).sortedBy { it.startTimeMs }
             )
-                .sortedBy { it.startTimeMs }
             currentCoroutineContext().ensureActive()
             NPLogger.d("NERI-PlayerManager", "external translated lyrics loaded: id=${song.id}, lines=${translations.size}")
 
@@ -352,7 +356,7 @@ internal class ExternalLyricOutputOwner(
         )
     }
 
-    fun updateLine(positionMs: Long): Unit = synchronized(monitor) {
+    fun updateLine(positionMs: Long, fromSeek: Boolean = false): Unit = synchronized(monitor) {
         if (!shouldProvideLyricLine()) {
             clearLine()
             return@synchronized
@@ -373,11 +377,13 @@ internal class ExternalLyricOutputOwner(
                 lyrics = lyrics,
                 translations = translationMatchesByIndex,
                 positionMs = positionMs,
-                offsetMs = lyricOffsetMs
+                offsetMs = lyricOffsetMs,
+                fromSeek = fromSeek
             )
         } else {
             floatingLyricsContentSource.clear()
         }
+        modLyricLines.update(songKey, lyrics, translationMatchesByIndex, positionMs, lyricOffsetMs, port.playbackSpeed())
 
         val line = findExternalBluetoothLyricLine(
             lyrics = lyrics,
@@ -417,6 +423,7 @@ internal class ExternalLyricOutputOwner(
     fun clearLine(): Unit = synchronized(monitor) {
         colorOsLyricTimelineOwner.clear()
         floatingLyricsContentSource.clear()
+        modLyricLines.clear()
         if (mutableLyricLine.value != null) {
             mutableLyricLine.value = null
         }
@@ -437,8 +444,15 @@ internal class ExternalLyricOutputOwner(
     private fun shouldProvideLyricLine(): Boolean =
         hasBluetoothLyricPayload() || hasOnDeviceLineOutput() || port.colorOsLockscreenLyricsEnabled
 
+    /** 模组开始或不再需要逐行歌词。开始时可能还没有加载过，要重新来一遍 */
+    fun provideLinesToMods(wanted: Boolean) {
+        if (modLyricLines.wanted == wanted) return
+        modLyricLines.wanted = wanted
+        syncLyrics(port.currentSong())
+    }
+
     private fun shouldProvideTranslatedLyricLine(): Boolean {
-        return shouldProvideExternalTranslatedLyricLine(
+        return modLyricLines.wanted || shouldProvideExternalTranslatedLyricLine(
             externalBluetoothTranslationEnabled = port.externalBluetoothTranslationEnabled,
             floatingLyricsEnabled = port.floatingLyricsEnabled,
             floatingLyricsShowTranslation = port.floatingLyricsShowTranslation,
@@ -472,7 +486,7 @@ internal class ExternalLyricOutputOwner(
 
     private fun hasOnDeviceLineOutput(): Boolean =
         port.floatingLyricsEnabled || port.statusBarLyricsEnabled || port.dynamicIslandLyricsEnabled ||
-            port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled
+            port.xiaomiSuperIslandLyricEnabled || port.liveUpdateLyricEnabled || modLyricLines.wanted
 
     // 释放期间取消任务与清空歌词必须共用歌词同步的监视器
     fun withReleaseMonitor(action: () -> Unit) = synchronized(monitor, action)

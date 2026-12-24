@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="artist_song_count">
+        <item quantity="other">%d เพลง</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="other">%d อัลบั้ม</item>
+    </plurals>
+    <plurals name="library_song_count">
+        <item quantity="other">%d เพลง</item>
+    </plurals>
+    <plurals name="library_video_count">
+        <item quantity="other">%d วิดีโอ</item>
+    </plurals>
+    <plurals name="library_delete_selected_confirm">
+        <item quantity="other">ลบ %d เพลย์ลิสต์ใช่ไหม เลิกทำได้ทันทีหลังลบ</item>
+    </plurals>
+</resources>

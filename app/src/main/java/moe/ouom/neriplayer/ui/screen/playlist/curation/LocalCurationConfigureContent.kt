@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -261,7 +260,7 @@ private fun ParallelismSection(
 }
 
 @Composable
-private fun ParallelismSlider(label: String, value: Int, onValueChange: (Int) -> Unit) {
+internal fun ParallelismSlider(label: String, value: Int, onValueChange: (Int) -> Unit) {
     val range = LOCAL_CURATION_PARALLELISM_RANGE
     Column {
         Text(text = label, style = MaterialTheme.typography.bodyLarge)

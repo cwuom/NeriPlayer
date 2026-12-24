@@ -59,15 +59,15 @@ class PlaybackUrlRefreshStateTest {
     fun `bilibili http error refresh is claimed once per request token`() = runTest {
         val state = PlaybackUrlRefreshState(COOLDOWN_MS) { this }
 
-        assertTrue(state.tryClaimBiliHttpErrorRefresh(7L))
-        assertFalse(state.tryClaimBiliHttpErrorRefresh(7L))
-        assertEquals(7L, state.biliHttpErrorRefreshRequestToken)
-        assertTrue(state.tryClaimBiliHttpErrorRefresh(8L))
+        assertTrue(state.tryClaimHttpErrorRefresh(7L))
+        assertFalse(state.tryClaimHttpErrorRefresh(7L))
+        assertEquals(7L, state.httpErrorRefreshRequestToken)
+        assertTrue(state.tryClaimHttpErrorRefresh(8L))
 
-        state.resetBiliHttpErrorRefresh()
+        state.resetHttpErrorRefresh()
 
-        assertNull(state.biliHttpErrorRefreshRequestToken)
-        assertTrue(state.tryClaimBiliHttpErrorRefresh(8L))
+        assertNull(state.httpErrorRefreshRequestToken)
+        assertTrue(state.tryClaimHttpErrorRefresh(8L))
     }
 
     @Test

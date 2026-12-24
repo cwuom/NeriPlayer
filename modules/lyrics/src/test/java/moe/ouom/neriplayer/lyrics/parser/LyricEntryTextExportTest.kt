@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LyricEntryTextExportTest {
@@ -36,12 +37,22 @@ class LyricEntryTextExportTest {
     }
 
     @Test
-    fun `editable text writes lrc for plain lines and yrc for word timed lines`() {
+    fun `editable text uses one format for all lines so none is lost when it is read again`() {
         assertEquals("", emptyList<LyricEntry>().toEditableLyricsText())
-        assertEquals(
-            "[01:01.23]hello\n[00:01.00]ab\n[1000,1000](1000,500,0)ab(1500,500,0)cd",
-            listOf(plain, emptyWords, timed).toEditableLyricsText()
-        )
+        assertEquals("[01:01.23]hello\n[00:01.00]ab", listOf(plain, emptyWords).toEditableLyricsText())
+        val mixed = listOf(emptyWords, timed, plain).toEditableLyricsText()
+        assertTrue(mixed.contains("[1000,1000](1000,500,0)ab(1500,500,0)cd"))
+        assertEquals(listOf(emptyWords, timed, plain).map { it.text to it.startTimeMs },
+            parseNeteaseLyricsAuto(mixed).map { it.text to it.startTimeMs })
+    }
+
+    @Test
+    fun `stored text keeps the lines without word timing when read again`() {
+        val lines = listOf(timed, plain)
+
+        assertEquals("[1000,1000](1000,500,0)ab(1500,500,0)cd\n[61230,770]hello", lines.toStoredLyricsText())
+        assertEquals(lines, parseNeteaseLyricsAuto(lines.toStoredLyricsText()))
+        assertEquals("[01:01.23]hello", listOf(plain).toStoredLyricsText())
     }
 
     @Test

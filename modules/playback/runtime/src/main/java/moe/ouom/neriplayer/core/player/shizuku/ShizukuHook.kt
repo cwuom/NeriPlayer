@@ -52,6 +52,15 @@ internal object ShizukuHook {
         }
     }
 
+    /** 是否已经被禁止联网；Android 13 及更早的系统不提供查询，返回 null */
+    fun isPackageNetworkingDenied(uid: Int): Boolean? = runCatching {
+        AndroidRuntimeCompatibility.installHiddenApiExemptions()
+        clearCaches()
+        getHookedConnectivityManager().getUidFirewallRule(FirewallCompat.OEM_DENY_CHAIN, uid) == FirewallCompat.RULE_DENY
+    }.onFailure { error ->
+        NPLogger.d(TAG, "Current firewall rule is unavailable for uid=$uid: ${error.javaClass.simpleName}")
+    }.getOrNull()
+
     fun setPackageNetworkingEnabled(uid: Int, enabled: Boolean) {
         // Hidden API exemptions are process-local. Reapply them at the privileged boundary and
         // rebuild every proxy so a restarted Shizuku server cannot leave a stale wrapper behind.

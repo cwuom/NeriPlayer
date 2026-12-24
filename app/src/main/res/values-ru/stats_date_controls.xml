@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">Всё время</string>
+    <plurals name="stats_recent_days">
+        <item quantity="one">Последний %1$d день</item>
+        <item quantity="few">Последние %1$d дня</item>
+        <item quantity="many">Последние %1$d дней</item>
+        <item quantity="other">Последние %1$d дня</item>
+    </plurals>
+    <string name="stats_custom_dates">Выбрать даты</string>
+    <string name="stats_previous_period">Предыдущий период</string>
+    <string name="stats_next_period">Следующий период</string>
+    <string name="stats_overview_tab">Обзор</string>
+    <string name="stats_tracks_tab">Рейтинг треков</string>
+    <string name="stats_top_duration">По времени прослушивания</string>
+    <string name="stats_recent_counts">Прослушивания недавно игравших треков</string>
+    <string name="stats_first_counts">Прослушивания самых ранних треков</string>
+    <string name="stats_jump_to_date">Перейти к дате</string>
+    <string name="stats_date_start">Начало</string>
+    <string name="stats_date_end">Конец</string>
+    <string name="stats_date_single">Дата</string>
+    <string name="stats_date_choose">Выберите дату</string>
+    <string name="stats_date_keyboard">Ввести даты</string>
+    <string name="stats_date_calendar">Открыть календарь</string>
+    <string name="stats_date_previous_month">Предыдущий месяц</string>
+    <string name="stats_date_next_month">Следующий месяц</string>
+    <string name="stats_date_format_example">Пример: %1$s</string>
+    <string name="stats_date_invalid">Неверная дата</string>
+    <string name="stats_date_too_early">Выберите дату не раньше %1$s</string>
+    <string name="stats_date_future">Дата не может быть в будущем</string>
+    <string name="stats_date_reversed">Конец не может быть раньше начала</string>
+    <string name="stats_date_missing_start">Сначала введите дату начала</string>
+</resources>

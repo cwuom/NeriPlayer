@@ -15,6 +15,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
+import moe.ouom.neriplayer.data.model.settings.home.modHomeKey
 
 /**
  * 首页小模块设置写入的原子性测试。
@@ -37,18 +39,18 @@ class HomeSectionSettingsAtomicWriteTest {
             val kinds = InternationalHomeFeedKindIds
             val original = repository.internationalHomeLayoutFlow.first()
             assertEquals(kinds.DEFAULT_ORDER, original.visibleFeedKinds)
-            repository.setInternationalizationEnabled(true)
+            repository.setContentRegion(ContentRegion.INTERNATIONAL)
             kinds.DEFAULT_ORDER.map { id ->
                 async { repository.setInternationalHomeFeedKindVisible(id, false) }
             }.awaitAll()
             repository.setInternationalHomeFeedKindVisible("unknown", false)
             val hidden = original.copy(hiddenFeedKinds = kinds.DEFAULT_ORDER.toSet())
             assertEquals(hidden, context.dataStore.data.first().toInternationalHomeLayout())
-            repository.setInternationalizationEnabled(false)
+            repository.setContentRegion(ContentRegion.MAINLAND_CHINA)
             assertEquals(setOf("personalized"), repository.homeRecommendedHiddenFlow.first())
 
             val reopened = SettingsRepository(context)
-            reopened.setInternationalizationEnabled(true)
+            reopened.setContentRegion(ContentRegion.INTERNATIONAL)
             assertEquals(hidden, reopened.internationalHomeLayoutFlow.first())
             reopened.setInternationalHomeFeedKindVisible(kinds.ALBUM, true)
             val restored = reopened.internationalHomeLayoutFlow.first()
@@ -126,6 +128,26 @@ class HomeSectionSettingsAtomicWriteTest {
                 visible = true
             )
             assertFalse(repository.homeTrendingHiddenFlow.first().contains(HomeTrendingSubSectionIds.TOP_HOT))
+        }
+    }
+
+    @Test
+    fun `sections of mods keep their place and visibility in both kinds of home`() = runTest {
+        val context = IsolatedSettingsDataStore.context(InMemorySharedPreferencesRegistry())
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            val daily = modHomeKey("com.example.a", "每日, 推荐")
+            val albums = modHomeKey("com.example.a", "albums")
+            repository.setHomeMajorOrder(listOf("radar", daily, "bilibili", "recommended", "trending", "continue"))
+            repository.setInternationalHomeOrder(listOf(daily, InternationalHomeSectionIds.FEED, InternationalHomeSectionIds.SPOTLIGHT))
+            listOf(daily, albums).map { async { repository.sourceOrders.setModHomeVisible(it, false) } }.awaitAll()
+
+            val reopened = SettingsRepository(context)
+            assertEquals(listOf("radar", daily, "bilibili"), reopened.homeMajorOrderFlow.first().take(3))
+            assertEquals(daily, reopened.internationalHomeLayoutFlow.first().order.first())
+            assertEquals(setOf(daily, albums), reopened.sourceOrders.hiddenModHomeFlow.first())
+            reopened.sourceOrders.setModHomeVisible(daily, true)
+            assertEquals(setOf(albums), reopened.sourceOrders.hiddenModHomeFlow.first())
         }
     }
 

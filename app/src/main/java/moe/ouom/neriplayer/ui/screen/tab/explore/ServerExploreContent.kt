@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.tab.explore
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,14 +22,18 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FilterList
+import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Radio
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -89,10 +92,13 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.server.ServerAlbumRow
 import moe.ouom.neriplayer.ui.screen.server.ServerArtistRow
 import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongSections
+import moe.ouom.neriplayer.ui.screen.server.serverLibraryCategoryLabel
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -175,14 +181,8 @@ internal fun ServerExploreTab(
         isFavoriteSong = favoriteSongLookup::contains,
         favoriteActionEnabled = localPlaylistsReady,
         songActions = { song, songs, index ->
-            ExploreSongRowActions(
-                onClick = { onSongClick(songs, index) },
-                onPlayNow = { onSongPlayPreservingQueue(song) },
-                onPlayNext = { onSongPlayNext(song) },
-                onAddToQueueEnd = { onSongAddToQueueEnd(song) },
-                onDownload = { songActionHandlers.download(song) },
-                onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
-                onCopyInfo = { songActionHandlers.copyInfo(song) }
+            songActionHandlers.rowActions(
+                song, { onSongClick(songs, index) }, onSongPlayPreservingQueue, onSongPlayNext, onSongAddToQueueEnd
             )
         },
         onPlaySongs = onSongClick,
@@ -762,7 +762,7 @@ private fun ServerExploreAlbumCard(
     val songCountLabel = pluralStringResource(AppR.plurals.explore_song_count, album.songCount, album.songCount)
     val subtitle = listOf(album.artist, songCountLabel).filter { it.isNotBlank() }.joinToString(" · ")
     Column(
-        modifier = modifier.clip(shape).clickable {
+        modifier = modifier.clip(shape).modClickable({ album.modSubject() }) {
             context.performHapticFeedback()
             onClick()
         }
@@ -801,17 +801,19 @@ internal fun serverDiscoveryLabel(discovery: ServerAlbumDiscovery): Int = when (
     ServerAlbumDiscovery.NEWEST -> CoreCommonR.string.server_explore_newest
     ServerAlbumDiscovery.RECENT -> CoreCommonR.string.server_explore_recent
     ServerAlbumDiscovery.FREQUENT -> CoreCommonR.string.server_explore_frequent
+    ServerAlbumDiscovery.HIGHEST -> CoreCommonR.string.server_explore_highest
     ServerAlbumDiscovery.RANDOM -> CoreCommonR.string.server_explore_random
 }
 
-internal fun serverSearchCategoryLabel(category: ServerLibraryCategory): Int = when (category) {
-    ServerLibraryCategory.SONGS -> CoreCommonR.string.server_tab_songs
-    ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_tab_albums
-    ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_tab_artists
-}
+internal fun serverSearchCategoryLabel(category: ServerLibraryCategory): Int = serverLibraryCategoryLabel(category)
 
 private fun serverSearchCategoryIcon(category: ServerLibraryCategory): ImageVector = when (category) {
     ServerLibraryCategory.SONGS -> Icons.Outlined.MusicNote
     ServerLibraryCategory.ALBUMS -> Icons.Outlined.Album
     ServerLibraryCategory.ARTISTS -> Icons.Filled.AccountCircle
+    ServerLibraryCategory.PLAYLISTS -> Icons.AutoMirrored.Outlined.QueueMusic
+    ServerLibraryCategory.GENRES -> Icons.Outlined.LibraryMusic
+    ServerLibraryCategory.RADIO -> Icons.Outlined.Radio
+    ServerLibraryCategory.FAVORITES, ServerLibraryCategory.FAVORITE_ALBUMS,
+    ServerLibraryCategory.FAVORITE_ARTISTS -> Icons.Outlined.FavoriteBorder
 }

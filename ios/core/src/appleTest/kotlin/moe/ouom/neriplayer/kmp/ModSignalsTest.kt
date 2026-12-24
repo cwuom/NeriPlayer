@@ -1,0 +1,146 @@
+package moe.ouom.neriplayer.kmp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.kmp.mod.ModNeeds
+import moe.ouom.neriplayer.kmp.mod.ModShownText
+import moe.ouom.neriplayer.kmp.playback.RepeatMode
+
+/** 模组收得到播放器和手机上的哪些变化，以及播放时要问它的几件事 */
+internal class ModSignalsTest : ModPlayerCase() {
+    private val queue: List<String> get() = core.player.current.queue.songs.map { it.title }
+
+    @Test
+    fun aModHearsWhatHappensToThePlayerAndThePhone() = withPlayer {
+        var needs = ModNeeds()
+        val watching = core.mods.device.observeNeeds {
+            needs = it
+            if (it.volume) core.mods.device.volumeChanged(0.4)
+            if (it.power) core.mods.device.powerChanged(isCharging = false, savesPower = true)
+        }
+        assertEquals(ModNeeds(), needs)
+        val id = install(
+            script(
+                "ears", listOf("player.read", "device.state"),
+                """
+                neri.on('player.mode', ({ repeat, shuffle, speed }) => console.log('mode ' + repeat + ' ' + shuffle + ' ' + speed))
+                neri.on('player.seeked', ({ song, positionMs }) => console.log('seeked ' + song.title + ' ' + positionMs))
+                neri.on('player.error', ({ song, reason }) => console.log('error ' + song.title + ' ' + reason))
+                neri.on('timer.changed', ({ mode, totalMs }) => console.log('timer ' + mode + ' ' + totalMs))
+                neri.on('output.changed', (event) => console.log('output ' + JSON.stringify(event)))
+                neri.on('volume.changed', ({ volume }) => console.log('volume ' + volume))
+                neri.on('network.changed', (event) => console.log('network ' + JSON.stringify(event)))
+                neri.on('power.changed', (event) => console.log('power ' + JSON.stringify(event)))
+                neri.on('app.theme', (event) => console.log('theme ' + JSON.stringify(event)))
+                """
+            ), "player.read", "device.state"
+        )
+        until("the volume and the battery are watched") { needs == ModNeeds(volume = true, power = true) }
+        withContext(main) {
+            core.mods.device.outputChanged("wired")
+            core.mods.device.networkChanged(isOnline = true, isCellular = true, isMetered = true)
+            core.mods.device.themeChanged(true)
+        }
+        play("甲", "乙")
+        playing("甲")
+        withContext(main) {
+            core.player.setRepeat(RepeatMode.ONE)
+            core.player.seekTo(30_000)
+            core.player.sleepAfter(1, finishesSong = false)
+        }
+        until("everything was heard") { listOf("mode one", "seeked", "timer countdown 60000", "output", "volume", "network", "power", "theme").all { wanted -> said(id).any { it.startsWith(wanted) } } }
+        assertTrue("seeked 甲 30000" in said(id))
+        assertTrue(said(id).last { it.startsWith("output") }.contains("wired"))
+        assertTrue(said(id).last { it.startsWith("network") }.contains("cellular"))
+        assertTrue(said(id).last { it.startsWith("power") }.contains("true"))
+        withContext(main) { core.mods.device.volumeChanged(0.75) }
+        until("the new volume is told") { said(id).count { it.startsWith("volume") } == 2 }
+        core.mods.setOn(id, false)
+        until("nothing is watched any more") { needs == ModNeeds() }
+        watching.cancel()
+    }
+
+    @Test
+    fun aModKeepsAnEndingQueueGoing() = withPlayer {
+        install(
+            script(
+                "endless", listOf("playback.modify", "player.read"),
+                """
+                let asked = 0
+                neri.hook('queue.ending', async ({ song }) => {
+                  asked++
+                  const items = (await neri.player.queue()).items
+                  return asked === 1 ? [items[0], { ...items[0], title: '丙' }] : null
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        play("甲", "乙")
+        playing("甲")
+        delay(2_600)
+        // 不是最后一首，不问
+        assertEquals(listOf("甲", "乙"), queue)
+        withContext(main) { core.player.next() }
+        playing("乙")
+        delay(2_800)
+        // 给的都是队列里已经有的，不重复接上
+        assertEquals(listOf("甲", "乙"), queue)
+    }
+
+    @Test
+    fun aModDecidesWhatIsRememberedAndWhatIsWrittenOutside() = withPlayer {
+        install(
+            script(
+                "words", listOf("history.modify", "metadata.modify", "ui.share", "downloads"),
+                """
+                neri.hook('history.record', ({ song }) => song.title !== '白噪音')
+                neri.hook('notification.text', ({ song, output }) => ({ title: song.title + '!', subtitle: output }))
+                neri.hook('share.text', ({ song, text, url }) => song.title + ' / ' + song.artist + ' / ' + url)
+                neri.hook('download.tags', ({ song }) => ({ title: song.title.replace(' (Live)', '') }))
+                """
+            ), "history.modify", "metadata.modify", "ui.share", "downloads"
+        )
+        var shownText: ModShownText? = null
+        val watching = core.mods.observeShownText { shownText = it }
+        withContext(main) { core.mods.device.outputChanged("bluetooth") }
+        play("白噪音", "乙")
+        playing("白噪音")
+        until("the text is written") { shownText?.title == "白噪音!" }
+        assertEquals("bluetooth", shownText?.subtitle)
+        listen(1..12)
+        withContext(main) { core.player.next() }
+        playing("乙")
+        listen(1..12)
+        until("the second song is remembered") { core.recentlyPlayed(9).any { it.song.title == "乙" } }
+        assertFalse(core.recentlyPlayed(9).any { it.song.title == "白噪音" })
+
+        assertTrue(core.mods.changesSharedText)
+        assertEquals("甲 / 歌手 / https://example.com/1", core.mods.sharedText(file("甲"), "原来的文字", "https://example.com/1"))
+        assertEquals("夜曲", core.mods.downloads.tagged(file("夜曲 (Live)")).title)
+
+        core.mods.setOn("com.example.words", false)
+        until("the text is the app's again") { shownText == null }
+        assertFalse(core.mods.changesSharedText)
+        assertEquals("夜曲 (Live)", core.mods.downloads.tagged(file("夜曲 (Live)")).title)
+        assertNull(surface.question)
+        watching.cancel()
+    }
+
+    @Test
+    fun aFeelBecomesBeatsThatNeverLastLongerThanASecond() = withPlayer {
+        val id = install(
+            script("buzz", listOf("ui.menu", "ui.vibrate"), "neri.menu({ id: 'go', title: '震', onClick: async () => { neri.ui.vibrate('heartbeat'); console.log('done') } })"),
+            "ui.vibrate"
+        )
+        runOnlyMenu(file("甲"))
+        until("the phone was asked") { surface.beats.isNotEmpty() }
+        assertTrue(surface.beats.all { it.atMs + it.millis <= 1_000 && it.strength in 0.0..1.0 && it.sharpness in 0.0..1.0 }, surface.beats.toString())
+        assertEquals(surface.beats.sortedBy { it.atMs }, surface.beats)
+        until("the mod went on") { "done" in said(id) }
+    }
+}

@@ -70,12 +70,12 @@ internal class PlayerStartupAudioFocusRefresher(
         ) {
             return false
         }
-        release("settings_changed_inactive")
+        StartupAudioFocusController.release("settings_changed_inactive")
         return true
     }
 
     fun release(reason: String) {
-        StartupAudioFocusController.release(reason)
+        StartupAudioFocusController.releaseUnlessAwaitingReturn(reason)
     }
 
     private fun apply(plan: PlayerStartupAudioFocusPlan) {

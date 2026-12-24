@@ -1,0 +1,62 @@
+name: Build the iOS preview IPA
+description: Archive the iOS app for devices and package it as an ad-hoc signed IPA in ipa-output.
+
+inputs:
+  build-timestamp:
+    description: Build time in epoch milliseconds
+    required: true
+  build-version-timestamp:
+    description: The same time as MMDDHHMM, as used in Android version names
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Select Xcode
+      shell: bash
+      run: |
+        set -euo pipefail
+        # 折叠屏的接口从 Xcode 27.1 才有，这里固定成日常开发用的那一版
+        xcode=/Applications/Xcode_27.3.app
+        if [[ ! -d "$xcode" ]]; then
+          echo "::error::${xcode} is not installed on this runner"
+          ls -d /Applications/Xcode*.app
+          exit 1
+        fi
+        echo "DEVELOPER_DIR=${xcode}/Contents/Developer" >> "$GITHUB_ENV"
+
+    - name: Set up JDK 21
+      uses: actions/setup-java@v5
+      with:
+        distribution: temurin
+        java-version: 21
+
+    - name: Set up Gradle cache
+      uses: gradle/actions/setup-gradle@v5
+      with:
+        cache-read-only: true
+
+    - name: Build the shared Kotlin core
+      shell: bash
+      working-directory: ios
+      run: |
+        set -euo pipefail
+        chmod +x gradlew
+        init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        mkdir -p "$init_dir"
+        cp "$GITHUB_ACTION_PATH/../../scripts/maven-central-mirror.init.gradle" "$init_dir/"
+        # 单独先编译一次：下载失败可以重试，后面 Xcode 直接用这份结果
+        python3 -B "$GITHUB_ACTION_PATH/../../scripts/retry_on_network_failure.py" -- \
+          ./gradlew :core:linkReleaseFrameworkIosArm64 --stacktrace
+
+    - name: Archive and package the app
+      shell: bash
+      env:
+        BUILD_TIMESTAMP: ${{ inputs.build-timestamp }}
+        BUILD_VERSION_TIMESTAMP: ${{ inputs.build-version-timestamp }}
+      run: |
+        set -euo pipefail
+        python3 -B "$GITHUB_ACTION_PATH/../../scripts/ios_ipa.py" build \
+          --version "$(git rev-parse --short HEAD).${BUILD_VERSION_TIMESTAMP}" --timestamp "$BUILD_TIMESTAMP" \
+          --output-dir ipa-output | tee ipa-build.log
+        tail -n 1 ipa-build.log >> "$GITHUB_STEP_SUMMARY"

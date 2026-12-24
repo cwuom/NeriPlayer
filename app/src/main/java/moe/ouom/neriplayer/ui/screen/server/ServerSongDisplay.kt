@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.server
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 /** 保留用户编辑的元数据，同时维持服务端资源身份 */
@@ -29,21 +30,24 @@ internal fun resolveServerDisplaySongSections(
     return sections.mapValues { (_, songs) -> applyServerSongMetadata(songs, metadata) }
 }
 
+/** 自建服务器和模组的歌曲都由编号定位，用户改过的歌名和歌词按编号套回去 */
+private fun catalogRef(song: SongItem): Any? = ServerSongRef.from(song) ?: ModSongRef.from(song)
+
 private fun buildServerSongMetadataIndex(
     savedSongs: List<SongItem>,
     queuedSongs: List<SongItem>,
     currentSong: SongItem?
-): Map<ServerSongRef, SongItem> {
-    val metadata = mutableMapOf<ServerSongRef, SongItem>()
+): Map<Any, SongItem> {
+    val metadata = mutableMapOf<Any, SongItem>()
     for (saved in savedSongs) {
-        ServerSongRef.from(saved)?.let { metadata.putIfAbsent(it, saved) }
+        catalogRef(saved)?.let { metadata.putIfAbsent(it, saved) }
     }
     for (queued in queuedSongs) {
-        ServerSongRef.from(queued)?.let {
+        catalogRef(queued)?.let {
             if (it !in metadata || queued.hasUserMetadata()) metadata[it] = queued
         }
     }
-    currentSong?.let { current -> ServerSongRef.from(current)?.let {
+    currentSong?.let { current -> catalogRef(current)?.let {
         if (it !in metadata || current.hasUserMetadata()) metadata[it] = current
     } }
     return metadata
@@ -51,11 +55,11 @@ private fun buildServerSongMetadataIndex(
 
 private fun applyServerSongMetadata(
     songs: List<SongItem>,
-    metadata: Map<ServerSongRef, SongItem>
+    metadata: Map<Any, SongItem>
 ): List<SongItem> {
     if (songs.isEmpty() || metadata.isEmpty()) return songs
     return songs.map { source ->
-        val saved = metadata[ServerSongRef.from(source)] ?: return@map source
+        val saved = metadata[catalogRef(source)] ?: return@map source
         source.copy(
             customName = saved.customName,
             customArtist = saved.customArtist,

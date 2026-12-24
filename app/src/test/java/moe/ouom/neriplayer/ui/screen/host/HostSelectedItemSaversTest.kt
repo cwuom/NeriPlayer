@@ -5,6 +5,7 @@ import androidx.compose.runtime.saveable.SaverScope
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.util.toSaveMap
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
@@ -94,6 +95,10 @@ class HostSelectedItemSaversTest {
                 "name" to "Album", "artist" to "Artist", "coverUrl" to null, "songCount" to 12),
             LibrarySelectedItem.ServerAlbum("server-a", "album / 中文", "Album", "Artist", null, 12).saveState()
         )
+        val playlist = LibrarySelectedItem.ServerAlbum("server-a", "list / 中文", "List", "Owner", null, 12, kind = ServerCollectionKind.PLAYLIST)
+        assertEquals("PLAYLIST", playlist.saveState()["kind"])
+        assertEquals(playlist, restore(librarySelectedItemSaver, playlist.saveState()))
+        assertEquals(playlist, LibrarySelectedItem.ServerAlbum(playlist.summary()))
         assertEquals(
             mapOf("type" to "serverArtist", "profileId" to "server-a", "artistId" to "artist / 中文",
                 "name" to "Artist", "coverUrl" to null, "albumCount" to 3),

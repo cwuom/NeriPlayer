@@ -39,7 +39,8 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             playerPlaybackState = manager.playerPlaybackStateFlow.value,
             currentPositionMs = readPositionIfRequested(includePosition),
             restoredPlaybackCanAutoResume = canResumeRestoredPlayback(includeRestore, song),
-            playerInitialized = manager.isPlayerInitialized()
+            playerInitialized = manager.isPlayerInitialized(),
+            requestToken = manager.playbackAttempt.requestToken
         )
     }
 
@@ -112,6 +113,12 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
     }
 
     override fun setAudioAttributes(handleFocus: Boolean) {
+        // 重建输出时也会走到这里；属性没变还重设，ExoPlayer 会重新申请焦点，把让给别的应用的声音抢回来
+        if (!PlayerManager.engine.recordAudioFocusHandling(handleFocus)) return
+        // USB 独占自己持有焦点，切换输出时不能把自己挤掉
+        if (handleFocus && !PlayerManager.usbExclusivePlaybackEnabled) {
+            PlayerManager.runtimeSession.systemMixedPlaybackGuard?.beforePlayerTakesFocus()
+        }
         val attributes = AudioAttributes.Builder()
             .setUsage(C.USAGE_MEDIA)
             .setContentType(C.AUDIO_CONTENT_TYPE_MUSIC)
@@ -143,6 +150,10 @@ internal object PlayerManagerPlaybackTransportPort : PlaybackTransportPort {
             allowFadeOut = false,
             debugReason = "usb_focus_loss:$change"
         )
+    }
+
+    override fun resumeAfterUsbFocusReturn() {
+        PlayerManager.playbackTransport.playImpl(commandSource = PlaybackCommandSource.LOCAL_SAFETY)
     }
 
     override fun setWakeMode(wakeMode: Int) {

@@ -33,7 +33,8 @@ fun lanSharedCoverUrl(track: ListenTogetherTrack): String? {
         (host.isArtworkHost("googleusercontent.com") || host.isArtworkHost("ggpht.com"))
     if (!imagePath.matches(path) && !(googleImage && googleImagePath.matches(path))) return null
     // 只保留公开图片的尺寸参数，鉴权和签名查询不能进入房间队列
-    if (uri.rawQuery != null && (track.channelId != "netease" || !neteaseThumbnailQuery.matches(uri.rawQuery))) return null
+    val query = uri.rawQuery
+    if (query != null && (track.channelId != "netease" || !neteaseThumbnailQuery.matches(query))) return null
     return url
 }
 

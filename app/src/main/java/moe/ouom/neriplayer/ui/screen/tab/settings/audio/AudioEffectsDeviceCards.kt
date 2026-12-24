@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.effectiveProtectionHz
 import moe.ouom.neriplayer.data.model.playback.pitchToSemitoneOffset
 import moe.ouom.neriplayer.data.model.playback.semitoneOffsetToPitch
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSegmentedTabs
@@ -115,28 +116,20 @@ internal fun AudioEffectsSpeakerCard(settings: AudioEffectsSettings, editor: Aud
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun AudioEffectsSpeedCard(
+internal fun AudioEffectsSpeedControls(
     soundState: PlaybackSoundState,
     settings: AudioEffectsSettings,
-    usbExclusive: Boolean,
     editor: AudioEffectsEditor
 ) {
-    val linked = settings.speedPitchLinked
-    val active = LocalAudioEffectsSectionEnabled.current
     val shownSpeed = if (settings.speedEnabled) soundState.speed else settings.storedSpeed
-    val shownPitch = if (settings.speedEnabled) soundState.pitch else settings.storedPitch
-    val applySpeed: (Float) -> Unit = { speed ->
-        if (linked) {
-            PlayerManager.setPlaybackSpeedAndPitch(speed, speed.coerceIn(MIN_PLAYBACK_PITCH, MAX_PLAYBACK_PITCH))
-        } else {
-            PlayerManager.setPlaybackSpeed(speed)
-        }
-    }
-    AudioEffectsCardIntro(
-        title = stringResource(AppR.string.audio_effects_speed_title),
-        description = stringResource(AppR.string.audio_effects_speed_desc)
+    val applySpeed: (Float) -> Unit = { editor.speed(it, settings.speedPitchLinked) }
+    QuickChips(
+        values = SpeedQuickValues,
+        selected = { kotlin.math.abs(shownSpeed - it) < 0.001f },
+        label = ::formatMultiplier,
+        enabled = LocalAudioEffectsSectionEnabled.current,
+        onClick = applySpeed
     )
-    if (usbExclusive) AudioEffectsNote(stringResource(AppR.string.audio_effects_speed_usb_note))
     AudioEffectsSliderRow(
         title = stringResource(AppR.string.audio_effects_speed),
         value = shownSpeed,
@@ -147,13 +140,25 @@ internal fun AudioEffectsSpeedCard(
         commitOnRelease = true,
         onValueChange = applySpeed
     )
-    QuickChips(
-        values = SpeedQuickValues,
-        selected = { kotlin.math.abs(shownSpeed - it) < 0.001f },
-        label = ::formatMultiplier,
-        enabled = active,
-        onClick = applySpeed
+}
+
+@Composable
+internal fun AudioEffectsSpeedCard(
+    soundState: PlaybackSoundState,
+    settings: AudioEffectsSettings,
+    usbExclusive: Boolean,
+    editor: AudioEffectsEditor
+) {
+    val linked = settings.speedPitchLinked
+    val active = LocalAudioEffectsSectionEnabled.current
+    val shownSpeed = if (settings.speedEnabled) soundState.speed else settings.storedSpeed
+    val shownPitch = if (settings.speedEnabled) soundState.pitch else settings.storedPitch
+    AudioEffectsCardIntro(
+        title = stringResource(AppR.string.audio_effects_speed_title),
+        description = stringResource(AppR.string.audio_effects_speed_desc)
     )
+    if (usbExclusive) AudioEffectsNote(stringResource(AppR.string.audio_effects_speed_usb_note))
+    AudioEffectsSpeedControls(soundState, settings, editor)
     val semitones = pitchToSemitoneOffset(shownPitch)
     val resources = LocalResources.current
     AudioEffectsSliderRow(
@@ -259,7 +264,7 @@ internal fun AudioEffectsAdvancedCard(settings: AudioEffectsSettings, route: Aud
         MiuixSettingsDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text(stringResource(AppR.string.audio_effects_reset_all)) },
-            text = { Text(stringResource(AppR.string.audio_effects_reset_all_confirm)) },
+            text = { DialogMessage(stringResource(AppR.string.audio_effects_reset_all_confirm)) },
             confirmButton = {
                 MiuixSettingsTextButton(onClick = {
                     editor.profile { AudioEffectsProfile() }

@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Biểu tượng ứng dụng</string>
+    <string name="app_icon_search_desc">Biểu tượng ở màn hình chính, thông báo và tiện ích</string>
+    <string name="app_icon_change">Đổi biểu tượng ứng dụng</string>
+    <string name="app_icon_classic">Cổ điển</string>
+    <string name="app_icon_classic_desc">Biểu tượng mặc định của NeriPlayer</string>
+    <string name="app_icon_sakura">Anh đào</string>
+    <string name="app_icon_sakura_desc">Dấu hiệu của Neri trên nền hồng anh đào</string>
+    <string name="app_icon_minimal">Tối giản</string>
+    <string name="app_icon_minimal_desc">Chữ N đứng trên nốt nhạc</string>
+    <string name="app_icon_wave">Nhịp điệu</string>
+    <string name="app_icon_wave_desc">Năm cột equalizer ghép thành chữ N</string>
+    <string name="app_icon_ribbon">Ruy băng</string>
+    <string name="app_icon_ribbon_desc">Chiếc nơ của Neri, hai cánh là cặp nút phát</string>
+    <string name="app_icon_gold">Vàng</string>
+    <string name="app_icon_gold_desc">Vòng tiến trình, nút phát và chú mèo</string>
+    <string name="app_icon_vinyl">Đĩa than</string>
+    <string name="app_icon_vinyl_desc">Đĩa nhạc có Neri trên nhãn</string>
+    <string name="app_icon_cassette">Băng từ</string>
+    <string name="app_icon_cassette_desc">Băng cũ với chú mèo ngồi trên</string>
+    <string name="app_icon_ink">Núi xa</string>
+    <string name="app_icon_ink_desc">Chú mèo ngắm đĩa nhạc lặn sau núi</string>
+    <string name="app_icon_custom">Tùy chỉnh</string>
+    <string name="app_icon_custom_desc">Ảnh từ thư viện ảnh</string>
+    <string name="app_icon_note_preset">Đổi ở màn hình chính, màn hình khởi động, thông báo và tiện ích. Nếu mất biểu tượng ở màn hình chính, hãy thêm lại từ danh sách ứng dụng.</string>
+    <string name="app_icon_note_custom">Ảnh của bạn được dùng trong ứng dụng, tiện ích và thẻ chia sẻ. Android không cho đặt làm biểu tượng màn hình chính, nhưng bạn có thể thêm lối tắt.</string>
+    <string name="app_icon_replace_image">Đổi ảnh</string>
+    <string name="app_icon_add_to_home">Thêm vào màn hình chính</string>
+    <string name="app_icon_apply">Dùng biểu tượng này</string>
+    <string name="app_icon_in_use">Đang dùng</string>
+    <string name="app_icon_applied">Đã đổi biểu tượng ứng dụng</string>
+    <string name="app_icon_launcher_failed">Android không cho đổi biểu tượng màn hình chính. Những nơi khác đã đổi.</string>
+    <string name="app_icon_save_failed">Không lưu được biểu tượng. Hãy thử lại.</string>
+    <string name="app_icon_image_failed">Không dùng được ảnh này. Hãy thử ảnh khác.</string>
+    <string name="app_icon_crop_title">Chỉnh vùng biểu tượng</string>
+    <string name="app_icon_crop_hint">Kéo để di chuyển, chụm để thu phóng</string>
+    <string name="app_icon_crop_confirm">Dùng</string>
+</resources>

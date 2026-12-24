@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">接管首頁</string>
+    <string name="mod_permission_home_desc">可以把首頁整個換成它自己的頁面，或者調整首頁各部分的先後、隱藏其中幾個。你隨時可以換回應用程式自己的首頁</string>
+    <string name="mod_home_title">來自模組的首頁</string>
+    <string name="mod_home_replaced">%1$s 把首頁換成了自己的頁面。下面的設定都保留著，換回應用程式自己的首頁後就能繼續使用</string>
+    <string name="mod_home_arranged">首頁各部分的先後由 %1$s 決定，它也可以隱藏其中幾個。你在下面關掉的部分不會再出現</string>
+    <string name="mod_home_free">目前使用的是應用程式自己的首頁。選擇一個模組，就把首頁交給它</string>
+    <string name="mod_home_own">用回應用程式自己的首頁</string>
+    <string name="mod_home_returned">已換回應用程式自己的首頁。想再用模組的，可以到設定的「%1$s」裡選擇</string>
+    <string name="mod_home_failed">%1$s 無法載入首頁</string>
+    <string name="mod_home_from">首頁來自 %1$s</string>
+    <string name="mod_home_settings">首頁設定</string>
+    <string name="mod_home_settings_of">%1$s 的設定</string>
+    <string name="mod_trace_home_sections">讀取首頁有哪些部分</string>
+</resources>

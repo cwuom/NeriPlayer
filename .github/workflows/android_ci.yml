@@ -69,6 +69,7 @@ jobs:
         run: |
           python3 -B -m unittest discover -s .github/scripts -p 'test_*.py'
           python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
+          python3 -B -m unittest discover -s docs/mod/tools -p 'test_*.py'
           node --test .github/scripts/*.test.cjs
 
       - name: Advise on pull request size
@@ -140,7 +141,7 @@ jobs:
           ./gradlew :playback:logic:verifyCrap :playback:runtime:verifyCrap
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
-          :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap
+          :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap :mod:verifyCrap
           verifyModularization --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace

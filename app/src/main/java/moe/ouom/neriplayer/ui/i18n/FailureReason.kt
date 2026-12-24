@@ -9,12 +9,14 @@ import java.net.ConnectException
 import java.net.NoRouteToHostException
 import java.net.SocketException
 import java.net.UnknownHostException
+import java.util.Locale
 import javax.net.ssl.SSLException
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseThrottledException
+import moe.ouom.neriplayer.platform.netease.playlist.NETEASE_COMPARE_FAILED_MESSAGE
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicFailureKind
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicNoticeException
@@ -31,11 +33,22 @@ internal fun failureReason(error: Throwable): UiText {
     val causes = generateSequence(error) { it.cause }.take(MAX_CAUSE_DEPTH)
     return causes.firstNotNullOfOrNull(::platformReason)
         ?: causes.firstNotNullOfOrNull(::systemReason)?.let { UiText.Resource(it) }
-        ?: error.message?.takeIf(String::isNotBlank)?.let(UiText::Literal)
+        ?: error.message?.takeIf(::readableInAppLanguage)?.let(UiText::Literal)
         ?: UiText.Resource(AppR.string.failure_unknown)
 }
 
+// 内部异常的说明写的是中文，界面是别的语言时用通用说法，不把看不懂的文字摆出来
+private fun readableInAppLanguage(message: String): Boolean = message.isNotBlank() &&
+    (Locale.getDefault().language == Locale.CHINESE.language || message.none(Char::isIdeographic))
+
+private fun Char.isIdeographic(): Boolean = Character.isIdeographic(code)
+
 internal fun Resources.describeFailure(error: Throwable): String = failureReason(error).resolve(this)
+
+/** 同步结果里只有这一句是应用自己写的，其余是网易云返回的原话 */
+internal fun Resources.neteaseSyncMessage(message: String): String =
+    if (message == NETEASE_COMPARE_FAILED_MESSAGE) getString(CoreCommonR.string.local_playlist_sync_netease_compare_failed)
+    else message
 
 private fun platformReason(error: Throwable): UiText? = when (error) {
     is SubsonicException -> UiText.Resource(serverReason(error.kind))
@@ -60,6 +73,7 @@ private fun serverReason(kind: SubsonicFailureKind): Int = when (kind) {
     SubsonicFailureKind.INVALID_RESPONSE -> AppR.string.server_failure_invalid_response
     SubsonicFailureKind.ACCOUNT_UNAVAILABLE -> AppR.string.server_failure_account
     SubsonicFailureKind.CONFIG_CHANGED -> AppR.string.server_failure_changed
+    SubsonicFailureKind.TOO_MANY_SONGS -> CoreCommonR.string.server_share_too_many
 }
 
 @StringRes

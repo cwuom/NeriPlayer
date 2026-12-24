@@ -164,6 +164,7 @@ private fun NowPlayingCoverToolbarContent(
     animatedVisibilityScope: AnimatedVisibilityScope
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        actions.FitToWidth(maxWidth)
         val layout =
             resolvePlaybackActionToolbarLayout(
                 availableWidth = maxWidth,

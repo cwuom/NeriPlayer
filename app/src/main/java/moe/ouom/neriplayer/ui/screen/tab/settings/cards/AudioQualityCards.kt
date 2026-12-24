@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.cards
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -12,12 +13,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingSwitchRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityChoice
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityPlatform
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityRows
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.ModQualityRows
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.YouTubePlaybackSourceSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.usb.UsbExclusiveSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
@@ -71,8 +74,10 @@ private fun DefaultQualityCard(context: SettingsCardContext) {
         AudioQualityChoice(
             AudioQualityPlatform.Bilibili, AutoSettingsKeys.BILI_AUDIO_QUALITY,
             state.biliPreferredQuality, labels.biliLabel, actions.onBiliQualityChange
-        )
+        ),
+        international = context.bindings.state.other.internationalizationEnabled
     )
+    ModQualityRows(ModQualityUse.Stream)
 }
 
 @Composable
@@ -90,7 +95,7 @@ private fun MobileDataQualityCard(context: SettingsCardContext) {
         onCheckedChange = actions.onMobileDataFollowDefaultAudioQualityChange,
         icon = Icons.Outlined.Analytics
     )
-    LazyAnimatedVisibility(visible = !followsDefault) {
+    LazyAnimatedVisibility(visible = !followsDefault) { Column {
         AudioQualityRows(
             AudioQualityChoice(
                 AudioQualityPlatform.Netease, AutoSettingsKeys.MOBILE_DATA_NETEASE_AUDIO_QUALITY,
@@ -103,9 +108,11 @@ private fun MobileDataQualityCard(context: SettingsCardContext) {
             AudioQualityChoice(
                 AudioQualityPlatform.Bilibili, AutoSettingsKeys.MOBILE_DATA_BILI_AUDIO_QUALITY,
                 labels.mobileBiliValue, labels.mobileBiliLabel, actions.onMobileDataBiliAudioQualityChange
-            )
+            ),
+            international = context.bindings.state.other.internationalizationEnabled
         )
-    }
+        ModQualityRows(ModQualityUse.Cellular)
+    } }
 }
 
 @Composable

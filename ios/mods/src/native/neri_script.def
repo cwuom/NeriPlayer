@@ -1,0 +1,6 @@
+package = moe.ouom.neriplayer.mod.engine.native
+headers = neri_script.h
+headerFilter = neri_script.h
+noStringConversion = neri_script_reply_error
+staticLibraries = libneri_script.a
+linkerOpts = -lc++

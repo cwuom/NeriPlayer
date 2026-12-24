@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -19,6 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.modSongLinks
+import moe.ouom.neriplayer.core.mod.openArtist
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -76,6 +82,13 @@ internal fun isBiliUploaderNavigationSource(song: SongItem): Boolean {
     )
 }
 
+/** 模组音源的歌由模组自己的歌手页接着，打不开时返回 false */
+internal fun openModArtist(song: SongItem, mods: AppMods = AppContainer.mods): Boolean {
+    val links = modSongLinks(mods.manager.mods.value, song)?.takeIf { it.artists.isNotEmpty() } ?: return false
+    mods.openArtist(links)
+    return true
+}
+
 private fun isYouTubeMusicSource(song: SongItem): Boolean =
     song.channelId.equals("youtubeMusic", ignoreCase = true) || isYouTubeMusicSong(song)
 
@@ -113,6 +126,7 @@ internal fun NeteaseArtistPickerSheet(
         Column(
             modifier = Modifier
                 .bottomSheetScrollGuard()
+                .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 16.dp)
         ) {
@@ -144,6 +158,7 @@ internal fun YouTubeMusicCreatorPickerSheet(
         Column(
             modifier = Modifier
                 .bottomSheetScrollGuard()
+                .verticalScroll(rememberScrollState())
                 .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(bottom = 16.dp)
         ) {

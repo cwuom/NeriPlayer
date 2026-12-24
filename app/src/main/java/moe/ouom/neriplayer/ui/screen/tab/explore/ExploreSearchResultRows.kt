@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.AccountCircle
+import androidx.compose.material.icons.filled.Album
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayCircle
@@ -50,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
@@ -72,7 +75,12 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.bilibili.api.image.buildBiliThumbnailUrl
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliSearchVideoMeta
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
+import moe.ouom.neriplayer.mod.audio.ModAlbum
+import moe.ouom.neriplayer.mod.audio.ModArtist
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseSearchArtistResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -86,7 +94,14 @@ import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.component.song.SongTitle
+import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
+import moe.ouom.neriplayer.ui.component.song.disabledReason
 
 @Composable
 internal fun NeteasePlaylistSearchRow(
@@ -109,9 +124,10 @@ internal fun NeteasePlaylistSearchRow(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -135,9 +151,10 @@ internal fun BiliPlaylistSearchRow(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
@@ -166,15 +183,19 @@ internal fun YouTubePlaylistSearchRow(
                 imageVector = Icons.AutoMirrored.Filled.QueueMusic,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(26.dp)
             )
         },
+        subject = { playlist.modSubject() },
         onClick = onClick
     )
 }
 
 internal fun biliCollectionSubtitle(subtitle: String, countLabel: String): String =
     listOfNotNull(subtitle.takeIf { it.isNotBlank() }, countLabel).joinToString(" · ")
+
+internal fun modPlaylistSubtitle(countLabel: String?, description: String): String =
+    listOfNotNull(countLabel, description.ifBlank { null }).joinToString(" · ")
 
 internal fun youtubeCollectionSubtitle(
     subtitle: String,
@@ -185,39 +206,22 @@ internal fun youtubeCollectionSubtitle(
     countLabel.takeIf { trackCount > 0 }
 ).joinToString(" · ")
 
+private val NeteaseSearchArtistResult.subject: () -> ModSubject? get() = { artist.modSubject(picUrl) }
+
 @Composable
-internal fun NeteaseArtistSearchRow(
-    result: NeteaseSearchArtistResult,
-    offlineMode: Boolean,
-    onClick: () -> Unit
-) {
-    LinkedCollectionRow(
-        title = result.artist.name,
-        subtitle = listOf(
-            pluralStringResource(
-                AppR.plurals.artist_song_count,
-                result.musicSize,
-                result.musicSize
-            ),
-            pluralStringResource(
-                AppR.plurals.artist_album_count,
-                result.albumSize,
-                result.albumSize
-            )
-        ).joinToString(" · "),
-        coverUrl = result.picUrl,
-        offlineMode = offlineMode,
-        fallbackIcon = {
-            Icon(
-                imageVector = Icons.Filled.AccountCircle,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(34.dp)
-            )
-        },
-        onClick = onClick
-    )
-}
+internal fun NeteaseArtistSearchRow(result: NeteaseSearchArtistResult, offlineMode: Boolean, onClick: () -> Unit) = CreatorSearchRow(
+    title = result.artist.name,
+    subtitle = listOf(
+        pluralStringResource(AppR.plurals.artist_song_count, result.musicSize, result.musicSize),
+        pluralStringResource(AppR.plurals.artist_album_count, result.albumSize, result.albumSize)
+    ).joinToString(" · "),
+    coverUrl = result.picUrl, offlineMode = offlineMode, subject = result.subject, onClick = onClick
+)
+
+/** 不知道是哪位歌手时用的，长按没有模组的菜单 */
+@Composable
+internal fun CreatorSearchRow(title: String, subtitle: String, coverUrl: String?, offlineMode: Boolean, onClick: () -> Unit) =
+    CreatorSearchRow(title, subtitle, coverUrl, offlineMode, { null }, onClick)
 
 @Composable
 internal fun CreatorSearchRow(
@@ -225,6 +229,7 @@ internal fun CreatorSearchRow(
     subtitle: String,
     coverUrl: String?,
     offlineMode: Boolean,
+    subject: () -> ModSubject?,
     onClick: () -> Unit
 ) {
     LinkedCollectionRow(
@@ -240,6 +245,53 @@ internal fun CreatorSearchRow(
                 modifier = Modifier.size(34.dp)
             )
         },
+        subject = subject,
+        onClick = onClick
+    )
+}
+
+@Composable
+internal fun ModPlaylistRow(playlist: ModPlaylist, offlineMode: Boolean, onClick: () -> Unit) {
+    val count = songCountText(playlist.songCount)
+    LinkedCollectionRow(
+        title = playlist.title,
+        subtitle = modPlaylistSubtitle(count, playlist.description),
+        coverUrl = playlist.coverUrl,
+        offlineMode = offlineMode,
+        fallbackIcon = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp)
+            )
+        },
+        subject = { playlist.modSubject() },
+        onClick = onClick
+    )
+}
+
+@Composable
+internal fun ModArtistRow(artist: ModArtist, offlineMode: Boolean, onClick: () -> Unit) =
+    CreatorSearchRow(artist.name, artist.detail, artist.coverUrl, offlineMode, { artist.modSubject() }, onClick)
+
+@Composable
+private fun songCountText(count: Int?): String? = count?.let { pluralStringResource(AppR.plurals.explore_song_count, it, it) }
+
+internal fun modAlbumSubtitle(album: ModAlbum, count: String?): String =
+    listOfNotNull(album.artist.ifBlank { null }, album.date.ifBlank { null }, count).joinToString(" · ")
+
+@Composable
+internal fun ModAlbumRow(album: ModAlbum, offlineMode: Boolean, onClick: () -> Unit) {
+    val count = songCountText(album.songCount)
+    LinkedCollectionRow(
+        title = album.title,
+        subtitle = modAlbumSubtitle(album, count),
+        coverUrl = album.coverUrl,
+        offlineMode = offlineMode,
+        fallbackIcon = { Icon(Icons.Filled.Album, null, Modifier.size(30.dp), MaterialTheme.colorScheme.onSurfaceVariant) },
+        badges = album.badges,
+        subject = { album.modSubject() },
         onClick = onClick
     )
 }
@@ -251,37 +303,20 @@ private fun LinkedCollectionRow(
     coverUrl: String?,
     offlineMode: Boolean,
     fallbackIcon: @Composable () -> Unit,
+    badges: List<ModBadge> = emptyList(),
+    subject: () -> ModSubject?,
     onClick: () -> Unit
 ) {
     val context = LocalContext.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable {
-                context.performHapticFeedback()
-                onClick()
-            }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        LinkedCollectionCover(title, coverUrl, offlineMode, fallbackIcon)
-        Spacer(Modifier.width(14.dp))
-        Column(Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    val look = collectionRowLook
+    val click = Modifier.modClickable(subject) {
+        context.performHapticFeedback()
+        onClick()
     }
+    CollectionRow(
+        look, subtitle, click, leading = { LinkedCollectionCover(title, coverUrl, offlineMode, look.coverShape, fallbackIcon) },
+        title = { SongTitle(title, badges, look.title) }, trailing = {}
+    )
 }
 
 @Composable
@@ -289,12 +324,13 @@ private fun LinkedCollectionCover(
     title: String,
     coverUrl: String?,
     offlineMode: Boolean,
+    shape: Shape,
     fallbackIcon: @Composable () -> Unit
 ) {
     val context = LocalContext.current
     val visibleCoverUrl = exploreVisibleCoverUrl(coverUrl)
     Box(
-        modifier = Modifier.size(52.dp).clip(neriRoundedShape(12.dp)),
+        modifier = Modifier.size(56.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
         contentAlignment = Alignment.Center
     ) {
         if (visibleCoverUrl != null) {
@@ -377,25 +413,28 @@ internal fun SearchLoadMoreErrorRow(
     }
 }
 
+/** [inset] 是左右的边距。装在卡片里时外面已经留过了，写 0 才不会缩进两次 */
 @Composable
 internal fun SongRow(
     state: ExploreSongRowState,
-    actions: ExploreSongRowActions
+    actions: ExploreSongRowActions,
+    inset: Dp = 16.dp
 ) {
     val context = LocalContext.current
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (inset > 0.dp) Modifier else Modifier.clip(neriRoundedShape(12.dp)))
             .clickable {
                 context.performHapticFeedback()
                 actions.onClick()
             }
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = inset, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        SongRowIndex(state.index)
+        if (state.numbered) SongRowIndex(state.index)
         SongRowCover(state.song, state.offlineMode, state.reserveCoverSlot)
-        SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp))
+        SongRowIdentity(state.song, Modifier.weight(1f).padding(end = 8.dp).dimmedWhenDisabled(state.song))
         SongRowDuration(state.song.durationMs)
         Spacer(Modifier.width(8.dp))
         SongRowMoreButton(state, actions)
@@ -409,7 +448,8 @@ internal class ExploreSongRowState(
     val favoriteActionEnabled: Boolean,
     val offlineMode: Boolean,
     /** 自建曲库常有缺封面的歌，保留封面位才不会让同一列表里的标题左右错位 */
-    val reserveCoverSlot: Boolean = false
+    val reserveCoverSlot: Boolean = false,
+    val numbered: Boolean = true
 )
 
 internal class ExploreSongRowActions(
@@ -444,7 +484,7 @@ private fun SongRowMoreButton(state: ExploreSongRowState, actions: ExploreSongRo
             onDownload = actions.onDownload,
             onToggleFavorite = actions.onToggleFavorite,
             onCopyInfo = actions.onCopyInfo
-        )
+        ) { ModMenuItems(state.song) { showMoreMenu = false } }
     }
 }
 
@@ -509,14 +549,9 @@ private fun SongRowCoverPlaceholder() {
 private fun SongRowIdentity(song: SongItem, modifier: Modifier) {
     val context = LocalContext.current
     Column(modifier) {
+        SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium)
         Text(
-            text = song.displayName(),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleMedium
-        )
-        Text(
-            text = exploreSongSubtitle(song.displayArtist(), song.displayAlbum(context)),
+            text = song.disabledReason ?: exploreSongSubtitle(song.displayArtist(), song.displayAlbum(context)),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodySmall,
@@ -525,11 +560,9 @@ private fun SongRowIdentity(song: SongItem, modifier: Modifier) {
     }
 }
 
+/** 网易云歌曲的专辑名前面带着来源标记，那是给应用自己认的，不写出来 */
 internal fun exploreSongSubtitle(artist: String, album: String): String =
-    listOfNotNull(
-        artist.takeIf { it.isNotBlank() },
-        album.takeIf { it.isNotBlank() }
-    ).joinToString(" · ")
+    listOf(artist, album.removePrefix(SongSourceTags.NETEASE)).filter(String::isNotBlank).joinToString(" · ")
 
 @Composable
 private fun SongRowDuration(durationMs: Long) {
@@ -552,7 +585,8 @@ private fun ExploreSongActionMenu(
     onAddToQueueEnd: () -> Unit,
     onDownload: () -> Unit,
     onToggleFavorite: () -> Unit,
-    onCopyInfo: () -> Unit
+    onCopyInfo: () -> Unit,
+    more: @Composable () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
         SongMenuAction(
@@ -586,6 +620,7 @@ private fun ExploreSongActionMenu(
             onClick = { onDownload(); onDismiss() }
         )
         SongInfoCopyMenuItem(onClick = { onCopyInfo(); onDismiss() })
+        more()
     }
 }
 
@@ -946,7 +981,7 @@ private fun BiliSearchStatsAndMoreRow(
                 onDownload = actions.onDownload,
                 onToggleFavorite = actions.onToggleFavorite,
                 onCopyInfo = actions.onCopyInfo
-            )
+            ) { ModMenuItems(state.song) { showMoreMenu = false } }
         }
     }
 }

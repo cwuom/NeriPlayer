@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
@@ -56,12 +57,8 @@ private class BatchDownloadStartupSelection(
     val skipTrafficRiskPrompt: Boolean,
     val cleanupBeforeStart: Boolean,
     val deferForNetworkPolicy: Boolean,
-    val userInitiated: Boolean,
-    private val wifiOnly: Boolean
+    val userInitiated: Boolean
 ) {
-    fun requiresWifiNetwork(networkType: TrafficNetworkType?): Boolean =
-        wifiOnly || !userInitiated || networkType == null || networkType == TrafficNetworkType.WIFI
-
     fun logStartupPhase(phase: String, count: Int) {
         val elapsedMs = elapsedMillisSince(startupStartedAtNs).coerceAtLeast(0L)
         NPLogger.d(
@@ -124,14 +121,13 @@ internal class DownloadBatchStartup(
         deferForNetworkPolicy: Boolean = false,
         userInitiated: Boolean = true,
         requestedAdmissionTicket: Long? = null,
-        awaitAdmissionWhenUnavailable: Boolean = true,
-        wifiOnly: Boolean = false
+        awaitAdmissionWhenUnavailable: Boolean = true
     ): Job? {
         if (songs.isEmpty()) return null
 
         val startupStartedAtNs = System.nanoTime()
         val appContext = context.applicationContext
-        val requestedSongs = songs.filterNot { LocalSongSupport.isLocalSong(it, appContext) }
+        val requestedSongs = songs.filterNot { it.isServerRadio() || LocalSongSupport.isLocalSong(it, appContext) }
             .distinctBy(SongItem::stableKey)
         if (requestedSongs.isEmpty()) {
             return null
@@ -150,8 +146,7 @@ internal class DownloadBatchStartup(
             skipTrafficRiskPrompt = skipTrafficRiskPrompt,
             cleanupBeforeStart = cleanupBeforeStart,
             deferForNetworkPolicy = deferForNetworkPolicy,
-            userInitiated = userInitiated,
-            wifiOnly = wifiOnly
+            userInitiated = userInitiated
         )
         selection.logStartupPhase("requested", requestedSongs.size)
         // 在等待其它批次准备前固定票据，避免旧请求跨过一次清空后获取新代次
@@ -208,7 +203,8 @@ internal class DownloadBatchStartup(
                 userInitiated = selection.userInitiated,
                 admissionTicket = capturedAdmissionTicket,
                 batchPresentationId = selection.batchPresentationId,
-                requiresWifiNetworkOverride = selection.requiresWifiNetwork(networkType)
+                requiresWifiNetworkOverride = !selection.userInitiated ||
+                    networkType == null || networkType == TrafficNetworkType.WIFI
             )
             if (!deferred) {
                 if (selection.batchPresentationId != 0L) {
@@ -279,7 +275,8 @@ internal class DownloadBatchStartup(
             context = selection.appContext,
             requests = reusedRequests,
             admissionTicket = admissionTicket,
-            userInitiated = selection.userInitiated
+            userInitiated = selection.userInitiated,
+            requiresWifiNetwork = preflight.requiresWifiNetwork
         )
         if (selection.requestedSongs.isEmpty()) {
             selection.logStartupPhase("preflight_done", 0)
@@ -348,7 +345,8 @@ internal class DownloadBatchStartup(
             return
         }
         // 准备期间切到移动网络时，仍保留本次准入的 WIFI 限制
-        preflight.requiresWifiNetwork = selection.requiresWifiNetwork(networkType)
+        preflight.requiresWifiNetwork = !selection.userInitiated ||
+            networkType == null || networkType == TrafficNetworkType.WIFI
         // 显式恢复可能释放旧 owner，必须在新批次归属查询前完成
         if (selection.userInitiated && !cancellationRecovery.clearSongCancellationForFreshStart(
                 context = selection.appContext,
@@ -522,7 +520,8 @@ internal class DownloadBatchStartup(
                 inFlightOperationsBySongKey[songKey]
                     ?.takeIf { request -> request.song.stableKey() == songKey }
             },
-            userInitiated = selection.userInitiated
+            userInitiated = selection.userInitiated,
+            requiresWifiNetwork = preflight.requiresWifiNetwork
         )
         val inFlightOperationSongKeys = inFlightOperationRequests
             .mapTo(linkedSetOf()) { request -> request.song.stableKey() }
@@ -604,7 +603,8 @@ internal class DownloadBatchStartup(
                     postClearInFlightOperationsBySongKey[songKey]
                         ?.takeIf { request -> request.song.stableKey() == songKey }
                 },
-                userInitiated = selection.userInitiated
+                userInitiated = selection.userInitiated,
+                requiresWifiNetwork = preflight.requiresWifiNetwork
             )
         DownloadExecutionRoomStore.attachBatchIdentity(
             context = selection.appContext,

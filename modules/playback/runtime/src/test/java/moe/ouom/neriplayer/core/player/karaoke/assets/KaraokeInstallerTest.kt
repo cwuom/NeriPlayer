@@ -192,6 +192,21 @@ class KaraokeInstallerTest {
     }
 
     @Test
+    fun `a zip with file names in a legacy Chinese encoding is read instead of crashing the import`() {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes, charset("GBK")).use { zip ->
+            zip.putNextEntry(ZipEntry("模型说明.txt"))
+            zip.closeEntry()
+        }
+
+        val failure = runCatching {
+            runBlocking { installer().importFiles(listOf(KaraokeImportSource { bytes.toByteArray().inputStream() })) }
+        }.exceptionOrNull()
+
+        assertTrue("$failure", failure == null || failure is KaraokeInstallException)
+    }
+
+    @Test
     fun `refreshing to a replacement that is not downloaded yet keeps the installed model`() = runBlocking {
         installer().importFiles(
             listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
@@ -359,6 +374,42 @@ class KaraokeInstallerTest {
         // 比预期还长的半截文件会从头下载
         part.writeBytes(ByteArray(weights.size + 1))
         assertEquals(runtimeBytes + weights.size, installer().pendingBytes(manifest, model))
+    }
+
+    @Test
+    fun `a new manifest removes downloads nobody can finish and runtimes of other versions`() = runBlocking {
+        store = KaraokeAssetStore(root, KaraokeRuntimeCatalog("Features: fp asimd"))
+        files[KARAOKE_MANIFEST_NAME] = manifestJson().toByteArray()
+        val published = installer().refreshManifest()
+        // 兼容包的地址写在应用里，清单没有提到它，但没下载完时还要续传
+        val wanted = listOf(published.models.single().file, KaraokeRuntimeCatalog.baselineArchive)
+        val replaced = KaraokeRemoteFile("m.pte", 700_000L, "ef".repeat(32))
+        val importing = store.newImportFile(0).apply { writeText("copy") }
+        (wanted + replaced).forEach { store.partFile(it).writeText("partial") }
+        val loaded = listOf(store.runtimeDirectory(ABI), store.npuDirectory("v81"))
+        val outdated = File(root, "runtime/nvs-npu-2/v81")
+        (loaded + outdated).forEach { it.mkdirs() }
+
+        installer().refreshManifest()
+
+        assertTrue(wanted.all { store.partFile(it).isFile })
+        assertFalse(store.partFile(replaced).exists())
+        assertTrue(importing.isFile)
+        assertTrue(loaded.all { it.isDirectory })
+        assertFalse(checkNotNull(outdated.parentFile).exists())
+    }
+
+    @Test
+    fun `an installed model does not keep the half finished download it no longer needs`() = runBlocking {
+        val part = store.partFile(remoteModel()).apply { parentFile?.mkdirs() }
+        part.writeBytes(weights.copyOf(300_000))
+
+        installer().importFiles(
+            listOf(KaraokeImportSource { manifestJson().byteInputStream() }, KaraokeImportSource { weights.inputStream() })
+        )
+
+        assertTrue(store.isInstalled(remoteModel()))
+        assertFalse(part.exists())
     }
 
     @Test

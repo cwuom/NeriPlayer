@@ -90,22 +90,29 @@ internal object CrashReportStore {
                 return null
             }
 
-            val fileBytes = logFile.readBytes()
-            val previewBytes = if (fileBytes.size > PREVIEW_MAX_BYTES) {
-                fileBytes.copyOf(PREVIEW_MAX_BYTES)
-            } else {
-                fileBytes
-            }
-
             PendingCrashReport(
                 origin = origin,
                 file = logFile,
-                previewContent = previewBytes.toString(Charsets.UTF_8),
-                previewTruncated = fileBytes.size > PREVIEW_MAX_BYTES
+                previewContent = logFile.head(PREVIEW_MAX_BYTES).toString(Charsets.UTF_8),
+                previewTruncated = logFile.length() > PREVIEW_MAX_BYTES
             )
         }.onFailure { error ->
             NPLogger.e("CrashReportStore", "Failed to read pending crash report", error)
         }.getOrNull()
+    }
+
+    /** 启动时就要读，日志可能很大，所以只读开头这么多 */
+    private fun File.head(limit: Int): ByteArray {
+        val bytes = ByteArray(limit)
+        var size = 0
+        inputStream().use { input ->
+            while (size < limit) {
+                val read = input.read(bytes, size, limit - size)
+                if (read < 0) break
+                size += read
+            }
+        }
+        return bytes.copyOf(size)
     }
 
     fun hasPendingCrashReport(context: Context): Boolean =
@@ -153,6 +160,14 @@ internal object CrashReportStore {
             reportFile.inputStream().use { inputStream ->
                 inputStream.copyTo(outputStream)
             }
+        } ?: error("Cannot open SAF output stream")
+    }
+
+    /** 报告没能存成文件时，导出内存里的内容 */
+    fun exportCrashReport(context: Context, report: PendingCrashReport, destination: Uri) {
+        if (report.file.isFile) return exportCrashReport(context, report.file, destination)
+        context.contentResolver.openOutputStream(destination)?.use { outputStream ->
+            outputStream.write(report.previewContent.toByteArray(Charsets.UTF_8))
         } ?: error("Cannot open SAF output stream")
     }
 

@@ -56,6 +56,8 @@ NeriPlayer builds on or learns from the open-source projects below. Thanks to th
 - [Coil](https://github.com/coil-kt/coil): loads and caches cover art and other images
 - [ComposeReorderable](https://github.com/aclassen/ComposeReorderable) and [Reorderable](https://github.com/Calvin-LL/Reorderable): drag-and-drop list reordering
 - [commonmark-java](https://github.com/commonmark/commonmark-java): parses Markdown in the in-app release notes
+- [QuickJS-ng](https://github.com/quickjs-ng/quickjs): the JavaScript engine that runs mod scripts
+- [LX Music](https://github.com/lyswhut/lx-music-mobile): mods support the interface of its custom source scripts
 
 ## System and utilities
 

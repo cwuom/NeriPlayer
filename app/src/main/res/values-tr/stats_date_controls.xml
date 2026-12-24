@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_all_time">Tüm zamanlar</string>
+    <plurals name="stats_recent_days">
+        <item quantity="one">Son %1$d gün</item>
+        <item quantity="other">Son %1$d gün</item>
+    </plurals>
+    <string name="stats_custom_dates">Tarih seç</string>
+    <string name="stats_previous_period">Önceki dönem</string>
+    <string name="stats_next_period">Sonraki dönem</string>
+    <string name="stats_overview_tab">Genel bakış</string>
+    <string name="stats_tracks_tab">Şarkı sıralaması</string>
+    <string name="stats_top_duration">En çok dinleme süresi</string>
+    <string name="stats_recent_counts">Son çalınan şarkıların çalma sayıları</string>
+    <string name="stats_first_counts">En eski şarkıların çalma sayıları</string>
+    <string name="stats_jump_to_date">Tarihe git</string>
+    <string name="stats_date_start">Başlangıç tarihi</string>
+    <string name="stats_date_end">Bitiş tarihi</string>
+    <string name="stats_date_single">Tarih</string>
+    <string name="stats_date_choose">Tarih seçin</string>
+    <string name="stats_date_keyboard">Tarih girin</string>
+    <string name="stats_date_calendar">Takvimi aç</string>
+    <string name="stats_date_previous_month">Önceki ay</string>
+    <string name="stats_date_next_month">Sonraki ay</string>
+    <string name="stats_date_format_example">Örnek: %1$s</string>
+    <string name="stats_date_invalid">Geçersiz tarih</string>
+    <string name="stats_date_too_early">%1$s veya sonrasını seçin</string>
+    <string name="stats_date_future">Tarih gelecekte olamaz</string>
+    <string name="stats_date_reversed">Bitiş tarihi başlangıçtan önce olamaz</string>
+    <string name="stats_date_missing_start">Önce başlangıç tarihini girin</string>
+</resources>

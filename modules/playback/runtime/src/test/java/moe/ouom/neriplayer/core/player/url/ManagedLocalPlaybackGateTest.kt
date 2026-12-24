@@ -61,7 +61,7 @@ class ManagedLocalPlaybackGateTest {
         val localUriBody = playbackSource.substringAfter("fun getLocalPlaybackUri")
             .substringBefore("suspend fun resolvePermittedLocalPlaybackUri")
         val indexedLookupBody = playbackSource.substringAfter("fun mayHaveIndexedLocalDownload")
-            .substringBefore("fun hasLocalDownload")
+            .substringBefore("fun peekLocalCoverUri")
         val clearCompletedReferenceBody = referencesSource
             .substringAfter("internal fun clearCompletedAudioReference(")
             .substringBefore("internal fun clearPartialSidecarReferences(")
@@ -108,7 +108,7 @@ class ManagedLocalPlaybackGateTest {
         ).readText()
         val indexedLookupBody = playbackSource.substringAfter(
             "fun mayHaveIndexedLocalDownload"
-        ).substringBefore("fun hasLocalDownload")
+        ).substringBefore("fun peekLocalCoverUri")
         val durableLookupBody = playbackSource.substringAfter(
             "private fun findDurableCachedManagedAudio"
         ).substringBefore("private fun canUseReadableManagedAudioForPlayback")

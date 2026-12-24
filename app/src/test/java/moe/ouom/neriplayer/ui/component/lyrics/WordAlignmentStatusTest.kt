@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.lyrics.align.AlignedLyricLine
 import moe.ouom.neriplayer.lyrics.align.LyricAlignment
 import moe.ouom.neriplayer.lyrics.align.applyLyricAlignment
+import moe.ouom.neriplayer.lyrics.align.applyLyricShift
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -160,6 +161,24 @@ class WordAlignmentStatusTest {
                 assertTrue(wordAlignmentStatus(ready, song(update)).actions.isEmpty())
             }
         assertEquals(CoreCommonR.string.lyric_word_alignment_ready, progressStatus(LyricAlignUpdate.Idle).text)
+    }
+
+    @Test
+    fun `lyrics that were only moved can still be replaced or put back`() {
+        val worded = plain.map { it.copy(words = listOf(WordTiming(1_000L, 2_000L, 2))) }
+        val moved = LyricAlignUpdate.Aligned(applyLyricShift(worded, 200L, 0L), 1, 2, shiftOnly = true)
+
+        assertEquals(
+            WordAlignmentStatus(
+                CoreCommonR.string.lyric_word_alignment_shifted,
+                actions = listOf(WordAlignmentAction.RECALIBRATE, WordAlignmentAction.RESTORE)
+            ),
+            wordAlignmentStatus(ready, SongWordAlignment(worded, moved))
+        )
+        assertEquals(
+            CoreCommonR.string.lyric_word_alignment_ready_always,
+            wordAlignmentStatus(ready.copy(alwaysCalibrate = true)).text
+        )
     }
 
     @Test

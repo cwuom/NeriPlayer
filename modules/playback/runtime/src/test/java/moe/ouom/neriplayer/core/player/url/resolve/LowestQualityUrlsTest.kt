@@ -15,7 +15,6 @@ import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.ServerPlayback
 import moe.ouom.neriplayer.core.player.url.StoragePermissionEvents
 import moe.ouom.neriplayer.core.player.url.cache.PlaybackMediaItems
-import moe.ouom.neriplayer.core.player.url.cache.PlaybackUrlCache
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
@@ -109,6 +108,18 @@ class LowestQualityUrlsTest {
     }
 
     @Test
+    fun `a song that is not playing is taken from its own platform and nowhere else`() = runTest {
+        assertEquals(listOf("https://n.test/a.mp3"), resolver().lowestQualityUrls(NETEASE.copy(channelId = ListenTogetherChannels.NETEASE)))
+        requested.clear()
+
+        assertTrue(resolver().lowestQualityUrls(SongItem(5L, "local", "a", "__local_files__", 0L, 1L, null)).isEmpty())
+        assertTrue(requested.isEmpty())
+
+        resolver().lowestQualityUrls(YOUTUBE.copy(channelId = null, album = "", neteaseArtists = null))
+        assertEquals("older songs are known by their address", 1, requested.size)
+    }
+
+    @Test
     fun `only ordinary streams with an address count as low quality`() {
         assertNull(lowestBitrateStream(listOf(stream("", 64), stream("https://b.test/dolby", 48, tag = "dolby"))))
         val unknown = stream("https://b.test/unknown", 0)
@@ -128,14 +139,14 @@ class LowestQualityUrlsTest {
             listenTogetherGate = gate,
             listenTogetherStreams = mock(ListenTogetherStreams::class.java),
             playbackMediaItems = mock(PlaybackMediaItems::class.java),
-            playbackUrlCache = mock(PlaybackUrlCache::class.java),
+            completeCache = mock(CompletePlaybackCache::class.java),
             localPlayback = mock(LocalPlaybackUrls::class.java),
             genericUrlPrefetch = mock(GenericUrlPrefetchOwner::class.java),
             storagePermissionEvents = mock(StoragePermissionEvents::class.java),
             serverPlayback = mock(ServerPlayback::class.java),
             netease = NeteasePlaybackUrls(
                 engine, { neteaseClient }, quality, mock(NeteaseFallbackResolver::class.java),
-                mock(ListenTogetherStreams::class.java), events
+                mock(ListenTogetherStreams::class.java), events, mock(ModPlaybackUrls::class.java)
             ),
             bili = BiliPlaybackUrls(
                 engine, mock(PlayerRuntimeSession::class.java), { biliSource.client },
@@ -143,7 +154,8 @@ class LowestQualityUrlsTest {
             ),
             youtube = YouTubePlaybackUrls(
                 engine, { youtubeRepository }, quality, mock(PlaybackProgressOwner::class.java), events
-            )
+            ),
+            mods = mock(ModPlaybackUrls::class.java)
         )
     }
 

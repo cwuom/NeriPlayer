@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
+import moe.ouom.neriplayer.common.locale.LocalizedPlaceholders
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.Context
@@ -89,6 +91,14 @@ internal fun rememberLocalPlaylistArtworkIdle(
     return hasReachedIdleWindow
 }
 
+/**
+ * 只跟这首歌自己的本地文件走：下载目录里别的歌增减时全列表的下载版本都会变，
+ * 用它做键会让每一行封面都重新解码
+ */
+internal fun localPlaylistArtworkIdentityKey(songKey: String, coverUrl: String?): String =
+    "$songKey|root=${LocalAssetInvalidationBus.rootGenerationFlow.value}" +
+        "|revision=${LocalAssetInvalidationBus.currentSongRevision(songKey)}|cover=${coverUrl.orEmpty()}"
+
 @Composable
 internal fun PlaylistSongRowThumbnail(coverUrl: String?, contentDescription: String, offlineMode: Boolean) {
     if (coverUrl.isNullOrBlank()) return
@@ -137,8 +147,7 @@ internal fun LocalPlaylistSongArtwork(
     )
     val context = LocalContext.current
     val artworkIdentityKey = remember(song, downloadPresenceVersion, requestedCoverUrl) {
-        "${song.stableKey()}|generation=$downloadPresenceVersion" +
-            "|cover=${requestedCoverUrl.orEmpty()}"
+        localPlaylistArtworkIdentityKey(song.stableKey(), requestedCoverUrl)
     }
     var displayedCoverUrl by remember(artworkIdentityKey) {
         mutableStateOf(
@@ -276,7 +285,7 @@ private fun SongItem.hasPreviewTitleMetadata(fileName: String): Boolean {
 }
 
 private fun SongItem.hasPreviewArtistMetadata(unknownArtist: String): Boolean =
-    artist.trim().isNotBlank() && !artist.equals(unknownArtist, ignoreCase = true)
+    artist.isNotBlank() && !artist.equals(unknownArtist, ignoreCase = true) && !LocalizedPlaceholders.isUnknownArtist(artist)
 
 private fun SongItem.hasPreviewAlbumMetadata(context: Context): Boolean =
     album.trim().isNotBlank() &&

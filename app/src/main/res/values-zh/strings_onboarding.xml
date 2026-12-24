@@ -9,7 +9,7 @@
     <string name="disclaimer_summary_data_title">数据默认留在设备</string>
     <string name="disclaimer_summary_data_body">设置、历史、下载记录、崩溃报告和本地诊断默认保存在设备中，不用于广告或行为画像。</string>
     <string name="disclaimer_summary_sync_title">同步由你决定</string>
-    <string name="disclaimer_summary_sync_body">只有启用 GitHub、WebDAV、一起听、自建服务或播放记录同步后，选中的数据才会发送到对应服务。</string>
+    <string name="disclaimer_summary_sync_body">启用同步、一起听或自建服务后，选中的数据才会发送。</string>
     <string name="disclaimer_show_details">查看完整说明</string>
     <string name="disclaimer_hide_details">收起完整说明</string>
     <string name="disclaimer_section1_title">软件与内容范围</string>
@@ -30,8 +30,9 @@
     <string name="onboarding_language_title">选择语言</string>
     <string name="onboarding_language_desc">后续页面会按这里的语言显示</string>
     <string name="onboarding_platforms_title">连接平台</string>
-    <string name="onboarding_platforms_desc">常用平台先连上，可以帮助你快速找到需要的资源</string>
+    <string name="onboarding_platforms_desc">连上常用的平台，找歌更方便</string>
     <string name="onboarding_platforms_hint">可以暂时不连接，之后也能在设置里登录或导入 Cookie</string>
+    <string name="onboarding_platforms_hint_international">不登录也能搜索和播放，之后也可以到设置里登录。</string>
     <string name="onboarding_platforms_no_login_title">尚未连接任何平台</string>
     <string name="onboarding_platforms_no_login_desc">没有登录任何平台可能导致搜索、歌单和播放资源访问受限。你可以现在返回连接，也可以继续，之后再到设置中登录。</string>
     <string name="onboarding_platforms_no_login_continue">仍然继续</string>
@@ -79,7 +80,7 @@
     <string name="onboarding_notification_permission_request_again">去授予</string>
     <string name="onboarding_notification_permission_skip">暂不授予</string>
     <string name="onboarding_notification_permission_final_warning_title">最后确认：需要播放通知权限吗？</string>
-    <string name="onboarding_notification_permission_final_warning_desc">播放通知只用于显示当前歌曲、播放进度、暂停/继续、上一首/下一首等媒体控制，也能让后台播放和锁屏控制更稳定。应用不会借此推送新闻、广告或其他无关内容；不授予时，系统可能隐藏播放状态，部分设备也可能限制后台播放。请根据你的需要决定是否授予。</string>
+    <string name="onboarding_notification_permission_final_warning_desc">播放通知只显示当前歌曲和播放控制，不会推送新闻或广告。不授予时，部分设备可能隐藏播放状态，或限制后台播放。</string>
     <string name="onboarding_notification_permission_final_request">仍要授予</string>
     <string name="onboarding_notification_permission_final_skip">仍然跳过</string>
     <string name="onboarding_controls_title">调整播放界面</string>
@@ -90,6 +91,7 @@
     <string name="onboarding_preview_hint_controls_desc">点按或上滑下方的迷你播放器，打开和应用里一模一样的播放页，调整会实时生效</string>
     <string name="onboarding_preview_hint_lyrics_desc">点按下方的迷你播放器会直接进入歌词页，和应用里一模一样，调整会实时生效</string>
     <string name="onboarding_preview_hint_open">打开</string>
+    <string name="onboarding_preview_button_notice">完成引导后就能使用“%1$s”</string>
     <string name="onboarding_controls_preview_lyric_1">昨夜小楼又东风</string>
     <string name="onboarding_controls_preview_lyric_2">恰似一江春水向东流</string>
     <string name="onboarding_controls_preview_lyric_3">问君能有几多愁</string>
@@ -176,7 +178,7 @@
     <string name="onboarding_language_system_current">当前系统语言：%1$s</string>
     <string name="onboarding_language_short_system">跟随系统</string>
     <string name="onboarding_style_title">选择界面风格</string>
-    <string name="onboarding_style_desc">点按预览即可切换，整个引导会立刻换上新的外观</string>
+    <string name="onboarding_style_desc">点按预览即可切换</string>
     <string name="onboarding_style_clean">简洁 Clean</string>
     <string name="onboarding_style_hint">之后也可以在「设置 - 主题与显示」里随时切换</string>
     <string name="onboarding_style_material_desc">跟随壁纸取色，饱满的色彩与富有表现力的形状，层次分明</string>

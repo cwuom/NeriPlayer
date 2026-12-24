@@ -26,8 +26,10 @@ import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressSt
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
+import moe.ouom.neriplayer.data.settings.download.readDownloadFollowPlaybackAudioQualityStartupValue
 import moe.ouom.neriplayer.data.traffic.hasConfirmedInternetAccess
 
 internal class AudioDownloadAttempts(
@@ -136,7 +138,8 @@ internal class AudioDownloadAttempts(
                 downloadAudioQuality = downloadAudioQuality,
                 isYouTubeMusic = isYouTubeMusic,
                 isBili = isBili,
-                state = state
+                state = state,
+                followsPlayback = song.isModSong() && readDownloadFollowPlaybackAudioQualityStartupValue(context)
             )
         } finally {
             DownloadOperationTrace.mark(
@@ -161,6 +164,7 @@ internal class AudioDownloadAttempts(
                 errorCode = "DOWNLOAD_SOURCE_MISSING"
             )
         }
+        state.activeSource = resolved
         state.forceRefreshYouTubeSource = false
         if (isYouTubeMusic) {
             state.activeYouTubeSourceUrl = resolved.url

@@ -4,7 +4,6 @@
     <string name="toast_copied">已复制</string>
     <string name="toast_copy_truncated">内容过长，仅复制了可安全写入剪贴板的部分</string>
     <string name="toast_copy_failed">无法复制到剪贴板</string>
-    <string name="error_test">异常测试</string>
     <string name="error_cannot_open_output">无法打开输出流</string>
     <string name="error_no_play_url">无法获取播放地址</string>
     <string name="toast_cache_clear_error">清理出错: %s</string>

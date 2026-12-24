@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.ksp.annotations.SettingAccessMode
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.ksp.annotations.SettingValueType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -89,6 +90,27 @@ class AutoSettingsGeneratedTest {
 
             repository.setLibraryTabOrder(emptyList())
             assertEquals(emptyList<String>(), repository.libraryTabOrderFlow.first())
+        }
+    }
+
+    @Test
+    fun exploreAndModSourceOrdersAreStoredSeparatelyAndBackedUp() = runBlocking {
+        assertEquals(SettingUiType.Custom, AutoSettingsMetadata.setting("explore_source_order")?.ui)
+        listOf("explore_source_order", "mod_source_order").forEach { key ->
+            assertTrue(key, AutoSettingsBackupKeys.stringKeys.any { it.name == key })
+        }
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            repository.sourceOrders.setExploreSourceOrder(listOf("mods", "netease"))
+            repository.sourceOrders.setModSourceOrder(listOf("com.example.b", "com.example.a"))
+            assertEquals(listOf("mods", "netease"), repository.sourceOrders.exploreSourceOrderFlow.first())
+            assertEquals(listOf("com.example.b", "com.example.a"), repository.sourceOrders.modSourceOrderFlow.first())
+
+            repository.sourceOrders.setExploreSourceOrder(emptyList())
+            assertEquals(emptyList<String>(), repository.sourceOrders.exploreSourceOrderFlow.first())
         }
     }
 
@@ -259,10 +281,11 @@ class AutoSettingsGeneratedTest {
             "nowplaying_cover_lyric_font_scale",
             "nowplaying_cover_translation_font_scale",
             "lyrics_page_lyric_font_scale",
-            "lyrics_page_translation_font_scale"
+            "lyrics_page_translation_font_scale",
+            "lyric_line_spacing_scale"
         ).forEach { keyName ->
             assertTrue(
-                "lyric font scale should be exportable: $keyName",
+                "lyric scale should be exportable: $keyName",
                 keyName in floatKeyNames
             )
         }
@@ -582,8 +605,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(57, settings.size)
-        assertEquals(57, settings.map { it.keyName }.toSet().size)
+        assertEquals(58, settings.size)
+        assertEquals(58, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui
@@ -596,6 +619,7 @@ class AutoSettingsGeneratedTest {
         assertTrue(settings.any { it.keyName == "netease_play_history_sync_enabled" })
         assertTrue(settings.any { it.keyName == "bili_play_history_sync_enabled" })
         assertTrue(settings.any { it.keyName == "server_play_history_sync_enabled" })
+        assertFalse(AutoSettingsSchema.playback.serverFavoriteSyncEnabled.defaultValue)
         assertEquals(7, AutoSettingsSchema.playback.lanHostPermissions.defaultValue)
         assertEquals(0, AutoSettingsSchema.playback.lanNudgeMs.defaultValue)
         assertEquals("favorite_target", settings.first().keyName)
@@ -785,12 +809,13 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
-    fun splitLyricFontScaleSettingsUseCustomDisplayRows() {
+    fun lyricScaleSettingsUseCustomDisplayRows() {
         val expectedIcons = mapOf(
             "nowplaying_cover_lyric_font_scale" to AutoSettingIcon.FormatSize,
             "nowplaying_cover_translation_font_scale" to AutoSettingIcon.Translate,
             "lyrics_page_lyric_font_scale" to AutoSettingIcon.FormatSize,
-            "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate
+            "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate,
+            "lyric_line_spacing_scale" to AutoSettingIcon.FormatLineSpacing
         )
 
         expectedIcons.forEach { (key, icon) ->

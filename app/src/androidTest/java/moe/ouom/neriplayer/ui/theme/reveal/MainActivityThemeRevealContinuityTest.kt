@@ -46,6 +46,7 @@ import moe.ouom.neriplayer.core.startup.debug.DebugBuildWarningRepository
 import moe.ouom.neriplayer.core.startup.debug.debugBuildWarningDataStore
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.settings.appearance.PreviewThemePromptRepository
 import moe.ouom.neriplayer.data.settings.dataStore
@@ -133,7 +134,7 @@ class MainActivityThemeRevealContinuityTest {
                 settings.setBackgroundImageUri(null)
                 settings.setBackgroundImageBlur(12f)
                 settings.setBackgroundImageAlpha(0.75f)
-                if (pageViewportOnly) settings.setInternationalizationEnabled(false)
+                if (pageViewportOnly) settings.setContentRegion(ContentRegion.MAINLAND_CHINA)
             }
             val activeScenario = ActivityScenario.launch(MainActivity::class.java)
             scenario = activeScenario

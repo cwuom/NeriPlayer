@@ -8,6 +8,7 @@
 - [Özellikler](#özellikler)
 - [Platform desteği](#platform-desteği)
 - [Müzik sunucusuna bağlanma](#müzik-sunucusuna-bağlanma)
+- [Modları kullanma](#modları-kullanma)
 - [Senkronizasyon](#senkronizasyon)
 - [Birlikte Dinle dağıtımı](#birlikte-dinle-dağıtımı)
 - [Bilinen sorunlar](#bilinen-sorunlar)
@@ -48,6 +49,8 @@ Bir Nightly ön sürümünde sorunla karşılaşırsanız, [her zaman bildirebil
 
 > master dalındaki CI varsayılan olarak bir `arm64-v8a` APK yükler.
 
+**iPhone ve iPad**: kararlı sürümler ve Nightly sürümleri iOS önizlemesini de içerir; dosyanın adında `iOS-preview` geçer ve `.ipa` ile biter. En yeni değişiklikler için son başarılı [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) derlemesinden `neri-ios-preview` dosyasını indirin. Önizleme henüz yeterince test edilmemiştir ve yüklemek için kendi Apple kimliğinizle imzalamanız gerekir. [Adımlar burada](../README_TR.md#iphone-ve-ipad-önizleme).
+
 ### d. Yerel derleme
 
 1. Depoyu klonlayın ve alt modülleri başlatın:
@@ -63,7 +66,7 @@ Bir Nightly ön sürümünde sorunla karşılaşırsanız, [her zaman bildirebil
    adb install -r app/build/outputs/apk/debug/app-debug.apk
    ```
 5. İlk açılışta sorumluluk reddini okuyun ve başlangıç adımlarını tamamlayın. Bildirim ve yerel müzik izinleri yalnızca siz izin verdikten sonra istenir.
-6. Hata ayıklama araçları için **Settings** (Ayarlar) içinde **version number** (sürüm numarası) alanına 7 kez dokunun.
+6. Hata ayıklama araçları için **Ayarlar** içinde **sürüm numarası** alanına 7 kez dokunun.
 
 **Debug derlemeleri hakkında**
 
@@ -90,7 +93,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.
 - **Karaoke**: Oynatıcıdaki tek dokunuş, şarkıyı cihaz üzerinde vokal ve altyapı olarak ayırır; ikisinin sesi ayrı ayrı ayarlanabilir. Şarkı çalarken çalışır, cihaza uygun performans modunu önerir; iş parçacığı, örtüşme, önden işleme ve CPU sınırı elle de ayarlanabilir. İlk kullanımda model ve çalışma zamanı [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) üzerinden indirilir (Standart model yaklaşık 30 MB, Ultra model yaklaşık 110 MB; dosyadan içe aktarma da mümkündür). Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
 - **USB özel çıktısı** UAC1.0 ve uyumlu UAC2.0 Type I PCM DAC'leri destekler. USB takıldığında verilen tepki kapatılabilir. Bit-perfect modu, kodu çözülmüş PCM biçimini kullanmaya çalışır ve yazılımsal ses düzeyi ayarını ve efektleri devre dışı bırakır. Ayarlar ekranı biçim dönüşümlerini ve DAC örnekleme hızının doğrulanıp doğrulanmadığını gösterir. Örneklerin uçtan uca aynı kaldığı doğrulanmaz.
-- **DLNA / UPnP yayını**: **Now Playing** (Şu An Çalınıyor) çıktı sayfasından yerel ağ (LAN) oynatıcılarını tarayın veya manuel olarak ekleyin; kayıpsız FLAC doğrudan aktarımı, WAV uyumluluk yedeği ve uyarlanabilir doğrudan akış desteğiyle.
+- **DLNA / UPnP yayını**: **Şimdi Çalıyor** çıktı sayfasından yerel ağ (LAN) oynatıcılarını tarayın veya manuel olarak ekleyin; kayıpsız FLAC doğrudan aktarımı, WAV uyumluluk yedeği ve uyarlanabilir doğrudan akış desteğiyle.
 - **Arka planda oynatma**: Uygulama değiştirdiğinizde veya NeriPlayer'ı Son Kullanılanlar'dan kaydırıp kapattığınızda müzik ön plan medya servisi üzerinden çalmaya devam eder.
 - **Yüzen pencere ile canlı tutma**: Sistemin arka plan oynatmayı dondurmasını zorlaştıran isteğe bağlı görünmez 1 piksellik pencere.
 - **Oynatma davranışı**: Yumuşak giriş/çıkış (fade in/out), çapraz geçiş (crossfade), Bluetooth bağlantısı kesildiğinde duraklatma, diğer uygulamalarla ses karıştırma ve ses odağı politikası. Açılışta kalınan konum ve oynatma modu geri yüklenir.
@@ -101,7 +104,10 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - **Satır ve kelime düzeyi**: Vurgulama, çeviri, transliterasyon, zaman kaydırma (offset), dokunarak atlama ve tam ekran şarkı sözleri ile LRC / YRC / TTML desteği.
 - **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince (Kantonca dahil), İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) üzerinden yaklaşık 9 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir; bu dosyalar kaydedilip cihazdan içe de aktarılabilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
+- **Şarkı sözü zamanını her zaman kalibre et**: Otomatik kelime zamanlaması altında açıldığında, kendi kelime zamanı olan sözler de vokalle karşılaştırılır. Fark tek bir sabit kaymayla açıklanıyorsa sözler yalnızca kaydırılır; aksi halde her kelimenin zamanı yeniden hesaplanır. Özgün zamanlara istendiği an dönülebilir.
+- **Satır aralığı**: **Ayarlar → Şarkı sözleri → Sözler ve yazı tipleri** bölümünden %50–%200 arasında ayarlanır. Oynatıcı sayfası, tam ekran sözler ve yüzen sözlerde birlikte geçerlidir; yazı boyutu değişmez. Yan ada görünümünün yerleşimi sabittir ve bundan etkilenmez.
 - **CC altyazı sözleri**: Bilibili şarkıları, parça seçimi ve otomatik oluşturulan yedek ile videonun CC altyazılarını kullanabilir.
+- **Basitleştirilmiş/Geleneksel Çince dönüşümü**: Çince sözleri sistem dilinizin yazısıyla gösterir (uygulama dili olarak Basitleştirilmiş veya Geleneksel Çince seçtiyseniz onunla); Tayvan ve Hong Kong için ayrı biçimler kullanır ve karakterleri sözcüğe göre seçer (头发 → 頭髮, 以后 → 以後). Sözlerin gösterildiği her yerde geçerlidir ve Japonca sözlerdeki kanjilere dokunmaz. Yalnızca görünüm değişir; kaydedilen, indirilen ve düzenlenen sözler özgün kalır, söz kartları ve kopyalanan metin ise ekrandakiyle aynıdır. Varsayılan olarak kapalıdır; sistem dilleri arasında Çince yoksa gösterilmez.
 - **Kaynaklar ve düzenleme**: Otomatik kaynak tercihi (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), ayrıca manuel eşleştirme ve düzenleme.
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.
 - **ColorOS kilit ekranı sözleri**: Deneyseldir; Root veya Shizuku gerektirir ve ROM desteğine bağlıdır.
@@ -112,10 +118,11 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
   - Oturum açma ve ağ bağlantısı gerektirir.
   - Oynatma Bilibili veya yerel sese düştüğünde bu seçenek gizlenir.
 - **Kategoriye göre gezinme**: Yerel, favoriler, NetEase Cloud Music, YouTube Music ve Bilibili girişleri. YouTube Music tamamen devre dışı bırakılabilir ve Bilibili müzikleri yalnızca ana sayfadan gizlenebilir.
-- **Ana sayfa keşfi**: Yerel ana sayfa listeleri, günlük seçimleri ve radar çalma listelerini gösterir. Uluslararası ana sayfada hangi tür YouTube Music önerilerinin görüneceğini seçmek için **Home & startup → Your recommendations** (Ana sayfa ve başlangıç → Önerileriniz) bölümünü açın ve parçaları, çalma listelerini, albümleri veya sanatçıları açıp kapatın. Her ana sayfa kendi düzenini korur.
+- **Ana sayfa keşfi**: Yerel ana sayfa listeleri, günlük seçimleri ve radar çalma listelerini gösterir. Uluslararası ana sayfada hangi tür YouTube Music önerilerinin görüneceğini seçmek için **Ana sayfa ve kitaplık → Size özel öneriler** bölümünü açın ve parçaları, çalma listelerini, albümleri veya sanatçıları açıp kapatın. Her ana sayfa kendi düzenini korur.
 - **Arama**: NetEase Cloud Music, Bilibili ve YouTube Music'te sayfalama özellikli platform bazlı arama.
 - **Bağlantı tanıma**: NetEase Cloud Music, Bilibili ve YouTube Music içeriklerini çözümlemek için başlık veya kısa bağlantı içeren bir paylaşım metni yapıştırın.
 - **İçe aktarma ve toplu kapak görseli**: Paylaşım içe aktarma ve klasör tarama, ayrıca yerel şarkılar için tek dokunuşla toplu şarkı sözü ve kapak görseli eşleştirme ve gömme.
+- **Toplu şarkı bilgisi tamamlama**: Her çalma listesinin üstündeki giriş, Bilibili video başlıklarından şarkıyı tanıyıp şarkı adını, sanatçıyı, kapağı, sözleri ve çeviriyi tamamlar. İstenirse vokali dinleyerek uygun sözleri seçer ve kelime zamanı üretir. Sonuçlar kaydedilmeden önce tek tek denetlenebilir, özgün başlık ve kapak geri getirilebilir. Platform listelerindeki şarkılar için kaydedilen ad ve kapaklar yalnızca bu cihazda kalır, eşitlenmez. Eşleştirme sürerken şarkılar kaydedilebilir, denetlenecek ve diğerleri olarak ayrılır; aynı anda işlenen şarkı sayısı değiştirilebilir.
 - **Yerel sanatçılar ve çalma listeleri**: Sıralama, blok ekleme ve silme işlemleri için geri alma özelliğiyle görünen sanatçıya göre gruplandırılır.
 - Çalma listelerini albüme veya parça numarasına göre sıralarken ve yerel albümleri gruplandırırken `Netease`, `网易云-` ve `QQ-` gibi kaynak ön ekleri dikkate alınmaz. Özgün albüm bilgileri korunur.
 - **Şarkı ansiklopedisi**: Türler, dil, BPM, katkıda bulunanlar, yorum önizlemeleri, benzer şarkılar ve ilgili çalma listeleri.
@@ -125,22 +132,22 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Uygulama içi indirmeler**: Devam ettirme ve başlangıç kurtarma özellikli çok platformlu ses indirme, varsayılan olarak 6 eşzamanlı indirme (1–8 arası ayarlanabilir).
 - **Özel dizin**: SAF dizini ve dosya adı şablonları; değiştirdiğinizde mevcut indirmeler taşınır.
 - **Önbellek sınırı**: Ses önbelleği varsayılan olarak 1 GB ile sınırlandırılmıştır.
-- **Keep recent plays (Son çalınanları koru)**: 0–1000 parça kaydırıcısı son çalınan şarkıları korur; geçerli parça her zaman korunur.
-- **Yerel içe aktarma önbelleği**: **Settings → Storage & Cache → Clear Cache** (Ayarlar → Depolama ve Önbellek → Önbelleği Temizle), artık referansı kalmayan çıkarılmış kapakları ve geçici tarama dizinlerini kaldırır.
+- **Son çalınan şarkıları sakla**: 0–1000 parça kaydırıcısı son çalınan şarkıları korur; geçerli parça her zaman korunur.
+- **Yerel içe aktarma önbelleği**: **Ayarlar → Depolama ve önbellek → Önbelleği temizle**, artık referansı kalmayan çıkarılmış kapakları ve geçici tarama dizinlerini kaldırır.
 - **Kapak saklama**: Geçmiş, istatistikler veya diğer kayıtlar tarafından hala kullanılan kapaklar saklanır; geçerli oturumda kullanılan kapaklar bir sonraki soğuk başlangıçtan sonra yeniden değerlendirilir.
 
 ### 🔄 Senkronizasyon, istatistikler ve yedekleme
 
 - **GitHub / WebDAV senkronizasyonu**: Çalma listeleri, favoriler, son çalınanlar, silme kayıtları ve oynatma istatistikleri kendi sahip olduğunuz uzak sunucularda saklanır.
 - **Oynatma istatistikleri**: Parça, sanatçı ve albüm sıralamalarını, dinleme günlerini ve hafta içi gün ve saate göre dinlemeleri keşfedin. Güne, haftaya, aya, yıla veya özel bir tarih aralığına göre göz atın. Senkronizasyon etkinken kaydedilen saatlik toplamlar cihazlar arasında kullanılabilir. Her dinleme aralığının kesin başlangıç ve bitiş zamanları yalnızca onu kaydeden cihazda kalır.
-- **Müzik ruh halleri** bir şarkıda birden fazla olabilir. Cihazdaki analiz, sesin yanı sıra Çince, Japonca, İngilizce ve Korece şarkı sözlerindeki yaygın ifadeleri de değerlendirir. Şarkı sözleri yoksa başlık yalnızca yardımcı bir ipucu sağlar. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler.
+- **Müzik ruh halleri** bir şarkıda birden fazla olabilir. Cihazdaki analiz, sesin yanı sıra Çince, Japonca, İngilizce ve Korece şarkı sözlerindeki yaygın ifadeleri de değerlendirir. Şarkı sözleri yoksa başlık yalnızca yardımcı bir ipucu sağlar. Oynatma istatistikleri ruh hallerini, türleri ve etiketleri dinleme süresine göre özetler. Eşitleme açıkken tanınan ruh halleri, etiketler ve tempo dinleme istatistikleriyle birlikte diğer cihazlara taşınır; şarkıların yeniden analiz edilmesi gerekmez. Doruk noktalarının yeri yine her cihazda ayrı bulunur.
 - **Trafik istatistikleri**: Wi-Fi, mobil ve dolaşım olarak ayrılır.
 - **Yedekleme ve geri yükleme**: Çalma listesi JSON içe ve dışa aktarma.
 - **Yapılandırma dışa aktarma**: Varsayılan olarak oturum açma durumunu hariç tutar; isteğe bağlı olarak kimlik doğrulama dahil edilerek şifrelenebilir.
 
 ### 🎨 Arayüz ve kişiselleştirme
 
-- **İki arayüz stili**: Material You ve sıvı cam (liquid glass) efektini destekleyen önizleme **Clean** stili.
+- **İki arayüz stili**: Material You ve sıvı cam (liquid glass) efektini destekleyen önizleme **Sade** stili.
 - **Tema ve görünüm**: Dinamik renk, özel arka plan, şarkı sözü yazı tipi boyutu ve arayüz ölçeklendirmesi (telefonlarda 0.6–1.2x, araç modunda 0.6–1.5x).
 - **Akışkan arka plan**: Oynatıcı sayfasında sese tepki veren, kapak renkli bir `RuntimeShader` arka planı (Android 13+).
 - **Masaüstü ve araç**: Üç widget boyutu, başlatıcı kısayolları ve Bluetooth araç meta verileri.
@@ -148,13 +155,28 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 ### 👥 Birlikte Dinle
 
-- **Birleşik giriş**: **Now Playing → More → Listen Together** (Şu An Çalınıyor → Daha Fazla → Birlikte Dinle) altındaki kaydırılabilir sekmeleri kullanarak **Cloud** (Bulut) ve **LAN** (Yerel Ağ) arasında geçiş yapın. Tablet mini oynatıcısı ve **Settings** (Ayarlar) aynı gruplamayı kullanır.
+- **Birleşik giriş**: **Şimdi Çalıyor → Diğer → Birlikte Dinle** altındaki kaydırılabilir sekmeleri kullanarak **Bulut** ve **Yerel ağ** arasında geçiş yapın. Tablet mini oynatıcısı ve **Ayarlar** aynı gruplamayı kullanır.
 - **Odalar**: Gerçek zamanlı WebSocket senkronizasyonuyla bir oda oluşturun veya katılın.
 - **Katılma**: İlk katılımda davet anahtarı gerekir; yeniden bağlanmalarda üye anahtarı kullanılır.
 - **Senkronize durum**: Sunucu / dinleyici rolleri, tekrarlama ve karıştırma modları, saat kayması düzeltmesi ve sunucu çevrimdışı kurtarma.
 - **Oynatma adayları**: Sunucu en fazla 3 aday paylaşabilir; dinleyiciler bunları önce kendi kalite politikalarıyla çözümler.
 
-- **Yerel Ağ (LAN) Birlikte Dinle**, aynı Wi-Fi ağındaki cihazların odaları keşfetmesine veya adresle katılmasına olanak tanır. Odaları oynatıcıdaki hoparlör düğmesinden, **Now Playing → More** (Şu An Çalınıyor → Daha Fazla) bölümünden veya **Settings → Listen Together** (Ayarlar → Birlikte Dinle) menüsünden yönetin. Sunucu sesi, kapak görselini ve şarkı sözlerini paylaşabilir. Üyeler varsayılan olarak oynatabilir ve duraklatabilir. **Progress** (İlerleme) izni hem parça atlamayı hem de sarmayı kontrol eder ve varsayılan olarak etkindir. Üyeler oda ses düzeyini görebilir ve kendi cihazlarının ses düzeyini ve zamanlama kaymasını ayarlayabilirler. Sunucu ses kontrolü izni verirse, üyeler tüm cihazları birlikte ayarlamak için oda ses düzeyi kaydırıcısını sürükleyebilir veya yalnızca sunucu cihazın ses düzeyini değiştirebilirler. İzin ayarları sunucu cihazda kaydedilir. LAN odaları bulut odalarından ayrı çalışır ve şu anda USB özel çıktısını desteklemez. Bkz. [modül dokümantasyonu](../modules/ltwlan/README.md).
+- **Yerel Ağ (LAN) Birlikte Dinle**, aynı Wi-Fi ağındaki cihazların odaları keşfetmesine veya adresle katılmasına olanak tanır. Odaları oynatıcıdaki hoparlör düğmesinden, **Şimdi Çalıyor → Diğer** bölümünden veya **Ayarlar → Birlikte Dinle** menüsünden yönetin. Sunucu sesi, kapak görselini ve şarkı sözlerini paylaşabilir. Üyeler varsayılan olarak oynatabilir ve duraklatabilir. **İlerleme** izni hem parça atlamayı hem de sarmayı kontrol eder ve varsayılan olarak etkindir. Üyeler oda ses düzeyini görebilir ve kendi cihazlarının ses düzeyini ve zamanlama kaymasını ayarlayabilirler. Sunucu ses kontrolü izni verirse, üyeler tüm cihazları birlikte ayarlamak için oda ses düzeyi kaydırıcısını sürükleyebilir veya yalnızca sunucu cihazın ses düzeyini değiştirebilirler. İzin ayarları sunucu cihazda kaydedilir. LAN odaları bulut odalarından ayrı çalışır ve şu anda USB özel çıktısını desteklemez. Bkz. [modül dokümantasyonu](../modules/ltwlan/README.md).
+
+### 🧩 Modlar
+
+- **Bir dosya, bir mod**: **Ayarlar → Modlar** sayfasında `.zip` veya `.js` dosyasını depolamadan veya bağlantıdan kurun. Bir anahtarla açılır, istediğiniz an kapatılır veya kaldırılır.
+- **On biri hazır gelir**: LX Music kaynakları, bayramlar, kar, dökülen yapraklar, çiseleyen yağmur, ateş böcekleri, havai fişek, dilek fenerleri, kutup ışığı, yıldızlı gökyüzü ve kapak dalgası.
+- **Neleri değiştirebilir**:
+  - İçerik: müzik kaynakları, şarkı sözleri, arama sonuçları, sıra, şarkı bilgileri, çalma listeleri, ana sayfa önerileri veya ana sayfanın tamamı.
+  - Görünüm: dinamik arka plan, efektler, şarkı değişirken kapağın hareketi, simgeler, tema rengi ve uygulama metinleri.
+  - Kullanım: dokunma hareketleri, titreşim, ses düzeyi, bas ve yankı gibi ses işlemleri.
+  - Arayüz: menü ögeleri, iletişim kutuları, ekranın altındaki kısa mesajlar, kendi sayfaları, üst çubukta düğmeler ve sekmeler; ana sayfada, listelerde ve oynatıcıda kartlar.
+- **Çalma listeleri ve hesaplar**: izin verirseniz mod yerel listelerinizi okuyup değiştirebilir, dinleme geçmişinizi ve indirmelerinizi görebilir, NetEase Cloud Music, Bilibili ve YouTube Music hesaplarınızdaki listeleri kullanabilir. Oturum bilgilerinizi asla alamaz.
+- **İzinler**: kurulumdan önce tek tek listelenir, sonradan değiştirilebilir. Fazlasını isteyen güncelleme önce sorar, modun yaptıkları **Etkinlik** bölümünde yazar.
+- **Kendiniz yazın**: yeni mod için adım adım rehber, tamamlama, denetim ve deneme çalıştırması olan bir düzenleyici, yapay zekâ uygulamaları için bağlantı. Bir modun birkaç dosyası olabilir ve tek bir ZIP olarak paylaşılır.
+
+Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 
 ### 🛟 Kararlılık ve tanılama
 
@@ -185,8 +207,8 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 ### YouTube Music
 
-- **Home** (Ana Sayfa) üzerinde YouTube Music önerilerini göstermek için **Settings → Language & Content** (Ayarlar → Dil ve içerik) bölümünden uluslararası modu etkinleştirin. **Explore** (Keşfet); şarkıları, videoları, sanatçıları, albümleri, öne çıkan çalma listelerini ve topluluk çalma listelerini destekler.
-- Uygulama dilini istediğiniz zaman değiştirebilirsiniz. Uluslararası mod açıkken aynı sayfada içerik dilinizi ve bölgenizi seçin. **Content & discovery** (İçerik ve keşif) altında çalma listelerinin nasıl önerileceğini ve müstehcen içeriklerin veya müzik videolarının gizlenip gizlenmeyeceğini seçin. Uluslararası ana ekrandaki dünya simgesi bu sayfayı açar. Sistem bölgesi Çin anakarasına ayarlı cihazlar, içerik dili için varsayılan olarak Basitleştirilmiş Çince ve içerik bölgesi için Japonya'yı kullanır.
+- Uygulama, Çin anakarasında olup olmadığınızı SIM kartınıza, sistem dilinize ve saat diliminize bakarak belirler. Bölgeyi **Ayarlar → Dil ve içerik → Bölge** altında kendiniz de seçebilirsiniz. **Uluslararası** seçiliyken **Ana sayfa** YouTube Music önerilerini gösterir; NetEase ve Bilibili, siz oturum açana kadar arka planda kalır. **Keşfet**; şarkıları, videoları, sanatçıları, albümleri, öne çıkan çalma listelerini ve topluluk çalma listelerini destekler.
+- Uygulama dilini istediğiniz zaman değiştirebilirsiniz. Bölge **Uluslararası** olarak seçiliyken aynı sayfada içerik dilinizi ve bölgenizi seçin. **İçerik ve keşif** altında çalma listelerinin nasıl önerileceğini ve müstehcen içeriklerin veya müzik videolarının gizlenip gizlenmeyeceğini seçin. Uluslararası ana ekrandaki dünya simgesi bu sayfayı açar. Sistem bölgesi Çin anakarasına ayarlı cihazlar, içerik dili için varsayılan olarak Basitleştirilmiş Çince ve içerik bölgesi için Japonya'yı kullanır.
 - Uygun oturum açılmış oturumlar otomatik olarak yenilenir. Hesap ayarları yenileme durumunu gösterir. Ağ ayarları HTTP ve SOCKS5 proxy'leri ile DNS over HTTPS (DoH) destekler.
 - İçerik erişimi platform kurallarına ve hesap izinlerine tabidir.
 
@@ -194,13 +216,19 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - Albümlere, şarkılara ve sanatçılara göz atın ve arama yapın; bir sanatçının albümlerini görüntüleyin.
 - Mevcut oynatıcıyı, kapak görsellerini ve şarkı sözlerini kullanır.
-- Yerel favorileri, çalma listesi yönetimini ve orijinal dosya çevrimdışı indirmelerini destekler.
-- Sınırlı testlere sahip önizleme aşamasındadır; sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
+- Yerel favorileri (isteğe bağlı olarak sunucuyla eşitlenir), orijinal dosya çevrimdışı indirmelerini ve sunucunuzdaki çalma listeleri ile puanları düzenlemeyi destekler.
+- Sınırlı testlere sahip önizleme aşamasındadır; Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
 ### QQ Music
 
-- **Now Playing** (Şu An Çalınıyor) meta verisi ve şarkı sözü tamamlama.
+- **Şimdi Çalıyor** meta verisi ve şarkı sözü tamamlama.
 - Oturum açma, oynatma veya kütüphane sayfaları yoktur.
+
+### Modlardan gelen kaynaklar
+
+- Kurduğunuz veya yazdığınız kaynak Keşfet, Kitaplık ve aramada görünür. Hesap gerekiyorsa **Ayarlar → Hesaplar** bölümünden oturum açın.
+- Kaynak kendi listelerine şarkı eklemeyi destekliyorsa oynatıcıdaki **Çalma listesine ekle** penceresinin üstünde ayrı bir grubu olur; oradan bir liste seçin veya yenisini oluşturun. Birden çok şarkı için önce şarkıları seçin, sonra menüyü kullanın.
+- Neyin aranıp çalınabileceğine ve listelerinin değiştirilip değiştirilemeyeceğine her mod kendisi karar verir. Uygulama hiçbir kaynak içermez ve önermez, bkz. [Modları kullanma](#modları-kullanma).
 
 ### Yerel Sesler
 
@@ -214,16 +242,16 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 ## Müzik sunucusuna bağlanma
 
 > [!WARNING]
-> Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
+> Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
-1. **Settings → Accounts → Music servers** (Ayarlar → Hesaplar → Müzik sunucuları) altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
+1. **Ayarlar → Hesaplar → Müzik sunucuları** altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
 2. `https://music.example.com:4533/navidrome/` gibi sunucunun temel adresini kullanın. Bağlantı noktaları ve ters proxy alt yolları sorunsuz çalışır; `/app/` ve `/rest/` kısımlarını eklemeyin.
-3. **Library → Music servers** (Kütüphane → Müzik sunucuları) bölümünü açın, bir profil seçin ve albümlere, şarkılara ve sanatçılara göz atın veya arama yapın. Albümlerini görmek için bir sanatçıyı açın.
+3. **Kitaplık → Müzik sunucuları** bölümünü açın, bir profil seçin ve albümlere, şarkılara, sanatçılara, çalma listelerine, favorilere ve türlere göz atın veya arama yapın. Bir sanatçıyı açtığınızda albümleri, sunucu biliyorsa biyografisi, popüler şarkıları ve benzer sanatçılar görünür. Çalma listeleri kendi listelerinizi ve diğer kullanıcıların sizinle paylaştıklarını içerir; favoriler sunucuda yıldızlanan şarkı, albüm ve sanatçılardır; albüm ve sanatçılar kendi sayfalarından favorilere eklenebilir. Şarkı menüsündeki “Benzer şarkıları çal”, o şarkıyla başlar ve sunucunun seçtiği benzer şarkılarla sürer; bunun için sunucunun Last.fm gibi bir hizmete bağlı olması gerekir.
 4. Kategorileri değiştirmek arama sorgunuzu korur; bir albümün içinde arama yapmak yalnızca o albümü filtreler.
-5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da yerel bir çalma listesine ekleyin.
+5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da bir çalma listesine ekleyin. Listeye ekleme ekranında uygulamadaki listeler ve şarkının sunucusunda değiştirebildiğiniz listeler görünür. Çalma listeleri kategorisinde sunucuda yeni liste oluşturabilir, listenin sağ üstündeki menüden adını değiştirebilir, paylaşabilir veya silebilir, şarkıları seçip kaldırabilirsiniz. Şarkı menüsündeki puan sunucuda saklanır. Bu değişiklikler hemen sunucuya yazılır ve diğer istemcilerde de görünür. Favoriler varsayılan olarak yalnızca uygulamada kalır. Favoriler kategorisinde veya **Ayarlar → Hesaplar** altında müzik sunucusu favori eşitlemesini açarsanız favorileriniz ile sunucuda yıldızlanan şarkılar aynı kalır: ilk eşitleme iki listeyi birleştirir, sonrasında bir taraftaki değişiklik diğerini de değiştirir.
 6. Şarkı sözleri önce sunucunun yapılandırılmış şarkı sözlerinden, ardından standart şarkı sözü uç noktasından gelir.
 7. Bir şarkıya uzun basın veya birkaç şarkı seçin, ardından **Download to local** (Yerele indir) seçeneğini seçin. Sunucu izin veriyorsa dosyalar orijinal biçimini korur; indirme yöneticisinde ilerleme ve yeniden denemeler yer alır.
-8. Tamamlanan indirmeler **Local music → Downloaded** (Yerel müzik → İndirilenler) altında görünür ve çevrimdışı olarak veya profili kaldırdıktan sonra bile çalınabilir kalır.
+8. Tamamlanan indirmeler **Yerel müzik → İndirildi** altında görünür ve çevrimdışı olarak veya profili kaldırdıktan sonra bile çalınabilir kalır.
 
 **Nasıl çalışır**
 
@@ -240,6 +268,72 @@ Protokol ve istemci davranışı için [API sözleşmesine](./music-server-api.m
 
 ---
 
+## Modları kullanma
+
+Mod, tek bir `.zip` veya `.js` dosyasıdır. Müzik kaynağı ekleyebilir, arka planı ve simgeleri değiştirebilir, görsel efekt ekleyebilir, şarkı sözlerini veya uygulama metinlerini düzenleyebilir, hatta ana sayfanın yerine geçebilir. Yeri: **Ayarlar → Modlar**.
+
+**Uygulamayla gelen modlar**
+
+LX Music sources ve Festivals açık, diğerleri kapalı gelir, istediğinizi açarsınız:
+
+- **LX Music sources**: LX Music için yazılmış özel kaynak betiklerini dosyadan veya bağlantıdan içe aktarır. Uygulama hiçbir kaynak betiği içermez ve önermez
+- **Festivals**: bayram günlerinde gezinme simgeleri değişir, ana sayfa başlığının yanına küçük bir süs gelir. **Always show** ayarıyla bir bayramın görünümünü bütün yıl kullanabilirsiniz
+- **Snowfall, Aurora** ve diğerleri: oynatıcı sayfasına efekt veya farklı bir arka plan ekler; miktarı ve rengi ayarlanır
+
+**Başkasının yazdığı modu kurma**
+
+1. **Dosyadan** veya **Bağlantıdan** seçin.
+2. Açılan sayfada istediği her izin, erişebileceği her site ve ZIP ise içindeki dosyalar yazar. Vermek istemediklerinizi kapatın.
+3. Kurun. İzinleri daha sonra modun sayfasından değiştirebilir, modu kapatabilir veya kaldırabilirsiniz. Kaldırınca kaydettiği veriler, ayarları ve oturumu da silinir; listelerinizdeki şarkıları kalır ama artık çalınamaz.
+
+Bir güncelleme yeni izin isterse önce size sorulur.
+
+Bir modu kullanırken kapalı bir izne ihtiyaç duyarsa uygulama size sorar. İki kez reddettikten sonra **Bir daha sorma** seçeneği de çıkar. Yeniden sorulmasını isterseniz modun sayfasında **Yeniden sor** düğmesine dokunun.
+
+**Bir moda güvenip güvenmemek**
+
+- Yalnızca görünümü değiştiren bir modun ağ iznine ihtiyacı yoktur
+- "Her web sitesine erişebilir", modun aldığı bilgiyi herhangi bir yere gönderebileceği anlamına gelir. LX betikleri yapıları gereği bunu ister, yalnızca güvendiklerinizi ekleyin
+- Modlar diğer platformlardaki oturum bilgilerinizi göremez ve telefonunuzdaki dosyaları okuyamaz. Ayrıntılar: [güvenlik notları](./mod/security_EN.md) (İngilizce)
+- Bir modun yüklendikten sonra ne yaptığını görmek için sayfasındaki **Etkinlik** bölümünü açın: bağlandığı siteler, değiştirdiği çalma listeleri ve reddedilen istekler zaman sırasıyla listelenir
+
+**Sık görülen izinler ne anlama gelir**
+
+Efekt, simge ve tema rengi gibi yalnızca görünümü değiştiren izinleri rahatça verebilirsiniz. Aşağıdakiler içeriğinize veya hesaplarınıza dokunur, dikkatle bakın. Diğerleri izin istenirken açıklanır:
+
+| İzin | Neye olanak tanır | Ne zaman verilir |
+|---|---|---|
+| İnternet erişimi | Listelenen sitelere erişir. "Her web sitesine erişebilir" yazıyorsa her yere bağlanabilir | Kaynak ve senkronizasyon gibi ağ gerektiren işler için |
+| Hesapta oturum açma | Oturum açma formuna yazdığınız hesap adı ve parola moda verilir | Yalnızca güvendiğiniz bir yazara, hangi platformda oturum açtığınızı bilerek |
+| Dinleme geçmişinizi okuma | Neyi, hangi gün, ne kadar dinlediğinizi görür | İstatistik modlarına. Ağ izni de varsa bunları dışarı gönderip göndermeyeceğini düşünün |
+| Platform hesaplarınızı görme, platform hesaplarınızı değiştirme | NetEase Cloud Music, Bilibili ve YouTube Music listelerinizi okur veya değiştirir | Listeleri platformlar arasında eşitlemek için. Oturum bilgilerinizi alamaz, şarkı çıkarmadan önce her seferinde sorar |
+| Çalma listelerinizi değiştirme | Liste oluşturur, yeniden adlandırır, sıralar, şarkı ekler ve çıkarır | Liste düzenleyen modlara. Liste silmeden önce her zaman sorulur |
+| Arayüz metinlerini değiştirme | Düğme adları dahil uygulama metinlerini değiştirir | Çeviri modlarına. Mod yönetimi ve izin sayfaları etkilenmez |
+| Ana sayfayı devralma | Ana sayfada kendi sayfasını gösterir veya bölümlerin sırasını belirler | Farklı bir ana sayfa istediğinizde. Uygulamanın kendi ana sayfasına başlık çubuğundan ve ayarlardan dönülür, ana sayfa ayarlarınız korunur |
+| Port açma, yerel ağ için port | Telefondaki diğer uygulamalar veya aynı Wi-Fi ağındaki cihazlar modu kullanabilir | Web'den kumanda veya kısayollar için, yalnızca güvendiğiniz ağlarda |
+
+**Bir mod ana sayfayı devraldığında**
+
+Ana sayfayı devralma izni olan bir mod orada kendi sayfasını gösterebilir. Ayarlardaki ana sayfa seçenekleri o sırada soluk görünür; üstte hangi modun yönettiği yazar, altta o modun kendi ayarları listelenir. Uygulamanın kendi ana sayfasına aynı yerden dönebilirsiniz. Modu kapatmak, kaldırmak veya izni geri almak da aynı sonucu verir ve eski ayarlarınız yerinde durur. Yalnızca sırayı değiştiren modlar bu seçenekleri kapatmaz.
+
+**Bir kaynak şarkının çalınamadığını söylediğinde**
+
+Bazı kaynaklar nedenini yazar: yalnızca önizleme vardır, üyelik gerekir veya şarkı bölgenizde sunulmaz. Yanında oturum açtıran veya açıklamayı gösteren bir düğme olabilir. Önizleme olarak işaretlenen şarkı, tam şarkı olarak önbelleğe alınmaz. Bu metinleri mod yazar, uygulama yalnızca gösterir.
+
+**Kaynakları sıralama**
+
+Keşfet sayfasında bir kaynak sekmesine uzun basıp sürükleyin. Mod kaynakları da kendi aralarında aynı şekilde sıralanır. Keşfet her zaman ilk sıradaki kaynakla açılır.
+
+**Kaynak kodunu düzenleme**
+
+Her modun sayfasından kodu açılıp düzenlenebilir, kaydedince hemen geçerli olur. Uygulamayla gelen modlar ilk hâline döndürülebilir. Kendi modunuzu yazmak için **Yeni mod** düğmesine dokunun, uygulama adım adım yol gösterir. Ayrıntılar için [telefonda mod yazma](./mod/editor_EN.md) ve [geliştirici belgelerine](./mod/README_EN.md) bakın (İngilizce).
+
+**Bir sorun çıkarsa**
+
+Üç kez hata veren mod kapatılır, nedeni sayfasında yazar. Uygulama açılamazsa güvenli mod gelir ve oradan bütün modlar tek düğmeyle kapatılır.
+
+---
+
 ## Senkronizasyon
 
 NeriPlayer, meta verileri **kendi** GitHub deponuza veya bir WebDAV uzak dosyasına senkronize edebilir. Uygulama içinden oluşturulan depolar varsayılan olarak gizlidir ve mevcut bir depoyu da bağlayabilirsiniz.
@@ -248,10 +342,10 @@ NeriPlayer, meta verileri **kendi** GitHub deponuza veya bir WebDAV uzak dosyas�
 
 ### Kullanım
 
-1. **Settings** (Ayarlar) içinde **Backup & Restore** (Yedekleme ve Geri Yükleme) bölümünü açın.
+1. **Ayarlar** içinde **Yedekleme ve geri yükleme** bölümünü açın.
 2. GitHub için `repo` kapsamına sahip bir Personal Access Token oluşturun.
 3. Belirteci doğrulayın, ardından varsayılan gizli depoyu oluşturun veya mevcut bir depoyu bağlayın.
-4. Otomatik senkronizasyonu etkinleştirin veya **Sync now** (Şimdi senkronize et) seçeneğine dokunun.
+4. Otomatik senkronizasyonu etkinleştirin veya **Şimdi senkronize et** seçeneğine dokunun.
 
 Yeni kurulumlar doğrudan V5 kullanır. Güncellemeden sonra bir iletişim kutusu tüm cihazların güncellendiğini onaylamanızı ister ve onaylayana kadar senkronizasyon duraklatılır. Önce senkronizasyona katılan her cihazı güncelleyin, ardından adresi taşımak için onaylayın ve hemen senkronize edin.
 
@@ -280,7 +374,7 @@ Sunucu **Cloudflare Workers** ve **Durable Objects** üzerinde çalışır ve We
 
 [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/TheSmallHanCat/NeriPlayer-LTW)
 
-Uygulamanın **Settings** (Ayarlar) bölümünde sunucu adresini belirleyebilir, kullanılabilirliği test edebilir ve yerel Birlikte Dinle kimliğini sıfırlayabilirsiniz.
+Uygulamanın **Ayarlar** bölümünde sunucu adresini belirleyebilir, kullanılabilirliği test edebilir ve yerel Birlikte Dinle kimliğini sıfırlayabilirsiniz.
 
 - Oda kimlikleri 6 okunabilir karakterden oluşur.
 - Takma adlar 1–24 karakterdir: Çince, Latin harfleri ve rakamlar.
@@ -305,7 +399,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 
 ### USB özel çıktısı
 
-- Uyumlu bir DAC ve ön plan servisi gerektirir. Ekran kapalıyken oynatma durursa, **Settings** (Ayarlar) içinde istendiği gibi pil ve arka plan kısıtlamalarını kaldırın.
+- Uyumlu bir DAC ve ön plan servisi gerektirir. Ekran kapalıyken oynatma durursa, **Ayarlar** içinde istendiği gibi pil ve arka plan kısıtlamalarını kaldırın.
 - UAC2 eşzamansız modu tek bir açık geri bildirim uç noktası ve desteklenen bir saat topolojisi gerektirir; örtülü geri bildirim ve doğrulanamayan topolojiler desteklenmez.
 - Sistem ses çıktısını kullanmak için USB özel modunu kapatın.
 - Telefon ve DAC uyumluluğu gerçek cihaz kontrolleri gerektirir.
@@ -332,7 +426,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 ### Platform kapsamı
 
 - Bilibili tam bir video keşif akışına değil, arama, favoriler, koleksiyonlar ve ses oynatmaya odaklanır.
-- QQ Music yalnızca **Now Playing** (Şu An Çalınıyor) meta verisi ve şarkı sözü tamamlama için kullanılır.
+- QQ Music yalnızca **Şimdi Çalıyor** meta verisi ve şarkı sözü tamamlama için kullanılır.
 
 ### Senkronizasyon ve dışa aktarma
 
@@ -343,7 +437,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 ### Diğer
 
 - Uzun ses konum belleği hiçbir zaman sizin ayarladığınız başlangıç konumunu geçersiz kılmaz ve üçüncü taraf platform geçmişine geri yazılmaz.
-- Dinleme geçmişi senkronizasyonu (varsayılan olarak kapalıdır) **Settings → Accounts** (Ayarlar → Hesaplar) bölümünden platform başına açılır. Bir NetEase şarkısı 30 saniye sonra veya bittiğinde dinleme kayıtlarına ve sıralamalara sayılır; Bilibili oynatma ilerlemesini alır ve hesapta Bilibili geçmişi duraklatılmışken hiçbir şey gönderilmez. Başarısız bildirimler oynatmayı asla etkilemez ve yeniden denenmez.
+- Dinleme geçmişi senkronizasyonu (varsayılan olarak kapalıdır) **Ayarlar → Hesaplar** bölümünden platform başına açılır. Bir NetEase şarkısı 30 saniye sonra veya bittiğinde dinleme kayıtlarına ve sıralamalara sayılır; Bilibili oynatma ilerlemesini alır ve hesapta Bilibili geçmişi duraklatılmışken hiçbir şey gönderilmez. Başarısız bildirimler oynatmayı asla etkilemez ve yeniden denenmez.
 - Bilibili SponsorBlock herkese açık bir API'yi sorgular ve Birlikte Dinle odalarında devre dışıdır.
 
 ---
@@ -355,7 +449,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 - Önbellek, indirmeler, yerel çalma listeleri, geçmiş, oynatma istatistikleri, ayarlar ve kimlik doğrulama verileri cihazda saklanır.
 - Çalma listeleri, favoriler, geçmiş ve oynatma istatistikleri gibi meta veriler yalnızca GitHub veya WebDAV senkronizasyonunu etkinleştirdiğinizde senkronize edilir.
 - Ses önbelleği, indirilen dosyalar, çerezler ve oynatma belirteçleri asla geliştiriciye yüklenmez.
-- Oynatma geçmişi ve istatistikler varsayılan olarak üçüncü taraf platformlara gönderilmez. Yalnızca **Settings → Accounts** (Ayarlar → Hesaplar) bölümünden dinleme geçmişi senkronizasyonunu etkinleştirdikten sonra şarkı / video kimlikleri, dinleme süresi ve oynatma ilerlemesi hesabınız altında NetEase Cloud Music veya Bilibili'ye gönderilir.
+- Oynatma geçmişi ve istatistikler varsayılan olarak üçüncü taraf platformlara gönderilmez. Yalnızca **Ayarlar → Hesaplar** bölümünden dinleme geçmişi senkronizasyonunu etkinleştirdikten sonra şarkı / video kimlikleri, dinleme süresi ve oynatma ilerlemesi hesabınız altında NetEase Cloud Music veya Bilibili'ye gönderilir.
 - Yapılandırma dışa aktarmaları varsayılan olarak oturum açma durumunu hariç tutar; dahil edilmesi kimlik doğrulama ve senkronizasyon bilgilerini dışa aktarır, bu nedenle bir parola belirleyin ve gizli tutun.
 - Android sistem bulut yedeklemesi ve cihaz aktarımı varsayılan olarak devre dışıdır.
 - Üçüncü taraf platformlardaki erişim günlükleri ve risk kontrol politikaları o platformların kendi gizlilik politikaları kapsamında ele alınır.
@@ -364,7 +458,8 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 
 ## Hata bildirimi
 
-- Önce geliştirici modunu etkinleştirin (**Settings** (Ayarlar) içinde **version number** (sürüm numarası) alanına 7 kez dokunun). Bu işlem düz dosya günlüğünü açar ve çökme günlükleri ayrı olarak kaydedilir.
+- Önce geliştirici modunu etkinleştirin (**Ayarlar** içinde **sürüm numarası** alanına 7 kez dokunun). Bu işlem düz dosya günlüğünü açar ve çökme günlükleri ayrı olarak kaydedilir.
 - İşletim sistemi sürümü, cihaz modeli, uygulama sürümü, yeniden oluşturma adımları ve ilgili günlüklerle bir [issue](https://github.com/cwuom/NeriPlayer/issues) açın.
+- iOS önizlemesi için [bu formu](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml) kullanın. Günlük **Ayarlar → Genel → Çalışma günlükleri** altındadır; uygulamayı kapatmadan önce dışa aktarıp ekleyin.
 - Windows'ta günlükleri filtreleme: `adb logcat | findstr NeriPlayer`
 - Linux / macOS'ta günlükleri filtreleme: `adb logcat | grep NeriPlayer`

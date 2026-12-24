@@ -113,7 +113,8 @@ object SyncPlaybackStatsMergePolicy {
             albumId = newer.albumId,
             counterBaseListenMs = counter.baseListenMs,
             counterBasePlayCount = counter.basePlayCount,
-            counterShards = counter.shards
+            counterShards = counter.shards,
+            moods = SyncTrackMoodPolicy.merge(existing.moods, stat.moods)
         )
     }
 

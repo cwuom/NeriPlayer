@@ -43,6 +43,8 @@ class LocalScanPreviewPolicyTest {
         assertTrue(meaningful(bare.copy(coverUrl = "content://cover")))
         assertTrue(meaningful(bare.copy(originalCoverUrl = "content://original")))
         assertFalse(meaningful(bare.copy(coverUrl = " ", originalCoverUrl = "")))
+        // 扫描时和预览时的界面语言可能不同
+        assertFalse(meaningful(bare.copy(artist = "未知艺术家")))
     }
 
     @Test

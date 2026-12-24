@@ -9,5 +9,9 @@ internal data class ResolvedDownloadSource(
     val streamType: YouTubePlayableStreamType = YouTubePlayableStreamType.DIRECT,
     val contentLength: Long? = null,
     val durationMs: Long? = null,
-    val contentMd5: String? = null
+    val contentMd5: String? = null,
+    /** 同一首歌的备用地址，前一个取不到时依次再试 */
+    val candidateUrls: List<String> = emptyList(),
+    /** 来源给这个文件的编号。地址换了、编号没变就还是同一个文件，下到一半的可以接着下 */
+    val contentId: String? = null
 )

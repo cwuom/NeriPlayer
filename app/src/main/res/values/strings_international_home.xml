@@ -1,19 +1,19 @@
 <resources>
-    <string name="youtube_content_page">内容与发现</string>
-    <string name="youtube_featured_playlists">精选歌单</string>
-    <string name="youtube_community_playlists">社区歌单</string>
-    <string name="youtube_home_no_items">当前内容偏好和首页设置下暂无推荐。</string>
-    <string name="youtube_explore_no_playlists">当前没有可显示的歌单。可以搜索歌曲、艺人或专辑。</string>
-    <string name="international_home_all">全部</string>
-    <string name="international_home_offline">离线模式</string>
-    <string name="international_home_disabled">YouTube Music 已关闭</string>
-    <string name="international_home_open_general">打开通用设置</string>
-    <string name="international_home_no_category">已加载的推荐中没有此类内容。</string>
-    <string name="international_home_no_history">暂无最近播放</string>
-    <string name="youtube_sign_in">登录 YouTube</string>
-    <string name="home_feed_failed_title">推荐加载失败</string>
-    <string name="home_feed_empty_title">暂无推荐</string>
-    <string name="home_feed_offline_hint">关闭离线模式后会显示在线推荐</string>
-    <string name="home_feed_disabled_hint">在通用设置中打开 YouTube 后会显示推荐</string>
-    <string name="home_feed_retry">重试</string>
+    <string name="youtube_content_page">Content and discovery</string>
+    <string name="youtube_featured_playlists">Featured playlists</string>
+    <string name="youtube_community_playlists">Community playlists</string>
+    <string name="youtube_home_no_items">Nothing matches your content settings</string>
+    <string name="youtube_explore_no_playlists">No playlists to show. Try searching.</string>
+    <string name="international_home_all">All</string>
+    <string name="international_home_offline">Offline mode</string>
+    <string name="international_home_disabled">YouTube Music is turned off</string>
+    <string name="international_home_open_general">Open general settings</string>
+    <string name="international_home_no_category">No matches in the recommendations loaded so far.</string>
+    <string name="international_home_no_history">No recent listening</string>
+    <string name="youtube_sign_in">Sign in to YouTube</string>
+    <string name="home_feed_failed_title">Couldn\'t load recommendations</string>
+    <string name="home_feed_empty_title">No recommendations yet</string>
+    <string name="home_feed_offline_hint">Turn off offline mode to see online recommendations.</string>
+    <string name="home_feed_disabled_hint">Turn on YouTube in Settings to see recommendations</string>
+    <string name="home_feed_retry">Retry</string>
 </resources>

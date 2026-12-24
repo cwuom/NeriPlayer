@@ -167,6 +167,25 @@ class ManagedDownloadScanDeleteSafetyTest {
         ) delay(50.milliseconds)
     }
 
+    @Test fun startupCleanupSurvivesLossOfPermissionForOneMetadataFile() = runBlocking {
+        val receipt = seed("legacy")
+        seed("other")
+        val before = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
+        assertEquals(2, before.metadataByAudioName.size)
+        context.contentResolver.call(treeUri, ManagedDownloadMigrationTestDocumentProvider.METADATA_READ_FAULT,
+            receipt.uri.toString(), Bundle().apply { putString("fault", "permission"); putInt("remaining", 1) })
+
+        val cleanup = ManagedDownloadStorage.bootstrapForTest().scheduleUnfinalizedDownloadArtifactCleanup(context)
+        withTimeout(15_000L) { cleanup.join() }
+
+        assertFalse("the background cleanup must finish without an uncaught failure", cleanup.isCancelled)
+        assertEquals(1, counts().getInt("metadataReadFaults"))
+        assertTrue(receipt.exists())
+        assertNotNull(root.findFile("legacy.mp3"))
+        assertEquals(before.metadataByAudioName, ManagedDownloadStorage.cachedDownloadLibrarySnapshot(context)?.metadataByAudioName)
+        assertNotNull(ManagedDownloadStorage.readText(context, receipt.uri.toString()))
+    }
+
     @Test fun unavailableMetadataPreservesPublishedSnapshotUntilRetry() = runBlocking {
         val metadataA = seed("a")
         seed("b")

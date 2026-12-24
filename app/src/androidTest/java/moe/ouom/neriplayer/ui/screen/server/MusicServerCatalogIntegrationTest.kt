@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicClient
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
@@ -218,16 +219,20 @@ class MusicServerCatalogIntegrationTest {
         assertEquals("catalog must not repeat source identities", identity.size, identity.distinct().size)
         assertTrue("catalog must have a successful persistence timestamp", page.savedAtMs > 0L)
         when (category) {
-            ServerLibraryCategory.ALBUMS -> assertTrue(page.albums.all { it.profileId == profileId })
-            ServerLibraryCategory.SONGS -> assertTrue(page.songs.all { ServerSongRef.from(it)?.profileId == profileId })
-            ServerLibraryCategory.ARTISTS -> assertTrue(page.artists.all { it.profileId == profileId })
+            ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+            ServerLibraryCategory.FAVORITE_ALBUMS ->
+                assertTrue(page.albums.all { it.profileId == profileId })
+            ServerLibraryCategory.RADIO -> assertTrue(page.songs.all { ServerRadioRef.from(it)?.profileId == profileId })
+            ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> assertTrue(page.songs.all { ServerSongRef.from(it)?.profileId == profileId })
+            ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> assertTrue(page.artists.all { it.profileId == profileId })
         }
     }
 
     private fun catalogIdentity(page: ServerBrowsePage, category: ServerLibraryCategory): List<String> = when (category) {
-        ServerLibraryCategory.ALBUMS -> page.albums.map { it.id }
-        ServerLibraryCategory.SONGS -> page.songs.map { it.stableKey() }
-        ServerLibraryCategory.ARTISTS -> page.artists.map { it.id }
+        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+        ServerLibraryCategory.FAVORITE_ALBUMS -> page.albums.map { it.id }
+        ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES, ServerLibraryCategory.RADIO -> page.songs.map { it.stableKey() }
+        ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> page.artists.map { it.id }
     }
 
     private fun openDatabase(name: String) = Room.databaseBuilder(context, NeriUserDataDatabase::class.java, name).build()

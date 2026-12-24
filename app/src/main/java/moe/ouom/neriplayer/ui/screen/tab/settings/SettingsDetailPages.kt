@@ -9,7 +9,6 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -20,6 +19,9 @@ import moe.ouom.neriplayer.data.settings.background.BackgroundImageStorage
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.screen.mod.ModsPageState
+import moe.ouom.neriplayer.ui.screen.mod.modPageItems
+import moe.ouom.neriplayer.ui.screen.mod.rememberModsPageState
 import moe.ouom.neriplayer.ui.screen.server.MusicServerSettingsContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.about.settingsAboutPageItems
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.BackgroundImagePickerPort
@@ -28,8 +30,8 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberSettingsBac
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.AudioEffectsSettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountAuthController
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsLoginExpandedContent
-import moe.ouom.neriplayer.ui.screen.tab.settings.auth.rememberSettingsAccountAuthController
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.accountProfilesActiveState
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.rememberSettingsAccountAuthController
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.ObserveSettingsBackupPlaylistCount
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsBackupRemoteDialogPort
 import moe.ouom.neriplayer.ui.screen.tab.settings.backup.SettingsBackupTransferController
@@ -61,6 +63,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberSettingsStorag
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.settingsStorageCacheDetailsItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.settingsAppUpdatePageItems
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostBindings
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** The controllers behind the detail pages. They outlive any single page, so leaving one keeps its work going. */
 @Stable
@@ -73,6 +76,7 @@ internal class SettingsDetailPages(
     val downloadDirectory: DownloadDirectorySettingsController,
     val listenTogether: SettingsListenTogetherController,
     val heartbeat: HeartbeatDislikePageState,
+    val mods: ModsPageState,
     val message: SettingsMessages
 )
 
@@ -94,7 +98,7 @@ internal fun rememberSettingsDetailPages(
     onOpenDownloadManager: () -> Unit
 ): SettingsDetailPages {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val message = remember(context) { SettingsMessages { AppFeedback.show(context = context, message = it) } }
     val downloadDirectory = rememberDownloadDirectorySettingsController(
         downloadDirectoryUri = bindings.state.other.storage.downloadDirectoryUri,
@@ -134,6 +138,7 @@ internal fun rememberSettingsDetailPages(
             onMessage = { AppFeedback.showToast(context = context, message = it) }
         ),
         heartbeat = rememberHeartbeatDislikePageState(activePage),
+        mods = rememberModsPageState(activePage),
         message = message
     )
 }
@@ -184,6 +189,7 @@ private fun ownLayoutPages(pages: SettingsDetailPages): Map<SettingsPage, LazyLi
     val bindings = pages.cards.bindings
     return floatingLyricsDetailPageItems(bindings.state.lyrics, bindings.lyricsActions) +
         heartbeatDetailPageItems(pages.heartbeat) +
+        modPageItems(pages.mods) +
         accountAndSyncPages(pages) +
         devicePages(pages) +
         appPages(pages)

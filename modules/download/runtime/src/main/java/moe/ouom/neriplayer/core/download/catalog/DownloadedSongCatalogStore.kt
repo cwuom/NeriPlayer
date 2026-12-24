@@ -14,7 +14,8 @@ import moe.ouom.neriplayer.common.io.writeUtf8Atomically
 internal class DownloadedSongCatalogStore(
     private val cacheFileName: String,
     private val snapshotCacheKeyProvider: (Context) -> String,
-    private val loggerTag: String
+    private val loggerTag: String,
+    private val backupPace: DownloadedSongCatalogBackupPace = DownloadedSongCatalogBackupPace()
 ) {
     fun restore(context: Context): List<DownloadedSong>? {
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -101,6 +102,21 @@ internal class DownloadedSongCatalogStore(
         }
     }
 
+    /** 距离补写完整备份还有多久，没有待写内容时为 null */
+    fun pendingBackupDelayMs(): Long? = backupPace.pendingDelayMs()
+
+    fun flushPendingBackup(context: Context) {
+        runCatching {
+            runBlocking(Dispatchers.IO) { roomStore(context).flushPendingBackup() }
+        }.onFailure { error ->
+            // 待写文件仍在，下次启动照样能恢复，下一次变化会重写整份备份
+            NPLogger.e(loggerTag, "补写完整下载目录备份失败", error)
+        }
+    }
+
+    /** 有增量被丢弃时调用，下一次落盘直接重写整份备份 */
+    fun requireFullBackup() = backupPace.requireFullBackup()
+
     fun persistConfirmedEmpty(context: Context): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
             NPLogger.w(loggerTag, "主线程拒绝同步写入空下载歌曲目录")
@@ -137,10 +153,11 @@ internal class DownloadedSongCatalogStore(
             "$cacheFileName$MANAGED_LIBRARY_CATALOG_BACKUP_SUFFIX"
         )
         if (backupFile.isFile) {
-            readManagedCatalogBackupFile(backupFile, rootKey)?.let { return it }
+            readManagedCatalogBackupWithPending(backupFile, rootKey)?.let { return it }
             NPLogger.w(loggerTag, "完整下载目录备份无效，回退旧下载歌曲目录: ${backupFile.name}")
         }
         return restoreLegacyCatalog(appContext, rootKey)
+            ?.let { songs -> mergePendingCatalogBackup(backupFile, rootKey, songs) }
     }
 
     private fun restoreLegacyCatalog(
@@ -168,7 +185,10 @@ internal class DownloadedSongCatalogStore(
             appContext.filesDir,
             "$cacheFileName$MANAGED_LIBRARY_CATALOG_BACKUP_SUFFIX"
         )
-        if (!writeManagedCatalogBackupFile(backupFile, rootKey, songs)) {
+        val backupWritten = replaceManagedCatalogBackup(backupFile, rootKey, songs)
+        // 这里绕过了 Room 仓库，要丢掉更早的待写快照，免得它稍后盖回来
+        backupPace.onBackupWritten(rootKey, backupWritten)
+        if (!backupWritten) {
             NPLogger.w(
                 loggerTag,
                 "写入完整下载目录备份失败，保留旧下载歌曲目录: ${backupFile.name}"
@@ -183,7 +203,8 @@ internal class DownloadedSongCatalogStore(
             database = NeriUserDataDatabase.getInstance(appContext),
             cacheFileName = cacheFileName,
             snapshotCacheKeyProvider = snapshotCacheKeyProvider,
-            loggerTag = loggerTag
+            loggerTag = loggerTag,
+            backupPace = backupPace
         )
     }
 }

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">Mutlu</string>
+    <string name="music_mood_energetic">Enerjik</string>
+    <string name="music_mood_euphoric">Coşkulu</string>
+    <string name="music_mood_passionate">Tutkulu</string>
+    <string name="music_mood_confident">Özgüvenli</string>
+    <string name="music_mood_sweet">Tatlı</string>
+    <string name="music_mood_romantic">Romantik</string>
+    <string name="music_mood_healing">İyileştirici</string>
+    <string name="music_mood_relaxed">Rahat</string>
+    <string name="music_mood_calm">Sakin</string>
+    <string name="music_mood_dreamy">Düşsel</string>
+    <string name="music_mood_longing">Özlem dolu</string>
+    <string name="music_mood_lonely">Yalnız</string>
+    <string name="music_mood_sad">Hüzünlü</string>
+    <string name="music_mood_heartbroken">Kalbi kırık</string>
+    <string name="music_mood_melancholy">Melankolik</string>
+    <string name="music_mood_tense">Gergin</string>
+    <string name="track_insight_jump_to_chorus">Nakarata atla</string>
+    <string name="track_insight_mood_title">Müzik ruh hali</string>
+    <string name="track_insight_mood_coverage">%2$s şarkıdan %1$s tanesi tanındı</string>
+    <string name="track_insight_mood_tags">Türler ve etiketler</string>
+    <string name="track_insight_mood_spectrum">Ruh hali dağılımı: %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">Kaynak: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">Kaynaklar: nakarat %1$s, ruh hali %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">Nakarat: %1$s</string>
+</resources>

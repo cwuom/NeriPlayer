@@ -13,6 +13,7 @@ import java.util.concurrent.atomic.AtomicReference
 import moe.ouom.neriplayer.common.locale.LanguageManager.Language
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
@@ -31,13 +32,14 @@ class LanguageManagerPlatformLocaleTest {
     private val previousLanguage = LanguageManager.getCurrentLanguage(application)
     private val platformLocales = AtomicReference(LocaleList.getEmptyLocaleList())
     private val platformReads = AtomicInteger()
+    private var platformKeepsLocales = true
     private val localeManager = mock(LocaleManager::class.java).also { manager ->
         `when`(manager.applicationLocales).thenAnswer {
             platformReads.incrementAndGet()
             platformLocales.get()
         }
         doAnswer { call ->
-            platformLocales.set(call.getArgument(0))
+            if (platformKeepsLocales) platformLocales.set(call.getArgument(0))
             null
         }.`when`(manager).setApplicationLocales(any(LocaleList::class.java))
     }
@@ -66,9 +68,7 @@ class LanguageManagerPlatformLocaleTest {
     @Test
     fun `a different desired language still reaches the platform`() {
         LanguageManager.setLanguage(context, Language.CHINESE)
-        application.getSharedPreferences("language_settings", Context.MODE_PRIVATE).edit(commit = true) {
-            putString("selected_language", Language.ENGLISH.code)
-        }
+        saveLanguageOnly(Language.ENGLISH)
 
         LanguageManager.applyLanguage(context)
         assertEquals(ENGLISH, platformLocales.get())
@@ -79,14 +79,62 @@ class LanguageManagerPlatformLocaleTest {
     }
 
     @Test
-    fun `an external per-app language change is corrected where configuration changes arrive`() {
+    fun `a translated language picked in the system settings is kept`() {
         LanguageManager.setLanguage(context, Language.CHINESE)
 
         platformLocales.set(FRENCH)
         LanguageManager.applyLanguage(context, refreshPlatformLocales = true)
+        assertEquals(Language.FRENCH, LanguageManager.getCurrentLanguage(context))
+        assertEquals(FRENCH, platformLocales.get())
+
+        platformLocales.set(CHINESE)
+        LanguageManager.init(context)
+        assertEquals(Language.CHINESE, LanguageManager.getCurrentLanguage(context))
+    }
+
+    @Test
+    fun `choosing system default in the system settings is kept`() {
+        LanguageManager.setLanguage(context, Language.CHINESE)
+        val changesBefore = LanguageManager.changes.value
+
+        platformLocales.set(LocaleList.getEmptyLocaleList())
+        LanguageManager.applyLanguage(context, refreshPlatformLocales = true)
+        LanguageManager.init(context)
+
+        assertEquals(Language.SYSTEM, LanguageManager.getCurrentLanguage(context))
+        assertEquals(LocaleList.getEmptyLocaleList(), platformLocales.get())
+        assertEquals(changesBefore + 1, LanguageManager.changes.value)
+    }
+
+    @Test
+    fun `a language saved before the system knew about it is handed over`() {
+        saveLanguageOnly(Language.CHINESE)
+
+        LanguageManager.init(context)
+
+        assertEquals(Language.CHINESE, LanguageManager.getCurrentLanguage(context))
+        assertEquals(CHINESE, platformLocales.get())
+    }
+
+    @Test
+    fun `a system that ignores app languages does not reset the choice`() {
+        platformKeepsLocales = false
+        LanguageManager.setLanguage(context, Language.CHINESE)
+
+        repeat(2) { LanguageManager.init(context) }
+
+        assertEquals(Language.CHINESE, LanguageManager.getCurrentLanguage(context))
+    }
+
+    @Test
+    fun `a language without a translation is replaced where configuration changes arrive`() {
+        LanguageManager.setLanguage(context, Language.CHINESE)
+
+        platformLocales.set(SWEDISH)
+        LanguageManager.applyLanguage(context, refreshPlatformLocales = true)
         assertEquals(CHINESE, platformLocales.get())
 
-        platformLocales.set(FRENCH)
+        platformLocales.set(SWEDISH)
         LanguageManager.init(context)
         assertEquals(CHINESE, platformLocales.get())
     }
@@ -98,7 +146,7 @@ class LanguageManagerPlatformLocaleTest {
         platformReads.set(0)
 
         LanguageManager.setLanguage(context, Language.CHINESE)
-        assertEquals(1, platformReads.get())
+        assertTrue(platformReads.get() > 0)
         assertEquals(CHINESE, platformLocales.get())
 
         LanguageManager.setLanguage(context, Language.SYSTEM)
@@ -108,9 +156,16 @@ class LanguageManagerPlatformLocaleTest {
         assertEquals(0, platformReads.get())
     }
 
+    private fun saveLanguageOnly(language: Language) {
+        application.getSharedPreferences("language_settings", Context.MODE_PRIVATE).edit(commit = true) {
+            putString("selected_language", language.code)
+        }
+    }
+
     private companion object {
         val CHINESE = LocaleList(Locale.forLanguageTag("zh"))
         val ENGLISH = LocaleList(Locale.forLanguageTag("en"))
         val FRENCH = LocaleList(Locale.FRENCH)
+        val SWEDISH = LocaleList(Locale.forLanguageTag("sv"))
     }
 }

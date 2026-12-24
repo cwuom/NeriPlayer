@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_language">預設內容語言</string>
+    <string name="youtube_content_country">預設內容國家或地區</string>
+    <string name="youtube_content_automatic">自動（%1$s）</string>
+    <string name="youtube_content_hide_explicit">隱藏露骨內容</string>
+    <string name="youtube_content_hide_videos">隱藏音樂影片</string>
+</resources>

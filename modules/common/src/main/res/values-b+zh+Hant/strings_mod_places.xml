@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_places_title">顯示在哪裡</string>
+    <string name="mod_permission_menu_desc">在歌曲、歌單、專輯和歌手的選單中加入操作</string>
+    <string name="mod_permission_bar">在應用程式裡加入按鈕、標籤和卡片</string>
+    <string name="mod_permission_bar_desc">可以在標題列加入按鈕，在媒體庫和探索中加入標籤，並在首頁、歌單、播放頁的更多面板等地方放小卡片。放不下的按鈕會收進選單，不會擠掉應用程式自己的</string>
+</resources>

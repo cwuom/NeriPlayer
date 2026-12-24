@@ -1,0 +1,92 @@
+package moe.ouom.neriplayer.ui.screen.server.album
+
+import android.app.Application
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.screen.mod.list.FakeListMods
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w400dp-h1200dp")
+class RemoteSongCollectionScreenTest {
+    private val rule = createComposeRule()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(SettingsAppRule()).around(rule)
+
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val songs = List(3) { SongItem(it + 1L, "歌曲 $it", "歌手", "专辑", 0L, 200_000L, null, channelId = "a.b", audioId = "$it") }
+    private val played = ArrayList<Int>()
+
+    private fun show(description: String) {
+        val page = RemoteSongCollection(
+            "mod-album:a.b:1", "叶惠美", "", null, songs, loading = false, error = null, onRetry = {}, about = RemoteCollectionAbout(emptyList(), description)
+        )
+        rule.setContent {
+            FakeListMods { items, _ -> items }.Provide { MaterialTheme { RemoteSongCollectionScreen(page, {}, { _, index -> played += index }, false) } }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun tap(description: Int) = rule.onNodeWithContentDescription(context.getString(description)).performClick()
+
+    /** 每首歌后面也有同名的按钮，最上面的才是顶栏那个 */
+    private fun openMenu() {
+        val buttons = rule.onAllNodesWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
+        val tops = buttons.fetchSemanticsNodes().map { it.boundsInRoot.top }
+        buttons[tops.indexOf(tops.min())].performClick()
+        rule.waitForIdle()
+    }
+
+    private fun shown(text: String) = rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().size
+
+    @Test
+    fun theDescriptionWaitsInTheMenu() {
+        show(" 第四张专辑 \n")
+        assertEquals("the songs come first", 0, shown("第四张专辑"))
+        openMenu()
+        rule.onNodeWithText("详情", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("第四张专辑", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals("the menu is closed", 0, shown("详情"))
+    }
+
+    @Test
+    fun withoutADescriptionThereIsNothingToOpen() {
+        show(" ")
+        openMenu()
+        rule.onNodeWithText(context.getString(CoreCommonR.string.download_manager), useUnmergedTree = true).assertExists()
+        assertEquals(0, shown("详情"))
+    }
+
+    @Test
+    fun songsAreChosenWithTheButtonAboveThem() {
+        show("")
+        tap(CoreCommonR.string.playlist_multi_select)
+        rule.onNodeWithText("歌曲 1", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals("a tap chooses the song", emptyList<Int>(), played)
+        assertEquals(1, shown(context.resources.getQuantityString(AppR.plurals.common_selected_count, 1, 1)))
+        tap(CoreCommonR.string.cd_exit_select)
+        rule.onNodeWithText("歌曲 1", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(1, played.size)
+    }
+}

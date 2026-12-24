@@ -1,0 +1,30 @@
+{
+  "name": "Mood album",
+  "description": "When a song fits the moment, put it with the mood it belongs to",
+  "mood": "Mood",
+  "moods": {
+    "bright": "Bright",
+    "calm": "Calm",
+    "rain": "Rainy",
+    "night": "Late night"
+  },
+  "lines": {
+    "bright": "For going out",
+    "calm": "Nothing to do",
+    "rain": "It is raining outside",
+    "night": "Still awake"
+  },
+  "overview": {
+    "hint": "Tap a picture to put the current song there",
+    "songs": "Songs: {count}"
+  },
+  "keep": {
+    "song": "Put “{title}” here",
+    "nothing": "Play a song first"
+  },
+  "empty": {
+    "title": "No songs yet",
+    "detail": "Tap the button above when one fits"
+  },
+  "undo": "Take “{title}” out"
+}

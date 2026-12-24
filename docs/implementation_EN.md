@@ -27,7 +27,7 @@ This document continues from [README_EN.md](../README_EN.md) and covers build ve
 
 ## Module layout
 
-The project owns 15 Android libraries, organized by business domain and registered in [gradle/owned-modules.txt](../gradle/owned-modules.txt).
+The project owns 16 Android libraries, organized by business domain and registered in [gradle/owned-modules.txt](../gradle/owned-modules.txt).
 
 - Top-level domains live under `modules/<domain>`.
 - Playback and downloads are each split into a rules build (`logic`) and a runtime build (`runtime`).
@@ -49,10 +49,11 @@ The project owns 15 Android libraries, organized by business domain and register
 | [`:platform`](../modules/platform/README.md) | Protocols, accounts, caches and business services for Bilibili, NetEase, YouTube and Subsonic music server (preview; not sufficiently tested), plus comments, lyric sources, metadata search, matching, and fallback. |
 | [`:local`](../modules/local/README.md) | Settings, local media/playlists, history/statistics, backups, traffic, storage accounting, scans, cleanup, and Android sync host adapters. |
 | [`:ltwlan`](../modules/ltwlan/README.md) | LAN rooms, BeatSync timing, discovery, permissions, and device media volume. |
+| [`:mod`](../modules/mod/README.md) | Mods: manifests and permissions, the script engine in an isolated process, request and data broker, LX source support, bundled mods. |
 | [`:sync`](../modules/sync/README.md) | GitHub/WebDAV transport, encrypted credential state, sessions, compatible codecs, merges, concurrency protection, and Worker policies. |
 | [`:listentogether`](../modules/listentogether/README.md) | Protocol, HTTP/WebSocket transport, identity rules, sessions, reconnects, controls, and playback synchronization. |
 
-These build units are not counted among the 15 owned libraries:
+These build units are not counted among the 16 owned libraries:
 
 - `:app`: Android entry points, Compose screens and cross-domain assembly.
 - `:ksp-annotations` / `:ksp-processor`: settings metadata generation.
@@ -151,7 +152,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 - The main UI is **Compose NavHost + dynamic bottom bar**. The primary tabs are `Home / Explore / Library / Settings`.
 - `Home` appears according to Home card availability. `Debug` appears only after developer mode is enabled.
-- Turning off Bilibili music in Home & startup hides music charts and popular videos on Home and stops loading both sections. The setting persists across restarts.
+- Turning off Bilibili music in Home and library hides music charts and popular videos on Home and stops loading both sections. The setting persists across restarts.
 - `MainTabLayerHost` keeps outgoing and incoming main-tab scenes. Each scene owns its saved state and advanced-glass owner, and a reversed switch continues from the current progress.
 - Tab transitions: tablets use centered scale plus fade, phones use horizontal translation.
 - Detail pages open with the background slightly recessed and the foreground rising from below. With Coherent feedback on, background and detail move together.
@@ -228,6 +229,15 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Playback state is persisted periodically, restoring the queue and state after a process restart.
 - The player layer handles the sleep timer, fade-in/fade-out, crossfade-next and playback mode recovery.
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
+- With mixed playback off, both the system output and the USB exclusive output pause when another app starts playing. After a short interruption such as a call or a voice message, playback continues, unless the user has pressed pause or play or changed the song in the meantime. Moving the position only changes where it continues.
+- When "play sound from multiple apps" is on in ColorOS, the system no longer tells media apps that they lost focus. `SystemMixedPlaybackGuard` then watches the system's list of active playback: media sound from another app that lasts about a second pauses the music, and it does not continue by itself. Before our own playback starts, one focus request without a stated usage asks other apps to stop. An app that keeps playing anyway is not asked again and does not pause the music over and over. This covers both the system output and the USB exclusive output.
+
+### Cache for online playback
+
+- A cache key is made of the song, the platform and the quality the user chose. It does not tell which quality was stored; the cache descriptor does. The source switch, the way a stream was obtained and the network type all change the key, so `CompletePlaybackCache` looks for a complete copy of the song under its other keys before going online. A copy below the current quality is used only when there is no network, when no stream can be obtained, or when the platform offers nothing better.
+- Without a login or after a membership ended, the stored audio is a downgraded one. While such a copy plays, `CachedQualityRecheck` asks NetEase or Bilibili at most once a day; once a better quality is confirmed, the next playback fetches it. Prefetching never removes a song that is cached in full.
+- `OtherQualityCacheCleanup` remembers per platform since when the quality has not changed, and after 14 days removes that platform's audio in other qualities. The default quality and a separately chosen mobile data quality both count as in use, and changing the quality starts the count again. It works in the background, at most three songs a minute and one song every five minutes during playback. The song being played and downloaded songs are never touched, and nothing is removed while the cache size is set to 0.
+- Audio in an old cache directory moves to the current one song by song, and the original is deleted only after the copy is complete. Songs that do not fit, are better than the copy already there, or were interrupted stay where they are until the next start.
 
 ### Highlights and music moods
 
@@ -374,6 +384,15 @@ Other lyric sources:
 - Song sharing can produce Xiaomi Super Island URLs.
 - Status-bar lyrics depend on vendor support and target selected devices.
 
+### Side lyrics island
+
+- The island is one way to show floating lyrics. Permission, hiding inside the app and the on/off switch stay in `FloatingLyricsOverlayController`; its window, gestures and drawing live in `lyrics/floating/island/`.
+- CJK characters stand upright one by one. Text that does not fit is split into two even columns, then ends with an ellipsis. A line containing any horizontal letters or digits becomes a horizontal card.
+- The island folds into a thin line when lyrics are unavailable. This automatic state is never saved. During normal playback, a gap shorter than 3 seconds keeps the previous lyric visible. Seeking into a gap folds the island immediately. The line stays hidden until the track has played, then returns even if the track is paused when you leave the app.
+- Word progress shares `calculateLineProgress` with Now Playing. In the background the position is only reported at lyric boundaries, so `LyricClock` extrapolates between reports at the playback speed. Redrawing stops when the island is folded, playback is paused, the line is finished or the screen is off.
+- Background blur uses the system `BackgroundBlurDrawable` and only covers the shape of the island. The public `setBackgroundBlurRadius` needs a `Window`, and `FLAG_BLUR_BEHIND` blurs the whole screen. When the layer is missing or the system turns blur off, the island becomes opaque.
+- An app cannot read what is behind an overlay, so text contrast is calculated for the worst background: sung text keeps at least 4.5:1 on all three materials.
+
 ### NetEase
 
 - **Artist entry points**: search, Home, playlist/album detail pages and Now Playing keep `neteaseArtists` metadata, used to open artist detail pages.
@@ -384,6 +403,20 @@ Other lyric sources:
 - Cloud tracks resolve playback URLs the same way as regular NetEase tracks.
 - The cloud page reuses the regular playlist detail shell (`PlaylistModernDetailFrame`): the header cover comes from the newest uploaded track, and it offers in-order playback, shuffle, repeat modes, header/docked search, batch download and export to a local playlist.
 - While the list is only a loaded prefix, whole-list playback and whole-list export stay disabled; exporting explicitly selected tracks is still allowed.
+
+## Mods
+
+Mods are JavaScript scripts that users install themselves, either one `.js` file or a ZIP package of several files. [`:mod`](../modules/mod/README.md) runs them. The reasons behind the design and the measured cost are in [the design of the mod system](./architecture/mod-system_EN.md), and the API is in the [developer docs](./mod/README_EN.md).
+
+- **Entry point**: `ModManager` installs mods, turns them on and off, grants permissions and reads their settings. The rest of the app talks only to it.
+- **ZIP packages**: `pack` reads and writes them and checks paths, counts, sizes and digests. Files refer to each other with standard `import`, only inside their own package, and an error names the file and the line.
+- **Isolation**: every script runs in a separate `isolatedProcess` with its own thread, engine and memory limit. That process has no network or file access and exits after about 2 idle minutes.
+- **Permissions**: every request goes to `ModBroker` in the main process, which decides by the permissions granted at that moment and caches nothing. The credentials of accounts the app itself is signed in to (platforms, music servers and sync) are never passed to a script. The source of a mod is different: it receives what the user types into its sign-in form and the result of a QR code or web sign-in.
+- **Hooks**: playback, lyrics, search, downloads, playlists and Home ask mods through `ModHooks`. Without a subscriber this costs one read of a bit mask.
+- **Looks**: `ModAppearance` merges backgrounds, effects, icons, theme colors and texts into immutable data that the interface draws. No script runs while drawing.
+- **Sources**: mod sources appear in Explore, Library and search like the built-in platforms. `SourceOrderSettings` stores their order.
+- **Record**: `ModTraces` notes the object, permission, duration and result of every call and shows them under Activity on the page of the mod. It does not record contents.
+- **Failures**: a mod is turned off after three errors. When a mod crashes the app, `ModCrashRecovery` turns it off at the next launch and gives the reason. If it cannot tell which mod it was, the app opens in safe mode and the user decides which ones to turn off.
 
 ## Local data and security
 
@@ -495,7 +528,7 @@ Recovery and cancellation:
 
 ### Backup
 
-- `BackupManager` supports playlist JSON backup, import and diff analysis.
+- `BackupManager` supports playlist JSON backup and import.
 - Configuration exports exclude login state by default. You can include music-service authorization and GitHub/WebDAV credentials, and optionally encrypt the file with a password.
 - Imports accept legacy plaintext files, and encrypted files require the original password.
 - Files without login state keep the device's existing accounts and sync credentials.

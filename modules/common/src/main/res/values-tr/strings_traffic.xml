@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_traffic_management">Trafik yönetimi</string>
+    <string name="settings_traffic_management_desc">Veri kullanımı ve mobil veri uyarıları</string>
+    <string name="settings_mobile_data_high_risk_prompt">Mobil veride riskli işlemleri sor</string>
+    <string name="settings_mobile_data_high_risk_prompt_desc">Mobil veride indirmeden önce veya Wi-Fi kesilince sorar</string>
+    <string name="settings_mobile_data_follow_default_audio_quality">Mobil veride mevcut kalite ayarını kullan</string>
+    <string name="settings_mobile_data_follow_default_audio_quality_desc">Wi-Fi ile aynı kaliteyi kullanır</string>
+    <string name="settings_mobile_data_netease_audio_quality">NetEase mobil veri kalitesi</string>
+    <string name="settings_mobile_data_youtube_audio_quality">YouTube mobil veri kalitesi</string>
+    <string name="settings_mobile_data_bili_audio_quality">Bilibili mobil veri kalitesi</string>
+    <string name="settings_mobile_data_downgrade_quality">Mobil veride düşürülen kalite</string>
+    <string name="settings_mobile_data_downgrade_quality_desc">Mobil veride veya dolaşımda daha düşük kalite kullanır</string>
+    <string name="traffic_period_empty">Bu dönemde henüz trafik istatistiği yok</string>
+    <string name="traffic_wifi">Wi-Fi</string>
+    <string name="traffic_mobile">Mobil veri</string>
+    <string name="traffic_roaming">Dolaşım</string>
+    <string name="traffic_playback_network">Çalma ağ trafiği</string>
+    <string name="traffic_download_network">İndirme ağ trafiği</string>
+    <string name="traffic_cache_hit_bytes">Önbellekten gelen bayt</string>
+    <string name="traffic_cache_hit_rate">Önbellek isabet oranı</string>
+    <string name="traffic_total_network">Toplam ağ trafiği</string>
+    <string name="traffic_stats_clear">Trafik istatistiklerini temizle</string>
+    <string name="traffic_stats_clear_title">Trafik istatistikleri temizlensin mi?</string>
+    <string name="traffic_stats_clear_message">Tüm veri kullanımı istatistikleri silinsin mi?</string>
+    <string name="traffic_risk_network_wifi">Wi-Fi</string>
+    <string name="traffic_risk_network_mobile">mobil veri</string>
+    <string name="traffic_risk_network_roaming">dolaşım ağı</string>
+    <string name="traffic_risk_download_title">İndirmeyi onayla</string>
+    <string name="traffic_risk_download_single_message">Şu anda %1$s kullanıyorsunuz. “%2$s” indirmek çok veri harcayabilir.</string>
+    <string name="traffic_risk_download_confirm">İndirmeye devam et</string>
+    <string name="mobile_data_download_interruption_title">Wi-Fi bağlantısı kesildi</string>
+    <string name="mobile_data_download_wait_wifi">Wi-Fi\'yi bekle</string>
+    <string name="mobile_data_download_cancel_all">Tüm görevleri iptal et</string>
+</resources>

@@ -1,0 +1,123 @@
+import CoreHaptics
+import Foundation
+import NeriCore
+import Testing
+@testable import NeriPlayer
+
+/// 模组画出来的东西里，由界面自己算的那几样
+@MainActor
+struct ModLookTests {
+    private static let songs = (0..<5).map { song($0) }
+
+    private static func song(_ index: Int, blocked: String? = nil) -> Song {
+        Song(
+            platform: .netease, id: "\(index)", title: "Song \(index)", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: blocked
+        )
+    }
+
+    /// 正在放第 `index` 首时，前后各两首是哪几首
+    private func near(_ index: Int) -> [Int: Song] {
+        [-2, -1, 1, 2].reduce(into: [:]) { $0[$1] = Self.songs.indices.contains(index + $1) ? Self.songs[index + $1] : nil }
+    }
+
+    private func deck(at index: Int) -> CoverDeck {
+        let deck = CoverDeck()
+        deck.canStep = { Self.songs.indices.contains(index + ($0 ? 1 : -1)) }
+        deck.place(Self.songs[index], near: near(index))
+        return deck
+    }
+
+    private func drag(_ deck: CoverDeck, by distance: CGFloat, velocity: CGFloat = 0) {
+        deck.grab(at: 0)
+        deck.pull(to: distance, width: 300)
+        deck.release(velocity: velocity, width: 300)
+    }
+
+    /// 拖得够远就去换歌；歌真的换过来以后，停着的那张换了序号，画面上没有动
+    /// 摆的时候宽度收窄成最长的那一行，折成几行必须和量的时候一样，不然会压住下面的内容
+    @Test func rowsBreakTheSameWayWhenTheWidthShrinksToTheLongestRow() {
+        let widths: [CGFloat] = [59.7, 59.7, 76.3, 59.7, 59.7, 92.9, 59.7], gap: CGFloat = 8.1
+        let rows = ModFlow.rows(widths, in: 340, gap: gap)
+        #expect(rows == [[0, 1, 2, 3], [4, 5, 6]])
+        let longest = rows.map { $0.reduce(-gap) { $0 + widths[$1] + gap } }.max() ?? 0
+        #expect(ModFlow.rows(widths, in: longest, gap: gap) == rows)
+        #expect(ModFlow.rows(widths, in: longest - 1, gap: gap).count == 3)
+        #expect(ModFlow.rows([500, 20], in: 100, gap: 8) == [[0], [1]])
+        #expect(ModFlow.rows([], in: 100, gap: 8).isEmpty)
+    }
+
+    @Test func aListIsRefusedOnlyWhenNothingInItPlays() {
+        let blocked = Self.song(0, blocked: "这首歌下架了")
+        #expect([blocked, blocked].refusal == "这首歌下架了")
+        #expect([blocked, Self.songs[1]].refusal == nil)
+        #expect([Song]().refusal == nil)
+    }
+
+    @Test func aLongDragChangesTheSong() {
+        let deck = deck(at: 2)
+        var asked: [Bool] = []
+        deck.step = { asked.append($0) }
+        drag(deck, by: -120)
+        #expect(asked == [true])
+        #expect(deck.target == 1 && deck.base == 0)
+        deck.place(Self.songs[3], near: near(3))
+        #expect(deck.base == 1 && deck.target == 1 && deck.hasTurned)
+        #expect(deck.scroll == 1)
+        // 停下来只画中间这张，再按住时两边又有了：左边是刚才那首
+        #expect(deck.cards(or: nil).map(\.id) == [1])
+        deck.grab(at: 0)
+        #expect(deck.cards(or: nil).map { $0.song?.key } == (1...4).map { Self.songs[$0].key })
+        #expect(deck.cards(or: nil).map(\.id) == [-1, 0, 1, 2])
+    }
+
+    @Test(arguments: [(-60.0, 0.0, false), (-40, -900, true), (-120, 900, false), (120, 0, true)])
+    func onlyAFarOrFastDragCounts(distance: CGFloat, velocity: CGFloat, changes: Bool) {
+        let deck = deck(at: 2)
+        var isAsked = false
+        deck.step = { _ in isAsked = true }
+        drag(deck, by: distance, velocity: velocity)
+        #expect(isAsked == changes)
+        #expect((deck.target != 0) == changes)
+    }
+
+    /// 那一边没有歌时只能拖开一点点，松手就回来
+    @Test func thereIsNothingBeforeTheFirstSong() {
+        let deck = deck(at: 0)
+        deck.step = { _ in Issue.record("there is no song to go to") }
+        deck.grab(at: 0)
+        deck.pull(to: 200, width: 300)
+        #expect(deck.scroll < 0 && deck.scroll > -0.2)
+        deck.release(velocity: 2000, width: 300)
+        #expect(deck.target == 0 && deck.scroll == 0)
+    }
+
+    /// 房间里不让换歌，或者模组没有换：等一会儿就回到原来那张
+    @Test func theCoverComesBackWhenTheSongDoesNotChange() async throws {
+        let deck = deck(at: 2)
+        drag(deck, by: -200)
+        #expect(deck.target == 1)
+        try await Task.sleep(for: .seconds(1.8))
+        #expect(deck.target == 0 && deck.scroll == 0)
+    }
+
+    /// 不是拖出来的换歌，封面在原地渐变，不滑动
+    @Test func otherChangesHappenInPlace() {
+        let deck = deck(at: 1)
+        deck.place(Self.songs[2], near: near(2))
+        #expect(deck.base == 0 && deck.scroll == 0 && !deck.hasTurned)
+    }
+
+    /// 系统的一条曲线最多 16 个点，多了要接成几条，中间不能断
+    @Test func longVibrationsAreCutIntoSeveralCurves() throws {
+        let shape = (0..<40).map { ModBuzzPoint(atMs: Int64($0 * 25), strength: Double($0) / 40, sharpness: 0.5) }
+        let beats = [ModBuzzBeat(atMs: 0, millis: 1000, strength: 1, sharpness: 0.5, shape: shape), ModBuzzBeat(atMs: 1100, millis: 0, strength: 0.6, sharpness: 0.8, shape: [])]
+        let pattern = try ModTouch.pattern(beats).exportDictionary()
+        let entries = try #require(pattern[.pattern] as? [[CHHapticPattern.Key: Any]])
+        let curves = entries.compactMap { $0[.parameterCurve] as? [CHHapticPattern.Key: Any] }
+        let sizes = curves.compactMap { ($0[.parameterCurveControlPoints] as? [Any])?.count }
+        #expect(sizes.allSatisfy { $0 <= 16 })
+        #expect(curves.count == 8)
+        #expect(entries.count { $0[.event] != nil } == 2)
+    }
+}

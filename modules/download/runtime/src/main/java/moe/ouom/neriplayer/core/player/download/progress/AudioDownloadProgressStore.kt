@@ -9,12 +9,11 @@ import moe.ouom.neriplayer.core.download.resource.permit.DownloadTransferPermitR
 import moe.ouom.neriplayer.core.player.download.AUDIO_DOWNLOAD_TAG
 import moe.ouom.neriplayer.core.player.download.PublishedProgressState
 import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.model.download.BatchDownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadProgress
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.stableKey
 
-/** 集中管理下载进度和批次可见状态，避免传输协程直接交叉操作多个 Flow */
+/** 集中管理下载进度，避免传输协程直接交叉操作多个 Flow */
 internal class AudioDownloadProgressStore(
     bufferCapacity: Int
 ) {
@@ -33,19 +32,8 @@ internal class AudioDownloadProgressStore(
         DownloadProgress
     >()
 
-    private val _progressFlow = MutableStateFlow<DownloadProgress?>(null)
-    val progressFlow: StateFlow<DownloadProgress?> =
-        _progressFlow.asStateFlow()
-    private val progressEventStream = DownloadProgressEventStream<
-        DownloadProgress
-    >(bufferCapacity)
-    val progressEvents: SharedFlow<DownloadProgress> =
-        progressEventStream.events
-
-    private val _batchProgressFlow =
-        MutableStateFlow<BatchDownloadProgress?>(null)
-    val batchProgressFlow: StateFlow<BatchDownloadProgress?> =
-        _batchProgressFlow.asStateFlow()
+    @Volatile
+    private var visibleProgress: DownloadProgress? = null
 
     private val _latestProgressByOperation =
         MutableStateFlow<Map<String, DownloadProgress>>(emptyMap())
@@ -59,15 +47,6 @@ internal class AudioDownloadProgressStore(
     val latestProgressEvents: SharedFlow<DownloadProgress> =
         latestProgressEventStream.events
     private var lastLatestSnapshotAtNs = Long.MIN_VALUE
-
-    private var nextBatchSessionId = 0L
-    private var visibleBatchSessionId = 0L
-    private val activeBatchSessionIds = linkedSetOf<Long>()
-    private val batchProgressBySession = mutableMapOf<
-        Long,
-        BatchDownloadProgress?
-    >()
-    private val batchSessionLock = Any()
 
     fun publish(
         progress: DownloadProgress,
@@ -119,9 +98,8 @@ internal class AudioDownloadProgressStore(
                         stage = effectiveProgress.stage,
                         emittedAtNs = nowNs
                     )
-                // Flow 发布本身是非阻塞的，和判定一起持锁可保持同曲目事件顺序
-                _progressFlow.value = effectiveProgress
-                progressEventStream.publish(effectiveProgress)
+                // 和判定一起持锁，避免同一首歌的旧进度盖住新进度
+                visibleProgress = effectiveProgress
             }
         }
     }
@@ -192,13 +170,13 @@ internal class AudioDownloadProgressStore(
     ) {
         if (
             AudioDownloadProgressPolicy.shouldClearVisibleProgressForOwner(
-                visible = _progressFlow.value,
+                visible = visibleProgress,
                 songKey = songKey,
                 expectedAttemptId = expectedAttemptId,
                 expectedOperationId = expectedOperationId
             )
         ) {
-            _progressFlow.value = null
+            visibleProgress = null
         }
     }
 
@@ -211,66 +189,10 @@ internal class AudioDownloadProgressStore(
         }
     }
 
-    fun currentProgress(): DownloadProgress? = _progressFlow.value
+    fun currentProgress(): DownloadProgress? = visibleProgress
 
     fun clearVisibleProgress() {
-        _progressFlow.value = null
-    }
-
-    fun clearBatchProgress() {
-        synchronized(batchSessionLock) {
-            _batchProgressFlow.value = null
-        }
-    }
-
-    fun startBatchSession(): Long = synchronized(batchSessionLock) {
-        val sessionId = ++nextBatchSessionId
-        activeBatchSessionIds += sessionId
-        batchProgressBySession[sessionId] = null
-        visibleBatchSessionId = sessionId
-        _batchProgressFlow.value = null
-        sessionId
-    }
-
-    fun invalidateBatchSession() {
-        synchronized(batchSessionLock) {
-            activeBatchSessionIds.clear()
-            batchProgressBySession.clear()
-            visibleBatchSessionId = 0L
-            nextBatchSessionId++
-            _batchProgressFlow.value = null
-        }
-    }
-
-    fun isBatchSessionCurrent(batchSessionId: Long?): Boolean {
-        return batchSessionId == null || synchronized(batchSessionLock) {
-            batchSessionId in activeBatchSessionIds
-        }
-    }
-
-    fun finishBatchSession(batchSessionId: Long) {
-        synchronized(batchSessionLock) {
-            val wasVisible = visibleBatchSessionId == batchSessionId
-            activeBatchSessionIds.remove(batchSessionId)
-            batchProgressBySession.remove(batchSessionId)
-            if (wasVisible) {
-                visibleBatchSessionId = activeBatchSessionIds.maxOrNull() ?: 0L
-                _batchProgressFlow.value = batchProgressBySession[visibleBatchSessionId]
-            }
-        }
-    }
-
-    fun updateBatchProgressForSession(
-        batchSessionId: Long,
-        progress: BatchDownloadProgress?
-    ) {
-        synchronized(batchSessionLock) {
-            if (batchSessionId !in activeBatchSessionIds) return
-            batchProgressBySession[batchSessionId] = progress
-            if (visibleBatchSessionId == batchSessionId) {
-                _batchProgressFlow.value = progress
-            }
-        }
+        visibleProgress = null
     }
 
     private fun progressOperationKey(

@@ -31,16 +31,12 @@
     <string name="settings_bili_status_valid">已保存，最近更新于 %1$s</string>
     <string name="settings_bili_status_saved_invalid">检测到已保存的 Cookie，但当前可能无效，点击可刷新或退出登录</string>
     <string name="settings_bili_status_missing">未检测到可用 Cookie，点击重新登录或导入</string>
-    <string name="settings_netease_status_valid">已保存，最近更新于 %1$s</string>
-    <string name="settings_netease_status_saved_invalid">检测到已保存的 Cookie，但当前可能无效，点击可刷新或退出登录</string>
     <string name="settings_netease_status_missing">未检测到可用 Cookie，点击重新登录或导入</string>
     <string name="settings_youtube_auth_missing">未读取到可用的 YouTube / YouTube Music 鉴权信息</string>
     <string name="settings_youtube_auth_verifying">正在校验登录状态，请稍候…</string>
     <string name="settings_youtube_status_valid">已保存，最近更新于 %1$s</string>
     <string name="settings_youtube_status_saved_invalid">检测到已保存的 YouTube 鉴权信息，但当前可能无效，点击可刷新或退出登录</string>
     <string name="settings_youtube_status_missing">未检测到可用 YouTube 登录态，点击重新登录或导入</string>
-    <string name="settings_login_platforms">第三方平台登录</string>
-    <string name="settings_login_platforms_collapse">收起</string>
     <string name="auth_cookie_cleared">Cookie 已清除</string>
     <string name="auth_cookie_invalid">未解析到合法 Cookie 项</string>
     <string name="auth_cookie_empty">Cookie 为空</string>
@@ -114,7 +110,6 @@
     <string name="settings_netease_saved_cookie_message">检测到本地已保存网易云 Cookie。你可以退出登录清空旧 Cookie，或继续登录以刷新 Cookie。</string>
     <string name="settings_youtube_login_browser_hint">将尝试通过内置网页打开 music.youtube.com，并在登录后自动读取 Cookie。</string>
     <string name="settings_youtube_saved_cookie_title">检测到已保存的 YouTube 登录态</string>
-    <string name="settings_youtube_saved_cookie_message">检测到本地已保存 YouTube 鉴权信息。你可以退出登录清空旧信息，或继续登录以刷新鉴权。</string>
     <string name="settings_youtube_login_browser_warning">Google 可能提示“此浏览器可能不安全”或直接拦截登录；若失败，请切换到上方的“Cookie 导入”标签。</string>
     <string name="login_paste_bili_cookie_hint">粘贴 Cookie（例如：SESSDATA=…; bili_jct=…）</string>
     <string name="login_paste_youtube_cookie_hint">粘贴 Cookie 或浏览器请求头（需包含 Cookie）</string>
@@ -126,7 +121,7 @@
     <string name="settings_account_profile_loading">正在读取账号资料…</string>
     <string name="settings_account_profile_unavailable">账号资料暂不可用</string>
     <string name="settings_account_profile_signed_out">登录已失效，请重新登录</string>
-    <string name="settings_account_sign_in_hint">登录后可使用平台相关功能</string>
+    <string name="settings_account_sign_in_hint">登录后可看歌单和收藏</string>
     <string name="settings_account_sign_in_again">重新登录</string>
     <string name="settings_account_avatar">%1$s 账号头像</string>
     <string name="web_login_webview_unavailable">系统 WebView 不可用，无法打开网页登录。请在系统设置中启用或更新 Android System WebView 后重试</string>
@@ -149,6 +144,11 @@
     <string name="settings_play_history_sync_server_desc">一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行</string>
     <string name="settings_play_history_sync_sign_in_required">登录对应平台后才能开启</string>
     <string name="settings_play_history_sync_server_required">添加并启用音乐服务器后才能开启</string>
+    <string name="settings_server_favorite_sync">音乐服务器收藏同步</string>
+    <string name="settings_server_favorite_sync_desc">让「我喜欢的音乐」和服务器上喜欢的歌曲保持一致，任一边喜欢或取消，另一边也会跟着变；其他来源的歌曲不受影响</string>
+    <string name="settings_server_favorite_sync_running">正在同步收藏…</string>
+    <string name="settings_server_favorite_sync_failed">上次同步失败，下次打开应用或改动收藏时会再试</string>
+    <string name="settings_server_favorite_sync_held">服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请关掉再打开这个开关；确实不要了，请在这里取消喜欢</string>
     <string name="settings_netease_playlist_sync">网易云歌单收藏同步</string>
     <string name="settings_netease_playlist_sync_desc">在歌单详情或长按菜单中收藏、取消收藏时，同时更新网易云账号。已有收藏不受影响。</string>
     <string name="netease_playlist_sync_failed">本地收藏已更新，未能确认网易云歌单同步结果。</string>
@@ -170,4 +170,5 @@
         <item quantity="other">还有 %1$d 首歌曲暂未同步，请稍后重试。</item>
     </plurals>
     <string name="favorite_netease_sync_reason">网易云返回：%1$s</string>
+    <string name="settings_account_more_platforms">更多平台</string>
 </resources>

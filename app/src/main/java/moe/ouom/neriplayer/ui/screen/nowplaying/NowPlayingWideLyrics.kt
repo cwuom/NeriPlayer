@@ -26,8 +26,12 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.lyrics.scaledLyricFontSize
+import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
+import moe.ouom.neriplayer.ui.playback.gesture.modGestures
+import moe.ouom.neriplayer.ui.playback.gesture.modLyricHold
+import moe.ouom.neriplayer.ui.playback.gesture.modLyricTap
 import moe.ouom.neriplayer.ui.screen.lyrics.LyricsContentPane
 import moe.ouom.neriplayer.ui.screen.lyrics.LyricsContentViewport
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingLyricsPane
@@ -253,7 +257,7 @@ private fun NowPlayingAdvancedWideLyrics(
     AdvancedLyricsView(
         lyrics = content.lyrics,
         currentTimeMs = resolveNowPlayingLyricsPosition(playback.previewPositionMs, currentPosition),
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().modGestures(GestureArea.Lyrics),
         textColor = MaterialTheme.colorScheme.onBackground,
         lyricFontScale = presentation.typography.lyricScale,
         translationFontScale = presentation.typography.translationScale,
@@ -274,8 +278,8 @@ private fun NowPlayingAdvancedWideLyrics(
         topFadeLength = viewport.topFadeLength,
         bottomFadeLength = viewport.bottomFadeLength,
         bottomContentInset = presentation.bottomContentInset,
-        onLyricLongClick = actions.onLongClick,
-        onSeekTo = onSeekTo
+        onLyricLongClick = modLyricHold(actions.onLongClick),
+        onSeekTo = modLyricTap(onSeekTo)
     )
 }
 

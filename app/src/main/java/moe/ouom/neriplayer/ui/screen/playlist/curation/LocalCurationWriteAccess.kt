@@ -14,7 +14,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +28,7 @@ import moe.ouom.neriplayer.data.local.media.curation.LocalMediaWriteAccessPlan
 import moe.ouom.neriplayer.data.local.media.curation.StorageDocumentPath
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 单曲授权必须能核对原请求的目标目录，界面重建后无法核对的结果交由用户重试 */
 internal class WriteAccessProgress(private val singleSong: Boolean) {
@@ -133,7 +133,7 @@ private fun rememberMediaWriteAccessRequester(
     onDenied: () -> Unit
 ): () -> Unit {
     val context = LocalContext.current.applicationContext
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val currentPlan by rememberUpdatedState(resolvePlan)
     val granted by rememberUpdatedState(onGranted)
     val denied by rememberUpdatedState(onDenied)

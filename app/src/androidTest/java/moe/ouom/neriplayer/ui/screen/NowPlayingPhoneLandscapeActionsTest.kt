@@ -105,13 +105,14 @@ class NowPlayingPhoneLandscapeActionsTest {
     private fun render(height: Dp, onNavigateUp: () -> Unit = {}) {
         val actions = PlaybackToolbarActions(
             items = PlaybackToolbarItem.defaults + PlaybackToolbarItem.SHARE,
-            enabled = true,
+            previewNotice = null,
             sleepTimerActive = { false },
             onQueue = { clickedActions += "queue" },
             onSleepTimer = { clickedActions += "timer" },
             onVolume = { clickedActions += "volume" },
             onShare = { clickedActions += "share" },
             onHiddenKaraokePanel = {},
+            onAudioPanel = {},
             onAddToPlaylist = { clickedActions += "add" },
             onLyrics = { clickedActions += "lyrics" }
         )

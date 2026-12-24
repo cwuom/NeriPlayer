@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Ketuk nilai untuk edit</string>
+    <string name="lyric_offset_delay_limit">Tunda −5 dtk</string>
+    <string name="lyric_offset_advance_limit">Majukan +5 dtk</string>
+    <string name="lyric_offset_input_hint">−5000 sampai +5000 md, kelipatan 50. Positif menampilkan lirik lebih awal, negatif lebih lambat.</string>
+    <string name="lyric_offset_input_invalid">Masukkan bilangan bulat dari −5000 sampai +5000</string>
+</resources>

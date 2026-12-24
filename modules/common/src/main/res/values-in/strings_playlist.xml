@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">Playlist</string>
+    <string name="playlist_create">Playlist baru</string>
+    <string name="playlist_create_name">Nama playlist baru</string>
+    <string name="playlist_detail">Detail playlist</string>
+    <string name="playlist_local_detail">Detail playlist lokal</string>
+    <string name="playlist_no_favorite">Belum ada favorit</string>
+    <string name="playlist_count">Jumlah playlist</string>
+    <string name="playlist_add_to">Tambah ke playlist</string>
+    <string name="playlist_song_already_added">Sudah ada di playlist ini</string>
+    <string name="playlist_export">Ekspor playlist</string>
+    <string name="playlist_import">Impor playlist</string>
+    <string name="playlist_export_desc">Ekspor sebagai cadangan</string>
+    <string name="playlist_import_desc">Pulihkan dari cadangan</string>
+    <string name="playlist_export_success">Ekspor berhasil</string>
+    <string name="playlist_export_failed">Ekspor gagal</string>
+    <string name="playlist_import_failed">Impor gagal</string>
+    <string name="playlist_export_progress">Progres ekspor</string>
+    <string name="playlist_import_progress">Progres impor</string>
+    <string name="playlist_importing">Mengimpor playlist…</string>
+    <string name="playlist_import_complete">Impor selesai!</string>
+    <string name="playlist_export_to_local">Ekspor ke lokal</string>
+    <string name="playlist_multi_select">Pilih</string>
+    <string name="playlist_playback_more_options">Opsi pemutaran lainnya</string>
+    <string name="playlist_mode_order">Mode berurutan</string>
+    <string name="playlist_mode_shuffle">Mode acak</string>
+    <string name="playlist_mode_repeat_off">Ulangi nonaktif</string>
+    <string name="playlist_mode_repeat_all">Ulangi semua</string>
+    <string name="playlist_mode_repeat_one">Ulangi satu</string>
+    <string name="playlist_create_and_export">Buat dan ekspor</string>
+    <string name="playlist_create_and_add">Buat dan tambahkan</string>
+    <string name="playlist_batch_export_confirm_title">Konfirmasi ekspor</string>
+    <string name="playlist_batch_export_confirm_button">Ekspor</string>
+    <string name="playlist_batch_export_undo">Urungkan</string>
+    <string name="playlist_batch_export_undone">Ekspor ke \"%s\" diurungkan</string>
+    <string name="playlist_batch_export_undo_failed">Tidak bisa mengurungkan ekspor</string>
+    <string name="local_playlist_delete_failed">Tidak bisa menghapus playlist</string>
+    <string name="local_playlist_delete_undo_failed">Tidak bisa memulihkan playlist</string>
+    <string name="local_playlist_delete_songs_failed">Tidak bisa menghapus lagu</string>
+    <string name="local_playlist_delete_songs_undo_failed">Tidak bisa memulihkan lagu</string>
+    <string name="playlist_name_empty">Nama tidak boleh kosong</string>
+    <string name="playlist_enter_name">Masukkan nama playlist</string>
+    <string name="playlist_queue">Antrean putar</string>
+    <string name="playlist_add_to_end">Tambah ke akhir</string>
+    <string name="playlist_search_hint">Cari lagu di playlist</string>
+    <string name="playlist_favorite_hint">Ketuk ikon hati di playlist, atau tekan lama satu di Beranda</string>
+    <string name="playlist_play_count_format" formatted="false">%1$s pemutaran · %2$d lagu</string>
+    <string name="collection_track_count_format" formatted="false">%d lagu</string>
+    <string name="playlist_meta_play_count">%1$s pemutaran</string>
+    <string name="playlist_loading_content">Memuat konten playlist…</string>
+    <string name="youtube_music_playlist_partial_loaded">Sebagian lagu tidak termuat</string>
+    <string name="youtube_music_playlist_wait_full_load">Masih memuat. Coba lagi nanti atau muat ulang.</string>
+    <string name="youtube_music_playlist_tracks_unavailable">Tidak bisa memuat lagu. Muat ulang dan coba lagi.</string>
+    <string name="playlist_load_failed_format">Gagal memuat: %s</string>
+    <string name="local_playlist_initialization_failed">Tidak bisa memuat playlist lokal. Mulai ulang aplikasi.</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="other">%d lagu</item>
+    </plurals>
+</resources>

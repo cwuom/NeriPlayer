@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="playlist_import_count">
+        <item quantity="other">นำเข้าแล้ว: %d เพลย์ลิสต์</item>
+    </plurals>
+    <plurals name="heartbeat_dislike_import_count">
+        <item quantity="other">รายการไม่ชอบ %d รายการ</item>
+    </plurals>
+    <plurals name="playlist_merge_count">
+        <item quantity="other">ผสานอัจฉริยะแล้ว: %d เพลย์ลิสต์</item>
+    </plurals>
+    <plurals name="playlist_skip_count">
+        <item quantity="other">ข้ามรายการซ้ำ: %d เพลย์ลิสต์</item>
+    </plurals>
+    <plurals name="playlist_count_format">
+        <item quantity="other">%d เพลย์ลิสต์</item>
+    </plurals>
+    <plurals name="backup_playlist_merged">
+        <item quantity="other">ผสานเพลย์ลิสต์ \'%1$s\' แล้ว เพิ่ม %2$d เพลง</item>
+    </plurals>
+    <plurals name="backup_playlist_created">
+        <item quantity="other">สร้างเพลย์ลิสต์ \'%1$s\' แล้ว มี %2$d เพลง</item>
+    </plurals>
+</resources>

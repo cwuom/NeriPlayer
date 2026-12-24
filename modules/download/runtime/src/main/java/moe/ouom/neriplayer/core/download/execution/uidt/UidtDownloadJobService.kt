@@ -722,6 +722,17 @@ class UidtDownloadJobService : JobService() {
             }
         }
 
+        /** 系统接受的传输任务在跑完之前一直留在列表里，有它在，进程就不会因为退到后台被冻结 */
+        fun hasAnyJob(context: Context): Boolean {
+            val scheduler = context.getSystemService(JobScheduler::class.java) ?: return false
+            val component = ComponentName(context, UidtDownloadJobService::class.java)
+            return runCatching { scheduler.allPendingJobs.orEmpty().any { it.service == component } }
+                .getOrElse { error ->
+                    NPLogger.w(TAG, "读取 UIDT 任务列表失败，按没有处理", error)
+                    false
+                }
+        }
+
         fun hasPendingJob(
             context: Context,
             operationId: String

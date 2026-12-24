@@ -10,12 +10,15 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtistInfo
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicBrowseCache
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import org.junit.After
@@ -104,6 +107,62 @@ class ServerArtistDetailViewModelTest {
             vm.start(artist)
             runCurrent()
             assertEquals(serverArtist, vm.state.value.artist)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `biography similar artists and top songs arrive after the albums and never block them`() = runTest(dispatcher) {
+        val info = ServerArtistInfo("About", listOf(artist.copy(id = "similar")))
+        val topKey = ServerBrowseKey(profile.id, profile.revision, "albums")
+        `when`(repository.artistAlbums(profile.id, artist.id, false)).thenReturn(ServerBrowsePage(albums = albums))
+        `when`(repository.browseKey(profile.id)).thenReturn(topKey)
+        `when`(repository.artistInfo(artist)).thenThrow(IllegalStateException("external service down"))
+        `when`(repository.browse(topKey.copy(kind = "top-songs", value = "same-artist\nArtist"), false))
+            .thenReturn(ServerBrowsePage(songs = List(3) { mock(SongItem::class.java) }))
+        val vm = ServerArtistDetailViewModel(repository)
+        try {
+            vm.start(artist)
+            runCurrent()
+            assertEquals(albums, vm.state.value.albums)
+            assertEquals(null, vm.state.value.error)
+            assertEquals(null, vm.state.value.info)
+            val top = requireNotNull(vm.state.value.topSongs)
+            assertEquals(ServerCollectionKind.TOP_SONGS to 3, top.kind to top.songCount)
+            assertEquals("same-artist" to "Artist", top.id to top.name)
+
+            doReturn(ServerBrowsePage(albums = albums)).`when`(repository).artistAlbums(profile.id, artist.id, true)
+            doReturn(ServerBrowsePage()).`when`(repository).browse(topKey.copy(kind = "top-songs", value = "same-artist\nArtist"), true)
+            doReturn(info).`when`(repository).artistInfo(artist)
+            vm.refresh()
+            runCurrent()
+            assertEquals(info, vm.state.value.info)
+            assertEquals(null, vm.state.value.topSongs)
+        } finally { vm.viewModelScope.cancel() }
+    }
+
+    @Test fun `coming back to an artist asks again for what had not arrived`() = runTest(dispatcher) {
+        val info = ServerArtistInfo("About", emptyList())
+        val topKey = ServerBrowseKey(profile.id, profile.revision, "albums")
+        val top = topKey.copy(kind = "top-songs", value = "same-artist\nArtist")
+        `when`(repository.artistAlbums(profile.id, artist.id, false)).thenReturn(ServerBrowsePage(albums = albums))
+        `when`(repository.browseKey(profile.id)).thenReturn(topKey)
+        `when`(repository.artistInfo(artist)).thenReturn(info)
+        `when`(repository.browse(top, false)).thenThrow(IllegalStateException("not yet"))
+            .thenReturn(ServerBrowsePage(songs = List(3) { mock(SongItem::class.java) }))
+        val vm = ServerArtistDetailViewModel(repository)
+        try {
+            vm.start(artist)
+            runCurrent()
+            assertEquals(info to null, vm.state.value.info to vm.state.value.topSongs)
+            vm.start(artist)
+            runCurrent()
+            assertEquals(3, vm.state.value.topSongs?.songCount)
+            vm.start(artist)
+            runCurrent()
+            verify(repository, times(2)).artistInfo(artist)
+
+            profiles.value = emptyList()
+            runCurrent()
+            assertEquals(null to null, vm.state.value.info to vm.state.value.topSongs)
         } finally { vm.viewModelScope.cancel() }
     }
 

@@ -119,6 +119,21 @@ class PlaybackStatsInsightsRoomTest {
     }
 
     @Test
+    fun anAlbumWithoutArtistStaysWholeAfterTheAppLanguageChanged() = runTest {
+        withRoom { db, store ->
+            val tracks = listOf(
+                track(1, "未知艺术家", "Demo", 30, monday),
+                track(2, "不明なアーティスト", "Demo", 60, monday),
+                track(3, "Unknown Artist", "Demo", 10, monday)
+            )
+            db.playbackStatsDao().upsertStats(tracks.map { it.toEntity() })
+            val album = store.readInsights(PlaybackStatsQuery(), 10).albums.single()
+            assertEquals(100L, album.totalListenMs)
+            assertEquals(3L, album.trackCount)
+        }
+    }
+
+    @Test
     fun weekdayAndSingleDayRanksUseTheRecordedCivilDateAcrossTheDateLine() = runTest {
         withRoom { db, store ->
             val dao = db.playbackStatsDao()

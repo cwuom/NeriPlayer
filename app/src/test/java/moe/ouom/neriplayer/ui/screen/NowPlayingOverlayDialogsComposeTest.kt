@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen
 import android.app.Application
 import android.content.Context
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -90,7 +91,7 @@ class NowPlayingOverlayDialogsComposeTest {
         val options = listOf(
             PlaybackQualityOption("high", "High quality"),
             PlaybackQualityOption("lossless", "Lossless"),
-            PlaybackQualityOption("master", "Hi-Res"),
+            PlaybackQualityOption("master", "Hi-Res", "192 kHz / 24 bit"),
         )
         var selectedKey by mutableStateOf<String?>("lossless")
         var visible by mutableStateOf(true)
@@ -110,6 +111,7 @@ class NowPlayingOverlayDialogsComposeTest {
 
         composeRule.onNodeWithText("Audio quality").assertIsDisplayed()
         assertSelectedQuality("Lossless")
+        composeRule.onNodeWithText("192 kHz / 24 bit", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("Hi-Res").performClick()
         assertSelectedQuality("Hi-Res")
         composeRule.runOnIdle { assertEquals(listOf(options[2]), selections) }
@@ -190,6 +192,33 @@ class NowPlayingOverlayDialogsComposeTest {
             if (checked) checkboxes[index].assertIsOn() else checkboxes[index].assertIsOff()
             if (enabled) checkboxes[index].assertIsEnabled() else checkboxes[index].assertIsNotEnabled()
         }
+    }
+
+    @Test
+    fun `script conversion and word alignment follow the phonetic switch`() {
+        val offset = LyricBehaviorSheetState(0L)
+        setThemedContent(UiStyle.Material, dark = false) {
+            LyricBehaviorContent(
+                offsetState = offset,
+                hasTranslationLyrics = true,
+                hasPhoneticLyrics = true,
+                showLyricTranslation = true,
+                phoneticSwitchEnabled = true,
+                phoneticSwitchChecked = false,
+                onTranslationChange = {},
+                onPhoneticChange = {},
+                onOffsetCommit = {},
+                onDismiss = {},
+                calibration = {},
+                chineseConversion = { Text("conversion") },
+                wordAlignment = { Text("alignment") },
+                preview = { Text("preview") }
+            )
+        }
+
+        val rows = listOf("preview", text(CoreCommonR.string.lyrics_translation_use_phonetic), "conversion", "alignment")
+        val shown = rows.sortedBy { composeRule.onNodeWithText(it).fetchSemanticsNode().boundsInRoot.top }
+        assertEquals(rows, shown)
     }
 
     private fun assertLyricBehavior(style: UiStyle, dark: Boolean) {

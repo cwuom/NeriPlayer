@@ -4,6 +4,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -59,7 +60,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,6 +116,12 @@ import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.localArtistSubject
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private fun SongItem.localArtistSongSearchTokens(
     context: android.content.Context
@@ -219,7 +225,7 @@ fun LocalArtistDetailScreen(
     val headerCover = rememberLocalArtistDisplayCoverUrl(artist)
     val title = artist?.name ?: artistName
     val artistId = remember(artistName) { localArtistStableId(artistName) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val snackbarHostState = remember { SnackbarHostState() }
     var showSearch by remember(artistKey) { mutableStateOf(false) }
     var searchQuery by remember(artistKey) { mutableStateOf("") }
@@ -361,15 +367,7 @@ fun LocalArtistDetailScreen(
                                     contentDescription = stringResource(CoreCommonR.string.cd_search_songs)
                                 )
                             }
-                            if (hasDownloadManagerEntry) {
-                                HapticIconButton(onClick = { showDownloadManager = true }) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                        tint = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                            }
+                            PlaylistToolActions(songs, MaterialTheme.colorScheme.primary, hasDownloadManagerEntry) { showDownloadManager = true }
                             HapticIconButton(
                                 enabled = displayedSongs.isNotEmpty(),
                                 onClick = {
@@ -378,11 +376,9 @@ fun LocalArtistDetailScreen(
                                     }
                                 }
                             ) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.PlaylistPlay,
-                                    contentDescription = stringResource(CoreCommonR.string.cd_play_all)
-                                )
+                                Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, stringResource(CoreCommonR.string.cd_play_all))
                             }
+                            ModSubjectActions(localArtistSubject(title, songs.size))
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -465,6 +461,7 @@ fun LocalArtistDetailScreen(
                                     )
                                 }
                             }
+                            ModMoreButton { ModSubject.Songs(selectedSongsForAction) }
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = TopAppBarDefaults.topAppBarColors(
@@ -614,6 +611,7 @@ internal fun LocalArtistDetailContent(
                 offlineMode = offlineMode,
                 tabletProfile = true
             )
+            ModSubjectCards(localArtistSubject(title, songCount), offlineMode = offlineMode)
         }
     ) { tabletLayout ->
         Column(modifier = Modifier.fillMaxSize()) {
@@ -649,6 +647,7 @@ internal fun LocalArtistDetailContent(
                         durationMs = durationMs,
                         offlineMode = offlineMode
                     )
+                    if (!tabletLayout) ModSubjectCards(localArtistSubject(title, songCount), offlineMode = offlineMode)
                 }
                 if (displayedSongs.isEmpty()) {
                     item(key = "local_artist_search_empty") {

@@ -36,6 +36,8 @@ class SyncRecentPlayDeletionIdentityTest {
 
         assertEquals(canonical, SyncRecentPlayMerger.normalizeDeletion(canonical))
         assertEquals(raw, SyncRecentPlayMerger.normalizeDeletion(raw))
+        assertEquals(listOf(canonical, raw), SyncRecentPlayDeletionIndex(listOf(raw, canonical)).of(song))
+        assertTrue(SyncRecentPlayDeletionIndex(listOf(raw, canonical)).of(song.copy(id = 8)).isEmpty())
         assertTrue(SyncRecentPlayMerger.mergeRecentPlays(emptyList(), listOf(play), listOf(raw)).isEmpty())
         assertTrue(SyncRecentPlayMerger.mergeRecentPlays(emptyList(), listOf(play), listOf(canonical)).isEmpty())
         assertTrue(SyncRecentPlayMerger.mergeRecentPlays(emptyList(), listOf(play.copy(playedAt = 25)), listOf(raw, canonical)).isEmpty())

@@ -1,0 +1,1731 @@
+{
+  "calls": [
+    {"name": "neri.source", "call": "(definition)", "insert": "({\n  name: '$0',\n})", "args": ["Source"], "needs": "source", "zh": "登记一个音源，出现在探索页和媒体库", "en": "Register a music source. It appears in Explore and Library"},
+    {"name": "neri.source.refused", "call": "(refusal)", "insert": "({\n  reason: '$0',\n  message: '',\n})", "args": ["Refusal"], "needs": "source", "zh": "在 url 里抛出它，说明这首歌为什么不能放，可以带一个按钮。应用照你写的显示", "en": "Throw it from url to say why a song cannot be played, with a button if you like. The app shows your words"},
+    {"name": "neri.menu", "call": "(item)", "insert": "({\n  id: '$0',\n  title: '',\n  onClick: async (song) => {\n    \n  },\n})", "args": ["MenuItem"], "needs": "ui.menu", "zh": "在歌曲的菜单里加一项，写上 targets 还能放进歌单、专辑、歌手和多选的菜单", "en": "Add an item to the song menu. With targets also to the menus of playlists, albums, artists and several songs"},
+    {"name": "neri.hook", "call": "(name, handler)", "insert": "('$0', async (input) => {\n  return undefined\n})", "args": ["#hooks", "@handler"], "zh": "在应用做某件事之前插一手：放不放、下一首放什么、歌词和列表显示成什么样。返回 undefined 表示不改", "en": "Step in before the app does something: whether to play, what comes next, how lyrics and lists look. Return undefined to leave it alone"},
+    {"name": "neri.on", "call": "(event, listener)", "insert": "('$0', (state) => {\n  \n})", "args": ["#events", "@listener"], "zh": "订阅事件，返回取消订阅的函数", "en": "Subscribe to an event. Returns a function that unsubscribes"},
+    {"name": "neri.ui", "zh": "外观和提示", "en": "Looks and messages"},
+    {"name": "neri.ui.toast", "call": "(message)", "insert": "('$0')", "needs": "ui.toast", "zh": "弹出一行提示", "en": "Show a short message"},
+    {"name": "neri.ui.snackbar", "call": "(snackbar)", "insert": "({\n  text: '$0',\n})", "args": ["Snackbar"], "needs": "ui.toast", "zh": "屏幕底部的提示条，能带图标、颜色和一个按钮，不挡住别的操作。得到它是怎么没的：action 是点了按钮，dismissed 是划掉了或者应用没开在眼前，timeout 是时间到了", "en": "A bar at the bottom of the screen with an icon, a tone and one button. Nothing else is blocked. Resolves to how it ended: action when the button was tapped, dismissed when it was swiped away or the app is not on screen, timeout when the time was up"},
+    {"name": "neri.ui.dialog", "call": "(dialog)", "insert": "({\n  title: '$0',\n})", "args": ["Dialog"], "needs": "ui.dialog", "zh": "弹窗：问一句话、从列表里选一项或填一张表单，可以是居中的弹窗或底部面板，能带图标、图片和几个按钮。用户关掉时得到 null。只能在用户点了菜单或按钮以后用", "en": "Ask a question, offer a list or show a form, as a dialog or a bottom sheet, with an icon, a picture and several buttons. Resolves to null when closed. Only after the user tapped a menu item or a button"},
+    {"name": "neri.ui.progress", "call": "(progress)", "insert": "({\n  title: '$0',\n})", "args": ["Progress"], "returns": "ProgressHandle", "needs": "ui.dialog", "zh": "进度弹窗，马上返回，用得到的对象更新和关闭。用户点了取消以后 update 返回 false。点的那次动作做完时自动关掉", "en": "A progress dialog. Returns at once an object to update and close it. update returns false once the user cancelled. Closes by itself when the tapped action is over"},
+    {"name": "neri.ui.copy", "call": "(text)", "needs": "ui.share", "zh": "复制文字，写进剪贴板。只能在用户点了菜单或按钮以后用", "en": "Copy text. Only after the user tapped a menu item or a button"},
+    {"name": "neri.ui.open", "call": "(url)", "insert": "('https://$0')", "needs": "ui.share", "zh": "打开网页，先给用户看网址。返回用户有没有同意", "en": "Open a web page after showing its address. Resolves to whether the user agreed"},
+    {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
+    {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "shape": "Vibration", "needs": "ui.vibrate", "zh": "让手机震一下。可以写触感的名字，把几下拼在一起，画一条强弱曲线，或者只写毫秒数", "en": "Vibrate. Takes the name of a feel, several of them in a row, a curve of strength, or plain milliseconds"},
+    {"name": "neri.ui.haptics", "call": "()", "returns": "Haptics", "zh": "这台手机能震出什么。不看也能用，应用会替你挑最接近的", "en": "What this phone can do. You need not look, the app picks the closest"},
+    {"name": "neri.ui.sound", "call": "(path, options?)", "insert": "('$0')", "args": ["#files", "SoundOptions"], "needs": "ui.sound", "zh": "响一下包里的短提示音。跟着手机的提示音音量走，手机静音时不响，也不打断正在放的歌", "en": "Play a short sound of the package. It follows the volume of the system sounds, stays silent with the phone, and does not interrupt the music"},
+    {"name": "neri.ui.show", "call": "(page)", "insert": "('$0')", "args": ["#pages"], "zh": "打开应用自己的一页：播放页、全屏封面、歌词或播放队列。只能在用户点了菜单、按钮或者做了你接手的手势以后用", "en": "Open a page of the app: the player, the cover in full screen, the lyrics or the queue. Only after a tap or a gesture you took over"},
+    {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
+    {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
+    {"name": "neri.ui.coverMotion", "call": "(motion)", "insert": "('$0')", "args": ["CoverMotion"], "needs": "ui.effect", "zh": "换歌时封面怎样过渡：样式的名字，或者自己写的一张表。传 null 恢复", "en": "How the cover moves when the song changes: the name of a style or a table of your own. null restores it"},
+    {"name": "neri.ui.text", "call": "(language, entries)", "insert": "('zh', {\n  $0\n})", "args": ["#languages"], "needs": "ui.text", "zh": "替换界面文字，键是应用里的字符串名", "en": "Replace interface text. Keys are the app's string names"},
+    {"name": "neri.ui.icon", "call": "(slot, definition)", "insert": "('$0', '')", "args": ["#slots", "IconLayer"], "needs": "ui.icon", "zh": "替换导航栏图标或首页标题的小装饰", "en": "Replace a navigation icon or the ornament next to the Home title"},
+    {"name": "neri.ui.theme", "call": "(theme)", "insert": "('#$0')", "args": ["Theme"], "needs": "ui.theme", "zh": "更换主题色，传 null 恢复", "en": "Change the theme color. null restores it"},
+    {"name": "neri.ui.schedule", "call": "(looks)", "insert": "([{\n  dates: ['$0'],\n}])", "args": ["ScheduledLook[]"], "zh": "只在指定日期生效的外观", "en": "Looks that only apply on certain dates"},
+    {"name": "neri.ui.page", "call": "(page)", "insert": "({\n  id: 'main',\n  title: '$0',\n  load: async (params, page) => [\n    { type: 'text', text: '' },\n  ],\n})", "args": ["PageSpec"], "needs": "ui.page", "zh": "登记一个页面，内容由应用来画", "en": "Register a page. The app draws the content"},
+    {"name": "neri.ui.openPage", "call": "(page, params)", "insert": "('$0')", "needs": "ui.page", "zh": "打开自己的一个页面，参数会交给它的 load", "en": "Open a page of your own. The params go to its load"},
+    {"name": "neri.ui.button", "call": "(button)", "insert": "({\n  id: '$0',\n  place: 'library.top',\n  title: '',\n  page: 'main',\n})", "args": ["BarButton"], "needs": "ui.bar", "zh": "在首页、媒体库、探索页、播放页或者详情页的顶栏放一个按钮。返回一个函数，调用它就收回按钮", "en": "Put a button in the title bar of Home, Library, Explore, the player or a detail page. Returns a function that removes it"},
+    {"name": "neri.ui.tab", "call": "(tab)", "insert": "({ place: 'library', page: '$0' })", "args": ["PageTab"], "needs": "ui.bar", "zh": "把一个页面放进媒体库或探索页，成为那里的一个标签。返回一个函数，调用它就收回", "en": "Show a page as a tab in Library or Explore. Returns a function that removes it"},
+    {"name": "neri.ui.home", "call": "(home)", "insert": "({ page: '$0' })", "args": ["HomeSpec"], "needs": "ui.home", "zh": "把首页换成自己的一页，或者只调整首页各部分的先后、藏起几个。传 null 还回去", "en": "Make a page of yours Home, or only change the order of its parts and hide some. null gives Home back"},
+    {"name": "neri.ui.homeSections", "call": "()", "returns": "HomeSection[]", "needs": "ui.home", "zh": "首页现在有哪些部分，按用户排的先后，关掉的也在里面", "en": "The parts Home has now, in the order of the user, with those that are turned off"},
+    {"name": "neri.ui.card", "call": "(card)", "insert": "({ place: 'home', page: '$0' })", "args": ["Card"], "needs": "ui.bar", "zh": "在首页、歌单页这些地方放一块自己的页面，看得见时才载入。返回一个函数，调用它就收回", "en": "Put a part of a page of yours on Home, a playlist and similar places. It loads when it is seen. Returns a function that removes it"},
+    {"name": "neri.http", "zh": "联网", "en": "Network"},
+    {"name": "neri.http.fetch", "call": "(url, options?)", "args": ["", "RequestOptions"], "returns": "Response", "needs": "network", "zh": "发起请求。主机要写在 @permission network 后面", "en": "Send a request. List the host after @permission network"},
+    {"name": "neri.gesture", "call": "(definition)", "insert": "({\n  area: 'cover',\n  kind: '$0',\n  replace: true,\n  onGesture: async () => {\n    \n  },\n})", "args": ["Gesture"], "needs": "ui.gesture", "zh": "听播放页、封面和歌词上的手势，或者由你接手", "en": "Listen to gestures on the player page, its cover and lyrics, or take them over"},
+    {"name": "neri.storage", "zh": "保存数据，一共 1 MB，卸载时删除", "en": "Saved data, 1 MB in total, deleted on uninstall"},
+    {"name": "neri.storage.get", "call": "(key)", "insert": "('$0')", "needs": "storage", "zh": "读取，没有存过时是 undefined 或 null", "en": "Read a value"},
+    {"name": "neri.storage.set", "call": "(key, value)", "insert": "('$0', )", "needs": "storage", "zh": "保存能转成 JSON 的内容", "en": "Save anything that can become JSON"},
+    {"name": "neri.storage.remove", "call": "(key)", "insert": "('$0')", "needs": "storage", "zh": "删除一项", "en": "Delete a value"},
+    {"name": "neri.storage.keys", "call": "()", "needs": "storage", "zh": "全部键名", "en": "All keys"},
+    {"name": "neri.t", "call": "(key, values?)", "insert": "('$0')", "args": ["#texts"], "zh": "取 i18n 文件夹里写好的文字，跟着界面语言走", "en": "Take a text from the i18n folder in the interface language"},
+    {"name": "neri.assets", "zh": "模组包里的文件", "en": "Files inside the mod package"},
+    {"name": "neri.assets.list", "call": "(folder?)", "insert": "('$0')", "zh": "包里有哪些文件，可以只看一个文件夹", "en": "Paths of the files in the package, or in one folder"},
+    {"name": "neri.assets.has", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "包里有没有这个文件", "en": "Whether the package has this file"},
+    {"name": "neri.assets.text", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "把文件读成文字", "en": "Read a file as text"},
+    {"name": "neri.assets.json", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "读取 JSON 文件", "en": "Read a JSON file"},
+    {"name": "neri.assets.bytes", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "把文件读成字节，图片和声音用它", "en": "Read a file as bytes, for pictures and sounds"},
+    {"name": "neri.settings", "zh": "清单里 @setting 声明的设置项", "en": "Settings declared with @setting"},
+    {"name": "neri.settings.get", "call": "(key)", "insert": "('$0')", "args": ["#settings"], "zh": "读取一个设置", "en": "Read one setting"},
+    {"name": "neri.settings.all", "call": "()", "zh": "全部设置", "en": "All settings"},
+    {"name": "neri.settings.onChange", "call": "(listener)", "insert": "(($0) => {\n  \n})", "zh": "用户改了设置以后重新登记外观", "en": "Runs when the user changes a setting"},
+    {"name": "neri.settings.onClick", "call": "(key, handler)", "insert": "('$0', async () => {\n  \n})", "args": ["#settings"], "zh": "用户点了 type 是 button 的设置项", "en": "Runs when the user taps a setting of type button"},
+    {"name": "neri.settings.request", "call": "(key, reason?)", "insert": "('$0', '')", "args": ["#settings"], "zh": "请用户打开一个开关设置项，返回它现在是不是开着", "en": "Ask the user to turn on a switch setting. Resolves to whether it is on"},
+    {"name": "neri.permissions", "zh": "看一项权限开着没有，或者请用户打开它", "en": "See whether a permission is on, or ask the user for it"},
+    {"name": "neri.permissions.state", "call": "(id)", "insert": "('$0')", "args": ["#permissions"], "zh": "granted 开着，denied 关着，blocked 关着而且用户选了不再提示", "en": "granted, denied, or blocked when the user chose not to be asked again"},
+    {"name": "neri.permissions.request", "call": "(id, reason?)", "insert": "('$0', '')", "args": ["#permissions"], "zh": "请用户打开清单中写过的权限，返回它现在是不是开着", "en": "Ask the user for a permission listed in the header. Resolves to whether it is on"},
+    {"name": "neri.player", "zh": "播放器", "en": "The player"},
+    {"name": "neri.player.current", "call": "()", "returns": "PlayerState", "needs": "player.read", "zh": "正在播放的歌和进度", "en": "The current song and position"},
+    {"name": "neri.player.queue", "call": "()", "returns": "Queue", "needs": "player.read", "zh": "播放队列和正在播放的序号", "en": "The queue and the index of the current song"},
+    {"name": "neri.player.lyrics", "call": "()", "returns": "CurrentLyrics", "needs": "player.read", "zh": "正在播放的歌的歌词，没有歌时是 null", "en": "Lyrics of the current song, or null"},
+    {"name": "neri.player.play", "call": "()", "needs": "player.control", "zh": "继续播放", "en": "Resume"},
+    {"name": "neri.player.pause", "call": "()", "needs": "player.control", "zh": "暂停", "en": "Pause"},
+    {"name": "neri.player.toggle", "call": "()", "needs": "player.control", "zh": "播放或暂停", "en": "Play or pause"},
+    {"name": "neri.player.next", "call": "()", "needs": "player.control", "zh": "下一首", "en": "Next song"},
+    {"name": "neri.player.previous", "call": "()", "needs": "player.control", "zh": "上一首", "en": "Previous song"},
+    {"name": "neri.player.seek", "call": "(positionMs)", "needs": "player.control", "zh": "跳到某个位置，单位毫秒", "en": "Seek, in milliseconds"},
+    {"name": "neri.player.setRepeat", "call": "(mode)", "insert": "('$0')", "args": ["#repeats"], "needs": "player.control", "zh": "循环方式", "en": "Repeat mode"},
+    {"name": "neri.player.setShuffle", "call": "(enabled)", "insert": "(true)", "needs": "player.control", "zh": "打开或关闭随机播放", "en": "Turn shuffle on or off"},
+    {"name": "neri.player.setSpeed", "call": "(speed)", "insert": "(1.0)", "needs": "player.control", "zh": "播放速度，0.25 到 4", "en": "Playback speed, 0.25 to 4"},
+    {"name": "neri.player.startRadio", "call": "(song?)", "insert": "($0)", "needs": "player.control", "zh": "开始自己音源的无限漫游，放完了接着挑。给一首歌就从它开始放相近的", "en": "Start the endless radio of your own source. With a song it plays similar ones from there"},
+    {"name": "neri.player.stopRadio", "call": "()", "needs": "player.control", "zh": "结束自己音源的漫游，正在放的歌不停", "en": "End the radio of your source. The current song keeps playing"},
+    {"name": "neri.player.radio", "call": "()", "needs": "player.control", "zh": "自己音源的漫游在不在放：off、starting 或 playing", "en": "Whether the radio of your source is on: off, starting or playing"},
+    {"name": "neri.player.playSongs", "call": "(songs, index?)", "args": ["SongChoice"], "needs": "player.control", "zh": "换掉播放队列，从第 index 首开始播放", "en": "Replace the queue and start at index"},
+    {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列，返回放进去几首。next: true 排在下一首", "en": "Add to the queue, returns how many were added. next: true plays them next"},
+    {"name": "neri.player.skipTo", "call": "(index)", "needs": "player.control", "zh": "播放队列里的第几首，从 0 开始", "en": "Play a song of the queue, counted from 0"},
+    {"name": "neri.player.volume", "call": "()", "needs": "player.volume", "zh": "媒体音量，0 到 1", "en": "The media volume, 0 to 1"},
+    {"name": "neri.player.setVolume", "call": "(value)", "needs": "player.volume", "zh": "调整媒体音量，0 到 1。调低随时可以，调高每秒最多加一小格。返回调完以后的音量", "en": "Set the media volume, 0 to 1. Lowering always works, raising takes one small step per second. Resolves to the volume now"},
+    {"name": "neri.audio", "zh": "处理正在播放的声音：均衡、混响、压缩、声场等。由应用在底层计算，脚本不参与", "en": "Shape the sound that is playing: tone, reverb, dynamics, stereo. The app computes it natively, no script runs meanwhile"},
+    {"name": "neri.audio.chain", "call": "(nodes)", "insert": "([\n  { type: '$0' },\n])", "args": ["AudioNode[]"], "needs": "audio.effects", "zh": "声明一条效果链，声音按顺序经过每个环节。重启以后仍然有效，传空数组取消", "en": "Declare the chain of effects the sound passes through, in order. It survives a restart. An empty list removes it"},
+    {"name": "neri.audio.set", "call": "(id, params)", "insert": "('$0', {  })", "args": ["", "AudioParams"], "needs": "audio.effects", "zh": "平滑地改一个环节的参数，只改正在响的，不保存", "en": "Glide the parameters of one node. This only changes the live sound and is not saved"},
+    {"name": "neri.audio.clear", "call": "()", "zh": "取消整条效果链", "en": "Remove the whole chain"},
+    {"name": "neri.audio.state", "call": "()", "returns": "AudioState", "zh": "效果链有没有在起作用，没有的话是为什么", "en": "Whether the chain is working, and why not"},
+    {"name": "neri.audio.listen", "call": "(options, listener)", "insert": "({ bands: 32, fps: 20 }, ({ bands, beat }) => {\n  $0\n})", "args": ["SoundOptions", "@SoundFrame"], "needs": "audio.read", "zh": "每秒几十次收到频谱、响度和鼓点，返回停止的函数。只想画出来就用着色器里的 spectrum", "en": "Get the spectrum, loudness and beats many times a second. Returns a function that stops it. To only draw it, use spectrum in a shader"},
+    {"name": "neri.audio.listenState", "call": "()", "returns": "SoundState", "needs": "audio.read", "zh": "现在听不听得到，听不到是为什么", "en": "Whether the sound can be heard now, and why not"},
+    {"name": "neri.library", "zh": "用户的本地歌单和收藏", "en": "The user's own playlists and favorites"},
+    {"name": "neri.library.playlists", "call": "()", "returns": "LibraryPlaylist[]", "needs": "library.read", "zh": "全部本地歌单", "en": "All local playlists"},
+    {"name": "neri.library.songs", "call": "(playlistId)", "returns": "Song[]", "needs": "library.read", "zh": "一个歌单里的歌", "en": "The songs of a playlist"},
+    {"name": "neri.library.isFavorite", "call": "(song)", "args": ["SongChoice"], "needs": "library.read", "zh": "有没有收藏", "en": "Whether it is a favorite"},
+    {"name": "neri.library.setFavorite", "call": "(song, favorite)", "insert": "(song, true)", "args": ["SongChoice"], "needs": "library.write", "zh": "收藏或取消收藏。收藏和网易云双向同步时，取消要用户确认", "en": "Add to or remove from favorites. While favorites sync both ways with NetEase, the user confirms a removal"},
+    {"name": "neri.library.create", "call": "(title, songs?)", "insert": "('$0', songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "新建歌单，返回它的 id", "en": "Create a playlist. Resolves to its id"},
+    {"name": "neri.library.add", "call": "(playlistId, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "加进歌单，返回真正加进去的数量，已有的不会重复", "en": "Add to a playlist. Resolves to how many were new"},
+    {"name": "neri.library.remove", "call": "(playlistId, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "移出歌单。收藏和网易云双向同步时，移出收藏要用户确认", "en": "Remove from a playlist. While favorites sync both ways with NetEase, the user confirms a removal from the favorites"},
+    {"name": "neri.library.rename", "call": "(playlistId, title)", "insert": "(playlist.id, '$0')", "needs": "library.write", "zh": "给歌单改名，返回最后用的名字：太长会截短，重名会加上数字", "en": "Rename a playlist. Resolves to the name in use, shortened or numbered when needed"},
+    {"name": "neri.library.reorder", "call": "(playlistId, songs)", "insert": "(playlist.id, songs)", "args": ["", "SongChoice"], "needs": "library.write", "zh": "给的歌按顺序排到最前，没提到的跟在后面", "en": "Puts these songs first in this order, the others follow"},
+    {"name": "neri.library.delete", "call": "(playlistId)", "insert": "(playlist.id)", "needs": "library.write", "zh": "删除歌单，每次都要用户确认。只能在用户点了菜单或按钮以后用", "en": "Delete a playlist. The user confirms each time. Only after the user tapped something"},
+    {"name": "neri.library.saved", "call": "(kind?)", "insert": "('$0')", "args": ["#kinds"], "returns": "SavedItem[]", "needs": "library.read", "zh": "媒体库里收藏的歌单、专辑和歌手。写上 kind 只要一种", "en": "Playlists, albums and artists saved in the library. Name a kind for one of them"},
+    {"name": "neri.library.isSaved", "call": "(item)", "args": ["SavedItem"], "needs": "library.read", "zh": "有没有收藏", "en": "Whether it is saved"},
+    {"name": "neri.library.savedSongs", "call": "(item)", "args": ["SavedItem"], "returns": "Song[]", "needs": "library.read", "zh": "收藏时记下的歌，不用联网", "en": "The songs kept when it was saved, without going online"},
+    {"name": "neri.library.save", "call": "(item)", "args": ["SavedItem"], "needs": "library.write", "zh": "收藏到媒体库。歌单和专辑会连歌一起记下，还要有 platform.read", "en": "Save to the library. Playlists and albums keep their songs and also need platform.read"},
+    {"name": "neri.library.unsave", "call": "(item)", "args": ["SavedItem"], "needs": "library.write", "zh": "取消收藏", "en": "Remove from the library"},
+    {"name": "neri.history", "zh": "用户的收听记录，只读", "en": "What the user listened to. Read only"},
+    {"name": "neri.history.summary", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "HistorySummary", "needs": "history.read", "zh": "一段时间听了多少，还有按星期几和几点分的时长", "en": "Totals for a period, and listening time by weekday and hour"},
+    {"name": "neri.history.records", "call": "(query?)", "insert": "({ days: 7 })", "args": ["HistoryQuery"], "returns": "PlayedPage", "needs": "history.read", "zh": "哪一天听了哪首歌，最近的在前，一次一页", "en": "Which song was played on which day, latest first, one page at a time"},
+    {"name": "neri.history.songs", "call": "(query?)", "insert": "({ sort: '$0' })", "args": ["HistoryQuery"], "returns": "PlayedPage", "needs": "history.read", "zh": "听过的歌，每首一条，一次一页", "en": "Songs that were played, one entry each, one page at a time"},
+    {"name": "neri.history.artists", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "PlayedGroupPage", "needs": "history.read", "zh": "听过的歌手，一次一页", "en": "Artists that were played, one page at a time"},
+    {"name": "neri.history.albums", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "PlayedGroupPage", "needs": "history.read", "zh": "听过的专辑，一次一页", "en": "Albums that were played, one page at a time"},
+    {"name": "neri.history.days", "call": "(query?)", "insert": "({ days: 30 })", "args": ["HistoryQuery"], "returns": "PlayedDayPage", "needs": "history.read", "zh": "每一天听了多少，最近的在前，一次一页", "en": "How much was played on each day, latest first, one page at a time"},
+    {"name": "neri.history.of", "call": "(songs)", "args": ["SongChoice"], "returns": "Plays", "needs": "history.read", "zh": "这首歌一共听过几次，没听过是 null。给一组歌就返回一组，最多 500 首", "en": "How often a song was played, null when never. A list gives a list, up to 500 songs"},
+    {"name": "neri.downloads", "zh": "下载到手机上的歌", "en": "Songs downloaded to the phone"},
+    {"name": "neri.downloads.list", "call": "(query?)", "insert": "()", "args": ["DownloadQuery"], "returns": "DownloadPage", "needs": "downloads.read", "zh": "下载的歌，最近的在前，一次一页", "en": "Downloaded songs, latest first, one page at a time"},
+    {"name": "neri.downloads.has", "call": "(songs)", "args": ["SongChoice"], "needs": "downloads.read", "zh": "有没有下载好。给一组歌就返回一组，最多 500 首", "en": "Whether a song is downloaded. A list gives a list, up to 500 songs"},
+    {"name": "neri.downloads.start", "call": "(songs)", "args": ["SongChoice"], "needs": "downloads.write", "zh": "下载，已经有的会跳过，返回开始下载的数量。一次最多 200 首，每次都要用户确认", "en": "Download songs that are missing. Resolves to how many were started. Up to 200, the user confirms each time"},
+    {"name": "neri.downloads.delete", "call": "(songs)", "args": ["SongChoice"], "needs": "downloads.write", "zh": "删掉下载的文件，返回删掉的数量。一次最多 500 首，每次都要用户确认", "en": "Delete downloaded files. Resolves to how many were deleted. Up to 500, the user confirms each time"},
+    {"name": "neri.collect", "call": "(read)", "insert": "((after) => neri.history.songs({ after }))", "zh": "一页一页读到底，得到全部条目", "en": "Reads every page and resolves to all entries"},
+    {"name": "neri.account", "zh": "用户在你的音源里登录的账号", "en": "The account signed in to your source"},
+    {"name": "neri.account.session", "call": "()", "needs": "account", "zh": "登录或续期时存下的 session，没有登录时是 null", "en": "The session stored at sign-in or renewal, or null"},
+    {"name": "neri.account.state", "call": "()", "needs": "account", "returns": "Account", "zh": "登录的账号 { name, at, expired, … }，没有登录时是 null", "en": "The signed-in account { name, at, expired, … }, or null"},
+    {"name": "neri.account.update", "call": "(card)", "insert": "({ $0 })", "args": ["AccountCard"], "needs": "account", "zh": "换掉账号卡片上的头像、说明、标记和到期时间，没写的不变", "en": "Replace the picture, detail, badge and end date on the account card. What you leave out stays"},
+    {"name": "neri.account.renew", "call": "()", "needs": "account", "zh": "立即用 login.refresh 续期，返回新的 session", "en": "Renew with login.refresh now. Resolves to the new session"},
+    {"name": "neri.account.use", "call": "(run)", "insert": "(async (session) => {\n  $0\n})", "needs": "account", "zh": "带着有效的 session 做一件事。失效时先续期，再重做一次。音源的方法本来就是这样", "en": "Do something with a valid session. When it has expired, it is renewed and tried again. Source methods already work this way"},
+    {"name": "neri.account.expired", "call": "(message?)", "insert": "()", "zh": "对方说登录失效时 throw 它，应用会续期再重试。create、add、comment 这些写进账号的只续期，不会重做", "en": "Throw it when the server says the sign-in is no longer valid. The app renews and tries again, except for what writes to the account, such as create, add and comment"},
+    {"name": "neri.platform", "zh": "用户在应用里登录的内置平台账号", "en": "The accounts of built-in platforms the user signed in to"},
+    {"name": "neri.platform.list", "call": "()", "needs": "platform.read", "returns": "Platform[]", "zh": "有哪些内置平台，各自登录了没有", "en": "The built-in platforms and whether each is signed in"},
+    {"name": "neri.platform.playlists", "call": "(platform)", "insert": "('$0')", "args": ["#platforms"], "needs": "platform.read", "returns": "PlatformPlaylist[]", "zh": "账号里的歌单，liked 为 true 的是“我喜欢的音乐”", "en": "Playlists of the account. liked marks the one with liked songs"},
+    {"name": "neri.platform.songs", "call": "(platform, playlistId)", "insert": "('$0', playlist.id)", "args": ["#platforms"], "needs": "platform.read", "returns": "Song[]", "zh": "一个歌单里的歌", "en": "The songs of a playlist"},
+    {"name": "neri.platform.search", "call": "(platform, query)", "insert": "('$0', query)", "args": ["#platforms"], "needs": "platform.read", "returns": "Song[]", "zh": "在这个平台搜歌", "en": "Search songs on this platform"},
+    {"name": "neri.platform.match", "call": "(platform, songs)", "insert": "('$0', songs)", "args": ["#platforms", "SongChoice"], "needs": "platform.read", "returns": "Match", "zh": "在另一个平台找同一首歌，返回 { song, score, sure }，没找到时是 null。给一组歌就返回一组，没查成的那首带着 error", "en": "Find the same song on another platform. Resolves to { song, score, sure } or null. A list gives a list, and a song that could not be looked up has error"},
+    {"name": "neri.platform.create", "call": "(platform, title)", "insert": "('$0', title)", "args": ["#platforms"], "needs": "platform.write", "zh": "在账号里新建歌单，返回它的 id", "en": "Create a playlist in the account. Resolves to its id"},
+    {"name": "neri.platform.add", "call": "(platform, playlistId, songs)", "insert": "('$0', playlist.id, songs)", "args": ["#platforms", "", "SongChoice"], "needs": "platform.write", "zh": "往账号的歌单里加歌，只收这个平台的歌，返回加进去的数量，中途被拒绝时会比给的少", "en": "Add songs of this platform to a playlist of the account. Resolves to how many were added, fewer when the platform refused halfway"},
+    {"name": "neri.platform.remove", "call": "(platform, playlistId, songs)", "insert": "('$0', playlist.id, songs)", "args": ["#platforms", "", "SongChoice"], "needs": "platform.write", "zh": "从用户自己的歌单里移出歌，每一首都要在里面。只能在用户点了菜单或按钮以后用，每次都要用户确认，没同意时 error.code 是 declined", "en": "Take songs out of one of the user's own playlists, each has to be in it. Only after the user tapped something, and the user confirms each time. error.code is declined when they do not"},
+    {"name": "neri.platform.setLiked", "call": "(platform, song, liked)", "insert": "('$0', song, true)", "args": ["#platforms"], "needs": "platform.write", "zh": "喜欢或取消喜欢一首歌。取消只能在用户点了菜单或按钮以后用，还要用户确认", "en": "Like or unlike a song. An unlike only works after the user tapped something, and the user confirms it"},
+    {"name": "neri.platform.offers", "call": "(platform)", "insert": "('$0')", "args": ["#platforms"], "needs": "platform.read", "zh": "这个平台能读哪几样：收藏的专辑、关注的歌手、每日推荐等", "en": "What this platform can list: saved albums, followed artists, daily picks and so on"},
+    {"name": "neri.platform.collections", "call": "(platform, what)", "insert": "('$0', 'playlists')", "args": ["#platforms", "#collections"], "returns": "SavedItem[]", "needs": "platform.read", "zh": "账号里收藏的歌单、专辑和关注的歌手，还有推荐的歌单。只读", "en": "Saved playlists and albums, followed artists and recommended playlists of the account. Read only"},
+    {"name": "neri.platform.tracks", "call": "(platform, what)", "insert": "('$0', 'daily')", "args": ["#platforms", "#tracks"], "returns": "Song[]", "needs": "platform.read", "zh": "账号里现成的一组歌：每日推荐、云盘或稍后再看", "en": "A list of songs the account has: daily picks, cloud files or watch later"},
+    {"name": "neri.platform.songsOf", "call": "(item)", "args": ["SavedItem"], "returns": "Song[]", "needs": "platform.read", "zh": "账号里收藏的一个歌单或专辑里的歌，给 collections 列出的那一项", "en": "The songs of a playlist or album from collections"},
+    {"name": "neri.platform.song", "call": "(platform, id)", "insert": "('$0', '')", "args": ["#platforms"], "returns": "Song", "needs": "platform.read", "zh": "按编号查一首歌，没有时是 null", "en": "Look up a song by its id, null when there is none"},
+    {"name": "neri.platform.lyrics", "call": "(song)", "args": ["Song"], "returns": "CurrentLyrics", "needs": "platform.read", "zh": "这首歌在平台上的歌词，没有时是 null", "en": "The lyrics the platform has for this song, or null"},
+    {"name": "neri.songs", "zh": "比对歌曲", "en": "Compare songs"},
+    {"name": "neri.songs.closest", "call": "(song, candidates)", "insert": "(song, results)", "returns": "Closest", "zh": "在搜到的结果里找最像的一首，返回 { index, score, sure }，都不像时是 null。不联网", "en": "Find the closest of some results. Resolves to { index, score, sure } or null. No network"},
+    {"name": "neri.every", "call": "(task)", "insert": "({\n  id: '$0',\n  hours: 12,\n  run: async () => {\n    \n  },\n})", "args": ["Task"], "zh": "应用开着时每隔几小时做一次，错过的下次打开补做", "en": "Do something every few hours while the app is open. A missed run is made up for next time"},
+    {"name": "neri.server", "zh": "在手机上开放一个端口，让浏览器、快捷指令或别的设备访问你的模组", "en": "Open a port on the phone for browsers, shortcuts or other devices"},
+    {"name": "neri.server.listen", "call": "(server)", "insert": "({\n  port: 8790,\n  routes: {\n    'GET /': () => '$0',\n  },\n})", "args": ["Server"], "needs": "server", "zh": "开放端口，每个模组一个。再调用一次就换成新的", "en": "Open a port, one per mod. Calling it again replaces the former one"},
+    {"name": "neri.server.stop", "call": "()", "zh": "关上端口", "en": "Close the port"},
+    {"name": "neri.server.address", "call": "()", "returns": "ServerAddress", "needs": "server", "zh": "能打开的地址，已经带上密钥。没有开放端口时是 null", "en": "The addresses to open, key included, or null without a port"},
+    {"name": "neri.server.push", "call": "(channel, data)", "insert": "('$0', data)", "needs": "server", "zh": "把内容发给所有听着这个频道的连接，返回发给了几个", "en": "Send something to everyone listening to the channel. Resolves to how many"},
+    {"name": "neri.crypto", "zh": "加密和摘要", "en": "Ciphers and digests"},
+    {"name": "neri.crypto.md5", "call": "(data)", "zh": "MD5，返回小写十六进制", "en": "MD5 as lowercase hex"},
+    {"name": "neri.crypto.sha1", "call": "(data)", "zh": "SHA-1，返回小写十六进制", "en": "SHA-1 as lowercase hex"},
+    {"name": "neri.crypto.sha256", "call": "(data)", "zh": "SHA-256，返回小写十六进制", "en": "SHA-256 as lowercase hex"},
+    {"name": "neri.crypto.sha512", "call": "(data)", "zh": "SHA-512，返回小写十六进制", "en": "SHA-512 as lowercase hex"},
+    {"name": "neri.crypto.hmacSha256", "call": "(key, data)", "zh": "HMAC-SHA256，返回小写十六进制", "en": "HMAC-SHA256 as lowercase hex"},
+    {"name": "neri.crypto.hmac", "call": "(algorithm, key, data)", "insert": "('$0', key, data)", "args": ["#digests"], "zh": "HMAC，返回小写十六进制", "en": "HMAC as lowercase hex"},
+    {"name": "neri.crypto.rsaEncrypt", "call": "(publicKey, data, padding?)", "args": ["", "", "#paddings"], "zh": "用公钥加密，返回 Uint8Array。公钥可以是整段 PEM", "en": "Encrypt with a public key, returns a Uint8Array. The key may be a whole PEM block"},
+    {"name": "neri.crypto.aesEncrypt", "call": "(mode, data, key, iv?)", "insert": "('$0', data, key, iv)", "args": ["#ciphers"], "zh": "AES 加密，返回 Uint8Array", "en": "AES encryption, returns a Uint8Array"},
+    {"name": "neri.crypto.aesDecrypt", "call": "(mode, data, key, iv?)", "insert": "('$0', data, key, iv)", "args": ["#ciphers"], "zh": "AES 解密，返回 Uint8Array", "en": "AES decryption, returns a Uint8Array"},
+    {"name": "neri.crypto.randomBytes", "call": "(size)", "zh": "随机字节", "en": "Random bytes"},
+    {"name": "neri.bytes", "zh": "字节和文本互相转换", "en": "Convert between bytes and text"},
+    {"name": "neri.bytes.from", "call": "(text, encoding?)", "args": ["", "#encodings"], "zh": "文本转成字节", "en": "Text to bytes"},
+    {"name": "neri.bytes.toString", "call": "(data, encoding?)", "args": ["", "#encodings"], "zh": "字节转成文本", "en": "Bytes to text"},
+    {"name": "neri.zlib", "zh": "压缩", "en": "Compression"},
+    {"name": "neri.zlib.inflate", "call": "(data)", "zh": "解压", "en": "Decompress"},
+    {"name": "neri.zlib.deflate", "call": "(data)", "zh": "压缩", "en": "Compress"},
+    {"name": "neri.app", "zh": "应用信息", "en": "About the app"},
+    {"name": "neri.app.version", "zh": "应用版本", "en": "App version"},
+    {"name": "neri.app.language", "zh": "界面语言，例如 zh-CN", "en": "Interface language, for example en"},
+    {"name": "neri.mod", "zh": "这个模组自己的信息", "en": "About this mod"},
+    {"name": "neri.mod.id", "zh": "清单里的 @id", "en": "@id from the header"},
+    {"name": "neri.mod.name", "zh": "清单里的 @name", "en": "@name from the header"},
+    {"name": "neri.mod.version", "zh": "清单里的 @version", "en": "@version from the header"},
+    {"name": "neri.has", "call": "(feature)", "insert": "('$0')", "args": ["#features"], "zh": "这个版本的应用有没有某项能力", "en": "Whether this version of the app has a feature"},
+    {"name": "neri.api", "zh": "应用支持的最高接口级别", "en": "Highest API level the app supports"},
+    {"name": "lx.EVENT_NAMES", "zh": "洛雪事件名", "en": "LX event names"},
+    {"name": "lx.EVENT_NAMES.request", "zh": "应用要歌曲地址、歌词或封面", "en": "The app asks for a stream, lyrics or a cover"},
+    {"name": "lx.EVENT_NAMES.inited", "zh": "告诉应用脚本准备好了", "en": "Tell the app the script is ready"},
+    {"name": "lx.EVENT_NAMES.updateAlert", "zh": "提示有新版本", "en": "Announce a new version"},
+    {"name": "lx.on", "call": "(event, handler)", "insert": "(lx.EVENT_NAMES.request, async ({ source, action, info }) => {\n  $0\n})", "args": ["", "@lx"], "zh": "处理应用发来的请求，只支持 request", "en": "Handle requests from the app. Only request is supported"},
+    {"name": "lx.send", "call": "(event, data)", "insert": "(lx.EVENT_NAMES.inited, {\n  sources: {\n    $0\n  },\n})", "zh": "通知应用。inited 必须发一次", "en": "Notify the app. inited must be sent once"},
+    {"name": "lx.request", "call": "(url, options, callback)", "insert": "($0, { method: 'get', timeout: 10000 }, (error, response, body) => {\n  \n})", "zh": "发起请求，返回取消函数", "en": "Send a request. Returns a cancel function"},
+    {"name": "lx.utils", "zh": "加密、字节和压缩", "en": "Ciphers, bytes and compression"},
+    {"name": "lx.utils.crypto", "zh": "加密和摘要", "en": "Ciphers and digests"},
+    {"name": "lx.utils.crypto.aesEncrypt", "call": "(data, mode, key, iv)", "zh": "AES 加密", "en": "AES encryption"},
+    {"name": "lx.utils.crypto.rsaEncrypt", "call": "(data, key)", "zh": "RSA 公钥加密", "en": "RSA public key encryption"},
+    {"name": "lx.utils.crypto.randomBytes", "call": "(size)", "zh": "随机字节", "en": "Random bytes"},
+    {"name": "lx.utils.crypto.md5", "call": "(text)", "zh": "MD5", "en": "MD5"},
+    {"name": "lx.utils.buffer", "zh": "字节和文本互相转换", "en": "Convert between bytes and text"},
+    {"name": "lx.utils.buffer.from", "call": "(input, encoding?)", "args": ["", "#encodings"], "zh": "文本转成字节", "en": "Text to bytes"},
+    {"name": "lx.utils.buffer.bufToString", "call": "(data, format?)", "args": ["", "#encodings"], "zh": "字节转成文本", "en": "Bytes to text"},
+    {"name": "lx.utils.zlib", "zh": "压缩", "en": "Compression"},
+    {"name": "lx.utils.zlib.inflate", "call": "(data)", "zh": "解压", "en": "Decompress"},
+    {"name": "lx.utils.zlib.deflate", "call": "(data)", "zh": "压缩", "en": "Compress"},
+    {"name": "lx.currentScriptInfo", "zh": "脚本自己的信息", "en": "About this script"},
+    {"name": "lx.version", "zh": "洛雪接口版本", "en": "LX API version"},
+    {"name": "lx.env", "zh": "固定是 mobile", "en": "Always mobile"},
+    {"name": "console.log", "call": "(...values)", "zh": "写进日志", "en": "Write to the log"},
+    {"name": "console.warn", "call": "(...values)", "zh": "写一条警告", "en": "Write a warning"},
+    {"name": "console.error", "call": "(...values)", "zh": "写一条错误", "en": "Write an error"},
+    {"name": "setTimeout", "call": "(callback, delay)", "insert": "(() => {\n  $0\n}, 1000)", "zh": "过一会儿执行一次", "en": "Run once after a delay"},
+    {"name": "setInterval", "call": "(callback, delay)", "insert": "(() => {\n  $0\n}, 1000)", "zh": "每隔一段时间执行，最短 250 毫秒", "en": "Run repeatedly, 250 ms at the fastest"},
+    {"name": "clearTimeout", "call": "(id)", "zh": "取消 setTimeout", "en": "Cancel setTimeout"},
+    {"name": "clearInterval", "call": "(id)", "zh": "取消 setInterval", "en": "Cancel setInterval"},
+    {"name": "encodeURIComponent", "call": "(text)", "zh": "拼网址前先编码", "en": "Encode text before putting it in an address"},
+    {"name": "decodeURIComponent", "call": "(text)", "zh": "还原编码过的文本", "en": "Decode text from an address"},
+    {"name": "URL", "call": "(address, base?)", "insert": "('$0')", "zh": "拆开或拼接网址，参数在 searchParams 里", "en": "Take an address apart or build one. Parameters are in searchParams"},
+    {"name": "URLSearchParams", "call": "(values)", "insert": "({ $0 })", "zh": "网址参数。直接当 body 用就是表单", "en": "Address parameters. Used as a body it is sent as a form"},
+    {"name": "atob", "call": "(text)", "zh": "base64 转成文本", "en": "Base64 to text"},
+    {"name": "btoa", "call": "(text)", "zh": "文本转成 base64", "en": "Text to base64"},
+    {"name": "TextEncoder", "call": "()", "zh": "文本转成 UTF-8 字节", "en": "Text to UTF-8 bytes"},
+    {"name": "TextDecoder", "call": "(encoding?)", "zh": "字节转成文本", "en": "Bytes to text"},
+    {"name": "JSON.parse", "call": "(text)", "zh": "把 JSON 文本变成对象", "en": "Turn JSON text into an object"},
+    {"name": "JSON.stringify", "call": "(value)", "zh": "把对象变成 JSON 文本", "en": "Turn an object into JSON text"},
+    {"name": "Object.keys", "call": "(value)", "zh": "对象的全部键名", "en": "All keys of an object"},
+    {"name": "Object.values", "call": "(value)", "zh": "对象的全部值", "en": "All values of an object"},
+    {"name": "Object.entries", "call": "(value)", "zh": "键和值，一对一对的数组", "en": "Keys and values as an array of pairs"},
+    {"name": "Object.assign", "call": "(target, source)", "zh": "把后面对象的内容合并进前面的", "en": "Copy the content of one object into another"},
+    {"name": "Object.fromEntries", "call": "(entries)", "zh": "把成对的数组变回对象", "en": "Turn pairs back into an object"},
+    {"name": "Array.isArray", "call": "(value)", "zh": "是不是数组", "en": "Whether it is an array"},
+    {"name": "Array.from", "call": "(items)", "zh": "把 Set、Map 这类内容变成数组", "en": "Turn a Set, a Map and the like into an array"},
+    {"name": "Promise.all", "call": "(promises)", "zh": "几件事一起做，全部完成才继续，有一件失败就失败", "en": "Wait for all of them, fails when one fails"},
+    {"name": "Promise.race", "call": "(promises)", "zh": "几件事一起做，取最先有结果的", "en": "Take whichever finishes first"},
+    {"name": "Promise.allSettled", "call": "(promises)", "zh": "几件事一起做，不管成功还是失败都等完", "en": "Wait for all of them, failed ones included"},
+    {"name": "Promise.resolve", "call": "(value)", "zh": "已经完成的 Promise", "en": "A promise that is already done"},
+    {"name": "Promise.reject", "call": "(error)", "zh": "已经失败的 Promise", "en": "A promise that already failed"},
+    {"name": "Math.max", "call": "(...values)", "zh": "最大的一个", "en": "The largest one"},
+    {"name": "Math.min", "call": "(...values)", "zh": "最小的一个", "en": "The smallest one"},
+    {"name": "Math.round", "call": "(value)", "zh": "四舍五入", "en": "Round to the nearest integer"},
+    {"name": "Math.floor", "call": "(value)", "zh": "向下取整", "en": "Round down"},
+    {"name": "Math.ceil", "call": "(value)", "zh": "向上取整", "en": "Round up"},
+    {"name": "Math.abs", "call": "(value)", "zh": "绝对值", "en": "The value without its sign"},
+    {"name": "Math.random", "call": "()", "zh": "0 到 1 之间的随机数。签名和密钥请用 neri.crypto.randomBytes", "en": "A random number from 0 to 1. Use neri.crypto.randomBytes for signatures and keys"},
+    {"name": "Date.now", "call": "()", "zh": "现在的时间，毫秒", "en": "The current time in milliseconds"},
+    {"name": "Number.parseInt", "call": "(text, radix)", "zh": "把文本变成整数", "en": "Turn text into an integer"},
+    {"name": "Number.isFinite", "call": "(value)", "zh": "是不是正常的数字", "en": "Whether it is an ordinary number"},
+    {"name": "String", "call": "(value)", "zh": "变成文本", "en": "Turn a value into text"},
+    {"name": "Number", "call": "(value)", "zh": "变成数字，变不了时是 NaN", "en": "Turn a value into a number, NaN when impossible"},
+    {"name": "Boolean", "call": "(value)", "zh": "变成 true 或 false", "en": "Turn a value into true or false"},
+    {"name": "Error", "call": "(message)", "insert": "('$0')", "zh": "创建一个错误，用 throw 抛出", "en": "Create an error to throw"},
+    {"name": "Map", "call": "()", "zh": "键可以是任何内容的字典", "en": "A dictionary with keys of any kind"},
+    {"name": "Set", "call": "()", "zh": "不会重复的集合", "en": "A collection without duplicates"},
+    {"name": "RegExp", "call": "(pattern, flags)", "zh": "正则表达式", "en": "A regular expression"},
+    {"name": "Uint8Array", "call": "(size)", "zh": "一段字节", "en": "A block of bytes"},
+    {"name": "isNaN", "call": "(value)", "zh": "是不是 NaN", "en": "Whether it is NaN"},
+    {"name": "parseInt", "call": "(text, radix)", "zh": "把文本变成整数，例如 '42px' 得到 42", "en": "Turn text into an integer, '42px' gives 42"},
+    {"name": "parseFloat", "call": "(text)", "zh": "把文本变成小数", "en": "Turn text into a decimal number"}
+  ],
+  "shapes": {
+    "Song": {"variables": ["song", "track"], "members": [
+      {"name": "id", "zh": "歌曲标识。本地和服务器歌曲只给摘要", "en": "Song id. Local and server songs only give a digest"},
+      {"name": "source", "values": ["netease", "bilibili", "youtube", "local", "server"], "zh": "来自哪个平台，模组歌曲是模组的 id", "en": "Where it comes from. The mod id for songs of a mod"},
+      {"name": "title", "zh": "歌名", "en": "Title"},
+      {"name": "artist", "zh": "歌手", "en": "Artist"},
+      {"name": "album", "zh": "专辑", "en": "Album"},
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"},
+      {"name": "coverUrl", "zh": "封面地址，可能是 null", "en": "Cover address, may be null"},
+      {"name": "partId", "zh": "哔哩哔哩多 P 视频的分 P 编号", "en": "Part number of a multi-part bilibili video"}
+    ]},
+    "SongInput": {"members": [
+      {"name": "id", "zh": "会存进歌单，以后原样传回来，必须长期不变", "en": "Stored in playlists and passed back later. Must never change"},
+      {"name": "title", "zh": "歌名", "en": "Title"},
+      {"name": "artist", "zh": "歌手，文本或数组", "en": "Artist, text or an array"},
+      {"name": "artists", "shape": "ArtistLink[]", "insert": "[{ id: $0, name: '' }]", "zh": "有编号的歌手，能点开歌手页", "en": "Artists with an id, which open their page"},
+      {"name": "album", "zh": "专辑。写成 { id, title } 时能点开专辑页", "en": "Album. As { id, title } it opens the album page"},
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"},
+      {"name": "coverUrl", "zh": "封面地址，主机要在联网名单里", "en": "Cover address. The host must be allowed"},
+      {"name": "badges", "shape": "BadgeInput[]", "insert": "['$0']", "zh": "歌名后面的小标签，最多 3 个", "en": "Small labels after the title, at most 3"},
+      {"name": "disabled", "insert": "'$0'", "zh": "这首歌放不了时写上原因", "en": "Why this song cannot be played"}
+    ]},
+    "ArtistLink": {"members": [
+      {"name": "id", "zh": "歌手的编号，会交给 artist", "en": "Id of the artist, handed to artist"},
+      {"name": "name", "zh": "歌手的名字", "en": "Name of the artist"}
+    ]},
+    "BadgeInput": {"members": [
+      {"name": "text", "insert": "'$0'", "zh": "标签上的字", "en": "Text of the label"},
+      {"name": "tone", "values": ["primary", "secondary", "tertiary", "error"], "zh": "颜色，跟着主题走", "en": "Colour, taken from the theme"}
+    ]},
+    "SongChoice": {"members": [
+      {"name": "source", "values": ["netease", "bilibili", "youtube"], "zh": "哪个平台。应用给过你的歌、你自己音源里的歌都可以原样传回来，不用管这几项", "en": "The platform. Songs the app gave you and songs of your own source can be passed back as they are"},
+      {"name": "id", "zh": "平台编号。哔哩哔哩是 av 号", "en": "Id on the platform. The av number for bilibili"},
+      {"name": "title", "zh": "歌名", "en": "Title"},
+      {"name": "artist", "zh": "歌手，文本或数组", "en": "Artist, text or an array"},
+      {"name": "partId", "zh": "哔哩哔哩多 P 视频的分 P 编号", "en": "Part number of a multi-part bilibili video"}
+    ]},
+    "EnqueueOptions": {"members": [
+      {"name": "next", "values": ["true"], "zh": "排在正在播放的后面。不写就加到最后", "en": "Play it next. Left out, it goes to the end"}
+    ]},
+    "SongPage": {"element": "SongInput", "members": [
+      {"name": "items", "shape": "SongInput[]", "zh": "这一页的歌", "en": "Songs on this page"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"}
+    ]},
+    "PlaylistInput": {"members": [
+      {"name": "id", "zh": "歌单标识", "en": "Playlist id"},
+      {"name": "title", "zh": "歌单名", "en": "Title"},
+      {"name": "description", "zh": "说明", "en": "Description"},
+      {"name": "coverUrl", "zh": "封面地址", "en": "Cover address"},
+      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
+      {"name": "creator", "zh": "谁建的", "en": "Who made it"},
+      {"name": "playCount", "zh": "播放次数", "en": "Number of plays"},
+      {"name": "saved", "values": ["true", "false"], "zh": "账号里有没有收藏它。应用里的收藏按钮看的是应用自己的收藏", "en": "Whether it is saved in the account. The button in the app goes by what is saved in the app"},
+      {"name": "editable", "zh": "写 false 表示是别人的歌单，应用里就不提供添加和移出", "en": "false for a playlist of somebody else, so the app offers no adding or removing"},
+      {"name": "group", "zh": "同样文字的歌单在媒体库里排在一起，上面写着它", "en": "Playlists with the same text stand together in Library, under that text"}
+    ]},
+    "SavedAlbums": {"element": "AlbumInput", "members": [
+      {"name": "items", "shape": "AlbumInput[]", "zh": "这一页的专辑", "en": "Albums on this page"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"}
+    ]},
+    "SavedArtists": {"element": "ArtistInput", "members": [
+      {"name": "items", "shape": "ArtistInput[]", "zh": "这一页的歌手", "en": "Artists on this page"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"}
+    ]},
+    "SourceTarget": {"variables": ["target"], "members": [
+      {"name": "type", "values": ["song", "playlist", "album", "artist"], "zh": "是哪一种", "en": "What it is"},
+      {"name": "id", "zh": "你给过的标识", "en": "The id you gave"},
+      {"name": "title", "zh": "名字", "en": "Title"}
+    ]},
+    "CommentInput": {"members": [
+      {"name": "id", "zh": "评论标识", "en": "Comment id"},
+      {"name": "author", "zh": "名字，或者 { id, name, avatarUrl }", "en": "The name, or { id, name, avatarUrl }"},
+      {"name": "text", "zh": "评论的文字，原样显示，不认 HTML", "en": "The text. Shown as it is, HTML is not understood"},
+      {"name": "time", "zh": "发布时间，毫秒", "en": "When it was written, in milliseconds"},
+      {"name": "likes", "zh": "点赞数", "en": "Number of likes"},
+      {"name": "liked", "values": ["true", "false"], "zh": "用户自己点过赞", "en": "Liked by the user"},
+      {"name": "replyCount", "zh": "有多少条回复。大于 0 时可以点开看", "en": "Number of replies. Above 0 they can be opened"},
+      {"name": "replies", "shape": "CommentInput[]", "zh": "直接显示在下面的几条，最多 3 条", "en": "A few replies to show below, at most 3"},
+      {"name": "quote", "zh": "回复的是谁、说了什么：{ author, text }", "en": "What it answers: { author, text }"},
+      {"name": "images", "zh": "图片地址，最多 9 张", "en": "Picture addresses, at most 9"}
+    ]},
+    "CommentPage": {"element": "CommentInput", "members": [
+      {"name": "items", "shape": "CommentInput[]", "zh": "这一页的评论", "en": "Comments on this page"},
+      {"name": "total", "zh": "一共多少条", "en": "How many there are"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"}
+    ]},
+    "OpenedLink": {"members": [
+      {"name": "song", "shape": "SongInput", "zh": "链接是一首歌", "en": "The link is a song"},
+      {"name": "playlist", "shape": "PlaylistInput", "zh": "链接是一个歌单", "en": "The link is a playlist"},
+      {"name": "album", "shape": "AlbumInput", "zh": "链接是一张专辑", "en": "The link is an album"},
+      {"name": "artist", "shape": "ArtistInput", "zh": "链接是一位歌手", "en": "The link is an artist"}
+    ]},
+    "AccountCard": {"members": [
+      {"name": "avatarUrl", "zh": "头像地址，主机要在联网名单里", "en": "Picture address. Its host must be allowed"},
+      {"name": "detail", "zh": "名字下面的一行字，最多 80 个字符", "en": "A line below the name, at most 80 characters"},
+      {"name": "badge", "zh": "名字旁边的标记，最多 16 个字符", "en": "A mark next to the name, at most 16 characters"},
+      {"name": "expiresAt", "zh": "标记到什么时候为止，毫秒或 2027-01-31 这样的日期，过了就不再显示", "en": "When the badge ends, in milliseconds or as 2027-01-31. It is hidden afterwards"}
+    ]},
+    "ExploreSection": {"members": [
+      {"name": "title", "zh": "这一栏的标题", "en": "Title of the row"},
+      {"name": "type", "words": "#lists", "zh": "放哪一类内容，不写就是歌单", "en": "What it holds, playlists when left out"},
+      {"name": "items", "shape": "PlaylistInput[]", "zh": "内容", "en": "Content"},
+      {"name": "id", "insert": "'$0'", "zh": "分区的编号，不能变。首页用它记住位置", "en": "Id of the section. It must not change, Home remembers the place by it"},
+      {"name": "more", "values": ["true"], "zh": "标题能点开完整的一页，内容由 exploreMore 给出", "en": "The title opens the whole list, which exploreMore returns"}
+    ]},
+    "SectionPage": {"element": "ExploreSection", "members": [
+      {"name": "items", "shape": "ExploreSection[]", "zh": "这一页的分区", "en": "Sections on this page"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"}
+    ]},
+    "ListKind": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "编号，会交给对应的函数", "en": "Id handed to the function"},
+      {"name": "title", "insert": "'$0'", "zh": "显示的名字", "en": "Name to show"},
+      {"name": "type", "words": "#lists", "zh": "里面是哪一类内容，不写就是歌", "en": "What the list holds, songs when left out"}
+    ]},
+    "ExploreQuery": {"variables": ["query"], "members": [
+      {"name": "tag", "zh": "选中的分类，没选时是 null", "en": "The chosen tag, null when none is chosen"},
+      {"name": "page", "zh": "第几页，从 1 开始", "en": "Which page, starting at 1"}
+    ]},
+    "AlbumInput": {"members": [
+      {"name": "id", "zh": "专辑的编号，会交给 album", "en": "Id of the album, handed to album"},
+      {"name": "title", "zh": "专辑名", "en": "Title"},
+      {"name": "artist", "zh": "歌手，文本或数组", "en": "Artist, text or an array"},
+      {"name": "artists", "shape": "ArtistLink[]", "zh": "有编号的歌手", "en": "Artists with an id"},
+      {"name": "coverUrl", "zh": "封面地址", "en": "Cover address"},
+      {"name": "description", "zh": "简介", "en": "Description"},
+      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
+      {"name": "date", "zh": "发行时间，原样显示", "en": "Release date, shown as it is"},
+      {"name": "badges", "shape": "BadgeInput[]", "zh": "小标签，最多 3 个", "en": "Small labels, at most 3"}
+    ]},
+    "AlbumPage": {"element": "SongInput", "members": [
+      {"name": "items", "shape": "SongInput[]", "zh": "这一页的歌", "en": "Songs on this page"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"},
+      {"name": "title", "zh": "专辑名，不写就保持原来的", "en": "Title, kept as it was when left out"},
+      {"name": "artist", "zh": "歌手", "en": "Artist"},
+      {"name": "coverUrl", "zh": "封面地址", "en": "Cover address"},
+      {"name": "description", "zh": "简介", "en": "Description"},
+      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
+      {"name": "date", "zh": "发行时间", "en": "Release date"}
+    ]},
+    "PlaylistPage": {"element": "SongInput", "members": [
+      {"name": "items", "shape": "SongInput[]", "zh": "这一页的歌", "en": "Songs on this page"},
+      {"name": "hasMore", "zh": "后面还有没有", "en": "Whether there are more"},
+      {"name": "title", "zh": "歌单名，不写就保持原来的", "en": "Title, kept as it was when left out"},
+      {"name": "description", "zh": "简介", "en": "Description"},
+      {"name": "coverUrl", "zh": "封面地址", "en": "Cover address"},
+      {"name": "creator", "zh": "谁建的", "en": "Who made it"},
+      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
+      {"name": "playCount", "zh": "播放次数", "en": "Number of plays"},
+      {"name": "saved", "values": ["true", "false"], "zh": "账号里有没有收藏它。应用里的收藏按钮看的是应用自己的收藏", "en": "Whether it is saved in the account. The button in the app goes by what is saved in the app"}
+    ]},
+    "ArtistInput": {"members": [
+      {"name": "id", "zh": "歌手的编号，会交给 artist", "en": "Id of the artist, handed to artist"},
+      {"name": "name", "zh": "名字", "en": "Name"},
+      {"name": "coverUrl", "zh": "头像地址", "en": "Picture address"},
+      {"name": "detail", "zh": "名字下面的一行小字", "en": "Small line below the name"}
+    ]},
+    "ArtistPage": {"members": [
+      {"name": "name", "zh": "名字", "en": "Name"},
+      {"name": "coverUrl", "zh": "头像地址", "en": "Picture address"},
+      {"name": "backdropUrl", "zh": "头部的大图，不写就用头像", "en": "Large picture of the header, the picture of the artist when left out"},
+      {"name": "description", "zh": "简介", "en": "Description"},
+      {"name": "facts", "insert": "['$0']", "zh": "头部的几句话，例如 '120 万粉丝'", "en": "Short facts of the header, such as '1.2M fans'"},
+      {"name": "followed", "values": ["true", "false"], "zh": "账号里有没有关注他。应用里的关注按钮看的是应用自己的收藏", "en": "Whether the account follows the artist. The button in the app goes by what is saved in the app"},
+      {"name": "tabs", "shape": "ListKind[]", "insert": "['songs', 'albums'$0]", "zh": "下面的标签，内容由 artistItems 给出", "en": "Tabs below, filled by artistItems"}
+    ]},
+    "Stream": {"members": [
+      {"name": "url", "zh": "播放地址", "en": "Stream address"},
+      {"name": "urls", "zh": "备用地址，第一个打不开时依次尝试", "en": "Fallback addresses"},
+      {"name": "headers", "zh": "播放器请求时附加的请求头", "en": "Headers the player sends"},
+      {"name": "mimeType", "zh": "例如 audio/flac", "en": "For example audio/flac"},
+      {"name": "quality", "words": "#qualities", "zh": "实际给出的音质", "en": "The quality actually given"},
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"},
+      {"name": "preview", "insert": "true", "shape": "PreviewPart", "zh": "只有一段试听时写 true，知道是哪一段就写 { startMs, endMs }。试听不会当成整首歌缓存和下载", "en": "true when this is only a clip, or { startMs, endMs } when the part is known. A clip is never cached or downloaded as the song"},
+      {"name": "notice", "shape": "Notice", "insert": "'$0'", "zh": "放起来时提示的一句话，或者 { text, action }", "en": "A message shown when it starts, or { text, action }"},
+      {"name": "available", "words": "#qualities", "insert": "['$0']", "zh": "这首歌有哪几档音质，不写就是全部", "en": "The qualities this song has. All of them when left out"},
+      {"name": "expiresInMs", "insert": "$0", "zh": "地址还能用多久，毫秒。到时间应用会先来要新的", "en": "How long the address works, in milliseconds. The app asks for a new one in time"},
+      {"name": "size", "insert": "$0", "zh": "文件有多大，字节。下载好以后会核对", "en": "Size of the file in bytes, checked after a download"},
+      {"name": "fileId", "insert": "'$0'", "zh": "文件的编号。地址换了、编号没变，下到一半的就能接着下", "en": "An id of the file. When the address changes and the id does not, a half finished download goes on"},
+      {"name": "md5", "insert": "'$0'", "zh": "文件的 MD5，下载好以后会核对", "en": "MD5 of the file, checked after a download"},
+      {"name": "codec", "insert": "'$0'", "zh": "编码，例如 FLAC，只用来显示", "en": "The codec, such as FLAC, only shown"},
+      {"name": "bitrateKbps", "insert": "$0", "zh": "码率，只用来显示", "en": "Bit rate in kbps, only shown"},
+      {"name": "sampleRateHz", "insert": "$0", "zh": "采样率，只用来显示", "en": "Sample rate, only shown"},
+      {"name": "bitDepth", "insert": "$0", "zh": "位深，只用来显示", "en": "Bit depth, only shown"}
+    ]},
+    "UrlRequest": {"members": [
+      {"name": "reason", "values": ["play", "next", "refresh", "download", "cast"], "zh": "为什么来要地址：马上放、提前取下一首、换一个新地址、下载、投屏", "en": "Why the address is needed: playing now, the next song in advance, a new address, a download, casting"},
+      {"name": "network", "values": ["wifi", "cellular", "offline"], "zh": "现在用的网络，不知道时是 null", "en": "The current network, or null"},
+      {"name": "rejected", "shape": "RejectedUrl", "zh": "刚才放不出来的那个地址，没有时是 null。请换一个给应用", "en": "The address that did not work, or null. Give the app another one"}
+    ]},
+    "RejectedUrl": {"variables": ["rejected"], "members": [
+      {"name": "url", "zh": "你给过的地址", "en": "An address you gave"},
+      {"name": "status", "zh": "服务器的回答，例如 403，没有时是 null", "en": "What the server answered, such as 403, or null"}
+    ]},
+    "PreviewPart": {"members": [
+      {"name": "startMs", "zh": "试听从歌的哪里开始，毫秒", "en": "Where the clip starts in the song, in milliseconds"},
+      {"name": "endMs", "zh": "到哪里结束，毫秒", "en": "Where it ends, in milliseconds"}
+    ]},
+    "Notice": {"members": [
+      {"name": "text", "zh": "给用户看的一句话", "en": "What the user reads"},
+      {"name": "action", "shape": "SongAction", "insert": "{ title: '$0' }", "zh": "旁边的按钮", "en": "The button next to it"}
+    ]},
+    "Refusal": {"members": [
+      {"name": "reason", "values": ["login", "member", "purchase", "region", "unavailable", "limit"], "zh": "原因，也可以写你自己的一个英文词。应用只认得 login，会带用户去登录", "en": "The reason, or a short word of your own. The app only knows login, which offers to sign in"},
+      {"name": "message", "insert": "'$0'", "zh": "照原样给用户看的一句话", "en": "Shown to the user as it is"},
+      {"name": "action", "shape": "SongAction", "insert": "{ title: '$0' }", "zh": "提示里的按钮", "en": "The button in the message"},
+      {"name": "tryLower", "insert": "true", "zh": "写 true，应用就接着要低一档的音质，都不行才提示", "en": "true lets the app ask for the next lower quality, and only show the message when none works"}
+    ]},
+    "SongAction": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的字", "en": "Text of the button"},
+      {"name": "login", "insert": "true", "zh": "打开你的登录窗口", "en": "Opens your sign-in"},
+      {"name": "page", "insert": "'$0'", "zh": "打开你的一个页面，写它的 id", "en": "Opens one of your pages, by id"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那个页面的内容", "en": "Handed to that page"},
+      {"name": "url", "insert": "'https://$0'", "zh": "打开网页，应用先给用户看地址", "en": "Opens a web page after the user has seen its address"}
+    ]},
+    "QualityLevel": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "原样交给 url 的编号，只能有字母、数字、点、横线和下划线", "en": "Handed to url as it is. Letters, digits, dots, dashes and underscores only"},
+      {"name": "title", "insert": "'$0'", "zh": "显示的名字，另外的语言写成 title:en", "en": "Name shown to the user. For other languages add title:en"},
+      {"name": "detail", "insert": "'$0'", "zh": "名字下面的小字，例如 192 kHz / 24 bit", "en": "Small text below, such as 192 kHz / 24 bit"},
+      {"name": "like", "words": "#qualities", "zh": "最接近四个通用档位里的哪一个，用户没有单独选过时靠它挑", "en": "The closest of the four common levels, used until the user picks one"}
+    ]},
+    "Lyrics": {"members": [
+      {"name": "lyric", "zh": "LRC 歌词", "en": "Lyrics as LRC"},
+      {"name": "translated", "zh": "翻译", "en": "Translation"},
+      {"name": "romanized", "zh": "音译", "en": "Romanization"}
+    ]},
+    "LoginField": {"members": [
+      {"name": "key", "zh": "submit 里用的名字", "en": "Name used in submit"},
+      {"name": "title", "zh": "显示的名字", "en": "Label"},
+      {"name": "type", "values": ["text", "password", "server"], "zh": "server 是自建服务器地址，填写后该主机加入联网名单", "en": "server is an address whose host becomes allowed"},
+      {"name": "placeholder", "zh": "空着时的提示", "en": "Placeholder"}
+    ]},
+    "Login": {"members": [
+      {"name": "hint", "zh": "表单上方的说明", "en": "Text above the form"},
+      {"name": "fields", "shape": "LoginField[]", "insert": "[\n  { key: '$0', title: '', type: 'text' },\n]", "zh": "表单里的输入框", "en": "Fields of the form"},
+      {"name": "submit", "call": "(values)", "returns": "LoginResult", "insert": "async submit(values) {\n  $0\n  return { name: values.user, session: {} }\n}", "zh": "核对账号，返回显示的名字和 session", "en": "Check the account. Return a name and a session"},
+      {"name": "qr", "shape": "QrLogin", "insert": "{\n  $0\n}", "zh": "扫码登录", "en": "Sign in with a QR code"},
+      {"name": "web", "shape": "WebLogin", "insert": "{\n  $0\n}", "zh": "在对方的网页上登录", "en": "Sign in on the platform's own page"},
+      {"name": "refresh", "call": "(session)", "insert": "async refresh(session) {\n  $0\n  return { session }\n}", "returns": "Renewal", "zh": "用旧的 session 换新的，返回 { session }。换不了就返回 null，应用会请用户重新登录", "en": "Trade the old session for a new one and return { session }. Return null when it cannot be renewed, and the app asks the user to sign in again"},
+      {"name": "refreshHours", "insert": "$0", "zh": "登录多少小时以后该续期。不写就只在失效时续", "en": "Renew this many hours after signing in. Without it, only when the session has expired"},
+      {"name": "logout", "call": "()", "insert": "logout: () => $0", "zh": "退出登录时清理", "en": "Clean up on sign-out"}
+    ]},
+    "QrLogin": {"members": [
+      {"name": "create", "call": "()", "insert": "async create() {\n  $0\n  return { text: '', ticket: '' }\n}", "returns": "QrCode", "zh": "要一张二维码，返回 { text, ticket }。text 会画成二维码，ticket 原样交给 check", "en": "Request a code. Return { text, ticket }: text becomes the QR code and ticket is handed to check"},
+      {"name": "check", "call": "(ticket)", "insert": "async check(ticket) {\n  $0\n  return 'waiting'\n}", "returns": "LoginResult", "zh": "每 2 秒问一次扫了没有：'waiting'、'scanned'、'expired'，成功时返回账号", "en": "Asked every 2 seconds. Answer 'waiting', 'scanned', 'expired', or the account once signed in"}
+    ]},
+    "QrCode": {"members": [
+      {"name": "text", "zh": "二维码的内容，通常是一个网址", "en": "What the QR code holds, usually an address"},
+      {"name": "ticket", "zh": "查询扫码结果用的凭据", "en": "What check needs to look up the result"},
+      {"name": "hint", "zh": "二维码下方的说明", "en": "Text below the code"}
+    ]},
+    "WebLogin": {"members": [
+      {"name": "url", "insert": "'https://$0'", "zh": "登录页，主机要写在 @permission network 里", "en": "The sign-in page. Its host must be listed in @permission network"},
+      {"name": "done", "insert": "['$0']", "zh": "出现这些 cookie 就算登录好了。不写就由用户点“完成”", "en": "Signed in once these cookies exist. Without them the user taps Done"},
+      {"name": "finish", "call": "(page)", "insert": "async finish({ cookies }) {\n  return { name: '$0', session: { cookies } }\n}", "returns": "LoginResult", "input": "WebPage", "zh": "拿到 { cookies, url, userAgent }，返回账号。只有网络名单里的主机的 cookie", "en": "Receives { cookies, url, userAgent } and returns the account. Only cookies of the listed hosts are included"}
+    ]},
+    "WebPage": {"variables": ["page"], "members": [
+      {"name": "cookies", "zh": "名字和内容，例如 cookies.token", "en": "Names and values, such as cookies.token"},
+      {"name": "url", "zh": "登录完停在哪个网址", "en": "The address the page ended on"},
+      {"name": "userAgent", "zh": "网页用的浏览器标识，有的平台要求以后也用它", "en": "The browser identity of the page. Some platforms expect it again later"}
+    ]},
+    "Renewal": {"members": [
+      {"name": "session", "zh": "新的 session，替换旧的", "en": "The new session, replacing the old one"},
+      {"name": "name", "zh": "账号名变了才需要写", "en": "Only when the account name changed"},
+      {"name": "badge", "zh": "和登录结果一样，也可以换 avatarUrl、detail、badge 和 expiresAt", "en": "As in the sign-in result, avatarUrl, detail, badge and expiresAt can change as well"}
+    ]},
+    "LoginResult": {"members": [
+      {"name": "name", "zh": "显示的账号名，不能是空的", "en": "Account name to show. It must not be empty"},
+      {"name": "session", "zh": "加密保存，用 neri.account.session() 取回", "en": "Stored encrypted. Read it with neri.account.session()"},
+      {"name": "avatarUrl", "zh": "头像地址，主机要在联网名单里", "en": "Picture address. Its host must be allowed"},
+      {"name": "detail", "zh": "名字下面的一行字", "en": "A line below the name"},
+      {"name": "badge", "zh": "名字旁边的标记，例如套餐的名字", "en": "A mark next to the name, such as the name of a plan"},
+      {"name": "expiresAt", "zh": "标记到什么时候为止，毫秒或 2027-01-31 这样的日期", "en": "When the badge ends, in milliseconds or as 2027-01-31"}
+    ]},
+    "Source": {"members": [
+      {"name": "name", "zh": "显示在探索页和媒体库的名字", "en": "Name shown in Explore and Library"},
+      {"name": "qualities", "words": "#qualities", "shape": "QualityLevel[]", "insert": "['$0']", "zh": "支持的音质，低的在前。也可以用自己的：{ id, title, detail, like }，用户在音质设置和播放页里看到的就是这些名字", "en": "Supported qualities, lowest first. You can add your own as { id, title, detail, like }, and the user sees these names in the quality settings and on the player page"},
+      {"name": "login", "shape": "Login", "needs": "account", "zh": "登录：表单、扫码、网页，到期自动续期", "en": "Sign-in with a form, a QR code or a web page, renewed when due"},
+      {"name": "search", "call": "(query, page, kind)", "returns": "SongPage", "insert": "async search(query, page, kind) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "搜索，page 从 1 开始，kind 是 searchKinds 里的编号", "en": "Search. page starts at 1, kind is an id of searchKinds"},
+      {"name": "searchKinds", "shape": "ListKind[]", "words": "#lists", "insert": "['songs', 'albums'$0]", "zh": "能搜哪几类：'songs'、'albums'、'artists'、'playlists'，或者 { id, title, type }", "en": "What can be searched: 'songs', 'albums', 'artists', 'playlists' or { id, title, type }"},
+      {"name": "suggest", "call": "(text)", "insert": "async suggest(text) {\n  $0\n  return []\n}", "zh": "搜索框下面的联想词，text 为空时是热搜", "en": "Words below the search field. With an empty text, what everybody searches for"},
+      {"name": "icon", "insert": "'$0'", "zh": "标签名字前面和歌曲来源上的图标，写法和 neri.ui.icon 一样", "en": "Icon before the name of the tab and on the songs, written like in neri.ui.icon"},
+      {"name": "url", "call": "(song, quality, request)", "returns": "Stream", "insert": "async url(song, quality) {\n  $0\n  return { url: '' }\n}", "zh": "返回播放地址。放不了就抛出 neri.source.refused。request 说明为什么来要、用什么网络、哪个地址刚才失败了", "en": "Return the stream address, or throw neri.source.refused. request says why it is needed, on which network, and which address has just failed"},
+      {"name": "lyric", "call": "(song)", "returns": "Lyrics", "insert": "async lyric(song) {\n  $0\n  return { lyric: '' }\n}", "zh": "返回歌词", "en": "Return the lyrics"},
+      {"name": "playlists", "call": "()", "returns": "PlaylistInput[]", "insert": "async playlists() {\n  $0\n  return []\n}", "zh": "媒体库里的歌单", "en": "Playlists in Library"},
+      {"name": "playlist", "call": "(id, page)", "returns": "PlaylistPage", "insert": "async playlist(id, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "打开一个歌单", "en": "Open a playlist"},
+      {"name": "create", "call": "(title)", "insert": "async create(title) {\n  $0\n  return ''\n}", "zh": "在你的平台新建歌单，返回它的 id", "en": "Create a playlist on your platform and return its id"},
+      {"name": "add", "call": "(id, songs)", "insert": "async add(id, songs) {\n  $0\n}", "zh": "往歌单里加歌，应用的“添加到歌单”里会多出你这个音源的一组。songs 都是你这个音源的歌，别处来的歌应用已经先找好了", "en": "Add songs to a playlist. Your source gets a group of its own in “Add to playlist”. The songs are all from your source, the app looked up the others first"},
+      {"name": "remove", "call": "(id, songs)", "insert": "async remove(id, songs) {\n  $0\n}", "zh": "从歌单里移出歌", "en": "Take songs out of a playlist"},
+      {"name": "rename", "call": "(id, change)", "insert": "async rename(id, { title, description }) {\n  $0\n}", "zh": "给用户自己的歌单改名字和简介", "en": "Change the title and description of the user's own playlist"},
+      {"name": "delete", "call": "(id)", "insert": "async delete(id) {\n  $0\n}", "zh": "删除用户自己的歌单。应用已经问过用户", "en": "Delete the user's own playlist. The app has asked the user"},
+      {"name": "like", "call": "(song, liked)", "insert": "async like(song, liked) {\n  $0\n}", "zh": "用户收藏或取消收藏了你的一首歌。打开“同步喜欢的歌曲”以后才会调用", "en": "The user added or removed one of your songs as a favorite. Only called once syncing liked songs is on"},
+      {"name": "liked", "call": "(songs)", "insert": "async liked(songs) {\n  return songs.map((song) => $0)\n}", "zh": "按顺序回答每一首喜欢没有，一次最多 100 首。说不准的写 null", "en": "Answer in order whether each song is liked, at most 100 at once. null when you cannot tell"},
+      {"name": "save", "call": "(target, saved)", "input": "SourceTarget", "insert": "async save(target, saved) {\n  $0\n}", "zh": "用户收藏了歌单或专辑、关注了歌手，或者取消了。应用里的收藏不靠它", "en": "The user saved a playlist or an album, followed an artist, or took it back. Saving in the app works without it"},
+      {"name": "savedAlbums", "call": "(page)", "returns": "SavedAlbums", "insert": "async savedAlbums(page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "账号里收藏的专辑", "en": "Albums saved in the account"},
+      {"name": "savedArtists", "call": "(page)", "returns": "SavedArtists", "insert": "async savedArtists(page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "账号里关注的歌手", "en": "Artists followed in the account"},
+      {"name": "comments", "call": "(target, query)", "input": "SourceTarget", "returns": "CommentPage", "insert": "async comments(target, { page, sort, parent }) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "一首歌的评论。sort 是 hot 或 new，parent 不为空时要的是那一条下面的回复", "en": "Comments on a song. sort is hot or new. With parent, the replies to that comment"},
+      {"name": "comment", "call": "(target, text, replyTo)", "input": "SourceTarget", "insert": "async comment(target, text, replyTo) {\n  $0\n}", "zh": "发一条评论。replyTo 是回复的那一条的 id", "en": "Write a comment. replyTo is the id of the comment it answers"},
+      {"name": "likeComment", "call": "(target, id, liked)", "input": "SourceTarget", "insert": "async likeComment(target, id, liked) {\n  $0\n}", "zh": "给一条评论点赞或者取消", "en": "Like a comment or take it back"},
+      {"name": "link", "call": "(target)", "input": "SourceTarget", "insert": "link: (target) => `https://$0/${target.type}/${target.id}`", "zh": "分享时用的网址", "en": "The address used for sharing"},
+      {"name": "linkHosts", "insert": "['$0']", "zh": "哪些网站的链接归你管，写主机名。不能写 *，内置平台的网站也不行", "en": "Sites whose links are yours, as host names. Neither * nor the sites of built-in platforms"},
+      {"name": "open", "call": "(url)", "returns": "OpenedLink", "insert": "async open(url) {\n  $0\n  return null\n}", "zh": "用户贴进来的链接是什么。只收得到 linkHosts 里的网站的", "en": "What a link pasted by the user is. Only links to the sites in linkHosts arrive"},
+      {"name": "similar", "call": "(song)", "returns": "SongPage", "insert": "async similar(song) {\n  $0\n  return []\n}", "zh": "和这首相似的歌。没有写 radio 时应用用它一直放下去", "en": "Songs like this one. Without radio, the app keeps playing with it"},
+      {"name": "radio", "call": "(query)", "returns": "SongPage", "insert": "async radio({ song, recent }) {\n  $0\n  return []\n}", "zh": "一直放下去的电台，每次给一批歌。从媒体库开始时 song 是 null", "en": "Endless radio, a batch of songs each time. song is null when it starts in Library"},
+      {"name": "played", "call": "(record)", "insert": "async played({ song, playedMs, completed }) {\n  $0\n}", "zh": "用户听过了你的一首歌。打开“上报播放记录”以后才会调用", "en": "The user listened to one of your songs. Only called once reporting plays is on"},
+      {"name": "explore", "call": "({ tag, page })", "input": "ExploreQuery", "returns": "SectionPage", "insert": "async explore({ tag, page }) {\n  $0\n  return []\n}", "zh": "探索页的推荐", "en": "Recommendations in Explore"},
+      {"name": "tags", "insert": "['$0']", "zh": "探索页的分类，文字或者 { id, title }", "en": "Tags of Explore, texts or { id, title }"},
+      {"name": "exploreMore", "call": "(section, page)", "returns": "SongPage", "insert": "async exploreMore(section, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "一个分区完整的内容，section 是它的 id", "en": "The whole list of a section, section is its id"},
+      {"name": "home", "call": "()", "returns": "ExploreSection[]", "insert": "async home() {\n  $0\n  return []\n}", "zh": "放在首页的分区，用户可以移动和隐藏", "en": "Sections for Home, which the user can move and hide"},
+      {"name": "artist", "call": "(id)", "returns": "ArtistPage", "insert": "async artist(id) {\n  $0\n  return { name: '', facts: [], tabs: ['songs', 'albums'] }\n}", "zh": "歌手页的头部", "en": "The header of an artist page"},
+      {"name": "artistItems", "call": "(id, tab, page)", "returns": "SongPage", "insert": "async artistItems(id, tab, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "歌手页一个标签里的内容", "en": "What one tab of an artist page holds"},
+      {"name": "album", "call": "(id, page)", "returns": "AlbumPage", "insert": "async album(id, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "打开一张专辑", "en": "Open an album"}
+    ]},
+    "Task": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "这件事的标识", "en": "Id of the task"},
+      {"name": "hours", "insert": "$0", "zh": "隔几小时，最短半小时，最长 30 天，超出时按最接近的算", "en": "Hours in between, from half an hour to 30 days. Anything outside is set to the nearest"},
+      {"name": "run", "call": "()", "insert": "run: async () => {\n  $0\n}", "zh": "到时候做什么", "en": "What to do"}
+    ]},
+    "Server": {"members": [
+      {"name": "port", "insert": "$0", "zh": "1024 到 65535", "en": "From 1024 to 65535"},
+      {"name": "routes", "insert": "routes: {\n  'GET /$0': () => {\n    \n  },\n}", "zh": "哪个请求交给哪个函数，例如 'GET /songs/:id'。:id 的内容在 request.params 里", "en": "Which function answers what, for example 'GET /songs/:id'. The value of :id is in request.params"},
+      {"name": "onRequest", "call": "(request)", "input": "ServerRequest", "returns": "ServerAnswer", "insert": "onRequest: async (request) => {\n  $0\n}", "zh": "routes 里没有写到的请求", "en": "Requests that no route takes"},
+      {"name": "lan", "values": ["true"], "needs": "server.lan", "zh": "让同一网络里的其他设备也能访问，用户要另外同意", "en": "Also for other devices in the same network, which the user allows separately"},
+      {"name": "open", "values": ["true"], "zh": "不需要密钥，谁都能访问。应用会提醒用户", "en": "No key needed, anyone can use it. The app warns the user"},
+      {"name": "origins", "insert": "origins: ['https://$0']", "zh": "允许哪些网站的网页访问，默认都不允许", "en": "Websites whose pages may use it. None by default"}
+    ]},
+    "ServerRequest": {"variables": ["request"], "members": [
+      {"name": "method", "values": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], "zh": "请求方法", "en": "The method"},
+      {"name": "path", "zh": "路径，例如 /songs/1", "en": "The path, such as /songs/1"},
+      {"name": "params", "zh": "路径里 :名字 对应的内容", "en": "The values of :name in the path"},
+      {"name": "query", "zh": "问号后面的参数，都是文字", "en": "What follows the question mark, all texts"},
+      {"name": "headers", "zh": "请求头，名字一律小写。密钥不在里面", "en": "Headers, names in lowercase. The key is not among them"},
+      {"name": "remote", "zh": "对方的 IP 地址", "en": "The IP address of the other side"},
+      {"name": "text", "call": "()", "zh": "文本内容", "en": "Body as text"},
+      {"name": "json", "call": "()", "zh": "解析成 JSON，写错了的请求会自动得到 400", "en": "Body as JSON. A malformed one is answered with 400"},
+      {"name": "form", "call": "()", "zh": "解析成表单", "en": "Body as a form"},
+      {"name": "bytes", "call": "()", "zh": "二进制内容", "en": "Body as bytes"}
+    ]},
+    "ServerAnswer": {"members": [
+      {"name": "json", "zh": "回答一段 JSON", "en": "Answer with JSON"},
+      {"name": "html", "insert": "html: `$0`", "zh": "回答一个网页", "en": "Answer with a page"},
+      {"name": "text", "zh": "回答一段文字，直接返回字符串也一样", "en": "Answer with text. Returning a string does the same"},
+      {"name": "bytes", "zh": "回答二进制内容，用 type 说明是什么", "en": "Answer with bytes. Say what they are with type"},
+      {"name": "type", "zh": "内容类型，例如 image/png", "en": "Content type, such as image/png"},
+      {"name": "status", "insert": "$0", "zh": "状态码，默认 200", "en": "Status code, 200 by default"},
+      {"name": "headers", "insert": "{ $0 }", "zh": "响应头", "en": "Headers"},
+      {"name": "stream", "zh": "不马上结束，接着收 neri.server.push 发到这个频道的内容。浏览器里用 EventSource 接", "en": "Keep the answer open and pass on what neri.server.push sends to this channel. Read it with EventSource"},
+      {"name": "data", "zh": "和 stream 一起用，接上以后先发的第一条", "en": "With stream, the first message sent at once"}
+    ]},
+    "ServerAddress": {"variables": ["address"], "members": [
+      {"name": "local", "zh": "在这台手机上打开的地址", "en": "The address on this phone"},
+      {"name": "lan", "zh": "同一网络里的设备用的地址，没有开给它们时是 null", "en": "The address for devices in the same network, or null"},
+      {"name": "port", "zh": "端口", "en": "The port"},
+      {"name": "open", "values": ["true", "false"], "zh": "是不是不需要密钥", "en": "Whether it works without a key"},
+      {"name": "problem", "values": ["invalid", "reserved", "in-use", "failed"], "zh": "没有开成的原因，开着时是 null", "en": "Why it did not open, null while it is open"}
+    ]},
+    "Account": {"members": [
+      {"name": "name", "zh": "登录时返回的名字", "en": "The name returned at sign-in"},
+      {"name": "at", "zh": "登录或上次续期的时刻，毫秒", "en": "When it was signed in or last renewed, in milliseconds"},
+      {"name": "expired", "values": ["true", "false"], "zh": "续期没成功，正等着用户重新登录", "en": "It could not be renewed and waits for the user to sign in again"},
+      {"name": "avatarUrl", "zh": "头像地址", "en": "Picture address"},
+      {"name": "detail", "zh": "名字下面的一行字", "en": "The line below the name"},
+      {"name": "badge", "zh": "名字旁边的标记", "en": "The mark next to the name"},
+      {"name": "expiresAt", "zh": "标记到什么时候为止，毫秒", "en": "When the badge ends, in milliseconds"}
+    ]},
+    "Platform": {"members": [
+      {"name": "id", "words": "#platforms", "zh": "平台标识", "en": "Id of the platform"},
+      {"name": "name", "zh": "显示的名字", "en": "Name to show"},
+      {"name": "signedIn", "values": ["true", "false"], "zh": "用户登录了没有", "en": "Whether the user is signed in"}
+    ]},
+    "PlatformPlaylist": {"members": [
+      {"name": "id", "zh": "歌单标识", "en": "Id of the playlist"},
+      {"name": "title", "zh": "名字", "en": "Name"},
+      {"name": "songCount", "zh": "有几首", "en": "Number of songs"},
+      {"name": "liked", "zh": "是不是平台自己的“我喜欢的音乐”", "en": "Whether it is the platform's own list of liked songs"},
+      {"name": "coverUrl", "zh": "封面", "en": "Cover"}
+    ]},
+    "Match": {"members": [
+      {"name": "song", "shape": "Song", "zh": "那个平台上的歌，这一首没查成时是 null", "en": "The song on that platform, null when this one could not be looked up"},
+      {"name": "score", "zh": "有多像，满分 100", "en": "How close, up to 100"},
+      {"name": "sure", "values": ["true", "false"], "zh": "可以直接采用", "en": "Safe to use without asking"},
+      {"name": "error", "zh": "一组歌里有的没查成时，它的原因", "en": "Why this one of a list could not be looked up"}
+    ]},
+    "Closest": {"members": [
+      {"name": "index", "zh": "第几个，从 0 开始", "en": "Which one, from 0"},
+      {"name": "score", "zh": "有多像，满分 100", "en": "How close, up to 100"},
+      {"name": "sure", "values": ["true", "false"], "zh": "可以直接采用", "en": "Safe to use without asking"}
+    ]},
+    "Favorite": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "favorite", "values": ["true", "false"], "zh": "现在收藏了没有", "en": "Whether it is a favorite now"}
+    ]},
+    "MenuItem": {"members": [
+      {"name": "id", "zh": "这一项的标识，同一个模组里不重复", "en": "Id, unique within the mod"},
+      {"name": "title", "zh": "显示的文字", "en": "Text to show"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径，省略时用默认图标", "en": "SVG path on a 24×24 canvas. A default icon is used when left out"},
+      {"name": "sources", "insert": "['$0']", "zh": "只出现在这些平台的歌上，例如 netease、local", "en": "Only on songs from these places, such as netease or local"},
+      {"name": "targets", "words": "#targets", "insert": "['$0']", "zh": "放进哪些菜单，不写时只在歌曲的菜单里", "en": "Which menus it goes into. Only the song menu when left out"},
+      {"name": "onClick", "call": "(song)", "insert": "onClick: async (song) => {\n  $0\n}", "zh": "点了以后做什么。写了 targets 时收到点的那一样，第二个参数是哪一种", "en": "What happens on tap. With targets it gets the thing that was tapped, and its kind as the second argument"}
+    ]},
+    "Dialog": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "标题", "en": "Title"},
+      {"name": "message", "insert": "'$0'", "zh": "说明文字", "en": "Text below the title"},
+      {"name": "style", "values": ["dialog", "sheet"], "zh": "dialog 在屏幕中间，sheet 从底部升起，适合长列表", "en": "dialog sits in the middle, sheet rises from the bottom and suits long lists"},
+      {"name": "icon", "words": "#icons", "zh": "标题上方的图标：应用自带图标的名字、mod（模组自己的图标），或者一段 SVG 路径", "en": "Icon above the title: the name of a built-in icon, mod for the icon of the mod, or an SVG path"},
+      {"name": "image", "insert": "'https://$0'", "shape": "DialogImage", "zh": "图片地址，规则和封面一样：主机要写在 @permission network 后面，平台歌曲自己的封面除外", "en": "Address of a picture. Covers follow the same rule: list the host after @permission network, except for covers of platform songs"},
+      {"name": "items", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogItem[]", "zh": "列表，点一项就得到它的 value。可以直接写文字。很长时会有搜索框", "en": "A list. Tapping one resolves to its value. Plain texts work too. Long lists get a search box"},
+      {"name": "fields", "insert": "[\n  { key: '$0', type: 'text', title: '' },\n]", "shape": "DialogField[]", "zh": "表单，得到 { key: 内容 }", "en": "A form. Resolves to { key: value }"},
+      {"name": "blocks", "call": "(page)", "returns": "PageContent", "needs": "ui.page", "insert": "blocks: (page) => [\n  { type: 'text', text: '$0' },\n]", "zh": "把页面的内容块放进弹窗，也可以直接写数组。写了 id 的控件就是回答的一部分，page.back(回答) 由脚本自己关掉", "en": "Blocks of a page inside the dialog, a plain array works too. Controls with an id are part of the answer, and page.back(answer) closes it from the script"},
+      {"name": "buttons", "insert": "[\n  { title: '$0', value: '' },\n]", "shape": "DialogButton[]", "zh": "换掉确认按钮，最多两个，第一个是主按钮。得到按钮的 value，有表单时得到 { button, values }", "en": "Replace the confirm button, at most two, the first is the main one. Resolves to the value of the button, or to { button, values } with a form"},
+      {"name": "confirm", "insert": "'$0'", "zh": "确认按钮的文字", "en": "Label of the confirm button"},
+      {"name": "cancel", "insert": "'$0'", "zh": "取消按钮的文字", "en": "Label of the cancel button"}
+    ]},
+    "Snackbar": {"members": [
+      {"name": "text", "insert": "'$0'", "zh": "显示的文字，最多 200 个字，前面会带上模组的名字", "en": "The text, at most 200 characters. The name of the mod is put in front"},
+      {"name": "icon", "words": "#icons", "zh": "左边的图标，写法和弹窗的 icon 一样", "en": "Icon at the start, written like the icon of a dialog"},
+      {"name": "tone", "values": ["normal", "success", "warning", "error"], "zh": "图标的颜色，没写图标时自带一个", "en": "Color of the icon. Brings its own icon when none is given"},
+      {"name": "action", "insert": "{ title: '$0', onClick: async () => {} }", "shape": "SnackbarAction", "zh": "右边的按钮，只能有一个", "en": "The button at the end, only one"},
+      {"name": "duration", "values": ["short", "long"], "zh": "停留多久：short 是 4 秒，long 是 8 秒，也可以写 1500 到 15000 毫秒", "en": "How long it stays: short is 4 seconds, long is 8, or 1500 to 15000 milliseconds"}
+    ]},
+    "SnackbarAction": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的字，最多 20 个字", "en": "Label, at most 20 characters"},
+      {"name": "onClick", "call": "()", "insert": "onClick: async () => {\n  $0\n}", "zh": "点了以后做什么。算作用户的操作，所以里面可以弹窗", "en": "What a tap does. It counts as an action of the user, so it may open a dialog"},
+      {"name": "page", "insert": "'$0'", "zh": "点了打开自己的哪一页", "en": "Which page of yours a tap opens"},
+      {"name": "params", "insert": "{ $0 }", "zh": "带给那一页的参数", "en": "Parameters for that page"},
+      {"name": "url", "insert": "'https://$0'", "needs": "ui.share", "zh": "点了打开这个网页，先给用户看网址", "en": "Web page a tap opens, after showing its address"}
+    ]},
+    "DialogItem": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "显示的文字", "en": "Text to show"},
+      {"name": "detail", "insert": "'$0'", "zh": "第二行小字", "en": "Second line"},
+      {"name": "value", "zh": "选中时得到的内容，省略时是 title", "en": "What the dialog resolves to. The title when left out"},
+      {"name": "icon", "words": "#icons", "zh": "这一行左边的图标，写法和弹窗的 icon 一样", "en": "Icon at the start of the row, written like the icon of the dialog"},
+      {"name": "type", "values": ["heading"], "zh": "写 heading 就是分组的小标题，点不了", "en": "heading makes it a section title that cannot be tapped"}
+    ]},
+    "DialogButton": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的文字", "en": "Label"},
+      {"name": "value", "zh": "点了以后得到的内容，省略时是 title", "en": "What the dialog resolves to. The title when left out"},
+      {"name": "tone", "values": ["normal", "danger"], "zh": "danger 用警示色，留给找不回来的操作", "en": "danger uses the warning color, for things that cannot be undone"}
+    ]},
+    "DialogImage": {"members": [
+      {"name": "url", "insert": "'https://$0'", "zh": "图片地址", "en": "Address of the picture"},
+      {"name": "shape", "values": ["wide", "square"], "zh": "wide 是 16:9 的横幅，square 是方形，多出来的部分裁掉", "en": "wide is a 16:9 banner, square is a square. The rest is cropped"},
+      {"name": "description", "insert": "'$0'", "zh": "图上是什么，读屏时念出来", "en": "What the picture shows, read aloud by screen readers"}
+    ]},
+    "Progress": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "标题", "en": "Title"},
+      {"name": "message", "insert": "'$0'", "zh": "进度条上面的一行字，最多 200 个字", "en": "The line above the bar, at most 200 characters"},
+      {"name": "value", "zh": "0 到 1，省略或 null 是不知道还要多久", "en": "From 0 to 1. Left out or null means nobody knows how long"},
+      {"name": "icon", "words": "#icons", "zh": "标题上方的图标，写法和弹窗一样", "en": "Icon above the title, as in a dialog"},
+      {"name": "cancel", "insert": "'$0'", "zh": "取消按钮的文字", "en": "Label of the cancel button"},
+      {"name": "onCancel", "call": "()", "insert": "onCancel: () => {\n  $0\n}", "zh": "用户点了取消", "en": "Runs when the user cancels"}
+    ]},
+    "ProgressHandle": {"variables": ["progress"], "members": [
+      {"name": "update", "call": "(value, message?)", "zh": "改进度和文字，value 写 null 是不知道还要多久，undefined 是不变。弹窗已经关掉时返回 false", "en": "Change the bar and the line. null means unknown, undefined keeps the bar. Returns false once the dialog is gone"},
+      {"name": "close", "call": "()", "zh": "关掉弹窗", "en": "Close the dialog"},
+      {"name": "cancelled", "zh": "用户点了取消", "en": "Whether the user cancelled"}
+    ]},
+    "DialogField": {"members": [
+      {"name": "key", "insert": "'$0'", "zh": "结果里的名字", "en": "Name in the result"},
+      {"name": "type", "values": ["switch", "select", "slider", "text", "choice", "heading"], "zh": "前四种和 @setting 一样。choice 是可以带说明、能多选的列表，heading 是分组的小标题", "en": "The first four are the same as in @setting. choice is a list with second lines that can take several picks, heading is a section title"},
+      {"name": "title", "insert": "'$0'", "zh": "显示的名字", "en": "Label"},
+      {"name": "description", "insert": "'$0'", "zh": "说明", "en": "Description"},
+      {"name": "default", "zh": "刚打开时的内容", "en": "Initial value"},
+      {"name": "options", "insert": "[{ value: '$0', title: '' }]", "shape": "DialogItem[]", "zh": "select 和 choice 的选项。choice 的写法和 items 一样，可以有 detail、icon 和小标题", "en": "Options of a select or a choice. A choice takes the same rows as items, with detail, icon and headings"},
+      {"name": "multiple", "values": ["true"], "zh": "choice 可以选好几项，得到数组", "en": "Lets a choice take several picks. Resolves to a list"},
+      {"name": "min", "zh": "slider 的最小值，choice 至少选几项", "en": "Lowest value of a slider, fewest picks of a choice"},
+      {"name": "max", "zh": "slider 的最大值，choice 最多选几项", "en": "Highest value of a slider, most picks of a choice"},
+      {"name": "step", "zh": "slider 每一格", "en": "Step of a slider"}
+    ]},
+    "Theme": {"members": [
+      {"name": "color", "insert": "'#$0'", "zh": "#RRGGBB", "en": "#RRGGBB"},
+      {"name": "followCover", "values": ["true"], "zh": "用户开了封面取色时，仍然用封面的颜色", "en": "Keep using the cover color when the user turned that on"}
+    ]},
+    "Queue": {"variables": ["queue"], "members": [
+      {"name": "items", "shape": "Song[]", "zh": "队列里的歌", "en": "Songs in the queue"},
+      {"name": "index", "zh": "正在播放的序号，空队列是 -1", "en": "Index of the current song, -1 when empty"}
+    ]},
+    "CurrentLyrics": {"members": [
+      {"name": "lyric", "zh": "LRC 歌词，没有时是 null", "en": "Lyrics as LRC, or null"},
+      {"name": "translated", "zh": "翻译，没有时是 null", "en": "Translation, or null"},
+      {"name": "romanized", "zh": "音译，没有时是 null", "en": "Romanization, or null"}
+    ]},
+    "AudioNode": {"members": [
+      {"name": "type", "words": "#audioNodes", "zh": "种类", "en": "Kind of node"},
+      {"name": "id", "zh": "名字，之后用 neri.audio.set 改它。不写时是种类加序号", "en": "Name used with neri.audio.set. The kind plus its position if left out"},
+      {"name": "mix", "zh": "0 是原来的声音，1 是处理过的", "en": "0 is the untouched sound, 1 the processed one"},
+      {"name": "enabled", "values": ["true", "false"], "zh": "false 时声音原样通过", "en": "false lets the sound pass untouched"},
+      {"name": "gain", "zh": "增益 dB。gain 是 -60 到 12，-60 为静音；peak、lowshelf、highshelf 是 -24 到 18", "en": "Gain in dB. -60 to 12 for gain, where -60 is silence; -24 to 18 for peak, lowshelf and highshelf"},
+      {"name": "frequency", "zh": "滤波器的频率 Hz，10 到 22000", "en": "Frequency of a filter in Hz, 10 to 22000"},
+      {"name": "q", "zh": "滤波器的宽窄，0.1 到 18，越大越窄", "en": "Width of a filter, 0.1 to 18. Higher is narrower"},
+      {"name": "time", "zh": "delay：间隔毫秒，1 到 1000", "en": "delay: milliseconds between echoes, 1 to 1000"},
+      {"name": "feedback", "zh": "delay、chorus：回授，0 到 0.9", "en": "delay, chorus: how much is fed back, 0 to 0.9"},
+      {"name": "tone", "zh": "delay：回声里保留到多高的频率 Hz", "en": "delay: highest frequency kept in the echoes, Hz"},
+      {"name": "pingpong", "values": ["true", "false"], "zh": "delay：回声左右交替", "en": "delay: echoes alternate between left and right"},
+      {"name": "rate", "zh": "chorus、tremolo：每秒摆动几次", "en": "chorus, tremolo: swings per second"},
+      {"name": "depth", "zh": "摆动幅度。chorus 是 0 到 10 毫秒，tremolo 是 0 到 1", "en": "Size of the swing. 0 to 10 ms for chorus, 0 to 1 for tremolo"},
+      {"name": "delay", "zh": "chorus：基础延迟毫秒，0.5 到 30", "en": "chorus: base delay in ms, 0.5 to 30"},
+      {"name": "decay", "zh": "reverb：余音长度，0.1 到 10 秒", "en": "reverb: length of the tail, 0.1 to 10 seconds"},
+      {"name": "size", "zh": "reverb：空间大小，0 到 1", "en": "reverb: size of the room, 0 to 1"},
+      {"name": "damping", "zh": "reverb：高音消失得多快，0 到 1", "en": "reverb: how fast the highs fade, 0 to 1"},
+      {"name": "predelay", "zh": "reverb：余音晚多少毫秒出现，0 到 200", "en": "reverb: milliseconds before the tail starts, 0 to 200"},
+      {"name": "width", "zh": "声场宽度。width 是 0 到 2，1 不变；reverb 是 0 到 1", "en": "Stereo width. 0 to 2 for width, 1 leaves it alone; 0 to 1 for reverb"},
+      {"name": "monoBelow", "zh": "width：低于这个频率的声音变成单声道，0 到 300 Hz", "en": "width: sounds below this frequency become mono, 0 to 300 Hz"},
+      {"name": "threshold", "zh": "compressor：从多响开始压，-60 到 0 dB", "en": "compressor: level where it starts, -60 to 0 dB"},
+      {"name": "ratio", "zh": "compressor：压缩比，1 到 20", "en": "compressor: ratio, 1 to 20"},
+      {"name": "attack", "zh": "compressor：多快压下去，0.1 到 200 毫秒", "en": "compressor: how fast it reacts, 0.1 to 200 ms"},
+      {"name": "release", "zh": "compressor、limiter：多快放开，从 5 毫秒起", "en": "compressor, limiter: how fast it lets go, from 5 ms"},
+      {"name": "knee", "zh": "compressor：转折有多柔和，0 到 24 dB", "en": "compressor: softness of the knee, 0 to 24 dB"},
+      {"name": "makeup", "zh": "compressor：压完以后补多少，0 到 12 dB", "en": "compressor: gain added afterwards, 0 to 12 dB"},
+      {"name": "ceiling", "zh": "limiter：最响到多少，-24 到 0 dB", "en": "limiter: the loudest level allowed, -24 to 0 dB"},
+      {"name": "drive", "zh": "saturation：推多少，0 到 24 dB", "en": "saturation: how hard it is driven, 0 to 24 dB"},
+      {"name": "spread", "zh": "tremolo：左右错开多少，0 到 1", "en": "tremolo: offset between left and right, 0 to 1"},
+      {"name": "position", "zh": "balance、pan：-1 是左，1 是右", "en": "balance, pan: -1 is left, 1 is right"},
+      {"name": "mode", "values": ["mono", "swap", "left", "right", "side"], "zh": "channels：现成的混法，不用写四个数", "en": "channels: a ready-made mix instead of four numbers"},
+      {"name": "ll", "zh": "channels：左边输出里有多少左声道，-1 到 1", "en": "channels: how much of left goes to the left output, -1 to 1"},
+      {"name": "lr", "zh": "channels：左边输出里有多少右声道", "en": "channels: how much of right goes to the left output"},
+      {"name": "rl", "zh": "channels：右边输出里有多少左声道", "en": "channels: how much of left goes to the right output"},
+      {"name": "rr", "zh": "channels：右边输出里有多少右声道", "en": "channels: how much of right goes to the right output"},
+      {"name": "amount", "zh": "crossfeed：把多少声音送到另一只耳朵，0 到 1", "en": "crossfeed: how much reaches the other ear, 0 to 1"}
+    ]},
+    "AudioParams": {"members": [
+      {"name": "mix", "zh": "0 是原来的声音，1 是处理过的", "en": "0 is the untouched sound, 1 the processed one"},
+      {"name": "enabled", "values": ["true", "false"], "zh": "false 时声音原样通过", "en": "false lets the sound pass untouched"},
+      {"name": "gain", "zh": "增益 dB。gain 是 -60 到 12，-60 为静音；peak、lowshelf、highshelf 是 -24 到 18", "en": "Gain in dB. -60 to 12 for gain, where -60 is silence; -24 to 18 for peak, lowshelf and highshelf"},
+      {"name": "frequency", "zh": "滤波器的频率 Hz，10 到 22000", "en": "Frequency of a filter in Hz, 10 to 22000"},
+      {"name": "q", "zh": "滤波器的宽窄，0.1 到 18，越大越窄", "en": "Width of a filter, 0.1 to 18. Higher is narrower"},
+      {"name": "time", "zh": "delay：间隔毫秒，1 到 1000", "en": "delay: milliseconds between echoes, 1 to 1000"},
+      {"name": "feedback", "zh": "delay、chorus：回授，0 到 0.9", "en": "delay, chorus: how much is fed back, 0 to 0.9"},
+      {"name": "tone", "zh": "delay：回声里保留到多高的频率 Hz", "en": "delay: highest frequency kept in the echoes, Hz"},
+      {"name": "pingpong", "values": ["true", "false"], "zh": "delay：回声左右交替", "en": "delay: echoes alternate between left and right"},
+      {"name": "rate", "zh": "chorus、tremolo：每秒摆动几次", "en": "chorus, tremolo: swings per second"},
+      {"name": "depth", "zh": "摆动幅度。chorus 是 0 到 10 毫秒，tremolo 是 0 到 1", "en": "Size of the swing. 0 to 10 ms for chorus, 0 to 1 for tremolo"},
+      {"name": "delay", "zh": "chorus：基础延迟毫秒，0.5 到 30", "en": "chorus: base delay in ms, 0.5 to 30"},
+      {"name": "decay", "zh": "reverb：余音长度，0.1 到 10 秒", "en": "reverb: length of the tail, 0.1 to 10 seconds"},
+      {"name": "size", "zh": "reverb：空间大小，0 到 1", "en": "reverb: size of the room, 0 to 1"},
+      {"name": "damping", "zh": "reverb：高音消失得多快，0 到 1", "en": "reverb: how fast the highs fade, 0 to 1"},
+      {"name": "predelay", "zh": "reverb：余音晚多少毫秒出现，0 到 200", "en": "reverb: milliseconds before the tail starts, 0 to 200"},
+      {"name": "width", "zh": "声场宽度。width 是 0 到 2，1 不变；reverb 是 0 到 1", "en": "Stereo width. 0 to 2 for width, 1 leaves it alone; 0 to 1 for reverb"},
+      {"name": "monoBelow", "zh": "width：低于这个频率的声音变成单声道，0 到 300 Hz", "en": "width: sounds below this frequency become mono, 0 to 300 Hz"},
+      {"name": "threshold", "zh": "compressor：从多响开始压，-60 到 0 dB", "en": "compressor: level where it starts, -60 to 0 dB"},
+      {"name": "ratio", "zh": "compressor：压缩比，1 到 20", "en": "compressor: ratio, 1 to 20"},
+      {"name": "attack", "zh": "compressor：多快压下去，0.1 到 200 毫秒", "en": "compressor: how fast it reacts, 0.1 to 200 ms"},
+      {"name": "release", "zh": "compressor、limiter：多快放开，从 5 毫秒起", "en": "compressor, limiter: how fast it lets go, from 5 ms"},
+      {"name": "knee", "zh": "compressor：转折有多柔和，0 到 24 dB", "en": "compressor: softness of the knee, 0 to 24 dB"},
+      {"name": "makeup", "zh": "compressor：压完以后补多少，0 到 12 dB", "en": "compressor: gain added afterwards, 0 to 12 dB"},
+      {"name": "ceiling", "zh": "limiter：最响到多少，-24 到 0 dB", "en": "limiter: the loudest level allowed, -24 to 0 dB"},
+      {"name": "drive", "zh": "saturation：推多少，0 到 24 dB", "en": "saturation: how hard it is driven, 0 to 24 dB"},
+      {"name": "spread", "zh": "tremolo：左右错开多少，0 到 1", "en": "tremolo: offset between left and right, 0 to 1"},
+      {"name": "position", "zh": "balance、pan：-1 是左，1 是右", "en": "balance, pan: -1 is left, 1 is right"},
+      {"name": "mode", "values": ["mono", "swap", "left", "right", "side"], "zh": "channels：现成的混法，不用写四个数", "en": "channels: a ready-made mix instead of four numbers"},
+      {"name": "ll", "zh": "channels：左边输出里有多少左声道，-1 到 1", "en": "channels: how much of left goes to the left output, -1 to 1"},
+      {"name": "lr", "zh": "channels：左边输出里有多少右声道", "en": "channels: how much of right goes to the left output"},
+      {"name": "rl", "zh": "channels：右边输出里有多少左声道", "en": "channels: how much of left goes to the right output"},
+      {"name": "rr", "zh": "channels：右边输出里有多少右声道", "en": "channels: how much of right goes to the right output"},
+      {"name": "amount", "zh": "crossfeed：把多少声音送到另一只耳朵，0 到 1", "en": "crossfeed: how much reaches the other ear, 0 to 1"}
+    ]},
+    "AudioState": {"members": [
+      {"name": "active", "zh": "现在有没有起作用", "en": "Whether it is working right now"},
+      {"name": "reason", "values": ["none", "permission", "full", "idle", "starting", "offload", "usb", "cast", "format", "overload", "unavailable"], "zh": "没有起作用的原因，起作用时是 null", "en": "Why it is not working, null when it is"},
+      {"name": "cpu", "zh": "占用一个处理器核心的百分之几", "en": "Percent of one processor core in use"},
+      {"name": "reduction", "zh": "最后的保护压低了多少 dB", "en": "How many dB the final protection takes away"},
+      {"name": "nodes", "shape": "AudioNode[]", "zh": "每个环节实际使用的参数", "en": "The parameters each node really uses"},
+      {"name": "notes", "zh": "超出范围被改掉的参数，没有时不出现", "en": "Parameters that were out of range. Absent when there are none"}
+    ]},
+    "LibraryPlaylist": {"variables": ["playlist"], "members": [
+      {"name": "id", "zh": "歌单标识", "en": "Playlist id"},
+      {"name": "title", "zh": "歌单名", "en": "Title"},
+      {"name": "songCount", "zh": "歌曲数量", "en": "Number of songs"},
+      {"name": "favorites", "zh": "是不是“我喜欢的音乐”", "en": "Whether it is the favorites playlist"}
+    ]},
+    "SavedItem": {"variables": ["collection"], "members": [
+      {"name": "platform", "words": "#platforms", "zh": "来自哪个平台", "en": "Platform it comes from"},
+      {"name": "kind", "words": "#kinds", "zh": "歌单、专辑还是歌手", "en": "Playlist, album or artist"},
+      {"name": "id", "zh": "它在平台上的编号", "en": "Its id on the platform"},
+      {"name": "title", "zh": "名字", "en": "Name"},
+      {"name": "creator", "zh": "谁建的，或者专辑的歌手", "en": "Who made it, or the artist of an album"},
+      {"name": "songCount", "zh": "有几首，不知道时是 null", "en": "Number of songs, or null"},
+      {"name": "coverUrl", "zh": "封面，没有时是 null", "en": "Cover, or null"},
+      {"name": "editable", "values": ["false"], "zh": "总是 false：这些是别人的，不能往里面加歌", "en": "Always false: these belong to others and take no songs"},
+      {"name": "savedAt", "zh": "收藏的时刻，毫秒，只有 neri.library.saved 才有", "en": "When it was saved in milliseconds, only from neri.library.saved"}
+    ]},
+    "HistoryQuery": {"members": [
+      {"name": "days", "zh": "最近几天，包括今天。写了它就不用写 from 和 to", "en": "The last few days including today, instead of from and to"},
+      {"name": "from", "insert": "'$0'", "zh": "从哪一天起，写成 '2026-01-01'", "en": "First day, such as '2026-01-01'"},
+      {"name": "to", "insert": "'$0'", "zh": "到哪一天为止，那天也算", "en": "Last day, included"},
+      {"name": "sort", "words": "#sorts", "zh": "按什么排，默认按次数。按天列出的不看它", "en": "How to sort, by plays unless said otherwise. Lists by day ignore it"},
+      {"name": "after", "zh": "上一页的 next", "en": "next of the page before"},
+      {"name": "limit", "zh": "一页几条，默认 100，最多 500", "en": "Entries per page, 100 unless said otherwise, 500 at most"}
+    ]},
+    "HistorySummary": {"members": [
+      {"name": "songs", "zh": "听过几首不同的歌", "en": "Number of different songs"},
+      {"name": "artists", "zh": "听过几位歌手", "en": "Number of artists"},
+      {"name": "albums", "zh": "听过几张专辑", "en": "Number of albums"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "activeDays", "zh": "有几天听过歌", "en": "Number of days with music"},
+      {"name": "firstAt", "zh": "最早一次的时刻，毫秒，没有时是 null", "en": "The earliest play in milliseconds, or null"},
+      {"name": "weekdays", "zh": "周一到周日各听了多久，毫秒", "en": "Listening time from Monday to Sunday, in milliseconds"},
+      {"name": "hours", "zh": "0 点到 23 点各听了多久，毫秒", "en": "Listening time from 0 to 23 o'clock, in milliseconds"},
+      {"name": "undated", "values": ["true", "false"], "zh": "有一部分老记录不知道是哪一天的", "en": "Some old records have no day"}
+    ]},
+    "Plays": {"members": [
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "firstAt", "zh": "第一次听的时刻，毫秒，不知道时是 null", "en": "When it was first played in milliseconds, or null"},
+      {"name": "lastAt", "zh": "最近一次听的时刻，毫秒，不知道时是 null", "en": "When it was last played in milliseconds, or null"}
+    ]},
+    "PlayedPage": {"members": [
+      {"name": "items", "shape": "PlayedSong[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"}
+    ]},
+    "PlayedSong": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "day", "zh": "哪一天，只有 records 才有", "en": "The day, only from records"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "firstAt", "zh": "第一次听的时刻，毫秒，不知道时是 null", "en": "When it was first played in milliseconds, or null"},
+      {"name": "lastAt", "zh": "最近一次听的时刻，毫秒，不知道时是 null", "en": "When it was last played in milliseconds, or null"}
+    ]},
+    "PlayedGroupPage": {"members": [
+      {"name": "items", "shape": "PlayedGroup[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"}
+    ]},
+    "PlayedGroup": {"members": [
+      {"name": "name", "zh": "歌手或专辑的名字", "en": "Name of the artist or album"},
+      {"name": "songs", "zh": "听过其中几首", "en": "How many of the songs were played"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"},
+      {"name": "coverUrl", "zh": "封面，没有时是 null", "en": "Cover, or null"}
+    ]},
+    "PlayedDayPage": {"members": [
+      {"name": "items", "shape": "PlayedDay[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"}
+    ]},
+    "PlayedDay": {"members": [
+      {"name": "day", "zh": "哪一天，例如 '2026-01-31'", "en": "The day, such as '2026-01-31'"},
+      {"name": "songs", "zh": "听过几首不同的歌", "en": "Number of different songs"},
+      {"name": "plays", "zh": "听了几次", "en": "How many times"},
+      {"name": "listenMs", "zh": "一共听了多久，毫秒", "en": "Listening time in milliseconds"}
+    ]},
+    "DownloadQuery": {"members": [
+      {"name": "query", "insert": "'$0'", "zh": "歌名、歌手或专辑里的字", "en": "Words from the title, artist or album"},
+      {"name": "after", "zh": "上一页的 next", "en": "next of the page before"},
+      {"name": "limit", "zh": "一页几条，默认 100，最多 500", "en": "Entries per page, 100 unless said otherwise, 500 at most"}
+    ]},
+    "DownloadPage": {"members": [
+      {"name": "items", "shape": "Download[]", "zh": "这一页的内容", "en": "Entries of this page"},
+      {"name": "next", "zh": "下一页从哪里开始，传给 after。没有下一页时是 null", "en": "Where the next page starts, pass it as after. null on the last page"},
+      {"name": "songs", "zh": "一共有几首符合", "en": "How many songs match in total"},
+      {"name": "sizeBytes", "zh": "这些文件一共多大，字节", "en": "Size of all of them in bytes"}
+    ]},
+    "Download": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "sizeBytes", "zh": "文件大小，字节", "en": "Size of the file in bytes"},
+      {"name": "format", "zh": "文件格式，例如 flac，不知道时为空", "en": "File format such as flac, empty when unknown"},
+      {"name": "downloadedAt", "zh": "什么时候下载的，毫秒", "en": "When it was downloaded, in milliseconds"}
+    ]},
+    "Finished": {"members": [
+      {"name": "song", "shape": "Song", "zh": "刚听完的歌", "en": "The song that just ended"},
+      {"name": "playedMs", "zh": "真正听了多久，毫秒", "en": "How long it was really played, in milliseconds"},
+      {"name": "completed", "zh": "是不是听到了最后", "en": "Whether it reached the end"}
+    ]},
+    "PlayerState": {"variables": ["state"], "members": [
+      {"name": "song", "shape": "Song", "zh": "没有歌时是 null", "en": "null when nothing is loaded"},
+      {"name": "playing", "zh": "是不是在播放", "en": "Whether it is playing"},
+      {"name": "positionMs", "zh": "进度，毫秒", "en": "Position in milliseconds"},
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"},
+      {"name": "repeat", "words": "#repeats", "zh": "循环方式", "en": "Repeat mode"},
+      {"name": "shuffle", "zh": "是不是随机播放", "en": "Whether shuffle is on"},
+      {"name": "speed", "zh": "播放速度，1 是原速", "en": "Playback speed, 1 is normal"},
+      {"name": "preview", "shape": "PreviewPart", "zh": "放的只是一段试听时才有，不知道是哪一段时里面是 null", "en": "Only while a clip is playing. Its fields are null when the part is unknown"},
+      {"name": "reason", "zh": "为什么受限，是来源自己的一个词，例如 member", "en": "Why the song is limited, a word of the source such as member"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"}
+    ]},
+    "Vibration": {"element": "Vibration", "members": [
+      {"name": "feel", "words": "#vibrations", "zh": "哪一种触感", "en": "Which feel"},
+      {"name": "strength", "zh": "0 到 1，默认 1", "en": "0 to 1, 1 by default"},
+      {"name": "after", "zh": "上一下结束以后停多少毫秒再来，默认 0", "en": "How many ms to wait after the one before, 0 by default"},
+      {"name": "curve", "shape": "CurvePoint[]", "zh": "不用现成的触感，自己画强弱曲线。写了它就不看其他几项", "en": "Draw the strength yourself instead of using a feel. The other fields are then ignored"}
+    ]},
+    "SoundOptions": {"members": [
+      {"name": "volume", "zh": "0 到 1，默认 1", "en": "0 to 1, 1 by default"}
+    ]},
+    "CurvePoint": {"members": [
+      {"name": "strength", "zh": "变到多强，0 到 1", "en": "How strong it becomes, 0 to 1"},
+      {"name": "sharpness", "zh": "多清脆，0 是低沉，1 是尖细，默认 0.5。要较新的手机才分得出来", "en": "How crisp, from 0 for dull to 1 for sharp, 0.5 by default. Only newer phones can tell"},
+      {"name": "ms", "zh": "用多少毫秒变过去，至少 10", "en": "How many ms it takes, at least 10"}
+    ]},
+    "Haptics": {"members": [
+      {"name": "on", "zh": "现在会不会震。手机不会震，或者用户在应用里关掉了震动时是 false", "en": "Whether it vibrates now. false when the phone cannot, or the user turned it off in the app"},
+      {"name": "strength", "zh": "能不能分出强弱", "en": "Whether it can tell strengths apart"},
+      {"name": "curve", "zh": "能不能照着 curve 连续变化，包括清脆程度。不能时应用用强弱起伏来模仿", "en": "Whether it can follow a curve, sharpness included. If not, the app imitates it with strength alone"},
+      {"name": "tuned", "zh": "手机厂家专门调过的触感的名字，其余的由应用模仿", "en": "The names of the feels this phone was tuned for. The app imitates the others"}
+    ]},
+    "SoundOptions": {"members": [
+      {"name": "bands", "zh": "从低音到高音分成几段，1 到 128，默认 32", "en": "How many parts from bass to treble, 1 to 128, 32 by default"},
+      {"name": "fps", "zh": "每秒最多几次，1 到 30，默认 20。越少越省电", "en": "At most how many times a second, 1 to 30, 20 by default. Fewer uses less power"},
+      {"name": "waveform", "zh": "波形要几个点，0 到 256，默认 0 不要", "en": "Points of the waveform, 0 to 256. None by default"},
+      {"name": "background", "values": ["true"], "zh": "应用退到后台以后也听，会多耗电", "en": "Keep listening in the background, which uses more power"}
+    ]},
+    "SoundFrame": {"variables": ["frame"], "members": [
+      {"name": "positionMs", "zh": "在歌里的位置，毫秒", "en": "Position in the song in milliseconds"},
+      {"name": "bands", "zh": "每一段有多响，从低音到高音，0 到 1", "en": "How loud each part is, from bass to treble, 0 to 1"},
+      {"name": "low", "zh": "250 Hz 以下，0 到 1", "en": "Below 250 Hz, 0 to 1"},
+      {"name": "mid", "zh": "250 Hz 到 4 kHz，0 到 1", "en": "250 Hz to 4 kHz, 0 to 1"},
+      {"name": "high", "zh": "4 kHz 以上，0 到 1", "en": "Above 4 kHz, 0 to 1"},
+      {"name": "rms", "zh": "从上一帧到现在的平均响度，0 到 1", "en": "Average loudness since the last frame, 0 to 1"},
+      {"name": "peak", "zh": "从上一帧到现在的最高点，0 到 1", "en": "Highest point since the last frame, 0 to 1"},
+      {"name": "beat", "zh": "从上一帧到现在的鼓点有多重，没有是 0，最大 1", "en": "How strong the beat since the last frame was, 0 for none, at most 1"},
+      {"name": "waveform", "zh": "波形，-1 到 1，选项里要了才有", "en": "The waveform, -1 to 1, only when asked for"}
+    ]},
+    "SoundState": {"members": [
+      {"name": "live", "zh": "现在听不听得到", "en": "Whether it can be heard now"},
+      {"name": "reason", "values": ["idle", "paused", "background", "casting", "unsupported", "failed"], "zh": "听不到的原因，听得到时是 null", "en": "Why it cannot be heard, null when it can"}
+    ]},
+    "ResolveInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "要播放的歌", "en": "The song to play"},
+      {"name": "quality", "words": "#qualities", "zh": "用户要的音质", "en": "The quality the user wants"},
+      {"name": "reason", "values": ["play", "unavailable"], "zh": "unavailable 表示原平台放不了", "en": "unavailable means the platform cannot play it"}
+    ]},
+    "LyricsInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "kind", "values": ["original", "translation", "romanization"], "zh": "原文、翻译或音译", "en": "Original, translation or romanization"},
+      {"name": "lyric", "zh": "LRC 歌词", "en": "Lyrics as LRC"}
+    ]},
+    "SearchInput": {"members": [
+      {"name": "source", "zh": "哪个平台的结果", "en": "The platform"},
+      {"name": "query", "zh": "搜索的内容", "en": "What was searched"},
+      {"name": "items", "shape": "Song[]", "zh": "结果，返回新的数组来替换", "en": "Results. Return a new array to replace them"}
+    ]},
+    "SongInfo": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"}
+    ]},
+    "Completed": {"members": [
+      {"name": "song", "shape": "Song", "zh": "放完的歌", "en": "The song that ended"},
+      {"name": "durationMs", "zh": "时长，毫秒", "en": "Length in milliseconds"}
+    ]},
+    "QueueChange": {"members": [
+      {"name": "size", "zh": "队列里有几首", "en": "Songs in the queue"},
+      {"name": "index", "zh": "正在播放第几首，从 0 开始", "en": "Index of the current song, from 0"}
+    ]},
+    "LyricWordTime": {"members": [
+      {"name": "text", "zh": "这个字或词", "en": "The word"},
+      {"name": "startMs", "zh": "开始的时刻，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束的时刻，毫秒", "en": "End in milliseconds"}
+    ]},
+    "LyricLine": {"variables": ["line"], "members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "index", "zh": "第几行，从 0 开始。没有在唱时是 -1", "en": "Which line, from 0. -1 between lines"},
+      {"name": "text", "zh": "这一行，没有在唱时是空的", "en": "The line, empty between lines"},
+      {"name": "translation", "zh": "翻译，没有时是 null", "en": "Translation or null"},
+      {"name": "startMs", "zh": "开始的时刻，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束的时刻，毫秒", "en": "End in milliseconds"},
+      {"name": "words", "shape": "LyricWordTime[]", "zh": "逐字的时刻，没有时是空数组", "en": "Times of each word, empty without them"}
+    ]},
+    "LyricWord": {"variables": ["word"], "members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "line", "zh": "这一行的文字", "en": "The whole line"},
+      {"name": "lineIndex", "zh": "第几行，从 0 开始", "en": "Which line, from 0"},
+      {"name": "index", "zh": "这一行的第几个字，从 0 开始", "en": "Which word of the line, from 0"},
+      {"name": "text", "zh": "这个字或词", "en": "The word"},
+      {"name": "startMs", "zh": "开始的时刻，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束的时刻，毫秒", "en": "End in milliseconds"}
+    ]},
+    "TimeSpan": {"members": [
+      {"name": "startMs", "zh": "开始，毫秒", "en": "Start in milliseconds"},
+      {"name": "endMs", "zh": "结束，毫秒", "en": "End in milliseconds"}
+    ]},
+    "Mood": {"members": [
+      {"name": "name", "zh": "情绪的名字，例如 happy、calm、sad", "en": "Name of the mood, such as happy, calm or sad"},
+      {"name": "share", "zh": "占多少，全部加起来是 1", "en": "Its share. All of them add up to 1"},
+      {"name": "energy", "zh": "0 沉静，1 亢奋", "en": "0 is quiet, 1 is wild"},
+      {"name": "brightness", "zh": "0 低落，1 明快", "en": "0 is gloomy, 1 is bright"}
+    ]},
+    "Analysis": {"variables": ["analysis"], "members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "bpm", "zh": "每分钟多少拍，不知道时是 null", "en": "Beats per minute or null"},
+      {"name": "climaxes", "shape": "TimeSpan[]", "zh": "高潮的位置，按时间排列", "en": "Where the climaxes are, in order"},
+      {"name": "moods", "shape": "Mood[]", "zh": "情绪，占得多的在前", "en": "Moods, the strongest first"},
+      {"name": "tags", "zh": "曲风之类的标签", "en": "Tags such as genres"}
+    ]},
+    "QueryInput": {"members": [
+      {"name": "source", "zh": "在哪个平台搜", "en": "The platform"},
+      {"name": "query", "zh": "用户输入的文字，返回新的文字来替换", "en": "What the user typed. Return other words to replace it"}
+    ]},
+    "Permit": {"members": [
+      {"name": "allow", "values": ["false"], "zh": "false 表示不行。直接返回 false 也可以", "en": "false refuses. A plain false works too"}
+    ]},
+    "NextInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "next", "shape": "Song", "zh": "本来的下一首，没有或者随机播放时是 null", "en": "The song that would come next. null without one or in shuffle mode"}
+    ]},
+    "QueueInput": {"members": [
+      {"name": "songs", "shape": "Song[]", "zh": "整个队列，返回新的数组来替换", "en": "The whole queue. Return a new array to replace it"},
+      {"name": "index", "zh": "用户点的是第几首", "en": "The song the user tapped"}
+    ]},
+    "PlaylistLoad": {"members": [
+      {"name": "source", "zh": "哪个平台的歌单，本地歌单是 local", "en": "The platform, local for local playlists"},
+      {"name": "id", "zh": "歌单标识", "en": "Playlist id"},
+      {"name": "title", "zh": "歌单名", "en": "Title"},
+      {"name": "items", "shape": "Song[]", "zh": "歌单里的歌，返回新的数组来替换", "en": "Songs. Return a new array to replace them"}
+    ]},
+    "RecommendInput": {"members": [
+      {"name": "source", "zh": "哪个平台的推荐", "en": "The platform"},
+      {"name": "section", "zh": "哪一组，例如 daily_recommend。YouTube 是这一组的标题", "en": "The group, for example daily_recommend. For YouTube it is the title"},
+      {"name": "type", "values": ["songs", "playlists"], "zh": "一组歌，还是一组歌单、专辑或视频", "en": "A group of songs, or of playlists, albums and videos"},
+      {"name": "items", "shape": "Song[]", "zh": "返回新的数组来替换。type 是 playlists 时每项有 id、title、subtitle", "en": "Return a new array to replace them. With playlists each has id, title and subtitle"}
+    ]},
+    "SongDetails": {"members": [
+      {"name": "title", "zh": "显示的歌名", "en": "Title to show"},
+      {"name": "artist", "zh": "显示的歌手", "en": "Artist to show"},
+      {"name": "coverUrl", "zh": "显示的封面，主机要在联网名单里", "en": "Cover to show. The host must be allowed"}
+    ]},
+    "Gesture": {"members": [
+      {"name": "area", "words": "#areas", "zh": "在哪里", "en": "Where"},
+      {"name": "kind", "words": "#gestures", "zh": "哪一种手势。歌词和播放页没有 tap 和 drag，它们点一下是应用自己的操作", "en": "Which gesture. tap and drag only exist on the cover"},
+      {"name": "replace", "values": ["true"], "zh": "true 表示由你接手，应用自己在这里的同一个手势不再生效。不写就是只听，应用照常处理。drag 总是接手", "en": "true takes the gesture over, and what the app does there on its own no longer happens. Without it you only listen. drag is always taken over"},
+      {"name": "onGesture", "call": "(gesture)", "insert": "onGesture: async (gesture) => {\n  $0\n}", "zh": "用户做了这个手势", "en": "The user made the gesture"}
+    ]},
+    "GestureInfo": {"variables": ["gesture"], "members": [
+      {"name": "area", "words": "#areas", "zh": "在哪里", "en": "Where"},
+      {"name": "kind", "words": "#gestures", "zh": "哪一种", "en": "Which one"},
+      {"name": "direction", "values": ["next", "previous"], "zh": "只有 drag 才有：往左拖是 next，往右拖是 previous", "en": "Only for drag: next when dragged left, previous when dragged right"}
+    ]},
+    "EndingInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "队列里的最后一首，正在播放", "en": "The last song of the queue, now playing"},
+      {"name": "size", "zh": "队列里一共有几首", "en": "Songs in the queue"}
+    ]},
+    "RecoverInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "放不了的歌", "en": "The song that cannot be played"},
+      {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是地址有了却放不出来", "en": "login: not signed in or expired. unavailable: no address. playback: there is an address, but it does not play"},
+      {"name": "attempt", "zh": "同一首歌第几次来问，从 1 开始", "en": "How often this song was asked about, from 1"}
+    ]},
+    "LimitInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "这首歌", "en": "The song"},
+      {"name": "kind", "values": ["preview", "refused"], "zh": "preview 是只有一段试听，refused 是不让放", "en": "preview: only a clip. refused: it may not be played"},
+      {"name": "reason", "zh": "来源说的原因，例如 login、unavailable，或者模组音源自己的词，没有时是 null", "en": "The reason, such as login or unavailable, or a word of a mod source, or null"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"},
+      {"name": "preview", "shape": "PreviewPart", "zh": "放的只是一段试听时才有，不知道是哪一段时里面是 null", "en": "Only while a clip is playing. Its fields are null when the part is unknown"}
+    ]},
+    "QualityInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "要播放的歌", "en": "The song to play"},
+      {"name": "quality", "words": "#qualities", "zh": "照用户的设置会用的音质", "en": "The quality the settings would give"},
+      {"name": "network", "values": ["wifi", "cellular"], "zh": "现在用的网络", "en": "The current network"}
+    ]},
+    "ShownInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "line", "zh": "正在唱的一行，没有在唱时是 null", "en": "The line being sung, or null"},
+      {"name": "translation", "zh": "这一行的翻译，没有时是 null", "en": "Its translation, or null"},
+      {"name": "output", "words": "#outputs", "zh": "声音从哪里出来", "en": "Where the sound comes out"}
+    ]},
+    "ShownText": {"members": [
+      {"name": "title", "zh": "第一行，平时是歌名", "en": "The first line, normally the title"},
+      {"name": "subtitle", "zh": "第二行，平时是歌手", "en": "The second line, normally the artist"}
+    ]},
+    "ShareInput": {"members": [
+      {"name": "song", "shape": "Song", "zh": "用户要分享的歌", "en": "The song being shared"},
+      {"name": "text", "zh": "本来要分享的文字", "en": "The text that would be shared"},
+      {"name": "url", "zh": "歌曲的链接，没有时是 null", "en": "The link to the song, or null"}
+    ]},
+    "TagDetails": {"members": [
+      {"name": "title", "zh": "写进文件的歌名", "en": "Title written into the file"},
+      {"name": "artist", "zh": "写进文件的歌手", "en": "Artist written into the file"}
+    ]},
+    "Failure": {"members": [
+      {"name": "song", "shape": "Song", "zh": "放不了的歌", "en": "The song that failed"},
+      {"name": "reason", "values": ["login", "unavailable", "playback"], "zh": "login 是没有登录或者登录过期，unavailable 是没有播放地址，playback 是放不出来。模组音源自己说了原因时是它写的那个词", "en": "login, unavailable (no address) or playback (it does not play). A mod source can say a word of its own"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"}
+    ]},
+    "Seek": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "positionMs", "zh": "跳到了哪里，毫秒", "en": "The new position in milliseconds"}
+    ]},
+    "PlayMode": {"members": [
+      {"name": "repeat", "words": "#repeats", "zh": "循环方式", "en": "Repeat mode"},
+      {"name": "shuffle", "zh": "是不是随机播放", "en": "Whether shuffle is on"},
+      {"name": "speed", "zh": "播放速度，1 是原速", "en": "Playback speed, 1 is normal"}
+    ]},
+    "PlayedQuality": {"members": [
+      {"name": "song", "shape": "Song", "zh": "正在播放的歌", "en": "The current song"},
+      {"name": "quality", "words": "#qualities", "zh": "实际的音质，不分档位的平台是 null", "en": "The quality being played. null where the platform has no levels"},
+      {"name": "codec", "zh": "编码，例如 FLAC，不知道时是 null", "en": "The codec, such as FLAC, or null"},
+      {"name": "bitrateKbps", "zh": "码率，不知道时是 null", "en": "Bit rate in kbps, or null"},
+      {"name": "sampleRateHz", "zh": "采样率，不知道时是 null", "en": "Sample rate, or null"},
+      {"name": "bitDepth", "zh": "位深，不知道时是 null", "en": "Bit depth, or null"},
+      {"name": "level", "zh": "模组音源自己的那一档的 id，没有时是 null", "en": "The id of the level a mod source made up, or null"},
+      {"name": "preview", "shape": "PreviewPart", "zh": "放的只是一段试听时才有，不知道是哪一段时里面是 null", "en": "Only while a clip is playing. Its fields are null when the part is unknown"},
+      {"name": "reason", "zh": "为什么受限，是来源自己的一个词，例如 member", "en": "Why the song is limited, a word of the source such as member"},
+      {"name": "message", "zh": "来源写给用户看的话", "en": "What the source tells the user"}
+    ]},
+    "OutputState": {"members": [
+      {"name": "output", "words": "#outputs", "zh": "声音从哪里出来，不说设备的名字", "en": "Where the sound comes out. The device is not named"}
+    ]},
+    "VolumeState": {"members": [
+      {"name": "volume", "zh": "媒体音量，0 到 100", "en": "Media volume, 0 to 100"}
+    ]},
+    "TimerState": {"members": [
+      {"name": "mode", "words": "#timers", "zh": "怎样停止播放，没有定时的时候是 null", "en": "How playback will stop, or null without a timer"},
+      {"name": "totalMs", "zh": "倒计时一共多久，毫秒，其他方式是 0", "en": "Length of the countdown in milliseconds, 0 for the other modes"}
+    ]},
+    "NetworkState": {"members": [
+      {"name": "network", "values": ["wifi", "cellular", "offline"], "zh": "哪一种网络", "en": "The kind of network"},
+      {"name": "metered", "zh": "是不是按流量计费", "en": "Whether it is metered"}
+    ]},
+    "PowerState": {"members": [
+      {"name": "charging", "zh": "是不是插着电", "en": "Whether it is plugged in"},
+      {"name": "saver", "zh": "省电模式开了没有", "en": "Whether battery saver is on"}
+    ]},
+    "Visibility": {"members": [
+      {"name": "visible", "zh": "应用的界面是不是显示着", "en": "Whether the app is on screen"}
+    ]},
+    "Appearance": {"members": [
+      {"name": "dark", "zh": "界面是不是深色", "en": "Whether the interface is dark"}
+    ]},
+    "LxRequest": {"members": [
+      {"name": "source", "values": ["kw", "kg", "tx", "wy", "mg"], "zh": "平台", "en": "Platform"},
+      {"name": "action", "values": ["musicUrl", "lyric", "pic"], "zh": "要什么", "en": "What is wanted"},
+      {"name": "info", "zh": "info.musicInfo 是歌曲，info.type 是音质", "en": "info.musicInfo is the song, info.type the quality"}
+    ]},
+    "RequestOptions": {"variables": ["options"], "members": [
+      {"name": "method", "values": ["GET", "POST", "PUT", "DELETE", "PATCH", "HEAD"], "zh": "默认 GET", "en": "GET by default"},
+      {"name": "headers", "insert": "{ $0 }", "zh": "请求头", "en": "Headers"},
+      {"name": "body", "zh": "对象会转成 JSON，URLSearchParams 会当成表单", "en": "Objects become JSON, URLSearchParams a form"},
+      {"name": "timeout", "zh": "毫秒，默认 15000，最多 60000", "en": "Milliseconds. 15000 by default, 60000 at most"},
+      {"name": "binary", "values": ["true"], "zh": "按二进制读取，用 bytes() 取内容", "en": "Read as binary. Use bytes()"},
+      {"name": "redirect", "values": ["manual"], "zh": "manual 不跟随跳转，自己读 headers.location", "en": "manual stops at redirects. Read headers.location yourself"}
+    ]},
+    "Response": {"variables": ["response", "res"], "members": [
+      {"name": "ok", "zh": "状态码是不是 200 到 299", "en": "Whether the status is 200 to 299"},
+      {"name": "status", "zh": "状态码", "en": "Status code"},
+      {"name": "headers", "zh": "响应头，名字一律小写", "en": "Headers, names in lowercase"},
+      {"name": "url", "zh": "跳转之后的最终地址", "en": "Final address after redirects"},
+      {"name": "text", "call": "()", "zh": "文本内容", "en": "Body as text"},
+      {"name": "json", "call": "()", "zh": "解析成 JSON", "en": "Body as JSON"},
+      {"name": "bytes", "call": "()", "zh": "二进制内容", "en": "Body as bytes"}
+    ]},
+    "Background": {"members": [
+      {"name": "shader", "insert": "`$0`", "zh": "AGSL 源码，需要 Android 13。省略时只调整内置背景", "en": "AGSL source, needs Android 13. Leave it out to tune the built-in background"},
+      {"name": "uniforms", "insert": "{ $0 }", "zh": "传给着色器的参数", "en": "Values for the shader"},
+      {"name": "speed", "zh": "0 到 3，默认 1", "en": "0 to 3, 1 by default"},
+      {"name": "reactivity", "zh": "跟随节奏的强弱，0 到 3", "en": "How strongly it follows the beat, 0 to 3"},
+      {"name": "saturation", "zh": "-0.5 到 0.5", "en": "-0.5 to 0.5"},
+      {"name": "brightness", "zh": "-0.5 到 0.5", "en": "-0.5 to 0.5"},
+      {"name": "colors", "insert": "['#$0']", "zh": "#RRGGBB，最多 5 个", "en": "#RRGGBB, up to 5"}
+    ]},
+    "Effect": {"members": [
+      {"name": "shader", "zh": "AGSL 源码", "en": "AGSL source"},
+      {"name": "slot", "words": "#places", "zh": "画在哪里", "en": "Where to draw"},
+      {"name": "uniforms", "insert": "{ $0 }", "zh": "传给着色器的参数", "en": "Values for the shader"},
+      {"name": "alpha", "zh": "0 到 1", "en": "0 to 1"}
+    ]},
+    "CoverMotion": {"members": [
+      {"name": "style", "words": "#coverStyles", "zh": "自带的样式，写了 poses 就用 poses", "en": "A built-in style. poses win over it"},
+      {"name": "always", "values": ["true"], "zh": "true 表示按按钮和自动切歌时也这样过渡，不写就只管手指拖动", "en": "true also covers the buttons and songs changing on their own. Without it only dragging moves like this"},
+      {"name": "poses", "shape": "CoverPose", "insert": "{\n  1: { $0 },\n}", "zh": "自己写的过渡。键是封面离中间几张远：1 是后一首，-1 是前一首。只写一边时另一边是镜像", "en": "A movement of your own. The keys say how many covers away from the middle: 1 is the next song, -1 the previous. With one side only, the other is its mirror"},
+      {"name": "top", "words": "#coverTops", "zh": "叠在一起时谁在上面，默认是离中间近的", "en": "Which cover lies on top, the one nearest to the middle unless said otherwise"},
+      {"name": "stiffness", "zh": "弹簧的力度，40 到 2000，越大越快。默认 380", "en": "Strength of the spring, 40 to 2000. More is faster. 380 unless said otherwise"},
+      {"name": "damping", "zh": "0.3 到 2。小于 1 会弹一下，默认 0.88", "en": "0.3 to 2. Below 1 it bounces a little. 0.88 unless said otherwise"}
+    ]},
+    "CoverPose": {"members": [
+      {"name": "x", "zh": "横向移动，1 是一个封面宽", "en": "Moves sideways, 1 is the width of the cover"},
+      {"name": "y", "zh": "纵向移动，1 是一个封面高", "en": "Moves down, 1 is the height of the cover"},
+      {"name": "scale", "zh": "缩放", "en": "Scale"},
+      {"name": "rotate", "zh": "在平面里旋转的角度", "en": "Degrees of rotation in the plane"},
+      {"name": "rotateX", "zh": "绕横轴翻转的角度", "en": "Degrees around the horizontal axis"},
+      {"name": "rotateY", "zh": "绕竖轴翻转的角度", "en": "Degrees around the vertical axis"},
+      {"name": "alpha", "zh": "0 到 1", "en": "0 to 1"},
+      {"name": "pivotX", "zh": "绕哪里转：0 是左边，1 是右边，默认 0.5", "en": "Where it turns: 0 is the left edge, 1 the right, 0.5 unless said otherwise"},
+      {"name": "pivotY", "zh": "绕哪里转：0 是上边，1 是下边，默认 0.5", "en": "Where it turns: 0 is the top edge, 1 the bottom, 0.5 unless said otherwise"}
+    ]},
+    "IconLayer": {"members": [
+      {"name": "path", "insert": "'$0'", "zh": "24×24 画布上的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+      {"name": "color", "insert": "'#$0'", "zh": "省略时跟随主题色", "en": "Follows the theme when left out"},
+      {"name": "stroke", "zh": "线宽，省略时填充", "en": "Line width. Filled when left out"},
+      {"name": "alpha", "zh": "0 到 1", "en": "0 to 1"},
+      {"name": "x", "zh": "横向移动", "en": "Horizontal offset"},
+      {"name": "y", "zh": "纵向移动", "en": "Vertical offset"},
+      {"name": "scale", "zh": "缩放", "en": "Scale"},
+      {"name": "rotate", "zh": "角度", "en": "Degrees"},
+      {"name": "evenOdd", "values": ["true"], "zh": "重叠的部分镂空", "en": "Cut out overlaps"},
+      {"name": "layers", "shape": "IconLayer[]", "insert": "[$0]", "zh": "未选中时的几层", "en": "Layers when not selected"},
+      {"name": "selected", "shape": "IconLayer[]", "insert": "[$0]", "zh": "选中时的几层", "en": "Layers when selected"}
+    ]},
+    "ScheduledLook": {"members": [
+      {"name": "dates", "insert": "['$0']", "zh": "'12-25' 每年都算，一段时间再写成一个数组：[['12-24', '12-26']]", "en": "'12-25' is every year. A range is an array of its own: [['12-24', '12-26']]"},
+      {"name": "background", "shape": "Background", "needs": "ui.background", "insert": "{ $0 }", "zh": "这几天的背景", "en": "Background on those days"},
+      {"name": "effects", "needs": "ui.effect", "insert": "{ $0 }", "zh": "这几天的动效", "en": "Effects on those days"},
+      {"name": "texts", "needs": "ui.text", "insert": "{ zh: { $0 } }", "zh": "这几天的文字", "en": "Text on those days"},
+      {"name": "icons", "needs": "ui.icon", "insert": "{ 'nav.home': '$0' }", "zh": "这几天的图标", "en": "Icons on those days"},
+      {"name": "theme", "needs": "ui.theme", "insert": "'#$0'", "zh": "这几天的主题色", "en": "Theme color on those days"},
+      {"name": "coverMotion", "needs": "ui.effect", "insert": "'$0'", "zh": "这几天换歌时封面的过渡", "en": "How the cover moves on those days"}
+    ]},
+    "PageSpec": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "页面的标识，同一个模组里不重复", "en": "Id, unique within the mod"},
+      {"name": "title", "insert": "'$0'", "zh": "标题。load 里可以再换", "en": "Title. load can change it"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径，做成标签和列在模组详情里时用", "en": "SVG path on a 24×24 canvas, used for tabs and in the details of the mod"},
+      {"name": "description", "insert": "'$0'", "zh": "一句话说明，显示在模组详情里", "en": "One sentence, shown in the details of the mod"},
+      {"name": "inset", "values": ["24"], "zh": "内容离两边多远，8 到 64，默认 16。写 24 就和应用的首页一样齐", "en": "Space at both sides, 8 to 64, 16 by default. With 24 the page lines up like Home"},
+      {"name": "load", "call": "(params, page)", "returns": "PageContent", "insert": "load: async (params, page) => {\n  $0\n  return []\n}", "zh": "打开、下拉刷新和重试时运行，返回要显示的内容", "en": "Runs when the page opens, on pull to refresh and on retry. Returns what to show"},
+      {"name": "refreshOnShow", "values": ["true"], "zh": "写 true 时，从别的页面回来就再载入一次", "en": "true loads again whenever the user comes back to the page"}
+    ]},
+    "PageContent": {"element": "PageBlock", "members": [
+      {"name": "title", "insert": "'$0'", "zh": "页面标题", "en": "Title of the page"},
+      {"name": "blocks", "shape": "PageBlock[]", "insert": "[\n  $0\n]", "zh": "从上到下的内容", "en": "Content from top to bottom"},
+      {"name": "actions", "shape": "PageButton[]", "insert": "[{ title: '$0', icon: '', onClick: (page) => page.refresh() }]", "zh": "标题栏上的按钮，写法和 button 一样，超过三个收进菜单", "en": "Buttons in the title bar, written like a button. More than three move into a menu"}
+    ]},
+    "PageBlock": {"members": [
+      {"name": "type", "words": "#blocks", "insert": "'$0'", "zh": "是哪一种内容", "en": "Kind of content"},
+      {"name": "id", "insert": "'$0'", "zh": "要用 page.update 改它时才需要写", "en": "Only needed to change it with page.update"},
+      {"name": "text", "insert": "'$0'", "zh": "heading、text、note 的文字", "en": "Text of heading, text and note"},
+      {"name": "title", "insert": "'$0'", "zh": "控件、button、note、empty 的标题", "en": "Title of controls, button, note and empty"},
+      {"name": "detail", "insert": "'$0'", "zh": "标题下面的小字", "en": "Small text below the title"},
+      {"name": "items", "shape": "PageItem[]", "insert": "[\n  $0\n]", "zh": "list、songs、covers、playlists、buttons、stats、bars 里的每一项。view 和 grid 里放内容块", "en": "Entries of list, songs, covers, playlists, buttons, stats and bars. Blocks in view and grid"},
+      {"name": "more", "call": "(number, page)", "insert": "more: async (number, page) => {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "后面还有时取下一页，从 2 开始数。返回数组或者 { items, hasMore }", "en": "Loads the next page of a list, counting from 2. Returns an array or { items, hasMore }"},
+      {"name": "value", "insert": "'$0'", "zh": "控件现在的值，进度是 0 到 1。不写时由应用记着用户改成了什么", "en": "Current value of a control, 0 to 1 for progress. Left out, the app keeps what the user chose"},
+      {"name": "onChange", "call": "(value, page)", "insert": "onChange: async (value, page) => {\n  $0\n}", "zh": "用户改了控件，value 是新的值。打字时停下来才调用", "en": "The user changed the control. value is the new one. Typing is reported after a short pause"},
+      {"name": "onSubmit", "call": "(value, page)", "insert": "onSubmit: async (value, page) => {\n  $0\n}", "zh": "在 input 或 search 里按了键盘上的完成", "en": "The user pressed Done in an input or search"},
+      {"name": "onClick", "call": "(page)", "insert": "onClick: async (page) => {\n  $0\n}", "zh": "点了以后做什么。songs 里改成 (song, page)", "en": "What a tap does. In songs it is (song, page)"},
+      {"name": "open", "insert": "'$0'", "zh": "点了以后打开哪一页：页面的 id，或者 { page, params }，或者 { playlist }、{ album }、{ artist }。不经过脚本，比 onClick 快", "en": "What a tap opens: a page id, { page, params }, { playlist }, { album } or { artist }. Faster than onClick, the script is not asked"},
+      {"name": "style", "values": ["primary", "tonal", "outline", "text", "danger", "body", "title", "caption", "code"], "zh": "text：body、title、caption、code。button：primary、tonal、outline、text、danger。view、text、image、icon 可以写一个对象：padding、color、corner、blur……", "en": "text: body, title, caption, code. button: primary, tonal, outline, text, danger. An object for view, text, image and icon: padding, color, corner, blur…"},
+      {"name": "tone", "values": ["info", "success", "warning", "error"], "zh": "note 的语气", "en": "Tone of a note"},
+      {"name": "button", "shape": "PageButton", "insert": "{ title: '$0', onClick: async (page) => {} }", "zh": "heading、note、empty 里带的一个按钮", "en": "One button inside heading, note or empty"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+      {"name": "url", "insert": "'$0'", "zh": "image 的地址，主机要在联网名单里，也可以是 data: 图片", "en": "Address of an image. The host must be allowed, data: pictures work too"},
+      {"name": "ratio", "zh": "image 的宽除以高，默认 16 / 9", "en": "Width divided by height of an image, 16 / 9 by default"},
+      {"name": "caption", "insert": "'$0'", "zh": "image 下面的说明", "en": "Text below an image"},
+      {"name": "grid", "values": ["true"], "zh": "covers、playlists 写 true 时铺成一片，否则是能左右滑的一行", "en": "true spreads covers and playlists over the page instead of one sliding row"},
+      {"name": "shape", "values": ["square", "round", "wide"], "zh": "covers 和 hero 的封面形状", "en": "Shape of the covers, also in hero"},
+      {"name": "numbered", "values": ["false"], "zh": "songs 写 false 时不显示序号", "en": "false hides the numbers of songs"},
+      {"name": "rows", "values": ["2", "3"], "zh": "songs、covers、playlists 排成几行，左右滑动", "en": "How many rows songs, covers and playlists have while they slide sideways"},
+      {"name": "paged", "values": ["true"], "zh": "songs 写 true 时四首一页，下面有页码点，和应用首页的榜单一样", "en": "true shows four songs per page with dots below, like the charts on Home"},
+      {"name": "options", "insert": "[{ value: '$0', title: '' }]", "zh": "tabs、chips、select 的选项", "en": "Choices of tabs, chips and select"},
+      {"name": "placeholder", "insert": "'$0'", "zh": "input、search 没有内容时的提示", "en": "Hint in an empty input or search"},
+      {"name": "kind", "values": ["text", "number", "password", "multiline", "line", "area", "donut"], "zh": "input 填什么，chart 是哪一种图", "en": "What an input is for, or which kind of chart"},
+      {"name": "min", "zh": "slider 的最小值，chart 最下面是多少", "en": "Lowest value of a slider or chart"},
+      {"name": "max", "zh": "slider 的最大值，bars 满格是多少，chart 最上面是多少", "en": "Highest value of a slider or chart, or the full length of bars"},
+      {"name": "step", "zh": "slider 每一格", "en": "Step of a slider"},
+      {"name": "unit", "insert": "'$0'", "zh": "slider 和 chart 数值后面的单位", "en": "Unit behind the values of a slider or chart"},
+      {"name": "size", "zh": "space 的高度，icon 的大小，text 的字号", "en": "Height of a space, size of an icon or of the letters of a text"},
+      {"name": "centered", "values": ["true"], "zh": "text 居中", "en": "Centers a text"},
+      {"name": "selectable", "values": ["true"], "zh": "text 能长按选中", "en": "Lets the user select a text"},
+      {"name": "markdown", "values": ["true"], "zh": "text 按 Markdown 来显示：标题、列表、粗体、斜体、代码和链接", "en": "Reads the text as Markdown: headings, lists, bold, italic, code and links"},
+      {"name": "spans", "insert": "[{ text: '$0', bold: true }]", "zh": "text 逐段写，每段有自己的样子和点击", "en": "The text in parts, each with its own look and tap"},
+      {"name": "lines", "zh": "text 最多显示几行", "en": "At most this many lines of a text"},
+      {"name": "weight", "zh": "text 的粗细，100 到 900", "en": "Weight of the letters of a text, 100 to 900"},
+      {"name": "align", "values": ["start", "center", "end"], "zh": "text 靠哪边", "en": "Which side a text stands on"},
+      {"name": "color", "insert": "'$0'", "zh": "text 和 icon 的颜色，主题色的名字或者 #RRGGBB", "en": "Color of a text or icon, the name of a theme color or #RRGGBB"},
+      {"name": "coverUrl", "insert": "'$0'", "zh": "hero 的封面，主机要在联网名单里", "en": "Cover of a hero. The host must be allowed"},
+      {"name": "backdropUrl", "insert": "'$0'", "zh": "hero 铺在后面的图，不写就用虚化的封面", "en": "Picture behind a hero. The blurred cover when left out"},
+      {"name": "facts", "insert": "['$0']", "zh": "hero 标题下面的几个短句，最多 8 个", "en": "A few short words below the title of a hero, up to 8"},
+      {"name": "description", "insert": "'$0'", "zh": "hero 的介绍，太长时可以展开", "en": "About a hero, can be expanded when long"},
+      {"name": "buttons", "shape": "PageButton[]", "insert": "[{ title: '$0', onClick: async (page) => {} }]", "zh": "hero 的按钮，最多 6 个", "en": "Buttons of a hero, up to 6"},
+      {"name": "pages", "insert": "[{ id: '$0', title: '', blocks: [] }]", "zh": "pager 的几页，最多 20 页", "en": "Pages of a pager, up to 20"},
+      {"name": "multiple", "values": ["true"], "zh": "chips 能选好几个，这时 value 是数组", "en": "Lets the user pick several chips, value is an array then"},
+      {"name": "wrap", "values": ["true"], "zh": "chips 放不下时换行，不写就左右滑", "en": "Chips go on in a new line instead of sliding sideways"},
+      {"name": "sticky", "values": ["true"], "zh": "heading、tabs、chips、pager 滚到顶上就停住", "en": "heading, tabs, chips and pager stop at the top while the rest scrolls"},
+      {"name": "columns", "zh": "grid 有几列，不写就按 minWidth 算", "en": "Columns of a grid. As many as fit at minWidth when left out"},
+      {"name": "minWidth", "zh": "grid 每一格至少多宽，默认 160", "en": "Least width of a cell of a grid, 160 by default"},
+      {"name": "gap", "zh": "grid 每一格之间的距离", "en": "Space between the cells of a grid"},
+      {"name": "series", "insert": "[{ title: '$0', values: [] }]", "zh": "chart 的几条线，最多 6 条", "en": "Lines of a chart, up to 6"},
+      {"name": "labels", "insert": "['$0']", "zh": "chart 下面的文字", "en": "Labels below a chart"},
+      {"name": "height", "zh": "chart 多高，默认 180", "en": "Height of a chart, 180 by default"},
+      {"name": "legend", "values": ["false"], "zh": "chart 写 false 时不显示图例", "en": "false hides the legend of a chart"},
+      {"name": "center", "insert": "'$0'", "zh": "环形图中间的字", "en": "Text in the middle of a donut"},
+      {"name": "layout", "values": ["column", "row", "stack", "flow"], "zh": "view 里面怎样排", "en": "How the items of a view stand"},
+      {"name": "animate", "values": ["true"], "zh": "view 的大小、颜色和位置改变时平滑过去", "en": "Size, color and position of a view change smoothly"},
+      {"name": "bleed", "values": ["true"], "zh": "view 一直画到屏幕两边", "en": "A view reaches the edges of the screen"},
+      {"name": "scroll", "values": ["true"], "zh": "layout 是 row 的 view 放不下时能左右滑", "en": "A view with layout row slides sideways when its items do not fit"},
+      {"name": "onLongClick", "call": "(page)", "insert": "onLongClick: async (page) => {\n  $0\n}", "zh": "按住 view 不放时做什么", "en": "What holding a view does"},
+      {"name": "enabled", "values": ["false"], "zh": "写 false 就变灰，点不动", "en": "false makes it grey and inactive"}
+    ]},
+    "PageItem": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "这一项的标识。内容会变的列表最好写上，换位置时才有动画", "en": "Id of the entry. Give one in lists that change, so moves are animated"},
+      {"name": "title", "insert": "'$0'", "zh": "标题", "en": "Title"},
+      {"name": "detail", "insert": "'$0'", "zh": "第二行小字", "en": "Second line"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+      {"name": "coverUrl", "insert": "'$0'", "zh": "封面地址，主机要在联网名单里", "en": "Cover address. The host must be allowed"},
+      {"name": "value", "insert": "'$0'", "zh": "list 右边的文字，stats 的数字，bars 的长度", "en": "Text on the right of a list row, figure of stats, length of a bar"},
+      {"name": "label", "insert": "'$0'", "zh": "bars 右边显示的文字", "en": "Text at the end of a bar"},
+      {"name": "songCount", "zh": "playlists 里显示的歌曲数量", "en": "Number of songs shown in playlists"},
+      {"name": "onClick", "call": "(page)", "insert": "onClick: async (page) => {\n  $0\n}", "zh": "点了以后做什么", "en": "What a tap does"},
+      {"name": "open", "insert": "'$0'", "zh": "点了以后打开哪一页：页面的 id，或者 { page, params }，或者 { playlist }、{ album }、{ artist }。不经过脚本，比 onClick 快", "en": "What a tap opens: a page id, { page, params }, { playlist }, { album } or { artist }. Faster than onClick, the script is not asked"},
+      {"name": "danger", "values": ["true"], "zh": "写 true 时用红色，用在删除这类操作上", "en": "true makes it red, for deleting and the like"},
+      {"name": "enabled", "values": ["false"], "zh": "写 false 就变灰，点不动", "en": "false makes it grey and inactive"},
+      {"name": "menu", "shape": "PageButton[]", "insert": "[{ title: '$0', onClick: async (page) => {} }]", "zh": "list 一行右边三个点里的几项，最多 12 项", "en": "Entries behind the three dots of a list row, up to 12"},
+      {"name": "buttons", "shape": "PageButton[]", "insert": "[{ title: '$0', icon: '', onClick: async (page) => {} }]", "zh": "list 一行右边的小按钮，最多 3 个", "en": "Small buttons on the right of a list row, up to 3"},
+      {"name": "swipe", "shape": "PageButton", "insert": "{ title: '$0', onClick: async (page) => {} }", "zh": "往左滑 list 的一行做什么。两边都要时写 { start, end }", "en": "What dragging a list row to the left does. For both sides write { start, end }"},
+      {"name": "badge", "insert": "'$0'", "zh": "covers 封面角上的短文字", "en": "Short text in the corner of a cover"},
+      {"name": "overlay", "shape": "PageButton", "insert": "{ title: '$0', icon: 'PlayCircle', onClick: async (page) => {} }", "zh": "covers 封面上的圆按钮，点它不会打开封面", "en": "Round button on a cover. Tapping it does not open the cover"},
+      {"name": "color", "insert": "'$0'", "zh": "chart 里这一块的颜色", "en": "Color of this part of a chart"}
+    ]},
+    "PageButton": {"members": [
+      {"name": "title", "insert": "'$0'", "zh": "按钮上的字", "en": "Label"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+      {"name": "style", "values": ["primary", "tonal", "outline", "text", "danger"], "zh": "样子，默认 tonal", "en": "Look, tonal by default"},
+      {"name": "onClick", "call": "(page)", "insert": "onClick: async (page) => {\n  $0\n}", "zh": "点了以后做什么。没做完时显示转圈，也不会重复运行", "en": "What a tap does. A ring turns while it runs, and it never runs twice at once"},
+      {"name": "open", "insert": "'$0'", "zh": "点了以后打开哪一页：页面的 id，或者 { page, params }，或者 { playlist }、{ album }、{ artist }。不经过脚本，比 onClick 快", "en": "What a tap opens: a page id, { page, params }, { playlist }, { album } or { artist }. Faster than onClick, the script is not asked"},
+      {"name": "enabled", "values": ["false"], "zh": "写 false 就变灰，点不动", "en": "false makes it grey and inactive"}
+    ]},
+    "Page": {"variables": ["page"], "members": [
+      {"name": "id", "zh": "页面的标识", "en": "Id of the page"},
+      {"name": "params", "zh": "打开时带来的参数", "en": "Params it was opened with"},
+      {"name": "state", "zh": "随便放点东西，页面关掉就没了", "en": "Room for your own values, gone when the page closes"},
+      {"name": "closed", "zh": "页面是不是已经关掉了", "en": "Whether the page is closed"},
+      {"name": "refresh", "call": "()", "insert": "()", "zh": "重新运行 load", "en": "Run load again"},
+      {"name": "show", "call": "(content)", "args": ["PageContent"], "insert": "([\n  $0\n])", "zh": "换掉整页内容，写法和 load 返回的一样", "en": "Replace all content, written like the result of load"},
+      {"name": "update", "call": "(id, change)", "args": ["", "PageBlock"], "insert": "('$0', {})", "zh": "只改一块内容里的几项，不影响别的", "en": "Change a few fields of one block and leave the rest alone"},
+      {"name": "open", "call": "(page, params)", "insert": "('$0')", "zh": "打开自己的另一页", "en": "Open another page of your own"},
+      {"name": "back", "call": "(answer)", "insert": "()", "zh": "关掉这一页。在弹窗里可以带上回答", "en": "Close this page. Inside a dialog it may bring the answer"},
+      {"name": "interval", "call": "(milliseconds, run)", "insert": "(1000, async () => {\n  $0\n})", "zh": "页面看得见的时候每隔多少毫秒做一次", "en": "Runs every so many milliseconds while the page can be seen"},
+      {"name": "cleanup", "call": "(run)", "insert": "(() => {\n  $0\n})", "zh": "重新载入之前和页面关掉时执行", "en": "Runs before the page loads again and when it closes"}
+    ]},
+    "BarButton": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "按钮的标识。用同一个 id 再调用一次就换掉它", "en": "Id of the button. Another call with the same id replaces it"},
+      {"name": "place", "words": "#bars", "insert": "'$0'", "zh": "放在哪一页的顶栏", "en": "Which title bar"},
+      {"name": "title", "insert": "'$0'", "zh": "按钮的名字，收进菜单时显示", "en": "Name, shown when it moved into the menu"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+      {"name": "badge", "zh": "角标：true 是一个点，也可以是数字或很短的文字", "en": "Badge: true is a dot, a number or a very short text works too"},
+      {"name": "page", "insert": "'$0'", "zh": "点了打开自己的哪一页。不用启动脚本，比 onClick 快", "en": "Which page of yours a tap opens. Faster than onClick, the script need not start"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"},
+      {"name": "onClick", "call": "()", "insert": "onClick: async () => {\n  $0\n}", "zh": "没写 page 时，点了以后做什么。在播放页和详情页上收到是哪首歌、哪个歌单", "en": "What a tap does when there is no page. On the player and detail pages it gets the song or the playlist"}
+    ]},
+    "Card": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "卡片的标识，可以不写。用同一个 id 再调用一次就换掉它", "en": "Id of the card, optional. Another call with the same id replaces it"},
+      {"name": "place", "words": "#cards", "insert": "'$0'", "zh": "放在哪一页", "en": "Which page of the app"},
+      {"name": "page", "insert": "'$0'", "zh": "显示自己的哪一页，只取开头几块", "en": "Which page of yours to show. Only its first blocks are used"},
+      {"name": "title", "insert": "'$0'", "zh": "写在卡片上面，点它打开整页", "en": "Shown above the card. A tap on it opens the whole page"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"}
+    ]},
+    "PageTab": {"members": [
+      {"name": "id", "insert": "'$0'", "zh": "标签的标识，省略时是页面的 id", "en": "Id of the tab. The id of the page when left out"},
+      {"name": "place", "words": "#tabs", "insert": "'$0'", "zh": "放在媒体库还是探索页", "en": "Library or Explore"},
+      {"name": "page", "insert": "'$0'", "zh": "显示自己的哪一页", "en": "Which page of yours to show"},
+      {"name": "title", "insert": "'$0'", "zh": "标签的名字，省略时是页面的标题", "en": "Name of the tab. The title of the page when left out"},
+      {"name": "source", "values": ["true"], "zh": "写 true 时代替应用给你的音源画的那一页，不会多出一个标签", "en": "true takes the place of the page the app draws for your source, so there is no second tab"},
+      {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"}
+    ]},
+    "HomeSpec": {"members": [
+      {"name": "page", "insert": "'$0'", "zh": "首页换成自己的哪一页，还要有 ui.page", "en": "Which page of yours becomes Home. Also needs ui.page"},
+      {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"},
+      {"name": "order", "words": "#homeSections", "insert": "['$0']", "zh": "没写 page 时：先放哪几个部分，没写到的跟在后面", "en": "Without page: which parts come first, the rest follows"},
+      {"name": "hidden", "words": "#homeSections", "insert": "['$0']", "zh": "没写 page 时：不显示哪几个部分", "en": "Without page: which parts are not shown"}
+    ]},
+    "HomeSection": {"members": [
+      {"name": "id", "zh": "这个部分的编号，写进 order 和 hidden", "en": "Id of the part, for order and hidden"},
+      {"name": "title", "zh": "设置里显示的名字", "en": "Name shown in Settings"},
+      {"name": "visible", "zh": "用户有没有开着它", "en": "Whether the user has it turned on"}
+    ]}
+  },
+  "words": {
+    "#events": [
+      {"name": "player.track", "needs": "player.read", "input": "PlayerState", "zh": "换歌", "en": "The song changed"},
+      {"name": "player.state", "needs": "player.read", "input": "PlayerState", "zh": "播放或暂停", "en": "Playing or paused"},
+      {"name": "player.finished", "needs": "player.read", "input": "Finished", "zh": "一首歌听完或被切走，带有真正听了多久", "en": "A song ended or was skipped, with the time it was really played"},
+      {"name": "player.completed", "needs": "player.read", "input": "Completed", "zh": "一首歌自己放到了结尾，手动切歌不算", "en": "A song played to its end. Skipping does not count"},
+      {"name": "queue.changed", "needs": "player.read", "input": "QueueChange", "zh": "播放队列增减、换了顺序或换到另一首", "en": "Songs were added to, removed from or moved in the queue"},
+      {"name": "lyrics.line", "needs": "player.read", "input": "LyricLine", "zh": "唱到了新的一行", "en": "Another line of the lyrics began"},
+      {"name": "lyrics.word", "needs": "player.read", "input": "LyricWord", "zh": "唱到了新的一个字，歌词要有逐字时间", "en": "Another word is being sung. The lyrics need times for each word"},
+      {"name": "audio.analysis", "needs": "player.read", "input": "Analysis", "zh": "这首歌的节拍、情绪和高潮位置算好了", "en": "Tempo, mood and climaxes of the current song are known"},
+      {"name": "library.changed", "needs": "library.read", "zh": "本地歌单有改动", "en": "Local playlists changed"},
+      {"name": "library.favorite", "needs": "library.read", "input": "Favorite", "zh": "收藏或取消收藏了一首歌。一次变了超过 20 首时不逐首通知", "en": "A song was added to or removed from the favorites. Not sent one by one when more than 20 change at once"},
+      {"name": "download.finished", "needs": "downloads", "input": "SongInfo", "zh": "一首歌下载好了", "en": "A song finished downloading"},
+      {"name": "settings.changed", "zh": "用户改了模组设置", "en": "The user changed a setting"},
+      {"name": "player.error", "needs": "player.read", "input": "Failure", "zh": "一首歌放不了", "en": "A song cannot be played"},
+      {"name": "player.seeked", "needs": "player.read", "input": "Seek", "zh": "拖动了进度", "en": "Playback jumped to another position"},
+      {"name": "player.mode", "needs": "player.read", "input": "PlayMode", "zh": "换了循环方式、随机播放或倍速", "en": "Repeat, shuffle or speed changed"},
+      {"name": "player.quality", "needs": "player.read", "input": "PlayedQuality", "zh": "这首歌实际的音质、码率和采样率", "en": "The quality, bit rate and sample rate being played"},
+      {"name": "output.changed", "needs": "player.read", "input": "OutputState", "zh": "换了出声的设备，例如接上耳机", "en": "The sound comes out elsewhere, for example after plugging in headphones"},
+      {"name": "volume.changed", "needs": "player.read", "input": "VolumeState", "zh": "媒体音量变了", "en": "The media volume changed"},
+      {"name": "timer.changed", "needs": "player.read", "input": "TimerState", "zh": "定时停止开了、关了或换了方式", "en": "The sleep timer was set, changed or canceled"},
+      {"name": "network.changed", "needs": "device.state", "input": "NetworkState", "zh": "换了网络或者断网", "en": "The network changed or was lost"},
+      {"name": "power.changed", "needs": "device.state", "input": "PowerState", "zh": "插上或拔掉电源，开关省电模式", "en": "Power was connected or removed, or battery saver switched"},
+      {"name": "app.visible", "needs": "device.state", "input": "Visibility", "zh": "应用的界面显示出来或收起来", "en": "The app came to the screen or left it"},
+      {"name": "app.theme", "needs": "device.state", "input": "Appearance", "zh": "界面换成深色或浅色", "en": "The interface turned dark or light"}
+    ],
+    "#hooks": [
+      {"name": "playback.resolve", "needs": "playback.modify", "input": "ResolveInput", "returns": "Stream", "zh": "换一个播放地址", "en": "Give another stream address"},
+      {"name": "lyrics.load", "needs": "lyrics.modify", "input": "LyricsInput", "returns": "Lyrics", "zh": "改写歌词，去掉或补上几行", "en": "Rewrite lyrics, skip or add lines"},
+      {"name": "search.results", "needs": "search.modify", "input": "SearchInput", "returns": "SearchInput", "zh": "过滤或重排搜索结果", "en": "Filter or reorder search results"},
+      {"name": "search.query", "needs": "search.modify", "input": "QueryInput", "zh": "搜索之前改一下要搜的文字", "en": "Change the words before they are searched"},
+      {"name": "player.beforePlay", "needs": "playback.modify", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌能不能放，返回 false 就跳过", "en": "Decide whether a song may play. false skips it"},
+      {"name": "player.beforeNext", "needs": "playback.modify", "input": "NextInput", "returns": "SongChoice", "zh": "决定下一首放什么", "en": "Decide which song comes next"},
+      {"name": "queue.transform", "needs": "playback.modify", "input": "QueueInput", "returns": "QueueInput", "zh": "用户点了一个歌单后重新安排整个播放队列", "en": "Rearrange the whole queue after the user starts a playlist"},
+      {"name": "playlist.load", "needs": "lists.modify", "input": "PlaylistLoad", "returns": "PlaylistLoad", "zh": "打开歌单时挑选、排序里面的歌", "en": "Pick and reorder the songs of a playlist when it is opened"},
+      {"name": "recommend.results", "needs": "lists.modify", "input": "RecommendInput", "returns": "RecommendInput", "zh": "挑选、排序首页的推荐，返回空数组就隐藏这一组", "en": "Pick and reorder what Home recommends. An empty array hides the group"},
+      {"name": "metadata.load", "needs": "metadata.modify", "input": "SongInfo", "returns": "SongDetails", "zh": "修正正在播放的歌显示的歌名、歌手和封面", "en": "Correct the title, artist and cover shown for the current song"},
+      {"name": "cover.load", "needs": "metadata.modify", "input": "SongInfo", "returns": "SongDetails", "zh": "换一张封面", "en": "Use another cover"},
+      {"name": "download.before", "needs": "downloads", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌能不能下载", "en": "Decide whether a song may be downloaded"},
+      {"name": "queue.ending", "needs": "playback.modify", "input": "EndingInput", "returns": "SongChoice[]", "zh": "队列快放完了，决定接着放哪些歌", "en": "The queue is about to end. Decide which songs follow"},
+      {"name": "player.recover", "needs": "playback.modify", "input": "RecoverInput", "zh": "一首歌放不了时怎么办：返回 'retry' 重试、'skip' 跳过或 'stop' 停下", "en": "What to do when a song cannot be played: return 'retry', 'skip' or 'stop'"},
+      {"name": "playback.quality", "needs": "playback.modify", "input": "QualityInput", "zh": "决定这首歌用什么音质，返回 'standard'、'high'、'lossless' 或 'hires'", "en": "Choose the quality of this song: 'standard', 'high', 'lossless' or 'hires'"},
+      {"name": "playback.limited", "needs": "playback.modify", "input": "LimitInput", "zh": "只有试听或者不让放时怎么办：返回 'play' 照放、'skip' 跳过或 'stop' 停下", "en": "What to do with a song that is only a clip or may not be played: return 'play', 'skip' or 'stop'"},
+      {"name": "history.record", "needs": "history.modify", "input": "SongInfo", "returns": "Permit", "zh": "决定这首歌要不要记进最近播放", "en": "Decide whether a song goes into Recent"},
+      {"name": "notification.text", "needs": "metadata.modify", "input": "ShownInput", "returns": "ShownText", "zh": "决定通知、锁屏和车机上写什么", "en": "Decide what notifications, the lock screen and car displays say"},
+      {"name": "share.text", "needs": "ui.share", "input": "ShareInput", "zh": "改一下分享歌曲时带的文字", "en": "Change the text that is shared with a song"},
+      {"name": "download.tags", "needs": "downloads", "input": "SongInfo", "returns": "TagDetails", "zh": "下载的文件里写什么标签", "en": "Correct the tags written into a downloaded file"}
+    ],
+    "#files": [],
+    "#texts": [],
+    "#lists": [
+      {"name": "songs", "zh": "歌曲", "en": "Songs"}, {"name": "albums", "zh": "专辑", "en": "Albums"},
+      {"name": "artists", "zh": "歌手", "en": "Artists"}, {"name": "playlists", "zh": "歌单", "en": "Playlists"}
+    ],
+    "#features": [
+      {"name": "player.track"}, {"name": "player.state"}, {"name": "player.finished"}, {"name": "player.completed"}, {"name": "queue.changed"}, {"name": "lyrics.line"}, {"name": "lyrics.word"}, {"name": "audio.analysis"},
+      {"name": "library.changed"}, {"name": "library.favorite"}, {"name": "download.finished"}, {"name": "settings.changed"}, {"name": "player.error"}, {"name": "player.seeked"}, {"name": "player.mode"},
+      {"name": "player.quality"}, {"name": "output.changed"}, {"name": "volume.changed"}, {"name": "timer.changed"}, {"name": "network.changed"}, {"name": "power.changed"}, {"name": "app.visible"}, {"name": "app.theme"},
+      {"name": "playback.resolve"}, {"name": "lyrics.load"}, {"name": "search.results"}, {"name": "search.query"}, {"name": "player.beforePlay"}, {"name": "player.beforeNext"}, {"name": "queue.transform"},
+      {"name": "playlist.load"}, {"name": "recommend.results"}, {"name": "metadata.load"}, {"name": "cover.load"}, {"name": "download.before"}, {"name": "queue.ending"}, {"name": "player.recover"}, {"name": "playback.quality"},
+      {"name": "history.record"}, {"name": "notification.text"}, {"name": "share.text"}, {"name": "download.tags"}, {"name": "source.search"}, {"name": "source.url"}, {"name": "source.lyric"}, {"name": "source.playlists"},
+      {"name": "source.playlist"}, {"name": "source.explore"}, {"name": "source.suggest"}, {"name": "source.exploreMore"}, {"name": "source.home"}, {"name": "source.artist"}, {"name": "source.artistItems"},
+      {"name": "source.album"}, {"name": "source.searchKinds"}, {"name": "source.tags"}, {"name": "songs.badges"}, {"name": "source.create"}, {"name": "source.add"}, {"name": "source.remove"}, {"name": "source.rename"},
+      {"name": "source.delete"}, {"name": "source.like"}, {"name": "source.liked"}, {"name": "source.save"}, {"name": "source.savedAlbums"}, {"name": "source.savedArtists"}, {"name": "source.comments"},
+      {"name": "source.comment"}, {"name": "source.likeComment"}, {"name": "source.link"}, {"name": "source.open"}, {"name": "source.similar"}, {"name": "source.radio"}, {"name": "source.played"}, {"name": "source.login"},
+      {"name": "source.login.qr"}, {"name": "source.login.web"}, {"name": "source.login.refresh"}, {"name": "account.renew"}, {"name": "account.update"}, {"name": "platform"}, {"name": "songs.closest"}, {"name": "every"},
+      {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.coverMotion"}, {"name": "ui.schedule"}, {"name": "ui.toast"},
+      {"name": "ui.snackbar"}, {"name": "ui.dialog"}, {"name": "ui.dialog.blocks"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"}, {"name": "http"}, {"name": "storage"}, {"name": "settings"},
+      {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
+      {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"}, {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "ui.sound"}, {"name": "player.volume"},
+      {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.blocks"}, {"name": "ui.button"},
+      {"name": "ui.tab"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "ui.card"}, {"name": "menu.targets"}, {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"},
+      {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"},
+      {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"},
+      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"},
+      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}, {"name": "source.add.sheet"}, {"name": "source.about.sheet"}
+    ],
+    "#audioNodes": [
+      {"name": "gain", "zh": "音量", "en": "Volume"},
+      {"name": "peak", "zh": "提升或压低一段频率", "en": "Boost or cut around a frequency"},
+      {"name": "lowshelf", "zh": "低音整体加减", "en": "Everything below a frequency"},
+      {"name": "highshelf", "zh": "高音整体加减", "en": "Everything above a frequency"},
+      {"name": "lowpass", "zh": "只留低于某个频率的声音", "en": "Keep what is below a frequency"},
+      {"name": "highpass", "zh": "只留高于某个频率的声音", "en": "Keep what is above a frequency"},
+      {"name": "bandpass", "zh": "只留中间一段", "en": "Keep only a band"},
+      {"name": "notch", "zh": "挖掉很窄的一段", "en": "Remove a very narrow band"},
+      {"name": "delay", "zh": "回声", "en": "Echoes"},
+      {"name": "chorus", "zh": "合唱，声音变厚", "en": "Chorus, a thicker sound"},
+      {"name": "reverb", "zh": "混响，像在一个空间里", "en": "Reverb, as if in a room"},
+      {"name": "compressor", "zh": "压缩，响的和轻的更接近", "en": "Compressor, loud and quiet parts get closer"},
+      {"name": "limiter", "zh": "限制最响的部分", "en": "Limits the loudest parts"},
+      {"name": "saturation", "zh": "饱和，加一点温暖的失真", "en": "Saturation, a little warm distortion"},
+      {"name": "tremolo", "zh": "音量来回摆动", "en": "Volume swings back and forth"},
+      {"name": "width", "zh": "声场宽窄", "en": "Wider or narrower stereo"},
+      {"name": "balance", "zh": "左右音量平衡", "en": "Balance between left and right"},
+      {"name": "pan", "zh": "把声音移到一边", "en": "Move the sound to one side"},
+      {"name": "channels", "zh": "重新混合左右声道", "en": "Mix left and right again"},
+      {"name": "crossfeed", "zh": "耳机里更像音箱", "en": "Headphones sound more like speakers"}
+    ],
+    "#permissions": [
+      {"name": "network", "insert": "network $0", "zh": "联网，后面写主机名，用空格分开", "en": "Internet access. List the hosts after it"},
+      {"name": "network.lan", "zh": "访问家里的路由器、NAS", "en": "Devices on the home network"},
+      {"name": "storage", "zh": "保存数据", "en": "Save data"},
+      {"name": "source", "zh": "提供音源", "en": "Provide a music source"},
+      {"name": "account", "zh": "登录你的音源", "en": "Sign in to your source"},
+      {"name": "player.read", "zh": "知道正在放什么", "en": "Know what is playing"},
+      {"name": "audio.read", "zh": "读取正在播放的声音的频谱、响度和鼓点", "en": "Read the spectrum, loudness and beats of the playing sound"},
+      {"name": "player.control", "zh": "播放、暂停、切歌", "en": "Play, pause and skip"},
+      {"name": "playback.modify", "zh": "替换播放地址，决定放不放、下一首放什么", "en": "Replace stream addresses, decide what plays and what comes next"},
+      {"name": "audio.effects", "zh": "处理正在播放的声音：均衡、混响、压缩等", "en": "Shape the sound that is playing: tone, reverb, dynamics"},
+      {"name": "lyrics.modify", "zh": "改写歌词", "en": "Rewrite lyrics"},
+      {"name": "search.modify", "zh": "改写搜索的文字和结果", "en": "Rewrite searches and their results"},
+      {"name": "lists.modify", "zh": "整理歌单和首页推荐", "en": "Arrange playlists and Home"},
+      {"name": "metadata.modify", "zh": "修正歌名、歌手和封面", "en": "Correct titles, artists and covers"},
+      {"name": "downloads", "zh": "决定能不能下载，知道下载好了什么", "en": "Allow downloads and know what was downloaded"},
+      {"name": "library.read", "zh": "读取本地歌单，收藏的歌、歌单、专辑和歌手", "en": "Read local playlists and saved songs, playlists, albums and artists"},
+      {"name": "library.write", "zh": "新建、改名、排序和删除歌单，添加或移出歌曲，收藏歌单和歌手", "en": "Create, rename, sort and delete playlists, add and remove songs, save playlists and artists"},
+      {"name": "platform.read", "zh": "读取内置平台账号里的歌单、收藏和推荐，在平台上搜歌", "en": "Read playlists, saved items and recommendations of platform accounts and search there"},
+      {"name": "platform.write", "zh": "在内置平台的账号里建歌单、加歌和收藏", "en": "Create playlists, add songs and like songs in platform accounts"},
+      {"name": "server", "zh": "在这台手机上开放端口", "en": "Open a port on this phone"},
+      {"name": "server.lan", "zh": "让同一网络里的设备访问开放的端口", "en": "Let devices in the same network use the port"},
+      {"name": "ui.menu", "zh": "在歌曲、歌单、专辑和歌手的菜单里加一项", "en": "Add items to the menus of songs, playlists, albums and artists"},
+      {"name": "ui.toast", "zh": "弹出提示", "en": "Show messages"},
+      {"name": "ui.dialog", "zh": "用户点了菜单或按钮以后弹窗", "en": "Dialogs after the user taps something"},
+      {"name": "ui.share", "zh": "复制、分享和打开网页", "en": "Copy, share and open pages"},
+      {"name": "ui.background", "zh": "动态背景", "en": "Player background"},
+      {"name": "ui.effect", "zh": "动效", "en": "Effects"},
+      {"name": "ui.icon", "zh": "图标", "en": "Icons"},
+      {"name": "ui.theme", "zh": "主题色", "en": "Theme color"},
+      {"name": "ui.text", "zh": "界面文字", "en": "Interface text"},
+      {"name": "history.read", "zh": "读取收听记录和统计", "en": "Read the listening history and statistics"},
+      {"name": "downloads.read", "zh": "读取下载了哪些歌", "en": "Read which songs are downloaded"},
+      {"name": "downloads.write", "zh": "下载歌曲，删除下载的文件", "en": "Download songs and delete downloaded files"},
+      {"name": "ui.vibrate", "zh": "震动", "en": "Vibrate"},
+      {"name": "ui.sound", "zh": "播放模组自带的短提示音", "en": "Play short sounds of its own"},
+      {"name": "player.volume", "zh": "读取和调整媒体音量", "en": "Read and change the media volume"},
+      {"name": "device.state", "zh": "知道网络、充电、应用是否开着和深浅色", "en": "Know the network, charging, whether the app is open and dark mode"},
+      {"name": "history.modify", "zh": "决定听过的歌要不要记进最近播放", "en": "Decide which songs go into Recent"},
+      {"name": "ui.gesture", "zh": "听播放页上的手势，或者由你接手", "en": "Listen to gestures on the player page or take them over"},
+      {"name": "ui.page", "zh": "自己的页面", "en": "Pages of your own"},
+      {"name": "ui.bar", "zh": "应用自己的页面里的按钮、标签和卡片", "en": "Buttons, tabs and cards in the app's own pages"},
+      {"name": "ui.home", "zh": "把首页换成自己的页面，或者调整首页各部分", "en": "Replace Home with a page of your own or arrange its parts"}
+    ],
+    "#homeSections": [
+      {"name": "continue", "zh": "继续播放", "en": "Continue"},
+      {"name": "radar", "zh": "雷达，中国大陆的首页", "en": "Radar, on the Home for mainland China"},
+      {"name": "trending", "zh": "热力与榜单，中国大陆的首页", "en": "Trending and charts, on the Home for mainland China"},
+      {"name": "recommended", "zh": "推荐歌单，中国大陆的首页", "en": "Recommended playlists, on the Home for mainland China"},
+      {"name": "bilibili", "zh": "哔哩哔哩音乐，中国大陆的首页", "en": "Bilibili music, on the Home for mainland China"},
+      {"name": "spotlight", "zh": "今日精选，其他地区的首页", "en": "Spotlight, on the Home for other regions"},
+      {"name": "feed", "zh": "为你推荐，其他地区的首页", "en": "Your recommendations, on the Home for other regions"}
+    ],
+    "#vibrations": [
+      {"name": "tick", "zh": "又轻又脆，像拨过一格", "en": "Light and crisp, like one notch"}, {"name": "soft", "zh": "轻而闷的一下", "en": "Light and dull"},
+      {"name": "click", "zh": "像按下按钮，不写就是它", "en": "Like a button, the default"}, {"name": "heavy", "zh": "重重的一下", "en": "Strong"},
+      {"name": "thud", "zh": "低沉，像东西落在桌上", "en": "Low, like something landing on a table"}, {"name": "spin", "zh": "转了几圈", "en": "A few turns"},
+      {"name": "rise", "zh": "很快变强", "en": "Quickly stronger"}, {"name": "swell", "zh": "慢慢变强", "en": "Slowly stronger"}, {"name": "fall", "zh": "很快消失", "en": "Quickly gone"},
+      {"name": "confirm", "zh": "先轻后重两下，做成了一件事", "en": "Light, then strong. Something worked"}, {"name": "double", "zh": "一样重的两下", "en": "Twice the same"},
+      {"name": "reject", "zh": "急促的三下，做不了", "en": "Three quick ones. It did not work"}, {"name": "heartbeat", "zh": "心跳", "en": "A heartbeat"},
+      {"name": "bounce", "zh": "小球落地，越弹越快越轻", "en": "A ball that bounces quicker and lighter"}, {"name": "ripple", "zh": "一串越来越轻的细点", "en": "A row of dots that fade away"},
+      {"name": "charge", "zh": "慢慢蓄力，最后一下重击", "en": "Builds up and ends with a strike"}, {"name": "knock", "zh": "敲三下门", "en": "Three knocks on a door"}
+    ],
+    "#icons": [
+      {"name": "mod", "zh": "模组自己的图标", "en": "The icon of the mod"}, {"name": "MusicNote", "zh": "音符", "en": "Note"}, {"name": "Album", "zh": "唱片", "en": "Album"}, {"name": "Headphones", "zh": "耳机", "en": "Headphones"}, {"name": "GraphicEq", "zh": "频谱", "en": "Spectrum"},
+      {"name": "Mic", "zh": "麦克风", "en": "Microphone"}, {"name": "Radio", "zh": "收音机", "en": "Radio"}, {"name": "Speaker", "zh": "音箱", "en": "Speaker"}, {"name": "Piano", "zh": "钢琴", "en": "Piano"}, {"name": "Nightlife", "zh": "夜场", "en": "Nightlife"},
+      {"name": "LibraryMusic", "zh": "音乐库", "en": "Music library"}, {"name": "QueueMusic", "zh": "播放列表", "en": "Queue"}, {"name": "Lyrics", "zh": "歌词", "en": "Lyrics"}, {"name": "PlayCircle", "zh": "播放", "en": "Play"}, {"name": "Equalizer", "zh": "均衡器", "en": "Equalizer"},
+      {"name": "Podcasts", "zh": "播客", "en": "Podcast"}, {"name": "Home", "zh": "主页", "en": "Home"}, {"name": "Cottage", "zh": "小屋", "en": "Cottage"}, {"name": "Explore", "zh": "指南针", "en": "Compass"}, {"name": "Search", "zh": "搜索", "en": "Search"},
+      {"name": "Public", "zh": "地球", "en": "Globe"}, {"name": "Settings", "zh": "设置", "en": "Settings"}, {"name": "Tune", "zh": "调节", "en": "Tune"}, {"name": "Extension", "zh": "拼图", "en": "Extension"}, {"name": "Code", "zh": "代码", "en": "Code"},
+      {"name": "Terminal", "zh": "终端", "en": "Terminal"}, {"name": "Storage", "zh": "服务器", "en": "Server"}, {"name": "Cloud", "zh": "云", "en": "Cloud"}, {"name": "Download", "zh": "下载", "en": "Download"}, {"name": "Link", "zh": "链接", "en": "Link"},
+      {"name": "Translate", "zh": "翻译", "en": "Translate"}, {"name": "Subtitles", "zh": "字幕", "en": "Subtitles"}, {"name": "FilterAlt", "zh": "过滤", "en": "Filter"}, {"name": "SwapHoriz", "zh": "交换", "en": "Swap"}, {"name": "History", "zh": "历史", "en": "History"},
+      {"name": "Timer", "zh": "计时", "en": "Timer"}, {"name": "Person", "zh": "用户", "en": "Person"}, {"name": "Folder", "zh": "文件夹", "en": "Folder"}, {"name": "Bookmark", "zh": "书签", "en": "Bookmark"}, {"name": "Build", "zh": "扳手", "en": "Tools"},
+      {"name": "Info", "zh": "信息", "en": "Info"}, {"name": "Warning", "zh": "警告", "en": "Warning"}, {"name": "CheckCircle", "zh": "完成", "en": "Done"}, {"name": "Add", "zh": "添加", "en": "Add"}, {"name": "Delete", "zh": "删除", "en": "Delete"},
+      {"name": "Edit", "zh": "编辑", "en": "Edit"}, {"name": "Share", "zh": "分享", "en": "Share"}, {"name": "Sync", "zh": "同步", "en": "Sync"}, {"name": "Palette", "zh": "调色盘", "en": "Palette"}, {"name": "Brush", "zh": "画笔", "en": "Brush"},
+      {"name": "Wallpaper", "zh": "壁纸", "en": "Wallpaper"}, {"name": "Image", "zh": "图片", "en": "Picture"}, {"name": "Favorite", "zh": "爱心", "en": "Heart"}, {"name": "Star", "zh": "星星", "en": "Star"}, {"name": "WbSunny", "zh": "太阳", "en": "Sun"},
+      {"name": "DarkMode", "zh": "月亮", "en": "Moon"}, {"name": "AcUnit", "zh": "雪花", "en": "Snowflake"}, {"name": "WaterDrop", "zh": "水滴", "en": "Drop"}, {"name": "Air", "zh": "风", "en": "Wind"}, {"name": "Bolt", "zh": "闪电", "en": "Lightning"},
+      {"name": "LocalFireDepartment", "zh": "火焰", "en": "Flame"}, {"name": "Eco", "zh": "叶子", "en": "Leaf"}, {"name": "LocalFlorist", "zh": "花", "en": "Flower"}, {"name": "Park", "zh": "树", "en": "Tree"}, {"name": "Landscape", "zh": "山", "en": "Mountains"},
+      {"name": "Waves", "zh": "波浪", "en": "Waves"}, {"name": "Celebration", "zh": "礼花", "en": "Party"}, {"name": "Cake", "zh": "蛋糕", "en": "Cake"}, {"name": "CardGiftcard", "zh": "礼物", "en": "Gift"}, {"name": "EmojiEvents", "zh": "奖杯", "en": "Trophy"},
+      {"name": "SportsEsports", "zh": "手柄", "en": "Gamepad"}, {"name": "Casino", "zh": "骰子", "en": "Dice"}, {"name": "Coffee", "zh": "咖啡", "en": "Coffee"}, {"name": "Icecream", "zh": "冰淇淋", "en": "Ice cream"}, {"name": "Pets", "zh": "爪印", "en": "Paw"},
+      {"name": "RocketLaunch", "zh": "火箭", "en": "Rocket"}, {"name": "Flight", "zh": "飞机", "en": "Plane"}, {"name": "Sailing", "zh": "帆船", "en": "Sailboat"}, {"name": "Anchor", "zh": "船锚", "en": "Anchor"}, {"name": "Diamond", "zh": "钻石", "en": "Diamond"},
+      {"name": "Lightbulb", "zh": "灯泡", "en": "Bulb"}, {"name": "Mood", "zh": "笑脸", "en": "Smile"}
+    ],
+    "#slots": [
+      {"name": "nav.home", "zh": "首页", "en": "Home"}, {"name": "nav.explore", "zh": "探索", "en": "Explore"}, {"name": "nav.library", "zh": "媒体库", "en": "Library"},
+      {"name": "nav.settings", "zh": "设置", "en": "Settings"}, {"name": "home.title", "zh": "首页标题旁边的小装饰", "en": "Ornament next to the Home title"}
+    ],
+    "#pages": [
+      {"name": "player", "zh": "播放页", "en": "The player"}, {"name": "cover", "zh": "全屏看封面", "en": "The cover in full screen"}, {"name": "lyrics", "zh": "歌词页", "en": "The lyrics"}, {"name": "queue", "zh": "播放队列", "en": "The queue"}
+    ],
+    "#areas": [
+      {"name": "cover", "zh": "封面", "en": "The cover"}, {"name": "lyrics", "zh": "歌词", "en": "The lyrics"}, {"name": "player", "zh": "播放页上封面、歌词和按钮以外的地方", "en": "The rest of the player page, except buttons"}
+    ],
+    "#gestures": [
+      {"name": "tap", "zh": "点一下，只有封面有", "en": "Tap, only on the cover"}, {"name": "doubleTap", "zh": "双击", "en": "Double tap"}, {"name": "longPress", "zh": "长按", "en": "Long press"},
+      {"name": "drag", "zh": "左右拖动封面，动画由应用画", "en": "Drag the cover sideways. The app draws the movement"}, {"name": "swipeLeft", "zh": "左滑", "en": "Swipe left"}, {"name": "swipeRight", "zh": "右滑", "en": "Swipe right"},
+      {"name": "twoFingerTap", "zh": "两指点一下", "en": "Tap with two fingers"}, {"name": "twoFingerSwipeLeft", "zh": "两指左滑", "en": "Two fingers to the left"}, {"name": "twoFingerSwipeRight", "zh": "两指右滑", "en": "Two fingers to the right"},
+      {"name": "twoFingerSwipeUp", "zh": "两指上滑", "en": "Two fingers up"}, {"name": "twoFingerSwipeDown", "zh": "两指下滑", "en": "Two fingers down"}
+    ],
+    "#outputs": [
+      {"name": "speaker", "zh": "扬声器", "en": "Speaker"}, {"name": "wired", "zh": "有线耳机", "en": "Wired headphones"}, {"name": "bluetooth", "zh": "蓝牙", "en": "Bluetooth"}, {"name": "usb", "zh": "USB", "en": "USB"}, {"name": "other", "zh": "其他", "en": "Anything else"}
+    ],
+    "#timers": [
+      {"name": "countdown", "zh": "倒计时结束就停", "en": "Stop when the countdown ends"}, {"name": "countdownThenSong", "zh": "倒计时结束后放完当前这首", "en": "Finish the song after the countdown"}, {"name": "song", "zh": "放完当前这首", "en": "Stop after this song"}, {"name": "queue", "zh": "放完整个队列", "en": "Stop after the queue"}
+    ],
+    "#coverStyles": [
+      {"name": "slide", "zh": "并排平移", "en": "Side by side"}, {"name": "cards", "zh": "像拨卡片，带一点弧线", "en": "Like flicking a card, with a slight arc"},
+      {"name": "stack", "zh": "拿开上面一张，露出下面一张", "en": "Take one off the pile"}, {"name": "cube", "zh": "立方体", "en": "A cube"},
+      {"name": "flip", "zh": "翻到背面", "en": "Turn it over"}, {"name": "flow", "zh": "前后两首侧着立在旁边，停下来也看得见", "en": "The other two stand beside it, also at rest"},
+      {"name": "zoom", "zh": "由远到近", "en": "From far to near"}, {"name": "fade", "zh": "原地淡入淡出", "en": "Fade in place"}
+    ],
+    "#coverTops": [
+      {"name": "near", "zh": "离中间近的", "en": "The one nearest to the middle"}, {"name": "previous", "zh": "靠前的那首", "en": "The earlier song"}, {"name": "next", "zh": "靠后的那首", "en": "The later song"}
+    ],
+    "#places": [
+      {"name": "player.overlay", "zh": "播放页最上层", "en": "On top of the player"}, {"name": "player.backdrop", "zh": "背景之上、封面和按钮之下", "en": "Above the background, below cover and buttons"},
+      {"name": "player.cover", "zh": "封面图上", "en": "On the cover"}
+    ],
+    "#platforms": [
+      {"name": "netease", "zh": "网易云音乐", "en": "NetEase Cloud Music"},
+      {"name": "bilibili", "zh": "哔哩哔哩，歌单是收藏夹", "en": "Bilibili, playlists are favorite folders"},
+      {"name": "youtube", "zh": "YouTube Music", "en": "YouTube Music"}
+    ],
+    "#kinds": [{"name": "playlist", "zh": "歌单", "en": "Playlists"}, {"name": "album", "zh": "专辑", "en": "Albums"}, {"name": "artist", "zh": "歌手", "en": "Artists"}],
+    "#sorts": [
+      {"name": "plays", "zh": "次数最多的在前，默认", "en": "Most plays first, the default"}, {"name": "time", "zh": "听得最久的在前", "en": "Longest listening time first"},
+      {"name": "recent", "zh": "最近听过的在前", "en": "Latest play first"}, {"name": "first", "zh": "最早听过的在前", "en": "Earliest play first"}
+    ],
+    "#collections": [
+      {"name": "playlists", "zh": "收藏的别人的歌单，哔哩哔哩是订阅的收藏夹和合集", "en": "Saved playlists of others, on Bilibili followed folders and collections"},
+      {"name": "albums", "zh": "收藏的专辑", "en": "Saved albums"}, {"name": "artists", "zh": "关注的歌手", "en": "Followed artists"},
+      {"name": "recommended", "zh": "推荐的歌单", "en": "Recommended playlists"}
+    ],
+    "#tracks": [
+      {"name": "daily", "zh": "每日推荐", "en": "Daily picks"}, {"name": "cloud", "zh": "网易云音乐的云盘", "en": "Cloud files of NetEase Cloud Music"},
+      {"name": "later", "zh": "哔哩哔哩的稍后再看", "en": "Watch later on Bilibili"}
+    ],
+    "#qualities": [
+      {"name": "standard", "zh": "标准", "en": "Standard"}, {"name": "high", "zh": "高", "en": "High"}, {"name": "lossless", "zh": "无损", "en": "Lossless"}, {"name": "hires", "zh": "高解析", "en": "Hi-Res"}
+    ],
+    "#languages": [{"name": "zh", "zh": "简体中文", "en": "Simplified Chinese"}, {"name": "zh-TW", "zh": "繁体中文", "en": "Traditional Chinese"}, {"name": "en", "zh": "英文", "en": "English"}, {"name": "ja", "zh": "日语", "en": "Japanese"}, {"name": "ko", "zh": "韩语", "en": "Korean"}, {"name": "es", "zh": "西班牙语", "en": "Spanish"}, {"name": "pt", "zh": "葡萄牙语", "en": "Portuguese"}, {"name": "fr", "zh": "法语", "en": "French"}, {"name": "de", "zh": "德语", "en": "German"}, {"name": "it", "zh": "意大利语", "en": "Italian"}, {"name": "ru", "zh": "俄语", "en": "Russian"}, {"name": "tr", "zh": "土耳其语", "en": "Turkish"}, {"name": "id", "zh": "印尼语", "en": "Indonesian"}, {"name": "vi", "zh": "越南语", "en": "Vietnamese"}, {"name": "th", "zh": "泰语", "en": "Thai"}, {"name": "*", "zh": "其他全部语言", "en": "Every other language"}],
+    "#ciphers": [{"name": "aes-128-cbc"}, {"name": "aes-256-cbc"}, {"name": "aes-128-ecb"}, {"name": "aes-256-ecb"}, {"name": "aes-128-ctr"}, {"name": "aes-256-ctr"}, {"name": "aes-128-gcm"}, {"name": "aes-256-gcm"}],
+    "#digests": [{"name": "md5"}, {"name": "sha1"}, {"name": "sha256"}, {"name": "sha512"}],
+    "#paddings": [{"name": "pkcs1", "zh": "默认", "en": "The default"}, {"name": "oaep", "zh": "OAEP，SHA-1", "en": "OAEP with SHA-1"}, {"name": "none", "zh": "不填充", "en": "No padding"}],
+    "#repeats": [{"name": "off", "zh": "不循环", "en": "Off"}, {"name": "all", "zh": "列表循环", "en": "The whole queue"}, {"name": "one", "zh": "单曲循环", "en": "One song"}],
+    "#encodings": [{"name": "utf8"}, {"name": "hex"}, {"name": "base64"}, {"name": "latin1"}],
+    "#blocks": [
+      {"name": "heading", "zh": "小标题，右边可以带一个按钮。写了 onClick 或 open 就能点，后面有箭头", "en": "Heading, with room for a button. With onClick or open it can be tapped and shows an arrow"},
+      {"name": "text", "zh": "一段文字", "en": "A paragraph"},
+      {"name": "note", "zh": "带颜色的提示", "en": "A coloured note"},
+      {"name": "image", "zh": "一张图", "en": "A picture"},
+      {"name": "button", "zh": "单独一个按钮，占满一行", "en": "One button over the whole width"},
+      {"name": "buttons", "zh": "几个按钮排在一起", "en": "Several buttons side by side"},
+      {"name": "list", "zh": "一行一行的内容，能带图标、封面和右边的文字", "en": "Rows with an icon or cover and a text on the right"},
+      {"name": "songs", "zh": "歌曲，点了就播放，菜单和别处一样", "en": "Songs. A tap plays them and the menu is the usual one"},
+      {"name": "playlists", "zh": "自己音源里的歌单，点了直接打开", "en": "Playlists of your source. A tap opens them"},
+      {"name": "covers", "zh": "带封面的卡片", "en": "Cards with covers"},
+      {"name": "stats", "zh": "几个数字", "en": "Figures"},
+      {"name": "bars", "zh": "横向的条形图", "en": "Horizontal bars"},
+      {"name": "progress", "zh": "进度条，不写 value 时一直在动", "en": "Progress bar. Without value it keeps moving"},
+      {"name": "tabs", "zh": "页面里的几个标签", "en": "Tabs inside the page"},
+      {"name": "input", "zh": "输入框", "en": "Text field"},
+      {"name": "search", "zh": "搜索框", "en": "Search field"},
+      {"name": "switch", "zh": "开关", "en": "Switch"},
+      {"name": "select", "zh": "从几项里选一个", "en": "One of several choices"},
+      {"name": "slider", "zh": "滑块", "en": "Slider"},
+      {"name": "divider", "zh": "分隔线", "en": "Line"},
+      {"name": "space", "zh": "空白", "en": "Empty space"},
+      {"name": "empty", "zh": "什么都没有时的说明", "en": "Shown when there is nothing"},
+      {"name": "hero", "zh": "页面最上面的大图，有封面、介绍和按钮", "en": "Large picture at the top with a cover, a description and buttons"},
+      {"name": "chips", "zh": "一排小圆角按钮，可以选一个或好几个", "en": "Row of small round buttons, one or several can be picked"},
+      {"name": "pager", "zh": "能左右滑动切换的几页", "en": "Pages the user can swipe through"},
+      {"name": "grid", "zh": "一格一格地放内容块", "en": "Blocks in cells"},
+      {"name": "chart", "zh": "折线图、面积图或环形图", "en": "Line, area or donut chart"},
+      {"name": "icon", "zh": "一个图标", "en": "An icon"},
+      {"name": "view", "zh": "自由排版，里面放别的内容块", "en": "A layout of your own with other blocks inside"}
+    ],
+    "#bars": [
+      {"name": "home.top", "zh": "首页", "en": "Home"},
+      {"name": "library.top", "zh": "媒体库", "en": "Library"},
+      {"name": "explore.top", "zh": "探索页", "en": "Explore"},
+      {"name": "player.top", "zh": "播放页，放得下时才显示", "en": "Player, when there is room"},
+      {"name": "playlist.top", "zh": "歌单详情页", "en": "Page of a playlist"},
+      {"name": "album.top", "zh": "专辑详情页", "en": "Page of an album"},
+      {"name": "artist.top", "zh": "歌手详情页", "en": "Page of an artist"}
+    ],
+    "#cards": [
+      {"name": "home", "zh": "首页", "en": "Home"},
+      {"name": "library", "zh": "媒体库", "en": "Library"},
+      {"name": "explore", "zh": "探索页", "en": "Explore"},
+      {"name": "player", "zh": "播放页的更多菜单", "en": "More menu of the player"},
+      {"name": "playlist", "zh": "歌单详情页", "en": "Page of a playlist"},
+      {"name": "album", "zh": "专辑详情页", "en": "Page of an album"},
+      {"name": "artist", "zh": "歌手详情页", "en": "Page of an artist"},
+      {"name": "settings", "zh": "设置", "en": "Settings"}
+    ],
+    "#targets": [
+      {"name": "song", "zh": "一首歌", "en": "One song"},
+      {"name": "songs", "zh": "选中的几首歌", "en": "Several selected songs"},
+      {"name": "playlist", "zh": "歌单", "en": "Playlist"},
+      {"name": "album", "zh": "专辑", "en": "Album"},
+      {"name": "artist", "zh": "歌手", "en": "Artist"}
+    ],
+    "#tabs": [
+      {"name": "library", "zh": "媒体库", "en": "Library"},
+      {"name": "explore", "zh": "探索页", "en": "Explore"}
+    ]
+  },
+  "tags": [
+    {"name": "neri", "insert": "neri 1", "zh": "接口级别，现在是 1", "en": "API level, currently 1"},
+    {"name": "id", "insert": "id com.example.$0", "zh": "标识，发布后不要改", "en": "Id. Never change it after publishing"},
+    {"name": "name", "zh": "显示的名字", "en": "Name"},
+    {"name": "name:en", "zh": "英文名字", "en": "English name"},
+    {"name": "version", "insert": "version 1.0.0$0", "zh": "版本号", "en": "Version"},
+    {"name": "author", "zh": "作者", "en": "Author"},
+    {"name": "description", "zh": "一句话说清楚它做什么", "en": "One sentence about what it does"},
+    {"name": "description:en", "zh": "英文说明", "en": "English description"},
+    {"name": "homepage", "insert": "homepage https://$0", "zh": "主页", "en": "Home page"},
+    {"name": "update", "insert": "update https://$0", "zh": "新版本的 https 地址", "en": "https address of new versions"},
+    {"name": "permission", "zh": "申请一项权限", "en": "Ask for a permission"},
+    {"name": "setting", "zh": "加一个设置项", "en": "Add a setting"},
+    {"name": "icon", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
+    {"name": "color", "insert": "color #$0", "zh": "图标颜色", "en": "Icon color"}
+  ],
+  "settings": [
+    {"name": "switch", "insert": "{\"key\":\"$0\",\"type\":\"switch\",\"title\":\"\",\"default\":true}", "zh": "开关", "en": "Switch"},
+    {"name": "select", "insert": "{\"key\":\"$0\",\"type\":\"select\",\"title\":\"\",\"default\":\"a\",\"options\":[{\"value\":\"a\",\"title\":\"A\"},{\"value\":\"b\",\"title\":\"B\"}]}", "zh": "几选一", "en": "One of several"},
+    {"name": "slider", "insert": "{\"key\":\"$0\",\"type\":\"slider\",\"title\":\"\",\"min\":0,\"max\":1,\"step\":0.1,\"default\":0.5}", "zh": "滑块", "en": "Slider"},
+    {"name": "text", "insert": "{\"key\":\"$0\",\"type\":\"text\",\"title\":\"\",\"default\":\"\"}", "zh": "输入框", "en": "Text field"},
+    {"name": "button", "insert": "{\"key\":\"$0\",\"type\":\"button\",\"title\":\"\"}", "zh": "按钮，点了以后运行 neri.settings.onClick", "en": "Button that runs neri.settings.onClick"}
+  ],
+  "snippets": [
+    {"name": "fetchJson", "insert": "const response = await neri.http.fetch(`https://$0`)\nif (!response.ok) throw new Error(`HTTP ${response.status}`)\nconst data = response.json()", "needs": "network", "zh": "请求 JSON，状态码不对就报错", "en": "Request JSON and fail on a bad status"},
+    {"name": "applyOnChange", "insert": "function apply() {\n  $0\n}\n\napply()\nneri.settings.onChange(apply)", "zh": "登记外观，设置改了再登记一次", "en": "Declare looks again when a setting changes"},
+    {"name": "tryCatch", "insert": "try {\n  $0\n} catch (error) {\n  console.error(error)\n}", "zh": "出错时写进日志", "en": "Log an error"},
+    {"name": "section", "insert": "// ---------- $0 ----------\n", "zh": "分节，会出现在大纲里", "en": "A section, listed in the outline"},
+    {"name": "page", "insert": "neri.ui.page({\n  id: 'main',\n  title: '$0',\n  load: async (params, page) => [\n    { type: 'heading', text: '' },\n    {\n      type: 'list',\n      items: [{ title: '', detail: '', onClick: async (page) => {} }],\n    },\n  ],\n})\nneri.ui.button({ id: 'main', place: 'library.top', title: '', page: 'main' })", "needs": "ui.page", "zh": "一个页面，加上媒体库顶栏的按钮", "en": "A page and its button in Library"}
+  ]
+}

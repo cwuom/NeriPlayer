@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackSoundOwner
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackQualityPort
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackSoundPort
@@ -69,6 +70,8 @@ internal class PlayerRuntimeSession(
     var playbackSoundOwner = PlaybackSoundOwner(mainScope, ioScope, PlayerManagerPlaybackSoundPort)
         private set
     var audioOutputRouteMonitor: AudioOutputRouteMonitor? = null
+        private set
+    var systemMixedPlaybackGuard: SystemMixedPlaybackGuard? = null
         private set
     var playbackTransportOwner = PlaybackTransportOwner(
         mainScope, PlayerManagerPlaybackTransportPort, SystemClock::elapsedRealtime
@@ -141,6 +144,16 @@ internal class PlayerRuntimeSession(
         audioOutputRouteMonitor = null
     }
 
+    fun startSystemMixedPlaybackGuard(guard: SystemMixedPlaybackGuard) {
+        systemMixedPlaybackGuard?.stop()
+        systemMixedPlaybackGuard = guard
+    }
+
+    fun stopSystemMixedPlaybackGuard() {
+        systemMixedPlaybackGuard?.stop()
+        systemMixedPlaybackGuard = null
+    }
+
     fun releaseScopes() {
         mainScope.cancel()
         playbackStatsOwner.cancelSharedScopeAfterWrites()
@@ -203,6 +216,8 @@ internal class PlayerRuntimeSession(
         return SleepTimerManager(
             scope = mainScope,
             onTimerExpired = {
+                // 切换期间普通暂停会被锁拒绝，先撤掉续播，否则定时到点后又响起来
+                usbRouteTransitionOwner.cancelResumeAfterDisable()
                 port.pauseForSleepTimer()
                 sleepTimerManager.cancel()
             },

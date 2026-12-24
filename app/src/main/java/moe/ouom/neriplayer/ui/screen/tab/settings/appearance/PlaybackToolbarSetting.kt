@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.appearance
 
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material.icons.outlined.AddCircleOutline
@@ -151,13 +153,15 @@ internal fun PlaybackToolbarEditorContent(
     }
 }
 
-/** 和播放页底部同样的排布，改动立刻能看到效果。 */
+/** 在极窄窗口中换行，仍能预览已选的全部按钮。 */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ToolbarPreview(items: List<PlaybackToolbarItem>) {
     SheetCard {
-        Row(
+        FlowRow(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 18.dp).testTag("toolbarPreview"),
-            horizontalArrangement = Arrangement.SpaceEvenly
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items.forEach { item -> Icon(item.icon, null, Modifier.size(22.dp)) }
         }

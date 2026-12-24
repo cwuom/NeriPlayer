@@ -128,11 +128,16 @@ class SettingsRepositoryTest {
             val repository = SettingsRepository(context)
             val defaults = listOf("queue", "karaoke", "volume", "lyrics", "add")
             assertEquals(defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
-            val custom = listOf(PlaybackToolbarItem.SHARE, PlaybackToolbarItem.QUEUE)
+            val custom = listOf(
+                PlaybackToolbarItem.SPEED, PlaybackToolbarItem.SHARE,
+                PlaybackToolbarItem.AUDIO_EFFECTS, PlaybackToolbarItem.QUEUE
+            )
             repository.setNowPlayingToolbarItems(custom)
             assertEquals(custom, SettingsRepository(context).nowPlayingToolbarItemsFlow.first())
             val storage = AutoSettingsRepository(context)
-            assertEquals("share,queue", storage.nowPlayingToolbarItemsFlow.first())
+            assertEquals("speed,share,audio_effects,queue", storage.nowPlayingToolbarItemsFlow.first())
+            storage.setNowPlayingToolbarItems("speed,unknown,share,audio_effects,speed,queue")
+            assertEquals(custom, repository.nowPlayingToolbarItemsFlow.first())
             storage.setNowPlayingToolbarItems("unknown,share,share,queue,karaoke,volume,lyrics,add,listen_together")
             assertEquals(listOf("share") + defaults, repository.nowPlayingToolbarItemsFlow.first().map { it.id })
             storage.setNowPlayingToolbarItems("unknown")
@@ -213,6 +218,30 @@ class SettingsRepositoryTest {
             assertEquals(LyricFontScales(1.0f, 1.0f, 1.0f, 1.0f), repository.lyricFontScalesFlow.first())
             repository.setLyricFontScale(LyricFontScaleTarget.COVER_TRANSLATION, 0.8f)
             assertEquals(LyricFontScales(1.0f, 0.8f, 1.0f, 1.0f), repository.lyricFontScalesFlow.first())
+        }
+    }
+
+    @Test
+    fun lyricLineSpacingDefaultsAndPersistsIndependentlyOfFontSize() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 600) { context ->
+            val repository = SettingsRepository(context)
+            val fontScales = repository.lyricFontScalesFlow.first()
+            assertEquals(1f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+
+            repository.setLyricLineSpacingScale(1.5f)
+            assertEquals(1.5f, SettingsRepository(context).lyricLineSpacingScaleFlow.first(), 0f)
+            val floatingPreferences = repository.floatingLyricsPreferencesFlow.first()
+            assertEquals(1.5f, floatingPreferences.lineSpacingScale, 0f)
+            repository.setFloatingLyricsPreferences(floatingPreferences.copy(lineSpacingScale = 1f))
+            assertEquals(1.5f, repository.floatingLyricsPreferencesFlow.first().lineSpacingScale, 0f)
+            assertEquals(fontScales, repository.lyricFontScalesFlow.first())
+
+            repository.setLyricLineSpacingScale(0.1f)
+            assertEquals(0.5f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+            repository.setLyricLineSpacingScale(3f)
+            assertEquals(2f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+            repository.setLyricLineSpacingScale(Float.NaN)
+            assertEquals(1f, repository.lyricLineSpacingScaleFlow.first(), 0f)
         }
     }
 

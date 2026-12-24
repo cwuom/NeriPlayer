@@ -4,6 +4,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
@@ -15,7 +16,7 @@ internal fun SettingsConfigImportStorageWarning(
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.auth_storage_compatibility_title)) },
-        text = { Text(stringResource(CoreCommonR.string.auth_storage_compatibility_message)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.auth_storage_compatibility_message)) },
         confirmButton = {
             MiuixSettingsTextButton(onClick = onConfirm) {
                 Text(stringResource(CoreCommonR.string.auth_storage_compatibility_continue))

@@ -53,6 +53,9 @@ internal interface YouTubePrefetchPort {
     fun preferredQuality(): String
     fun isYouTubeTrack(song: SongItem): Boolean
     fun cacheKey(videoId: String, preferredQuality: String): String
+
+    /** 不联网也能直接放的缓存键，第一个就是 [cacheKey] */
+    fun playableCacheKeys(videoId: String, preferredQuality: String): List<String>
     fun warmBootstrap()
     fun kickoffPlayableAudioPrefetch(videoId: String, preferredQuality: String)
     fun cancelPendingPrefetchResolves(exceptVideoId: String?)
@@ -91,9 +94,15 @@ internal class YouTubePrefetchOwner(
         if (!targets.hasWork) {
             return
         }
-        port.warmBootstrap()
         // 地址解析会触发 player API 和签名解码, 先保证当前曲目与下一首, 后续曲目交给字节预取按需推进
         val priorityVideoIds = selectYouTubePrefetchVideoIds(targets.prefetchVideoIds)
+            .filterNot { isFullyCached(it, targets.preferredQuality) }
+        if (priorityVideoIds.isEmpty()) {
+            // 窗口里的歌都能从缓存直接放，之前那一窗的预取也不再需要
+            clearWindow(windowJob)
+            return
+        }
+        port.warmBootstrap()
         kickoffPlayableAudioPrefetches(
             videoIds = priorityVideoIds,
             preferredQuality = targets.preferredQuality,
@@ -146,8 +155,10 @@ internal class YouTubePrefetchOwner(
         if (!targets.hasWork) {
             return
         }
-        port.warmBootstrap()
         val priorityVideoIds = selectYouTubePlayableUrlWarmupIds(targets.prefetchVideoIds)
+            .filterNot { isFullyCached(it, targets.preferredQuality) }
+        if (priorityVideoIds.isEmpty()) return
+        port.warmBootstrap()
         kickoffPlayableAudioPrefetches(
             videoIds = priorityVideoIds,
             preferredQuality = targets.preferredQuality,
@@ -172,8 +183,7 @@ internal class YouTubePrefetchOwner(
         }
         val videoId = youTubeVideoId(song) ?: return
         val preferredQuality = port.preferredQuality()
-        val cacheKey = port.cacheKey(videoId, preferredQuality)
-        if (cachePort.hasCompleteCache(cacheKey)) {
+        if (isFullyCached(videoId, preferredQuality)) {
             return
         }
         NPLogger.d(
@@ -239,6 +249,10 @@ internal class YouTubePrefetchOwner(
         NPLogger.d("NERI-PlayerManager", "skip YouTube prefetch before initialization: source=$source")
         return false
     }
+
+    /** 整首都在缓存里就不必再向 YouTube 要播放地址 */
+    private fun isFullyCached(videoId: String, preferredQuality: String): Boolean =
+        port.playableCacheKeys(videoId, preferredQuality).any(cachePort::hasCompleteCache)
 
     private fun youTubeVideoId(song: SongItem): String? = song.audioId
         ?.takeIf(String::isNotBlank)

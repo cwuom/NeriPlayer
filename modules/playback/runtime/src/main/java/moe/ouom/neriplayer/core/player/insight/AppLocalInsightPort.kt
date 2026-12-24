@@ -34,7 +34,7 @@ internal class AppLocalInsightPort(
     override suspend fun save(identityKey: String, record: TrackInsightRecord, overwrite: Boolean) =
         repository().save(identityKey, record, overwrite)
 
-    override suspend fun forget(identityKey: String, source: InsightSource) = repository().forget(identityKey, source)
+    override suspend fun rematch(identityKey: String, subject: String?) = repository().rematch(identityKey, subject, nowMs())
 
     override fun nowMs(): Long = System.currentTimeMillis()
 

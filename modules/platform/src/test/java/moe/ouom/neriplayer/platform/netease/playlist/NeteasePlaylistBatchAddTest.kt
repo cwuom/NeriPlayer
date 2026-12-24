@@ -138,6 +138,17 @@ class NeteasePlaylistBatchAddTest {
     }
 
     @Test
+    fun `without retries an unclear answer ends the run`() = runTest {
+        val calls = mutableListOf<List<Long>>()
+        val result = addNeteasePlaylistSongIdsInBatches(listOf(1L, 2L), 1, noPause, maxRetries = 0) { ids ->
+            calls += ids.toList()
+            NeteasePlaylistAddOutcome.Transient(-1, "no answer")
+        }
+        assertEquals(listOf(listOf(1L)), calls)
+        assertEquals(setOf(1L, 2L), result.failedIds)
+    }
+
+    @Test
     fun `whole batch rejection codes reject every song without splitting`() = runTest {
         for (code in listOf(301, 401)) {
             val calls = mutableListOf<List<Long>>()

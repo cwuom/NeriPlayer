@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="one">%1$d / %2$d élément traité</item>
+        <item quantity="other">%1$d / %2$d éléments traités</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="one">%1$d fichier téléchargé déplacé, dossier changé</item>
+        <item quantity="other">%1$d fichiers téléchargés déplacés, dossier changé</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="one">%1$d fichier déplacé, mais le nettoyage en a laissé %2$d</item>
+        <item quantity="other">%1$d fichiers déplacés, mais le nettoyage en a laissé %2$d</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="one">%1$d fichier déplacé. %2$d modifiés entre-temps sont restés dans l’ancien dossier.</item>
+        <item quantity="other">%1$d fichiers déplacés. %2$d modifiés entre-temps sont restés dans l’ancien dossier.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="one">Impossible de déplacer %1$d fichier, dossier d’origine conservé</item>
+        <item quantity="other">Impossible de déplacer %1$d fichiers, dossier d’origine conservé</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="one">%d tâche</item>
+        <item quantity="other">%d tâches</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="one">%d téléchargement échoué</item>
+        <item quantity="other">%d téléchargements échoués</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="one">%d téléchargement attend votre action</item>
+        <item quantity="other">%d téléchargements attendent votre action</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="one">Échec de l’analyse : %d élément</item>
+        <item quantity="other">Échec de l’analyse : %d éléments</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="one">Confirmation de la suppression de %d titre…</item>
+        <item quantity="other">Confirmation de la suppression de %d titres…</item>
+    </plurals>
+</resources>

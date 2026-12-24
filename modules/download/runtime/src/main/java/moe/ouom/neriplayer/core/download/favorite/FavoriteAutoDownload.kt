@@ -20,10 +20,10 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.withoutLocalCopies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
-import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
-import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 
 /** 开关打开期间，把新加入「我喜欢的音乐」的歌曲排进下载队列；已有的歌曲由设置页询问后再下载 */
 class FavoriteAutoDownload internal constructor(
@@ -31,6 +31,7 @@ class FavoriteAutoDownload internal constructor(
     private val enabled: Flow<Boolean>,
     private val favorites: Flow<List<SongItem>>,
     private val pending: PendingFavoriteKeys,
+    private val withoutLocalCopies: suspend (List<SongItem>) -> List<SongItem>,
     private val download: suspend (List<SongItem>) -> Boolean
 ) {
     constructor(
@@ -43,6 +44,9 @@ class FavoriteAutoDownload internal constructor(
         enabled = enabled,
         favorites = loadedFavoriteSongs(repository.initializationReadyFlow, repository.playlists),
         pending = StoredPendingFavoriteKeys(context.applicationContext),
+        withoutLocalCopies = { songs ->
+            songs.filterNot(SongItem::isServerRadio).withoutLocalCopies(context.applicationContext, repository.playlists.value)
+        },
         download = { songs -> AutomaticDownloadQueue.enqueue(context.applicationContext, songs) }
     )
 
@@ -64,7 +68,8 @@ class FavoriteAutoDownload internal constructor(
             pending.update { keys -> (keys intersect current) + addedKeys }
             if (added.isEmpty()) return@collectLatest
             delay(ADDITION_DEBOUNCE)
-            retryUntilQueued { download(added) }
+            val missing = withoutLocalCopies(added)
+            if (missing.isNotEmpty()) retryUntilQueued { download(missing) }
             known = current
             pending.update { keys -> keys - addedKeys }
         }
@@ -78,15 +83,11 @@ class FavoriteAutoDownload internal constructor(
 
 /** 还没有下载、也不是本地文件的歌曲 */
 fun List<SongItem>.notDownloaded(): List<SongItem> =
-    filterNot { LocalSongSupport.isLocalSong(it) || GlobalDownloadManager.hasDownloadedSongCached(it) }
+    filterNot { it.isServerRadio() || LocalSongSupport.isLocalSong(it) || GlobalDownloadManager.hasDownloadedSongCached(it) }
 
-/** 有 WIFI 时按普通批次开始并显示整体进度，否则和自动下载一样排队等 WIFI */
+/** 和新加入的歌曲走同一条队列：普通批次断网后会询问是否改用流量，这里答应过用户只走 WIFI */
 fun downloadExistingFavorites(context: Context, songs: List<SongItem>) {
     val appContext = context.applicationContext
-    if (appContext.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI) {
-        GlobalDownloadManager.startBatchDownload(appContext, songs, wifiOnly = true)
-        return
-    }
     GlobalDownloadManager.scope.launch {
         queueChosenFavorites(songs, StoredPendingFavoriteKeys(appContext)) { AutomaticDownloadQueue.enqueue(appContext, it) }
     }

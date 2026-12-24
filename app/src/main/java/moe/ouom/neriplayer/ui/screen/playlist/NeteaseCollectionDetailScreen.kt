@@ -24,8 +24,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  */
 
 import moe.ouom.neriplayer.ui.component.control.ClickableSurface
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.identity.stableKey
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -77,15 +75,10 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
-import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
-import moe.ouom.neriplayer.ui.i18n.asString
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -104,43 +97,60 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlin.random.Random
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
+import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
+import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
+import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
+import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
+import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.neteaseCollectionSubject
+import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
 import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
-import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
-import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
-import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
-import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
-import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
-import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.search.playlistSearchValues
-import kotlin.random.Random
-import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+
+/** 专辑和歌单各编各的号，前面加上种类才不会混在一起 */
+internal fun shownNeteaseCollection(id: Long, playlistSource: String, title: String?): ShownPlaylist =
+    ShownPlaylist("netease", if (playlistSource == "neteaseAlbum") "album-$id" else id.toString(), title.orEmpty())
 
 internal fun isNeteaseCollectionHeaderForRoute(
     header: NeteaseCollectionHeader?,
@@ -201,7 +211,7 @@ fun NeteasePlaylistDetailScreen(
     }
 
     DetailScreen(
-        ui = ui,
+        loaded = ui,
         playlistId = playlist.id,
         playlistSource = "netease",
         initialCoverUrl = playlist.picUrl,
@@ -271,7 +281,7 @@ fun NeteaseAlbumDetailScreen(
     }
 
     DetailScreen(
-        ui = ui,
+        loaded = ui,
         playlistId = album.id,
         playlistSource = "neteaseAlbum",
         initialCoverUrl = album.picUrl,
@@ -294,7 +304,7 @@ fun NeteaseAlbumDetailScreen(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun DetailScreen(
-    ui: NeteaseCollectionDetailUiState,
+    loaded: NeteaseCollectionDetailUiState,
     playlistId: Long,
     playlistSource: String,
     initialCoverUrl: String? = null,
@@ -305,10 +315,10 @@ fun DetailScreen(
     onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     offlineMode: Boolean = false
 ) {
-
+    // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
+    val ui = loaded.copy(tracks = rememberModPlaylist(shownNeteaseCollection(playlistId, playlistSource, loaded.header?.name), loaded.tracks))
     val context = LocalContext.current
     val resources = LocalResources.current
-
     val loadFailure = ui.error
     if (loadFailure != null && (ui.header == null || isNeteaseCollectionHeaderForRoute(ui.header, playlistId, playlistSource))) {
         PlaylistLoadErrorDialog(
@@ -318,6 +328,9 @@ fun DetailScreen(
         )
         return
     }
+
+    // 用户存过的歌名和封面盖在模组改的上面，同样只拿来显示和播放
+    val tracks = rememberWithSavedInfo(ui.tracks)
 
     // 下载进度
     var showDownloadManager by remember { mutableStateOf(false) }
@@ -332,7 +345,7 @@ fun DetailScreen(
     val listState = rememberSaveable(playlistId, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
     var searchQuery by searchUiState.query
@@ -356,7 +369,7 @@ fun DetailScreen(
         selectedIds = if (selectedIds.contains(id)) selectedIds - id else selectedIds + id
     }
     fun clearSelection() { selectedIds = emptySet() }
-    fun selectAll() { selectedIds = ui.tracks.map { it.id }.toSet() }
+    fun selectAll() { selectedIds = tracks.map { it.id }.toSet() }
     fun exitSelection() { selectionMode = false; clearSelection();}
 
     // 收藏歌单
@@ -367,7 +380,7 @@ fun DetailScreen(
     }
     val isFavorite = savedFavorite != null
 
-    LaunchedEffect(isFavorite, ui.header, ui.tracks) {
+    LaunchedEffect(isFavorite, ui.header, loaded.tracks) {
         if (!isFavorite) return@LaunchedEffect
         val header = ui.header ?: return@LaunchedEffect
         favoriteRepo.updateFavoriteMeta(
@@ -376,7 +389,7 @@ fun DetailScreen(
             coverUrl = header.coverUrl,
             trackCount = header.trackCount,
             source = playlistSource,
-            songs = ui.tracks
+            songs = loaded.tracks
         )
     }
 
@@ -402,6 +415,9 @@ fun DetailScreen(
             playlistId = playlistId,
             playlistSource = playlistSource
         )
+    }
+    val subject = with(routeHeader) {
+        neteaseCollectionSubject(playlistId, playlistSource == "neteaseAlbum", this?.name.orEmpty(), this?.coverUrl ?: initialCoverUrl, this?.trackCount)
     }
     val displayCoverUrl = resolvePlaylistDetailCoverUrl(
         headerCoverUrl = routeHeader?.coverUrl,
@@ -477,7 +493,7 @@ fun DetailScreen(
                                             coverUrl = it.coverUrl,
                                             trackCount = it.trackCount,
                                             source = playlistSource,
-                                            songs = ui.tracks
+                                            songs = loaded.tracks
                                         )
                                     } ?: return@HapticIconButton
                                     scope.launch {
@@ -506,23 +522,15 @@ fun DetailScreen(
                                         )
                                     }
                                 }
-
-                                if (hasDownloadManagerEntry) {
-                                    HapticIconButton(onClick = { showDownloadManager = true }) {
-                                        Icon(
-                                            Icons.Outlined.Download,
-                                            contentDescription = stringResource(CoreCommonR.string.cd_download_manager),
-                                            tint = chrome.topBarContentColor
-                                        )
-                                    }
-                                }
+                                PlaylistToolActions(tracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                                ModSubjectActions(subject)
                             },
                             windowInsets = WindowInsets.statusBars,
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                         )
                     } else {
                         val allSelected =
-                            selectedIds.size == ui.tracks.size && ui.tracks.isNotEmpty()
+                            selectedIds.size == tracks.size && tracks.isNotEmpty()
                         TopAppBar(
                     title = {
                         Text(
@@ -543,7 +551,7 @@ fun DetailScreen(
                                     onClick = {
                                         if (selectedIds.isNotEmpty()) {
                                             val selectedSongs =
-                                                ui.tracks.filter { it.id in selectedIds }
+                                                tracks.filter { it.id in selectedIds }
                                             showDownloadManager = startMissingSongDownloads(context, selectedSongs)
                                             exitSelection()
                                         }
@@ -560,8 +568,8 @@ fun DetailScreen(
                                     onToggleSelectAll = {
                                         if (allSelected) clearSelection() else selectAll()
                                     },
-                                    canExport = selectedIds.isNotEmpty(),
-                                    onExport = { showExportSheet = true }
+                                    canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
+                                    selectedSongs = { ui.tracks.filter { it.id in selectedIds } }
                                 )
                             },
                             windowInsets = WindowInsets.statusBars,
@@ -588,11 +596,11 @@ fun DetailScreen(
                     val searchContext = rememberPlaylistSearchContext()
                     val displayedTracks = rememberPlaylistSearchResults(
                         query = searchQuery,
-                        items = ui.tracks,
+                        items = tracks,
                         tokens = { song -> song.playlistSearchValues(searchContext) },
                         buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
                     )
-                    val trackCount = ui.header?.trackCount ?: ui.tracks.size
+                    val trackCount = ui.header?.trackCount ?: tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)
                     val trackCountText = pluralStringResource(
                         CoreCommonR.plurals.playlist_meta_song_count,
@@ -630,13 +638,13 @@ fun DetailScreen(
                     }
                     fun playCollection(shuffle: Boolean) {
                         val startIndex = resolvePlaylistPlaybackStartIndex(
-                            songCount = ui.tracks.size,
+                            songCount = tracks.size,
                             shuffleEnabled = shuffle,
-                            randomIndex = if (ui.tracks.isEmpty()) 0 else Random.nextInt(ui.tracks.size)
+                            randomIndex = if (tracks.isEmpty()) 0 else Random.nextInt(tracks.size)
                         )
                         if (startIndex < 0) return
                         PlayerManager.setShuffle(shuffle)
-                        onSongClick(ui.tracks, startIndex)
+                        onSongClick(tracks, startIndex)
                     }
                     val currentIndex = rememberPlayingSongIndex(displayedTracks, currentSong)
 
@@ -688,11 +696,11 @@ fun DetailScreen(
                             val actionsBlock: @Composable () -> Unit = {
                                 PlaylistModernActionSheet(
                                     coverUrl = displayCoverUrl,
-                                    offlineMode = offlineMode,
+                                    offlineMode = offlineMode, subject = subject,
                                     hasCustomBackground = chrome.hasCustomBackground
                                 ) {
                                         PlaylistModernPlaybackActions(
-                                            songCount = ui.tracks.size,
+                                            songCount = tracks.size,
                                             shuffleEnabled = shuffleEnabled,
                                             repeatMode = repeatMode,
                                             onPlayInOrder = { playCollection(shuffle = false) },
@@ -743,7 +751,7 @@ fun DetailScreen(
                             val loadError = ui.error
                             // 状态块
                             when {
-                                ui.loading && ui.tracks.isEmpty() -> {
+                                ui.loading && tracks.isEmpty() -> {
                                     item {
                                         PlaylistModernListItemSurface(
                                             coverUrl = displayCoverUrl,
@@ -764,7 +772,7 @@ fun DetailScreen(
                                     }
                                 }
 
-                                loadError != null && ui.tracks.isEmpty() -> {
+                                loadError != null && tracks.isEmpty() -> {
                                     item {
                                         PlaylistModernListItemSurface(
                                             coverUrl = displayCoverUrl,
@@ -820,7 +828,7 @@ fun DetailScreen(
                                                         "NERI-UI",
                                                         "tap song index=$index id=${item.id}"
                                                     )
-                                                    val full = ui.tracks
+                                                    val full = tracks
                                                     val itemKey = item.stableKey()
                                                     val pos = full.indexOfFirst { it.stableKey() == itemKey }
                                                     if (pos >= 0) onSongClick(full, pos)
@@ -873,7 +881,7 @@ fun DetailScreen(
                         selectedCount = selectedIds.size,
                         onDismissRequest = { showExportSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = ui.tracks
+                            val songs = tracks
                                 .filter { selectedIds.contains(it.id) }
                             scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromNetease",
@@ -885,7 +893,7 @@ fun DetailScreen(
                             )
                         },
                         onExportToPlaylist = { playlist ->
-                            val songs = ui.tracks
+                            val songs = tracks
                                 .filter { selectedIds.contains(it.id) }
                             scope.launchExportToLocalPlaylist(
                                 operation = "exportSongsFromNetease",
@@ -904,29 +912,27 @@ fun DetailScreen(
                         playlists = allPlaylists.filterNot {
                             LocalFilesPlaylist.isSystemPlaylist(it, context)
                         },
-                        selectedCount = ui.tracks.size,
+                        selectedCount = tracks.size,
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = ui.tracks
                             scope.launchExportToNewLocalPlaylist(
                                 operation = "createPlaylistFromNeteaseAll",
                                 context = context,
                                 snackbarHostState = snackbarHostState,
                                 repository = repo,
                                 name = name,
-                                songs = songs
+                                songs = tracks
                             )
                             showExportAllSheet = false
                         },
                         onExportToPlaylist = { playlist ->
-                            val songs = ui.tracks
                             scope.launchExportToLocalPlaylist(
                                 operation = "exportAllSongsFromNetease",
                                 context = context,
                                 snackbarHostState = snackbarHostState,
                                 repository = repo,
                                 target = playlist,
-                                songs = songs
+                                songs = tracks
                             )
                             showExportAllSheet = false
                         }

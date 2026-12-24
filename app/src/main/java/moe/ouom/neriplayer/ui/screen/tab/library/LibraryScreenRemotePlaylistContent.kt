@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -60,7 +59,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -98,6 +96,16 @@ import androidx.compose.material3.TabRowDefaults
 import androidx.compose.runtime.key
 import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+
+@Composable
+private fun LibraryTabText(tab: LibraryTab) = Row(verticalAlignment = Alignment.CenterVertically) {
+    libraryTabIcon(tab)?.let { Icon(it, contentDescription = null, Modifier.padding(end = 6.dp).size(18.dp)) }
+    Text(libraryTabLabel(tab))
+}
 
 /**
  * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 保存新顺序，
@@ -130,11 +138,12 @@ internal fun LibraryMainTabs(
     ) {
         if (NeriDesign.isClean) {
             CleanSegmentedTabs(
-                labels = shownTabs.map { stringResource(it.labelResId) },
+                labels = shownTabs.map { libraryTabLabel(it) },
                 selectedIndex = shownSelectedIndex,
                 onSelected = selectShownTab,
                 modifier = Modifier.weight(1f),
-                reorder = reorder
+                reorder = reorder,
+                icons = shownTabs.map { libraryTabIcon(it) }
             )
         } else AdvancedGlassSurface(
             role = AdvancedGlassRole.ScreenTopTab,
@@ -176,7 +185,7 @@ internal fun LibraryMainTabs(
                                 modifier = accessibilityModifier,
                                 selectedContentColor = MaterialTheme.colorScheme.primary,
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { Text(stringResource(tab.labelResId)) }
+                                text = { LibraryTabText(tab) }
                             )
                         }
                     }
@@ -203,7 +212,7 @@ internal fun YouTubeMusicPlaylistList(
     }
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
     val favorites by favoriteRepo.favorites.collectAsStateWithLifecycle()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var menuPlaylist by remember { mutableStateOf<YouTubeMusicPlaylist?>(null) }
 
     fun copyToClipboard(label: String, text: String) {
@@ -390,10 +399,7 @@ internal fun YouTubeMusicPlaylistList(
                                         songs = emptyList()
                                     )
                                 }
-                                AppFeedback.show(
-                                    context = context,
-                                    message = toastMessage
-                                )
+                                AppFeedback.show(context = context, message = toastMessage)
                             }
                         }
                     )
@@ -413,6 +419,7 @@ internal fun YouTubeMusicPlaylistList(
                             }
                         )
                     }
+                    ModMenuItems(playlist.modSubject()) { menuPlaylist = null }
                 }
             }
         }
@@ -566,7 +573,7 @@ internal fun BiliPlaylistList(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .animateItem()
                     .clip(cardShape)
-                    .clickable { onClick(pl) }
+                    .modClickable({ pl.modSubject() }) { onClick(pl) }
             ) {
                 ListItem(
                     headlineContent = { Text(pl.title) },

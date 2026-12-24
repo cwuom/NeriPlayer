@@ -1,0 +1,25 @@
+{
+  "name": "分享时带一句话",
+  "description": "分享歌曲时换上自己喜欢的说法",
+  "settings": {
+    "style": "说法",
+    "plain": "简单",
+    "warm": "热情",
+    "time": "跟着时间",
+    "link": "带上链接"
+  },
+  "song": {
+    "full": "{artist} 的《{title}》",
+    "title": "《{title}》"
+  },
+  "words": {
+    "plain": "{song}",
+    "warm": "你一定要听听{song}",
+    "time": {
+      "morning": "早上好，来听{song}",
+      "afternoon": "下午听{song}",
+      "evening": "今晚在听{song}",
+      "night": "睡不着，在听{song}"
+    }
+  }
+}
