@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -39,6 +41,7 @@ class LibraryModTabReturnTest {
     private var tabs by mutableStateOf(order(builtIn + music, loaded = true))
     private var inPlaylist by mutableStateOf(false)
     private lateinit var pager: PagerState
+    private lateinit var scope: CoroutineScope
 
     private fun order(tabs: List<LibraryTab>, loaded: Boolean) = LibraryTabOrder(tabs, loaded, customized = false, save = { true }, reset = { true })
 
@@ -48,6 +51,7 @@ class LibraryModTabReturnTest {
         val holder = rememberSaveableStateHolder()
         if (!inPlaylist) holder.SaveableStateProvider("library") {
             val shown = tabs.tabs
+            scope = rememberCoroutineScope()
             pager = rememberPagerState(libraryTabPageOf(shown, selected)) { shown.size }
             keepPagerOnTabAcrossReorder(pager, shown, holdTab = selected != null)
             LibraryPagerTabSync(pager, tabs, selected) { selected = it }
@@ -97,7 +101,7 @@ class LibraryModTabReturnTest {
 
     @Test
     fun `another tab tapped while waiting is kept`() = leavesWhileWaiting {
-        rule.runOnIdle { tabs.chooseEarly(1) { selected = it } }
+        rule.runOnIdle { tabs.open(1, pager, scope) { selected = it } }
     }
 
     /** 刚打开应用时用户排的顺序还没读出来，这时已经滑到了别处 */
@@ -113,12 +117,6 @@ class LibraryModTabReturnTest {
         rule.waitForIdle()
         assertEquals(LibraryTab.FAVORITE, selected)
         assertEquals(LibraryTab.FAVORITE, tabs.tabs[pager.currentPage])
-    }
-
-    @Test
-    fun `a tap is left to the pager once everything is known`() {
-        order(builtIn, loaded = true).chooseEarly(1) { selected = it }
-        assertEquals(music, selected)
     }
 
     @Test

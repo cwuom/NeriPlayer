@@ -29,17 +29,19 @@ internal class ModRadioStation(
 
     fun canStart(mode: ModRadioMode): Boolean = radio.canStart(mode.modId, mode.seed)
 
-    fun start(mode: ModRadioMode) {
-        if (accountOf(mode) == null) return
+    /** 返回 false 说明刚刚退出了登录，或者收回了权限，没有开始 */
+    fun start(mode: ModRadioMode): Boolean {
+        if (accountOf(mode) == null) return false
         wanted = mode
         station.start(mode)
+        return true
     }
 
     fun stop() = station.stop()
 
-    /** 只停这个模组的。它的还没开播时，别的音源正在放的不受影响 */
+    /** 只停这个模组的，别的音源正在放或者正在开播的都不受影响 */
     fun stopOf(modId: String) {
-        if (state.value.mode?.modId == modId) station.stopExcept { it.modId != modId }
+        if (state.value.mode?.modId == modId) station.stopExcept { it.modId != modId } else station.forget { it.modId == modId }
     }
 
     /**

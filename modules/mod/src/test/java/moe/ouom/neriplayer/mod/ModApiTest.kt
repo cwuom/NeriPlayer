@@ -113,18 +113,23 @@ class ModApiTest {
         assertEquals(3, host.calls.size)
     }
 
-    /** 种子会交给模组自己的音源，没有读取媒体库的权限时不能靠猜编号知道歌单里有什么 */
+    /** 种子会交给模组自己的音源，没有读取媒体库的权限时不能靠猜编号知道歌单里有什么，也不能知道别的模组看到了什么 */
     @Test
-    fun aGuessedSongIsNotLookedUpInThePlaylistsForARadio() = runBlocking {
+    fun aGuessedSongIsNotTakenForARadio() = runBlocking {
         val guess = ModSongs.describe(host.localSong).let { "{ id: ${it["id"]}, source: ${it["source"]} }" }
-        install("return await neri.player.startRadio($guess).then(() => 'found', (error) => error.message)")
+        install(
+            """
+            const start = (song) => neri.player.startRadio(song).then(() => 'started', (error) => error.message)
+            const queue = await neri.player.queue()
+            return [await start($guess), await start(queue.items[1])]
+            """
+        )
         manager.setGranted(ID, ModPermission.LibraryRead, false)
-        val refused = "${click()}"
-        assertTrue(refused, "unknown song" in refused)
-        assertEquals(emptyList<String>(), host.calls.toList())
-        manager.setGranted(ID, ModPermission.LibraryRead, true)
-        assertEquals("\"found\"", "${click()}")
+        val answers = "${click()}"
+        assertTrue(answers, "unknown song" in answers && answers.endsWith("\"started\"]"))
         assertEquals(listOf("radio:$ID:我的录音"), host.calls.toList())
+        manager.setGranted(ID, ModPermission.LibraryRead, true)
+        assertEquals("""["started","started"]""", "${click()}")
     }
 
     @Test

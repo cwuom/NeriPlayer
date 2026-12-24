@@ -90,7 +90,7 @@ class ModRadioStationTest {
         station.start(other)
         runCurrent()
         station.start(seeded)
-        station.stopOf("c.d")
+        station.stopOf("x.y")
         assertEquals("only the one being started is shown", ModRadioState(seeded, starting = true), station.state.value)
         station.stopOf("a.b")
         assertEquals(ModRadioState(other), station.state.value)
@@ -102,6 +102,24 @@ class ModRadioStationTest {
         station.start(ModRadioMode("c.d", song("seed")))
         station.stopOf("c.d")
         assertEquals("both were its own", ModRadioState(), station.state.value)
+    }
+
+    /** 换台时旧的那个说过不放了，新的没开起来也不能再把它接回来 */
+    @Test
+    fun aRadioStoppedWhileAnotherStartsDoesNotComeBack() = runTest {
+        val station = station()
+        val other = ModRadioMode("c.d")
+        for (stopped in listOf(false, true)) {
+            offline = false
+            assertTrue(station.start(other))
+            runCurrent()
+            offline = true
+            station.start(seeded)
+            if (stopped) station.stopOf("c.d")
+            assertEquals(ModRadioState(seeded, starting = true), station.state.value)
+            runCurrent()
+            assertEquals("stopped: $stopped", ModRadioState(other.takeUnless { stopped }), station.state.value)
+        }
     }
 
     @Test
@@ -137,6 +155,7 @@ class ModRadioStationTest {
         val allowed = checkNotNull(mod).let { it.copy(manifest = it.manifest.copy(permissions = listOf("player.control")), grants = setOf("player.control")) }
         station.start(seeded.copy(byScript = true))
         assertNull("it was never allowed to", station.state.value.mode)
+        assertFalse(station.start(seeded.copy(byScript = true)))
         mod = allowed
         station.start(seeded.copy(byScript = true))
         assertTrue(station.state.value.starting)

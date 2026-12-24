@@ -143,18 +143,17 @@ internal class SongOperations(
         input.text("id").toLongOrNull() ?: throw IOException("there is no such playlist")
 
     private suspend fun song(mod: InstalledMod, input: JsonElement): SongItem =
-        find(mod, listOfNotNull((input as? JsonObject)?.get("song"))).firstOrNull() ?: throw IOException(UNKNOWN_SONG)
+        find(mod, listOfNotNull(written(input))).firstOrNull() ?: throw IOException(UNKNOWN_SONG)
 
-    /**
-     * 从哪首开始放相近的，没写时为空。这首歌会原样交给模组自己的音源，所以没有读取媒体库的权限时只认已经给过模组的歌，
-     * 不然拿编号来试，就能知道用户的歌单里有什么
-     */
-    private suspend fun seed(mod: InstalledMod, input: JsonElement): SongItem? {
-        if (input.primitive("song") == JsonNull) return null
-        if (mod.isGranted(ModPermission.LibraryRead)) return song(mod, input)
-        val given = listOfNotNull((input as? JsonObject)?.get("song"))
-        return book.find(mod, given) { emptyList() }.firstOrNull() ?: throw IOException(UNKNOWN_SONG)
-    }
+    private fun written(input: JsonElement): JsonElement? = (input as? JsonObject)?.get("song")
+
+    /** 从哪首开始放相近的，没写时为空 */
+    private suspend fun seed(mod: InstalledMod, input: JsonElement): SongItem? =
+        if (input.primitive("song") == JsonNull) null else if (mod.isGranted(ModPermission.LibraryRead)) song(mod, input) else given(mod, input)
+
+    /** 种子会原样交给模组自己的音源，没有读取媒体库的权限时不能拿编号来试，不然就知道用户的歌单里有什么 */
+    private fun given(mod: InstalledMod, input: JsonElement): SongItem =
+        written(input).let { if (it is JsonObject) book.given(mod, it) else null } ?: throw IOException(UNKNOWN_SONG)
 
     private suspend fun songs(mod: InstalledMod, input: JsonElement): List<SongItem> {
         val values = input.list("songs")
