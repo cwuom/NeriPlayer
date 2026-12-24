@@ -224,6 +224,7 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 ### Modlardan gelen kaynaklar
 
 - Kurduğunuz veya yazdığınız kaynak Keşfet, Kitaplık ve aramada görünür. Hesap gerekiyorsa **Ayarlar → Hesaplar** bölümünden oturum açın.
+- Kaynak kendi listelerine şarkı eklemeyi destekliyorsa oynatıcıdaki **Çalma listesine ekle** penceresinin üstünde ayrı bir grubu olur; oradan bir liste seçin veya yenisini oluşturun. Birden çok şarkı için önce şarkıları seçin, sonra menüyü kullanın.
 - Neyin aranıp çalınabileceğine ve listelerinin değiştirilip değiştirilemeyeceğine her mod kendisi karar verir. Uygulama hiçbir kaynak içermez ve önermez, bkz. [Modları kullanma](#modları-kullanma).
 
 ### Yerel Sesler

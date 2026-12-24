@@ -236,6 +236,7 @@ See [Using mods](#using-mods) for how to use them and what to look out for.
 ### Sources from mods
 
 - A source you installed or wrote appears in Explore, Library and search. If it needs an account, sign in under Settings → Accounts.
+- If a source lets you add songs to its playlists, it has a group of its own at the top of "Add to playlist" on the player page. Open it to pick a playlist or make a new one. For several songs, select them first and use the menu.
 - Each mod decides what it can search and play and whether its playlists can be changed. The app ships and recommends no sources, see [Using mods](#using-mods).
 
 ### Local Audio
