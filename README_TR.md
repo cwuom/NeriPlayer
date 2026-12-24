@@ -181,6 +181,17 @@ Uygulamanın arayüzü Türkçe dahil 15 dildedir. Dili **Ayarlar → Dil ve iç
 
 ## Kullanırken nasıl
 
+### Ana sayfa: kaldığınız yerden devam edin ya da yeni bir şey bulun
+
+Uygulamayı açtığınızda en son dinlediğiniz çalma listeleri en üsttedir, bir dokunuşla devam edersiniz. Altında günlük öneriler, Özel Radyo, Kişisel Radar ve önerilen çalma listeleri yer alır.
+
+<img src="docs/images/readme/home-en.webp" width="100%" alt="Noel simgeleriyle ana sayfadan üç ekran: devam et, günlük öneriler ve Özel Radyo, ardından Kişisel Radar ve radar listeleri, son olarak koyu temada önerilen çalma listeleri" />
+
+- **Seçmekle uğraşmayın**: **Günlük öneriler** kartında **Tümünü çal** düğmesine dokunun ya da bir ruh hâli veya ortam seçin, Özel Radyo çalmaya devam eder. Bu iki kart NetEase Cloud Music hesabınızla giriş yapınca görünür
+- **Çin anakarası dışında**: bölge uluslararası olarak ayarlıysa ana sayfada bunların yerine YouTube Music önerileri görünür
+- **Kendinize göre düzenleyin**: **Ayarlar → Ana sayfa ve kitaplık** bölümünde sırayı değiştirin, istemediklerinizi gizleyin
+- **Özel günlerde süslenir**: resimlerde Noel görünümü var. O günlerde başlık, selamlama ve alt çubuktaki simgeler kendiliğinden değişir. İstemezseniz **Ayarlar → Modlar** bölümünden kapatın
+
 ### Her yerdeki şarkılar yan yana
 
 Sevdiğiniz şarkılar çoğu zaman birkaç uygulamaya dağılmıştır. NeriPlayer'da bir şarkı YouTube Music'ten, sonraki Bilibili'den, ondan sonraki de telefonunuzdaki kayıpsız bir dosyadan gelebilir, hepsi aynı kuyrukta çalar. Favoriler, sözler, ses efektleri ve oynatıcı da ortaktır. Tek bir şarkı için uygulama değiştirmeniz gerekmez.

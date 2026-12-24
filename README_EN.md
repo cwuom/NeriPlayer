@@ -194,6 +194,17 @@ The app speaks 15 languages. Change the language under Settings → Language and
 
 ## What it is like to use
 
+### Home: pick up where you left off, or find something new
+
+Open the app and the playlists you played last are at the top, one tap away. Below them come Daily Picks, Private Radio, Personal Radar, and recommended playlists for when you want something new.
+
+<img src="docs/images/readme/home-en.webp" width="100%" alt="Three screenshots of Home with Christmas icons: Continue, Daily Picks and Private Radio, then Personal Radar and radar playlists, then recommended playlists in the dark theme" />
+
+- **No need to choose**: tap **Play all** in Daily Picks, or pick a mood or a scene and Private Radio keeps going. Both cards appear once you sign in to NetEase Cloud Music
+- **Outside mainland China**: with the region set to International, Home shows YouTube Music recommendations instead
+- **Arrange it**: change the order of the sections, or hide some, under **Settings → Home and library**
+- **Dressed for the season**: the pictures show Christmas. On festival days the title, the greeting, and the navigation icons change by themselves. Turn off **Festivals** under **Settings → Mods** if you prefer the plain look
+
 ### Songs from everywhere, side by side
 
 The songs you like are often spread over several apps. In NeriPlayer, one song can come from YouTube Music, the next from Bilibili, and the one after that from a lossless file on your phone, all in the same queue. Favorites, lyrics, sound effects, and the player are shared too, so you do not have to switch apps for one song.
