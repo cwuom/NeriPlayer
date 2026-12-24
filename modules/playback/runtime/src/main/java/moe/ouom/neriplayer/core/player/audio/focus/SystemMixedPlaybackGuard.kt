@@ -38,7 +38,8 @@ internal class SystemMixedPlaybackGuard(
     private val context = context.applicationContext
     private val audioManager = context.applicationContext.getSystemService(AudioManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
-    private val check = Runnable(::checkOtherApps)
+    private val confirm = Runnable(::confirmOwnSound)
+    private val pauseCheck = Runnable(::pauseIfOthersKeepPlaying)
     private val callback = object : AudioManager.AudioPlaybackCallback() {
         override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) =
             onMediaCountChanged(configs.mediaCount())
@@ -48,6 +49,11 @@ internal class SystemMixedPlaybackGuard(
     private var lastMediaCount = 0
     /** 开始播放时别的应用已有的媒体声音数，之后只随它们停下而减少；不肯让出声音的应用不能让音乐反复暂停 */
     private var toleratedOthers = 0
+    /** 上次确认过的 [toleratedOthers]；自己的声音先于播放状态停下时会少算一个，要退回到这个值 */
+    private var confirmedTolerated = 0
+    /** 自己的声音已经出现在播放列表里，可以从总数里扣掉 */
+    private var ownSoundCounted = false
+    private var pauseCheckPending = false
     private var othersBeforeStart: Int? = null
     private var stoppedAtMs: Long? = null
     private var yielding = false
@@ -90,7 +96,8 @@ internal class SystemMixedPlaybackGuard(
     }
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
-        if (watching && isPlaying) scheduleCheck()
+        if (!watching) return
+        if (isPlaying) scheduleConfirm() else forgetOwnSound()
     }
 
     fun stop() = stopWatching()
@@ -102,10 +109,11 @@ internal class SystemMixedPlaybackGuard(
         // 切歌时会短暂停一下，这期间冒出来的声音仍要算作别的应用新开始的
         if (!stoppedJustNow()) toleratedOthers = othersBeforeStart ?: Int.MAX_VALUE
         lowerTolerated(othersWhileSilent(lastMediaCount))
+        confirmedTolerated = toleratedOthers
         othersBeforeStart = null
         watching = true
         audioManager.registerAudioPlaybackCallback(callback, handler)
-        scheduleCheck()
+        scheduleConfirm()
     }
 
     private fun stopWatching() {
@@ -113,30 +121,71 @@ internal class SystemMixedPlaybackGuard(
         yielding = false
         if (!watching) return
         watching = false
-        handler.removeCallbacks(check)
+        forgetOwnSound()
         audioManager.unregisterAudioPlaybackCallback(callback)
     }
 
     private fun onMediaCountChanged(count: Int) {
         if (count == lastMediaCount) return
         lastMediaCount = count
-        lowerTolerated(othersWhileSilent(count))
-        scheduleCheck()
+        if (!ownSoundCounted) {
+            // 自己的声音可能还没出现，扣掉它会少算别的应用
+            lowerTolerated(othersWhileSilent(count))
+            return
+        }
+        val others = othersWhilePlaying(count)
+        if (others < toleratedOthers) scheduleConfirm()
+        lowerTolerated(others)
+        updatePauseCheck(others)
     }
 
-    private fun scheduleCheck() {
-        handler.removeCallbacks(check)
-        handler.postDelayed(check, SETTLE_MS)
+    private fun scheduleConfirm() {
+        handler.removeCallbacks(confirm)
+        handler.postDelayed(confirm, SETTLE_MS)
     }
 
-    private fun checkOtherApps() {
+    private fun confirmOwnSound() {
         // 缓冲时自己的声音也停着，数量对不上，等真正出声后再看
-        if (!watching || !port.isPlaying()) return
-        val others = (othersWhileSilent(activeMediaCount()) - port.playerSoundCount()).coerceAtLeast(0)
-        val tolerated = toleratedOthers
+        if (!port.isPlaying()) return
+        ownSoundCounted = true
+        val others = othersWhilePlaying(activeMediaCount())
+        lowerTolerated(others)
+        confirmedTolerated = toleratedOthers
+        updatePauseCheck(others)
+    }
+
+    /** 从第一次多出声音时开始计时，只有多出的声音全都停下才取消，别的声音时有时无不影响 */
+    private fun updatePauseCheck(others: Int) {
+        if (others <= toleratedOthers) {
+            cancelPauseCheck()
+        } else if (!pauseCheckPending) {
+            pauseCheckPending = true
+            handler.postDelayed(pauseCheck, SETTLE_MS)
+        }
+    }
+
+    private fun cancelPauseCheck() {
+        pauseCheckPending = false
+        handler.removeCallbacks(pauseCheck)
+    }
+
+    private fun forgetOwnSound() {
+        handler.removeCallbacks(confirm)
+        cancelPauseCheck()
+        ownSoundCounted = false
+        toleratedOthers = confirmedTolerated
+        lowerTolerated(othersWhileSilent(activeMediaCount()))
+    }
+
+    private fun pauseIfOthersKeepPlaying() {
+        pauseCheckPending = false
+        val others = othersWhilePlaying(activeMediaCount())
+        val before = toleratedOthers
+        if (!port.isPlaying() || others <= before) return
         toleratedOthers = others
-        if (others <= tolerated || !shouldGuard()) return
-        NPLogger.i(TAG, "pause because another app started playing, others=$others before=$tolerated")
+        confirmedTolerated = others
+        if (!shouldGuard()) return
+        NPLogger.i(TAG, "pause because another app started playing, others=$others before=$before")
         yielding = true
         port.pauseForOtherApp()
     }
@@ -147,6 +196,9 @@ internal class SystemMixedPlaybackGuard(
 
     private fun othersWhileSilent(mediaCount: Int): Int =
         (mediaCount - port.silentAnchorCount()).coerceAtLeast(0)
+
+    private fun othersWhilePlaying(mediaCount: Int): Int =
+        (othersWhileSilent(mediaCount) - port.playerSoundCount()).coerceAtLeast(0)
 
     private fun shouldGuard(): Boolean = !port.allowsMixedPlayback() && systemSwitch() == "1"
 

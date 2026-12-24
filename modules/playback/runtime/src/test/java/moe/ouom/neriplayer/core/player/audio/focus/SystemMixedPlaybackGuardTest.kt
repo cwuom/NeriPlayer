@@ -75,6 +75,58 @@ class SystemMixedPlaybackGuardTest {
     }
 
     @Test
+    fun `another sound that comes and goes does not put off the pause`() {
+        startMusic()
+        sounds(OWN, OTHER)
+        idle(500)
+        sounds(OWN, OTHER, OTHER)
+        idle(400)
+        assertEquals(0, port.pauses)
+        sounds(OWN, OTHER)
+        idle(200)
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `short sounds with silence in between never pause the music`() {
+        startMusic()
+        repeat(5) {
+            sounds(OWN, OTHER)
+            idle(600)
+            sounds(OWN)
+            idle(600)
+        }
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `an app that takes over right after a tolerated one stops is noticed`() {
+        sounds(OTHER)
+        startMusic(OWN, OTHER)
+        sounds(OWN)
+        idle(200)
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `a tolerated app stays tolerated when our sound stops just before the state says so`() {
+        sounds(OTHER)
+        startMusic(OWN, OTHER)
+        sounds(OTHER)
+        port.playing = false
+        guard.onIsPlayingChanged(false)
+        idle(300)
+
+        port.playing = true
+        sounds(OWN, OTHER)
+        guard.onIsPlayingChanged(true)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
     fun `sounds that are not media are ignored`() {
         startMusic()
         sounds(OWN, AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.USAGE_GAME)
@@ -191,6 +243,8 @@ class SystemMixedPlaybackGuardTest {
     fun `an app that starts while the song is buffering pauses it once it sounds`() {
         startMusic()
         port.playing = false
+        guard.onIsPlayingChanged(false)
+        sounds()
         sounds(OTHER)
         settle()
         assertEquals(0, port.pauses)
@@ -297,7 +351,8 @@ class SystemMixedPlaybackGuardTest {
         Settings.System.putInt(application.contentResolver, "multi_sounds_play", if (on) 1 else 0)
     }
 
-    private fun settle() = idle(1_100)
+    /** 先等自己的声音确认，再等别的声音持续满一秒 */
+    private fun settle() = idle(2_100)
 
     private fun idle(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
 
