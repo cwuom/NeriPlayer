@@ -7,10 +7,12 @@ import Testing
 /// 模组画出来的东西里，由界面自己算的那几样
 @MainActor
 struct ModLookTests {
-    private static let songs = (0..<5).map { index in
+    private static let songs = (0..<5).map { song($0) }
+
+    private static func song(_ index: Int, blocked: String? = nil) -> Song {
         Song(
             platform: .netease, id: "\(index)", title: "Song \(index)", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
-            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: blocked
         )
     }
 
@@ -33,6 +35,25 @@ struct ModLookTests {
     }
 
     /// 拖得够远就去换歌；歌真的换过来以后，停着的那张换了序号，画面上没有动
+    /// 摆的时候宽度收窄成最长的那一行，折成几行必须和量的时候一样，不然会压住下面的内容
+    @Test func rowsBreakTheSameWayWhenTheWidthShrinksToTheLongestRow() {
+        let widths: [CGFloat] = [59.7, 59.7, 76.3, 59.7, 59.7, 92.9, 59.7], gap: CGFloat = 8.1
+        let rows = ModFlow.rows(widths, in: 340, gap: gap)
+        #expect(rows == [[0, 1, 2, 3], [4, 5, 6]])
+        let longest = rows.map { $0.reduce(-gap) { $0 + widths[$1] + gap } }.max() ?? 0
+        #expect(ModFlow.rows(widths, in: longest, gap: gap) == rows)
+        #expect(ModFlow.rows(widths, in: longest - 1, gap: gap).count == 3)
+        #expect(ModFlow.rows([500, 20], in: 100, gap: 8) == [[0], [1]])
+        #expect(ModFlow.rows([], in: 100, gap: 8).isEmpty)
+    }
+
+    @Test func aListIsRefusedOnlyWhenNothingInItPlays() {
+        let blocked = Self.song(0, blocked: "这首歌下架了")
+        #expect([blocked, blocked].refusal == "这首歌下架了")
+        #expect([blocked, Self.songs[1]].refusal == nil)
+        #expect([Song]().refusal == nil)
+    }
+
     @Test func aLongDragChangesTheSong() {
         let deck = deck(at: 2)
         var asked: [Bool] = []

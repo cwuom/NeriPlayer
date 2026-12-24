@@ -193,8 +193,13 @@ class PlayerController internal constructor(
     // region 界面操作
 
     /** [playlistId] 是这些歌所在的本地歌单，不是从本地歌单放的传 0；[source] 是平台上的那一页，没有就不传 */
-    fun play(songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long = 0, source: CollectionRef? = null) =
-        begin(songs, startIndex, shuffle, playlistId, source, isFromMod = false)
+    fun play(songs: List<Song>, startIndex: Int, shuffle: Boolean, playlistId: Long = 0, source: CollectionRef? = null) {
+        val playable = songs.filter { it.blockedReason == null }
+        if (playable.isEmpty()) return
+        // 模组说放不了的不进队列，不然放到它时会停下来。从它开始放就换成后面那首
+        val start = startIndex - songs.take(startIndex.coerceAtLeast(0)).count { it.blockedReason != null }
+        begin(playable, start.coerceAtMost(playable.lastIndex), shuffle, playlistId, source, isFromMod = false)
+    }
 
     /** 模组放的一批歌，不会再拿去问模组怎么排 */
     internal fun playFromMod(songs: List<Song>, index: Int) = begin(songs, index, shuffle = false, playlistId = 0, source = null, isFromMod = true)

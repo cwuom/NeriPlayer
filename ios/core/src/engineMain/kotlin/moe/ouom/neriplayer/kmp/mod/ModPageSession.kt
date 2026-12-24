@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.page.ChipsBlock
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModBars
@@ -54,8 +55,8 @@ data class ModPageLook internal constructor(
     fun isRunning(press: ModPress): Boolean = press.action.run?.let(running::contains) == true
 }
 
-/** 页面用在哪里。[CARD] 是放在别的页面里的一小块，只有开头的几块；[HOME] 当首页用 */
-enum class ModPageUse { PAGE, CARD, HOME }
+/** 页面用在哪里。[CARD] 是放在别的页面里的一小块，只有开头的几块；[HOME] 当首页用；[DIALOG] 画在弹窗里，不用登记过 */
+enum class ModPageUse { PAGE, CARD, HOME, DIALOG }
 
 /**
  * 一个打开着的模组页面，单独打开的和标签里的都用它。都在主线程调用
@@ -101,7 +102,10 @@ class ModPageSession internal constructor(
 
     /** 换了源码就是另一个版本，正开着的页面跟着重新载入 */
     private fun version(installed: List<InstalledMod>): String? = installed.firstOrNull { it.id == link.modId }
-        ?.takeIf { mod -> ModBars.pages(mod).any { it.id == link.target.page } }?.sha256
+        ?.takeIf(::offers)?.sha256
+
+    private fun offers(mod: InstalledMod): Boolean =
+        if (use == ModPageUse.DIALOG) mod.running && mod.isGranted(ModPermission.Page) else ModBars.pages(mod).any { it.id == link.target.page }
 
     /** 同时只有一处在看 */
     fun observe(onChange: (ModPageLook) -> Unit): Subscription = Subscription(scope.launch {

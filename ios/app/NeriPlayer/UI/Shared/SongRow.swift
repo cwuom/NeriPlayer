@@ -38,7 +38,7 @@ struct SongRow: View {
         let isCurrent = app.player.isCurrent(song)
         // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
         return HStack(spacing: 4) {
-            Button { if let reason = song.blockedReason { app.show("\(reason)", symbol: "exclamationmark.circle") } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
+            Button { if let reason = song.blockedReason { app.refuse(reason) } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
             Menu { SongMenu(song: song) } label: {
                 Image(systemName: "ellipsis")

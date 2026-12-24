@@ -128,6 +128,10 @@ struct SongPages: View {
                         ForEach(start..<min(start + 4, songs.count), id: \.self) { index in
                             SongRow(song: songs[index]) { app.player.play(songs, at: index) }
                         }
+                        // 整排的高度是按各列估出来的，最后一列不满四首也要占满，不然第一列的末行会被裁掉
+                        if start > 0 {
+                            ForEach(songs.count..<max(songs.count, start + 4), id: \.self) { _ in SongRow(song: songs[0]) {}.hidden() }
+                        }
                     }
                     .containerRelativeFrame(.horizontal) { width, _ in Self.columnWidth(in: width) }
                 }

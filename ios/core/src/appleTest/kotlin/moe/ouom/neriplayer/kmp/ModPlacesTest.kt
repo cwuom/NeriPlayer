@@ -130,7 +130,7 @@ internal class ModPlacesTest : ModPlayerCase() {
         runOnlyMenu(file("甲"))
         until("the question is shown") { surface.question != null }
         val question = surface.question!!
-        opened(assertNotNull(question.page)) { session ->
+        opened(assertNotNull(question.page), ModPageUse.DIALOG) { session ->
             question.session = session
             session.setSwitch("quiet", true)
             session.type("word", "夜曲")

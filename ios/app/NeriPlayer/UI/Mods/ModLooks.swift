@@ -314,15 +314,24 @@ nonisolated struct ModFlow: Layout {
     let justify: ModJustify
     let fillsWidth: Bool
 
-    private func lines(_ width: CGFloat, _ subviews: Subviews) -> [[(index: Int, size: CGSize)]] {
-        var lines: [[(index: Int, size: CGSize)]] = [], left: CGFloat = 0
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.init(width: width.isFinite ? width : nil, height: nil))
-            if lines.isEmpty || size.width > left { lines.append([]); left = width }
-            lines[lines.count - 1].append((index, size))
-            left -= size.width + gap
+    /// 每行放哪几个。量的时候给的宽度，和摆的时候按最长一行收窄的宽度，加减顺序不同会差一点点小数，要留出余量，否则摆的时候会多折一行
+    static func rows(_ widths: [CGFloat], in limit: CGFloat, gap: CGFloat) -> [[Int]] {
+        var rows: [[Int]] = [], used: CGFloat = 0
+        for (index, width) in widths.enumerated() {
+            if rows.isEmpty || used + gap + width > limit + 0.5 {
+                rows.append([index])
+                used = width
+            } else {
+                rows[rows.count - 1].append(index)
+                used += gap + width
+            }
         }
-        return lines
+        return rows
+    }
+
+    private func lines(_ width: CGFloat, _ subviews: Subviews) -> [[(index: Int, size: CGSize)]] {
+        let sizes = subviews.map { $0.sizeThatFits(.init(width: width.isFinite ? width : nil, height: nil)) }
+        return Self.rows(sizes.map(\.width), in: width, gap: gap).map { row in row.map { ($0, sizes[$0]) } }
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {

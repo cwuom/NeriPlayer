@@ -153,6 +153,28 @@ class PlayerControllerTest {
     private fun Rig.guard(vararg refused: String) = FakeGate(refused.toSet()).also { player.gate = it }
 
     @Test
+    fun songsAModCallsUnplayableStayOutOfTheQueue() = rig { rig ->
+        val mixed = songs(6).map { if (it.id in setOf("1", "3", "6")) it.copy(blockedReason = "这首歌下架了") else it }
+        fun play(index: Int): Pair<List<String>, String?> {
+            rig.player.play(mixed, index, shuffle = false)
+            runCurrent()
+            return rig.state.queue.songs.map { it.id } to rig.state.song?.id
+        }
+        assertEquals(listOf("2", "4", "5") to "4", play(3))
+        assertEquals("2", play(0).second, "播放全部从第一首放得了的开始")
+        assertEquals("4", play(2).second)
+        assertEquals("5", play(5).second, "后面没有放得了的，就放最后一首")
+
+        rig.player.play(mixed.filter { it.blockedReason != null }, 0, shuffle = false)
+        rig.player.play(emptyList(), 0, shuffle = false)
+        runCurrent()
+        assertEquals("5", rig.state.song?.id, "一首都放不了时原来的继续放")
+
+        rig.player.play(mixed, -1, shuffle = true)
+        assertEquals(setOf("2", "4", "5"), rig.state.queue.songs.mapTo(HashSet()) { it.id })
+    }
+
+    @Test
     fun aRefusedSongIsSkippedWithoutCountingAsAFailure() = rig { rig ->
         val gate = rig.guard("1", "2")
         rig.player.play(songs(4), 0, shuffle = false)

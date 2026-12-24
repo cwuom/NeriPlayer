@@ -58,6 +58,8 @@ final class PlayerModel {
     /// 说过原因的那首。没有网时每隔一会儿自己会再试，不能每次都弹
     @ObservationIgnored private var toldFailure: String?
     @ObservationIgnored var onSegmentSkipped: (() -> Void)?
+    /// 要放的歌模组都说放不了，参数是它写的原因
+    @ObservationIgnored var onRefused: ((String) -> Void)?
     @ObservationIgnored var onStateChanged: (() -> Void)?
     /// 封面和它的颜色都备好了
     @ObservationIgnored var onArtworkChanged: (() -> Void)?
@@ -98,11 +100,13 @@ final class PlayerModel {
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
     func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil) {
         toldFailure = nil
+        if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: Int32(index), shuffle: false, playlistId: playlist, source: source)
     }
 
     func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
         toldFailure = nil
+        if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: -1, shuffle: true, playlistId: playlist, source: source)
     }
 
@@ -212,4 +216,9 @@ final class PlayerModel {
             onArtworkChanged?()
         }
     }
+}
+
+extension [Song] {
+    /// 模组说一首都放不了时的原因，只要有一首能放就是空
+    var refusal: String? { allSatisfy { $0.blockedReason != nil } ? first?.blockedReason : nil }
 }

@@ -268,6 +268,7 @@ final class AppModel {
             guard let self, !Router.shared.showsPlayer else { return }
             show(modReason(kind, song) ?? kind.text, symbol: kind.symbol)
         }
+        player.onRefused = { [weak self] in self?.refuse($0) }
         player.onSkipped = { [weak self] song, reason in
             if reason == .unknown {
                 self?.show("已跳过《\(song.title)》，这首暂时放不了", symbol: "forward.end")
@@ -600,14 +601,19 @@ final class AppModel {
     }
 
     func playNext(_ songs: [Song]) {
-        core.player.playNext(songs: songs)
+        if let reason = songs.refusal { return refuse(reason) }
+        core.player.playNext(songs: songs.filter { $0.blockedReason == nil })
         show("接下来播放", symbol: "text.line.first.and.arrowtriangle.forward")
     }
 
     func enqueue(_ songs: [Song]) {
-        core.player.append(songs: songs)
+        if let reason = songs.refusal { return refuse(reason) }
+        core.player.append(songs: songs.filter { $0.blockedReason == nil })
         show("已加入播放列表", symbol: "text.append")
     }
+
+    /// 模组说放不了，照它写的原因告诉用户
+    func refuse(_ reason: String) { show("\(reason)", symbol: "exclamationmark.circle") }
 
     func download(_ songs: [Song]) {
         let remote = songs.filter { $0.isRemote && !downloads.isDownloaded($0) }

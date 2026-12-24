@@ -246,7 +246,7 @@ private struct ModDialogPage: View {
     let link: ModPageLink
 
     var body: some View {
-        ModPageHolder(link: link) { model in
+        ModPageHolder(link: link, use: .dialog) { model in
             ModPageContent(model: model)
                 .onAppear { question.session = model.session }
                 .onChange(of: model.look?.isFinished) { _, isFinished in if isFinished == true { question.finish() } }
