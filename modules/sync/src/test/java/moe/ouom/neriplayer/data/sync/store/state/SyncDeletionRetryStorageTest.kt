@@ -25,6 +25,13 @@ class SyncDeletionRetryStorageTest {
     )
 
     @Test
+    fun `removing several recent play records retries pending memory state durably`() = verifyRemovalRetry(
+        seed = { it.addRecentPlayDeletions(listOf(SyncRecentPlayDeletion(songId = 7, album = "netease", deletedAt = 20))) },
+        remove = { it.removeRecentPlayDeletions(it.getRecentPlayDeletions().toSet()) },
+        state = { it.getRecentPlayDeletions() }
+    )
+
+    @Test
     fun `usage removal retries pending memory state durably`() = verifyRemovalRetry(
         seed = { it.addPlaylistUsageDeletion("local:7", 20) },
         remove = { it.removePlaylistUsageDeletion("local:7") },

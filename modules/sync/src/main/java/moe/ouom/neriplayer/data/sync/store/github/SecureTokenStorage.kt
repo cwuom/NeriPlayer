@@ -175,6 +175,8 @@ class SecureTokenStorage internal constructor(
 
     fun removeRecentPlayDeletion(identity: SongIdentity) = recent.removeRecentPlayDeletion(identity)
 
+    fun removeRecentPlayDeletions(deletions: Set<SyncRecentPlayDeletion>) = recent.removeRecentPlayDeletions(deletions)
+
     fun getPlaylistUsageDeletions(): Map<String, Long> = usage.getPlaylistUsageDeletions()
 
     fun getPlaylistUsageDeletionsConfirmed(): Map<String, Long> = usage.getPlaylistUsageDeletionsConfirmed()

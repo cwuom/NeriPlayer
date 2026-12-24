@@ -773,7 +773,8 @@ class PlayHistoryRepository private constructor(
     internal suspend fun mergeRestoredHistory(entries: List<PlayedEntry>) = withContext(Dispatchers.IO) {
         historyMutex.withLock {
             if (!ensureInitializedLocked()) throw IOException("Cannot restore unknown play history", initialLoadFailure)
-            val merged = (entries + _history.value)
+            val restored = entries.outliveDeletions(storage.getRecentPlayDeletions(), current = _history.value)
+            val merged = (restored.entries + _history.value)
                 .sortedByDescending { it.playedAt }
                 .distinctBy { it.identityKey().stableKey() }
             // 备份恢复必须确认主存提交，不能沿用播放记账的暂存容错
@@ -781,6 +782,8 @@ class PlayHistoryRepository private constructor(
             currentCoroutineContext().ensureActive()
             _history.value = merged
             pendingUiChanges = false
+            // 历史存好了再清。中途断掉也不要紧，留下的记录比恢复后的时间旧，删不掉它们
+            if (restored.outlived.isNotEmpty()) storage.removeRecentPlayDeletions(restored.outlived)
         }
     }
 
@@ -802,10 +805,6 @@ class PlayHistoryRepository private constructor(
             pendingUiChanges = false
             true
         }
-    }
-
-    private fun PlayedEntry.identityKey(): SongIdentity {
-        return SongIdentity(id, album, localFilePath ?: mediaUri)
     }
 
     private fun SongItem.identityKey(): SongIdentity {
