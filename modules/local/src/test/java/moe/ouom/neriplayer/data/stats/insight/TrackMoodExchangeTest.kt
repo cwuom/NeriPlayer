@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackBucketOrder
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -292,7 +293,7 @@ class TrackMoodExchangeTest {
             phone.stats.captureSyncSnapshot(sink)
             sink.seal().use { source ->
                 val broken = object : SyncPlaybackSource by source {
-                    override fun openBuckets() = throw IOException("cut short")
+                    override fun openBuckets(order: SyncPlaybackBucketOrder) = throw IOException("cut short")
                 }
                 assertTrue(runCatching { restored.stats.applyMergedStats(broken, 0) }.exceptionOrNull() is IOException)
             }
