@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.kmp.mod.ModPageSession
 import moe.ouom.neriplayer.kmp.mod.ModPageUse
 import moe.ouom.neriplayer.kmp.mod.ModPart
 import moe.ouom.neriplayer.kmp.mod.ModQuestionKind
+import moe.ouom.neriplayer.kmp.mod.ModSource
 import moe.ouom.neriplayer.kmp.mod.ModTone
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -187,6 +188,45 @@ internal class ModPlacesTest : ModPlayerCase() {
         assertFalse(look!!.isGone)
     }
 
+    @Test
+    fun aPageCanLookLikeTheHomePage() = withPlayer {
+        val id = install(script("front", listOf("ui.page"), NEAT))
+        until("the pages are listed") { mod(id).pages.isNotEmpty() }
+        val link = mod(id).pages.single().link
+        opened(link) { session ->
+            assertEquals(24.0, look!!.inset)
+            val heading = parts[0] as ModPart.Heading
+            session.act(assertNotNull(heading.press))
+            until("the whole line can be pressed") { "more" in said(id) }
+
+            // 首尾留的空跟着一起滑，不能算在外面那一层上
+            val row = parts[1] as ModPart.Box
+            assertEquals(listOf(4f, 20f, 4f, 20f), row.slidingEdges?.run { listOf(top, right, bottom, left) })
+            assertEquals(0f to 6f, row.style.padding.left to row.style.blur)
+            assertNull((parts[2] as ModPart.Box).slidingEdges, "竖着排的不会左右滑")
+        }
+        opened(link, ModPageUse.CARD) { assertNull(look!!.inset, "放在别的页面里时跟着那一页") }
+    }
+
+    @Test
+    fun aSourceCanDrawItsOwnTab() = withPlayer {
+        var sources = emptyList<ModSource>()
+        val listing = core.mods.sources.observe { sources = it }
+        install(script("painter", listOf("ui.page", "ui.bar", "source"), PAINTER))
+        until("the source is there") { sources.isNotEmpty() }
+        val source = sources.single()
+        assertEquals("mine" to null, source.libraryPage?.target?.page to source.explorePage)
+        assertNull(source.page, "标签还是音源的")
+        opened(assertNotNull(source.libraryPage)) { session ->
+            // 只露出前面 28 首，点了还是放整整一组
+            assertEquals(30 to 28, (parts.single() as ModPart.Songs).let { it.songs.size to it.paged })
+            assertEquals(listOf("load 1"), said(source.id))
+            session.renew()
+            until("it is loaded again") { said(source.id) == listOf("load 1", "load 2") }
+        }
+        listing.cancel()
+    }
+
     private companion object {
         const val CARD = """
             neri.ui.page({ id: 'info', title: '资料', load: ({ album }) => [
@@ -195,6 +235,23 @@ internal class ModPlacesTest : ModPlayerCase() {
               '三', '四', '五', '六'
             ] })
             neri.ui.card({ place: 'album', page: 'info', title: '资料' })
+        """
+
+        const val NEAT = """
+            neri.ui.page({ id: 'front', title: '首页', inset: 24, load: () => [
+              { type: 'heading', text: '每日推荐', onClick: () => console.log('more') },
+              { type: 'view', layout: 'row', scroll: true, style: { gap: 12, padding: [4, 20], blur: 6 }, items: ['左', '右'] },
+              { type: 'view', scroll: true, items: ['上', '下'] }
+            ] })
+        """
+
+        const val PAINTER = """
+            const track = (n) => ({ id: String(n), title: '第 ' + n + ' 首', artist: '歌手' })
+            neri.source({ name: '画家', url: async () => ({ url: 'https://cdn.example.com/a.mp3' }), playlists: async () => [],
+              playlist: async () => ({ items: [track(0)], hasMore: false }) })
+            let loads = 0
+            neri.ui.page({ id: 'mine', title: '媒体库', load: () => console.log('load ' + ++loads) || [{ type: 'songs', paged: true, items: Array.from({ length: 30 }, (_, n) => track(n)) }] })
+            neri.ui.tab({ place: 'library', page: 'mine', source: true })
         """
 
         const val FRONT = "neri.ui.page({ id: 'front', title: '我的首页', load: () => ['你好'] }); neri.ui.home('front')"

@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.insight.SongInsights
@@ -34,6 +35,7 @@ import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.broker.ModRadioPlayer
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import okhttp3.OkHttpClient
@@ -62,6 +64,7 @@ internal fun createMods(
     val platforms = accounts(songs)
     val readAsset = { name: String -> File(config.assetsPath, name).readBytes().decodeToString() }
     lateinit var manager: ModManager
+    lateinit var radio: ModRadioStation
     fun syncedSources() = manager.mods.value.filter { it.syncs(ModSync.Likes) }.mapTo(HashSet()) { it.id }
     manager = createModManager(
         work,
@@ -71,7 +74,7 @@ internal fun createMods(
             services = ModHostServices(
                 host, HostLibrary(library, songs, edits) { syncedSources() }, screen,
                 HostPlatforms(platforms), hostUserData(screen, songs, library, listening, collections, platforms, now), HostDevice(screen),
-                ears.live, effects
+                ears.live, effects, HostRadio { radio.scripted }
             ),
             vault = KeychainModSessions(vault),
             httpClient = client,
@@ -99,7 +102,7 @@ internal fun createMods(
         val current = if (onCellular()) ModQualityPlace.CELLULAR else ModQualityPlace.WIFI
         if (place == current) ui.launch { player.qualityChanged(Platform.MOD) }
     }
-    val radio = ModRadioStation(manager, songs, player, ui) { modId, error -> deeds.failed(modId, "radio", error, error.stationNotice) }
+    radio = ModRadioStation(manager, songs, player, ui) { modId, error -> deeds.failed(modId, "radio", error, error.stationNotice) }
     val likes = ModLikes(manager, HostFavorites(library, songs, edits), now) { modId, error -> deeds.failed(modId, "like", error, ModNoticeKind.NOT_LIKED) }
     val authoring = ModAuthoring(readAsset) { config.language }
     return Mods(
@@ -116,6 +119,13 @@ internal fun createMods(
         work.launch { questions.follow() }
         work.launch { HostSignals(manager, player, songs, screen, facts, sounds::limit).follow() }
     }
+}
+
+/** 电台要用到模组系统，比它晚建好，用到时才去取 */
+private class HostRadio(private val radio: () -> ModRadioPlayer) : ModRadioPlayer {
+    override suspend fun start(modId: String, song: SongItem?) = radio().start(modId, song)
+    override suspend fun stop(modId: String) = radio().stop(modId)
+    override suspend fun phase(modId: String) = radio().phase(modId)
 }
 
 /**

@@ -3,6 +3,8 @@ import SwiftUI
 
 struct SectionTitle<Accessory: View>: View {
     private let title: Text
+    /// 能点开，标题后面带一个箭头
+    private let opens: Bool
     private let accessory: Accessory
     @Environment(\.pageInset) private var inset
 
@@ -10,14 +12,18 @@ struct SectionTitle<Accessory: View>: View {
         self.init(Text(title), accessory: accessory)
     }
 
-    init(_ title: Text, @ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
+    init(_ title: Text, opens: Bool = false, @ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
         self.title = title
+        self.opens = opens
         self.accessory = accessory()
     }
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
-            title.font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                title.font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+                if opens { Image(systemName: "chevron.forward").font(.subheadline.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true) }
+            }
             Spacer()
             accessory.font(.subheadline.weight(.medium))
         }
@@ -116,35 +122,43 @@ extension CollectionRef {
 /// 每列四首，横向翻动；屏幕宽时并排放几列
 struct SongPages: View {
     let songs: [Song]
+    /// 只露出前面这么多首
+    var most = Int.max
+    var isNumbered = false
+    /// 点了做什么，不写就从那一首开始放
+    var press: ((Int) -> Void)?
     @Environment(AppModel.self) private var app
+    @Environment(\.pageInset) private var inset
+
+    private var count: Int { min(songs.count, most) }
 
     /// 放得下几列就完整露出几列，再留一点边让人知道后面还有
-    nonisolated static func columnWidth(in width: CGFloat) -> CGFloat {
-        let columns = max(1, ((width - 40) / 340).rounded(.down))
-        return (width - 56 - 16 * (columns - 1)) / columns
+    nonisolated static func columnWidth(in width: CGFloat, inset: CGFloat = 20) -> CGFloat {
+        let columns = max(1, ((width - inset * 2) / 340).rounded(.down))
+        return (width - inset * 2 - 16 - 16 * (columns - 1)) / columns
     }
 
     var body: some View {
         // 横向的懒加载列表估出来的高度常常偏小，最后一行会被裁掉。先按第一列的真实高度占好地方
-        column(0).hidden().padding(.horizontal, 20).frame(maxWidth: .infinity).overlay {
+        column(0).hidden().padding(.horizontal, inset).frame(maxWidth: .infinity).overlay {
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(Array(stride(from: 0, to: songs.count, by: 4)), id: \.self) { start in
-                        column(start).containerRelativeFrame(.horizontal) { width, _ in Self.columnWidth(in: width) }
+                    ForEach(Array(stride(from: 0, to: count, by: 4)), id: \.self) { start in
+                        column(start).containerRelativeFrame(.horizontal) { [inset] width, _ in Self.columnWidth(in: width, inset: inset) }
                     }
                 }
                 .scrollTargetLayout()
             }
             .scrollTargetBehavior(.viewAligned)
-            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .contentMargins(.horizontal, inset, for: .scrollContent)
             .scrollIndicators(.hidden)
         }
     }
 
     private func column(_ start: Int) -> some View {
         VStack(spacing: 12) {
-            ForEach(start..<min(start + 4, songs.count), id: \.self) { index in
-                SongRow(song: songs[index]) { app.player.play(songs, at: index) }
+            ForEach(start..<min(start + 4, count), id: \.self) { index in
+                SongRow(song: songs[index], number: isNumbered ? index + 1 : nil) { if let press { press(index) } else { app.player.play(songs, at: index) } }
             }
         }
     }

@@ -115,7 +115,14 @@ struct ModShelf: View {
             VStack(spacing: 14) {
                 if sources.count > 1 { ModSourceChips(sources: sources, selected: source) { chosen = $0.id } }
                 // 模组自己画的一页，歌单这些都由它来安排
-                if let page = source.page { ModPageTab(link: page) } else { shelf(of: source) }
+                if let page = source.page {
+                    ModPageTab(link: page)
+                } else if let page = source.libraryPage {
+                    ModSignInNotice(source: source, needsAccount: true)
+                    ModPageTab(link: page, source: source, create: source.canCreate && source.login == .notNeeded ? { isNaming = true } : nil)
+                } else {
+                    shelf(of: source)
+                }
             }
             .modifier(ModPlaylistNaming(isPresented: $isNaming, action: "创建") { name in
                 app.perform {

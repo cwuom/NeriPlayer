@@ -105,11 +105,12 @@ struct ModPageHolder<Content: View>: View {
     @ViewBuilder let content: (ModPageModel) -> Content
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.pageInset) private var inset
     @State private var model: ModPageModel?
     @State private var isVisible = false
 
     var body: some View {
-        Group { if let model { content(model) } else { Color.clear.frame(height: use == .card ? 0 : nil) } }
+        Group { if let model { content(model).environment(\.pageInset, model.look?.inset.map { CGFloat($0.doubleValue) } ?? inset) } else { Color.clear.frame(height: use == .card ? 0 : nil) } }
             .onAppear {
                 if model == nil { model = ModPageModel(link, use: use, mods: app.mods.core) }
                 isVisible = true
@@ -144,13 +145,20 @@ struct ModPageScreen: View {
 /// 媒体库或者探索里当标签用的一页，外面已经有能滚动的容器
 struct ModPageTab: View {
     let link: ModPageLink
+    /// 不为空时，这一页代替的是音源自己的那一页
+    var source: ModSource?
+    var create: (() -> Void)?
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         ModPageHolder(link: link) { model in
-            VStack(spacing: 6) {
-                ModTabActions(model: model)
+            VStack(spacing: 12) {
+                ModTabActions(model: model, create: create)
                 ModPageContent(model: model)
             }
+            // 在应用里改了这个平台的歌单，或者登录过期后又续好了，都要重新取
+            .onChange(of: app.mods.playlistRevision) { if source != nil { model.session.renew() } }
+            .onChange(of: source?.login) { old, _ in if old == .expired { model.session.renew() } }
         }
         .id(link.id)
     }
@@ -159,12 +167,17 @@ struct ModPageTab: View {
 /// 标签没有自己的标题栏，它的动作和刷新排成一行
 private struct ModTabActions: View {
     let model: ModPageModel
+    let create: (() -> Void)?
+    @Environment(\.pageInset) private var inset
     @State private var isRefreshing = false
 
     var body: some View {
         let actions = (model.look?.actions ?? []).filter { $0.press != nil }
         ScrollView(.horizontal) {
             HStack(spacing: 10) {
+                if let create {
+                    Button(action: create) { Label("新建歌单", systemImage: "plus").font(.subheadline.weight(.semibold)).frame(height: 21).padding(.vertical, 3) }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                }
                 ForEach(Array(actions.enumerated()), id: \.offset) { _, key in ModKeyButton(key: key, model: model) }
                 Button {
                     isRefreshing = true
@@ -180,7 +193,7 @@ private struct ModTabActions: View {
                 .disabled(isRefreshing)
             }
         }
-        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .contentMargins(.horizontal, inset, for: .scrollContent)
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
     }

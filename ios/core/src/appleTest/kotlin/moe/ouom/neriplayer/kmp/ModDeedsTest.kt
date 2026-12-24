@@ -121,6 +121,36 @@ internal class ModDeedsTest : ModPlayerCase() {
     }
 
     @Test
+    fun aScriptCanStartAndStopItsOwnStation() = withPlayer {
+        install(PLATFORM.replace(" * @permission source", " * @permission source\n * @permission player.control\n * @permission ui.menu") + """
+
+            neri.menu({ id: 'go', title: '漫游', onClick: async (song) => {
+              if (await neri.player.radio() !== 'off') await neri.player.stopRadio()
+              else await neri.player.startRadio(song.title === '甲' ? undefined : song)
+              console.log('now ' + await neri.player.radio())
+            } })
+        """.trimIndent(), "player.control")
+        var state = ModRadioState()
+        val watching = core.mods.radio.observe { state = it }
+        runOnlyMenu(file("甲"))
+        until("it plays") { state.modId == ID && !state.isStarting && core.player.current.song?.title == "from all 0-0" }
+        val waiting = core.player.current.queue.songs.size
+        runOnlyMenu(file("甲"))
+        until("the script stopped it") { state == ModRadioState() && said(ID).last() == "now off" }
+        assertEquals("from all 0-0" to waiting, core.player.current.song?.title to core.player.current.queue.songs.size, "正在放的和排好的都留着")
+
+        runOnlyMenu(modSong("a"))
+        until("it follows the song") { core.player.current.song?.title == "from a 0-0" && !state.isStarting }
+        core.mods.setGranted(ID, "player.control", false)
+        withContext(main) { core.player.jumpTo(core.player.current.queue.songs.lastIndex) }
+        until("without the permission it does not go on") { state == ModRadioState() }
+
+        val mute = install(script("mute", listOf("player.control"), "neri.player.startRadio().catch((error) => console.log(error.message))"), "player.control")
+        until("a mod without a source has no station") { said(mute).any { "offer radio()" in it } }
+        watching.cancel()
+    }
+
+    @Test
     fun commentsOfAModAreShownLikeTheOthers() = withPlayer {
         install(PLATFORM)
         until("it can comment") { core.comments.isAvailable(modSong("a")) }

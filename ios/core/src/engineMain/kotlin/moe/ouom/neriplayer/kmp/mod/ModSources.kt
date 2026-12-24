@@ -75,6 +75,8 @@ data class ModSource(
     val accountName: String? = null, val login: ModSourceLogin = ModSourceLogin.NOT_NEEDED,
     /** 不为空时这个标签是模组自己的一个页面，没有上面那些 */
     val page: ModPageLink? = null, val shapes: List<ModShape> = emptyList(),
+    /** 媒体库和探索里不用应用画的，换成模组自己的这一页。标签还是音源的，登录提示和歌曲菜单里的“添加到歌单”都不变 */
+    val libraryPage: ModPageLink? = null, val explorePage: ModPageLink? = null,
     /** 空的就是只能搜歌 */
     val kinds: List<ModSourceKind> = emptyList(),
     val topics: List<ModTopic> = emptyList(),
@@ -126,19 +128,23 @@ class ModSources internal constructor(
     }
 
     /** 模组放在媒体库和探索页里的标签，和音源排在一起 */
-    private fun tabs(mods: List<InstalledMod>, place: String): List<ModSource> = ModBars.tabs(mods, place).map {
+    private fun tabs(mods: List<InstalledMod>, place: String): List<ModSource> = ModBars.tabs(mods, place).filterNot { it.forSource }.map {
         ModSource(
             "${it.modId}/$place/${it.id}", it.title, canExplore = place == ModBars.EXPLORE_TAB, hasPlaylists = place == ModBars.LIBRARY_TAB,
             page = ModPageLink(it.modId, it.target), shapes = it.icon?.shapes().orEmpty()
         )
     }
 
+    private fun ownPage(mod: InstalledMod, place: String): ModPageLink? =
+        ModBars.tabs(listOf(mod), place).firstOrNull { it.forSource }?.let { ModPageLink(it.modId, it.target) }
+
     private fun own(mod: InstalledMod): ModSource? {
         val source = mod.contributions.source ?: return null
         return ModSource(
             mod.id, source.name, canSearch = source.supports(SEARCH), canExplore = source.supports("explore"), hasPlaylists = source.supports("playlists"),
             canCreate = edits.canCreate(mod), canAdd = edits.canAdd(mod), canRemove = edits.canRemove(mod), accountName = mod.accountName, login = login(mod),
-            shapes = source.icon?.shapes().orEmpty(), kinds = source.kinds.map { ModSourceKind(it.id, it.title.orEmpty(), it.listType.searched) },
+            shapes = source.icon?.shapes().orEmpty(), libraryPage = ownPage(mod, ModBars.LIBRARY_TAB), explorePage = ownPage(mod, ModBars.EXPLORE_TAB),
+            kinds = source.kinds.map { ModSourceKind(it.id, it.title.orEmpty(), it.listType.searched) },
             topics = source.tags.map { ModTopic(it.id, it.title) }, canSuggest = source.supports("suggest"),
             hasAlbums = source.supports("savedAlbums"), hasArtists = source.supports("savedArtists"), hasRadio = radio.canStart(mod.id, song = null),
             opensAlbums = source.supports("album"), opensArtists = source.supports("artist"), owner = mod.contentOwner

@@ -191,8 +191,8 @@ final class ModsModel {
         guard let order = app?.settings.content.modOrder, !order.isEmpty else { return found }
         return order.compactMap { id in found.first { $0.id == id } } + found.filter { !order.contains($0.id) }
     }
-    var searchSources: [ModSource] { sources.filter { $0.canSearch || $0.canExplore } }
-    var librarySources: [ModSource] { sources.filter { $0.page != nil || $0.hasPlaylists || $0.hasAlbums || $0.hasArtists || $0.hasRadio } }
+    var searchSources: [ModSource] { sources.filter { $0.canSearch || $0.canExplore || $0.explorePage != nil } }
+    var librarySources: [ModSource] { sources.filter { $0.page != nil || $0.libraryPage != nil || $0.hasPlaylists || $0.hasAlbums || $0.hasArtists || $0.hasRadio } }
 
     func source(_ id: String) -> ModSource? { found.first { $0.id == id } }
 

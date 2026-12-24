@@ -87,6 +87,8 @@ struct ModBoxLook: ViewModifier {
     let style: ModsViewStyle
     /// 上一层让它占满哪几个方向
     var fill: Axis.Set = []
+    /// 图片自己先虚化好了，说明文字不跟着糊
+    var isBlurred = false
     @Environment(AppModel.self) private var app
     @Environment(\.onAccent) private var onAccent
     @Environment(\.self) private var environment
@@ -97,22 +99,28 @@ struct ModBoxLook: ViewModifier {
     }
 
     private func boxed(_ content: Content) -> some View {
-        let palette = app.palette(onAccent), shape = ModCorners(style.corners), edges = style.padding
+        let palette = app.palette(onAccent), shape = ModCorners(style.corners), edges = style.padding, blur = isBlurred ? 0 : style.softness, spill = blur * 2
         return ModFrame(width: style.width, height: style.height, ratio: style.ratio.map { CGFloat($0.floatValue) }, fill: fill) {
             content.padding(EdgeInsets(top: CGFloat(edges.top), leading: CGFloat(edges.left), bottom: CGFloat(edges.bottom), trailing: CGFloat(edges.right)))
         }
         .modifier(ModInk(ink: ink(palette)))
+        // 虚化时连同底色画大一圈再裁，边上才不会发白
+        .padding(spill)
         .background {
-            if let gradient = style.gradient { shape.fill(gradient.shading(palette)) } else if let color = style.color { shape.fill(palette.color(color)) }
+            if let gradient = style.gradient { base(shape, blur).fill(gradient.shading(palette)) } else if let color = style.color { base(shape, blur).fill(palette.color(color)) }
         }
-        .modifier(ModClip(shape: style.corners.isEmpty ? nil : shape))
-        .overlay { if let border = style.border { shape.stroke(palette.color(border.color), lineWidth: CGFloat(border.width) * 2).clipShape(shape).allowsHitTesting(false) } }
+        .overlay { if let border = style.border { shape.stroke(palette.color(border.color), lineWidth: CGFloat(border.width) * 2).clipShape(shape).padding(spill).allowsHitTesting(false) } }
+        .modifier(ModBlur(radius: blur))
+        .padding(-spill)
+        .modifier(ModClip(shape: style.corners.isEmpty && blur == 0 ? nil : shape))
         .shadow(color: .black.opacity(style.shadow > 0 ? 0.2 : 0), radius: CGFloat(style.shadow), y: CGFloat(style.shadow) / 2)
         .scaleEffect(CGFloat(style.scale))
         .rotationEffect(.degrees(Double(style.rotate)))
         .offset(x: CGFloat(style.offsetX), y: CGFloat(style.offsetY))
         .opacity(Double(style.alpha))
     }
+
+    private func base(_ shape: ModCorners, _ blur: CGFloat) -> AnyShape { blur == 0 ? AnyShape(shape) : AnyShape(Rectangle()) }
 
     /// 盖上底色以后上面的字用什么颜色。盖得很淡时透出来的还是页面，字不用变。渐变按中间的颜色决定
     private func ink(_ palette: ModPalette) -> Color? {
@@ -128,6 +136,18 @@ private struct ModInk: ViewModifier {
     let ink: Color?
     @ViewBuilder
     func body(content: Content) -> some View { if let ink { content.foregroundStyle(ink) } else { content } }
+}
+
+extension ModsViewStyle {
+    /// 安卓的虚化半径换算成这里的，两边糊得一样
+    var softness: CGFloat { CGFloat(blur) * 0.58 }
+}
+
+/// 虚化要先在自己的一层里画完。直接裁的话系统会先裁再虚化，边上就白了一圈
+struct ModBlur: ViewModifier {
+    let radius: CGFloat
+    @ViewBuilder
+    func body(content: Content) -> some View { if radius > 0 { content.blur(radius: radius).compositingGroup() } else { content } }
 }
 
 private struct ModClip: ViewModifier {
@@ -198,6 +218,8 @@ nonisolated enum ModAlign: Sendable {
         default: .start
         }
     }
+
+    var vertical: VerticalAlignment { self == .center ? .center : self == .end ? .bottom : .top }
 
     func offset(_ size: CGFloat, in room: CGFloat) -> CGFloat {
         switch self {

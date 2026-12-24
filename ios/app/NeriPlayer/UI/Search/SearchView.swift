@@ -52,7 +52,7 @@ struct SearchView: View {
     }
 
     /// 选中的是模组自己的一页时，这里显示它。有很多内容要一点点画出来，不能塞进列表的一行里
-    private var ownPage: ModPageLink? { query.isEmpty && (typed.isEmpty || modSource?.canSearch != true) ? modSource?.page : nil }
+    private var ownPage: ModPageLink? { query.isEmpty && (typed.isEmpty || modSource?.canSearch != true) ? modSource?.page ?? modSource?.explorePage : nil }
 
     var body: some View {
         Group {
@@ -60,7 +60,9 @@ struct SearchView: View {
                 ScrollView {
                     filters.padding(.top, 4).padding(.bottom, 10)
                     ModCards(bar: .explore)
-                    ModPageTab(link: ownPage).padding(.bottom, 24)
+                    // 只有音源自己的页面才说得上登录过期
+                    if let modSource, modSource.page == nil { ModSignInNotice(source: modSource).padding(.bottom, 10) }
+                    ModPageTab(link: ownPage, source: modSource?.page == nil ? modSource : nil).padding(.bottom, 24)
                 }
             } else {
                 listing

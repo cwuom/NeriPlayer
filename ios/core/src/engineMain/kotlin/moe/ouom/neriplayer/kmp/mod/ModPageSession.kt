@@ -52,6 +52,8 @@ data class ModPageLook internal constructor(
     val isFinished: Boolean,
     /** 模组关掉了、收回了权限，或者新版本里没有这一页 */
     val isGone: Boolean,
+    /** 左右留多宽，页面没有写时为 null */
+    val inset: Double?,
     private val running: Set<Long>
 ) {
     /** 点了还没做完 */
@@ -139,8 +141,12 @@ class ModPageSession internal constructor(
 
     private suspend fun look(state: ModPageState, isGone: Boolean) = ModPageLook(
         state.title, maker.parts(if (use == ModPageUse.CARD) cardBlocks(state.blocks) else state.blocks), state.actions.map(maker::button), state.ready, state.loading, state.error?.let(::troubleOf), state.finished,
-        isGone, state.running
+        isGone, inset(), state.running
     )
+
+    /** 放在别的页面里时，由那一页决定 */
+    private fun inset(): Double? = if (use == ModPageUse.CARD || use == ModPageUse.DIALOG) null
+    else manager.find(link.modId)?.contributions?.pages?.firstOrNull { it.id == link.target.page }?.inset?.coerceIn(NARROWEST, WIDEST)?.toDouble()
 
     /** 被别的页面盖住或者退到后台时，脚本停下定时的更新 */
     fun setShown(isShown: Boolean) {
@@ -153,6 +159,11 @@ class ModPageSession internal constructor(
 
     fun retry() {
         scope.launch { view.load() }
+    }
+
+    /** 页面代替的那个音源变了，重新取一遍。没有在看时等看到了再取 */
+    fun renew() {
+        scope.launch { view.renew() }
     }
 
     fun dismissTrouble() = view.dismissError()
@@ -274,6 +285,9 @@ class ModPageSession internal constructor(
     private companion object {
         val TYPING_PAUSE = 300.milliseconds
         val GONE_AFTER = 1.seconds
+
+        const val NARROWEST = 8f
+        const val WIDEST = 64f
 
         /** 改动迟迟做不完时，按钮不能一直没有反应 */
         val EDIT_WAIT = 10.seconds

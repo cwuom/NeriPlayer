@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.mod.page.ModPageOption
 import moe.ouom.neriplayer.mod.page.ModPaging
 import moe.ouom.neriplayer.mod.page.NoteBlock
 import moe.ouom.neriplayer.mod.page.PageColor
+import moe.ouom.neriplayer.mod.page.PageEdges
 import moe.ouom.neriplayer.mod.page.PageParagraph
 import moe.ouom.neriplayer.mod.page.PageTextLook
 import moe.ouom.neriplayer.mod.page.PagerBlock
@@ -75,8 +76,9 @@ sealed class ModPart {
     /** 滚到顶上就停住，直到下一个这样的把它推走 */
     open val isSticky: Boolean get() = false
 
+    /** [press] 不为空时整行都能点，标题后面带一个箭头 */
     data class Heading(
-        override val key: String, val text: String, val detail: String, val button: ModPageKey?, override val isSticky: Boolean
+        override val key: String, val text: String, val detail: String, val button: ModPageKey?, override val isSticky: Boolean, val press: ModPress?
     ) : ModPart()
 
     /** [rich] 有内容时按它画，[text] 是同样的话去掉了样式 */
@@ -96,9 +98,13 @@ sealed class ModPart {
 
     data class Rows(override val key: String, val items: List<ModPageRow>, val more: ModMore) : ModPart()
 
-    /** 点一首就从那一首开始放这一组。[action] 不为空时改由脚本处理点击，[rows] 大于 0 时几行一列地横着排 */
+    /**
+     * 点一首就从那一首开始放这一组。[action] 不为空时改由脚本处理点击，[rows] 大于 0 时几行一列地横着排。
+     * [paged] 大于 0 时四首一页，只露出前面这么多首，和首页的榜单一样
+     */
     data class Songs(
-        override val key: String, val songs: List<Song>, val isNumbered: Boolean, internal val action: ModPageAction?, val more: ModMore, val rows: Int
+        override val key: String, val songs: List<Song>, val isNumbered: Boolean, internal val action: ModPageAction?, val more: ModMore, val rows: Int,
+        val paged: Int
     ) : ModPart() {
         val isHandledByMod: Boolean get() = action != null
     }
@@ -139,10 +145,10 @@ sealed class ModPart {
         val box: ViewStyle
     ) : ModPart()
 
-    /** 自由排版的一块。[bleeds] 时直到屏幕两边 */
+    /** 自由排版的一块。[bleeds] 时直到屏幕两边。[slidingEdges] 不为空时是左右能滑的一排，它是头尾和上下留的空，不在 [style] 里 */
     data class Box(
         override val key: String, val layout: ViewLayout, val style: ViewStyle, val parts: List<ModPart>, val press: ModPress?, val longPress: ModPress?,
-        val title: String, val isAnimated: Boolean, val bleeds: Boolean
+        val title: String, val isAnimated: Boolean, val bleeds: Boolean, val slidingEdges: PageEdges?
     ) : ModPart()
 
     data class Input(
@@ -238,7 +244,7 @@ internal class ModPartMaker(private val songs: SongBridge) {
     }
 
     private suspend fun part(block: ModBlock): ModPart = when (block) {
-        is HeadingBlock -> ModPart.Heading(block.key, block.text, block.detail, block.button?.let(::button), block.sticky)
+        is HeadingBlock -> ModPart.Heading(block.key, block.text, block.detail, block.button?.let(::button), block.sticky, block.action?.let(::ModPress))
         is TextBlock -> ModPart.Paragraph(
             block.key, block.text, ModTextStyle.entries[block.style.ordinal], block.centered, block.selectable, block.rich.map(::passage), block.look, block.box
         )
@@ -246,7 +252,9 @@ internal class ModPartMaker(private val songs: SongBridge) {
         is ImageBlock -> ModPart.Picture(block.key, block.url, block.ratio.toDouble(), block.caption, block.action?.let(::ModPress), block.box)
         is ButtonsBlock -> ModPart.Buttons(block.key, block.items.map(::button))
         is ListBlock -> ModPart.Rows(block.key, rows(block), more(block.paging))
-        is SongsBlock -> ModPart.Songs(block.key, songs.songs(block.items), block.numbered, block.action, more(block.paging), block.rows)
+        is SongsBlock -> ModPart.Songs(
+            block.key, songs.songs(block.items), block.numbered, block.action, more(block.paging), block.rows, if (block.paged) block.reachable.size else 0
+        )
         is CoversBlock -> ModPart.Covers(block.key, covers(block), block.grid, ModCoverShape.entries[block.shape.ordinal], more(block.paging), block.rows)
         is TabsBlock -> ModPart.Tabs(block.key, options(block.options), selected(block.options, block.shown), block.sticky)
         is InputBlock -> ModPart.Input(block.key, ModInputKind.entries[block.kind.ordinal], block.title, block.value.orEmpty(), block.placeholder)
@@ -275,8 +283,9 @@ internal class ModPartMaker(private val songs: SongBridge) {
         }
         is IconBlock -> ModPart.Icon(block.key, shapes(block.icon), block.size.toDouble(), block.color, block.title, block.action?.let(::ModPress), block.box)
         is ViewBlock -> ModPart.Box(
-            block.key, block.layout, block.style, inside(block.inside), block.action?.let(::ModPress), block.longAction?.let(::ModPress), block.title,
-            block.animate, block.bleed
+            block.key, block.layout, if (block.slides) block.style.copy(padding = PageEdges.Zero) else block.style, inside(block.inside),
+            block.action?.let(::ModPress), block.longAction?.let(::ModPress), block.title,
+            block.animate, block.bleed, block.style.padding.takeIf { block.slides }
         )
     }
 

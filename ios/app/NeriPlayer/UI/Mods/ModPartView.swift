@@ -45,7 +45,9 @@ struct ModPartView: View {
     @ViewBuilder
     private func songs(_ part: ModPart.Songs) -> some View {
         let list = part.songs
-        if part.rows > 0 {
+        if part.paged > 0 {
+            SongPages(songs: list, most: Int(part.paged), isNumbered: part.isNumbered) { press(part, $0) }.padding(.top, slot.gap)
+        } else if part.rows > 0 {
             songShelf(part)
         } else {
             ForEach(Array(list.prefix(most).enumerated()), id: \.offset) { index, _ in
@@ -60,10 +62,11 @@ struct ModPartView: View {
     }
 
     private func song(_ part: ModPart.Songs, _ index: Int) -> some View {
-        let list = part.songs
-        return SongRow(song: list[index], number: part.isNumbered ? index + 1 : nil) {
-            if part.isHandledByMod { session.act(part: part, song: list[index]) } else { app.player.play(list, at: index) }
-        }
+        SongRow(song: part.songs[index], number: part.isNumbered ? index + 1 : nil) { press(part, index) }
+    }
+
+    private func press(_ part: ModPart.Songs, _ index: Int) {
+        if part.isHandledByMod { session.act(part: part, song: part.songs[index]) } else { app.player.play(part.songs, at: index) }
     }
 
     /// 几首一列地横着排，露出下一列的一点边，看得出还能往旁边滑
@@ -168,9 +171,22 @@ struct ModPartView: View {
 
     private var panel: ModPanel { ModPanel(isFirst: !slot.joinsPrevious, isLast: !slot.joinsNext, inset: 16) }
 
+    @ViewBuilder
     private func heading(_ part: ModPart.Heading) -> some View {
+        let words = words(part).contentShape(Rectangle().inset(by: -8))
+        if let press = part.press, part.button == nil {
+            Button { session.act(press: press) } label: { words }.buttonStyle(.pressable(0.98))
+        } else if let press = part.press {
+            // 右边还有自己的按钮，不能再套成一个大按钮
+            words.onTapGesture { session.act(press: press) }.accessibilityAction { session.act(press: press) }
+        } else {
+            words
+        }
+    }
+
+    private func words(_ part: ModPart.Heading) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            SectionTitle(Text(verbatim: part.text)) { if let key = part.button { ModKeyButton(key: key, model: model, isPlain: true) } }
+            SectionTitle(Text(verbatim: part.text), opens: part.press != nil) { if let key = part.button { ModKeyButton(key: key, model: model, isPlain: true) } }
             if !part.detail.isEmpty { Text(verbatim: part.detail).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, inset) }
         }
     }

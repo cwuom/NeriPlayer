@@ -62,6 +62,8 @@ struct ModBoxView: View {
     private func inside(_ own: Axis.Set) -> some View {
         let style = part.style, gap = CGFloat(style.gap), align = ModAlign(style.align), justify = ModJustify(style.justify), slots = ModPageSlot.arrange(part.parts, isInside: true)
         switch part.layout {
+        case .row where part.slidingEdges != nil:
+            ModMeasured { ModSlidingRow(part: part, slots: slots, align: align, fill: own, model: model, look: look, width: $0) }
         case .row:
             ModLine(isRow: true, gap: gap, align: align, justify: justify, fill: own) {
                 ForEach(slots) { slot in
@@ -88,6 +90,56 @@ struct ModBoxView: View {
     }
 
     private func child(_ slot: ModPageSlot, _ fill: Axis.Set) -> some View { ModInsideView(slot: slot, model: model, look: look, fill: fill) }
+}
+
+/// 放不下时能左右滑的一排。每一项最宽就是看得见的宽度，写了百分比的也按它算
+private struct ModSlidingRow: View {
+    let part: ModPart.Box
+    let slots: [ModPageSlot]
+    let align: ModAlign
+    let fill: Axis.Set
+    let model: ModPageModel
+    let look: ModPageLook
+    let width: CGFloat
+
+    var body: some View {
+        let edges = part.slidingEdges!, gap = CGFloat(part.style.gap), room = max(0, width - CGFloat(edges.left + edges.right))
+        ScrollView(.horizontal) {
+            Group {
+                if slots.count > 16 {
+                    // 多了就只画看得见的
+                    LazyHStack(alignment: align.vertical, spacing: gap) { items(room) }
+                } else {
+                    ModLine(isRow: true, gap: gap, align: align, justify: .start, fill: fill.intersection(.vertical)) { items(room) }
+                }
+            }
+            .padding(.top, CGFloat(edges.top))
+            .padding(.bottom, CGFloat(edges.bottom))
+        }
+        .contentMargins(.leading, CGFloat(edges.left), for: .scrollContent)
+        .contentMargins(.trailing, CGFloat(edges.right), for: .scrollContent)
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+    }
+
+    private func items(_ room: CGFloat) -> some View {
+        ForEach(slots) { slot in
+            ModRoom(width: room) { ModInsideView(slot: slot, model: model, look: look, fill: align == .stretch ? .vertical : []) }
+        }
+    }
+}
+
+/// 告诉里面的内容最多能有多宽，自己跟着它的大小走
+nonisolated private struct ModRoom: Layout {
+    let width: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        subviews.first?.sizeThatFits(.init(width: width, height: proposal.height)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        subviews.first?.place(at: bounds.origin, proposal: .init(width: width, height: proposal.height))
+    }
 }
 
 private extension ModsViewStyle {
@@ -121,7 +173,8 @@ private extension ModPart {
         case let part as ModPart.Picture: part.press != nil
         case let part as ModPart.Icon: part.press != nil
         case let part as ModPart.Grid: part.parts.contains(where: \.isPressable)
-        case is ModPart.Heading, is ModPart.Progress, is ModPart.Stats, is ModPart.Bars, is ModPart.Chart, is ModPart.Divider, is ModPart.Space: false
+        case let part as ModPart.Heading: part.press != nil || part.button != nil
+        case is ModPart.Progress, is ModPart.Stats, is ModPart.Bars, is ModPart.Chart, is ModPart.Divider, is ModPart.Space: false
         default: true
         }
     }
@@ -191,15 +244,18 @@ struct ModPhotoView: View {
     var fill: Axis.Set = []
 
     var body: some View {
-        let style = part.box, isSized = style.width != nil || style.height != nil || style.ratio != nil || fill.contains(.vertical)
+        let style = part.box, blur = style.softness, isSized = style.width != nil || style.height != nil || style.ratio != nil || fill.contains(.vertical)
         let picture = VStack(spacing: 8) {
             Color.clear
                 .modifier(ModRatio(ratio: isSized ? nil : max(0.2, part.ratio)))
-                .overlay { GeometryReader { ModPlainPicture(reference: part.url, size: $0.size) } }
+                .overlay {
+                    // 虚化的图画大一圈再裁，边上才不会发白
+                    GeometryReader { ModPlainPicture(reference: part.url, size: .init(width: $0.size.width + blur * 4, height: $0.size.height + blur * 4)).modifier(ModBlur(radius: blur)).offset(x: blur * -2, y: blur * -2) }
+                }
                 .modifier(ModSoftCorners(isOn: style.corners.isEmpty))
             if !part.caption.isEmpty { Text(verbatim: part.caption).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center) }
         }
-        .modifier(ModBoxLook(style: style, fill: fill))
+        .modifier(ModBoxLook(style: style, fill: fill, isBlurred: true))
         if let press = part.press {
             Button { session.act(press: press) } label: { picture.contentShape(.rect) }.buttonStyle(.pressable(0.97)).accessibilityLabel(Text(verbatim: part.caption))
         } else {
