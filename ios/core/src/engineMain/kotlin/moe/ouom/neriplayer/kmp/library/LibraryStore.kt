@@ -217,28 +217,33 @@ internal class LibraryStore(private val context: LibraryContext) {
     /** [playedAt] 是什么时候放的，为 null 时是刚刚放的，一定排在最前面 */
     suspend fun recordPlay(song: Song, playedAt: Long? = null): Unit = context.change {
         saveSongs(listOf(song))
+        val keys = SongMapping.toSync(song)?.deletionKeys().orEmpty()
+        // 只清掉本机的删除记录不够，云端那条可能已经传上去了，所以时间要排到它后面
+        val deletedAt = keys.mapNotNull { syncRow(SyncRowKind.PLAY_DELETION, it, SyncRecentPlayDeletion.serializer())?.deletedAt }.maxOrNull()
+        val time = maxOf(playedAt ?: timeForNewPlay(), deletedAt?.nextMoment() ?: Long.MIN_VALUE)
         execute(
             "INSERT INTO history(song_key, last_played_at) VALUES (?, ?) " +
                 "ON CONFLICT(song_key) DO UPDATE SET last_played_at = MAX(last_played_at, excluded.last_played_at), resume_ms = 0",
-            song.key, playedAt ?: timeForNewPlay()
+            song.key, time
         )
         keepEdits(listOf(song))
-        removeSyncRows(SyncRowKind.PLAY_DELETION, listOfNotNull(SongMapping.toSync(song)?.stableKey()))
+        removeSyncRows(SyncRowKind.PLAY_DELETION, keys)
     }
 
     /** 恢复来的歌要排在删除之后，删除记录又可能来自时钟偏快的设备，所以历史里会有比现在还晚的时间 */
     private fun Database.Session.timeForNewPlay(): Long {
         val now = now()
         val newest = queryOne("SELECT last_played_at FROM history ORDER BY last_played_at DESC LIMIT 1") { it.getLong(0) } ?: return now
-        return if (newest > now) newest.nextMoment() else now
+        return if (newest >= now) newest.nextMoment() else now
     }
 
     /** 长音频听到哪了，只记已经在历史里的；不通知界面，列表没有变化 */
     suspend fun rememberPosition(song: Song, positionMs: Long) {
         database.transaction {
             execute(
-                "UPDATE history SET resume_ms = ?, last_played_at = MAX(last_played_at, ?) WHERE song_key = ? AND resume_ms != ?",
-                positionMs, now(), song.key, positionMs
+                // 时间一定要往后走，和同步过的那条一样的话，合并会留下位置更大的，往回拖的进度就丢了
+                "UPDATE history SET resume_ms = ?, last_played_at = ? WHERE song_key = ? AND resume_ms != ?",
+                positionMs, timeForNewPlay(), song.key, positionMs
             )
         }
         context.noteChange()

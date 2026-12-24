@@ -9,7 +9,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationStrategy
 import kotlinx.serialization.protobuf.ProtoBuf
+import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
+import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
@@ -131,6 +135,9 @@ internal val SyncPlaylistSongDeletion.rowKey: String get() = if (removedMembersh
 
 /** 到头了就不再加，免得变成负数 */
 internal fun Long.nextMoment(): Long = if (this == Long.MAX_VALUE) this else this + 1
+
+/** 从历史里删掉这首歌的记录可能用哪几个编号。旧版本留下的用的是没有整理过的编号 */
+internal fun SyncSong.deletionKeys(): List<String> = listOf(stableKey(), SongIdentity(id, album, mediaUri).stableKey()).distinct()
 
 internal fun <T : Any> Database.Session.syncRows(kind: SyncRowKind, format: DeserializationStrategy<T>): List<T> =
     query("SELECT payload FROM sync_rows WHERE kind = ? ORDER BY row_key", kind.name) { format.unpack(it.getBlob(0)) }.filterNotNull()

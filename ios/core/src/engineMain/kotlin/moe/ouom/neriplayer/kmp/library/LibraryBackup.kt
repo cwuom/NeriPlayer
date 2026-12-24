@@ -9,8 +9,6 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
-import moe.ouom.neriplayer.data.model.SongIdentity
-import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
@@ -174,8 +172,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         val overruled = ArrayList<String>()
         val deletions = HashMap<String, Long>()
         for ((play, song) in added) {
-            // 旧版本留下的删除记录用的是没有整理过的编号
-            val keys = listOf(play.song.stableKey(), SongIdentity(play.song.id, play.song.album, play.song.mediaUri).stableKey())
+            val keys = play.song.deletionKeys()
             val time = keys.mapNotNull(deletedAt::get).maxOrNull() ?: continue
             if (time < play.playedAt) continue
             deletions[song.key] = time

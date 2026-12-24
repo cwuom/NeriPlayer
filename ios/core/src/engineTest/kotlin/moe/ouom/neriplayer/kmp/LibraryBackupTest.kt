@@ -189,9 +189,12 @@ class LibraryBackupTest {
         val restored = phone.library.recentlyPlayed(9)
         assertEquals(listOf("2", "1"), restored.map { it.song.id })
 
-        phone.library.rememberPosition(song("1"), 5_000)
-        assertEquals(5_000L, phone.library.rememberedPosition(song("1")))
-        assertEquals(restored, phone.library.recentlyPlayed(9), "记进度不会把它挪回删除之前")
+        for (position in listOf(60_000L, 20_000L)) {
+            phone.library.rememberPosition(song("2"), position)
+            phone.passHistoryTo(tablet)
+            tablet.passHistoryTo(phone)
+            assertEquals(position, phone.library.rememberedPosition(song("2")), "往回拖的进度不会被同步过的旧进度盖掉")
+        }
         phone.library.recordPlay(song("7"))
         assertEquals(listOf("7", "2", "1"), phone.library.recentlyPlayed(9).map { it.song.id }, "刚放的排在最前")
         phone.passHistoryTo(tablet)
@@ -199,8 +202,14 @@ class LibraryBackupTest {
         tablet.passHistoryTo(phone)
         assertEquals(listOf("7", "1"), phone.library.recentlyPlayed(9).map { it.song.id })
         phone.library.clearHistory()
+        phone.passHistoryTo(tablet)
         tablet.passHistoryTo(phone)
         assertEquals(emptyList(), phone.library.recentlyPlayed(9))
+        phone.library.recordPlay(song("7"))
+        phone.library.recordPlay(song("8"))
+        tablet.passHistoryTo(phone)
+        phone.passHistoryTo(tablet)
+        for (device in listOf(phone, tablet)) assertEquals(listOf("8", "7"), device.library.recentlyPlayed(9).map { it.song.id }, "清空以后重新听的留得住")
     }
 
     private object Host : SyncMergeHost {
