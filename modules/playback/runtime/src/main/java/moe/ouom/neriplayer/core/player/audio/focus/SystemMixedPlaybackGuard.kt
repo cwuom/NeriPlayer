@@ -23,13 +23,16 @@ internal interface SystemMixedPlaybackPort {
     fun givePlayerFocusBack()
     /** 排在此前给播放器的指令之后、之后的指令之前执行 */
     fun runInPlayerOrder(action: () -> Unit)
+    /** USB 独占自己申请的焦点，此时再请别人停下会先停掉自己 */
+    fun holdsUsbFocus(): Boolean
     fun pauseForOtherApp()
 }
 
 /**
  * ColorOS 打开“多应用同时播放”后，别的应用开始放媒体时系统不再通知任何人失去焦点，应用里关掉混音也收不到信号。
  * 此时改看系统的播放列表：别的媒体声音多出来并持续一会儿就暂停；自己开始播放时再请别的应用让出声音。
- * 只在主线程使用
+ * 普通输出和 USB 独占都要盯着：两者在关掉混音后都不该和别的应用一起响。
+ * 除了排队发出的请求，只在主线程使用
  */
 internal class SystemMixedPlaybackGuard(
     context: Context,
@@ -57,6 +60,9 @@ internal class SystemMixedPlaybackGuard(
     private var othersBeforeStart: Int? = null
     private var stoppedAtMs: Long? = null
     private var yielding = false
+    /** 请求排队期间可能已经暂停或换了一次播放，编号对不上就不再发出 */
+    @Volatile
+    private var currentAsk = 0
 
     /** 播放器申请焦点之前调用；播放器的焦点会先交出来，调用方要随后重新下发焦点策略 */
     fun beforePlaybackStart(playWhenReady: Boolean) {
@@ -66,14 +72,22 @@ internal class SystemMixedPlaybackGuard(
         othersBeforeStart = others
         if (others == 0 || !shouldGuard()) return
         port.givePlayerFocusBack()
-        port.runInPlayerOrder(::askOtherAppsToStop)
+        queueAsk()
     }
 
     /** 播放途中关掉混音，播放器即将第一次申请焦点时调用 */
     fun beforePlayerTakesFocus() {
         if (!watching || !shouldGuard()) return
         val own = if (port.isPlaying()) port.playerSoundCount() else 0
-        if (othersWhileSilent(activeMediaCount()) > own) port.runInPlayerOrder(::askOtherAppsToStop)
+        if (othersWhileSilent(activeMediaCount()) > own) queueAsk()
+    }
+
+    private fun queueAsk() {
+        val ask = currentAsk + 1
+        currentAsk = ask
+        port.runInPlayerOrder {
+            if (ask == currentAsk && shouldGuard() && !port.holdsUsbFocus()) askOtherAppsToStop()
+        }
     }
 
     private fun askOtherAppsToStop() {
@@ -88,7 +102,7 @@ internal class SystemMixedPlaybackGuard(
             .build()
         val result = audioManager.requestAudioFocus(request)
         audioManager.abandonAudioFocusRequest(request)
-        NPLogger.i(TAG, "asked other apps to stop, result=$result")
+        NPLogger.i(TAG, "asked other apps to stop, granted=${result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED}")
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -117,6 +131,7 @@ internal class SystemMixedPlaybackGuard(
     }
 
     private fun stopWatching() {
+        currentAsk += 1
         stoppedAtMs = if (yielding) null else SystemClock.elapsedRealtime()
         yielding = false
         if (!watching) return

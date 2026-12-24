@@ -127,6 +127,56 @@ class SystemMixedPlaybackGuardTest {
     }
 
     @Test
+    fun `a waiting request is sent when nothing changed meanwhile`() {
+        queueRequestBeforeStart()
+        guard.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        runQueued()
+        assertNotNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `a waiting request is dropped when playback is paused again`() {
+        queueRequestBeforeStart()
+        guard.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        guard.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        runQueued()
+        assertNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `a waiting request is dropped when the guard is stopped`() {
+        queueRequestBeforeStart()
+        guard.stop()
+        runQueued()
+        assertNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `a waiting request is dropped when mixed playback is allowed meanwhile`() {
+        queueRequestBeforeStart()
+        port.mixed = true
+        runQueued()
+        assertNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `a waiting request is dropped when USB playback already holds focus`() {
+        queueRequestBeforeStart()
+        port.usbFocus = true
+        runQueued()
+        assertNull(audio.lastAudioFocusRequest)
+    }
+
+    private fun queueRequestBeforeStart() {
+        port.queued = mutableListOf()
+        sounds(OTHER)
+        guard.beforePlaybackStart(playWhenReady = false)
+        assertEquals(1, port.queued?.size)
+    }
+
+    private fun runQueued() = port.queued.orEmpty().forEach { it() }
+
+    @Test
     fun `sounds that are not media are ignored`() {
         startMusic()
         sounds(OWN, AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.USAGE_GAME)
@@ -360,6 +410,9 @@ class SystemMixedPlaybackGuardTest {
         var mixed = false
         var anchors = 0
         val steps = mutableListOf<String>()
+        var usbFocus = false
+        /** 不为空时请求先排队，由测试决定何时执行 */
+        var queued: MutableList<() -> Unit>? = null
         var playing = false
         var pauses = 0
 
@@ -373,8 +426,10 @@ class SystemMixedPlaybackGuardTest {
 
         override fun runInPlayerOrder(action: () -> Unit) {
             steps += "ask"
-            action()
+            queued?.add(action) ?: action()
         }
+
+        override fun holdsUsbFocus() = usbFocus
 
         override fun pauseForOtherApp() {
             pauses++

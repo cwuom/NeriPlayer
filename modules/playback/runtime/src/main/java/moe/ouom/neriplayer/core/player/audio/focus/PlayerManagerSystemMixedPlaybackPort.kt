@@ -27,6 +27,8 @@ internal object PlayerManagerSystemMixedPlaybackPort : SystemMixedPlaybackPort {
         Handler(PlayerManager.player.playbackLooper).post(action)
     }
 
+    override fun holdsUsbFocus(): Boolean = StartupAudioFocusController.holdsUsbExclusiveFocus()
+
     override fun pauseForOtherApp() = PlayerManager.pauseImpl(
         commandSource = PlaybackCommandSource.REMOTE_SYNC,
         allowFadeOut = false,
