@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
+import moe.ouom.neriplayer.data.stats.insight.TrackMatches
 import moe.ouom.neriplayer.data.stats.PlaybackStatsCaptureBarrier
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
@@ -175,9 +176,15 @@ internal class AndroidSyncLocalDataStore(
         if (!awaitInitialized()) return false
         val revision = checkNotNull(dataset.capturedPlaybackRevision) { "Playback snapshot revision is missing" }
         return applier.apply(sanitizer.sanitize(dataset.data), remoteChanged, expectedMutationVersion, onPlaylistsApplied) {
-            if (dataset.playbackMatchesCaptured) playbackStatsRepo.checkCapturedRevision(revision)
-            else playbackStatsRepo.applySyncSnapshot(dataset.playback, dataset.data.playbackStatsClearedAt, revision)
+            applyPlayback(dataset, revision)
         }
+    }
+
+    private suspend fun applyPlayback(dataset: SyncDataset, revision: Long): Boolean {
+        val applied = if (dataset.playbackMatchesCaptured) playbackStatsRepo.checkCapturedRevision(revision)
+        else playbackStatsRepo.applySyncSnapshot(dataset.playback, dataset.data.playbackStatsClearedAt, revision)
+        if (applied && dataset.playbackOffersMoods) playbackStatsRepo.learnMoods(dataset.playback, TrackMatches.of(dataset.data))
+        return applied
     }
 
     private fun logDuration(stage: String, started: Long) {

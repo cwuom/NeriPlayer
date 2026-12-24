@@ -1,9 +1,14 @@
 package moe.ouom.neriplayer.data.model.insight
 
-/** 高潮与情绪结果的来源。 */
-enum class InsightSource(val storageKey: String) {
-    Netease("netease"),
-    Local("local");
+object InsightRevision {
+    const val NETEASE = 2
+    const val LOCAL = 6
+}
+
+/** 高潮与情绪结果的来源；[revision] 是这一版应用产出结论时的算法或解析版本。 */
+enum class InsightSource(val storageKey: String, val revision: Int) {
+    Netease("netease", InsightRevision.NETEASE),
+    Local("local", InsightRevision.LOCAL);
 
     companion object {
         fun fromStorageKey(key: String?): InsightSource? = entries.firstOrNull { it.storageKey == key }

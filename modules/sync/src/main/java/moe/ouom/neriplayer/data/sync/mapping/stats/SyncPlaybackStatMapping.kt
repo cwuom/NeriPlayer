@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.sync.mapping.stats
 
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncCounterShardPolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic
+import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
 import moe.ouom.neriplayer.data.sync.sanitize.SyncSanitizationHost
 import moe.ouom.neriplayer.data.sync.policy.isLocalMediaUri
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatBucket
@@ -96,7 +97,8 @@ object SyncPlaybackStatMapping {
             mediaUri = stat.mediaUri?.takeUnless(::isLocalMediaUri),
             counterBaseListenMs = stat.counterBaseListenMs.coerceAtLeast(0L),
             counterBasePlayCount = stat.counterBasePlayCount.coerceAtLeast(0),
-            counterShards = normalizeCounterShards(stat.counterShards)
+            counterShards = normalizeCounterShards(stat.counterShards),
+            moods = SyncTrackMoodPolicy.normalize(stat.moods)
         )
     }
 
@@ -126,7 +128,10 @@ object SyncPlaybackStatMapping {
         )
     }
 
-    fun sameMetadata(a: SyncTrackStat, b: SyncTrackStat): Boolean =
+    fun sameMetadata(a: SyncTrackStat, b: SyncTrackStat): Boolean = sameStatistics(a, b) && a.moods == b.moods
+
+    /** 只看收听统计本身，不看附带的情绪 */
+    fun sameStatistics(a: SyncTrackStat, b: SyncTrackStat): Boolean =
         sameTrackIdentity(a, b) &&
             sameTrackDescription(a, b) &&
             sameTrackCounters(a, b) &&
