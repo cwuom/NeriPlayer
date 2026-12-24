@@ -12,9 +12,12 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModScreen
+import moe.ouom.neriplayer.mod.broker.ModSnackbar
+import moe.ouom.neriplayer.mod.broker.ModSnackbarEnd
 import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
 import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest
 import moe.ouom.neriplayer.mod.consent.ModConsent
@@ -70,12 +73,34 @@ class ModDownloadJob internal constructor(val songs: List<Song>) {
     internal suspend fun await(): Int = result.await()
 }
 
+/** 模组的一条提示，可以带一个按钮。不管怎么没的，都要告诉这里一次 */
+class ModSnack internal constructor(val modName: String, private val given: ModSnackbar) {
+    private val end = CompletableDeferred<ModSnackbarEnd>()
+    val text: String get() = given.text
+    val shapes: List<ModShape> = given.icon?.shapes().orEmpty()
+    val action: String? get() = given.action
+    val seconds: Double get() = given.millis / 1_000.0
+    val tone: ModTone = ModTone.entries[given.tone.ordinal]
+
+    fun press() {
+        end.complete(ModSnackbarEnd.Action)
+    }
+
+    /** 被别的提示盖掉了 */
+    fun dismiss() {
+        end.complete(ModSnackbarEnd.Dismissed)
+    }
+
+    internal suspend fun await(): ModSnackbarEnd = withTimeoutOrNull(given.millis) { end.await() } ?: ModSnackbarEnd.Timeout
+}
+
 /** 模组和它的操作要显示出来的东西，由界面实现，除了震动都在主线程调用 */
 interface ModSurface {
     fun say(notice: ModNotice)
 
     /** null 表示收起正在显示的那个，不管用户答没答 */
     fun show(question: ModQuestion?)
+    fun show(snack: ModSnack)
     fun copy(text: String)
     fun open(url: String)
     fun share(text: String)
@@ -99,6 +124,9 @@ interface ModSurface {
 
     /** 打开播放页的某一处。没有歌时什么也不做 */
     fun open(spot: ModPlayerSpot)
+
+    /** 首页现在有哪些块，按用户排好的先后 */
+    fun homeFacts(): List<HomeFact>
 }
 
 /** 模组能打开的应用自己的页面。[COVER] 是全屏看封面 */
@@ -117,6 +145,16 @@ internal class HostScreen(
     private val refusals = HashMap<ModHook, Long>()
 
     override fun toast(modName: String, message: String) = say(ModNotice(ModNoticeKind.MESSAGE, modName, message))
+
+    /** 几条同时来时一条一条地显示 */
+    private val snacks = Mutex()
+
+    override suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd = snacks.withLock {
+        withContext(main) {
+            val shown = surface?.takeIf { visible } ?: return@withContext ModSnackbarEnd.Dismissed
+            ModSnack(modName, snackbar).also(shown::show).await()
+        }
+    }
 
     fun say(notice: ModNotice) = launch { withContext(main) { surface?.say(notice) } }
 
@@ -192,6 +230,9 @@ internal class HostScreen(
     }
 
     override fun show(page: AppPage) = launch { withContext(main) { surface?.open(ModPlayerSpot.entries[page.ordinal]) } }
+
+    override suspend fun homeSections(): List<ModHomeSection> =
+        withContext(main) { surface?.homeFacts().orEmpty() }.map { ModHomeSection(it.id, it.title, it.isVisible) }
 
     override fun openPage(modId: String, target: ModPageTarget) = launch { withContext(main) { surface?.open(ModPageLink(modId, target)) } }
 

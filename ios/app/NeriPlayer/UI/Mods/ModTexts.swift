@@ -10,7 +10,7 @@ enum ModRightText: String, CaseIterable {
     case dialog = "ui.dialog", share = "ui.share", background = "ui.background", effect = "ui.effect", icon = "ui.icon", theme = "ui.theme", text = "ui.text"
     case audioEffects = "audio.effects", audioRead = "audio.read", historyRead = "history.read", downloadsRead = "downloads.read"
     case downloadsWrite = "downloads.write", vibrate = "ui.vibrate", volume = "player.volume", device = "device.state", historyModify = "history.modify"
-    case gesture = "ui.gesture", page = "ui.page", bar = "ui.bar"
+    case gesture = "ui.gesture", page = "ui.page", bar = "ui.bar", home = "ui.home"
 
     var title: LocalizedStringResource {
         switch self {
@@ -53,7 +53,8 @@ enum ModRightText: String, CaseIterable {
         case .historyModify: "过问最近播放"
         case .gesture: "接管播放页手势"
         case .page: "添加页面"
-        case .bar: "在首页、媒体库和探索页添加入口"
+        case .bar: "在应用里添加按钮、标签和卡片"
+        case .home: "接管首页"
         }
     }
 
@@ -81,7 +82,7 @@ enum ModRightText: String, CaseIterable {
         case .platformWrite: "可以在这些账号里新建歌单、添加歌曲和点喜欢，改动会直接出现在对应的平台上。移出歌曲和取消喜欢每次都会先问你"
         case .server: "在这台设备上开放一个端口，让别的程序使用这个模组"
         case .serverLan: "同一个 Wi-Fi 里的其他设备也能访问模组开放的端口"
-        case .menu: "在播放页的更多菜单里添加操作"
+        case .menu: "在歌曲、歌单、专辑和歌手的菜单里添加操作"
         case .toast: "弹出带有模组名字的短提示"
         case .dialog: "在你点了它的菜单或按钮以后弹出窗口，写明模组的名字"
         case .share: "在你点了它的菜单或按钮以后，写入剪贴板、分享文字或打开网页。打开网页前会先让你看网址。你分享歌曲时，附带的文字也可以由它改写。不能读取剪贴板"
@@ -101,7 +102,8 @@ enum ModRightText: String, CaseIterable {
         case .historyModify: "歌曲记进最近播放前会问它，它可以让某首歌不记下来。看不到也改不了已有的记录"
         case .gesture: "你在播放页、封面和歌词上双击、长按、滑动或拖动封面时，可以由它来处理，应用原来的操作会让给它。它只知道是哪种手势，不知道手指在哪里"
         case .page: "能有自己的页面，内容由模组决定，样子由应用来画。页面标题是模组写的，请不要在里面输入其他应用的密码"
-        case .bar: "能在这几页的顶栏放按钮，在媒体库和探索页里放标签。放多了会收进菜单，不会挤走应用自己的按钮"
+        case .bar: "能在顶栏放按钮，在媒体库和探索页里放标签，在首页、歌单、播放页的更多面板等地方放小卡片。按钮放多了会收进菜单，不会挤走应用自己的"
+        case .home: "可以把首页整个换成它自己的页面，或者调整首页各部分的先后、藏起其中几个。你随时可以换回应用自己的首页"
         }
     }
 
@@ -147,6 +149,7 @@ enum ModRightText: String, CaseIterable {
         case .gesture: "hand.tap"
         case .page: "rectangle.on.rectangle"
         case .bar: "rectangle.topthird.inset.filled"
+        case .home: "house"
         }
     }
 

@@ -10,7 +10,10 @@ import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataNeteaseAudi
 import moe.ouom.neriplayer.data.settings.playback.normalizeMobileDataYouTubeAudioQuality
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModGate
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.traffic.currentTrafficNetworkType
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
@@ -24,7 +27,8 @@ internal class TrafficAwarePlaybackQuality(
     private val playerPreferences: PlayerPreferencesOwner,
     private val qualityOwner: PlaybackQualityOwner,
     private val casting: () -> Boolean = { DlnaCastManager.isCastingActive() },
-    modGate: () -> ModGate? = { PlayerDependencies.repositories.modGate }
+    modGate: () -> ModGate? = { PlayerDependencies.repositories.modGate },
+    private val modAudio: () -> ModAudioProvider? = { PlayerDependencies.repositories.modAudio }
 ) {
     private val chosenByMods = ModQualityChoice(modGate)
 
@@ -69,6 +73,25 @@ internal class TrafficAwarePlaybackQuality(
             defaultQuality = qualityOwner.neteasePreferredQuality
         )
     }
+
+    /** 模组的歌可以单独选过音质，其他的和网易云用同一档。钩子刚为这首歌选过时听钩子的 */
+    fun effectiveQualityFor(song: SongItem): String {
+        val general = effectiveNeteaseQuality()
+        if (!song.isModSong() || chosenByMod(PlaybackAudioSource.NETEASE) != null) return general
+        return modAudio()?.qualityFor(song, general, modQualityUse()) ?: general
+    }
+
+    /** 用户在播放页上换的音质，记在现在这种网络上 */
+    fun chooseForMod(song: SongItem, key: String) {
+        chosenByMods.forget()
+        modAudio()?.chooseQuality(song, key, modQualityUse())
+    }
+
+    private fun modQualityUse(): ModQualityUse = if (usesDefaultQuality()) ModQualityUse.Stream else ModQualityUse.Cellular
+
+    private fun usesDefaultQuality(): Boolean =
+        !engine.isApplicationInitialized() || playerPreferences.quality.mobileDataFollowDefaultAudioQuality ||
+            engine.application.currentTrafficNetworkType() == TrafficNetworkType.WIFI
 
     fun effectiveYouTubeQuality(): String {
         return resolveTrafficAwareQuality(
@@ -129,13 +152,7 @@ internal class TrafficAwarePlaybackQuality(
             return defaultQuality
         }
         chosenByMod(source)?.let { return it }
-        val networkType = engine.application.currentTrafficNetworkType()
-        if (networkType == TrafficNetworkType.WIFI) {
-            return defaultQuality
-        }
-        if (playerPreferences.quality.mobileDataFollowDefaultAudioQuality) {
-            return defaultQuality
-        }
+        if (usesDefaultQuality()) return defaultQuality
 
         return when (source) {
             PlaybackAudioSource.NETEASE ->

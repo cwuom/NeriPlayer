@@ -64,7 +64,8 @@ struct ToastView: View {
             Label {
                 Text(toast.text).lineLimit(2)
             } icon: {
-                Image(systemName: toast.symbol)
+                Group { if let art = toast.detail.art { ModGlyph(art: art, size: 20) } else { Image(systemName: toast.symbol) } }
+                    .foregroundStyle(toast.detail.tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))
             }
             if let action = toast.action {
                 Button(action: action.run) {

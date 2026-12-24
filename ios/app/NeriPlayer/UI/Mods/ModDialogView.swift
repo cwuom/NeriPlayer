@@ -36,7 +36,7 @@ final class ModDialogState {
     }
 
     /// 除了问的那句话还有没有别的
-    var isPlain: Bool { question.choices.isEmpty && question.parts.isEmpty }
+    var isPlain: Bool { question.choices.isEmpty && question.parts.isEmpty && question.page == nil }
 
     func isPicked(_ pick: ModPick, _ index: Int) -> Bool { picked[pick.key]?.contains(index) == true }
     func canPick(_ pick: ModPick, _ index: Int) -> Bool { !pick.isMultiple || isPicked(pick, index) || (picked[pick.key]?.count ?? 0) < Int(pick.max) }
@@ -157,6 +157,7 @@ private struct ModDialogRows: View {
                         .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading).padding(.bottom, state.isPlain ? 0 : 14)
                 }
             }
+            if let page = question.page { ModDialogPage(question: question, link: page) }
             ForEach(rows) { row($0) }
             if rows.isEmpty, isSearching { Text("无搜索结果").font(.subheadline).foregroundStyle(.secondary).frame(maxWidth: .infinity).padding(.vertical, 28) }
         }
@@ -236,6 +237,22 @@ private struct ModDialogRows: View {
         .opacity(isEnabled ? 1 : 0.4)
         .haptic(.selection, trigger: isPicked)
         .accessibilityAddTraits(isPicked ? .isSelected : [])
+    }
+}
+
+/// 弹窗中间画的是模组自己的一页，里面填的内容跟着按钮一起交给脚本
+private struct ModDialogPage: View {
+    let question: ModQuestion
+    let link: ModPageLink
+
+    var body: some View {
+        ModPageHolder(link: link) { model in
+            ModPageContent(model: model)
+                .onAppear { question.session = model.session }
+                .onChange(of: model.look?.isFinished) { _, isFinished in if isFinished == true { question.finish() } }
+        }
+        .environment(\.pageInset, 0)
+        .environment(\.pageSurface, .dialogSurface)
     }
 }
 

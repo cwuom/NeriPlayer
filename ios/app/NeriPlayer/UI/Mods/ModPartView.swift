@@ -7,7 +7,10 @@ struct ModPartView: View {
     let model: ModPageModel
     let look: ModPageLook
     let width: CGFloat
+    /// 装在别的内容块里，长列表只画前面的
+    var isInside = false
     @Environment(AppModel.self) private var app
+    @Environment(\.pageInset) private var inset
 
     private var session: ModPageSession { model.session }
 
@@ -16,6 +19,7 @@ struct ModPartView: View {
         case let part as ModPart.Rows: rows(part)
         case let part as ModPart.Songs: songs(part)
         case let part as ModPart.Covers: covers(part)
+        case let part as ModPart.Grid: grid(part)
         default: single.padding(.top, slot.gap)
         }
     }
@@ -25,52 +29,95 @@ struct ModPartView: View {
     @ViewBuilder
     private func rows(_ part: ModPart.Rows) -> some View {
         // 有一行带封面时，只有图标的行也留出封面那么宽，文字才对得齐
-        let items = part.items, last = items.count - 1, side: CGFloat = items.contains { $0.cover != nil } ? 46 : 26
+        let items = part.items.prefix(most), last = items.count - 1, side: CGFloat = items.contains { $0.cover != nil } ? 46 : 26
         ForEach(Array(items.enumerated()), id: \.element.key) { index, row in
-            let endsCard = index == last && !slot.joinsNext && part.more == .none
-            ModLineView(row: row, side: side, isBusy: row.press.map(look.isRunning) ?? false) { session.act(press: $0) }
+            let endsCard = index == last && !slot.joinsNext && !hasFooter(part.more)
+            ModLineView(row: row, side: side, look: look) { session.act(press: $0) }
                 .modifier(ModPanel(isFirst: index == 0 && !slot.joinsPrevious, isLast: endsCard, inset: row.hasPicture ? 28 + side : 16))
                 .padding(.top, index == 0 ? slot.gap : 0)
         }
-        if part.more != .none { footer(part.key, part.more, after: part.items.count).modifier(ModPanel(isFirst: false, isLast: !slot.joinsNext, inset: 16)) }
+        if hasFooter(part.more) { footer(part.key, part.more, after: part.items.count).modifier(ModPanel(isFirst: false, isLast: !slot.joinsNext, inset: 16)) }
     }
+
+    private var most: Int { isInside ? 50 : .max }
+    private func hasFooter(_ more: ModMore) -> Bool { more != .none && !isInside }
 
     @ViewBuilder
     private func songs(_ part: ModPart.Songs) -> some View {
         let list = part.songs
-        ForEach(Array(list.enumerated()), id: \.offset) { index, song in
-            SongRow(song: song, number: part.isNumbered ? index + 1 : nil) {
-                if part.isHandledByMod { session.act(part: part, song: song) } else { app.player.play(list, at: index) }
+        if part.rows > 0 {
+            songShelf(part)
+        } else {
+            ForEach(Array(list.prefix(most).enumerated()), id: \.offset) { index, _ in
+                song(part, index)
+                    .padding(.leading, inset)
+                    .padding(.trailing, max(0, inset - 12))
+                    .padding(.vertical, 6)
+                    .padding(.top, index == 0 ? max(0, slot.gap - 6) : 0)
             }
-            .padding(.leading, 20)
-            .padding(.trailing, 8)
-            .padding(.vertical, 6)
-            .padding(.top, index == 0 ? slot.gap - 6 : 0)
+            if hasFooter(part.more) { footer(part.key, part.more, after: list.count) }
         }
-        if part.more != .none { footer(part.key, part.more, after: list.count) }
+    }
+
+    private func song(_ part: ModPart.Songs, _ index: Int) -> some View {
+        let list = part.songs
+        return SongRow(song: list[index], number: part.isNumbered ? index + 1 : nil) {
+            if part.isHandledByMod { session.act(part: part, song: list[index]) } else { app.player.play(list, at: index) }
+        }
+    }
+
+    /// 几首一列地横着排，露出下一列的一点边，看得出还能往旁边滑
+    private func songShelf(_ part: ModPart.Songs) -> some View {
+        let count = part.songs.count, rows = Int(part.rows), side = width < 520 ? width * 0.88 : width / (width / 340).rounded(.down) * 0.96
+        return Rail(spacing: 16) {
+            ForEach(Array(stride(from: 0, to: count, by: rows)), id: \.self) { start in
+                VStack(spacing: 12) { ForEach(start..<min(start + rows, count), id: \.self) { song(part, $0) } }.frame(width: side)
+            }
+            if part.more != .none { footer(part.key, part.more, after: count).frame(width: 120, height: 72) }
+        }
+        .padding(.top, slot.gap)
+    }
+
+    private func grid(_ part: ModPart.Grid) -> some View {
+        let gap = CGFloat(part.gap), columns = ModGridLines.count(Int(part.columns), minWidth: part.minWidth, gap: gap, in: width - inset * 2), slots = ModPageSlot.arrange(part.parts, isInside: true)
+        return ForEach(Array(stride(from: 0, to: slots.count, by: columns)), id: \.self) { start in
+            ModGridLines(columns: columns, minWidth: 0, gap: gap) {
+                ForEach(slots[start..<min(start + columns, slots.count)]) { ModInsideView(slot: $0, model: model, look: look, fill: .horizontal) }
+            }
+            .environment(\.pageInset, 0)
+            .padding(.horizontal, inset)
+            .padding(.top, start == 0 ? slot.gap : gap)
+        }
     }
 
     @ViewBuilder
     private func covers(_ part: ModPart.Covers) -> some View {
         if part.isGrid {
-            let columns = ModCoverCard.columns(part.shape, in: width), items = part.items, gap = ModCoverCard.gap
-            let side = max(0, (width - 40 - gap * CGFloat(columns - 1)) / CGFloat(columns))
+            let columns = ModCoverCard.columns(part.shape, in: width - inset * 2), items = Array(part.items.prefix(most)), gap = ModCoverCard.gap
+            let side = max(0, (width - inset * 2 - gap * CGFloat(columns - 1)) / CGFloat(columns))
             ForEach(Array(stride(from: 0, to: items.count, by: columns)), id: \.self) { start in
                 HStack(alignment: .top, spacing: gap) {
-                    ForEach(items[start..<min(start + columns, items.count)], id: \.key) { ModCoverCard(cover: $0, shape: part.shape, width: side) { session.act(press: $0) } }
+                    ForEach(items[start..<min(start + columns, items.count)], id: \.key) { card($0, part.shape, side) }
                 }
-                .padding(.horizontal, 20)
+                .padding(.horizontal, inset)
                 .padding(.top, start == 0 ? slot.gap : 18)
             }
-            if part.more != .none { footer(part.key, part.more, after: part.items.count) }
+            if hasFooter(part.more) { footer(part.key, part.more, after: part.items.count) }
         } else {
-            let side = ModCoverCard.width(part.shape)
+            let side = ModCoverCard.width(part.shape), items = part.items, rows = max(1, Int(part.rows))
             Rail {
-                ForEach(part.items, id: \.key) { ModCoverCard(cover: $0, shape: part.shape, width: side) { session.act(press: $0) } }
+                // 写了几行时上下叠着排
+                ForEach(Array(stride(from: 0, to: items.count, by: rows)), id: \.self) { start in
+                    VStack(spacing: 14) { ForEach(items[start..<min(start + rows, items.count)], id: \.key) { card($0, part.shape, side) } }
+                }
                 if part.more != .none { footer(part.key, part.more, after: part.items.count).frame(width: side, height: side / ModCoverCard.ratio(part.shape)) }
             }
             .padding(.top, slot.gap)
         }
+    }
+
+    private func card(_ cover: NeriCore.ModPageCover, _ shape: ModCoverShape, _ side: CGFloat) -> some View {
+        ModCoverCard(cover: cover, shape: shape, width: side, look: look) { session.act(press: $0) }
     }
 
     /// 翻到底了自动接着取，没取到时点一下重试
@@ -80,7 +127,7 @@ struct ModPartView: View {
             Button { session.more(key: key) } label: {
                 Label("后面的内容没能取到", systemImage: "arrow.clockwise").font(.subheadline).frame(maxWidth: .infinity, minHeight: 44)
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, inset)
         } else {
             ModMoreSpinner(count: count) { session.more(key: key) }
         }
@@ -92,21 +139,27 @@ struct ModPartView: View {
     private var single: some View {
         switch slot.part {
         case let part as ModPart.Heading: heading(part)
-        case let part as ModPart.Paragraph: ModParagraph(part: part)
+        case let part as ModPart.Paragraph: ModParagraph(part: part, session: session)
         case let part as ModPart.Note: note(part)
         case let part as ModPart.Picture: picture(part)
         case let part as ModPart.Buttons:
-            FlowLayout(spacing: 10) { ForEach(Array(part.items.enumerated()), id: \.offset) { _, key in ModKeyButton(key: key, model: model) } }.padding(.horizontal, 20)
-        case let part as ModPart.Tabs: ModTabsView(part: part) { session.pick(key: part.key, index: Int32($0)) }
+            FlowLayout(spacing: 10) { ForEach(Array(part.items.enumerated()), id: \.offset) { _, key in ModKeyButton(key: key, model: model) } }.padding(.horizontal, inset)
+        case let part as ModPart.Tabs: ModTabsView(options: part.options, chosen: Int(part.selected)) { session.pick(key: part.key, index: Int32($0)) }
+        case let part as ModPart.Pager: ModTabsView(options: part.options, chosen: Int(part.selected)) { session.pick(key: part.key, index: Int32($0)) }
+        case let part as ModPart.Chips: ModChipsView(part: part) { session.pick(key: part.key, index: Int32($0)) }
+        case let part as ModPart.Hero: ModHeroView(part: part, model: model, width: width)
+        case let part as ModPart.Chart: ModChartView(part: part).modifier(panel)
+        case let part as ModPart.Icon: ModIconView(part: part, session: session).padding(.horizontal, inset)
+        case let part as ModPart.Box: ModBoxView(part: part, model: model, look: look).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, part.bleeds ? 0 : inset)
         case let part as ModPart.Input:
-            if part.kind == .search { ModInputView(part: part, session: session).padding(.horizontal, 20) } else { ModInputView(part: part, session: session).modifier(panel) }
+            if part.kind == .search { ModInputView(part: part, session: session).padding(.horizontal, inset) } else { ModInputView(part: part, session: session).modifier(panel) }
         case let part as ModPart.Toggle: ModToggleView(part: part, session: session).modifier(panel)
         case let part as ModPart.Select: ModSelectView(part: part, session: session).modifier(panel)
         case let part as ModPart.Slider: ModSliderView(part: part, session: session).modifier(panel)
         case let part as ModPart.Progress: ModProgressView(part: part).modifier(panel)
         case let part as ModPart.Bars: ModBarsView(part: part).modifier(panel)
         case let part as ModPart.Stats: ModStatsView(items: part.items, width: width)
-        case is ModPart.Divider: Divider().padding(.horizontal, 20)
+        case is ModPart.Divider: Divider().padding(.horizontal, inset)
         case let part as ModPart.Space: Color.clear.frame(height: part.height)
         case let part as ModPart.Empty: empty(part)
         default: EmptyView()
@@ -118,7 +171,7 @@ struct ModPartView: View {
     private func heading(_ part: ModPart.Heading) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             SectionTitle(Text(verbatim: part.text)) { if let key = part.button { ModKeyButton(key: key, model: model, isPlain: true) } }
-            if !part.detail.isEmpty { Text(verbatim: part.detail).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, 20) }
+            if !part.detail.isEmpty { Text(verbatim: part.detail).font(.subheadline).foregroundStyle(.secondary).padding(.horizontal, inset) }
         }
     }
 
@@ -136,12 +189,12 @@ struct ModPartView: View {
         }
         .padding(14)
         .background(tone.color.opacity(0.12), in: .rect(cornerRadius: 18, style: .continuous))
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
     }
 
     /// 图还没下载好时先按比例留出位置，下面的内容不会跳
     private func picture(_ part: ModPart.Picture) -> some View {
-        let room = max(0, width - 40), ratio = max(0.2, part.ratio), height = min(room / ratio, ratio < 1 ? 480 : 300)
+        let room = max(0, width - inset * 2), ratio = max(0.2, part.ratio), height = min(room / ratio, ratio < 1 ? 480 : 300)
         return VStack(spacing: 8) {
             Button { if let press = part.press { session.act(press: press) } } label: {
                 WebPicture(reference: part.url, size: CGSize(width: min(room, height * ratio), height: height), cornerRadius: 18, symbol: "photo")
@@ -152,7 +205,7 @@ struct ModPartView: View {
             if !part.caption.isEmpty { Text(verbatim: part.caption).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center) }
         }
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
     }
 
     private func empty(_ part: ModPart.Empty) -> some View {
@@ -169,7 +222,7 @@ struct ModPartView: View {
     }
 }
 
-private extension ModTone {
+extension ModTone {
     var look: (symbol: String, color: Color) {
         switch self {
         case .success: ("checkmark.circle.fill", .green)
@@ -190,6 +243,7 @@ private struct ModPanel: ViewModifier {
     let isLast: Bool
     /// 细线从哪里开始，和文字对齐
     let inset: CGFloat
+    @Environment(\.pageInset) private var margin
 
     func body(content: Content) -> some View {
         let top: CGFloat = isFirst ? 20 : 0, bottom: CGFloat = isLast ? 20 : 0
@@ -199,7 +253,7 @@ private struct ModPanel: ViewModifier {
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             .overlay(alignment: .bottom) { if !isLast { Divider().padding(.leading, inset) } }
             .background(.fill.quaternary, in: .rect(cornerRadii: .init(topLeading: top, bottomLeading: bottom, bottomTrailing: bottom, topTrailing: top), style: .continuous))
-            .padding(.horizontal, 20)
+            .padding(.horizontal, margin)
     }
 }
 
@@ -207,15 +261,56 @@ private struct ModPanel: ViewModifier {
 private struct ModLineView: View {
     let row: NeriCore.ModPageRow
     let side: CGFloat
-    let isBusy: Bool
+    let look: ModPageLook
     let act: (ModPress) -> Void
 
     var body: some View {
-        if let press = row.press, row.isEnabled {
-            Button { act(press) } label: { content.contentShape(.rect) }.buttonStyle(.pressable(0.98))
-        } else {
-            content.opacity(row.isEnabled ? 1 : 0.45)
+        HStack(spacing: 4) {
+            if let press = row.press, row.isEnabled {
+                Button { act(press) } label: { content.contentShape(.rect) }.buttonStyle(.pressable(0.98))
+            } else {
+                content
+            }
+            // 这几个自己带着边距，和一行的边距叠在一起会离得太开
+            if !row.buttons.isEmpty || !row.menu.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(Array(row.buttons.enumerated()), id: \.offset) { _, key in button(key) }
+                    if !row.menu.isEmpty { menu }
+                }
+                .buttonStyle(.borderless)
+                .padding(.trailing, -10)
+            }
         }
+        .disabled(!row.isEnabled)
+        .opacity(row.isEnabled ? 1 : 0.45)
+    }
+
+    private func button(_ key: ModPageKey) -> some View {
+        let isBusy = key.press.map(look.isRunning) ?? false
+        return Button { if let press = key.press { act(press) } } label: {
+            Group {
+                if isBusy { PatientSpinner(size: .small) } else if let art = ModArt(key.shapes) { ModGlyph(art: art, size: 22) } else { Text(verbatim: key.title).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.horizontal, 6) }
+            }
+            .frame(minWidth: 40, minHeight: 40)
+            .contentShape(.rect)
+        }
+        .tint(key.style == .danger ? .red : nil)
+        .disabled(!key.isEnabled || key.press == nil || isBusy)
+        .accessibilityLabel(Text(verbatim: key.title))
+    }
+
+    private var menu: some View {
+        Menu {
+            ForEach(Array(row.menu.enumerated()), id: \.offset) { _, key in
+                Button(role: key.style == .danger ? .destructive : nil) { if let press = key.press { act(press) } } label: {
+                    if let art = ModArt(key.shapes) { Label { Text(verbatim: key.title) } icon: { Image(uiImage: art.image(size: 24)) } } else { Text(verbatim: key.title) }
+                }
+                .disabled(!key.isEnabled || key.press == nil)
+            }
+        } label: {
+            Image(systemName: "ellipsis").font(.body.weight(.semibold)).foregroundStyle(.secondary).frame(width: 40, height: 40).contentShape(.rect)
+        }
+        .accessibilityLabel("更多操作")
     }
 
     private var content: some View {
@@ -232,7 +327,7 @@ private struct ModLineView: View {
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
             if !row.value.isEmpty { Text(verbatim: row.value).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).frame(maxWidth: 140, alignment: .trailing).fixedSize(horizontal: true, vertical: false) }
-            if isBusy { PatientSpinner(size: .small) } else if row.press?.opensPage == true { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
+            if row.press.map(look.isRunning) == true { PatientSpinner(size: .small) } else if row.press?.opensPage == true, row.menu.isEmpty, row.buttons.isEmpty { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary) }
         }
     }
 }
@@ -255,6 +350,7 @@ struct ModCoverCard: View {
     let cover: NeriCore.ModPageCover
     let shape: ModCoverShape
     let width: CGFloat
+    let look: ModPageLook
     let act: (ModPress) -> Void
 
     static func ratio(_ shape: ModCoverShape) -> CGFloat { shape == .wide ? 16 / 9 : 1 }
@@ -270,11 +366,31 @@ struct ModCoverCard: View {
     /// 一行放几个。手机竖着时，方的和宽的放两个，圆的放三个
     static func columns(_ shape: ModCoverShape, in width: CGFloat) -> Int {
         let smallest: CGFloat = shape == .wide ? 170 : shape == .round ? 104 : 150
-        return min(8, max(2, Int((width - 40 + gap) / (smallest + gap))))
+        return min(8, max(2, Int((width + gap) / (smallest + gap))))
     }
 
     var body: some View {
-        if let press = cover.press { Button { act(press) } label: { content }.buttonStyle(.pressable(0.95)) } else { content }
+        Group { if let press = cover.press { Button { act(press) } label: { content }.buttonStyle(.pressable(0.95)) } else { content } }
+            .overlay(alignment: .topLeading) { overlay.frame(width: width, height: width / Self.ratio(shape), alignment: .bottomTrailing) }
+    }
+
+    /// 盖在封面上单独点的按钮，没有给图标时是播放
+    @ViewBuilder
+    private var overlay: some View {
+        if let key = cover.overlay, let press = key.press, key.isEnabled {
+            Button { act(press) } label: {
+                Group {
+                    if look.isRunning(press: press) { PatientSpinner(size: .small) } else if let art = ModArt(key.shapes) { ModGlyph(art: art, size: 20) } else { Image(systemName: "play.fill").font(.footnote) }
+                }
+                .foregroundStyle(Color.primary)
+                .frame(width: 36, height: 36)
+                .background(.regularMaterial, in: .circle)
+                .padding(6)
+                .contentShape(.circle)
+            }
+            .buttonStyle(.pressable)
+            .accessibilityLabel(Text(verbatim: key.title))
+        }
     }
 
     private var content: some View {
@@ -282,6 +398,12 @@ struct ModCoverCard: View {
         let detail = cover.detail.isEmpty && cover.count > 0 ? String(localized: "\(Int(cover.count)) 首") : cover.detail
         return VStack(alignment: isRound ? .center : .leading, spacing: 8) {
             ModFace(look: cover.face, reference: cover.cover, size: CGSize(width: width, height: height), cornerRadius: isRound ? width / 2 : 14)
+                .overlay(alignment: .topLeading) {
+                    if !cover.badge.isEmpty {
+                        Text(verbatim: cover.badge).font(.caption2.weight(.semibold)).foregroundStyle(.white).lineLimit(1)
+                            .padding(.horizontal, 8).padding(.vertical, 3).background(.black.opacity(0.56), in: .capsule).padding(8)
+                    }
+                }
             VStack(alignment: isRound ? .center : .leading, spacing: 2) {
                 Text(verbatim: cover.title).font(.footnote.weight(.medium)).lineLimit(1)
                 if !detail.isEmpty { Text(verbatim: detail).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -362,68 +484,35 @@ private struct OutlinedButton: ButtonStyle {
     }
 }
 
-private struct ModParagraph: View {
-    let part: ModPart.Paragraph
-
-    var body: some View {
-        let words = Text(verbatim: part.text).font(font).foregroundStyle(part.style == .caption ? .secondary : .primary)
-            .multilineTextAlignment(part.isCentered ? .center : .leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: part.isCentered ? .center : .leading)
-        Group {
-            if part.style == .code {
-                words.padding(14).background(.fill.quaternary, in: .rect(cornerRadius: 14, style: .continuous))
-            } else {
-                words
-            }
-        }
-        .modifier(Selectable(isOn: part.isSelectable || part.style == .code))
-        .padding(.horizontal, 20)
-    }
-
-    private var font: Font {
-        switch part.style {
-        case .title: .title2.weight(.bold)
-        case .caption: .footnote
-        case .code: .footnote.monospaced()
-        default: .body
-        }
-    }
-}
-
-private struct Selectable: ViewModifier {
-    let isOn: Bool
-    @ViewBuilder
-    func body(content: Content) -> some View { if isOn { content.textSelection(.enabled) } else { content } }
-}
-
 /// 几个选项短的排成一条分段，多了或者长了就排成能滑动的一行
 private struct ModTabsView: View {
-    let part: ModPart.Tabs
+    let options: [ModPageOptionLook]
+    let chosen: Int
     let pick: (Int) -> Void
+    @Environment(\.pageInset) private var inset
     @State private var selected = 0
 
     var body: some View {
-        let options = part.options
         Group {
-            if options.count <= 4, options.reduce(0, { $0 + $1.title.count }) <= 28 {
+            // 分段里放不下图标，有图标时也排成一行
+            if options.count <= 4, options.reduce(0, { $0 + $1.title.count }) <= 28, options.allSatisfy(\.shapes.isEmpty) {
                 Picker(selection: .init(get: { selected }, set: { choose($0) })) {
                     ForEach(options, id: \.index) { Text(verbatim: $0.title).tag(Int($0.index)) }
                 } label: { EmptyView() }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .padding(.horizontal, 20)
+                .padding(.horizontal, inset)
             } else {
                 ScrollView(.horizontal) {
                     HStack(spacing: 8) {
-                        ForEach(options, id: \.index) { option in Chip(title: Text(verbatim: option.title), isSelected: Int(option.index) == selected) { choose(Int(option.index)) } }
+                        ForEach(options, id: \.index) { option in Chip(title: Text(verbatim: option.title), art: ModArt(option.shapes), isSelected: Int(option.index) == selected) { choose(Int(option.index)) } }
                     }
                 }
-                .contentMargins(.horizontal, 20, for: .scrollContent)
+                .contentMargins(.horizontal, inset, for: .scrollContent)
                 .scrollIndicators(.hidden)
             }
         }
-        .onChange(of: part.selected, initial: true) { selected = Int(part.selected) }
+        .onChange(of: chosen, initial: true) { selected = chosen }
     }
 
     /// 马上显示用户选的，不等脚本
@@ -431,6 +520,28 @@ private struct ModTabsView: View {
         guard index != selected else { return }
         selected = index
         pick(index)
+    }
+}
+
+/// 一排小圆角按钮，放不下时左右滑，或者换行
+private struct ModChipsView: View {
+    let part: ModPart.Chips
+    let pick: (Int) -> Void
+    @Environment(\.pageInset) private var inset
+
+    var body: some View {
+        if part.wraps {
+            ModFlow(gap: 8, justify: .start, fillsWidth: true) { chips }.padding(.horizontal, inset)
+        } else {
+            ScrollView(.horizontal) { HStack(spacing: 8) { chips } }.contentMargins(.horizontal, inset, for: .scrollContent).scrollIndicators(.hidden)
+        }
+    }
+
+    private var chips: some View {
+        let picked = Set(part.picked.map(\.intValue))
+        return ForEach(part.options, id: \.index) { option in
+            Chip(title: Text(verbatim: option.title), art: ModArt(option.shapes), isSelected: picked.contains(Int(option.index))) { pick(Int(option.index)) }
+        }
     }
 }
 
@@ -562,6 +673,7 @@ private struct ModBarsView: View {
 private struct ModStatsView: View {
     let items: [NeriCore.ModPageStat]
     let width: CGFloat
+    @Environment(\.pageInset) private var inset
 
     var body: some View {
         let columns = width >= 600 ? min(4, items.count) : items.count == 3 ? 3 : min(2, items.count)
@@ -572,7 +684,7 @@ private struct ModStatsView: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
     }
 
     private func tile(_ stat: NeriCore.ModPageStat) -> some View {

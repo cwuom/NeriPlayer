@@ -3,12 +3,15 @@ package moe.ouom.neriplayer.kmp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.kmp.mod.ModSource
 import moe.ouom.neriplayer.kmp.mod.ModSourceLogin
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
+import moe.ouom.neriplayer.kmp.mod.ModHomeShelf
+import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.SearchKind
@@ -77,13 +80,48 @@ internal class ModBrowseTest : ModTestCase() {
     @Test
     fun theFrontPageHasPlaylistsAndSongs() = browsing {
         install(STUDIO)
-        val (lists, tracks) = core.mods.sources.explore(STUDIO_ID)
+        val (lists, tracks) = core.mods.sources.explore(STUDIO_ID, null, null).sections
         assertEquals("歌单" to "单曲", lists.title to tracks.title)
         assertEquals(listOf("别人的歌单"), lists.collections.map { it.title })
         assertEquals(listOf("新歌"), tracks.songs.map { it.title })
         val open = core.catalog.detail(lists.collections.single())
         assertEquals("说明" to 2, open.description to open.ref.trackCount)
         assertEquals(false, open.ref.isEditable)
+    }
+
+    @Test
+    fun aRicherSourceHasKindsTopicsSuggestionsAndPagesOfItsOwn() = browsing {
+        var shelves: List<ModHomeShelf> = emptyList()
+        val watching = core.mods.sources.observeHome { shelves = it }
+        install(SHOP)
+        until("the source appears") { sources.size == 1 }
+        val source = sources.single()
+        assertEquals(listOf(SearchKind.SONGS to "", SearchKind.ALBUMS to "", SearchKind.ARTISTS to "音乐人"), source.kinds.map { it.type to it.title })
+        assertEquals(listOf("华语", "欧美"), source.topics.map { it.title })
+        assertTrue(source.canSuggest)
+        assertEquals(listOf("晴天 周杰伦"), core.mods.sources.suggest(SHOP_ID, "晴天"))
+
+        val first = core.mods.sources.explore(SHOP_ID, source.topics[1].id, null)
+        assertEquals(listOf("欧美 1"), first.sections.map { it.title })
+        val second = core.mods.sources.explore(SHOP_ID, source.topics[1].id, assertNotNull(first.next))
+        assertEquals(listOf("欧美 2") to null, second.sections.map { it.title } to second.next)
+
+        core.mods.sources.refreshHome(isForced = true)
+        until("the home shelf is there") { shelves.isNotEmpty() }
+        assertEquals(Triple("mod:$SHOP_ID:new", "新专辑", listOf("叶惠美")), shelves.single().let { shelf -> Triple(shelf.key, shelf.section.title, shelf.section.collections.map { it.title }) })
+
+        val albums = core.catalog.searchMods(SHOP_ID, source.kinds[1].id, "叶", null).collections
+        assertEquals(listOf(CollectionKind.ALBUM to "叶惠美"), albums.map { it.kind to it.title })
+        val album = core.catalog.detail(albums.single())
+        assertEquals("第四张专辑" to listOf("晴天", "东风破"), album.description to album.songs.map { it.title })
+        val (sunny, broken) = album.songs
+        assertEquals(listOf("无损" to "primary"), sunny.badges.map { it.text to it.tone })
+        assertEquals("这首歌下架了", broken.blockedReason)
+
+        val artist = core.catalog.detail(core.catalog.searchMods(SHOP_ID, source.kinds[2].id, "周", null).collections.single())
+        assertEquals("歌手" to listOf("晴天", "东风破"), artist.description to artist.songs.map { it.title })
+        assertEquals(listOf(listOf("叶惠美")), artist.sections.map { section -> section.collections.map { it.title } })
+        watching.cancel()
     }
 
     @Test
@@ -149,6 +187,32 @@ internal class ModBrowseTest : ModTestCase() {
     }
 
     private companion object {
+        const val SHOP_ID = "com.example.shop"
+        val SHOP = """
+            /**
+             * @neri 1
+             * @id com.example.shop
+             * @name 唱片店
+             * @permission source
+             */
+            const songs = [
+              { id: '1', title: '晴天', artists: [{ id: 'jay', name: '周杰伦' }], album: { id: 'ye', title: '叶惠美' }, badges: [{ text: '无损', tone: 'primary' }] },
+              { id: '2', title: '东风破', artist: '周杰伦', disabled: '这首歌下架了' }
+            ]
+            const album = { id: 'ye', title: '叶惠美', artist: '周杰伦', songCount: 2 }
+            neri.source({
+              name: '唱片店', url: () => 'https://a.example.com/a.mp3',
+              searchKinds: ['songs', 'albums', { id: 'people', type: 'artists', title: '音乐人' }],
+              search: (query, page, kind) => kind === 'albums' ? [album] : kind === 'people' ? [{ id: 'jay', name: '周杰伦' }] : songs,
+              suggest: (text) => [text + ' 周杰伦'],
+              tags: ['华语', { id: 'west', title: '欧美' }],
+              explore: ({ tag, page }) => ({ items: [{ title: (tag === 'west' ? '欧美 ' : '全部 ') + page, type: 'songs', items: songs }], hasMore: page < 2 }),
+              home: () => [{ id: 'new', title: '新专辑', type: 'albums', items: [album] }],
+              album: () => ({ items: songs, description: '第四张专辑' }),
+              artist: (id) => ({ name: '周杰伦', description: '歌手', tabs: ['songs', 'albums'] }),
+              artistItems: (id, tab) => tab === 'albums' ? [album] : songs
+            })
+        """.trimIndent()
         const val STUDIO_ID = "com.example.studio"
         val STUDIO = """
             /**

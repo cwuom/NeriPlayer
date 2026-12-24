@@ -6,12 +6,19 @@ import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.data.ltw.mapping.DefaultListenTogetherSongMapper
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModArtistLink
+import moe.ouom.neriplayer.data.model.extension.ModBadge as GivenBadge
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ShownLabels
+import moe.ouom.neriplayer.kmp.model.ArtistRef
+import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.model.SongBadge
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.together.RoomSongs
 
@@ -46,7 +53,7 @@ internal class SongBridge(private val library: LibraryStore, private val dressed
     /** 换算时按现在显示的样子写，模组改过的歌名也在里面。原来是什么样两边都记着，换过去以后也能改回来 */
     private fun shape(song: Song): SongItem {
         val original = ShownLabels.original(song)
-        val item = RoomSongs.convert(original)
+        val item = RoomSongs.convert(original).let { if (song.platform == Platform.MOD) it.copy(modInfo = infoOf(original)) else it }
         if (original === song) return item
         val cover = song.coverUrl?.takeIf { it.startsWith("http") } ?: item.coverUrl
         return SongLabels.remember(item, item.copy(name = song.title, artist = song.artist, coverUrl = cover))
@@ -72,8 +79,9 @@ internal class SongBridge(private val library: LibraryStore, private val dressed
         return changed.mapNotNull { item -> originals[identity(item)]?.let { shown(item, it) } }
     }
 
-    private fun shown(item: SongItem, base: Song): Song {
-        val before = shape(base)
+    private fun shown(item: SongItem, given: Song): Song {
+        val before = shape(given)
+        val base = if (item.modInfo == null || item.modInfo == before.modInfo) given else given.with(item)
         if (item.name == before.name && item.artist == before.artist && item.coverUrl == before.coverUrl) return base
         val cover = if (item.coverUrl == before.coverUrl) base.coverUrl else item.coverUrl ?: base.coverUrl
         val changed = dressed(base.copy(title = item.name, artist = item.artist, coverUrl = cover))
@@ -95,6 +103,25 @@ internal class SongBridge(private val library: LibraryStore, private val dressed
     private companion object {
         const val MAX_KNOWN = 5_000
     }
+}
+
+/** 模组自己给的编号前面带上模组的标识，和歌单、专辑页的写法一样，哪个模组的都不会弄混 */
+internal fun modItemId(modId: String, id: String): String = "$modId:$id"
+
+/** 模组标识里没有冒号，第一个冒号后面都是模组自己的编号 */
+private fun ownId(id: String): String = id.substringAfter(':')
+
+private fun infoOf(song: Song): ModSongInfo? = ModSongInfo(
+    song.artists.map { ModArtistLink(ownId(it.id), it.name) }, song.albumId?.let(::ownId), song.badges.map { GivenBadge(it.text, it.tone) }, song.blockedReason
+).orNull()
+
+private fun Song.with(item: SongItem): Song {
+    val info = item.modInfo ?: return this
+    val modId = ModSongRef.from(item)?.modId ?: return this
+    return copy(
+        artists = info.artists.map { ArtistRef(modItemId(modId, it.id), it.name) }, albumId = info.albumId?.let { modItemId(modId, it) },
+        badges = info.badges.map { SongBadge(it.text, it.tone) }, blockedReason = info.disabled
+    )
 }
 
 private val address = Regex("https?://\\S+")

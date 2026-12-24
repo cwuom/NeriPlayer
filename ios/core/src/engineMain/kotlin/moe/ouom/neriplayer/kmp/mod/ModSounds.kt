@@ -2,7 +2,13 @@ package moe.ouom.neriplayer.kmp.mod
 
 import java.io.IOException
 import kotlin.concurrent.Volatile
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
 import moe.ouom.neriplayer.data.model.extension.ModStream
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.AudioQuality
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -35,15 +41,39 @@ internal class ModSounds(
 
     fun trouble(song: Song): ModTrouble? = troubles.lastOrNull { it.first == song.key }?.second
 
+    /** 最近只给了试听，或者来源说了为什么不能放的歌 */
+    @Volatile
+    private var limits = emptyList<Pair<String, PlaybackLimit>>()
+
+    /** 平台的歌只知道是不是试听，模组的歌还会说明原因 */
+    fun limit(song: Song, stream: ResolvedStream?): PlaybackLimit? = when {
+        stream != null && !stream.isPreview -> null
+        else -> limits.lastOrNull { it.first == song.key }?.second ?: stream?.let { PlaybackLimit(PlaybackLimit.Kind.Preview) }
+    }
+
     /** 模组自己的歌 */
-    suspend fun resolve(song: Song, quality: AudioQuality): ResolvedStream = try {
-        modGuarded { playable(audio.resolve(songs.item(song), quality.forMods)) }
-    } catch (error: NeriException) {
-        error.trouble?.let { trouble ->
-            val told = if (trouble.kind == ModTroubleKind.OTHER) trouble.copy(kind = ModTroubleKind.UNPLAYABLE) else trouble
-            troubles = troubles.takeLast(MAX_TROUBLES) + (song.key to told)
+    suspend fun resolve(song: Song, quality: AudioQuality, reason: ModUrlReason = ModUrlReason.Play): ResolvedStream {
+        val item = songs.item(song)
+        val use = if (reason == ModUrlReason.Download) ModQualityUse.Download else ModQualityUse.Stream
+        return try {
+            modGuarded {
+                val stream = audio.resolve(item, audio.qualityFor(item, quality.forMods, use), ModUrlRequest(reason))
+                noteLimit(song, stream.preview?.let { PlaybackLimit(PlaybackLimit.Kind.Preview, message = stream.notice, preview = it) })
+                playable(stream)
+            }
+        } catch (error: NeriException) {
+            (error.cause as? ModSongRefusedException)?.let { noteLimit(song, it.limit) }
+            error.trouble?.let { trouble ->
+                val told = if (trouble.kind == ModTroubleKind.OTHER) trouble.copy(kind = ModTroubleKind.UNPLAYABLE) else trouble
+                troubles = troubles.takeLast(MAX_TROUBLES) + (song.key to told)
+            }
+            throw error
         }
-        throw error
+    }
+
+    private fun noteLimit(song: Song, limit: PlaybackLimit?) {
+        val others = limits.filterNot { it.first == song.key }
+        limits = if (limit == null) others else others.takeLast(MAX_TROUBLES) + (song.key to limit)
     }
 
     /** 模组自己的歌带的歌词，没有时为空 */
@@ -72,7 +102,9 @@ internal class ModSounds(
         return ResolvedStream(
             url = file, mimeType = stream.mimeType.takeIf { whole.isNotEmpty() }, fileExtension = extension,
             // 同一首歌换了来路就不是同一个文件，不能接着用上次的缓存
-            cacheKey = "${stream.cacheKey}-${stream.origin}", quality = qualitiesForMods[stream.quality], resolvedAtMs = now()
+            cacheKey = "${stream.cacheKey}-${stream.origin}", bitrateKbps = stream.format.bitrateKbps ?: 0, isPreview = stream.preview != null,
+            quality = qualitiesForMods[stream.quality], levelId = ModQualityKey.idOf(stream.quality),
+            levelName = stream.choices.firstOrNull { it.key == stream.quality }?.title, resolvedAtMs = now()
         )
     }
 

@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.kmp.mod
 
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.data.model.extension.ModNetworkException
+import moe.ouom.neriplayer.data.model.extension.ModSongRefusedException
 import moe.ouom.neriplayer.data.model.extension.ModUnavailableException
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
@@ -25,11 +27,19 @@ internal fun troubleOf(error: Throwable): ModTrouble = when (error) {
     is ModStoppedException -> ModTrouble(ModTroubleKind.STOPPED)
     is ModTimeoutException -> ModTrouble(ModTroubleKind.TIMEOUT)
     is ModUnavailableException -> ModTrouble(ModTroubleKind.MISSING_MOD)
+    is ModSongRefusedException -> refusal(error)
     is InsecureAddressException -> ModTrouble(ModTroubleKind.INSECURE_ADDRESS)
     is BadServerException -> ModTrouble(ModTroubleKind.BAD_SERVER)
     is ModCallException -> callTrouble(error)
     is ManifestException -> ModTrouble(manifestTrouble(error.problem), error.detail)
     else -> ModTrouble(ModTroubleKind.OTHER, error.message.orEmpty())
+}
+
+/** 模组写了原因就照原文说。没写时，应用只认得要登录这一种 */
+private fun refusal(error: ModSongRefusedException): ModTrouble = when {
+    error.userMessage != null -> ModTrouble(ModTroubleKind.REASON, error.userMessage.orEmpty())
+    error.action?.login == true -> ModTrouble(ModTroubleKind.EXPIRED)
+    else -> ModTrouble(ModTroubleKind.UNPLAYABLE, error.reason)
 }
 
 private fun callTrouble(error: ModCallException): ModTrouble {
@@ -66,4 +76,7 @@ internal suspend inline fun <T> modGuarded(crossinline block: suspend () -> T): 
     throw error.toModException()
 }
 
-internal fun Throwable.toModException(): NeriException = NeriException(ErrorKind.MOD, message ?: toString(), this, troubleOf(this))
+/** 连不上服务器和没有网一样，过一会儿可能就好了，播放器会再试 */
+internal fun Throwable.toModException(): NeriException =
+    if (this is ModNetworkException) NeriException(ErrorKind.OFFLINE, message.orEmpty(), this)
+    else NeriException(ErrorKind.MOD, message ?: toString(), this, troubleOf(this))

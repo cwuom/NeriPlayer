@@ -317,19 +317,3 @@ struct ModRightRows: View {
         }
     }
 }
-
-/// 模组加到歌曲菜单里的操作，排在最后，和应用自己的分开
-struct ModMenuSection: View {
-    let song: Song
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        if app.mods.hasMenu {
-            Section {
-                ForEach(app.mods.core.menu(song: song), id: \.self) { entry in
-                    Button { app.mods.core.runMenu(entry: entry, song: song) } label: { Label { Text(verbatim: entry.title) } icon: { Image(systemName: "puzzlepiece.extension") } }
-                }
-            }
-        }
-    }
-}

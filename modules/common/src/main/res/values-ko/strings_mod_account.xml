@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">좋아하는 곡 동기화</string>
+    <string name="mod_sync_likes_about">여기서 즐겨찾기한 곡은 계정에서도 좋아요가 되고, 반대도 같습니다</string>
+    <string name="mod_sync_plays">재생 기록 보내기</string>
+    <string name="mod_sync_plays_about">들은 곡이 계정의 기록에 남습니다</string>
+    <string name="mod_like_failed">%1$s: 계정에 반영하지 못했습니다. 여기의 즐겨찾기는 그대로입니다</string>
+    <string name="mod_save_failed">%1$s: 여기서는 바꿨지만 계정에는 반영되지 않았습니다</string>
+    <string name="mod_playlist_delete">‘%1$s’을(를) 삭제할까요?</string>
+    <string name="mod_playlist_deleted">‘%1$s’을(를) 삭제했습니다</string>
+    <string name="mod_playlist_about">설명</string>
+    <string name="mod_play_similar">비슷한 곡 재생</string>
+    <string name="mod_play_similar_about">멈출 때까지 계속 재생합니다</string>
+    <string name="mod_radio_empty">%1$s에 지금 이어서 재생할 곡이 없습니다</string>
+    <string name="mod_account_until">%1$s까지</string>
+</resources>

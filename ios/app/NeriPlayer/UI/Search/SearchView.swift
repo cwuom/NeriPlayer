@@ -8,6 +8,8 @@ struct SearchView: View {
     /// 真正提交过的关键词，打字时不发请求
     @State private var query = ""
     @State private var kind = SearchKind.songs
+    /// 模组的来源自己分的类
+    @State private var modKind = ""
     @State private var serverId: String?
     @AppStorage("search.mods.source") private var chosenSource = ""
     @State private var results = Loadable<PagedResults>.ready(PagedResults())
@@ -23,6 +25,7 @@ struct SearchView: View {
         var query: String
         var platform: Platform
         var kind: SearchKind
+        var modKind: String?
         /// 哪台服务器，或者模组的哪个来源
         var source: String?
         var attempt: Int
@@ -35,6 +38,8 @@ struct SearchView: View {
         let sources = app.mods.searchSources
         return sources.first { $0.id == chosenSource } ?? sources.first
     }
+    /// 只搜得到歌的来源没有分类
+    private var ownKind: ModSourceKind? { modSource.flatMap { source in source.kinds.first { $0.id == modKind } ?? source.kinds.first } }
     private var source: String? { platform == .mod ? modSource?.id : serverId }
     private var kinds: [SearchKind] {
         switch platform {
@@ -54,6 +59,7 @@ struct SearchView: View {
             if let ownPage {
                 ScrollView {
                     filters.padding(.top, 4).padding(.bottom, 10)
+                    ModCards(bar: .explore)
                     ModPageTab(link: ownPage).padding(.bottom, 24)
                 }
             } else {
@@ -78,7 +84,7 @@ struct SearchView: View {
         .onChange(of: platform) { _, _ in if !kinds.contains(kind) { kind = .songs } }
         .task { history = (try? await app.core.searchHistory()) ?? [] }
         .task(id: typed) { await suggest() }
-        .task(id: SearchKey(query: query, platform: platform, kind: kind, source: source, attempt: attempt)) { await search() }
+        .task(id: SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt)) { await search() }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
 
@@ -86,6 +92,9 @@ struct SearchView: View {
         List(selection: $selection) {
             Group {
                 filters.selectionDisabled().listRowSeparator(.hidden).listRowInsets(.init(top: 4, leading: 0, bottom: 10, trailing: 0))
+                if query.isEmpty, typed.isEmpty, app.mods.cards[.explore]?.isEmpty == false {
+                    ModCards(bar: .explore).listRowInsets(.init(top: 0, leading: 0, bottom: 14, trailing: 0)).listRowSeparator(.hidden).selectionDisabled()
+                }
                 if text != query, !typed.isEmpty {
                     suggestionSection
                 } else if let modSource, query.isEmpty || !modSource.canSearch {
@@ -161,6 +170,14 @@ struct SearchView: View {
             if let modSource, app.mods.searchSources.count > 1 {
                 ModSourceChips(sources: app.mods.searchSources, selected: modSource) { chosenSource = $0.id }.transition(.opacity.combined(with: .move(edge: .top)))
             }
+            if let modSource, let ownKind, modSource.kinds.count > 1, !typed.isEmpty {
+                Picker("类型", selection: .init(get: { ownKind.id }, set: { modKind = $0 })) {
+                    ForEach(modSource.kinds, id: \.id) { item in (item.title.isEmpty ? Text(label(item.type)) : Text(verbatim: item.title)).tag(item.id) }
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
             if platform == .subsonic, app.accounts.servers.count > 1 {
                 Picker("服务器", selection: $serverId) {
                     ForEach(app.accounts.servers, id: \.id) { Text($0.name).tag(Optional($0.id)) }
@@ -201,7 +218,7 @@ struct SearchView: View {
         }
     }
 
-    /// 停下来四分之一秒再问；本地歌曲不用联网，边打边出结果。建议来自网易云，在自己的服务器和模组里搜的词不发过去
+    /// 停下来四分之一秒再问；本地歌曲不用联网，边打边出结果。建议来自网易云，在自己的服务器和模组里搜的词不发过去，模组有自己的
     private func suggest() async {
         let word = typed
         guard !word.isEmpty, word != query else { return suggestions = [] }
@@ -212,6 +229,10 @@ struct SearchView: View {
             query = word
         } else if platform != .subsonic, platform != .mod {
             let words = (try? await app.core.searchSuggestions(keyword: word)) ?? []
+            guard !Task.isCancelled else { return }
+            withAnimation(Motion.snappy) { suggestions = words }
+        } else if let modSource, modSource.canSuggest {
+            let words = (try? await app.mods.core.sources.suggest(sourceId: modSource.id, text: word)) ?? []
             guard !Task.isCancelled else { return }
             withAnimation(Motion.snappy) { suggestions = words }
         }
@@ -311,11 +332,11 @@ struct SearchView: View {
     private func loadMore() {
         guard case .ready(var value) = results, let next = value.startNext() else { return }
         results = .ready(value)
-        let asked = (query, platform, kind, source)
+        let asked = SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt)
         Task {
             let page = try? await fetch(page: next.page, cursor: next.cursor)
             // 等结果期间可能已经换了关键词或平台
-            guard asked == (query, platform, kind, source), case .ready(var value) = results else { return }
+            guard asked == SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt), case .ready(var value) = results else { return }
             if let page { value.append(page) } else { value.fail() }
             results = .ready(value)
             if value.goesOn { loadMore() }
@@ -323,19 +344,24 @@ struct SearchView: View {
     }
 
     private func fetch(page: Int32, cursor: String?) async throws -> SearchPage {
-        try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: source)
+        if let modSource, let ownKind { return try await app.core.catalog.searchMods(sourceId: modSource.id, kindId: ownKind.id, keyword: query, cursor: cursor) }
+        return try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: source)
     }
 }
 
 struct Chip: View {
     let title: Text
+    var art: ModArt?
     let isSelected: Bool
     let action: () -> Void
     @Environment(\.onAccent) private var onAccent
 
     var body: some View {
         Button(action: action) {
-            title
+            HStack(spacing: 7) {
+                if let art { ModGlyph(art: art, size: 17) }
+                title.lineLimit(1)
+            }
                 .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 15)
                 .padding(.vertical, 8)

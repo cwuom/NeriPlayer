@@ -1,9 +1,12 @@
 package moe.ouom.neriplayer.kmp.mod
 
+import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.kmp.playback.PlayerState
@@ -21,13 +24,25 @@ internal class HostPlayer(
     private val player: PlayerController, private val songs: SongBridge, private val main: CoroutineDispatcher,
     private val lyricTexts: suspend (Song) -> LyricTexts
 ) : ModPlayer {
+    /** 只放了试听时，说明是怎么回事 */
+    @Volatile
+    var limitOf: (Song, ResolvedStream?) -> PlaybackLimit? = { _, _ -> null }
+
+    /** 会从后台线程调用，只读一份不可变的状态 */
+    override fun upcoming(): List<SongItem> {
+        val state = player.state.value
+        if (!state.wantsToPlay) return emptyList()
+        return listOfNotNull(state.song, state.queue.takeIf { it.songs.size > 1 }?.advance()?.current).map(songs::item)
+    }
+
     override suspend fun state(): ModPlayerState = onMain { stateOf(player.current) }
 
     fun stateOf(state: PlayerState, song: Song? = state.song, playing: Boolean = state.wantsToPlay, positionMs: Long = player.positionMs()) = ModPlayerState(
         song = song?.let(songs::item), playing = playing, positionMs = positionMs,
         // 还没读到真正时长时，用歌曲信息里写的
         durationMs = state.durationMs.takeIf { it > 0 && song?.key == state.song?.key } ?: song?.durationMs ?: 0L,
-        repeat = repeats.getValue(state.queue.repeat), shuffle = state.queue.shuffled, speed = state.rate
+        repeat = repeats.getValue(state.queue.repeat), shuffle = state.queue.shuffled, speed = state.rate,
+        limit = song?.let { limitOf(it, state.stream ?: return@let null) }
     )
 
     override suspend fun queue(): ModQueue {

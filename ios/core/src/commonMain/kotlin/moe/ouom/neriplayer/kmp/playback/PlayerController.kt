@@ -733,6 +733,17 @@ class PlayerController internal constructor(
     /** 边问边找播放地址，允许时听歌的人不用多等。不让放时返回 null，正在找的地址也不找了 */
     private suspend fun resolveUnlessRefused(song: Song): ResolvedStream? {
         val wanted = choose(song).also { chosen = it } ?: options
+        val found = runCatching { resolveIfAllowed(song, wanted) ?: return null }
+        val error = found.exceptionOrNull()
+        if (error is CancellationException || error is AwaitsRoomStreamException || found.getOrNull()?.isPreview == false || isShared) return found.getOrThrow()
+        return when (gate?.limited(song, found.getOrNull()).takeUnless { isShared }) {
+            LimitAnswer.SKIP -> null
+            LimitAnswer.STOP -> throw StoppedByGateException(error)
+            else -> found.getOrThrow()
+        }
+    }
+
+    private suspend fun resolveIfAllowed(song: Song, wanted: PlaybackOptions): ResolvedStream? {
         val gate = gate?.takeIf { asksFirst } ?: return source.resolve(song, wanted)
         return coroutineScope {
             val answer = async { runCatching { source.resolve(song, wanted) } }
@@ -794,6 +805,10 @@ class PlayerController internal constructor(
             } catch (_: AwaitsRoomStreamException) {
                 output.stop()
                 update { it.copy(awaitsRoomStream = true) }
+                return@launch
+            } catch (stopped: StoppedByGateException) {
+                output.stop()
+                stopAsAsked(stopped.cause)
                 return@launch
             } catch (error: Throwable) {
                 handleFailure(song, error.toNeriException().kind, hadStream = false)
@@ -1116,6 +1131,13 @@ class PlayerController internal constructor(
         val failure = FailedPlay(song, kind, hadStream)
         failed.tryEmit(failure)
         if (!current.wantsToPlay || isShared || !askAboutFailure(failure)) moveOnAfterFailure(song, kind)
+    }
+
+    /** 模组说停在这一首。放不了的照样说明原因，只有试听的就只是停下 */
+    private fun stopAsAsked(failure: Throwable?) {
+        if (failure != null) return stopAfterFailure(failure.toNeriException().kind, networkDown = false)
+        finishSession()
+        update { it.copy(status = PlaybackStatus.PAUSED) }
     }
 
     /** 有模组要管这首放不了的歌。等它回答的工夫用户换了歌或者停了，就不再动 */

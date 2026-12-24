@@ -18,7 +18,7 @@ import Testing
         ).player
         let song = Song(
             platform: .local, id: "1", title: "旧名字", artist: "旧歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
-            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
         )
         controller.play(songs: [song], startIndex: 0, shuffle: false, playlistId: 0, source: nil)
         let center = NowPlayingCenter(controller: controller)
@@ -30,7 +30,7 @@ import Testing
         #expect(shown() == ["旧名字", "旧歌手"])
         controller.updateSong(song: Song(
             platform: .local, id: "1", title: "新名字", artist: "新歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
-            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
         ))
         #expect(shown() == ["新名字", "新歌手"])
     }

@@ -34,6 +34,8 @@ extension ModLayer: @retroactive @unchecked Sendable {}
 extension MetalShader: @retroactive @unchecked Sendable {}
 extension ModShape: @retroactive @unchecked Sendable {}
 extension ModLook: @retroactive @unchecked Sendable {}
+extension HomeFact: @retroactive @unchecked Sendable {}
+extension ModSnack: @retroactive @unchecked Sendable {}
 extension ModRight: @retroactive @unchecked Sendable {}
 extension ModTrouble: @retroactive @unchecked Sendable {}
 extension ModPort: @retroactive @unchecked Sendable {}
@@ -73,6 +75,19 @@ final class ModsModel {
     private(set) var work: ModWork?
     /// 放在几个页面顶栏上的按钮
     private(set) var bars: [ModBar: [ModBarItem]] = [:]
+    /// 放在应用自己页面里的卡片
+    private(set) var cards: [ModBar: [ModCardItem]] = [:]
+    /// 音源放在首页的几排
+    private(set) var homeShelves: [ModHomeShelf] = []
+    /// 首页归谁，模组列表还没读出来时为空
+    private(set) var homeTurn: ModHomeTurn? { didSet { Self.keepsHome = homeTurn?.owner?.page != nil } }
+    /// 上次关掉应用时首页是不是模组的。读出模组列表之前据此先空着，免得自己的首页闪一下
+    @ObservationIgnored private static var keepsHome: Bool {
+        get { UserDefaults.standard.bool(forKey: "mods.home") }
+        set { UserDefaults.standard.set(newValue, forKey: "mods.home") }
+    }
+    var awaitsHome: Bool { homeTurn == nil && Self.keepsHome }
+    var homeBlocks: [HomeBlock] { homeShelves.map { .added(id: $0.key, title: $0.section.title) } }
     /// 播放页上由模组认的手势，按地方分开。没有模组要时是空的
     private(set) var gestures: [String: ModGestureArea] = [:]
     /// 哪个模组开着哪个端口，没有声明端口的不在里面
@@ -129,15 +144,18 @@ final class ModsModel {
             core.observeAgreed { [weak self] _ in MainActor.assumeIsolated { self?.agreedRevision += 1 } },
             core.ports.observe { [weak self] ports in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.ports = ports } } },
             core.lines.observeWanted { [weak self] wanted in MainActor.assumeIsolated { self?.app?.lyrics.tellsMods = wanted.boolValue } },
-            core.places.observe(bar: .home) { [weak self] items in MainActor.assumeIsolated { self?.barChanged(.home, items) } },
-            core.places.observe(bar: .library) { [weak self] items in MainActor.assumeIsolated { self?.barChanged(.library, items) } },
-            core.places.observe(bar: .explore) { [weak self] items in MainActor.assumeIsolated { self?.barChanged(.explore, items) } },
+            core.sources.observeHome { [weak self] shelves in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.homeShelves = shelves } } },
+            core.homes.observe { [weak self] turn in MainActor.assumeIsolated { withAnimation(self?.homeTurn == nil ? nil : Motion.gentle) { self?.homeTurn = turn } } },
             core.gestures.observe { [weak self] areas in
                 MainActor.assumeIsolated { self?.gestures = Dictionary(uniqueKeysWithValues: areas.filter { !$0.wanted.isEmpty }.map { ($0.area, $0) }) }
             },
             core.observeShownText { [weak self] text in MainActor.assumeIsolated { self?.app?.player.ownText = text } },
             core.observeLyricEditors { [weak self] in MainActor.assumeIsolated { self?.app?.lyrics.contentChanged() } }
         ]
+        for bar in ModBar.entries {
+            subscriptions.append(core.places.observe(bar: bar) { [weak self] items in MainActor.assumeIsolated { withAnimation(Motion.snappy) { self?.bars[bar] = items } } })
+            subscriptions.append(core.places.observeCards(bar: bar) { [weak self] items in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.cards[bar] = items } } })
+        }
         core.start(surface: self)
         // 启动时场景的变化可能早就通知过了
         core.visibilityChanged(isShown: UIApplication.shared.applicationState != .background)
@@ -215,8 +233,6 @@ final class ModsModel {
     }
 
     private static let selected = "/selected"
-
-    private func barChanged(_ bar: ModBar, _ items: [ModBarItem]) { withAnimation(Motion.snappy) { bars[bar] = items } }
 
     // MARK: 分享
 
@@ -333,6 +349,19 @@ extension ModsModel: ModSurface {
         }
     }
 
+    nonisolated func show(snack: ModSnack) {
+        MainActor.assumeIsolated {
+            guard let app, UIApplication.shared.applicationState == .active else { return snack.dismiss() }
+            let look = snack.tone.look
+            app.show("\(snack.modName)：\(snack.text)", symbol: snack.tone == .info ? "puzzlepiece.extension" : look.symbol, action: snack.action.map { title in
+                .init(title: "\(title)") {
+                    snack.press()
+                    app.dismissToast()
+                }
+            }, detail: .init(art: ModArt(snack.shapes), tint: snack.tone == .info ? nil : look.color, seconds: snack.seconds) { snack.dismiss() })
+        }
+    }
+
     nonisolated func doCopy(text: String) { MainActor.assumeIsolated { UIPasteboard.general.string = text } }
 
     nonisolated func open(url: String) {
@@ -359,11 +388,20 @@ extension ModsModel: ModSurface {
 
     nonisolated func open(page: ModPageLink) {
         MainActor.assumeIsolated {
-            // 指的是它自己音源里的一张歌单时，直接开歌单
-            if page.isPlaylist {
-                if let list = core.places.playlist(link: page) { Router.shared.open(.collection(list)) }
+            // 指的是它自己音源里的歌单、专辑或者歌手时，直接开应用自己的那种页面
+            if page.isCollection {
+                if let list = core.places.collection(link: page) { Router.shared.open(.collection(list)) }
             } else {
                 Router.shared.open(.modPage(page))
+            }
+        }
+    }
+
+    nonisolated func homeFacts() -> [HomeFact] {
+        MainActor.assumeIsolated {
+            guard let settings = app?.settings else { return [] }
+            return settings.home.blocks(isInternational: settings.content.isInternational, added: homeBlocks).map {
+                HomeFact(id: $0.id, title: String(localized: $0.title), isVisible: !settings.home.hidden.contains($0.id))
             }
         }
     }

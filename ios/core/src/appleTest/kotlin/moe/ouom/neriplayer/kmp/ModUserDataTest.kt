@@ -46,7 +46,7 @@ internal class ModUserDataTest : ModTestCase() {
     /** 点一下，[during] 在等结果时调用，返回这次写的日志 */
     private suspend fun tap(id: String, during: suspend () -> Unit = {}): List<String> {
         core.mods.clearLogs(id)
-        core.mods.runMenu(core.mods.menu(song(1)).single(), song(1))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song(1))).single(), core.mods.about(song(1)))
         until("the mod is done") {
             during()
             core.mods.logs(id).any { it.message == "end" || it.isError }

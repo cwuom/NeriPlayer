@@ -43,7 +43,12 @@ struct LibraryView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(app.shownLibrarySources) { item in
-                            ScrollView { page(item).padding(.bottom, 24).padding(.leading, inset.leading).padding(.trailing, inset.trailing) }
+                            ScrollView {
+                                VStack(spacing: 0) {
+                                    ModCards(bar: .library)
+                                    page(item)
+                                }
+                                .padding(.bottom, 24).padding(.leading, inset.leading).padding(.trailing, inset.trailing) }
                                 .contentMargins(.bottom, inset.bottom, for: .automatic)
                                 .scrollDismissesKeyboard(.immediately)
                                 // 每一页铺满到屏幕边缘，两侧有状态栏或标签栏时不会露出下一页

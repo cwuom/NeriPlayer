@@ -273,8 +273,9 @@ struct HomeLayoutPage: View {
 
     var body: some View {
         let layout = app.settings.home
-        let shown = layout.blocks(isInternational: app.settings.content.isInternational)
+        let shown = layout.blocks(isInternational: app.settings.content.isInternational, added: app.mods.homeBlocks), isReplaced = app.mods.homeTurn?.owner?.page != nil
         List {
+            ModHomeSection()
             Section {
                 ForEach(shown) { block in
                     Toggle(isOn: .init(get: { !layout.hidden.contains(block.id) }, set: { isOn in
@@ -291,10 +292,11 @@ struct HomeLayoutPage: View {
                 .onMove { from, to in
                     var blocks = shown
                     blocks.move(fromOffsets: from, toOffset: to)
-                    app.settings.home.order = blocks.map(\.id)
+                    app.settings.home.arrange(blocks)
                 }
             } footer: { Text("拖动右边的横线调整先后，最上面的大卡片固定显示。没有内容的栏目会自动收起来。") }
-            Button("恢复默认") { withAnimation(Motion.gentle) { app.settings.home = HomeLayout() } }.disabled(layout == HomeLayout())
+                .disabled(isReplaced)
+            Button("恢复默认") { withAnimation(Motion.gentle) { app.settings.home = HomeLayout() } }.disabled(isReplaced || layout == HomeLayout())
         }
         .environment(\.editMode, .constant(.active))
         .navigationTitle("首页内容")

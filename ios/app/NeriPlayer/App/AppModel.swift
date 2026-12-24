@@ -11,6 +11,16 @@ struct Toast: Equatable, Identifiable {
     var text: LocalizedStringResource
     var symbol: String
     var action: Action?
+    var detail = Detail()
+
+    /// 模组的提示才有的
+    struct Detail {
+        var art: ModArt?
+        var tint: Color?
+        var seconds: Double?
+        /// 时间没到就被别的提示盖掉了
+        var onReplaced: (() -> Void)?
+    }
 
     /// 提示上的按钮，比如撤销
     struct Action {
@@ -513,14 +523,25 @@ final class AppModel {
 
     // MARK: 提示
 
-    func show(_ text: LocalizedStringResource, symbol: String = "checkmark", action: Toast.Action? = nil) {
+    func show(_ text: LocalizedStringResource, symbol: String = "checkmark", action: Toast.Action? = nil, detail: Toast.Detail = .init()) {
         toastTask?.cancel()
+        toast?.detail.onReplaced?()
         toasts.raise(for: self)
-        withAnimation(Motion.snappy) { toast = Toast(text: text, symbol: symbol, action: action) }
+        withAnimation(Motion.snappy) { toast = Toast(text: text, symbol: symbol, action: action, detail: detail) }
         AccessibilityNotification.Announcement(String(localized: text)).post()
+        // 有按钮的多留一会儿，来得及点
+        lowerToast(after: detail.seconds ?? (action == nil ? 2.6 : 6))
+    }
+
+    /// 用户点过上面的按钮，不必再留着
+    func dismissToast() {
+        toastTask?.cancel()
+        lowerToast(after: 0)
+    }
+
+    private func lowerToast(after seconds: Double) {
         toastTask = Task {
-            // 有按钮的多留一会儿，来得及点
-            try? await Task.sleep(for: .seconds(action == nil ? 2.6 : 6))
+            try? await Task.sleep(for: .seconds(seconds))
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { toast = nil }
             try? await Task.sleep(for: .seconds(1))

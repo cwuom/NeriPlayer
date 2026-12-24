@@ -104,11 +104,14 @@ private fun SongCompletionItem.hasConfidentLyrics(): Boolean = when {
 
 private val CompletedLyrics.fits: Boolean get() = timelineFits && confidence == EditableLyricMatchConfidence.HIGH
 
-/** 几部分里最没把握的那一个；歌词和歌声对上过就不用再看它 */
-internal fun SongCompletionItem.shownConfidence(): EditableLyricMatchConfidence = minOf(
-    track?.confidence ?: EditableLyricMatchConfidence.HIGH,
-    chosenLyrics?.confidence?.takeIf { SongCompletionPart.LYRICS in offered && timed == null } ?: EditableLyricMatchConfidence.HIGH
-)
+/** 几部分里最没把握的那一个 */
+internal fun SongCompletionItem.shownConfidence(): EditableLyricMatchConfidence = minOf(orSure(track?.confidence), orSure(lyricsConfidence()))
+
+/** 歌词和歌声对上过就不用再看它 */
+private fun SongCompletionItem.lyricsConfidence(): EditableLyricMatchConfidence? =
+    if (SongCompletionPart.LYRICS in offered && timed == null) chosenLyrics?.confidence else null
+
+private fun orSure(confidence: EditableLyricMatchConfidence?): EditableLyricMatchConfidence = confidence ?: EditableLyricMatchConfidence.HIGH
 
 /** 找完以后落到哪一步 */
 internal fun SongCompletionItem.settled(): SongCompletionItem = copy(

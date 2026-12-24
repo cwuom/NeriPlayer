@@ -79,28 +79,32 @@ internal class HostCollections(
 
     /** 模组认得的编号，和平台那边列出来的一致 */
     private fun SavedCollection.asCollection(): ModCollection? {
-        val platform = when (ref.platform) {
-            Platform.NETEASE -> ModSongs.SOURCE_NETEASE
-            Platform.BILIBILI -> ModSongs.SOURCE_BILIBILI
-            Platform.YOUTUBE -> ModSongs.SOURCE_YOUTUBE
-            else -> return null
-        }
+        val platform = ref.platform.sourceForMods ?: return null
         val kind = when {
             ref.kind == CollectionKind.ARTIST -> ModCollectionKind.Artist
             ref.kind == CollectionKind.ALBUM && ref.platform == Platform.NETEASE -> ModCollectionKind.Album
             else -> ModCollectionKind.Playlist
         }
-        val id = when {
-            ref.platform == Platform.YOUTUBE && kind == ModCollectionKind.Playlist -> ref.ownerId.ifBlank { ref.id.removePrefix(YouTubeCatalog.PLAYLIST_PREFIX) }
-            ref.kind == CollectionKind.SEASON -> SEASON + ref.id
-            ref.kind == CollectionKind.SERIES -> SERIES + ref.id
-            else -> ref.id
-        }
-        return ModCollection(platform, kind, id, ref.title, ref.subtitle, ref.trackCount, ref.coverUrl, savedAt)
-    }
-
-    private companion object {
-        const val SEASON = "season:"
-        const val SERIES = "series:"
+        return ModCollection(platform, kind, ref.idForMods, ref.title, ref.subtitle, ref.trackCount, ref.coverUrl, savedAt)
     }
 }
+
+private const val SEASON = "season:"
+private const val SERIES = "series:"
+
+/** 能登录的几个平台在模组那边叫什么 */
+internal val Platform.sourceForMods: String?
+    get() = when (this) {
+        Platform.NETEASE -> ModSongs.SOURCE_NETEASE
+        Platform.BILIBILI -> ModSongs.SOURCE_BILIBILI
+        Platform.YOUTUBE -> ModSongs.SOURCE_YOUTUBE
+        else -> null
+    }
+
+internal val CollectionRef.idForMods: String
+    get() = when {
+        platform == Platform.YOUTUBE && kind != CollectionKind.ARTIST -> ownerId.ifBlank { id.removePrefix(YouTubeCatalog.PLAYLIST_PREFIX) }
+        kind == CollectionKind.SEASON -> SEASON + id
+        kind == CollectionKind.SERIES -> SERIES + id
+        else -> id
+    }

@@ -108,7 +108,7 @@ private struct DownloadNamePage: View {
     private var preview: String {
         let sample = Song(
             platform: .netease, id: "186016", title: String(localized: "晴天"), artist: String(localized: "周杰伦"), album: String(localized: "叶惠美"),
-            durationMs: 269_000, coverUrl: nil, artists: [], albumId: nil, partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0
+            durationMs: 269_000, coverUrl: nil, artists: [], albumId: nil, partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
         )
         return app.core.files.fileName(song: sample, template: template, extension: "flac")
     }

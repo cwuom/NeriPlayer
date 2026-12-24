@@ -4,6 +4,7 @@ import SwiftUI
 struct SectionTitle<Accessory: View>: View {
     private let title: Text
     private let accessory: Accessory
+    @Environment(\.pageInset) private var inset
 
     init(_ title: LocalizedStringKey, @ViewBuilder accessory: () -> Accessory = { EmptyView() }) {
         self.init(Text(title), accessory: accessory)
@@ -20,7 +21,7 @@ struct SectionTitle<Accessory: View>: View {
             Spacer()
             accessory.font(.subheadline.weight(.medium))
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, inset)
     }
 }
 
@@ -28,13 +29,14 @@ struct SectionTitle<Accessory: View>: View {
 struct Rail<Content: View>: View {
     var spacing: CGFloat = 14
     @ViewBuilder let content: Content
+    @Environment(\.pageInset) private var inset
 
     var body: some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: spacing) { content }.scrollTargetLayout()
         }
         .scrollTargetBehavior(.viewAligned)
-        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .contentMargins(.horizontal, inset, for: .scrollContent)
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
     }
@@ -92,6 +94,7 @@ struct CollectionMenu: View {
             Button(isSaved ? "取消收藏" : "加入收藏", systemImage: isSaved ? "star.slash" : "star") { app.setSaved(collection, !isSaved) }
         }
         Button("复制名称", systemImage: "doc.on.doc") { copyText(collection.title, app: app) }
+        if app.mods.hasMenu { ModMenuSection(about: app.mods.core.about(collection: collection)) }
     }
 }
 

@@ -29,6 +29,8 @@ import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModQuality
+import moe.ouom.neriplayer.mod.audio.stream.ModLevel
+import moe.ouom.neriplayer.mod.audio.stream.levelOf
 import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModSignal
 import moe.ouom.neriplayer.mod.hook.ModTimer
@@ -44,7 +46,7 @@ internal suspend fun followSignals(manager: ModManager, context: Context): Unit 
     val device = DeviceSignals(context)
     launch {
         manager.whileWanted(ModHook.PlayerError) {
-            PlayerModSignals.failures.collect { manager.report(ModSignal.Failed(it.song, it.reason)) }
+            PlayerModSignals.failures.collect { manager.report(ModSignal.Failed(it.song, it.reason, it.limit)) }
         }
     }
     launch {
@@ -53,7 +55,7 @@ internal suspend fun followSignals(manager: ModManager, context: Context): Unit 
         }
     }
     val states = mapOf(
-        ModHook.PlayerMode to ::modes, ModHook.PlayerQuality to ::qualities, ModHook.OutputChanged to ::outputs, ModHook.TimerChanged to ::timers,
+        ModHook.PlayerMode to ::modes, ModHook.PlayerQuality to { qualities(manager::levelOf) }, ModHook.OutputChanged to ::outputs, ModHook.TimerChanged to ::timers,
         ModHook.VolumeChanged to device::volumes, ModHook.NetworkChanged to device::networks, ModHook.PowerChanged to device::power,
         ModHook.AppVisible to device::visibility, ModHook.AppTheme to device::themes
     )
@@ -81,17 +83,19 @@ private fun modes(): Flow<ModSignal> = combine(
 
 /** 换歌时上一首的音频信息还在，要等新的地址到了才说是这一首的 */
 @OptIn(FlowPreview::class)
-private fun qualities(): Flow<ModSignal> = combine(
+private fun qualities(levelOf: (SongItem, String?) -> ModLevel?): Flow<ModSignal> = combine(
     PlayerManager.currentMediaUrlFlow, PlayerManager.currentPlaybackAudioInfoFlow
 ) { url, info -> info.takeIf { url != null } }.debounce(QUALITY_QUIET_MILLIS).mapNotNull { info ->
     val song = PlayerManager.currentSongFlow.value
-    if (info == null || song == null) null else qualityOf(song, info)
+    if (info == null || song == null) null else qualityOf(song, info, levelOf(song, info.qualityKey))
 }
 
-internal fun qualityOf(song: SongItem, info: PlaybackAudioInfo): ModSignal.Quality {
+/** [level] 是模组自己的那一档，说给别的模组听时换成最接近的通用档位 */
+internal fun qualityOf(song: SongItem, info: PlaybackAudioInfo, level: ModLevel? = null): ModSignal.Quality {
     val key = info.qualityKey?.takeUnless { info.source.hasFixedQuality }
     return ModSignal.Quality(
-        song, key?.let { ModQuality.ofPreference(modQualityLevel(info.source, it)) }, info.codecLabel, info.bitrateKbps, info.sampleRateHz, info.bitDepth
+        song, level?.like ?: key?.let { ModQuality.ofPreference(modQualityLevel(info.source, it)) },
+        info.codecLabel, info.bitrateKbps, info.sampleRateHz, info.bitDepth, level?.id, info.limit
     )
 }
 

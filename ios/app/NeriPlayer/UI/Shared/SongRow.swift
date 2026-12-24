@@ -38,7 +38,7 @@ struct SongRow: View {
         let isCurrent = app.player.isCurrent(song)
         // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
         return HStack(spacing: 4) {
-            Button(action: play) { summary(isCurrent) }
+            Button { if let reason = song.blockedReason { app.show("\(reason)", symbol: "exclamationmark.circle") } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
             Menu { SongMenu(song: song) } label: {
                 Image(systemName: "ellipsis")
@@ -63,7 +63,7 @@ struct SongRow: View {
     }
 
     private func titles(_ isCurrent: Bool) -> some View {
-        let line = detail ?? song.artistLine
+        let line = song.blockedReason ?? detail ?? song.artistLine
         let isDownloaded = app.downloads.isDownloaded(song)
         return VStack(alignment: .leading, spacing: 3) {
             Text(song.title)
@@ -71,7 +71,7 @@ struct SongRow: View {
                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .lineLimit(1)
             // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
-            if isDownloaded || song.requiresMembership || !line.isEmpty {
+            if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
                 HStack(spacing: 5) {
                     if isDownloaded {
                         Image(systemName: "arrow.down.circle.fill")
@@ -80,6 +80,7 @@ struct SongRow: View {
                             .accessibilityLabel("已下载")
                     }
                     if song.requiresMembership { Badge("VIP") }
+                    ForEach(song.badges.prefix(3), id: \.text) { Badge($0.text, tone: $0.tone) }
                     Text(line)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -147,15 +148,29 @@ private struct DownloadIndicator: View {
 
 struct Badge: View {
     private let text: String
-    init(_ text: String) { self.text = text }
+    private let tone: String?
+    @Environment(AppModel.self) private var app
+
+    /// `tone` 是模组写的颜色名字，认不出来时和平常的一样
+    init(_ text: String, tone: String? = nil) { (self.text, self.tone) = (text, tone) }
 
     var body: some View {
+        let role: String? = switch tone {
+        case "primary", "info": "primary"
+        case "secondary", "success": "secondary"
+        case "tertiary", "warning": "tertiary"
+        case "error", "danger": "error"
+        default: nil
+        }
+        let color = role.map { app.palette(.white).color(.init(role: $0, argb: nil, alpha: 1)) } ?? .secondary
         Text(verbatim: text)
             .font(.system(size: 9, weight: .semibold))
-            .foregroundStyle(.secondary)
+            .foregroundStyle(color)
+            .lineLimit(1)
             .padding(.horizontal, 4)
             .padding(.vertical, 1.5)
-            .overlay { RoundedRectangle(cornerRadius: 3.5).strokeBorder(.secondary.opacity(0.5), lineWidth: 0.8) }
+            .overlay { RoundedRectangle(cornerRadius: 3.5).strokeBorder(color.opacity(0.5), lineWidth: 0.8) }
+            .fixedSize()
     }
 }
 
@@ -249,7 +264,7 @@ struct SongMenu: View {
             }
             if let url = song.shareURL { SongShareLink(song: song, url: url) { Label("分享", systemImage: "square.and.arrow.up") } }
         }
-        ModMenuSection(song: song)
+        if app.mods.hasMenu { ModMenuSection(about: app.mods.core.about(song: song)) }
     }
 
     private func sheet(_ title: LocalizedStringKey, _ symbol: String, _ kind: SongSheetRequest.Kind) -> some View {

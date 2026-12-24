@@ -1,15 +1,34 @@
 import NeriCore
 import SwiftUI
 
-/// 首页：大卡片是现在最可能想听的，往下是自己的内容，再往下是各平台的推荐
+/// 首页。用户把它交给了模组时换成那一页，应用自己的不载入，也不联网
 struct HomeView: View {
+    @Environment(AppModel.self) private var app
+    @Namespace private var zoom
+
+    var body: some View {
+        Group {
+            if app.mods.awaitsHome {
+                Color.clear
+            } else if let owner = app.mods.homeTurn?.owner, let page = owner.page {
+                ModHomePage(owner: owner, link: page).id(page.id)
+            } else {
+                OwnHome(zoom: zoom)
+            }
+        }
+        .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
+    }
+}
+
+/// 大卡片是现在最可能想听的，往下是自己的内容，再往下是各平台的推荐
+struct OwnHome: View {
+    let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var scenePhase
     @State private var model = HomeModel()
     @State private var mine = Mine()
     @State private var refreshes = 0
     @State private var greeting = Greeting.now
-    @Namespace private var zoom
 
     /// 从本机读出来的那部分
     struct Mine {
@@ -21,21 +40,26 @@ struct HomeView: View {
     }
 
     var body: some View {
+        let blocks = blocks
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 32) {
                 HeroRow(mine: mine, model: model)
-                ForEach(app.settings.home.visible(isInternational: app.settings.content.isInternational).filter(isAvailable)) { block in
+                ModCards(bar: .home, spacing: 32)
+                ForEach(blocks.filter(isAvailable)) { block in
                     switch block {
                     case .opened: ContinueShelf(items: mine.opened)
                     case .recent: RecentGrid(songs: mine.recent)
                     case .roaming: RoamingCard()
                     case .artists: FrequentArtists(artists: mine.artists)
                     case .shelf(let id): ShelfSection(id: id, model: model, token: token, zoom: zoom)
+                    case .added(let id, _):
+                        if let shelf = app.mods.homeShelves.first(where: { $0.key == id }) { DetailShelf(section: shelf.section, fillsPage: false, zoom: zoom).padding(.vertical, -10) }
                     }
                 }
             }
             .padding(.top, 4)
             .padding(.bottom, 28)
+            .animation(Motion.gentle, value: blocks)
         }
         // 上面的内容后到时，停在顶部的页面不能被顶到中间去
         .defaultScrollAnchor(.top, for: .sizeChanges)
@@ -51,6 +75,8 @@ struct HomeView: View {
             ToolbarItem { Button("刷新", systemImage: "arrow.clockwise") { refreshes += 1 }.haptic(.selection, trigger: refreshes) }
         }
         .task(id: app.libraryRevision) { await loadMine() }
+        .task(id: shelvesToken) { try? await app.mods.core.sources.refreshHome(isForced: refreshes > 0) }
+        .onChange(of: app.mods.homeTurn?.owner, initial: true) { _, owner in check(owner) }
         .onChange(of: app.mods.arranging.shelves, initial: true) { _, revision in model.arrange(revision, by: app.mods.core.lists) }
         // 顶上的大卡片要用到这两排，不等滚动到才加载
         .task(id: token) {
@@ -59,7 +85,24 @@ struct HomeView: View {
             _ = await (charts, lists)
         }
         .onChange(of: scenePhase) { _, phase in if phase == .active { greeting = .now } }
-        .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
+    }
+
+    /// 模组想把开着的全藏起来时不听它的，原因写进它的日志
+    private func check(_ owner: ModHomeClaim?) {
+        if let owner { app.mods.core.homes.check(claim: owner, visible: own.map(\.id)) }
+    }
+
+    /// 刷新，或者音源换了账号时重新取它们的那几排
+    private var shelvesToken: String { "\(refreshes)-\(app.mods.sources.map(\.accountKey))" }
+
+    /// 用户开着的，按用户排的先后
+    private var own: [HomeBlock] { app.settings.home.visible(isInternational: app.settings.content.isInternational, added: app.mods.homeBlocks) }
+
+    /// 有模组来排时听它的
+    private var blocks: [HomeBlock] {
+        let own = own
+        guard let owner = app.mods.homeTurn?.owner else { return own }
+        return owner.arrange(visible: own.map(\.id)).compactMap { id in own.first { $0.id == id } }
     }
 
     /// 下拉刷新、登录和增减服务器都要重新取
@@ -72,6 +115,7 @@ struct HomeView: View {
         case .recent: !mine.recent.isEmpty
         case .roaming: true
         case .artists: mine.artists.count >= 3
+        case .added: true
         case .shelf(let id): id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube)
         }
     }

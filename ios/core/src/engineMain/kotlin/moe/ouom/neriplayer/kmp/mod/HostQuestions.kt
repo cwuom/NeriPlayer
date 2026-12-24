@@ -19,13 +19,17 @@ import moe.ouom.neriplayer.core.mod.signal.newSongs
 import moe.ouom.neriplayer.core.mod.whileAnswered
 import moe.ouom.neriplayer.core.mod.whileWanted
 import moe.ouom.neriplayer.core.player.mods.ModFailureGate
+import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
 import moe.ouom.neriplayer.data.model.extension.ModRecovery
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.kmp.model.AudioQuality
 import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.playback.FailedPlay
 import moe.ouom.neriplayer.kmp.playback.FailureAnswer
+import moe.ouom.neriplayer.kmp.playback.LimitAnswer
 import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackOptions
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
@@ -40,7 +44,8 @@ import moe.ouom.neriplayer.mod.manifest.ModHook
 
 /** 放一首歌之前、放不了的时候问模组 */
 internal class HostGate(
-    private val playback: ModPlayback, private val songs: SongBridge, private val screen: HostScreen, private val facts: ModDeviceFacts
+    private val playback: ModPlayback, private val songs: SongBridge, private val screen: HostScreen, private val facts: ModDeviceFacts,
+    private val limitOf: (Song, ResolvedStream?) -> PlaybackLimit?
 ) : PlaybackGate {
     override val asks: Boolean get() = playback.asksBeforePlay
     override suspend fun mayPlay(song: Song): Boolean = playback.mayPlay(songs.item(song))
@@ -55,6 +60,16 @@ internal class HostGate(
         val level = playback.quality(songs.item(song), options.quality(song.platform).forMods, network) ?: return options
         val wanted = qualitiesForMods[level] ?: return options
         return options.with(song.platform, if (AudioQuality.options(song.platform).isEmpty()) wanted else wanted.fit(song.platform))
+    }
+
+    override suspend fun limited(song: Song, stream: ResolvedStream?): LimitAnswer? {
+        val limit = if (playback.asksWhenLimited) limitOf(song, stream) else null
+        return when (playback.limited(songs.item(song), limit ?: return null)) {
+            ModLimitAnswer.Play -> LimitAnswer.PLAY
+            ModLimitAnswer.Skip -> LimitAnswer.SKIP
+            ModLimitAnswer.Stop -> LimitAnswer.STOP
+            null -> null
+        }
     }
 
     private val failures = ModFailureGate { playback }

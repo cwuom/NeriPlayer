@@ -17,19 +17,22 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.page.ChipsBlock
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModBars
-import moe.ouom.neriplayer.mod.page.ModPageOption
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.PageEdit
+import moe.ouom.neriplayer.mod.page.PagerBlock
 import moe.ouom.neriplayer.mod.page.SelectBlock
 import moe.ouom.neriplayer.mod.page.SliderBlock
 import moe.ouom.neriplayer.mod.page.TabsBlock
+import moe.ouom.neriplayer.mod.page.cardBlocks
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 一个页面现在的样子 */
@@ -51,6 +54,9 @@ data class ModPageLook internal constructor(
     fun isRunning(press: ModPress): Boolean = press.action.run?.let(running::contains) == true
 }
 
+/** 页面用在哪里。[CARD] 是放在别的页面里的一小块，只有开头的几块；[HOME] 当首页用 */
+enum class ModPageUse { PAGE, CARD, HOME }
+
 /**
  * 一个打开着的模组页面，单独打开的和标签里的都用它。都在主线程调用
  *
@@ -58,12 +64,12 @@ data class ModPageLook internal constructor(
  */
 class ModPageSession internal constructor(
     val link: ModPageLink, private val manager: ModManager, private val songs: SongBridge, ui: CoroutineScope, private val acts: ModActs,
-    private val openPage: (ModPageLink) -> Unit
+    private val use: ModPageUse, private val openPage: (ModPageLink) -> Unit, private val openLink: (String) -> Unit
 ) {
     private class Typed(val edit: PageEdit, val job: Job)
 
     private val scope = ui + SupervisorJob(ui.coroutineContext[Job])
-    private val view = manager.pages.open(link.modId, link.target)
+    private val view = manager.pages.run { if (use == ModPageUse.HOME) openHome(link.modId, link.target) else open(link.modId, link.target) }
     private val maker = ModPartMaker(songs)
     private val gone = MutableStateFlow(false)
     private val typed = LinkedHashMap<String, Typed>()
@@ -78,6 +84,8 @@ class ModPageSession internal constructor(
     init {
         scope.launch {
             manager.awaitLoaded()
+            // 首页先画上次最后的样子，不等脚本启动
+            if (use == ModPageUse.HOME) view.restore()
             manager.mods.map(::version).distinctUntilChanged().collectLatest { version ->
                 if (version == null) {
                     // 换新版本时有一小会儿什么也没登记，不能闪一下“已关闭”
@@ -101,7 +109,7 @@ class ModPageSession internal constructor(
     })
 
     private suspend fun look(state: ModPageState, isGone: Boolean) = ModPageLook(
-        state.title, maker.parts(state.blocks), state.actions.map(maker::button), state.ready, state.loading, state.error?.let(::troubleOf), state.finished,
+        state.title, maker.parts(if (use == ModPageUse.CARD) cardBlocks(state.blocks) else state.blocks), state.actions.map(maker::button), state.ready, state.loading, state.error?.let(::troubleOf), state.finished,
         isGone, state.running
     )
 
@@ -136,6 +144,9 @@ class ModPageSession internal constructor(
         })
     }
 
+    /** 点了文字里的一截：脚本给的操作，或者先问过用户再打开的网页 */
+    fun act(span: ModSpan) = span.press?.let(::act) ?: span.url?.let(openLink) ?: Unit
+
     /** 点了一首由脚本处理点击的歌 */
     fun act(part: ModPart.Songs, song: Song) {
         part.action?.let { act(ModPress(it, ModSongs.describe(songs.item(song)))) }
@@ -151,18 +162,25 @@ class ModPageSession internal constructor(
 
     /** 选了第几项 */
     fun pick(key: String, index: Int) {
-        options(key).getOrNull(index)?.let { change(key, it.value) }
+        val value = when (val block = block(key)) {
+            is TabsBlock -> block.options.getOrNull(index)?.value
+            is SelectBlock -> block.options.getOrNull(index)?.value
+            is PagerBlock -> block.pages.getOrNull(index)?.option?.value
+            is ChipsBlock -> block.options.getOrNull(index)?.let(block::toggled)
+            else -> null
+        }
+        change(key, value ?: return)
     }
 
-    private fun options(key: String): List<ModPageOption> = when (val block = block(key)) {
-        is TabsBlock -> block.options
-        is SelectBlock -> block.options
-        else -> emptyList()
-    }
+    private fun block(key: String) = view.state.value.find(key)
 
-    private fun block(key: String) = view.state.value.blocks.firstOrNull { it.key == key }
+    /** 弹窗里的一页：写了编号的控件现在填了什么 */
+    internal val values: Map<String, JsonElement> get() = view.state.value.values()
 
-    private fun change(key: String, value: JsonPrimitive) = settle(view.edit(key, value), submit = false)
+    /** 脚本自己关掉这一页时交出来的 */
+    internal val answer: JsonElement? get() = view.state.value.answer
+
+    private fun change(key: String, value: JsonElement) = settle(view.edit(key, value), submit = false)
 
     /** 每敲一个字都马上记下来，停一下才告诉脚本 */
     fun type(key: String, text: String) {

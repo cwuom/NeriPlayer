@@ -8,6 +8,10 @@ enum class Platform { LOCAL, NETEASE, BILIBILI, YOUTUBE, SUBSONIC, MOD }
 @Serializable
 data class ArtistRef(val id: String, val name: String)
 
+/** 标题旁边的小标签，文字由模组定。[tone] 是主题里的颜色，认不出来时按普通的画 */
+@Serializable
+data class SongBadge(val text: String, val tone: String? = null)
+
 internal fun albumPosition(disc: Int?, track: Int?): Int = track?.takeIf { it > 0 }?.let { (disc ?: 1).coerceIn(1, 99) * 1000 + it.coerceAtMost(999) } ?: 0
 
 /**
@@ -36,7 +40,10 @@ data class Song(
     /** 平台标记的会员歌曲，只用来显示角标 */
     val requiresMembership: Boolean = false,
     /** 在专辑里的位置，碟号乘一千加曲目号；不知道时为 0 */
-    val albumPosition: Int = 0
+    val albumPosition: Int = 0,
+    val badges: List<SongBadge> = emptyList(),
+    /** 这首歌现在放不了的原因，由模组写给用户看。能放时为空 */
+    val blockedReason: String? = null
 ) {
     val key: String
         get() = when (platform) {
@@ -102,7 +109,7 @@ data class CollectionDetail(
     val followers: Long = 0
 )
 
-enum class SectionKind { ALBUMS, SEASONS, OTHER }
+enum class SectionKind { ALBUMS, SEASONS, SONGS, ARTISTS, PLAYLISTS, OTHER }
 
 /** 歌手页里的一栏；[title] 只有 [SectionKind.OTHER] 才有，由平台给出 */
 data class DetailSection(
@@ -207,6 +214,9 @@ data class ResolvedStream(
     /** 平台只给了试听片段 */
     val isPreview: Boolean = false,
     val quality: AudioQuality? = null,
+    /** 模组自己的档位和它叫什么，用通用档位时为空 */
+    val levelId: String? = null,
+    val levelName: String? = null,
     val resolvedAtMs: Long = 0,
     /** 实际在放的哔哩哔哩视频和分 P，其他平台为空 */
     val videoId: String? = null,

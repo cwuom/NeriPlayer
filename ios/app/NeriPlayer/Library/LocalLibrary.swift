@@ -62,9 +62,7 @@ final class LocalLibrary {
 
     func delete(_ songs: [Song]) async throws {
         for path in songs.compactMap(\.relativePath) {
-            let url = Self.documents.appending(path: path)
-            // 文件已经不在时照样清理记录
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
+            try LocalScanner.remove(Self.documents.appending(path: path))
         }
         // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
         _ = try? await scanTask?.value
@@ -153,6 +151,18 @@ nonisolated enum LocalScanner {
         return walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
     }
 
+    /// 删掉一首歌和旁边的歌词。歌词靠文件名认歌，留着会被以后同名的歌拿去用；还有别的同名音频时留给它。
+    /// 文件已经不在时不算出错，记录照样要清理
+    static func remove(_ url: URL) throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+        let name = url.deletingPathExtension(), lyric = name.appendingPathExtension("lrc")
+        guard manager.fileExists(atPath: lyric.path) else { return }
+        let rest = try manager.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        let isShared = rest.contains { extensions.contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == name.lastPathComponent }
+        if !isShared { try manager.removeItem(at: lyric) }
+    }
+
     /// 返回拷进来的音频相对 folder 的路径
     @concurrent
     static func copy(_ url: URL, into folder: URL) async throws -> [String] {
@@ -226,7 +236,7 @@ nonisolated enum LocalScanner {
             durationMs: duration.isNumeric ? Int64(duration.seconds * 1000) : 0,
             coverUrl: coverName.map { "local-cover:\($0)" },
             artists: [], albumId: nil, partId: 0, relativePath: relativePath, subtitle: nil, requiresMembership: false,
-            albumPosition: tags.position
+            albumPosition: tags.position, badges: [], blockedReason: nil
         )
         return (song, tags)
     }

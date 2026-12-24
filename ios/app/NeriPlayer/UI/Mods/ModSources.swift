@@ -168,14 +168,20 @@ struct ModFrontPage: View {
     @State private var sections = Loadable<[DetailSection]>.loading
     @State private var loaded: String?
     @State private var refreshes = 0
+    /// 音源自己分的类，空的是全部
+    @State private var topic: String?
+    /// 后面还有内容时从哪里接着取
+    @State private var next: String?
+    @State private var isLoadingMore = false
 
-    private var key: String { "\(source.accountKey)-\(refreshes)" }
+    private var key: String { "\(source.accountKey)-\(refreshes)-\(topic ?? "")" }
 
     // 只占列表的一行，推荐变了也不会重新开始载入
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             ModSignInNotice(source: source)
             if source.canExplore {
+                if !source.topics.isEmpty { topics }
                 switch sections {
                 case .loading: ProgressView().frame(maxWidth: .infinity).padding(.top, 90)
                 case .failed(let kind): FailureView(kind: kind, source: source.id) { refreshes += 1 }.padding(.top, 40)
@@ -190,6 +196,17 @@ struct ModFrontPage: View {
         .task(id: key) { await load() }
     }
 
+    private var topics: some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                Chip(title: Text("全部"), isSelected: topic == nil) { topic = nil }
+                ForEach(source.topics, id: \.id) { item in Chip(title: Text(verbatim: item.title), isSelected: topic == item.id) { topic = item.id } }
+            }
+        }
+        .contentMargins(.horizontal, 20, for: .scrollContent)
+        .scrollIndicators(.hidden)
+    }
+
     private func content(_ list: [DetailSection]) -> some View {
         Group {
             HStack {
@@ -199,19 +216,41 @@ struct ModFrontPage: View {
             }
             .padding(.horizontal, 20)
             ForEach(Array(list.enumerated()), id: \.offset) { _, section in DetailShelf(section: section, fillsPage: false, zoom: zoom) }
+            if let next {
+                Button { more(next) } label: {
+                    Group { if isLoadingMore { ProgressView() } else { Text("加载更多").font(.subheadline.weight(.medium)) } }.frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .disabled(isLoadingMore)
+            }
         }
     }
 
     private func load() async {
         guard source.canExplore, loaded != key else { return }
-        if loaded?.hasPrefix("\(source.accountKey)-") != true { sections = .loading }
+        // 只是重新取一遍时先留着原来的
+        if loaded.map({ $0.hasPrefix("\(source.accountKey)-") && $0.hasSuffix("-\(topic ?? "")") }) != true { sections = .loading }
         do {
-            let list = try await app.mods.core.sources.explore(sourceId: source.id)
+            let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: nil)
+            guard !Task.isCancelled else { return }
             loaded = key
-            withAnimation(Motion.gentle) { sections = .ready(list) }
+            next = page.next
+            withAnimation(Motion.gentle) { sections = .ready(page.sections) }
         } catch {
             guard !error.isCancellation, !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { sections = .failed(error.kind) }
+        }
+    }
+
+    private func more(_ cursor: String) {
+        isLoadingMore = true
+        let asked = key
+        app.perform {
+            defer { isLoadingMore = false }
+            let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: cursor)
+            // 等的时候可能已经换了分类
+            guard asked == key, let list = sections.value else { return }
+            next = page.next
+            withAnimation(Motion.gentle) { sections = .ready(list + page.sections) }
         }
     }
 }

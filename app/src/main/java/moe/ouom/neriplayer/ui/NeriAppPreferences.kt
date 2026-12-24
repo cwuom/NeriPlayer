@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.ui.navigation.startupHomeAvailability
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueDiagnostics
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
+import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeUsageSnapshot
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.isSettingsHomeStartAvailable
 
@@ -302,10 +303,11 @@ internal fun rememberAppHomeAvailability(
         hasRecentUsage = homeHasRecentUsage,
         showBilibili = prefs.showHomeBilibiliCard
     )
-    val homeAvailable = startupHomeAvailability(
+    val nativeAvailable = startupHomeAvailability(
         internationalizationEnabled, activeInternationalLayout,
         homeHasRecentUsage.takeIf { homeUsageSnapshot.isLoaded }, domesticHomeAvailable
     )
+    val homeAvailable = if (nativeAvailable == false) rememberHomeHeldByMods() else nativeAvailable
     return AppHomeAvailability(
         usageSnapshot = homeUsageSnapshot,
         hasRecentUsage = homeHasRecentUsage,

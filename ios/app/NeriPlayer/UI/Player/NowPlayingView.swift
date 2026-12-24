@@ -208,6 +208,7 @@ struct NowPlayingView: View {
                 .foregroundStyle(.white.opacity(0.6))
             }
             Spacer()
+            if let song = app.player.song { ModBarButtons(bar: .player, about: app.mods.core.about(song: song), isLoose: true) }
             Menu {
                 // 菜单一长，后面的要滑下去才看得到；播放页自己的放在前面，这首歌的跟在后面
                 let shown = app.settings.playback.shownTools
@@ -233,7 +234,10 @@ struct NowPlayingView: View {
                     if app.player.song?.platform == .bilibili { Button("跳过片段", systemImage: "forward.frame") { showsSkips = true } }
                     Button("自定义底栏", systemImage: "square.grid.3x1.below.line.grid.1x2") { showsTools = true }
                 }
-                if let song = app.player.song { SongMenu(song: song, showsQueueActions: false) }
+                if let song = app.player.song {
+                    ModCardLinks(bar: .player, about: app.mods.core.about(song: song))
+                    SongMenu(song: song, showsQueueActions: false)
+                }
             } label: {
                 Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 36, alignment: .trailing)
                     .contentShape(.rect)

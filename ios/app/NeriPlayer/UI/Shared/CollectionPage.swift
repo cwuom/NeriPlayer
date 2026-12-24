@@ -140,6 +140,9 @@ struct DetailShelf: View {
         switch section.kind {
         case .albums: Text("专辑")
         case .seasons: Text("合集与系列")
+        case .songs where section.title.isEmpty: Text("歌曲")
+        case .artists where section.title.isEmpty: Text("歌手")
+        case .playlists where section.title.isEmpty: Text("歌单")
         default: Text(verbatim: section.title)
         }
     }

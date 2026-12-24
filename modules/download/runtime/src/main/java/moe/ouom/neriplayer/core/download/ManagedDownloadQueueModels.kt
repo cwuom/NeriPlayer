@@ -18,7 +18,9 @@ internal data class WorkingResumeFingerprint(
     val sourceUrl: String? = null,
     val etag: String? = null,
     val lastModified: String? = null,
-    val expectedContentLength: Long? = null
+    val expectedContentLength: Long? = null,
+    /** 来源给文件的编号，见 ResolvedDownloadSource */
+    val contentId: String? = null
 ) {
     val validator: String?
         get() = etag?.trim()?.takeIf { value ->

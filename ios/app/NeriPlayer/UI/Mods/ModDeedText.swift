@@ -46,6 +46,8 @@ struct ModDeedText {
         "account.state": ("查看自己音源的登录状态", nil),
         "account.expire": ("发现登录已过期", nil),
         "ui.toast": ("显示一行提示", nil),
+        "ui.snackbar": ("显示一行提示", nil),
+        "ui.homeSections": ("查看首页有哪些部分", nil),
         "ui.dialog": ("打开弹窗", nil),
         "ui.copy": ("复制文字", nil),
         "ui.open": ("打开网页", { "打开 \($0) 的网页" }),
@@ -53,6 +55,7 @@ struct ModDeedText {
         "source.search": ("用它的音源搜歌", nil),
         "source.url": ("向它要播放地址", { "向它要「\($0)」的播放地址" }),
         "source.lyric": ("向它要歌词", { "向它要「\($0)」的歌词" }),
+        "source.like": ("喜欢歌曲", { "喜欢「\($0)」" }),
         "server.request": ("有程序访问了它的端口", nil),
         "app.installed": ("安装", { "安装 \($0) 版" }),
         "app.updated": ("更新", { "更新到 \($0) 版" }),
@@ -66,7 +69,8 @@ struct ModDeedText {
     /// 开关类的操作关掉时的说法
     private static let undone: [String: Title] = [
         "library.setFavorite": ("取消收藏", { "取消收藏「\($0)」" }),
-        "platform.setLiked": ("取消喜欢", { "取消喜欢「\($0)」" })
+        "platform.setLiked": ("取消喜欢", { "取消喜欢「\($0)」" }),
+        "source.like": ("取消喜欢", { "取消喜欢「\($0)」" })
     ]
 
     private static func right(_ id: String?) -> String? { id.flatMap(ModRightText.init(rawValue:)).map { String(localized: $0.title) } }

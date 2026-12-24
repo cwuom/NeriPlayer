@@ -113,6 +113,20 @@ struct SettingsTests {
         #expect(!layout.visible(isInternational: false).contains { $0.id == all[0].id })
     }
 
+    /// 音源模组放进首页的几排可以排，暂时不在时也记着位置
+    @Test func homeRemembersShelvesOfMods() {
+        var layout = HomeLayout()
+        let added = [HomeBlock.added(id: "mod:a.b:new", title: "新专辑")]
+        #expect(layout.blocks(isInternational: false, added: added)[2] == added[0])
+        layout.arrange(Array(layout.blocks(isInternational: false, added: added).reversed()))
+        let place = layout.blocks(isInternational: false, added: added).firstIndex(of: added[0])
+        #expect(!layout.blocks(isInternational: false).contains(added[0]))
+        #expect(layout.blocks(isInternational: false, added: added).firstIndex(of: added[0]) == place)
+        layout.arrange(layout.blocks(isInternational: false))
+        #expect(layout.order.last == added[0].id)
+        #expect(layout.blocks(isInternational: false, added: added).count == HomeBlock.standard.count + 1)
+    }
+
     @Test func regionDecidesWhatComesFirst() {
         var content = ContentSettings()
         content.region = .mainland

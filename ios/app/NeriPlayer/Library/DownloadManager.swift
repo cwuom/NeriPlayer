@@ -251,10 +251,7 @@ final class DownloadManager {
     func delete(_ song: Song) async throws {
         let record = try await core.downloads().first { $0.song.key == song.key }
         if let record {
-            let url = Self.folder.appending(path: record.fileName)
-            if FileManager.default.fileExists(atPath: url.path) { try FileManager.default.removeItem(at: url) }
-            // 改歌词时存在旁边的那份
-            try? FileManager.default.removeItem(at: url.deletingPathExtension().appendingPathExtension("lrc"))
+            try LocalScanner.remove(Self.folder.appending(path: record.fileName))
         }
         try await core.removeDownload(key: song.key)
         downloadedKeys.remove(song.key)

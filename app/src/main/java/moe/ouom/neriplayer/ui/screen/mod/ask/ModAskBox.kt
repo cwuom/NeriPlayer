@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.overlay.dialogEdgeFade
 import moe.ouom.neriplayer.ui.component.overlay.useCompactAlertLayout
+import moe.ouom.neriplayer.ui.screen.mod.page.PageInset
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 
@@ -30,6 +31,8 @@ internal fun ModAskBox(state: ModAskState) {
     // 横屏时标题在图标右边，文字都靠左
     val centered = top != null && !compact
     val second = dialog.buttons.getOrNull(1)
+    val blocks = state.page
+    if (blocks != null) ModAskPageEffects(blocks, state.ask::reply)
     MiuixSettingsDialog(
         onDismissRequest = { state.ask.reply(null) },
         icon = top,
@@ -39,8 +42,9 @@ internal fun ModAskBox(state: ModAskState) {
             Column(Modifier.fillMaxWidth()) {
                 ModAskByline(state.ask.modName, dialog.owner, dialog.icon.takeIf { top != null }, Modifier.padding(bottom = 12.dp), centered)
                 ModAskContent(
-                    state, ModAskCards.Box, scroll,
-                    Modifier.heightIn(max = 420.dp).dialogEdgeFade({ scroll.canScrollBackward }, { scroll.canScrollForward }),
+                    state, if (blocks == null) ModAskCards.Box else ModAskCards.box(PageInset), scroll,
+                    Modifier.then(if (blocks == null) Modifier else Modifier.outset(PageInset)).heightIn(max = 420.dp)
+                        .dialogEdgeFade({ scroll.canScrollBackward }, { scroll.canScrollForward }),
                     picture = dialog.image?.takeIf { !state.plain }, centered = centered
                 ) { state.ask.reply(it.answer) }
             }

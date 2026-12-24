@@ -142,6 +142,8 @@ enum PlayerBackgroundStyle: String, Codable, CaseIterable, Identifiable {
 enum HomeBlock: Hashable, Identifiable {
     case opened, recent, roaming, artists
     case shelf(ShelfId)
+    /// 音源模组放进来的一排
+    case added(id: String, title: String)
 
     var id: String {
         switch self {
@@ -150,6 +152,7 @@ enum HomeBlock: Hashable, Identifiable {
         case .roaming: "roaming"
         case .artists: "artists"
         case .shelf(let id): id.name
+        case .added(let id, _): id
         }
     }
 
@@ -160,8 +163,11 @@ enum HomeBlock: Hashable, Identifiable {
         case .roaming: "漫游"
         case .artists: "你常听的歌手"
         case .shelf(let id): id.title
+        case .added(_, let title): LocalizedStringResource(String.LocalizationValue(title))
         }
     }
+
+    static let addedPrefix = "mod:"
 
     static let standard: [HomeBlock] = [.opened, .recent, .shelf(.dailySongs), .roaming, .artists] + [
         ShelfId.privateRadar, .dailyPlaylists, .latestSongs, .soaringSongs, .hotSongs, .theNewSongs, .charts, .radarPlaylists, .recommendedPlaylists,
@@ -189,9 +195,10 @@ struct HomeLayout: Codable, Equatable {
     var order: [String] = []
     var hidden: Set<String> = []
 
-    /// 新版本多出来的块插在它默认的前一块后面
-    func blocks(isInternational: Bool) -> [HomeBlock] {
-        let standard = isInternational ? HomeBlock.international : HomeBlock.standard
+    /// 新版本多出来的块插在它默认的前一块后面。`added` 是模组现在放进来的，没排过时接在继续播放和最近播放后面
+    func blocks(isInternational: Bool, added: [HomeBlock] = []) -> [HomeBlock] {
+        var standard = isInternational ? HomeBlock.international : HomeBlock.standard
+        standard.insert(contentsOf: added, at: 2)
         var result = order.compactMap { id in standard.first { $0.id == id } }
         guard !result.isEmpty else { return standard }
         for (index, block) in standard.enumerated() where !result.contains(block) {
@@ -201,5 +208,11 @@ struct HomeLayout: Codable, Equatable {
         return result
     }
 
-    func visible(isInternational: Bool) -> [HomeBlock] { blocks(isInternational: isInternational).filter { !hidden.contains($0.id) } }
+    func visible(isInternational: Bool, added: [HomeBlock] = []) -> [HomeBlock] { blocks(isInternational: isInternational, added: added).filter { !hidden.contains($0.id) } }
+
+    /// 用户拖过以后的顺序。暂时不在的模组那几排也记着，回来时还认得
+    mutating func arrange(_ shown: [HomeBlock]) {
+        let ids = shown.map(\.id)
+        order = ids + order.filter { $0.hasPrefix(HomeBlock.addedPrefix) && !ids.contains($0) }.prefix(200)
+    }
 }

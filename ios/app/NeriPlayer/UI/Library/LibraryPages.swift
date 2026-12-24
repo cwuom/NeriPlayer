@@ -206,7 +206,8 @@ struct LibraryArtistPage: View {
                 title: name, subtitle: includesHeard ? String(localized: "收藏和听过的歌") : String(localized: "媒体库里的歌"),
                 covers: Array(distinctCovers(detail.value?.songs ?? []).prefix(1)), symbol: "music.microphone", isRound: true
             ),
-            content: detail.map(\.songs), retry: { Task { await load() } }
+            content: detail.map(\.songs), retry: { Task { await load() } },
+            spot: ModSpot(bar: .artist, about: ModAbout.companion.localArtist(name: name, songCount: Int32(detail.value?.songs.count ?? 0)))
         )
         .toolbar {
             if let page = detail.value?.ref, page.platform != .local {
@@ -241,7 +242,8 @@ struct LibraryAlbumPageView: View {
                 title: name.isEmpty ? String(localized: "未知专辑") : name, subtitle: subtitle,
                 covers: Array(distinctCovers(songs).prefix(1)), symbol: "square.stack"
             ),
-            content: album.map(\.songs), showsCovers: name.isEmpty, discs: (album.value?.discs ?? []).map(\.intValue), retry: { Task { await load() } }
+            content: album.map(\.songs), showsCovers: name.isEmpty, discs: (album.value?.discs ?? []).map(\.intValue), retry: { Task { await load() } },
+            spot: ModSpot(bar: .album, about: ModAbout.companion.localAlbum(key: key, title: name, artist: artist, songCount: Int32(songs.count)))
         ) {
             LocalRemovalButton(songs: songs)
         }

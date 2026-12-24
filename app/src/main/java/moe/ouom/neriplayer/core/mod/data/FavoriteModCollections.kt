@@ -19,12 +19,14 @@ internal class FavoriteModCollections(
 ) : ModSavedCollections {
     private val repository get() = open()
 
-    override suspend fun all(): List<ModCollection> = loaded().mapNotNull { it.asCollection() }
+    override suspend fun all(): List<ModCollection> = loaded().mapNotNull { it.asModCollection() }
 
     override suspend fun songs(item: ModCollection): List<SongItem> =
         find(item)?.songs ?: throw IOException("${item.id} is not saved in the app")
 
-    override suspend fun save(item: ModCollection, songs: List<SongItem>) {
+    override suspend fun save(item: ModCollection, songs: List<SongItem>) = write(item.asSaved(), songs)
+
+    private suspend fun write(item: ModCollection, songs: List<SongItem>) {
         val known = find(item)
         val browseId = known?.browseId ?: browseId(item)
         val source = SOURCES[item.platform to item.kind] ?: throw IOException("the app cannot save ${item.kind.id}s from ${item.platform}")
@@ -47,10 +49,12 @@ internal class FavoriteModCollections(
         return repository.favorites.value
     }
 
-    private suspend fun find(item: ModCollection): FavoritePlaylist? = loaded().firstOrNull { it.asCollection()?.sameAs(item) == true }
+    private suspend fun find(item: ModCollection): FavoritePlaylist? = item.asSaved().let { wanted ->
+        loaded().firstOrNull { it.asModCollection()?.sameAs(wanted) == true }
+    }
 
     private suspend fun browseId(item: ModCollection): String? = when {
-        item.isYouTubePlaylist() -> "VL" + item.id.removePrefix("VL")
+        item.isYouTubePlaylist() && !item.id.startsWith("MPRE") -> "VL" + item.id.removePrefix("VL")
         item.platform == ModSongs.SOURCE_YOUTUBE -> item.id
         item.kind == ModCollectionKind.Playlist -> origin(item.platform, item.id)
         else -> null
@@ -62,34 +66,37 @@ internal class FavoriteModCollections(
 
     private fun ModCollection.isYouTubePlaylist() = platform == ModSongs.SOURCE_YOUTUBE && kind == ModCollectionKind.Playlist
 
-    private fun FavoritePlaylist.asCollection(): ModCollection? {
-        val (platform, kind) = SOURCES.entries.firstOrNull { it.value == source }?.key ?: return null
-        return ModCollection(
-            platform = platform, kind = kind, id = publicId(platform, kind), title = name, creator = subtitle.orEmpty(),
-            songCount = trackCount, coverUrl = coverUrl, savedAt = addedTime
-        )
-    }
-
-    /** 模组认得的编号，和平台那边列出来的一致 */
-    private fun FavoritePlaylist.publicId(platform: String, kind: ModCollectionKind): String = when {
-        platform == ModSongs.SOURCE_YOUTUBE && kind == ModCollectionKind.Artist -> browseId ?: "$id"
-        platform == ModSongs.SOURCE_YOUTUBE -> playlistId?.takeIf(String::isNotBlank) ?: browseId?.removePrefix("VL") ?: "$id"
-        browseId?.startsWith(BILI_COLLECTION) == true -> "season:$id"
-        browseId?.startsWith(BILI_SERIES) == true -> "series:$id"
-        else -> "$id"
-    }
-
-    private companion object {
-        const val BILI_COLLECTION = "bili-playlist/v1/COLLECTION/"
-        const val BILI_SERIES = "bili-playlist/v1/SERIES/"
-        val SOURCES = mapOf(
-            (ModSongs.SOURCE_NETEASE to ModCollectionKind.Playlist) to "netease",
-            (ModSongs.SOURCE_NETEASE to ModCollectionKind.Album) to "neteaseAlbum",
-            (ModSongs.SOURCE_NETEASE to ModCollectionKind.Artist) to FAVORITE_SOURCE_NETEASE_ARTIST,
-            (ModSongs.SOURCE_BILIBILI to ModCollectionKind.Playlist) to "bili",
-            (ModSongs.SOURCE_BILIBILI to ModCollectionKind.Artist) to FAVORITE_SOURCE_BILI_ARTIST,
-            (ModSongs.SOURCE_YOUTUBE to ModCollectionKind.Playlist) to "youtubeMusic",
-            (ModSongs.SOURCE_YOUTUBE to ModCollectionKind.Artist) to FAVORITE_SOURCE_YOUTUBE_ARTIST
-        )
-    }
+    /** 应用把 YouTube 的专辑也当歌单收藏 */
+    private fun ModCollection.asSaved(): ModCollection =
+        if (platform == ModSongs.SOURCE_YOUTUBE && kind == ModCollectionKind.Album) copy(kind = ModCollectionKind.Playlist) else this
 }
+
+/** 媒体库里收藏的一项，写成模组认得的样子。不是歌单、专辑和歌手的没有 */
+internal fun FavoritePlaylist.asModCollection(): ModCollection? {
+    val (platform, kind) = SOURCES.entries.firstOrNull { it.value == source }?.key ?: return null
+    return ModCollection(
+        platform = platform, kind = kind, id = publicId(platform, kind), title = name, creator = subtitle.orEmpty(),
+        songCount = trackCount, coverUrl = coverUrl, savedAt = addedTime
+    )
+}
+
+/** 模组认得的编号，和平台那边列出来的一致 */
+private fun FavoritePlaylist.publicId(platform: String, kind: ModCollectionKind): String = when {
+    platform == ModSongs.SOURCE_YOUTUBE && kind == ModCollectionKind.Artist -> browseId ?: "$id"
+    platform == ModSongs.SOURCE_YOUTUBE -> playlistId?.takeIf(String::isNotBlank) ?: browseId?.removePrefix("VL") ?: "$id"
+    browseId?.startsWith(BILI_COLLECTION) == true -> "season:$id"
+    browseId?.startsWith(BILI_SERIES) == true -> "series:$id"
+    else -> "$id"
+}
+
+private const val BILI_COLLECTION = "bili-playlist/v1/COLLECTION/"
+private const val BILI_SERIES = "bili-playlist/v1/SERIES/"
+private val SOURCES = mapOf(
+    (ModSongs.SOURCE_NETEASE to ModCollectionKind.Playlist) to "netease",
+    (ModSongs.SOURCE_NETEASE to ModCollectionKind.Album) to "neteaseAlbum",
+    (ModSongs.SOURCE_NETEASE to ModCollectionKind.Artist) to FAVORITE_SOURCE_NETEASE_ARTIST,
+    (ModSongs.SOURCE_BILIBILI to ModCollectionKind.Playlist) to "bili",
+    (ModSongs.SOURCE_BILIBILI to ModCollectionKind.Artist) to FAVORITE_SOURCE_BILI_ARTIST,
+    (ModSongs.SOURCE_YOUTUBE to ModCollectionKind.Playlist) to "youtubeMusic",
+    (ModSongs.SOURCE_YOUTUBE to ModCollectionKind.Artist) to FAVORITE_SOURCE_YOUTUBE_ARTIST
+)

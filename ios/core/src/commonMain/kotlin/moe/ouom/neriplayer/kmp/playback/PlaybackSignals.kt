@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.kmp.playback
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 
@@ -21,6 +22,12 @@ internal class UserSeek(val song: Song, val positionMs: Long)
 /** 放不了时接下来怎么办 */
 internal enum class FailureAnswer { RETRY, SKIP, STOP }
 
+/** 只有试听，或者来源不让放时，模组说怎么办 */
+internal enum class LimitAnswer { PLAY, SKIP, STOP }
+
+/** 模组说停在这一首。[cause] 是为什么放不了，只有试听时为空 */
+internal class StoppedByGateException(cause: Throwable?) : Exception("stopped by the gate", cause)
+
 /** 放一首歌之前先问它。没有人要问时 [asks]、[choosesQuality] 都是 false，什么都不多做 */
 internal interface PlaybackGate {
     val asks: Boolean
@@ -37,6 +44,9 @@ internal interface PlaybackGate {
      * [failuresInRow] 是连着失败了几次，中间放出来过就从头数起
      */
     fun onFailure(scope: CoroutineScope, failure: FailedPlay, failuresInRow: Int, decide: (FailureAnswer) -> Unit): Boolean = false
+
+    /** [song] 只给了试听（[stream] 不为空），或者没有拿到地址。没有模组过问时返回 null */
+    suspend fun limited(song: Song, stream: ResolvedStream?): LimitAnswer? = null
 
     /** 队列里每一首都不让放，已经停下来了 */
     fun onAllRefused()

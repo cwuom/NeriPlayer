@@ -15,6 +15,9 @@ struct SettingsView: View {
         let found = SettingEntry.matching(query)
         Form {
             if query.trimmingCharacters(in: .whitespaces).isEmpty {
+                if app.mods.cards[.settings]?.isEmpty == false {
+                    Section { ModCards(bar: .settings).environment(\.pageInset, 0).listRowBackground(Color.clear).listRowInsets(.init()) }
+                }
                 accounts
                 sections
             } else {
@@ -32,6 +35,7 @@ struct SettingsView: View {
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索设置")
         .navigationTitle("设置")
         .toolbarTitleDisplayMode(.inlineLarge)
+        .toolbar { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: .settings) } }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
         .sheet(item: $login) { SignInSheet(site: $0) }
         .sheet(isPresented: $addsServer) { ServerLoginView() }

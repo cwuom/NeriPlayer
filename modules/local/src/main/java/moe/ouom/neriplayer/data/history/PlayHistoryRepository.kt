@@ -103,7 +103,8 @@ internal fun SongItem.toPlayedEntry(now: Long): PlayedEntry {
         subAudioId = subAudioId,
         sourceStableKey = sourceStableKey,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(this),
-        playedAt = now
+        playedAt = now,
+        modInfo = modInfo
     )
 }
 
@@ -142,7 +143,8 @@ fun PlayedEntry.toSongItem(): SongItem {
         sourceStableKey = sourceStableKey,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
-        )
+        ),
+        modInfo = modInfo
     )
 }
 
@@ -848,7 +850,8 @@ class PlayHistoryRepository private constructor(
             subAudioId = song.subAudioId,
             sourceStableKey = song.sourceStableKey,
             explicitLocalSourceReference = selectedReference,
-            playedAt = playedAt
+            playedAt = playedAt,
+            modInfo = song.modInfo ?: modInfo
         )
     }
 

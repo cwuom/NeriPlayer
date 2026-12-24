@@ -39,7 +39,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
+import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_MOD_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_YOUTUBE_ARTIST
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
@@ -48,10 +50,21 @@ import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.viewmodel.tab.FollowedArtistImportUiState
 
-internal enum class FavoriteArtistPlatform(val source: String, val labelRes: Int) {
+internal enum class FavoriteArtistPlatform(val source: String, val labelRes: Int, val canImport: Boolean = true) {
     NETEASE(FAVORITE_SOURCE_NETEASE_ARTIST, CoreCommonR.string.library_tab_netease),
-    BILIBILI(FAVORITE_SOURCE_BILI_ARTIST, CoreCommonR.string.library_artist_platform_bili),
-    YOUTUBE(FAVORITE_SOURCE_YOUTUBE_ARTIST, CoreCommonR.string.library_artist_platform_youtube)
+    BILIBILI(FAVORITE_SOURCE_BILI_ARTIST, CoreCommonR.string.library_artist_platform_bili, canImport = false),
+    YOUTUBE(FAVORITE_SOURCE_YOUTUBE_ARTIST, CoreCommonR.string.library_artist_platform_youtube),
+
+    /** 所有模组平台的歌手放在一起 */
+    MODS(FAVORITE_SOURCE_MOD_ARTIST, CoreCommonR.string.mod_source, canImport = false);
+
+    fun holds(source: String): Boolean = if (this == MODS) source.startsWith(this.source) else source == this.source
+
+    companion object {
+        /** 没有关注过模组平台的歌手时，不多出一个空的分类。正停在这一类时取消了最后一个关注，先留着 */
+        fun shown(favorites: List<FavoritePlaylist>, selected: FavoriteArtistPlatform = NETEASE): List<FavoriteArtistPlatform> =
+            if (selected == MODS || favorites.any { MODS.holds(it.source) }) entries else entries - MODS
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -63,7 +76,8 @@ internal fun FavoriteArtistPlatformHeader(
     importState: FollowedArtistImportUiState,
     onImport: () -> Unit,
     offlineMode: Boolean,
-    editMode: Boolean
+    editMode: Boolean,
+    platforms: List<FavoriteArtistPlatform> = FavoriteArtistPlatform.shown(emptyList())
 ) {
     val context = LocalContext.current
     Card(
@@ -96,7 +110,6 @@ internal fun FavoriteArtistPlatformHeader(
                     )
                 }
                 if (NeriDesign.isClean) {
-                    val platforms = FavoriteArtistPlatform.entries
                     CleanSegmentedTabs(
                         labels = platforms.map { stringResource(it.labelRes) },
                         selectedIndex = platforms.indexOf(selected),
@@ -104,22 +117,20 @@ internal fun FavoriteArtistPlatformHeader(
                     )
                 } else {
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        FavoriteArtistPlatform.entries.forEachIndexed { index, platform ->
+                        platforms.forEachIndexed { index, platform ->
                             SegmentedButton(
                                 selected = selected == platform,
                                 onClick = {
                                     context.performHapticFeedback()
                                     onSelect(platform)
                                 },
-                                shape = SegmentedButtonDefaults.itemShape(
-                                    index, FavoriteArtistPlatform.entries.size
-                                ),
+                                shape = SegmentedButtonDefaults.itemShape(index, platforms.size),
                                 label = { Text(stringResource(platform.labelRes), maxLines = 1) }
                             )
                         }
                     }
                 }
-                if (selected != FavoriteArtistPlatform.BILIBILI && !editMode) {
+                if (selected.canImport && !editMode) {
                     val importingHere = importState.loading && importState.source == selected.source
                     val importLabel = stringResource(
                         if (importingHere) CoreCommonR.string.library_artist_import_loading

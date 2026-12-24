@@ -441,6 +441,94 @@
         }
       }
     },
+    "%@ 把首页换成了自己的页面。下面的设置都保留着，换回应用自己的首页后就能继续用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ shows its own page as Home. The settings below are kept and work again once you go back to the app’s own Home"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 把首頁換成了自己的頁面。下面的設定都保留著，換回應用程式自己的首頁後就能繼續使用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ が独自のページをホームとして表示しています。下の設定はそのまま残り、アプリのホームに戻すとまた使えます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 페이지가 홈으로 표시됩니다. 아래 설정은 그대로 남아 있으며 앱의 홈으로 돌아가면 다시 적용됩니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ muestra su propia página como Inicio. Los ajustes de abajo se conservan y vuelven a funcionar cuando regreses al Inicio de la app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mostra a própria página como Início. As configurações abaixo ficam guardadas e voltam a valer quando você retornar ao Início do app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ affiche sa propre page comme accueil. Les réglages ci-dessous sont conservés et serviront de nouveau dès que vous reviendrez à l’accueil de l’appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ zeigt eine eigene Seite als Startseite. Die Einstellungen unten bleiben erhalten und gelten wieder, sobald du zur Startseite der App zurückkehrst"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ mostra una propria pagina come Home. Le impostazioni qui sotto restano salvate e tornano attive quando riprendi la Home dell’app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ показывает свою страницу вместо главной. Настройки ниже сохранены и снова заработают, когда вы вернёте главную приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, ana sayfa olarak kendi sayfasını gösteriyor. Aşağıdaki ayarlar saklanır ve uygulamanın ana sayfasına döndüğünüzde yeniden geçerli olur"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ menampilkan halamannya sendiri sebagai Beranda. Setelan di bawah tetap tersimpan dan berlaku lagi setelah Anda kembali ke Beranda bawaan aplikasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang hiện trang riêng làm Trang chủ. Các cài đặt bên dưới vẫn được giữ và có tác dụng trở lại khi bạn dùng Trang chủ của ứng dụng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ แสดงหน้าของตัวเองเป็นหน้าแรก การตั้งค่าด้านล่างยังเก็บไว้และจะใช้ได้อีกครั้งเมื่อกลับไปใช้หน้าแรกของแอป"
+          }
+        }
+      }
+    },
     "%@ 毫秒": {
       "localizations": {
         "en": {
@@ -529,6 +617,94 @@
         }
       }
     },
+    "%@ 没能载入首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ could not load Home"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 無法載入首頁"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ がホームを読み込めませんでした"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@에서 홈을 불러오지 못했습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no pudo cargar Inicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ não conseguiu carregar o Início"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n’a pas pu charger l’accueil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte die Startseite nicht laden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ non è riuscita a caricare la Home"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Не удалось загрузить главную от %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ana sayfayı yükleyemedi"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tidak bisa memuat Beranda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ không tải được Trang chủ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ โหลดหน้าแรกไม่ได้"
+          }
+        }
+      }
+    },
     "%@ 的歌已跳过 %d 次，这次照常推荐「%@」": {
       "localizations": {
         "en": {
@@ -613,6 +789,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ข้าม %1$@ มาแล้ว %2$d ครั้ง ครั้งนี้จะเล่น \"%3$@\""
+          }
+        }
+      }
+    },
+    "%@ 的设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Settings of %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 的設定"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ の設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 설정"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de %@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurações de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paramètres de %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen von %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni di %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ayarları"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setelan %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt của %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การตั้งค่าของ %@"
           }
         }
       }
@@ -42593,6 +42857,94 @@
         }
       }
     },
+    "加载更多": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load more"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "載入更多"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "もっと読み込む"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "더 보기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargar más"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar mais"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voir plus"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehr laden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carica altro"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузить ещё"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Daha fazla yükle"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muat lainnya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tải thêm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "โหลดเพิ่ม"
+          }
+        }
+      }
+    },
     "加速时声音变尖，减速时变低沉。关闭后可以单独调音调。": {
       "localizations": {
         "en": {
@@ -50477,6 +50829,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "สร้างเพลย์ลิสต์ เพิ่มเพลง และกดถูกใจเพลงในบัญชีเหล่านี้ได้ การเปลี่ยนแปลงจะแสดงบนแพลตฟอร์มนั้นด้วย แอปจะถามคุณทุกครั้งก่อนนำเพลงออกหรือเลิกถูกใจ"
+          }
+        }
+      }
+    },
+    "可以把首页整个换成它自己的页面，或者调整首页各部分的先后、藏起其中几个。你随时可以换回应用自己的首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can show a page of its own as Home, or change the order of the parts of Home and hide some of them. You can go back to the app’s own Home at any time"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以把首頁整個換成它自己的頁面，或者調整首頁各部分的先後、隱藏其中幾個。你隨時可以換回應用程式自己的首頁"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホームを独自のページに置き換えたり、ホームの項目を並べ替えたり一部を隠したりできます。いつでもアプリのホームに戻せます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈을 자체 페이지로 바꾸거나, 홈 섹션의 순서를 바꾸고 일부를 숨길 수 있습니다. 언제든지 앱의 홈으로 되돌릴 수 있습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede mostrar una página propia como Inicio, o cambiar el orden de las secciones de Inicio y ocultar algunas. Puedes volver al Inicio de la app cuando quieras"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pode mostrar uma página própria como Início, ou mudar a ordem das seções do Início e ocultar algumas. Você pode voltar ao Início do app quando quiser"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peut afficher sa propre page à la place de l’accueil, ou changer l’ordre des sections de l’accueil et en masquer certaines. Vous pouvez revenir à l’accueil de l’appli à tout moment"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann eine eigene Seite als Startseite zeigen oder die Bereiche der Startseite umordnen und einige davon ausblenden. Du kannst jederzeit zur Startseite der App zurück"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Può mostrare una propria pagina al posto della Home, oppure cambiare l’ordine delle sezioni della Home e nasconderne alcune. Puoi tornare alla Home dell’app quando vuoi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может показывать вместо главной свою страницу или менять порядок разделов главной и скрывать некоторые из них. Вернуть главную приложения можно в любой момент"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfa yerine kendi sayfasını gösterebilir ya da ana sayfadaki bölümlerin sırasını değiştirip bazılarını gizleyebilir. İstediğiniz zaman uygulamanın ana sayfasına dönebilirsiniz"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisa menampilkan halamannya sendiri sebagai Beranda, atau mengubah urutan bagian Beranda dan menyembunyikan sebagian. Anda bisa kembali ke Beranda bawaan aplikasi kapan saja"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thể hiện trang riêng thay cho Trang chủ, hoặc đổi thứ tự các mục trên Trang chủ và ẩn bớt vài mục. Bạn có thể quay lại Trang chủ của ứng dụng bất cứ lúc nào"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "แสดงหน้าของตัวเองแทนหน้าแรกได้ หรือเปลี่ยนลำดับส่วนต่าง ๆ ของหน้าแรกและซ่อนบางส่วนได้ คุณกลับไปใช้หน้าแรกของแอปได้ทุกเมื่อ"
           }
         }
       }
@@ -62953,6 +63393,94 @@
         }
       }
     },
+    "在应用里添加按钮、标签和卡片": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add buttons, tabs and cards to the app"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在應用程式裡加入按鈕、標籤和卡片"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリにボタン、タブ、カードを追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱에 버튼, 탭, 카드 추가"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir botones, pestañas y tarjetas a la app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar botões, abas e cartões ao app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter des boutons, des onglets et des cartes à l’appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tasten, Tabs und Karten in der App hinzufügen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungere pulsanti, schede e riquadri all'app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавление кнопок, вкладок и карточек в приложение"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamaya düğme, sekme ve kart ekleme"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tambah tombol, tab, dan kartu ke aplikasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm nút, tab và thẻ vào ứng dụng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มปุ่ม แท็บ และการ์ดในแอป"
+          }
+        }
+      }
+    },
     "在房主的设备上": {
       "localizations": {
         "en": {
@@ -63741,6 +64269,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เพิ่มหรือนำเพลย์ลิสต์ออกจากรายการโปรดใน NetEase ด้วย"
+          }
+        }
+      }
+    },
+    "在歌曲、歌单、专辑和歌手的菜单里添加操作": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds actions to the menus of songs, playlists, albums and artists"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在歌曲、歌單、專輯和歌手的選單中加入操作"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "曲、プレイリスト、アルバム、アーティストのメニューに操作を追加します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "곡, 재생목록, 앨범, 아티스트 메뉴에 작업을 추가합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añade acciones a los menús de canciones, listas, álbumes y artistas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adiciona ações aos menus de músicas, playlists, álbuns e artistas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute des actions aux menus des titres, playlists, albums et artistes"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügt den Menüs von Songs, Playlists, Alben und Künstlern Aktionen hinzu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunge azioni ai menu di brani, playlist, album e artisti"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавляет действия в меню треков, плейлистов, альбомов и исполнителей"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şarkı, çalma listesi, albüm ve sanatçı menülerine işlemler ekler"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menambahkan aksi ke menu lagu, playlist, album, dan artis"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm thao tác vào menu của bài hát, danh sách phát, album và nghệ sĩ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มคำสั่งในเมนูของเพลง เพลย์ลิสต์ อัลบั้ม และศิลปิน"
           }
         }
       }
@@ -86237,6 +86853,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เนื้อเพลงที่จับเวลาไว้จะถูกล้างด้วย"
+          }
+        }
+      }
+    },
+    "已经换回应用自己的首页。想再用模组的，可以到设置的“首页内容”里选择": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The app’s own Home is back. You can choose the mod again in Settings, under “Home sections”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已換回應用程式自己的首頁。想再用模組的，可以到設定的「首頁內容」裡選擇"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリのホームに戻しました。Modは設定の「ホームの項目」でもう一度選べます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱의 홈으로 돌아왔습니다. 설정의 ‘홈 구성’에서 모드를 다시 선택할 수 있습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Has vuelto al Inicio de la app. Puedes elegir el mod de nuevo en Ajustes, en «Secciones de inicio»"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O Início do app está de volta. Você pode escolher o mod de novo nas Configurações, em “Seções do início”"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accueil de l’appli est de retour. Vous pouvez choisir à nouveau le mod dans les paramètres, sous « Rubriques de l’accueil »"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Startseite der App ist zurück. Die Mod kannst du in den Einstellungen unter „Startseitenbereiche“ wieder wählen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È tornata la Home dell’app. Puoi scegliere di nuovo la mod nelle Impostazioni, in “Sezioni della Home”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главная приложения снова на месте. Мод можно выбрать заново в настройках, в разделе «Разделы главной»"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamanın ana sayfası geri geldi. Modu Ayarlar’da “Ana sayfa bölümleri” altında yeniden seçebilirsiniz"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beranda bawaan aplikasi sudah kembali. Mod bisa dipilih lagi di Setelan, bagian “Isi Beranda”"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã quay lại Trang chủ của ứng dụng. Bạn có thể chọn lại mod trong Cài đặt, mục “Nội dung Trang chủ”"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กลับมาใช้หน้าแรกของแอปแล้ว เลือกม็อดอีกครั้งได้ในการตั้งค่า ที่ “เนื้อหาหน้าแรก”"
           }
         }
       }
@@ -111705,6 +112409,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ควบคุมท่าทางในหน้ากำลังเล่นแทนแอป"
+          }
+        }
+      }
+    },
+    "接管首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Take over Home"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "接管首頁"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホームを引き受ける"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈 맡기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hacerse cargo de Inicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assumir o Início"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prendre en charge l’accueil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startseite übernehmen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestire la Home"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Управление главной"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfayı devralma"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mengambil alih Beranda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thay Trang chủ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดูแลหน้าแรก"
           }
         }
       }
@@ -138141,6 +138933,94 @@
         }
       }
     },
+    "来自模组的首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home from a mod"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "來自模組的首頁"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Modのホーム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모드의 홈"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio de un mod"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início de um mod"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accueil fourni par un mod"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startseite von einer Mod"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home di una mod"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главная от мода"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Moddan gelen ana sayfa"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beranda dari mod"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang chủ từ mod"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หน้าแรกจากม็อด"
+          }
+        }
+      }
+    },
     "来自网易云音乐的标注": {
       "localizations": {
         "en": {
@@ -140689,6 +141569,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ตรวจสอบว่าแหล่งเพลงของตัวเองเข้าสู่ระบบอยู่หรือไม่"
+          }
+        }
+      }
+    },
+    "查看首页有哪些部分": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Read the sections of Home"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "讀取首頁有哪些部分"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホームの項目を読み取り"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈 섹션 읽기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer las secciones de Inicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ler as seções do Início"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Consultation des sections de l’accueil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startbereiche lesen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lettura delle sezioni della Home"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтение разделов главной"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfa bölümlerini okuma"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Membaca bagian Beranda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đọc các mục trên Trang chủ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อ่านส่วนต่าง ๆ ของหน้าแรก"
           }
         }
       }
@@ -170381,6 +171349,94 @@
         }
       }
     },
+    "现在用的是应用自己的首页。选择一个模组，就把首页交给它": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home is the app’s own right now. Choose a mod to let it take over Home"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目前使用的是應用程式自己的首頁。選擇一個模組，就把首頁交給它"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今はアプリのホームを使っています。Modを選ぶと、ホームをそのModに任せます"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "지금은 앱의 홈을 쓰고 있습니다. 모드를 선택하면 홈을 맡깁니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora ves el Inicio de la app. Elige un mod para dejarle Inicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agora você vê o Início do app. Escolha um mod para deixar o Início com ele"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L’accueil est actuellement celui de l’appli. Choisissez un mod pour lui confier l’accueil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade siehst du die Startseite der App. Wähle eine Mod, um ihr die Startseite zu überlassen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ora vedi la Home dell’app. Scegli una mod per affidarle la Home"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сейчас используется главная приложения. Выберите мод, чтобы передать главную ему"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Şu an uygulamanın ana sayfası kullanılıyor. Ana sayfayı bırakmak için bir mod seçin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saat ini Beranda bawaan aplikasi yang dipakai. Pilih mod untuk menyerahkan Beranda kepadanya"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện đang dùng Trang chủ của ứng dụng. Chọn một mod để giao Trang chủ cho mod đó"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ตอนนี้ใช้หน้าแรกของแอปอยู่ เลือกม็อดเพื่อให้ม็อดดูแลหน้าแรก"
+          }
+        }
+      }
+    },
     "现在用的是移动网络，要下载 %@ 吗？": {
       "localizations": {
         "en": {
@@ -171433,6 +172489,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "กลับไปใช้ปก"
+          }
+        }
+      }
+    },
+    "用回应用自己的首页": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the app’s own Home"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用回應用程式自己的首頁"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリのホームに戻す"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앱의 홈 사용"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar el Inicio de la app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usar o Início do app"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utiliser l’accueil de l’appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startseite der App verwenden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa la Home dell’app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вернуть главную приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uygulamanın ana sayfasını kullan"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pakai Beranda bawaan aplikasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng Trang chủ của ứng dụng"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้หน้าแรกของแอป"
           }
         }
       }
@@ -189353,6 +190497,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "วางปุ่มบนแถบชื่อของหน้าเหล่านี้ และวางแท็บในคลังเพลงและสำรวจได้ ส่วนที่เกินจะย้ายไปอยู่ในเมนู และไม่เบียดปุ่มของแอปออกไป"
+          }
+        }
+      }
+    },
+    "能在顶栏放按钮，在媒体库和探索页里放标签，在首页、歌单、播放页的更多面板等地方放小卡片。按钮放多了会收进菜单，不会挤走应用自己的": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can put buttons in title bars, tabs in Library and Explore, and small cards in Home, playlists, the player's More panel and other pages. Extra buttons move into a menu and never push out the app's own"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可以在標題列加入按鈕，在媒體庫和探索中加入標籤，並在首頁、歌單、播放頁的更多面板等地方放小卡片。放不下的按鈕會收進選單，不會擠掉應用程式自己的"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "タイトルバーにボタンを、ライブラリと「探索」にタブを、ホームやプレイリスト、再生画面の「その他」パネルなどに小さなカードを置けます。多すぎるボタンはメニューにまとめられ、アプリ自体のボタンが押し出されることはありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "제목 표시줄에 버튼을, 보관함과 탐색에 탭을, 홈과 재생목록, 지금 재생 중 화면의 더보기 패널 등에 작은 카드를 넣을 수 있습니다. 버튼이 많으면 메뉴로 모이며 앱의 버튼을 밀어내지 않습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Puede poner botones en las barras de título, pestañas en Biblioteca y Explorar, y tarjetas pequeñas en Inicio, en las listas, en el panel Más del reproductor y en otras páginas. Los botones que no caben pasan a un menú y nunca desplazan los de la app"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pode colocar botões nas barras de título, abas na Biblioteca e no Explorar e cartões pequenos no Início, nas playlists, no painel Mais do player e em outras páginas. Os botões que sobram vão para um menu e nunca tiram os do app do lugar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Peut placer des boutons dans les barres de titre, des onglets dans la bibliothèque et Explorer, et de petites cartes sur l’accueil, dans les playlists, dans le panneau Plus du lecteur et sur d’autres pages. Les boutons en trop vont dans un menu et n’évincent jamais ceux de l’appli"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kann Tasten in Titelleisten, Tabs in Mediathek und Entdecken und kleine Karten auf Start, in Playlists, im Bereich „Mehr“ der Wiedergabeansicht und auf anderen Seiten einfügen. Überzählige Tasten wandern in ein Menü und verdrängen nie die der App"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Può mettere pulsanti nelle barre del titolo, schede in Libreria ed Esplora e piccoli riquadri nella Home, nelle playlist, nel pannello Altro del player e in altre pagine. I pulsanti in più finiscono in un menu e non scalzano mai quelli dell'app"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Может добавлять кнопки в верхние панели, вкладки в медиатеку и «Обзор», а также небольшие карточки на Главную, в плейлисты, на панель «Ещё» плеера и на другие страницы. Лишние кнопки уходят в меню и никогда не вытесняют кнопки приложения"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Başlık çubuklarına düğme, Kitaplık ve Keşfet'e sekme, ana sayfaya, çalma listelerine, Şimdi Çalıyor'daki Diğer paneline ve başka sayfalara küçük kartlar koyabilir. Fazla düğmeler bir menüye taşınır ve hiçbir zaman uygulamanın kendi düğmelerini dışarı itmez"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisa menaruh tombol di bilah judul, tab di Koleksi dan Jelajahi, serta kartu kecil di Beranda, playlist, panel Lainnya di Sedang Diputar, dan halaman lain. Kelebihan tombol dipindahkan ke menu dan tidak pernah menggeser tombol bawaan aplikasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thể đặt nút trên thanh tiêu đề, tab trong Thư viện và Khám phá, và thẻ nhỏ ở Trang chủ, danh sách phát, bảng \"Thêm\" của trình phát và các trang khác. Nút thừa được dồn vào menu và không bao giờ đẩy nút của ứng dụng ra"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "วางปุ่มบนแถบชื่อ วางแท็บในคลังเพลงและสำรวจ และวางการ์ดเล็ก ๆ ในหน้าแรก เพลย์ลิสต์ แผงเพิ่มเติมของหน้ากำลังเล่น และหน้าอื่น ๆ ได้ ปุ่มที่เกินจะย้ายไปอยู่ในเมนู และไม่เบียดปุ่มของแอปออกไป"
           }
         }
       }
@@ -223470,6 +224702,94 @@
         }
       }
     },
+    "首页各部分的先后由 %@ 决定，它也可以藏起其中几个。你在下面关掉的部分不会再出现": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ decides the order of the parts of Home and can hide some of them. Parts that you turn off below stay off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首頁各部分的先後由 %@ 決定，它也可以隱藏其中幾個。你在下面關掉的部分不會再出現"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホームの項目の順番は %@ が決めていて、一部を隠すこともあります。下でオフにした項目は表示されません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈 섹션의 순서는 %@에서 정하며 일부를 숨길 수 있습니다. 아래에서 끈 섹션은 계속 꺼져 있습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ decide el orden de las secciones de Inicio y puede ocultar algunas. Las que desactives abajo seguirán desactivadas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ decide a ordem das seções do Início e pode ocultar algumas. As que você desativar abaixo continuam desativadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ décide de l’ordre des sections de l’accueil et peut en masquer. Celles que vous désactivez ci-dessous restent désactivées"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bestimmt die Reihenfolge der Bereiche auf der Startseite und kann einige ausblenden. Was du unten ausschaltest, bleibt aus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ decide l’ordine delle sezioni della Home e può nasconderne alcune. Quelle che disattivi qui sotto restano disattivate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Порядок разделов главной определяет %@, некоторые разделы могут быть скрыты. То, что вы отключите ниже, останется отключённым"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfadaki bölümlerin sırasını %@ belirler ve bazılarını gizleyebilir. Aşağıda kapattığınız bölümler kapalı kalır"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ menentukan urutan bagian Beranda dan bisa menyembunyikan sebagian. Bagian yang Anda matikan di bawah tetap mati"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ quyết định thứ tự các mục trên Trang chủ và có thể ẩn vài mục. Mục bạn tắt bên dưới vẫn tắt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ เป็นผู้กำหนดลำดับส่วนต่าง ๆ ของหน้าแรกและซ่อนบางส่วนได้ ส่วนที่คุณปิดด้านล่างจะยังปิดอยู่"
+          }
+        }
+      }
+    },
     "首页推荐": {
       "localizations": {
         "en": {
@@ -223554,6 +224874,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "แนะนำในหน้าแรก"
+          }
+        }
+      }
+    },
+    "首页来自 %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home comes from %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首頁來自 %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ のホーム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@의 홈"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inicio de %@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Início de %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Accueil fourni par %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Startseite von %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home di %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Главная от %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfa: %@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beranda dari %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trang chủ từ %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หน้าแรกจาก %@"
+          }
+        }
+      }
+    },
+    "首页设置": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home settings"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "首頁設定"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ホームの設定"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "홈 설정"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajustes de Inicio"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Configurações do Início"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paramètres de l’accueil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen der Startseite"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni della Home"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки главной"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ana sayfa ayarları"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setelan Beranda"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt Trang chủ"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ตั้งค่าหน้าแรก"
           }
         }
       }

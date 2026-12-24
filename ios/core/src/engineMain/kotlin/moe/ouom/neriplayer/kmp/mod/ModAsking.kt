@@ -70,6 +70,12 @@ class ModQuestion internal constructor(
     /** 从底部升起的面板，否则是屏幕中间的弹窗 */
     val isSheet: Boolean get() = dialog.style == ModDialogStyle.Sheet
     val owner: ModLook? = dialog.owner?.let(ModManifest::look)
+
+    /** 中间画的是模组的这一页，填好的内容由 [ModPageSession] 记着 */
+    val page: ModPageLink? = dialog.page?.let { page -> dialog.owner?.let { ModPageLink(it.id, page) } }
+
+    /** 界面打开那一页以后放进来，回答时要用到里面填的内容 */
+    var session: ModPageSession? = null
     val badge: ModBadge? = dialog.icon?.let(ModBadge::of)
     val picture: ModPicture? = dialog.image?.let { ModPicture(it.url, it.wide, it.description) }
 
@@ -151,10 +157,15 @@ class ModQuestion internal constructor(
     /** 确认，或者按了模组写的第一个按钮 */
     fun confirm() = press(0)
 
+    /** 那一页自己关掉了，它交出来的就是回答 */
+    fun finish() {
+        answer.complete(session?.answer ?: JsonNull)
+    }
+
     /** 按了模组写的第几个按钮 */
     fun press(index: Int) {
         val button = dialog.buttons.getOrNull(index)
-        val all = JsonObject(values + dialog.choices.associate { it.key to picks(it) })
+        val all = JsonObject(session?.values.orEmpty() + values + dialog.choices.associate { it.key to picks(it) })
         answer.complete(
             when {
                 button == null -> if (all.isEmpty()) JsonPrimitive(true) else all

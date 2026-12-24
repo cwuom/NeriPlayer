@@ -38,20 +38,20 @@ internal class ModsTest : ModTestCase() {
         assertEquals(listOf("library.write"), candidate.info.rights.filter { it.isRisky }.map { it.id })
         assertFalse(candidate.info.rights.first { it.id == "library.write" }.isGranted)
         val id = install(COUNTER)
-        assertEquals(listOf("记一下", "建歌单"), core.mods.menu(song("186016")).map { it.title })
+        assertEquals(listOf("记一下", "建歌单"), core.mods.menu(core.mods.about(song("186016"))).map { it.title })
 
-        core.mods.runMenu(core.mods.menu(song("186016"))[0], song("186016"))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song("186016")))[0], core.mods.about(song("186016")))
         until("the mod says something") { surface.notices.isNotEmpty() }
         assertEquals(ModNotice(ModNoticeKind.MESSAGE, "计数器", "你好 歌 186016 1"), surface.notices.single())
 
         core.mods.setText(id, "greeting", "晚安")
         until("the setting is saved") { core.mods.fields(id).first { it.key == "greeting" }.text == "晚安" }
-        core.mods.runMenu(core.mods.menu(song("186016"))[0], song("186016"))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song("186016")))[0], core.mods.about(song("186016")))
         until("the mod answers again") { surface.notices.size == 2 }
         assertEquals("晚安 歌 186016 2", surface.notices.last().text)
 
         // 没给的权限先问用户，不同意就用不了，也说得清缺的是哪一项
-        core.mods.runMenu(core.mods.menu(song("186016"))[1], song("186016"))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song("186016")))[1], core.mods.about(song("186016")))
         until("the user is asked for the right") { surface.question?.kind == ModQuestionKind.GRANT_RIGHT }
         assertEquals("library.write", surface.question!!.right)
         surface.question!!.dismiss()
@@ -60,19 +60,19 @@ internal class ModsTest : ModTestCase() {
         assertTrue(core.playlists().none { it.name == "模组歌单" })
         core.mods.setGranted(id, "library.write", true)
         until("the right is given") { mod(id).rights.first { it.id == "library.write" }.isGranted }
-        core.mods.runMenu(core.mods.menu(song("186016"))[1], song("186016"))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song("186016")))[1], core.mods.about(song("186016")))
         until("the playlist appears") { core.playlists().any { it.name == "模组歌单" && it.songCount == 1 } }
 
         core.mods.uninstall(id)
         until("the mod is gone") { shown.none { it.id == id } }
-        assertEquals(emptyList(), core.mods.menu(song("186016")))
+        assertEquals(emptyList(), core.mods.menu(core.mods.about(song("186016"))))
     }
 
     @Test
     fun aQuestionWaitsForTheUser() = withMods {
         install(ASKING)
-        val entry = core.mods.menu(song("1")).single()
-        core.mods.runMenu(entry, song("1"))
+        val entry = core.mods.menu(core.mods.about(song("1"))).single()
+        core.mods.runMenu(entry, core.mods.about(song("1")))
         until("the question is shown") { surface.question != null }
         val question = surface.question!!
         assertEquals(ModQuestionKind.DIALOG to "选一个", question.kind to question.title)
@@ -85,7 +85,7 @@ internal class ModsTest : ModTestCase() {
         assertNull(surface.question)
 
         // 用户点了取消，模组拿到的是空，不算出错
-        core.mods.runMenu(entry, song("1"))
+        core.mods.runMenu(entry, core.mods.about(song("1")))
         until("the question is shown again") { surface.question != null }
         surface.question!!.dismiss()
         until("the mod hears it was dismissed") { surface.notices.size == 2 }
@@ -154,7 +154,7 @@ internal class ModsTest : ModTestCase() {
         val id = install(LIKING, "library.write")
         var favorites = emptySet<String>()
         val watching = core.observeFavorites { favorites = it }
-        core.mods.runMenu(core.mods.menu(song("7")).single(), song("7"))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song("7"))).single(), core.mods.about(song("7")))
         until("the heart is filled") { song("7").key in favorites }
         assertEquals(emptyList(), core.mods.logs(id).filter { it.isError })
         watching.cancel()
@@ -168,7 +168,7 @@ internal class ModsTest : ModTestCase() {
         core.setFavoriteTarget(FavoriteTarget.NETEASE)
         val id = install(LIKING, "library.write")
         fun likes() = http.requests.count { "/radio/like" in it.url }
-        core.mods.runMenu(core.mods.menu(song("7")).single(), song("7"))
+        core.mods.runMenu(core.mods.menu(core.mods.about(song("7"))).single(), core.mods.about(song("7")))
         until("the song is in the local list") { song("7").key in core.localFavoriteKeys() }
         assertEquals(emptyList(), core.mods.logs(id).filter { it.isError })
         assertEquals(0, likes())

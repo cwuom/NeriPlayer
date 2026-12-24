@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Sincronizar músicas curtidas</string>
+    <string name="mod_sync_likes_about">As favoritas daqui também são curtidas na sua conta, e vice-versa</string>
+    <string name="mod_sync_plays">Informar o que você ouve</string>
+    <string name="mod_sync_plays_about">As músicas que você ouve entram no histórico da sua conta</string>
+    <string name="mod_like_failed">%1$s: a curtida não chegou à sua conta. As favoritas daqui não mudam</string>
+    <string name="mod_save_failed">%1$s: alterado aqui, mas não na sua conta</string>
+    <string name="mod_playlist_delete">Excluir \"%1$s\"?</string>
+    <string name="mod_playlist_deleted">\"%1$s\" excluída</string>
+    <string name="mod_playlist_about">Descrição</string>
+    <string name="mod_play_similar">Tocar músicas parecidas</string>
+    <string name="mod_play_similar_about">Continua tocando até você parar</string>
+    <string name="mod_radio_empty">%1$s não tem mais nada para tocar agora</string>
+    <string name="mod_account_until">Até %1$s</string>
+</resources>

@@ -70,24 +70,26 @@ internal fun createMods(
     )
     val media = ModMedia(::isTunnelled)
     val lxPlatforms = HostLxPlatforms(songs, netease)
-    val audio = ModAudio(manager, lxPlatforms, media)
+    val facts = ModDeviceFacts(ui)
+    val audio = ModAudio(manager, lxPlatforms, media, network = { facts.network.value?.network?.id })
     val catalog = ModCatalog(manager, lxPlatforms)
     val files = ModFiles(manager, media, Dispatchers.IO)
     effects.connect(manager)
     val playback = ModPlayback(manager, screen::refused)
+    val sounds = ModSounds(audio, files, songs, now)
+    host.limitOf = sounds::limit
     val lines = ModLyricLines(manager, player, songs, main, ui)
-    val facts = ModDeviceFacts(ui)
     val questions = HostQuestions(manager, playback, player, songs, lines, facts, main)
     return Mods(
-        manager, screen, ScriptLoader(client), songs, ModSounds(audio, files, songs, now), catalog, files, ModLyricEdits(manager, audio, songs), lines,
+        manager, screen, ScriptLoader(client), songs, sounds, catalog, files, ModLyricEdits(manager, audio, songs), lines,
         ModDownloads(playback, songs), playback, questions, facts, ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears,
         { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
     ) {
         // 播放器只在主线程上碰
-        ui.launch { player.gate = HostGate(playback, songs, screen, facts) }
+        ui.launch { player.gate = HostGate(playback, songs, screen, facts, sounds::limit) }
         ears.start()
         work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main).follow() }
         work.launch { questions.follow() }
-        work.launch { HostSignals(manager, player, songs, screen, facts).follow() }
+        work.launch { HostSignals(manager, player, songs, screen, facts, sounds::limit).follow() }
     }
 }

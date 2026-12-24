@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.engine.account.PastedLogin
 import moe.ouom.neriplayer.engine.youtube.YouTubeLogin
@@ -599,12 +600,12 @@ class MusicCore internal constructor(
         isLocalFile = true
     )
 
-    private suspend fun resolveOnline(song: Song, quality: AudioQuality): ResolvedStream = when (song.platform) {
+    private suspend fun resolveOnline(song: Song, quality: AudioQuality, reason: ModUrlReason = ModUrlReason.Play): ResolvedStream = when (song.platform) {
         Platform.NETEASE -> netease.resolve(song, quality)
         Platform.BILIBILI -> bili.resolve(song, quality)
         Platform.YOUTUBE -> youtube.resolve(song, quality)
         Platform.SUBSONIC -> subsonic.resolve(song)
-        Platform.MOD -> mods.sounds.resolve(song, quality)
+        Platform.MOD -> mods.sounds.resolve(song, quality, reason)
         Platform.LOCAL -> throw NeriException(ErrorKind.UNAVAILABLE, "local songs are already on this device")
     }
 
@@ -613,7 +614,7 @@ class MusicCore internal constructor(
         suspend fun fromMods(unavailable: Boolean) = if (song.platform == Platform.NETEASE) mods.sounds.replacement(song, quality, unavailable) else null
         fromMods(unavailable = false)?.let { return@guarded it }
         val refusal = try {
-            val found = resolveOnline(song, quality)
+            val found = resolveOnline(song, quality, ModUrlReason.Download)
             if (!found.isPreview) return@guarded found
             NeriException(ErrorKind.PURCHASE_REQUIRED, "only a preview clip is available")
         } catch (error: NeriException) {

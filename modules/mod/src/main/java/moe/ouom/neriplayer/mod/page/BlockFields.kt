@@ -13,6 +13,7 @@ import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import moe.ouom.neriplayer.mod.manifest.ModIcon
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /**
  * 脚本写的几项内容
@@ -57,6 +58,15 @@ internal class BlockFields(private val values: JsonObject) {
         choices.firstOrNull { it.name.equals((value as? JsonPrimitive)?.contentOrNull, ignoreCase = true) }
     }
 
+    /** 几个写在一起的短文字，例如一行里的几项说明 */
+    fun texts(name: String, old: List<String>, limit: Int): List<String> = read(name, old, emptyList()) { value ->
+        (value as? JsonArray)?.asSequence()?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.take(SHORT_CHARS) }
+            ?.filter(String::isNotEmpty)?.take(limit)?.toList()
+    }
+
+    /** 网页地址，只认 http 和 https */
+    fun web(name: String): String? = (values[name] as? JsonPrimitive)?.contentOrNull?.takeIf(::isWebAddress)
+
     /** 脚本里的函数，这里只有编号 */
     fun handler(name: String, old: Long?): Long? = read(name, old, null, ::handlerOf)
 
@@ -76,8 +86,11 @@ internal class BlockFields(private val values: JsonObject) {
         const val SHORT_CHARS = 512
         const val LONG_CHARS = 10_000
         const val MAX_ITEMS = 1_000
+        private const val MAX_URL_CHARS = 2_048
         private const val HANDLER = "@"
         private val json = Json { ignoreUnknownKeys = true; explicitNulls = false; coerceInputValues = true }
+
+        fun handler(number: Long): JsonObject = JsonObject(mapOf(HANDLER to JsonPrimitive(number)))
 
         fun handlerOf(value: JsonElement): Long? = ((value as? JsonObject)?.get(HANDLER) as? JsonPrimitive)?.longOrNull
 
@@ -90,6 +103,8 @@ internal class BlockFields(private val values: JsonObject) {
             }
         }.toList()
 
-        private fun finite(value: JsonElement): Float? = (value as? JsonPrimitive)?.floatOrNull?.takeIf(Float::isFinite)
+        fun isWebAddress(text: String): Boolean = text.length <= MAX_URL_CHARS && text.toHttpUrlOrNull() != null
+
+        fun finite(value: JsonElement?): Float? = (value as? JsonPrimitive)?.floatOrNull?.takeIf(Float::isFinite)
     }
 }

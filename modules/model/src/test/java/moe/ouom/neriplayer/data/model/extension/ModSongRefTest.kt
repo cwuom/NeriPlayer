@@ -48,7 +48,40 @@ class ModSongRefTest {
     fun streamDescribesItsOrigin() {
         val info = ModStream("https://a", quality = "high", sourceName = "Demo", cacheKey = "k", origin = "com.example.demo").audioInfo()
         assertEquals(PlaybackAudioSource.MOD, info.source)
-        assertTrue(info.source.hasFixedQuality)
         assertEquals("high", info.qualityKey)
+        assertNull(info.qualityLabel)
+        assertNull(info.limit)
+    }
+
+    @Test
+    fun ownLevelsPreviewsAndFormatsReachTheAudioInfo() {
+        val stream = ModStream(
+            "https://a", quality = ModQualityKey.of("master"), sourceName = "Demo", cacheKey = "k", origin = "o",
+            preview = ModPreview(1_000L, 31_000L), notice = "30 seconds",
+            choices = listOf(ModLevelOption("standard"), ModLevelOption(ModQualityKey.of("master"), "Master")),
+            format = ModAudioFormat("FLAC", bitrateKbps = 4_000, sampleRateHz = 192_000, bitDepth = 24)
+        )
+        val info = stream.audioInfo()
+        assertEquals("Master", info.qualityLabel)
+        assertEquals("24 bit · 192 kHz · 4000 kbps", info.specLabel)
+        assertEquals("FLAC", info.codecLabel)
+        assertEquals(PlaybackLimit(PlaybackLimit.Kind.Preview, null, "30 seconds", ModPreview(1_000L, 31_000L)), info.limit)
+    }
+
+    @Test
+    fun ownLevelsNeverLookLikeTheLevelsOfAPlatform() {
+        assertEquals("dolby", ModQualityKey.idOf(ModQualityKey.of("dolby")))
+        assertNull(ModQualityKey.idOf("dolby"))
+        assertNull(ModQualityKey.idOf(null))
+    }
+
+    @Test
+    fun aRefusalKeepsTheWordsOfTheMod() {
+        val refused = ModSongRefusedException("concert", "Only at the concert")
+        assertEquals("Only at the concert", refused.message)
+        assertEquals(PlaybackLimit(PlaybackLimit.Kind.Refused, "concert", "Only at the concert"), refused.limit)
+        assertEquals("refused: concert", ModSongRefusedException("concert").message)
+        assertEquals(ModLimitAnswer.Stop, ModLimitAnswer.find("stop"))
+        assertNull(ModLimitAnswer.find("later"))
     }
 }

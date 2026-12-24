@@ -25,6 +25,8 @@ import moe.ouom.neriplayer.kmp.mod.ModNotice
 import moe.ouom.neriplayer.kmp.mod.ModPageLink
 import moe.ouom.neriplayer.kmp.mod.ModPlayerSpot
 import moe.ouom.neriplayer.kmp.mod.ModQuestion
+import moe.ouom.neriplayer.kmp.mod.HomeFact
+import moe.ouom.neriplayer.kmp.mod.ModSnack
 import moe.ouom.neriplayer.kmp.mod.ModSurface
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
 import moe.ouom.neriplayer.kmp.mod.ModWork
@@ -92,8 +94,8 @@ internal abstract class ModTestCase {
 
     /** 菜单要等脚本登记好才有 */
     protected suspend fun runOnlyMenu(song: Song) {
-        until("the menu is there") { core.mods.menu(song).isNotEmpty() }
-        core.mods.runMenu(core.mods.menu(song).single(), song)
+        until("the menu is there") { core.mods.menu(core.mods.about(song)).isNotEmpty() }
+        core.mods.runMenu(core.mods.menu(core.mods.about(song)).single(), core.mods.about(song))
     }
 
     protected fun mod(id: String) = shown.first { it.id == id }
@@ -182,8 +184,17 @@ internal class RecordingSurface : ModSurface {
     override fun show(question: ModQuestion?) {
         this.question = question
     }
+    val snacks = mutableListOf<ModSnack>()
+    override fun show(snack: ModSnack) {
+        snacks += snack
+    }
+    var home = emptyList<HomeFact>()
+    override fun homeFacts() = home
     override fun copy(text: String) = Unit
-    override fun open(url: String) = Unit
+    val opened = mutableListOf<String>()
+    override fun open(url: String) {
+        opened += url
+    }
     override fun share(text: String) = Unit
     val started = mutableListOf<Song>()
     val deleted = mutableListOf<Song>()

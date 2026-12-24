@@ -21,6 +21,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.modSongLinks
+import moe.ouom.neriplayer.core.mod.openArtist
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -76,6 +80,13 @@ internal fun isBiliUploaderNavigationSource(song: SongItem): Boolean {
         PlayerManager.BILI_SOURCE_TAG,
         ignoreCase = true
     )
+}
+
+/** 模组音源的歌由模组自己的歌手页接着，打不开时返回 false */
+internal fun openModArtist(song: SongItem, mods: AppMods = AppContainer.mods): Boolean {
+    val links = modSongLinks(mods.manager.mods.value, song)?.takeIf { it.artists.isNotEmpty() } ?: return false
+    mods.openArtist(links)
+    return true
 }
 
 private fun isYouTubeMusicSource(song: SongItem): Boolean =

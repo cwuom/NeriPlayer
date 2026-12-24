@@ -10,7 +10,7 @@ struct ModLookTests {
     private static let songs = (0..<5).map { index in
         Song(
             platform: .netease, id: "\(index)", title: "Song \(index)", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
-            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
         )
     }
 

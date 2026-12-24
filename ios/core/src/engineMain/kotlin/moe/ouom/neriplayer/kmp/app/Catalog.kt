@@ -70,6 +70,12 @@ class Catalog internal constructor(
         modLists.search(platform, serverId, keyword, isFirstPage = page == 0 && cursor == null) { words -> find(platform, words, kind, page, cursor, serverId) }
     }
 
+    /** 在模组的一个来源里搜某一类，[kindId] 是 [ModSources] 列出来的 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun searchMods(sourceId: String, kindId: String, keyword: String, cursor: String?): SearchPage = guarded {
+        modLists.search(Platform.MOD, sourceId, keyword, isFirstPage = cursor == null) { words -> mods.search(sourceId, words, kindId, cursor) }
+    }
+
     private suspend fun find(platform: Platform, keyword: String, kind: SearchKind, page: Int, cursor: String?, serverId: String?): SearchPage =
         when (platform) {
             Platform.NETEASE -> netease.search(keyword, kind, page)
@@ -78,7 +84,7 @@ class Catalog internal constructor(
             Platform.SUBSONIC -> subsonic.search(
                 serverId ?: firstServer() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "no music server"), keyword, kind, page
             )
-            Platform.MOD -> serverId?.let { mods.search(it, keyword, cursor) } ?: SearchPage()
+            Platform.MOD -> serverId?.let { mods.search(it, keyword, kindId = null, cursor) } ?: SearchPage()
             Platform.LOCAL -> {
                 val words = keyword.lowercase().split(' ').filter { it.isNotBlank() }
                 SearchPage(

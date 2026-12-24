@@ -32,6 +32,14 @@ internal class TraceFile(private val store: ModStore, private val installed: (mo
         TraceRecord()
     }
 
+    /** 给页面看的。读不出来时只看得到这次打开以后的，不能让整个应用跟着退出 */
+    fun shown(modId: String): TraceRecord = try {
+        read(modId)
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "the trace of $modId could not be read", error)
+        TraceRecord()
+    }
+
     /** 已经卸载的不再写，不然会把删掉的目录又建出来 */
     @Synchronized
     @Throws(IOException::class)

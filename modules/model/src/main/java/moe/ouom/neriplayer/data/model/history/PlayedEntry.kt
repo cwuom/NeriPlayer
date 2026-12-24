@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.data.model.history
 
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
+
 data class PlayedEntry(
     val id: Long,
     val name: String,
@@ -34,5 +36,6 @@ data class PlayedEntry(
     val userLyricOffsetMs: Long = 0L,
     val lyricSyncRevision: Long = 0L,
     val lyricSyncEdited: Boolean? = null,
-    val explicitLocalSourceReference: String? = null
+    val explicitLocalSourceReference: String? = null,
+    val modInfo: ModSongInfo? = null
 )

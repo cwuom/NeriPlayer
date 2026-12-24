@@ -103,6 +103,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     var playlist: Int64 = 0
     /// 平台上的歌单和专辑，播放时记下来，队列里能回到这一页
     var source: CollectionRef?
+    /// 本机的专辑和歌手没有 `source`，由外面说是哪个
+    var spot: ModSpot?
     /// 专辑里每首封面都一样，只显示序号
     var showsCovers = true
     /// 每首歌在第几碟，和歌曲一一对应；按原来的顺序看时分碟列出来
@@ -185,7 +187,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
     private var list: some View {
         List(selection: $selection) {
-            top
+            VStack(spacing: 18) {
+                top
+                if !isSelecting, let place, app.mods.cards[place.bar]?.isEmpty == false { ModCards(bar: place.bar, about: place.about, spacing: 18).environment(\.pageInset, 0) }
+            }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
                 .listRowInsets(.init(top: 8, leading: 20, bottom: 14, trailing: 20))
@@ -219,6 +224,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         // 默认搜索时会把顶栏收起来，多选的“全选”和“完成”就按不到了
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
+        .toolbar { if !isSelecting, let place { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: place.bar, about: place.about) } } }
         .modifier(CurationEntry(songs: curable, isHidden: isSelecting))
         // 底下换成批量操作，不和页签、迷你播放器叠三层
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
@@ -280,6 +286,13 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     // MARK: 顶部
+
+    /// 模组在这一页放东西时，告诉它看的是哪个歌单、专辑或歌手
+    private var place: ModSpot? {
+        if let spot { return spot }
+        if let source { return ModSpot(source, mods: app.mods.core) }
+        return playlist == 0 ? nil : ModSpot(bar: .playlist, about: .companion.playlist(id: playlist, title: header.title, songCount: Int32(own.count)))
+    }
 
     @ViewBuilder
     private var top: some View {
@@ -409,6 +422,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 Button("全部添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
                 Button("全部下载", systemImage: "arrow.down.circle") { app.download(songs) }
                 actions
+                if app.mods.hasMenu { ModMenuSection(about: place?.about) }
             } label: { CircleGlyph(symbol: "ellipsis") }
                 .accessibilityLabel("更多操作")
         }
@@ -542,10 +556,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 extension TrackListPage where Extra == EmptyView {
     init(
         header: Header, content: Loadable<[Song]>, playlist: Int64 = 0, showsCovers: Bool = true, discs: [Int] = [], emptyText: LocalizedStringKey? = "这里还没有歌",
-        emptyAction: EmptyAction? = nil, retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil, @ViewBuilder actions: () -> Actions
+        emptyAction: EmptyAction? = nil, retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil, spot: ModSpot? = nil, @ViewBuilder actions: () -> Actions
     ) {
         self.init(
-            header: header, content: content, playlist: playlist, showsCovers: showsCovers, discs: discs, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
+            header: header, content: content, playlist: playlist, spot: spot, showsCovers: showsCovers, discs: discs, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
             editing: editing, sorting: sorting, actions: actions, extra: { EmptyView() }
         )
     }
@@ -554,10 +568,10 @@ extension TrackListPage where Extra == EmptyView {
 extension TrackListPage where Actions == EmptyView, Extra == EmptyView {
     init(
         header: Header, content: Loadable<[Song]>, playlist: Int64 = 0, showsCovers: Bool = true, emptyText: LocalizedStringKey? = "这里还没有歌",
-        emptyAction: EmptyAction? = nil, retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil
+        emptyAction: EmptyAction? = nil, retry: @escaping () -> Void, editing: Editing? = nil, sorting: Sorting? = nil, spot: ModSpot? = nil
     ) {
         self.init(
-            header: header, content: content, playlist: playlist, showsCovers: showsCovers, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
+            header: header, content: content, playlist: playlist, spot: spot, showsCovers: showsCovers, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
             editing: editing, sorting: sorting, actions: { EmptyView() }, extra: { EmptyView() }
         )
     }
@@ -669,6 +683,10 @@ struct BatchBar<Extra: View>: View {
             BatchButton("加到歌单", symbol: "text.badge.plus") { finish { router.addingToPlaylist = AddRequest(songs: songs) } }
             BatchButton("下载歌曲", symbol: "arrow.down.circle") { finish { app.download(songs) } }
             extra
+            // 有几千首时只拿前两首看看有没有对得上的操作
+            if app.mods.hasMenu, !songs.isEmpty, !app.mods.core.menu(about: app.mods.core.about(songs: Array(songs.prefix(2)))).isEmpty {
+                Menu { ModMenuSection(about: app.mods.core.about(songs: songs)) } label: { BatchFace("模组", symbol: "puzzlepiece.extension") }
+            }
         }
         .opacity(songs.isEmpty ? 0.35 : 1)
         .animation(.snappy, value: songs.isEmpty)
@@ -702,15 +720,24 @@ struct BatchButton: View {
     }
 
     var body: some View {
-        Button(role: role, action: action) {
-            VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(height: 22)
-                Text(title).font(.caption2).lineLimit(1)
-            }
-            .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
-            .frame(maxWidth: .infinity)
-            .contentShape(.rect)
+        Button(role: role, action: action) { BatchFace(title, symbol: symbol, role: role) }.buttonStyle(.pressable)
+    }
+}
+
+private struct BatchFace: View {
+    private let title: LocalizedStringKey
+    private let symbol: String
+    private let role: ButtonRole?
+
+    init(_ title: LocalizedStringKey, symbol: String, role: ButtonRole? = nil) { (self.title, self.symbol, self.role) = (title, symbol, role) }
+
+    var body: some View {
+        VStack(spacing: 5) {
+            Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(height: 22)
+            Text(title).font(.caption2).lineLimit(1)
         }
-        .buttonStyle(.pressable)
+        .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
+        .frame(maxWidth: .infinity)
+        .contentShape(.rect)
     }
 }

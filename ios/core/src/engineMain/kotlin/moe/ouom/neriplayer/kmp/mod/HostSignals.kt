@@ -17,6 +17,8 @@ import moe.ouom.neriplayer.core.mod.listenersOf
 import moe.ouom.neriplayer.core.mod.signal.statesFor
 import moe.ouom.neriplayer.core.mod.whileWanted
 import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.ModQualityKey
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
@@ -27,6 +29,7 @@ import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.kmp.playback.PlayerState
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModQuality
+import moe.ouom.neriplayer.mod.audio.stream.levelOf
 import moe.ouom.neriplayer.mod.hook.ModSignal
 import moe.ouom.neriplayer.mod.hook.ModTimer
 import moe.ouom.neriplayer.mod.hook.report
@@ -43,10 +46,10 @@ internal val FailedPlay.reason: ModFailure
 @OptIn(FlowPreview::class)
 internal class HostSignals(
     private val manager: ModManager, private val player: PlayerController, private val songs: SongBridge, private val screen: HostScreen,
-    private val facts: ModDeviceFacts
+    private val facts: ModDeviceFacts, private val limitOf: (Song, ResolvedStream?) -> PlaybackLimit?
 ) {
     suspend fun follow(): Unit = coroutineScope {
-        launch { manager.whileWanted(ModHook.PlayerError) { player.failures.collect { manager.report(ModSignal.Failed(songs.item(it.song), it.reason)) } } }
+        launch { manager.whileWanted(ModHook.PlayerError) { player.failures.collect { manager.report(ModSignal.Failed(songs.item(it.song), it.reason, limitOf(it.song, null))) } } }
         launch { manager.whileWanted(ModHook.PlayerSeeked) { player.userSeeks.collect { manager.report(ModSignal.Seeked(songs.item(it.song), it.positionMs)) } } }
         val states = mapOf(
             ModHook.PlayerMode to ::modes, ModHook.PlayerQuality to ::qualities, ModHook.OutputChanged to ::outputs, ModHook.TimerChanged to ::timers,
@@ -71,9 +74,12 @@ internal class HostSignals(
 
     private fun qualityOf(song: Song, stream: ResolvedStream, sound: ModSound?): ModSignal.Quality {
         val hasLevels = !stream.isLocalFile && song.platform != Platform.SUBSONIC
+        val item = songs.item(song)
+        // 模组自己起名的档位，说给别的模组听时换成最接近的通用档位
+        val level = manager.levelOf(item, stream.levelId?.let(ModQualityKey::of))
         return ModSignal.Quality(
-            songs.item(song), stream.quality?.takeIf { hasLevels }?.let { ModQuality.ofPreference(it.forMods) }, sound?.codec?.ifEmpty { null },
-            stream.bitrateKbps.takeIf { it > 0 }, sound?.sampleRateHz?.takeIf { it > 0 }, sound?.bitDepth?.takeIf { it > 0 }
+            item, level?.like ?: stream.quality?.takeIf { hasLevels }?.let { ModQuality.ofPreference(it.forMods) }, sound?.codec?.ifEmpty { null },
+            stream.bitrateKbps.takeIf { it > 0 }, sound?.sampleRateHz?.takeIf { it > 0 }, sound?.bitDepth?.takeIf { it > 0 }, stream.levelId, limitOf(song, stream)
         )
     }
 

@@ -3,7 +3,7 @@ import SwiftUI
 
 /// 首页最上面横向滑动的大卡片
 struct HeroRow: View {
-    let mine: HomeView.Mine
+    let mine: OwnHome.Mine
     let model: HomeModel
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router

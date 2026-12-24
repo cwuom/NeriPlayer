@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.kmp.mod.ModGestureArea
 import moe.ouom.neriplayer.kmp.mod.ModMore
 import moe.ouom.neriplayer.kmp.mod.ModPageLink
 import moe.ouom.neriplayer.kmp.mod.ModPageLook
+import moe.ouom.neriplayer.kmp.mod.ModPageUse
 import moe.ouom.neriplayer.kmp.mod.ModPageSession
 import moe.ouom.neriplayer.kmp.mod.ModPart
 import moe.ouom.neriplayer.kmp.mod.ModPlayerSpot
@@ -27,7 +28,7 @@ internal class ModPagesTest : ModPlayerCase() {
     private inline fun <reified T : ModPart> part(key: String): T = parts.first { it.key == key } as T
 
     private suspend fun opened(link: ModPageLink, use: suspend (ModPageSession) -> Unit) {
-        val session = core.mods.places.open(link)
+        val session = core.mods.places.session(link, ModPageUse.PAGE)
         val watching = session.observe { look = it }
         session.setShown(true)
         try {
@@ -44,7 +45,7 @@ internal class ModPagesTest : ModPlayerCase() {
         val id = install(PAGE)
         until("the button is there") { bar.isNotEmpty() }
         assertEquals("统计" to "3", bar.single().title to bar.single().badge)
-        core.mods.places.press(bar.single())
+        core.mods.places.press(bar.single(), null)
         val link = surface.pages.single()
         assertEquals(listOf("统计", "细节"), mod(id).pages.map { it.title })
 

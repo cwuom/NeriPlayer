@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.Subscription
@@ -24,7 +25,7 @@ import moe.ouom.neriplayer.mod.disableAllModsOffline
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
-import moe.ouom.neriplayer.mod.audio.ModSongs
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 
@@ -53,7 +54,7 @@ fun turnOffAllMods(homePath: String): Int = try {
 
 data class ModInstallResult(val name: String, val failedToRun: Boolean)
 
-/** 歌曲菜单里由模组加的一项 */
+/** 歌曲、歌单、专辑和歌手的菜单里由模组加的一项 */
 data class ModMenuEntry(val modId: String, val itemId: String, val title: String, val shapes: List<ModShape>)
 
 /** 模组的安装、开关、设置和日志。播放、歌词和外观各有自己的入口 */
@@ -87,6 +88,9 @@ class Mods internal constructor(
 
     /** 模组的页面和它放在各处的入口 */
     val places: ModPlaces = ModPlaces(manager, sources, songs, screen, ui, acts)
+
+    /** 首页归哪个模组 */
+    val homes: ModHomeTurns = ModHomeTurns(manager, ui)
 
     /** 播放页上由模组认的手势 */
     val gestures: ModGestures = ModGestures(manager, ui, acts)
@@ -249,18 +253,23 @@ class Mods internal constructor(
     /** 这首歌最近一次放不了是因为什么，播放器只说得出是模组的问题 */
     fun trouble(song: Song): ModTrouble? = sounds.trouble(song)
 
-    // region 歌曲菜单
+    // region 菜单
 
-    fun menu(song: Song): List<ModMenuEntry> {
-        val source = ModSongs.sourceOf(songs.item(song))
-        return manager.mods.value.filter { it.running && it.isGranted(ModPermission.Menu) }.flatMap { mod ->
-            mod.contributions.menu.filter { it.appliesTo(source) }.map { ModMenuEntry(mod.id, it.id, it.title, it.icon?.layers.orEmpty().map(ModShape::of)) }
-        }
+    fun about(song: Song) = ModAbout(ModSubject.Song(songs.item(song)))
+
+    /** 一次选了好几首 */
+    fun about(songs: List<Song>) = ModAbout(ModSubject.Songs(this.songs.items(songs)))
+
+    /** 只属于账号自己的列表不告诉模组，这时为 null */
+    fun about(collection: CollectionRef): ModAbout? = collection.modSubject()?.let(::ModAbout)
+
+    /** 模组加到菜单里的操作，只列对得上 [about] 的 */
+    fun menu(about: ModAbout): List<ModMenuEntry> = manager.mods.value.filter { it.running && it.isGranted(ModPermission.Menu) }.flatMap { mod ->
+        mod.contributions.menu.filter { it.appliesTo(about.subject) }.map { ModMenuEntry(mod.id, it.id, it.title, it.icon?.shapes().orEmpty()) }
     }
 
-    fun runMenu(entry: ModMenuEntry, song: Song) = act(entry.modId, "menu item ${entry.itemId}") {
-        manager.runMenuItem(entry.modId, entry.itemId, songs.item(song))
-    }
+    fun runMenu(entry: ModMenuEntry, about: ModAbout) =
+        act(entry.modId, "menu item ${entry.itemId}") { manager.runMenuItem(entry.modId, entry.itemId, about.subject) }
 
     // endregion
 
