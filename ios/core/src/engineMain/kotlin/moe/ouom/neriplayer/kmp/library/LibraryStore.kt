@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.sync.identity.identity
 import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.library.Database.Companion.LOCAL_FILES_ID
+import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
 
@@ -350,18 +351,36 @@ internal class LibraryStore(private val context: LibraryContext) {
         ) { arrayOf(it.key, it.path, it.size, it.modifiedAt, it.addedAt, it.albumArtist, it.year) }
     }
 
-    /** 之后要重新扫描一次，移走的文件才会回来 */
-    suspend fun restoreHiddenFiles() = context.change { setValue(KEY_HIDDEN, null) }
+    /** 还是原来那首歌，歌单和历史都接得上。修改时间写成 0，之后重新扫描一次就会把标签读回来，文件不在了的也会清掉 */
+    suspend fun restoreHiddenFiles() = context.change {
+        val time = now()
+        executeEach("INSERT OR IGNORE INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at) VALUES (?, ?, ?, 0, ?)", hiddenRows(hiddenFiles())) {
+            arrayOf(it.key, it.path, it.size, time)
+        }
+        setValue(KEY_HIDDEN, null)
+    }
 
-    /** [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外 */
+    /** 移走时只记了路径，标识到歌曲信息里找。已经没有地方用到的歌找不到，也不用管 */
+    private fun Database.Session.hiddenRows(files: Map<String, String>): List<LocalRow> {
+        if (files.isEmpty()) return emptyList()
+        return query("SELECT payload FROM songs WHERE platform = ? AND song_key NOT IN (SELECT song_key FROM local_songs)", Platform.LOCAL.name) { it.getText(0) }
+            .mapNotNull(::decodeSong)
+            .mapNotNull { song -> files[song.relativePath]?.let { LocalRow(song.key, song.relativePath.orEmpty(), it.substringBefore(':').toLongOrNull() ?: 0, now()) } }
+    }
+
+    /** [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外。从列表里移走的歌也一样，它们可能还在歌单里 */
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) {
         context.change {
             val arrived = withoutHidden(changed)
+            val hidden = hiddenFiles()
             val rows = query("SELECT song_key, relative_path, size_bytes, added_at FROM local_songs") {
                 LocalRow(it.getText(0), it.getText(1), it.getLong(2), it.getLong(3))
-            }
+            } + hiddenRows(hidden.filterKeys { it !in existingPaths })
             val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
+            val shown = files.mapTo(HashSet()) { it.relativePath }
+            val stillHidden = hidden.filterKeys { it in existingPaths && it !in shown }
+            if (stillHidden.size < hidden.size) setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, stillHidden))
             val stale = rows.filter { it.path !in existingPaths && it.key !in kept }.map { it.key }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
             executeEach("DELETE FROM local_songs WHERE song_key = ?", stale + kept) { arrayOf(it) }

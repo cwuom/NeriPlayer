@@ -135,6 +135,34 @@ class PlaylistSortingTest {
         assertEquals(1 to 1, store.localSongs().size to store.hiddenFileCount(), "扫描途中移走的，扫完不能又放回来")
         assertEquals("10:30", store.localFileStamps()["a.mp3"])
         store.restoreHiddenFiles()
-        assertEquals(setOf("b.mp3"), store.localFileStamps().keys)
+        assertEquals(2 to 0, store.localSongs().size to store.hiddenFileCount())
+        assertEquals("10:0", store.localFileStamps()["a.mp3"], "下次扫描要重新读一遍标签")
+    }
+
+    @Test
+    fun hiddenFilesThatDisappearLeaveNothingBehind() = runTest {
+        val files = listOf("a.mp3", "b.mp3", "c.mp3").mapIndexed { index, path ->
+            LocalFile(song(path).copy(platform = Platform.LOCAL, relativePath = path, durationMs = 1_000L + index), path, sizeBytes = 10L + index, modifiedAt = 20)
+        }
+        store.syncLocalFiles(files, files.map { it.relativePath }.toSet())
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, files.map { it.song })
+        store.setFavorite(files[0].song, true)
+        files.forEach { store.recordPlay(it.song) }
+        store.hideLocalSongs(files.take(2).map { it.song.key })
+        // a 被删掉，b 只是挪了位置
+        val moved = files[1].copy(song = files[1].song.copy(id = "x/b.mp3", relativePath = "x/b.mp3"), relativePath = "x/b.mp3")
+        store.syncLocalFiles(listOf(moved), setOf("x/b.mp3", "c.mp3"))
+        assertEquals(listOf("b.mp3", "c.mp3"), store.playlistSongs(id).map { it.id }.sorted())
+        assertEquals("x/b.mp3", store.playlistSongs(id).first { it.id == "b.mp3" }.relativePath)
+        assertEquals(listOf("b.mp3", "c.mp3"), store.recentlyPlayed(10).map { it.song.id }.sorted())
+        assertEquals(emptyList(), store.playlistSongs(Database.FAVORITES_ID).map { it.id })
+        assertEquals(0, store.hiddenFileCount())
+        assertEquals(setOf("x/b.mp3", "c.mp3"), store.localFileStamps().keys)
+        // 恢复以后还是原来那首，这时再删掉文件，歌单里也不会剩下
+        store.hideLocalSongs(listOf(files[1].song.key))
+        store.restoreHiddenFiles()
+        store.syncLocalFiles(emptyList(), setOf("c.mp3"))
+        assertEquals(listOf("c.mp3"), store.playlistSongs(id).map { it.id })
     }
 }
