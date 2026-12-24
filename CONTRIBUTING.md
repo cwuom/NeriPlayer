@@ -11,6 +11,7 @@
 - NeriPlayer 是原生 Android 音频播放器，不提供公共云端曲库。
 - 在线内容来自网易云音乐、Bilibili 与 YouTube Music。
 - **不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。欢迎改进现有平台。
+- 用户可以自己安装[模组](docs/mod/README.md)来增加音源、换外观和改行为。应用不内置、不推荐、也不审核任何音源。
 - 播放页元数据与歌词补全使用网易云和 QQ 音乐，并接入 LRCLIB、酷狗和 AMLL TTML 外部歌词来源。
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
@@ -68,7 +69,7 @@
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。
 - 运行完整测试或 `verifyModularization` 时，将 Gradle JDK / `JAVA_HOME` 设为 21，并保留可被 Gradle 发现的 JDK 17；生产字节码目标仍为 17。
 - 依赖版本由 `gradle/libs.versions.toml` 与各模块 `build.gradle.kts` 管理。
-- 应用只保留 `zh` 与 `en` 资源，见 `build-logic` 的 locale filter。
+- 应用保留 15 种语言的资源，见 `build-logic` 的 locale filter。`values/` 是英文，简体中文在 `values-zh/`。
 
 ---
 
@@ -87,6 +88,7 @@ NeriPlayer 功能面较宽，提交前优先保护以下链路。
 - **存储与缓存 UI**：`StorageUsageAnalyzer`、缓存清理选项、下载目录索引、SAF 快照。
 - **一起听**：Android 客户端、Worker 协议字段、角色权限、队列、版本门控更新、会话候选共享开关、房主离线恢复。
 - **诊断恢复**：安全模式、JVM / Native 崩溃日志、ANR 记录、Debug 探针。
+- **模组**：权限判断、隔离进程、联网代发、执行轨迹、洛雪脚本兼容、41 个示例和 11 个自带模组。对外的接口只增不改，动手前看[改动清单](docs/architecture/mod-system.md#7-改动时的检查清单)。
 - **本地持久化**：播放与流量统计的批量写入、生命周期 flush、原子文件替换、SAF / 本地歌单初始化就绪状态。
 
 测试位于 app 与各库模块的 `src/test/` 和 `src/androidTest/`。修改上述链路时，先搜索同名目录或相邻测试类，再补充覆盖。

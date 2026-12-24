@@ -11,6 +11,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 - NeriPlayer is a native Android audio player, not a public cloud music library.
 - Online content comes from NetEase Cloud Music, Bilibili, and YouTube Music.
 - **Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform. Improvements to the current ones are welcome.
+- Users can install [mods](docs/mod/README_EN.md) themselves to add sources, change the look, and change how the app behaves. The app does not ship, recommend, or review any source.
 - Playback metadata and lyrics completion use NetEase and QQ Music, with LRCLIB, Kugou, and AMLL TTML as external lyrics sources.
 - Data is stored locally by default.
 - GitHub / WebDAV sync is optional. It syncs metadata such as playlists, favorites, recent plays, and playback stats, not media files.
@@ -68,7 +69,7 @@ Environment notes:
 - The Android 16 Robolectric sandbox in `:app` and `:playback:runtime` needs JDK 21.
 - For the full test suite or `verifyModularization`, set the Gradle JDK / `JAVA_HOME` to 21 and keep a Gradle-discoverable JDK 17. Production bytecode still targets 17.
 - Dependency versions are managed in `gradle/libs.versions.toml` and each module's `build.gradle.kts`.
-- The app keeps only `zh` and `en` resources, via the locale filter in `build-logic`.
+- The app keeps resources for 15 languages, via the locale filter in `build-logic`. `values/` is English and Simplified Chinese is in `values-zh/`.
 
 ---
 
@@ -87,6 +88,7 @@ NeriPlayer covers a broad feature surface. Protect these paths first before subm
 - **Storage and cache UI**: `StorageUsageAnalyzer`, cache cleanup options, download directory indexes, SAF snapshots.
 - **Listen Together**: Android client, Worker protocol fields, role permissions, queues, version-gated updates, session-candidate sharing toggle, controller-offline recovery.
 - **Diagnostics**: safe mode, JVM / native crash logs, ANR capture, Debug probes.
+- **Mods**: permission checks, the isolated process, network requests made on behalf of mods, the activity record, LX script compatibility, the 41 examples and the 11 built-in mods. The public API only grows, so read the [checklist for changes](docs/architecture/mod-system_EN.md#7-checklist-for-changes) first.
 - **Local persistence**: batched playback and traffic stat writes, lifecycle flushes, atomic file replacement, local-playlist / SAF initialization readiness.
 
 Tests live in the `src/test/` and `src/androidTest/` directories of app and library modules. When changing these paths, search for neighboring tests first, then add coverage.
