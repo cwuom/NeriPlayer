@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Deleted a file</string>
     <string name="mod_permission_sound">Play short sounds</string>
     <string name="mod_permission_sound_desc">Short sounds that come with the mod, 10 seconds at most. Silent when the phone is silent, and your music keeps playing</string>
+    <string name="mod_halt_title">“%1$s” was turned off</string>
+    <string name="mod_halt_title_many">Some mods were turned off</string>
+    <string name="mod_halt_crashed">It most likely made the app crash last time, so it was turned off to let the app start normally.</string>
+    <string name="mod_halt_faulty">It kept failing: it stopped responding, used too much memory or crashed several times in a short while.</string>
+    <string name="mod_halt_kept">Its settings and data are kept. You can turn it on again in Settings → Mods, best after its author has released an update.</string>
+    <string name="mod_halt_close">Got it</string>
+    <string name="mod_status_crashed">Turned off after a crash</string>
+    <string name="mod_crashed_message">This mod most likely made the app crash and was turned off: %1$s</string>
+    <string name="mod_crash_suspects">In use when the app crashed: %1$s</string>
+    <string name="mod_crash_disable_suspects">Turn these off</string>
 </resources>

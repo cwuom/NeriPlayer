@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">刪除一個檔案</string>
     <string name="mod_permission_sound">播放提示音</string>
     <string name="mod_permission_sound_desc">播放模組自帶的短音效，最長 10 秒。手機靜音時不會響，也不會打斷正在播放的歌</string>
+    <string name="mod_halt_title">已停用「%1$s」</string>
+    <string name="mod_halt_title_many">已停用幾個模組</string>
+    <string name="mod_halt_crashed">應用程式上次意外關閉很可能是它造成的，所以先把它關掉，讓應用程式能正常開啟。</string>
+    <string name="mod_halt_faulty">它短時間內多次出錯：沒有回應、佔用過多記憶體或當掉，所以先把它關掉了。</string>
+    <string name="mod_halt_kept">設定和資料都還在，可以在「設定 → 模組」中重新開啟，最好等作者更新後再開。</string>
+    <string name="mod_halt_close">知道了</string>
+    <string name="mod_status_crashed">應用程式當掉後已停用</string>
+    <string name="mod_crashed_message">應用程式意外關閉很可能是這個模組造成的，已自動停用：%1$s</string>
+    <string name="mod_crash_suspects">當掉時正在作用：%1$s</string>
+    <string name="mod_crash_disable_suspects">停用這些模組</string>
 </resources>

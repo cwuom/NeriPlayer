@@ -13,7 +13,12 @@ interface ScriptHost {
     ): ByteArray?
 }
 
-enum class ScriptFailure { Script, Interrupted, OutOfMemory }
+enum class ScriptFailure {
+    Script, Interrupted, OutOfMemory,
+
+    /** 隔离进程整个没了 */
+    Crashed
+}
 
 /** 由 JNI 构造，[outcome] 对应 script_engine.h 里的 Outcome */
 class ScriptException(outcome: Int, message: String) : RuntimeException(message) {

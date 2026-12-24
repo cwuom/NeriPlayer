@@ -26,7 +26,7 @@ import moe.ouom.neriplayer.mod.pack.StoredCode
  *
  * 所有方法都会读写磁盘，只能在 IO 线程调用
  */
-internal class ModStore(private val root: File) {
+internal open class ModStore(private val root: File) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     private val index = File(root, "index.json")
 
@@ -72,7 +72,7 @@ internal class ModStore(private val root: File) {
     }
 
     @Synchronized
-    fun saveAll(mods: List<InstalledMod>) {
+    open fun saveAll(mods: List<InstalledMod>) {
         root.mkdirs()
         writeIndex(mods, foreign)
     }

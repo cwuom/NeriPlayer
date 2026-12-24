@@ -43,7 +43,7 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
         when (place) {
             ScriptPlace.Nowhere -> null
             is ScriptPlace.Header -> header(text, reading, caret, around)
-            is ScriptPlace.Quoted -> Request(text, place.from, caret, quoted(place, reading, around), joined = if (place.list == ScriptApi.FILES) PATH_JOINERS else WORD_JOINERS)
+            is ScriptPlace.Quoted -> Request(text, place.from, caret, quoted(place, text[place.from - 1], reading, around), joined = if (place.list == ScriptApi.FILES) PATH_JOINERS else WORD_JOINERS)
             is ScriptPlace.Word -> Request(text, place.from, caret, words(place, reading) + offers(place, text, reading, caret, around))
             else -> Request(text, place.from, caret, candidates(place, reading))
         }
@@ -67,16 +67,19 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
 
     // ---------- 各处能写什么 ----------
 
-    private fun quoted(place: ScriptPlace.Quoted, reading: ScriptReading, around: ScriptSurroundings?): Sequence<Candidate> {
+    private fun quoted(place: ScriptPlace.Quoted, quote: Char, reading: ScriptReading, around: ScriptSurroundings?): Sequence<Candidate> {
         val options = place.options.asSequence().map { Candidate(it, SuggestionKind.Word, it.name) }
         return options + when (place.list) {
             ScriptApi.SETTINGS -> (reading.settingKeys + around?.settingKeys.orEmpty()).map(::word)
-            ScriptApi.FILES -> around?.paths.orEmpty().map(::word)
+            ScriptApi.FILES -> around?.paths.orEmpty().filter { fits(it, quote) }.map(::word)
             // 键的名字不一定看得出是哪一句，把写好的文字也显示出来
             ScriptApi.TEXTS -> around?.words().orEmpty().map { (key, text) -> Candidate(ApiEntry(key, zh = text, en = text), SuggestionKind.Word, key) }
             else -> emptyList()
         }
     }
+
+    /** 名字里有同样的引号时，写进去代码就断了 */
+    private fun fits(path: String, quote: Char): Boolean = PackPaths.quoteFor(path, quote) == quote
 
     private fun word(text: String) = Candidate(ApiEntry(text), SuggestionKind.Word, text)
 
@@ -84,8 +87,9 @@ class ScriptCompletion(private val api: ScriptApi, private val chinese: Boolean)
     private fun import(text: String, caret: Int, around: ScriptSurroundings): Request? {
         val before = text.substring(maxOf(0, caret - IMPORT_REACH), caret)
         IMPORT_PATH.find(before)?.let { found ->
-            val files = around.paths.filter { PackPaths.extension(it) in PackPaths.IMPORTABLE }
-            return Request(text, caret - found.groupValues[1].length, caret, files.asSequence().map { word(PackPaths.relative(around.path, it)) }, eager = true, joined = PATH_JOINERS)
+            val from = caret - found.groupValues[1].length
+            val files = around.paths.asSequence().filter { PackPaths.extension(it) in PackPaths.IMPORTABLE }.map { PackPaths.relative(around.path, it) }
+            return Request(text, from, caret, files.filter { fits(it, text[from - 1]) }.map(::word), eager = true, joined = PATH_JOINERS)
         }
         val names = IMPORT_NAMES.find(before) ?: return null
         val source = IMPORT_SOURCE.find(text, caret)?.takeIf { it.range.first == caret } ?: return null

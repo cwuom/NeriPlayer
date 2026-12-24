@@ -300,7 +300,7 @@ Every mod's page can open its source for editing, and changes apply as soon as y
 
 **When something goes wrong**
 
-A mod that fails three times is turned off, and its page shows why. If the app cannot start, it enters safe mode, where one button disables all mods.
+A mod that fails three times within a short while is turned off. A mod that crashes the app is turned off at the next launch. In both cases a dialog names the mod and the reason. Its settings and data are kept, and you can turn it on again on its page. If the app cannot tell which mod it was, it enters safe mode, which lists the mods in use at that moment. You can disable only those or all mods.
 
 ---
 

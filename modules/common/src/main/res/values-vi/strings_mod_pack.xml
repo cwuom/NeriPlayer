@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Xóa một tệp</string>
     <string name="mod_permission_sound">Phát âm thanh ngắn</string>
     <string name="mod_permission_sound_desc">Âm thanh ngắn đi kèm mod, dài nhất 10 giây. Không phát khi điện thoại im lặng và nhạc của bạn vẫn tiếp tục</string>
+    <string name="mod_halt_title">Đã tắt “%1$s”</string>
+    <string name="mod_halt_title_many">Đã tắt một số mod</string>
+    <string name="mod_halt_crashed">Rất có thể mod này đã làm ứng dụng bị dừng lần trước, nên đã được tắt để ứng dụng mở lại bình thường.</string>
+    <string name="mod_halt_faulty">Mod này lỗi nhiều lần trong thời gian ngắn: không phản hồi, dùng quá nhiều bộ nhớ hoặc bị dừng.</string>
+    <string name="mod_halt_kept">Cài đặt và dữ liệu vẫn được giữ. Bạn có thể bật lại trong Cài đặt → Mod, tốt nhất là sau khi tác giả cập nhật.</string>
+    <string name="mod_halt_close">Đã hiểu</string>
+    <string name="mod_status_crashed">Đã tắt sau khi ứng dụng bị dừng</string>
+    <string name="mod_crashed_message">Rất có thể mod này đã làm ứng dụng bị dừng nên đã được tắt: %1$s</string>
+    <string name="mod_crash_suspects">Đang dùng khi ứng dụng bị dừng: %1$s</string>
+    <string name="mod_crash_disable_suspects">Tắt các mod này</string>
 </resources>

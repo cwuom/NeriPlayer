@@ -183,7 +183,7 @@ private fun PageFailure(state: ModPageState, page: ModPageViewModel) {
 @Composable
 private fun PageList(
     page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean, top: Dp
-) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+) = BoxWithConstraints(Modifier.fillMaxSize().modContent(page.link.modId), contentAlignment = Alignment.TopCenter) {
     val slots = remember(state.blocks) { pageSlots(state.blocks) }
     val scene = rememberPageScene(page, state.blocks, minOf(maxWidth, PageMaxWidth), snackbar, offlineMode, listState)
     LazyColumn(

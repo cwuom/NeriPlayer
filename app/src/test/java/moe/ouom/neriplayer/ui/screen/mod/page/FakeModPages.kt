@@ -47,6 +47,7 @@ internal class FakeModPages(screen: AppModScreen? = null) {
         `when`(manager.homeDesk).thenReturn(desk)
         `when`(manager.isLoaded).thenReturn(true)
         `when`(manager.mods).thenReturn(installed)
+        `when`(manager.haltNews).thenReturn(MutableStateFlow(emptyList()))
         `when`(manager.steadyMods).thenReturn(installed)
         `when`(manager.find(link.modId)).thenAnswer { installed.value.firstOrNull() }
         `when`(mods.manager).thenReturn(manager)

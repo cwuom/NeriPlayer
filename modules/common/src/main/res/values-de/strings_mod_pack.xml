@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Datei gelöscht</string>
     <string name="mod_permission_sound">Kurze Töne abspielen</string>
     <string name="mod_permission_sound_desc">Kurze Töne, die der Mod mitbringt, höchstens 10 Sekunden. Bei stumm geschaltetem Telefon bleibt es still, und deine Musik läuft weiter</string>
+    <string name="mod_halt_title">„%1$s“ wurde ausgeschaltet</string>
+    <string name="mod_halt_title_many">Mehrere Mods wurden ausgeschaltet</string>
+    <string name="mod_halt_crashed">Sie hat die App beim letzten Mal sehr wahrscheinlich zum Absturz gebracht. Damit die App normal startet, wurde sie ausgeschaltet.</string>
+    <string name="mod_halt_faulty">Sie ist in kurzer Zeit mehrmals ausgefallen: Sie hat nicht mehr reagiert, zu viel Speicher belegt oder ist abgestürzt.</string>
+    <string name="mod_halt_kept">Einstellungen und Daten bleiben erhalten. Du kannst sie unter Einstellungen → Mods wieder einschalten, am besten erst nach einem Update.</string>
+    <string name="mod_halt_close">Verstanden</string>
+    <string name="mod_status_crashed">Nach Absturz ausgeschaltet</string>
+    <string name="mod_crashed_message">Diese Mod hat die App sehr wahrscheinlich zum Absturz gebracht und wurde ausgeschaltet: %1$s</string>
+    <string name="mod_crash_suspects">Beim Absturz in Benutzung: %1$s</string>
+    <string name="mod_crash_disable_suspects">Diese ausschalten</string>
 </resources>

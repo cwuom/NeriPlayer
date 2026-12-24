@@ -14,7 +14,7 @@
     <string name="mod_install_file">从文件安装</string>
     <string name="mod_install_url">从链接安装</string>
     <string name="mod_status_halted">多次出错，已自动停用</string>
-    <string name="mod_halted_message">这个模组多次超时或占用过多内存，已自动停用：%1$s</string>
+    <string name="mod_halted_message">这个模组多次出错，已自动停用：%1$s</string>
     <string name="mod_kind_lx">洛雪音源</string>
     <string name="mod_not_installed">这个模组已经卸载</string>
     <string name="mod_settings_title">模组设置</string>

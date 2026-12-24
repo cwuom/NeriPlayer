@@ -15,7 +15,11 @@ import moe.ouom.neriplayer.mod.manifest.NetworkRule
 enum class ModHalt {
     /** 反复超时或占满内存，由应用停用，用户重新打开开关即可再试 */
     @SerialName("faulty")
-    Faulty
+    Faulty,
+
+    /** 它的内容、着色器或音效让整个应用崩溃了 */
+    @SerialName("crashed")
+    Crashed
 }
 
 /** 用户为一个音源单独选的音质，存的是档位的编号。留空的跟着应用的音质设置走 */
@@ -63,6 +67,8 @@ data class InstalledMod(
     val declaredBy: String = "",
     val halt: ModHalt? = null,
     val haltMessage: String = "",
+    /** 应用替用户停用的，还没有告诉过用户 */
+    val haltNews: Boolean = false,
     val installedAt: Long = 0L,
     val updateNotice: ModUpdateNotice? = null,
     val accountName: String? = null,
@@ -128,6 +134,12 @@ data class InstalledMod(
     fun isGranted(permission: ModPermission): Boolean =
         permission.id in grants && permission.id in manifest.permissions && group?.grants?.contains(permission.id) != false
 
+    /** [news] 表示用户没在看着它，要弹窗说一声 */
+    internal fun haltedBy(halt: ModHalt, message: String, news: Boolean): InstalledMod =
+        copy(halt = halt, haltMessage = message.take(MAX_HALT_CHARS), haltNews = news)
+
+    internal fun withoutHalt(): InstalledMod = copy(halt = null, haltMessage = "", haltNews = false)
+
     /** 当作从来没有问过这一项 */
     fun forgetting(key: String): InstalledMod =
         if (key !in asked && key !in muted) this else copy(asked = asked - key, muted = muted - key)
@@ -137,6 +149,8 @@ data class InstalledMod(
         if (!isGranted(ModPermission.Network)) emptyList()
         else (manifest.networkHosts + serverHosts + signingInHosts).mapNotNull(NetworkRule::parse)
 }
+
+private const val MAX_HALT_CHARS = 500
 
 data class ModGroup(val running: Boolean, val grants: Set<String>)
 

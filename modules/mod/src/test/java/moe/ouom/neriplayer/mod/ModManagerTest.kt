@@ -23,6 +23,8 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.pack.ModPackage
@@ -65,6 +67,11 @@ class ModManagerTest {
         harness.install(neri("neri.ui.effect('snow', { shader: 's' })", "permission ui.effect"))
         harness.waitFor("the effect") { manager.appearance.value.layers.isNotEmpty() }
         val effect = manager.appearance.value.layers.single()
+        fun onTrial() = ModCrashWatch.cluesOf(IllegalStateException(), onMain = false).active[ModWork.Trial].orEmpty()
+        assertTrue(manager.beginEffectTrial(effect))
+        assertEquals("a crash right now would be its fault", setOf(ID), onTrial())
+        manager.finishEffectTrial(effect, passed = false)
+        harness.waitFor("the end of the trial") { onTrial().isEmpty() }
         assertTrue(manager.beginEffectTrial(effect))
         // 没有收尾就重新创建，等于应用在试运行期间退出
         val next = harness.create()
@@ -458,10 +465,54 @@ class ModManagerTest {
             transform( buildJsonObject { put("wait", true) }, 30_000)
         }
         kotlinx.coroutines.delay(200)
-        harness.connector.died()
+        harness.connector.died(emptySet())
         assertEquals(buildJsonObject { put("wait", true) }, withTimeout(5_000) { waiting.await() })
         val answer = transform( buildJsonObject { put("wait", false) }, 5_000)
         assertEquals("ok", answer.jsonObject["lyric"].text())
+    }
+
+    /** 脚本把整个进程弄没了的时候，只算在正执行的那个头上，次数多了就停用它 */
+    @Test
+    fun aModThatKeepsCrashingTheScriptProcessIsTurnedOff() = runBlocking {
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
+        repeat(3) { attempt ->
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+            harness.connector.died(setOf(ID))
+            harness.waitFor("crash ${attempt + 1}") { harness.log(ID).split("script process crashed").size > attempt + 1 }
+        }
+        harness.waitFor("halt") { manager.haltNews.value.singleOrNull()?.id == ID }
+        assertEquals(ModHalt.Faulty, manager.find(ID)?.halt)
+
+        harness.waitFor("the halt on disk") { "\"haltNews\":true" in folder.root.resolve("index.json").readText() }
+        val reopened = harness.create()
+        harness.waitFor("closing the app does not count as seen") { reopened.haltNews.value.singleOrNull()?.id == ID }
+        val shown = manager.haltNews.value
+        manager.haltsSeen(shown.map { it.copy(haltMessage = "an earlier one") })
+        manager.haltsSeen(emptyList())
+        assertEquals("only what was on the screen counts as seen", shown, manager.haltNews.value)
+        manager.haltsSeen(shown)
+        harness.waitFor("news read") { manager.haltNews.value.isEmpty() }
+        assertEquals("it stays off", ModHalt.Faulty, manager.find(ID)?.halt)
+        manager.setEnabled(ID, true)
+        assertTrue(checkNotNull(manager.find(ID)).switchedOn)
+    }
+
+    /** 说不清是谁的时候，宁可这次谁都不记，也不能让好好的模组陪着停用 */
+    @Test
+    fun nobodyIsBlamedWhenSeveralModsWereRunning() = runBlocking {
+        val hook = "neri.hook('lyrics.load', () => ({ lyric: 'ok' }))"
+        harness.install(neri(hook, "permission lyrics.modify"))
+        harness.install(neri(hook, "permission lyrics.modify").replace(ID, "com.example.second"))
+        transform(buildJsonObject { put("lyric", "") }, 5_000)
+        // 编辑器正在检查的脚本也在里面运行，它不是装着的模组
+        for (running in listOf(setOf(ID, "com.example.second"), setOf(ID, "check"))) {
+            val closed = harness.connector.closed.get()
+            harness.connector.died(running)
+            // 连接在处理途中才关掉，关掉以后重新连上又要等它处理完
+            harness.waitFor("the old process is given up") { harness.connector.closed.get() > closed }
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+        }
+        assertFalse("script process crashed" in harness.log(ID) + harness.log("com.example.second"))
     }
 
     /** 切歌以后，前面几首发出去的请求已经没人等了，不能把后面的名额占满 */

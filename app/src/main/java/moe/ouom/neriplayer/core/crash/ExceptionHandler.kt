@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.util.crash.CrashLogFiles
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.util.crash.NativeCrashHandler
 import moe.ouom.neriplayer.common.io.clearAllFiles
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import java.io.File
 import java.io.FileOutputStream
@@ -103,6 +104,8 @@ object ExceptionHandler {
                 return@setDefaultUncaughtExceptionHandler
             }
             releaseUsbExclusiveRuntimeBeforeCrash(thread.name)
+            runCatching { ModCrashWatch.crashed(throwable, onMain = thread === Looper.getMainLooper().thread) }
+                .onFailure { NPLogger.e("ExceptionHandler", "Mods in use could not be recorded", it) }
             runCatching {
                 handleException(thread.name, throwable, isUncaught = true)
             }.onFailure { loggingError ->

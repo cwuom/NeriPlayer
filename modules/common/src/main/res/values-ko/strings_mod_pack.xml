@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">파일 삭제</string>
     <string name="mod_permission_sound">알림음 재생</string>
     <string name="mod_permission_sound_desc">모드에 포함된 짧은 소리를 재생합니다. 최대 10초이며 무음 모드에서는 울리지 않고 재생 중인 음악도 멈추지 않습니다</string>
+    <string name="mod_halt_title">“%1$s” 모드를 껐습니다</string>
+    <string name="mod_halt_title_many">일부 모드를 껐습니다</string>
+    <string name="mod_halt_crashed">지난번 앱이 비정상 종료된 원인일 가능성이 높아, 앱이 정상적으로 시작되도록 껐습니다.</string>
+    <string name="mod_halt_faulty">짧은 시간에 여러 번 응답하지 않거나 메모리를 너무 많이 쓰거나 비정상 종료되어 껐습니다.</string>
+    <string name="mod_halt_kept">설정과 데이터는 그대로 남아 있습니다. 설정 → 모드에서 다시 켤 수 있으며, 제작자가 업데이트한 뒤에 켜는 것이 좋습니다.</string>
+    <string name="mod_halt_close">확인</string>
+    <string name="mod_status_crashed">비정상 종료 후 꺼짐</string>
+    <string name="mod_crashed_message">이 모드 때문에 앱이 비정상 종료되었을 가능성이 높아 껐습니다: %1$s</string>
+    <string name="mod_crash_suspects">비정상 종료 당시 사용 중: %1$s</string>
+    <string name="mod_crash_disable_suspects">이 모드들 끄기</string>
 </resources>

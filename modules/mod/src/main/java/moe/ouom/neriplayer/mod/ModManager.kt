@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
@@ -63,6 +64,7 @@ import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.consent.ModQuestions
 import moe.ouom.neriplayer.mod.consent.ModSwitches
 import moe.ouom.neriplayer.mod.consent.ModWish
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.live.ModLiveFeed
@@ -218,7 +220,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         call(modId, "source.home", JsonObject(emptyMap()), ModPermission.Source)
     }
 
-    private val effects = EffectLedger(File(environment.directory, "effects.json"))
+    private val effects = EffectLedger(File(environment.directory, "effects.json"), trying = ModCrashWatch::trying)
     private val settingWrites = Mutex()
     private val loaded = CompletableDeferred<Unit>()
 
@@ -255,6 +257,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             logs.append(key.substringBefore('/'), 'e', "effect ${key.split('/')[1]} stopped: the app closed while it was on trial")
         }
         registry.load()
+        registry.mods.value.filter(InstalledMod::haltNews).forEach { mod ->
+            logs.append(mod.id, 'e', "turned off by the app: ${mod.haltMessage}")
+            traces.note(mod.id, ModTraces.HALTED)
+        }
         refreshToday()
         val changed = syncOrKeep { syncedStamp = store.bundleStamp }
         loaded.complete(Unit)
@@ -410,12 +416,25 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 外观里画不出来的部分，写进这个模组的日志 */
     fun reportLook(modId: String, problem: String) = logs.append(modId, 'e', problem)
 
-    /** 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查。返回 false 时没有记上，不要画 */
+    /**
+     * 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查。
+     * 返回 false 时没有记上，不要画。返回 true 以后，不画了要用 [finishEffectTrial] 说一声，正好一次
+     */
     suspend fun beginEffectTrial(effect: OwnedEffect): Boolean = withContext(Dispatchers.IO) { effects.begin(effect.key) }
 
-    /** [passed] 为 false 表示界面提前离开，还没有结论 */
+    /** [passed] 为 true 表示平稳地画过一阵了，会来报很多次；为 false 表示这一处不再画了 */
     fun finishEffectTrial(effect: OwnedEffect, passed: Boolean) {
-        scope.launch(Dispatchers.IO) { effects.finish(effect.key, passed) }
+        scope.launch(Dispatchers.IO) { if (passed) effects.pass(effect.key) else effects.end(effect.key) }
+    }
+
+    /** 应用替用户停用了、还没有说过的模组 */
+    val haltNews: StateFlow<List<InstalledMod>> = registry.mods.map { mods -> mods.filter(InstalledMod::haltNews) }
+        .distinctUntilChanged()
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    /** 用户在弹窗里看过 [shown] 了。弹窗开着时又停用的不在里面，还要再说 */
+    fun haltsSeen(shown: List<InstalledMod>) = shown.forEach { mod ->
+        registry.change(mod.id) { if (it.halt == mod.halt && it.haltMessage == mod.haltMessage) it.copy(haltNews = false) else it }
     }
 
     /** 出问题时一次关掉全部模组 */
@@ -493,7 +512,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         withContext(Dispatchers.IO) {
             store.deleteCode(modId)
             effects.forget(modId)
-            registry.put(mod.copy(edited = false, halt = null, haltMessage = "", contributions = ModContributions(), declaredBy = ""))
+            registry.put(mod.withoutHalt().copy(edited = false, contributions = ModContributions(), declaredBy = ""))
             syncBundled(modId, environment.language())
         }
         if (mod.enabled) activate(modId)
@@ -583,7 +602,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         if (enabled) withContext(Dispatchers.IO) { effects.forget(modId) }
         val activatedAt = environment.now()
         registry.change(modId) {
-            it.copy(enabled = enabled, halt = null, haltMessage = "", activatedAt = if (enabled) activatedAt else it.activatedAt)
+            it.withoutHalt().copy(enabled = enabled, activatedAt = if (enabled) activatedAt else it.activatedAt)
         }
         traces.note(modId, if (enabled) ModTraces.ENABLED else ModTraces.DISABLED)
         if (enabled) tryOut(modId) else managedBy(modId).forEach {
@@ -823,7 +842,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         try {
             runtime.start(modId)
         } catch (failure: ModCallException) {
-            registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = failure.message.orEmpty().take(MAX_HALT_CHARS)) }
+            registry.change(modId) { it.haltedBy(ModHalt.Faulty, failure.message.orEmpty(), news = false) }
             traces.note(modId, ModTraces.HALTED)
         } catch (error: IOException) {
             logs.append(modId, 'e', error.message ?: "failed")
@@ -910,7 +929,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override fun onFault(modId: String, failure: ScriptFailure, message: String) {
             logs.append(modId, 'e', message)
             if (failure == ScriptFailure.Script || !faults.record(modId)) return
-            registry.change(modId) { it.copy(halt = ModHalt.Faulty, haltMessage = message.take(MAX_HALT_CHARS)) }
+            registry.change(modId) { it.haltedBy(ModHalt.Faulty, message, news = true) }
             traces.note(modId, ModTraces.HALTED)
         }
     }
@@ -965,6 +984,5 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val IDLE_MILLIS = 2L * 60 * 1000
         private const val BUSY_IDLE_MILLIS = 10L * 60 * 1000
-        private const val MAX_HALT_CHARS = 500
     }
 }
