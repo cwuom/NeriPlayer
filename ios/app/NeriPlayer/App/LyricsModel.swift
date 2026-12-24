@@ -117,10 +117,13 @@ final class LyricsModel {
     }
 
     private func display(_ lyrics: Lyrics, isRetimed: Bool) {
-        version += 1
         self.isRetimed = isRetimed
         rows = LyricRow.make(lyrics)
-        withAnimation(Motion.gentle) { state = .ready(lyrics) }
+        withAnimation(Motion.gentle) {
+            state = .ready(lyrics)
+            // 要和上面一起变：先变的话，跟随的任务会抢在歌词就绪前跑完，之后再没人叫它
+            version += 1
+        }
         tellMods()
         updateSystemPlayer()
         onLoaded?()
