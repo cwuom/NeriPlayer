@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">ยังไม่มีบันทึกการทำงาน</string>
     <string name="mod_logs_copy">คัดลอก</string>
     <string name="mod_lx_always">ใช้แหล่งเพลง LX Music ก่อน</string>
-    <string name="mod_lx_always_desc">เมื่อเปิด เพลง NetEase จะลองใช้สคริปต์ที่นำเข้าก่อน เมื่อปิด จะใช้สคริปต์เฉพาะเมื่อ NetEase เล่นเพลงนั้นไม่ได้</string>
+    <string name="mod_lx_always_desc">เมื่อเปิด จะลองใช้สคริปต์ที่นำเข้าก่อน เมื่อปิด จะใช้สคริปต์เฉพาะเมื่อเล่นเพลงไม่ได้</string>
     <string name="mod_login">เข้าสู่ระบบ</string>
     <string name="mod_login_busy">กำลังเข้าสู่ระบบ</string>
     <string name="mod_logout">ออกจากระบบ</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">แก้ไขต่อ</string>
     <string name="mod_editor_unsuitable">สคริปต์นี้ใหญ่เกินไปหรือถูกย่อโค้ดไว้ จึงแก้ไขบนโทรศัพท์ไม่ได้ แก้บนคอมพิวเตอร์แล้วติดตั้งใหม่</string>
     <string name="mod_scripts_title">สคริปต์แหล่งเพลง</string>
-    <string name="mod_scripts_empty">นำเข้าสคริปต์แหล่งเพลงกำหนดเองที่ทำไว้สำหรับ LX Music เพื่อเล่นเพลงที่ NetEase เล่นไม่ได้ แอปไม่มีสคริปต์ใดๆ มาให้</string>
+    <string name="mod_scripts_empty">นำเข้าสคริปต์แหล่งเพลงกำหนดเองที่ทำไว้สำหรับ LX Music เพื่อเล่นเพลงที่ปกติเล่นไม่ได้ แอปไม่มีสคริปต์ใดๆ มาให้</string>
     <string name="mod_scripts_file">นำเข้าจากไฟล์</string>
     <string name="mod_scripts_url">นำเข้าจากลิงก์</string>
     <string name="mod_script_remove">นำสคริปต์ออก</string>

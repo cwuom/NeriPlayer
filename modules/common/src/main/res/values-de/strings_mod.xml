@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Noch keine Einträge</string>
     <string name="mod_logs_copy">Kopieren</string>
     <string name="mod_lx_always">Quellen für LX Music bevorzugen</string>
-    <string name="mod_lx_always_desc">Eingeschaltet laufen NetEase-Songs zuerst über die importierten Skripte. Ausgeschaltet werden die Skripte nur genutzt, wenn NetEase den Song nicht abspielen kann</string>
+    <string name="mod_lx_always_desc">Eingeschaltet laufen Songs zuerst über die importierten Skripte. Ausgeschaltet werden die Skripte nur genutzt, wenn sich ein Song nicht abspielen lässt</string>
     <string name="mod_login">Anmelden</string>
     <string name="mod_login_busy">Anmeldung läuft</string>
     <string name="mod_logout">Abmelden</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Weiter bearbeiten</string>
     <string name="mod_editor_unsuitable">Dieses Skript ist zu groß oder zu stark komprimiert, um es auf dem Handy zu bearbeiten. Ändere es am Computer und installiere es neu</string>
     <string name="mod_scripts_title">Quellenskripte</string>
-    <string name="mod_scripts_empty">Importiere eigene Quellenskripte für LX Music. Sie spielen die Songs, die NetEase nicht abspielen kann. Die App liefert keine Skripte mit</string>
+    <string name="mod_scripts_empty">Importiere eigene Quellenskripte für LX Music. Sie spielen Songs, die sich sonst nicht abspielen lassen. Die App liefert keine Skripte mit</string>
     <string name="mod_scripts_file">Aus Datei importieren</string>
     <string name="mod_scripts_url">Über Link importieren</string>
     <string name="mod_script_remove">Skript entfernen</string>

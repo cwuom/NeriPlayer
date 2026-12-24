@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">还没有日志</string>
     <string name="mod_logs_copy">复制</string>
     <string name="mod_lx_always">优先使用洛雪音源</string>
-    <string name="mod_lx_always_desc">打开后网易云的歌先用导入的脚本播放，关闭时只在原平台放不了的时候用</string>
+    <string name="mod_lx_always_desc">打开后先用导入的脚本播放，关闭时只在歌放不了的时候用</string>
     <string name="mod_login">登录</string>
     <string name="mod_login_busy">正在登录</string>
     <string name="mod_logout">退出登录</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">继续编辑</string>
     <string name="mod_editor_unsuitable">这个脚本太大或经过压缩，手机上没法编辑。请在电脑上改好后重新安装</string>
     <string name="mod_scripts_title">音源脚本</string>
-    <string name="mod_scripts_empty">导入洛雪音乐的自定义源脚本后，网易云放不了的歌会交给它们播放。应用不附带任何脚本</string>
+    <string name="mod_scripts_empty">导入洛雪音乐的自定义源脚本后，放不了的歌会交给它们播放。应用不附带任何脚本</string>
     <string name="mod_scripts_file">从文件导入</string>
     <string name="mod_scripts_url">从链接导入</string>
     <string name="mod_script_remove">移除脚本</string>

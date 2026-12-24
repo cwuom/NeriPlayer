@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Записей пока нет</string>
     <string name="mod_logs_copy">Копировать</string>
     <string name="mod_lx_always">Предпочитать источники LX Music</string>
-    <string name="mod_lx_always_desc">Если включено, для треков NetEase сначала пробуются импортированные скрипты. Если выключено, скрипты используются, только когда NetEase не может включить трек</string>
+    <string name="mod_lx_always_desc">Если включено, для треков сначала пробуются импортированные скрипты. Если выключено, скрипты используются, только когда трек не удаётся включить</string>
     <string name="mod_login">Войти</string>
     <string name="mod_login_busy">Выполняется вход</string>
     <string name="mod_logout">Выйти</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Продолжить правку</string>
     <string name="mod_editor_unsuitable">Скрипт слишком большой или сжат, на телефоне его не изменить. Отредактируйте его на компьютере и установите снова</string>
     <string name="mod_scripts_title">Скрипты источников</string>
-    <string name="mod_scripts_empty">Импортируйте пользовательские скрипты источников для LX Music. Они включают треки, которые не может включить NetEase. В самом приложении скриптов нет</string>
+    <string name="mod_scripts_empty">Импортируйте пользовательские скрипты источников для LX Music. Они включают треки, которые иначе не воспроизводятся. В самом приложении скриптов нет</string>
     <string name="mod_scripts_file">Импорт из файла</string>
     <string name="mod_scripts_url">Импорт по ссылке</string>
     <string name="mod_script_remove">Удалить скрипт</string>

@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Chưa có nhật ký nào</string>
     <string name="mod_logs_copy">Sao chép</string>
     <string name="mod_lx_always">Ưu tiên nguồn LX Music</string>
-    <string name="mod_lx_always_desc">Khi bật, bài NetEase sẽ thử các script đã nhập trước. Khi tắt, script chỉ được dùng nếu NetEase không phát được bài đó</string>
+    <string name="mod_lx_always_desc">Khi bật, bài hát sẽ thử các script đã nhập trước. Khi tắt, script chỉ được dùng nếu không phát được bài hát</string>
     <string name="mod_login">Đăng nhập</string>
     <string name="mod_login_busy">Đang đăng nhập</string>
     <string name="mod_logout">Đăng xuất</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Tiếp tục sửa</string>
     <string name="mod_editor_unsuitable">Script này quá lớn hoặc đã bị nén nên không sửa được trên điện thoại. Hãy sửa trên máy tính rồi cài lại</string>
     <string name="mod_scripts_title">Script nguồn nhạc</string>
-    <string name="mod_scripts_empty">Nhập script nguồn tùy chỉnh dành cho LX Music. Chúng phát những bài NetEase không phát được. Ứng dụng không kèm sẵn script nào</string>
+    <string name="mod_scripts_empty">Nhập script nguồn tùy chỉnh dành cho LX Music. Chúng phát những bài bình thường không phát được. Ứng dụng không kèm sẵn script nào</string>
     <string name="mod_scripts_file">Nhập từ tệp</string>
     <string name="mod_scripts_url">Nhập từ liên kết</string>
     <string name="mod_script_remove">Xóa script</string>

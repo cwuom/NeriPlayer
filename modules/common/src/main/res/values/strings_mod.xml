@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Nothing logged yet</string>
     <string name="mod_logs_copy">Copy</string>
     <string name="mod_lx_always">Prefer LX Music sources</string>
-    <string name="mod_lx_always_desc">When on, NetEase songs try the imported scripts first. When off, the scripts are used only if NetEase cannot play the song</string>
+    <string name="mod_lx_always_desc">When on, songs try the imported scripts first. When off, the scripts are used only if a song cannot be played</string>
     <string name="mod_login">Sign in</string>
     <string name="mod_login_busy">Signing in</string>
     <string name="mod_logout">Sign out</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Keep editing</string>
     <string name="mod_editor_unsuitable">This script is too large or minified to edit on a phone. Change it on a computer and install it again</string>
     <string name="mod_scripts_title">Source scripts</string>
-    <string name="mod_scripts_empty">Import custom source scripts made for LX Music. They play the songs NetEase cannot. The app does not come with any script</string>
+    <string name="mod_scripts_empty">Import custom source scripts made for LX Music. They play songs that would not play otherwise. The app does not come with any script</string>
     <string name="mod_scripts_file">Import from a file</string>
     <string name="mod_scripts_url">Import from a link</string>
     <string name="mod_script_remove">Remove script</string>

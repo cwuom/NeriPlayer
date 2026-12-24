@@ -5,8 +5,8 @@
  * @name:en LX Music sources
  * @version 1.0.0
  * @author NeriPlayer
- * @description 导入洛雪音乐的自定义源脚本。网易云的歌放不了时，由它们提供播放地址
- * @description:en Import custom source scripts made for LX Music. They supply playback addresses when NetEase cannot play a song
+ * @description 导入洛雪音乐的自定义源脚本，歌放不了时由它们提供播放地址
+ * @description:en Import custom source scripts made for LX Music. They supply playback addresses when a song cannot be played
  * @color #3F7BE0
  * @icon M9.2 17.6a3.2 3.2 0 1 1-2-2.97V5.6a1.4 1.4 0 0 1 1.13-1.37l9.6-1.94A1.4 1.4 0 0 1 19.6 3.66v10.54a3.2 3.2 0 1 1-2-2.97V7.9L9.2 9.6Z
  * @permission network *

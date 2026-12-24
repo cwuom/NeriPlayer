@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Henüz kayıt yok</string>
     <string name="mod_logs_copy">Kopyala</string>
     <string name="mod_lx_always">LX Music kaynaklarına öncelik ver</string>
-    <string name="mod_lx_always_desc">Açıkken NetEase şarkıları önce içe aktarılan betiklerle denenir. Kapalıyken betikler yalnızca NetEase şarkıyı çalamazsa kullanılır</string>
+    <string name="mod_lx_always_desc">Açıkken şarkılar önce içe aktarılan betiklerle denenir. Kapalıyken betikler yalnızca bir şarkı çalınamazsa kullanılır</string>
     <string name="mod_login">Oturum aç</string>
     <string name="mod_login_busy">Oturum açılıyor</string>
     <string name="mod_logout">Oturumu kapat</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Düzenlemeyi sürdür</string>
     <string name="mod_editor_unsuitable">Bu betik çok büyük veya sıkıştırılmış olduğu için telefonda düzenlenemez. Bilgisayarda değiştirip yeniden yükleyin</string>
     <string name="mod_scripts_title">Kaynak betikleri</string>
-    <string name="mod_scripts_empty">LX Music için yapılmış özel kaynak betiklerini içe aktarın. NetEase\'in çalamadığı şarkıları onlar çalar. Uygulamayla birlikte betik gelmez</string>
+    <string name="mod_scripts_empty">LX Music için yapılmış özel kaynak betiklerini içe aktarın. Başka türlü çalınamayan şarkıları onlar çalar. Uygulamayla birlikte betik gelmez</string>
     <string name="mod_scripts_file">Dosyadan içe aktar</string>
     <string name="mod_scripts_url">Bağlantıdan içe aktar</string>
     <string name="mod_script_remove">Betiği kaldır</string>

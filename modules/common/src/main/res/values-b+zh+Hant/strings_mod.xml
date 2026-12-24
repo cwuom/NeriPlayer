@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">尚無日誌</string>
     <string name="mod_logs_copy">複製</string>
     <string name="mod_lx_always">優先使用 LX Music 音源</string>
-    <string name="mod_lx_always_desc">開啟後，網易雲歌曲會先嘗試用匯入的指令碼播放；關閉時，只在網易雲無法播放歌曲時才使用</string>
+    <string name="mod_lx_always_desc">開啟後，會先嘗試用匯入的指令碼播放；關閉時，只在歌曲無法播放時才使用</string>
     <string name="mod_login">登入</string>
     <string name="mod_login_busy">正在登入</string>
     <string name="mod_logout">登出</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">繼續編輯</string>
     <string name="mod_editor_unsuitable">這個指令碼太大或經過壓縮，無法在手機上編輯。請在電腦上修改後重新安裝</string>
     <string name="mod_scripts_title">音源指令碼</string>
-    <string name="mod_scripts_empty">匯入為 LX Music 編寫的自訂音源指令碼後，可以播放網易雲無法播放的歌曲。應用程式不附帶任何指令碼</string>
+    <string name="mod_scripts_empty">匯入為 LX Music 編寫的自訂音源指令碼後，無法播放的歌曲會交給它們播放。應用程式不附帶任何指令碼</string>
     <string name="mod_scripts_file">從檔案匯入</string>
     <string name="mod_scripts_url">從連結匯入</string>
     <string name="mod_script_remove">移除指令碼</string>
