@@ -77,7 +77,7 @@ class MyHomeExampleTest {
         assertTrue(hero.title, hero.title.startsWith("小明，"))
         assertEquals("上次听到《听过 0》", hero.detail)
         assertTrue("a cover from a host nobody allowed is left out, the icon is there instead", hero.cover == null && hero.icon != null)
-        assertEquals(3, view.all<SongsBlock>().single().rows)
+        assertTrue("four songs on each page", view.all<SongsBlock>().single().paged)
         val tiles = view.all<ViewBlock>().single().inside.map { (it as ViewBlock).inside.filterIsInstance<TextBlock>().first().text }
         assertEquals("time and the artist heard most", listOf("50 分钟", "歌手"), tiles)
         val chart = view.all<ChartBlock>().single()

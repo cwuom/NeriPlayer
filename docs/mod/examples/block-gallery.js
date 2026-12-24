@@ -50,6 +50,18 @@ function layouts(state) {
         { type: 'text', text: '一直画到屏幕两边', size: 26, weight: 700, color: 'onPrimary' },
       ],
     },
+    { type: 'heading', text: '左右滑一滑', detail: '标题也能点，后面会多一个箭头', open: 'about' },
+    {
+      type: 'view', layout: 'row', scroll: true, bleed: true, style: { gap: 12, padding: [0, 16] },
+      items: ['Piano', 'Mic', 'Speaker', 'Radio', 'Podcasts', 'Lyrics'].map((icon, index) => ({
+        type: 'view', layout: 'stack', style: { width: 132, height: 132, corner: 24, align: 'center', justify: 'center', color: 'secondaryContainer' },
+        items: [
+          // 同一个图标放大、虚化以后垫在下面
+          { type: 'icon', icon, size: 96, color: 'primary/0.5', style: { blur: 18 } },
+          { type: 'icon', icon, size: 36 },
+        ],
+      })),
+    },
     heading('排不下就换行'),
     { type: 'view', layout: 'flow', style: { gap: 8 }, items: ['华语', '日语', '纯音乐', '现场', '翻唱', '电影原声', '睡前'].map((text) => ({
       type: 'view', style: { padding: [6, 14], corner: 'full', border: { width: 1, color: 'outlineVariant' } }, items: [text],

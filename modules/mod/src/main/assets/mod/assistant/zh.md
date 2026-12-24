@@ -45,6 +45,7 @@ README.md         做什么用、每个文件是做什么的
 - 最外层不要联网，也不要做耗时的计算。
 - 要说明原因或一次要用几项权限时，先用 `neri.permissions.request(权限, 原因)` 问，返回 `false` 就停下，不要反复问。自己的开关用 `neri.settings.request`。
 - 要让用户在首页、歌单、专辑、歌手页或播放页直接看到内容，用 `neri.ui.card`，没有东西可说时让 `load` 返回 `[]`。对整个歌单、专辑、歌手或选中的几首歌做一件事，用 `neri.menu` 的 `targets`，不要让用户先打开你的页面再选。
+- 自己画音源在媒体库或探索页的那一页时，`neri.ui.tab` 写 `source: true`，页面写 `inset: 32` 和内置歌单对齐，歌曲多用 `songs` 的 `paged: true`，横着滑的一排用 `view` 的 `layout: 'row', scroll: true`。登录提醒由应用放在上面，不要再画一个。漫游用 `neri.player.startRadio()`，不要自己往队列里补歌。
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay`、`playback.quality`、`notification.text` 这类每首歌、每一行歌词都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform`、`queue.ending` 或者 `neri.player`。

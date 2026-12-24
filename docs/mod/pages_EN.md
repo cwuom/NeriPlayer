@@ -55,6 +55,8 @@ load: async () => ({
 })
 ```
 
+The content keeps 16 from both sides of the screen, like the lists of the app. To line up with the app's own Home write `inset: 24` in `neri.ui.page`. It can be 8 to 64.
+
 A page can be opened without a button: **Settings → Mods**, your mod, then **Pages** lists all of them.
 
 [listening-page.js](./examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
@@ -67,7 +69,7 @@ Each block is an object with a `type`. The array may also contain plain text, an
 
 | `type` | Fields |
 |---|---|
-| `heading` | `text`, `detail`, `button` (on the right) |
+| `heading` | `text`, `detail`, `button` (on the right), a tap. With a tap the whole line can be tapped and an arrow follows the title |
 | `text` | `text`, `style` (`body`, `title`, `caption`, `code`), `centered`, `selectable`, `lines` (at most this many), `size`, `weight`, `color`, `align`. For bold words, links and lists see [Rich text](#rich-text) |
 | `note` | `title`, `text`, `tone` (`info`, `success`, `warning`, `error`), `button` |
 | `image` | `url`, `ratio` (width divided by height, 16 / 9 by default), `caption`, a tap |
@@ -86,7 +88,7 @@ Each block is an object with a `type`. The array may also contain plain text, an
 | `type` | Fields |
 |---|---|
 | `list` | `items: [{ id, title, detail, icon, coverUrl, value, danger, enabled, menu, buttons, swipe, a tap }]`, `more` |
-| `songs` | `items`: songs the app gave you or songs of your own source, as they are. A tap plays the group from that song. Menu, favorites and downloads work as everywhere else. With `onClick` you handle the tap yourself and get `(song, page)`. `numbered: false` hides the numbers. `rows: 3` turns the list into columns of three songs that slide sideways. `more` |
+| `songs` | `items`: songs the app gave you or songs of your own source, as they are. A tap plays the group from that song. Menu, favorites and downloads work as everywhere else. With `onClick` you handle the tap yourself and get `(song, page)`. `numbered: false` hides the numbers. `rows: 3` turns the list into columns of three songs that slide sideways. `paged: true` shows four songs per page with dots below, like the charts on Home and with the same menu as there, up to the first 28 songs. Where there is room, as on a tablet, two or three columns stand side by side. `more` only works in the usual list that runs down the page |
 | `playlists` | `items`: playlists of your source, a tap opens them. `grid`, `rows`, `more` |
 | `covers` | `items: [{ id, title, detail, coverUrl, icon, badge, overlay, a tap }]`, `shape` (`square`, `round`, `wide`), `grid`, `rows`, `more` |
 | `grid` | `items`: any blocks, one per cell. `columns` sets how many stand side by side. Without it as many as fit at `minWidth` (160 by default). `gap` is the space between them |
@@ -309,6 +311,14 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: 'New', params: {
 
 Tabs line up with the music sources of mods. The user can drag them to another place and hide the whole section in Settings. A tab that is not selected does not load and costs nothing.
 
+When your mod has a source, the app already draws a page for it. To draw it yourself, write `source: true`:
+
+```js
+neri.ui.tab({ place: 'library', page: 'mine', source: true })
+```
+
+It is still the same tab. The place the user gave it, the sign-in notice, the button for a new playlist and "Add to playlist" in the song menu all stay, and only the content is your page. The page loads again after a change of account, and when the user changes a playlist of this platform in the app. In Explore the results of your source show up as soon as the user types something.
+
 A page can also take the place of Home with `neri.ui.home`, see [Taking over Home](./home_EN.md).
 
 To put a block of content on Home, on a playlist and in similar places, use a [card](./places_EN.md#1-cards).
@@ -334,3 +344,5 @@ To put a block of content on Home, on a playlist and in similar places, use a [c
 | `params` | 8,000 characters |
 
 The script stays while its page can be seen. After the page is closed or covered it ends as usual when idle for 2 minutes, and the page loads again when the user returns. When no mod has a page, none of this runs.
+
+`inset`, `paged`, a `heading` with a tap, `scroll` and `blur` came later, and older versions of the app act as if they were not there. Where that matters, ask `neri.has('ui.page.look')`, and `neri.has('ui.tab.source')` for the `source` of a tab.

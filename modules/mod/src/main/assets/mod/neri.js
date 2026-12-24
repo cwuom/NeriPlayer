@@ -42,8 +42,8 @@
   const FEATURES = new Set([
     ...EVENTS, ...HOOKS, ...core.sources.METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'account.update', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
-    'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'ui.sound', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
+    'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'player.radio', 'audio.listen',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'ui.sound', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab', 'ui.tab.source', 'ui.page.look',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
     'source.searchKinds', 'source.tags', 'songs.badges',
@@ -767,6 +767,11 @@
       setRepeat: (mode) => call('player.repeat', { mode: String(mode) }),
       setShuffle: (enabled) => call('player.shuffle', { enabled: Boolean(enabled) }),
       setSpeed: (speed) => call('player.speed', { speed: Number(speed) }),
+      /** 自己音源的无限漫游，放完了接着挑。给一首歌就从它开始放相近的 */
+      startRadio: (song = null) => call('player.startRadio', { song }),
+      stopRadio: () => call('player.stopRadio'),
+      /** 'off'、'starting' 或者 'playing' */
+      radio: () => call('player.radio'),
       playSongs: (songs, index = 0) => call('player.playSongs', { songs: listOf(songs), index: Math.trunc(Number(index)) }),
       enqueue: (songs, options = {}) => call('player.enqueue', { songs: listOf(songs), next: options.next === true }),
       skipTo: (index) => call('player.skipTo', { index: Math.trunc(Number(index)) }),

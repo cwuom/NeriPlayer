@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -50,6 +51,27 @@ class ModSourcesTest {
         assertEquals(listOf("Demo", "洛雪音源", "洛雪音源"), sources.map { it.family })
         assertTrue(modSources(listOf(script("c", "kw", "mg")), names).isEmpty())
         assertTrue(modSources(listOf(script("d", "tx").copy(enabled = false), script("e", "tx").copy(grants = emptySet())), names).isEmpty())
+    }
+
+    /** 模组自己画媒体库的那一页，仍然是音源的那一个标签，顺序和登录都跟着音源走 */
+    @Test
+    fun aPageForTheSourceTakesItsPlace() {
+        val mine = ModPageTarget("mine")
+        val grants = setOf("source", "ui.page", "ui.bar")
+        val owner = mod.copy(
+            manifest = mod.manifest.copy(permissions = grants.toList()), grants = grants,
+            contributions = mod.contributions.copy(
+                pages = listOf(ModPageSpec("mine", "Mine")),
+                tabs = listOf(ModPageTab("mine", "library", mine, source = true), ModPageTab("more", "library", mine, "More"))
+            )
+        )
+        val source = modSources(listOf(owner), names).single()
+        assertEquals(ModPageLink("a.b", mine), source.pageAt("library"))
+        assertNull(source.pageAt("explore"))
+        assertTrue("the source itself has no playlists() to show", source.supports(*ModLibraryMethods))
+        assertEquals("the other one is a tab of its own", listOf("a.b/library/more"), modPageTabs(listOf(owner)).map { it.id })
+        val withoutPages = owner.copy(grants = setOf("source"))
+        assertNull(modSources(listOf(withoutPages), names).single().pageAt("library"))
     }
 
     @Test

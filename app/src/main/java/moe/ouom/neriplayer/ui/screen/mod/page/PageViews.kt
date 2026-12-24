@@ -6,10 +6,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +36,7 @@ import moe.ouom.neriplayer.mod.page.IconBlock
 import moe.ouom.neriplayer.mod.page.ImageBlock
 import moe.ouom.neriplayer.mod.page.ListBlock
 import moe.ouom.neriplayer.mod.page.ModBlock
+import moe.ouom.neriplayer.mod.page.PageEdges
 import moe.ouom.neriplayer.mod.page.PagerBlock
 import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.TextBlock
@@ -39,6 +44,7 @@ import moe.ouom.neriplayer.mod.page.ViewAlign
 import moe.ouom.neriplayer.mod.page.ViewBlock
 import moe.ouom.neriplayer.mod.page.ViewJustify
 import moe.ouom.neriplayer.mod.page.ViewLayout
+import moe.ouom.neriplayer.mod.page.ViewSize
 import moe.ouom.neriplayer.mod.page.ViewStyle
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
@@ -47,16 +53,13 @@ import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
 @Composable
 internal fun PageView(block: ViewBlock, scene: PageScene, modifier: Modifier = Modifier) {
     val style = block.style
-    val box = modifier.pageBox(style, block.animate, clicks(block, scene))
+    // 能滑的一排把内边距留在里面，滑动时内容可以一直到边上
+    val box = modifier.pageBox(if (block.slides) style.copy(padding = PageEdges.Zero) else style, block.animate, clicks(block, scene))
     OnPageFill(style) {
         CompositionLocalProvider(LocalPageInset provides 0.dp) {
             when (block.layout) {
                 ViewLayout.Column -> ColumnView(block, scene, box)
-                ViewLayout.Row -> Row(box, across(style), style.align.vertical) {
-                    block.inside.forEach { child ->
-                        key(child.key) { PageChild(child, scene, weighted(child) { Modifier.weight(it) }.then(stretched(style.align) { Modifier.fillMaxHeight() })) }
-                    }
-                }
+                ViewLayout.Row -> if (block.slides) SlidingRow(block, scene, box) else RowView(block, scene, box)
                 ViewLayout.Stack -> Box(box, style.align.corner(style.justify)) {
                     block.inside.forEach { child -> key(child.key) { PageChild(child, scene) } }
                 }
@@ -64,6 +67,37 @@ internal fun PageView(block: ViewBlock, scene: PageScene, modifier: Modifier = M
                     block.inside.forEach { child -> key(child.key) { PageChild(child, scene) } }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun RowView(block: ViewBlock, scene: PageScene, modifier: Modifier) {
+    val style = block.style
+    Row(modifier, across(style), style.align.vertical) {
+        block.inside.forEach { child ->
+            key(child.key) { PageChild(child, scene, weighted(child) { Modifier.weight(it) }.then(stretched(style.align) { Modifier.fillMaxHeight() })) }
+        }
+    }
+}
+
+/**
+ * 左右能滑的一排，只画看得见的。里面写的百分比按看得见的宽度算，`weight` 没有意义
+ *
+ * 滑动方向上没有边界，所以每一块最宽和页面一样宽，里面再放一排能滑的也量得出大小
+ */
+@Composable
+private fun SlidingRow(block: ViewBlock, scene: PageScene, modifier: Modifier) {
+    val style = block.style
+    val edges = style.padding
+    LazyRow(
+        modifier, contentPadding = PaddingValues(edges.left.dp, edges.top.dp, edges.right.dp, edges.bottom.dp),
+        horizontalArrangement = across(style), verticalAlignment = style.align.vertical
+    ) {
+        items(block.inside, key = ModBlock::key, contentType = ModBlock::type) { child ->
+            val part = boxOf(child)?.width?.part
+            if (part == null) PageChild(child, scene, Modifier.widthIn(max = scene.width))
+            else PageChild(filling(child), scene, Modifier.fillParentMaxWidth(part))
         }
     }
 }
@@ -101,6 +135,10 @@ internal fun boxOf(block: ModBlock): ViewStyle? = when (block) {
     is IconBlock -> block.box
     else -> null
 }
+
+/** 百分比已经由外面算好了，图在里面占满就行，不能再乘一遍 */
+private fun filling(block: ModBlock): ModBlock =
+    if (block is ImageBlock) block.copy(box = block.box.copy(width = ViewSize(part = 1f))) else block
 
 private inline fun weighted(block: ModBlock, weight: (Float) -> Modifier): Modifier = boxOf(block)?.weight?.let(weight) ?: Modifier
 

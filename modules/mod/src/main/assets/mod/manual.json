@@ -528,7 +528,7 @@
    "topics": [
     {
      "name": "neri.ui.page",
-     "more": "{{load 返回一组内容块，应用按主题画出来，所以不用管颜色、间距和平板。内容块里的函数在点到时运行，出错会提示用户并写进日志。没见过的 type 会跳过，不会报错。最多 200 块，长列表用 more 一页页取。想自己决定位置、大小和颜色时用 view，写了 animate 的 view 变化时有动画，neri.has('ui.blocks') 说明应用认识它。没有按钮的页面，用户在模组详情里也能打开。|load returns blocks and the app draws them in its own style, so there are no colours, margins or tablets to care about. Functions inside the blocks run on tap. Errors are shown to the user and logged. An unknown type is skipped without an error. At most 200 blocks; long lists load page by page with more. For your own positions, sizes and colours use view. With animate it moves smoothly when it changes. neri.has('ui.blocks') tells you that the app knows it. A page without a button can still be opened from the details of the mod.}}",
+     "more": "{{load 返回一组内容块，应用按主题画出来，所以不用管颜色、间距和平板。内容块里的函数在点到时运行，出错会提示用户并写进日志。没见过的 type 会跳过，不会报错。最多 200 块，长列表用 more 一页页取。想自己决定位置、大小和颜色时用 view，写了 animate 的 view 变化时有动画，neri.has('ui.blocks') 说明应用认识它。内容离两边多远用 inset 改，8 到 64，和内置歌单对齐写 32。没有按钮的页面，用户在模组详情里也能打开。|load returns blocks and the app draws them in its own style, so there are no colours, margins or tablets to care about. Functions inside the blocks run on tap. Errors are shown to the user and logged. An unknown type is skipped without an error. At most 200 blocks; long lists load page by page with more. For your own positions, sizes and colours use view. With animate it moves smoothly when it changes. neri.has('ui.blocks') tells you that the app knows it. inset sets the space at both sides, 8 to 64; 32 lines up with the built-in playlists. A page without a button can still be opened from the details of the mod.}}",
      "code": "neri.ui.page({\n  id: 'main',\n  title: '{{今天|Today}}',\n  load: async (params, page) => [\n    { type: 'heading', text: '{{听歌计划|Listening plan}}', detail: new Date().toLocaleDateString() },\n    { type: 'stats', items: [{ title: '{{已经听了|Played}}', value: 12 }, { title: '{{还差|To go}}', value: 8 }] },\n    { type: 'progress', id: 'goal', title: '{{今天的目标|Goal}}', value: 0.6 },\n    { type: 'switch', title: '{{提醒我|Remind me}}', value: true, onChange: (value) => console.log(value) },\n    { type: 'button', title: '{{再听一首|One more}}', onClick: () => page.update('goal', { value: 0.65 }) },\n  ],\n})"
     },
     {
@@ -543,7 +543,7 @@
     },
     {
      "name": "neri.ui.tab",
-     "more": "{{标签和音源排在一起，用户可以拖动换位置，也能在设置里隐藏整栏。没显示的标签不会载入。|Tabs line up with the music sources. The user can drag them to another place or hide the whole section in Settings. A tab that is not on screen does not load.}}",
+     "more": "{{标签和音源排在一起，用户可以拖动换位置，也能在设置里隐藏整栏。没显示的标签不会载入。自己有音源时写 source: true，这一页就放进音源原来的标签里，不另外多一个。|Tabs line up with the music sources. The user can drag them to another place or hide the whole section in Settings. A tab that is not on screen does not load. With a source of your own, source: true puts the page into the tab the source already has instead of adding another one.}}",
      "code": "neri.ui.page({\n  id: 'notes',\n  title: '{{听歌笔记|Notes}}',\n  load: () => [{ type: 'empty', title: '{{还没有笔记|No notes yet}}' }],\n})\nneri.ui.tab({ place: 'library', page: 'notes' })"
     },
     {
@@ -687,6 +687,25 @@
     {
      "name": "neri.player.skipTo",
      "code": "await neri.player.skipTo(0)",
+     "run": true
+    },
+    {
+     "name": "neri.player.startRadio",
+     "more": "{{和用户在菜单里点无限漫游是同一件事，歌由自己音源的 radio 或 similar 一批批地给，快放完时应用自己来要。没登录、音源没写这两个方法时报错，只写了 similar 时要给一首歌。没有读取媒体库的权限时，只能给应用交给过模组的歌（整首原样交回）、内置平台的歌和自己音源的歌。例子里的地址要换成你自己平台的，不然选得出歌，放不出声音。|The same as tapping the endless radio in the menu. The radio or similar method of your own source hands out the songs in batches, and the app asks for more by itself. Fails when nobody is signed in or the source has neither method. With similar alone, pass a song to start from. Without permission to read the library it has to be a song the app has given the mod, handed back unchanged, one of a built-in platform or one of your own source. Replace the address in the example with the one of your platform, otherwise songs are chosen but nothing plays.}}",
+     "code": "neri.source({\n  name: '{{会挑歌的音源|A source that picks songs}}',\n  url: async (song) => ({ url: `https://media.example.com/${song.id}.mp3` }),\n  radio: async ({ recent }) => {\n    const last = Number(recent.at(-1)?.id ?? 0)\n    return [1, 2, 3].map((step) => ({ id: String(last + step), title: `{{第|Song}} ${last + step}`, artist: 'NeriPlayer' }))\n  },\n})\n\nneri.menu({\n  id: 'radio',\n  title: '{{无限漫游|Endless radio}}',\n  onClick: async () => {\n    if (await neri.player.radio() === 'off') await neri.player.startRadio()\n  },\n})",
+     "header": [
+      "permission network media.example.com"
+     ]
+    },
+    {
+     "name": "neri.player.stopRadio",
+     "more": "{{只管自己音源的那个，用户在菜单里打开的也算。别的音源的漫游不受影响。|Only ends the radio of your own source, also when the user started it from the menu. The radio of another source goes on.}}",
+     "code": "await neri.player.stopRadio()",
+     "run": true
+    },
+    {
+     "name": "neri.player.radio",
+     "code": "console.log(await neri.player.radio())",
      "run": true
     },
     {

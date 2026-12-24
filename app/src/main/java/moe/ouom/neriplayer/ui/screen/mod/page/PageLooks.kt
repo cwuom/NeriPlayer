@@ -26,6 +26,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
@@ -36,6 +37,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.LinearGradientShader
 import androidx.compose.ui.graphics.Shader
 import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -137,7 +139,7 @@ private fun movingCorners(corners: List<Float>): List<Float> =
 
 /** 大小、底色、边框、圆角和内边距，写在内容的外面。[inner] 是点击这类要裁在圆角里面的 */
 @Composable
-internal fun Modifier.pageBox(style: ViewStyle, animate: Boolean = false, inner: Modifier = Modifier): Modifier {
+internal fun Modifier.pageBox(style: ViewStyle, animate: Boolean = false, inner: Modifier = Modifier, bare: Shape? = null): Modifier {
     if (style == ViewStyle.Plain) return then(inner)
     val scheme = MaterialTheme.colorScheme
     val motion = rememberBoxMotion(style, style.color?.let(scheme::inkOf) ?: Color.Transparent, animate)
@@ -147,7 +149,9 @@ internal fun Modifier.pageBox(style: ViewStyle, animate: Boolean = false, inner:
     val edges = style.padding
     return moved(style, motion, LocalLayoutDirection.current == LayoutDirection.Rtl).sized(style, animate)
         .then(if (style.shadow > 0f) Modifier.shadow(style.shadow.dp, shape, clip = false) else Modifier)
-        .then(if (style.corners.isEmpty()) Modifier else Modifier.clip(shape))
+        .then(if (style.corners.isNotEmpty()) Modifier.clip(shape) else bare?.let { Modifier.clip(it) } ?: Modifier)
+        // Android 12 以前没有虚化，照原样画
+        .then(if (style.blur == 0f) Modifier else Modifier.blur(style.blur.dp))
         .then(if (style.color == null) Modifier else Modifier.drawBehind { drawRect(motion.color.value) })
         .then(if (gradient == null) Modifier else Modifier.background(gradient))
         .then(style.border?.let { Modifier.border(it.width.dp, scheme.inkOf(it.color), shape) } ?: Modifier)

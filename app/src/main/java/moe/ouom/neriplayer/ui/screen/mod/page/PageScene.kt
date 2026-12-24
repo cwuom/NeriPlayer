@@ -35,12 +35,15 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 internal val PageInset = 16.dp
 internal val PageMaxWidth = 840.dp
 
-/** 画一页要用到的东西。[width] 是内容能用的宽度，[songs] 只在有歌曲时才有，[list] 在不能滚动的地方为空 */
+/** 画一页要用到的东西。[width] 是内容能用的宽度，[inset] 是两边留多宽，[songs] 只在有歌曲时才有，[list] 在不能滚动的地方为空 */
 @Stable
 internal class PageScene(
     val page: ModPageViewModel, val running: Set<Long>, val offlineMode: Boolean, val width: Dp, val songs: ModSongRows?,
-    val turns: PageTurns, val list: LazyListState? = null
+    val turns: PageTurns, val list: LazyListState?, val inset: Dp
 ) {
+    /** 去掉两边以后的宽度 */
+    val inner: Dp get() = width - inset * 2
+
     fun isBusy(action: ModPageAction?): Boolean = action?.run?.let(running::contains) == true
 }
 
@@ -75,13 +78,13 @@ private fun gapBetween(previous: ModBlock?, block: ModBlock): Dp = when {
 }
 
 /** 一行放几个封面。手机竖屏上方的和宽的放两个，圆的放三个 */
-internal fun coverColumns(width: Dp, block: CoversBlock): Int {
+internal fun coverColumns(inner: Dp, block: CoversBlock): Int {
     val smallest = when (block.shape) {
         PageCoverShape.Square -> 150.dp
         PageCoverShape.Round -> 104.dp
         PageCoverShape.Wide -> 170.dp
     }
-    return ((width - PageInset * 2 + CoverGap) / (smallest + CoverGap)).toInt().coerceIn(2, 8)
+    return ((inner + CoverGap) / (smallest + CoverGap)).toInt().coerceIn(2, 8)
 }
 
 internal val CoverGap = 14.dp

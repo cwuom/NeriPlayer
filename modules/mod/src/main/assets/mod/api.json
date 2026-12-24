@@ -68,6 +68,9 @@
     {"name": "neri.player.setRepeat", "call": "(mode)", "insert": "('$0')", "args": ["#repeats"], "needs": "player.control", "zh": "循环方式", "en": "Repeat mode"},
     {"name": "neri.player.setShuffle", "call": "(enabled)", "insert": "(true)", "needs": "player.control", "zh": "打开或关闭随机播放", "en": "Turn shuffle on or off"},
     {"name": "neri.player.setSpeed", "call": "(speed)", "insert": "(1.0)", "needs": "player.control", "zh": "播放速度，0.25 到 4", "en": "Playback speed, 0.25 to 4"},
+    {"name": "neri.player.startRadio", "call": "(song?)", "insert": "($0)", "needs": "player.control", "zh": "开始自己音源的无限漫游，放完了接着挑。给一首歌就从它开始放相近的", "en": "Start the endless radio of your own source. With a song it plays similar ones from there"},
+    {"name": "neri.player.stopRadio", "call": "()", "needs": "player.control", "zh": "结束自己音源的漫游，正在放的歌不停", "en": "End the radio of your source. The current song keeps playing"},
+    {"name": "neri.player.radio", "call": "()", "needs": "player.control", "zh": "自己音源的漫游在不在放：off、starting 或 playing", "en": "Whether the radio of your source is on: off, starting or playing"},
     {"name": "neri.player.playSongs", "call": "(songs, index?)", "args": ["SongChoice"], "needs": "player.control", "zh": "换掉播放队列，从第 index 首开始播放", "en": "Replace the queue and start at index"},
     {"name": "neri.player.enqueue", "call": "(songs, options?)", "insert": "($0, { next: true })", "args": ["SongChoice", "EnqueueOptions"], "needs": "player.control", "zh": "加进播放队列，返回放进去几首。next: true 排在下一首", "en": "Add to the queue, returns how many were added. next: true plays them next"},
     {"name": "neri.player.skipTo", "call": "(index)", "needs": "player.control", "zh": "播放队列里的第几首，从 0 开始", "en": "Play a song of the queue, counted from 0"},
@@ -1236,6 +1239,7 @@
       {"name": "title", "insert": "'$0'", "zh": "标题。load 里可以再换", "en": "Title. load can change it"},
       {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径，做成标签和列在模组详情里时用", "en": "SVG path on a 24×24 canvas, used for tabs and in the details of the mod"},
       {"name": "description", "insert": "'$0'", "zh": "一句话说明，显示在模组详情里", "en": "One sentence, shown in the details of the mod"},
+      {"name": "inset", "values": ["24"], "zh": "内容离两边多远，8 到 64，默认 16。写 24 就和应用的首页一样齐", "en": "Space at both sides, 8 to 64, 16 by default. With 24 the page lines up like Home"},
       {"name": "load", "call": "(params, page)", "returns": "PageContent", "insert": "load: async (params, page) => {\n  $0\n  return []\n}", "zh": "打开、下拉刷新和重试时运行，返回要显示的内容", "en": "Runs when the page opens, on pull to refresh and on retry. Returns what to show"},
       {"name": "refreshOnShow", "values": ["true"], "zh": "写 true 时，从别的页面回来就再载入一次", "en": "true loads again whenever the user comes back to the page"}
     ]},
@@ -1257,7 +1261,7 @@
       {"name": "onSubmit", "call": "(value, page)", "insert": "onSubmit: async (value, page) => {\n  $0\n}", "zh": "在 input 或 search 里按了键盘上的完成", "en": "The user pressed Done in an input or search"},
       {"name": "onClick", "call": "(page)", "insert": "onClick: async (page) => {\n  $0\n}", "zh": "点了以后做什么。songs 里改成 (song, page)", "en": "What a tap does. In songs it is (song, page)"},
       {"name": "open", "insert": "'$0'", "zh": "点了以后打开哪一页：页面的 id，或者 { page, params }，或者 { playlist }、{ album }、{ artist }。不经过脚本，比 onClick 快", "en": "What a tap opens: a page id, { page, params }, { playlist }, { album } or { artist }. Faster than onClick, the script is not asked"},
-      {"name": "style", "values": ["primary", "tonal", "outline", "text", "danger", "body", "title", "caption", "code"], "zh": "text：body、title、caption、code。button：primary、tonal、outline、text、danger。view、text、image、icon 可以写一个对象：padding、color、corner……", "en": "text: body, title, caption, code. button: primary, tonal, outline, text, danger. An object for view, text, image and icon: padding, color, corner…"},
+      {"name": "style", "values": ["primary", "tonal", "outline", "text", "danger", "body", "title", "caption", "code"], "zh": "text：body、title、caption、code。button：primary、tonal、outline、text、danger。view、text、image、icon 可以写一个对象：padding、color、corner、blur……", "en": "text: body, title, caption, code. button: primary, tonal, outline, text, danger. An object for view, text, image and icon: padding, color, corner, blur…"},
       {"name": "tone", "values": ["info", "success", "warning", "error"], "zh": "note 的语气", "en": "Tone of a note"},
       {"name": "button", "shape": "PageButton", "insert": "{ title: '$0', onClick: async (page) => {} }", "zh": "heading、note、empty 里带的一个按钮", "en": "One button inside heading, note or empty"},
       {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
@@ -1268,6 +1272,7 @@
       {"name": "shape", "values": ["square", "round", "wide"], "zh": "covers 和 hero 的封面形状", "en": "Shape of the covers, also in hero"},
       {"name": "numbered", "values": ["false"], "zh": "songs 写 false 时不显示序号", "en": "false hides the numbers of songs"},
       {"name": "rows", "values": ["2", "3"], "zh": "songs、covers、playlists 排成几行，左右滑动", "en": "How many rows songs, covers and playlists have while they slide sideways"},
+      {"name": "paged", "values": ["true"], "zh": "songs 写 true 时四首一页，下面有页码点，和应用首页的榜单一样", "en": "true shows four songs per page with dots below, like the charts on Home"},
       {"name": "options", "insert": "[{ value: '$0', title: '' }]", "zh": "tabs、chips、select 的选项", "en": "Choices of tabs, chips and select"},
       {"name": "placeholder", "insert": "'$0'", "zh": "input、search 没有内容时的提示", "en": "Hint in an empty input or search"},
       {"name": "kind", "values": ["text", "number", "password", "multiline", "line", "area", "donut"], "zh": "input 填什么，chart 是哪一种图", "en": "What an input is for, or which kind of chart"},
@@ -1304,6 +1309,7 @@
       {"name": "layout", "values": ["column", "row", "stack", "flow"], "zh": "view 里面怎样排", "en": "How the items of a view stand"},
       {"name": "animate", "values": ["true"], "zh": "view 的大小、颜色和位置改变时平滑过去", "en": "Size, color and position of a view change smoothly"},
       {"name": "bleed", "values": ["true"], "zh": "view 一直画到屏幕两边", "en": "A view reaches the edges of the screen"},
+      {"name": "scroll", "values": ["true"], "zh": "layout 是 row 的 view 放不下时能左右滑", "en": "A view with layout row slides sideways when its items do not fit"},
       {"name": "onLongClick", "call": "(page)", "insert": "onLongClick: async (page) => {\n  $0\n}", "zh": "按住 view 不放时做什么", "en": "What holding a view does"},
       {"name": "enabled", "values": ["false"], "zh": "写 false 就变灰，点不动", "en": "false makes it grey and inactive"}
     ]},
@@ -1370,6 +1376,7 @@
       {"name": "place", "words": "#tabs", "insert": "'$0'", "zh": "放在媒体库还是探索页", "en": "Library or Explore"},
       {"name": "page", "insert": "'$0'", "zh": "显示自己的哪一页", "en": "Which page of yours to show"},
       {"name": "title", "insert": "'$0'", "zh": "标签的名字，省略时是页面的标题", "en": "Name of the tab. The title of the page when left out"},
+      {"name": "source", "values": ["true"], "zh": "写 true 时代替应用给你的音源画的那一页，不会多出一个标签", "en": "true takes the place of the page the app draws for your source, so there is no second tab"},
       {"name": "icon", "insert": "'$0'", "zh": "24×24 的 SVG 路径", "en": "SVG path on a 24×24 canvas"},
       {"name": "params", "insert": "{ $0 }", "zh": "交给那一页的参数", "en": "Params for that page"}
     ]},
@@ -1459,7 +1466,8 @@
       {"name": "ui.tab"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "ui.card"}, {"name": "menu.targets"}, {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"},
       {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"},
       {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"},
-      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"}
+      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"},
+      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},
@@ -1629,7 +1637,7 @@
     "#repeats": [{"name": "off", "zh": "不循环", "en": "Off"}, {"name": "all", "zh": "列表循环", "en": "The whole queue"}, {"name": "one", "zh": "单曲循环", "en": "One song"}],
     "#encodings": [{"name": "utf8"}, {"name": "hex"}, {"name": "base64"}, {"name": "latin1"}],
     "#blocks": [
-      {"name": "heading", "zh": "小标题，右边可以带一个按钮", "en": "Heading, with room for a button"},
+      {"name": "heading", "zh": "小标题，右边可以带一个按钮。写了 onClick 或 open 就能点，后面有箭头", "en": "Heading, with room for a button. With onClick or open it can be tapped and shows an arrow"},
       {"name": "text", "zh": "一段文字", "en": "A paragraph"},
       {"name": "note", "zh": "带颜色的提示", "en": "A coloured note"},
       {"name": "image", "zh": "一张图", "en": "A picture"},

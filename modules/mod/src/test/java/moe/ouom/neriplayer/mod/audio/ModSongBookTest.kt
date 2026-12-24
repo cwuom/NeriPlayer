@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.mod.audio
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
@@ -35,6 +37,21 @@ class ModSongBookTest {
         assertTrue("content" !in described.toString())
         assertSame(local, find(described).single())
         assertTrue("nothing had to be rebuilt", rebuilt.isEmpty())
+    }
+
+    /** 别的模组看过的歌也记在这里，只写编号的拿不到用户改过的名字 */
+    @Test
+    fun aSongIsOnlyGivenToWhoKnowsAllOfIt() {
+        val renamed = song(5, "我起的名字").copy(customArtist = "谁")
+        val described = book.describe(renamed)
+        fun given(value: JsonElement) = book.given(mod, value.jsonObject)
+        assertSame(renamed, given(described))
+        assertSame(renamed, given(JsonObject(described + ("mine" to json("1")))))
+        val guessed = checkNotNull(given(JsonObject(described + ("title" to json(""""猜的"""")))))
+        assertEquals("猜的", guessed.name)
+        assertEquals("猜的", rebuilt.single().name)
+        assertNull(given(json("""{"source":"local","id":"7"}""")))
+        assertEquals("自己的", given(json("""{"id":"x","title":"自己的"}"""))?.name)
     }
 
     @Test

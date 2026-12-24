@@ -26,7 +26,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 /**
  * 用户把歌放进模组音源的歌单。挑歌单和起名字都用模组弹窗的样子，返回要告诉用户的话，没有做成任何事时是 null
  *
- * [onCreated] 在新歌单建好时调用，之后往里加歌失败了，它也已经在那里
+ * [onCreated] 在加歌途中建好新歌单时调用，之后往里加歌失败了，它也已经在那里
  */
 internal class ModPlaylistKeeper(
     private val context: Context, private val manager: ModManager, private val catalog: ModCatalog,
@@ -84,7 +84,7 @@ internal class ModPlaylistKeeper(
         if (offered.isEmpty()) throw IOException("there is no playlist to add to")
         val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_add_to), items = offered, owner = mod.manifest)
         val index = (screen.ask(mod.manifest.name, dialog) as? JsonPrimitive)?.contentOrNull?.toIntOrNull() ?: return null
-        return if (index == NEW) createFor(mod) else playlists.getOrNull(index)
+        return if (index == NEW) createFor(mod)?.also { onCreated(mod.id) } else playlists.getOrNull(index)
     }
 
     private suspend fun createFor(mod: InstalledMod): ModPlaylist? {
@@ -92,7 +92,7 @@ internal class ModPlaylistKeeper(
         val dialog = ModDialog(strings.getString(CoreCommonR.string.playlist_create), fields = fields, owner = mod.manifest)
         val answer = screen.ask(mod.manifest.name, dialog) as? JsonObject ?: return null
         val title = answer.line(TITLE).ifEmpty { return null }
-        return edits.create(mod.id, title).also { onCreated(mod.id) }
+        return edits.create(mod.id, title)
     }
 
     private fun report(result: ModAddition, title: String): String = when {

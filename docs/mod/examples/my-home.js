@@ -91,8 +91,8 @@ async function shelf(page) {
         return page.refresh()
       },
     },
-    // 三首一列，往旁边滑
-    songs.length > 0 && { type: 'songs', id: 'shelf', items: songs, rows: 3, numbered: false },
+    // 四首一页，下面有页码点，和应用首页的榜单一样
+    songs.length > 0 && { type: 'songs', id: 'shelf', items: songs, paged: true },
     !songs.length && { type: 'text', style: 'caption', text: '这里还没有歌，过一阵子再来看看' },
   ]
 }
@@ -187,6 +187,8 @@ neri.ui.page({
   title: '我的首页',
   icon: 'Cottage',
   description: '代替应用的首页',
+  // 两边的空和应用自己的首页一样
+  inset: 24,
   // 听完歌回到首页时重新取一次
   refreshOnShow: true,
   load: (params, page) => Promise.all([top, shelf, numbers, playlists].map(async (part) => {

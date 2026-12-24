@@ -10,6 +10,8 @@
   const core = globalThis.__neri_core
   const { handlers } = core
   const MAX_DEPTH = 40
+  const MIN_INSET = 8
+  const MAX_INSET = 64
   const BUTTON_PLACES = ['home.top', 'library.top', 'explore.top', 'player.top', 'playlist.top', 'album.top', 'artist.top']
   const TAB_PLACES = ['library', 'explore']
 
@@ -229,7 +231,9 @@
       return {
         page,
         keeper,
-        load: async () => {
+        // 被盖住的时候脚本停了定时，回来时换了新内容，新登记的定时要照现在看不看得见来
+        load: async (seen) => {
+          shown = seen
           const next = await load()
           answered = next
           return next
@@ -248,10 +252,10 @@
     }
 
     // 应用打开、下拉刷新和重试时都走这里。脚本重新启动过的话，原来的页面已经不在了，重新建一个
-    handlers.set('page.load', ({ view, page, params, revision }) => {
+    handlers.set('page.load', ({ view, page, params, revision, shown = true }) => {
       if (!views.has(view)) views.set(view, createView(view, page, params, revision))
       views.get(view).keeper.seen(revision)
-      return views.get(view).load()
+      return views.get(view).load(shown)
     })
     // 应用手里的编号可能来自上一次运行，找不到时告诉它重新载入
     const actionOf = ({ view, run, revision }) => {
@@ -281,11 +285,17 @@
     })
 
     // ---------- 登记 ----------
-    const registerPage = ({ id, title, icon, description, load, refreshOnShow }) => {
+    const insetOf = (value) => {
+      const inset = Number(value)
+      if (!(inset >= MIN_INSET && inset <= MAX_INSET)) throw new RangeError(`the inset of a page is between ${MIN_INSET} and ${MAX_INSET}: ${value}`)
+      return inset
+    }
+    const registerPage = ({ id, title, icon, description, inset, load, refreshOnShow }) => {
       requireText(id, 'page id')
       pages.set(id, {
         spec: {
           id, title: requireText(title, 'page title'), icon: icon == null ? null : iconOf(icon), description: String(description ?? ''),
+          inset: inset == null ? null : insetOf(inset),
         },
         load: requireFunction(load, 'load'),
         refreshOnShow: refreshOnShow === true,
@@ -330,13 +340,14 @@
         page: page == null ? null : linkOf(page, params),
       })
     }
-    const registerTab = ({ id, place, title, icon, page, params }) => {
+    // source 为真时，它代替应用给音源画的那一页，标签的位置、登录提示和往歌单里加歌都还是音源的
+    const registerTab = ({ id, place, title, icon, page, params, source }) => {
       const link = linkOf(page, params)
       requireText(link.page, 'tab page')
       // 应用按位置分别认编号，一个位置上的一个编号算一个标签。同一页放在两个位置，后一个不会顶掉前一个
       return put(tabs, `${id ?? link.page} ${place}`, {
         id: id ?? link.page, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
-        icon: icon == null ? null : iconOf(icon), page: link,
+        icon: icon == null ? null : iconOf(icon), page: link, source: source === true,
       })
     }
 

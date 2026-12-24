@@ -16,7 +16,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModPageSpec
+import moe.ouom.neriplayer.mod.manifest.ModPageTab
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModPageAction
 import moe.ouom.neriplayer.mod.page.ModPageState
@@ -70,6 +73,30 @@ class ModPageViewModelTest {
         runCurrent()
         verify(view, times(2)).renew()
         assertTrue(page.available)
+    }
+
+    /** 在应用里改了歌单，只有代替音源的那一页要重新载入。看不见的时候也要记下，回来才不是旧的 */
+    @Test
+    fun aPageOfTheSourceFollowsThePlaylists() = run {
+        fun edit(id: String) = fake.edited.tryEmit(id).also { dispatcher.scheduler.runCurrent() }
+        edit("a.b")
+        verify(view).renew()
+        val mod = fake.mod()
+        val tab = ModPageTab("report", "explore", fake.link.target, source = true)
+        val pages = mod.contributions.pages + ModPageSpec("first", "占着标签的")
+        val source = mod.copy(grants = mod.grants + "source", manifest = mod.manifest.copy(permissions = mod.manifest.permissions + "source"))
+        fun place(vararg tabs: ModPageTab) {
+            fake.installed.value = listOf(source.copy(contributions = ModContributions(pages = pages, tabs = tabs.toList(), source = ModSourceSpec("Demo"))))
+            dispatcher.scheduler.runCurrent()
+        }
+        place(ModPageTab("first", "explore", ModPageTarget("first"), source = true), tab)
+        edit("a.b")
+        verify(view).renew()
+        place(tab)
+        edit("c.d")
+        verify(view).renew()
+        edit("a.b")
+        verify(view, times(2)).renew()
     }
 
     /** 上一个账号的标题、内容和没填完的输入不能留在页面上，它还没做完的事也不能写到新的页面上 */

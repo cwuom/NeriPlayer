@@ -40,6 +40,8 @@ import moe.ouom.neriplayer.mod.broker.ModPlatforms
 import moe.ouom.neriplayer.mod.broker.ModPlayer
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
 import moe.ouom.neriplayer.mod.broker.ModQueue
+import moe.ouom.neriplayer.mod.broker.ModRadioPhase
+import moe.ouom.neriplayer.mod.broker.ModRadioPlayer
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModRepeat
 import moe.ouom.neriplayer.mod.broker.ModScreen
@@ -239,7 +241,17 @@ internal class FakeServices {
         override fun volume() = ModVolume(volume, 15)
         override fun setVolume(level: Int) { volume = level }
     }
-    val all = ModHostServices(player, library, screen, platforms, data.all, device, live) { sound.copy(heard = installed()) }
+    @Volatile
+    var radioPhase = ModRadioPhase.Off
+    val radio = object : ModRadioPlayer {
+        override suspend fun start(modId: String, song: SongItem?) {
+            calls += "radio:$modId:${song?.name}"
+            radioPhase = ModRadioPhase.Starting
+        }
+        override suspend fun stop(modId: String) { calls += "radioStop:$modId" }
+        override suspend fun phase(modId: String) = radioPhase
+    }
+    val all = ModHostServices(player, library, screen, platforms, data.all, device, live, { sound.copy(heard = installed()) }, radio)
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }

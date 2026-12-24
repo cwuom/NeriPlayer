@@ -82,6 +82,46 @@ class ModRadioStationTest {
         assertEquals(6, port.queue.value.size)
     }
 
+    /** 模组停自己还没开播的，不能连带停掉用户正在听的另一个音源 */
+    @Test
+    fun stoppingARadioThatHasNotStartedLeavesTheOneThatPlays() = runTest {
+        val station = station()
+        val other = ModRadioMode("c.d")
+        station.start(other)
+        runCurrent()
+        station.start(seeded)
+        station.stopOf("x.y")
+        assertEquals("only the one being started is shown", ModRadioState(seeded, starting = true), station.state.value)
+        station.stopOf("a.b")
+        assertEquals(ModRadioState(other), station.state.value)
+        val songs = port.queue.value.size
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertTrue("it goes on choosing songs", port.queue.value.size > songs)
+
+        station.start(ModRadioMode("c.d", song("seed")))
+        station.stopOf("c.d")
+        assertEquals("both were its own", ModRadioState(), station.state.value)
+    }
+
+    /** 换台时旧的那个说过不放了，新的没开起来也不能再把它接回来 */
+    @Test
+    fun aRadioStoppedWhileAnotherStartsDoesNotComeBack() = runTest {
+        val station = station()
+        val other = ModRadioMode("c.d")
+        for (stopped in listOf(false, true)) {
+            offline = false
+            assertTrue(station.start(other))
+            runCurrent()
+            offline = true
+            station.start(seeded)
+            if (stopped) station.stopOf("c.d")
+            assertEquals(ModRadioState(seeded, starting = true), station.state.value)
+            runCurrent()
+            assertEquals("stopped: $stopped", ModRadioState(other.takeUnless { stopped }), station.state.value)
+        }
+    }
+
     @Test
     fun playingSomethingElseEndsIt() = runTest {
         val station = station()
@@ -104,6 +144,29 @@ class ModRadioStationTest {
         assertNull(station.state.value.mode)
         assertEquals(6, port.queue.value.size)
         assertFalse(station.canStart(seeded))
+    }
+
+    /** 收回播放控制以后，脚本打开的漫游不能再动播放队列，用户自己点开的不受影响 */
+    @Test
+    fun aRadioOpenedByTheScriptEndsWithItsPermission() = runTest {
+        val before = listOf(SongItem(5, "from elsewhere", "", "", 0, 0, null))
+        port.queue.value = before
+        val station = station()
+        val allowed = checkNotNull(mod).let { it.copy(manifest = it.manifest.copy(permissions = listOf("player.control")), grants = setOf("player.control")) }
+        station.start(seeded.copy(byScript = true))
+        assertNull("it was never allowed to", station.state.value.mode)
+        assertFalse(station.start(seeded.copy(byScript = true)))
+        mod = allowed
+        station.start(seeded.copy(byScript = true))
+        assertTrue(station.state.value.starting)
+        mod = allowed.copy(grants = emptySet())
+        runCurrent()
+        assertEquals("the songs came after the permission was gone", before, port.queue.value)
+        assertNull(station.state.value.mode)
+        assertTrue(failures.isEmpty())
+        station.start(seeded)
+        runCurrent()
+        assertEquals(seeded, station.state.value.mode)
     }
 
     /** 昵称一样也可能是另一个人，不能把上一个人听过的歌说给它 */
