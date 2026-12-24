@@ -81,6 +81,6 @@ The label on the cover in the player shows the name of the script that supplies 
 
 - The app makes network requests on the script's behalf. LX scripts have no permission declarations, so the install page states that the script can reach any website. It still cannot reach this device or the local network.
 - `eval` and `new Function` are not available. Scripts that depend on them to decrypt their own code can be imported but fail to run, and the log says `dynamic code execution is disabled in mods`.
-- A single script can be at most 2 MB.
+- LX scripts are single files of at most 2 MB. Install them as they are, without a ZIP.
 
 If you plan to maintain a source for a long time, we suggest writing it in the NeriPlayer format. It can have its own search, playlists, sign-in and Explore page, and its permissions are easier for users to trust.

@@ -29,6 +29,20 @@ class ScriptException(outcome: Int, message: String) : RuntimeException(message)
     }
 }
 
+/** 模组里的一个位置，写成 `lib/api.js:12`。[line] 从 1 开始 */
+data class ScriptPosition(val file: String, val line: Int) {
+    override fun toString(): String = "$file:$line"
+
+    companion object {
+        /** 应用自己的脚本叫 `neri:core.js`，不算 */
+        private val written = Regex("(?<![\\w:./-])([\\w./-]+\\.js):(\\d+)")
+
+        /** 报错里第一个落在模组自己文件里的位置 */
+        fun find(failure: String): ScriptPosition? =
+            written.find(failure)?.let { ScriptPosition(it.groupValues[1], it.groupValues[2].toIntOrNull() ?: 1) }
+    }
+}
+
 data class ScriptLimits(
     val memoryBytes: Long = 48L * 1024 * 1024,
     val stackBytes: Long = 512L * 1024
@@ -36,10 +50,11 @@ data class ScriptLimits(
 
 /** 除 [cancel] 外都只能在创建它的线程上调用 */
 interface ScriptEngine : AutoCloseable {
-    fun evaluate(source: String, fileName: String, budgetMillis: Long)
+    /** [isModule] 为 true 时可以用 import 引用别的文件，内容由 [ScriptHost.call] 的 `module` 给出 */
+    fun evaluate(source: String, fileName: String, budgetMillis: Long, isModule: Boolean = false)
 
-    /** 只检查语法，不执行任何代码 */
-    fun check(source: String, fileName: String, budgetMillis: Long)
+    /** 只检查语法，不执行任何代码。模块会连着它引用的文件一起检查 */
+    fun check(source: String, fileName: String, budgetMillis: Long, isModule: Boolean = false)
     fun dispatch(type: String, payload: String?, budgetMillis: Long): String?
     fun cancel()
     fun collectGarbage()

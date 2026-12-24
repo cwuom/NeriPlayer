@@ -1,0 +1,15 @@
+{
+  "error": {
+    "busy": "The server is busy",
+    "status": "The API answered {status}"
+  },
+  "member": {
+    "badge": "Member",
+    "needed": "This song needs a membership"
+  },
+  "quality": {
+    "master": "Master"
+  },
+  "preview": "This is a preview",
+  "recommended": "Recommended"
+}

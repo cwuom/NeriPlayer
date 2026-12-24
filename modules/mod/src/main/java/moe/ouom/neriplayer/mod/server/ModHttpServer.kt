@@ -34,6 +34,7 @@ internal class ModHttpServer(
     private val ports: ModPorts,
     private val limits: ServerLimits,
     private val log: (level: Char, message: String) -> Unit,
+    private val open: (path: String) -> ByteArray?,
     private val ask: suspend (JsonObject) -> JsonElement
 ) : BoundedHttpServer(if (lan) ANY else LOOPBACK, spec.port, MAX_CONNECTIONS, limits.readMillis, "mod-server") {
     private val guard = RequestGuard(spec.open, spec.origins.toSet(), key)
@@ -121,7 +122,7 @@ internal class ModHttpServer(
             throw RequestRefused(504, "the mod did not answer in time")
         }
         return try {
-            ServerAnswer.read(value)
+            ServerAnswer.read(value, open)
         } catch (error: IOException) {
             log('e', "$what failed: ${error.message}")
             throw RequestRefused(500, "the mod could not answer, its log in NeriPlayer says why")

@@ -62,7 +62,7 @@
     <string name="mod_action_update">更新</string>
     <string name="mod_installed">「%1$s」已安装</string>
     <string name="mod_installed_with_error">「%1$s」已安装，但运行时出错，可以在日志里查看原因</string>
-    <string name="mod_url_hint">填写脚本文件的 https 链接。加载后会先显示它需要的权限，不会直接运行</string>
+    <string name="mod_url_hint">填写模组的 https 链接，ZIP 或 .js 文件都可以。加载后会先显示它需要的权限，不会直接运行</string>
     <string name="mod_url_load">加载</string>
     <string name="mod_url_must_be_https">只支持 https 开头的链接</string>
     <string name="mod_load_failed">没能完成：%1$s</string>

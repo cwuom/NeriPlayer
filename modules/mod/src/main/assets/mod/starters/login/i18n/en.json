@@ -1,0 +1,14 @@
+{
+  "login": {
+    "hint": "Enter the full address of the server",
+    "server": "Address",
+    "user": "User name",
+    "password": "Password",
+    "insecure": "The address has to start with https://",
+    "wrong": "Wrong user name or password"
+  },
+  "error": {
+    "signin": "Please sign in first",
+    "status": "The server answered {status}"
+  }
+}

@@ -46,7 +46,7 @@
 | `qualities` | 音质设置、播放页的音质面板 | 用应用的四个通用档位 |
 | `lyric` | 播放页的歌词，下载时一起存下来 | 没有歌词 |
 | `login`、`neri.account` | 设置 → 第三方平台登录，以及需要登录时弹出的窗口 | 不能登录 |
-| `playlists`、`savedAlbums`、`savedArtists` | 媒体库里你的那个标签 | 媒体库里没有你的内容 |
+| `playlists`、`savedAlbums`、`savedArtists`、`radio` 其中一个 | 媒体库里你的那个标签 | 媒体库里没有你的内容 |
 | `create`、`add`、`remove`、`rename`、`delete` | 新建歌单的按钮、歌曲菜单里的“添加到歌单”、歌单的菜单和多选 | 歌单只能看 |
 | `like`、`liked`、`save` | 红心，歌单、专辑和歌手页的收藏按钮 | 只收藏在应用里，不告诉平台 |
 | `comments`、`comment`、`likeComment` | 播放页的评论 | 没有评论，或者只能看 |

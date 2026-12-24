@@ -1,0 +1,13 @@
+{
+  "title": "My page",
+  "notes": {
+    "title": "Songs to look for",
+    "detail": "Write them down",
+    "placeholder": "Title",
+    "remove": "Tap to remove"
+  },
+  "empty": {
+    "title": "Nothing yet",
+    "detail": "Enter a title and press Done"
+  }
+}

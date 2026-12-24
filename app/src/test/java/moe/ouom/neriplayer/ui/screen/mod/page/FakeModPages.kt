@@ -37,9 +37,9 @@ internal class FakeModPages(screen: AppModScreen? = null) {
     val desk: ModHomeDesk = mock(ModHomeDesk::class.java)
     val manager: ModManager = mock(ModManager::class.java)
     val mods: AppMods = mock(AppMods::class.java)
+    val pages: ModPages = mock(ModPages::class.java)
 
     init {
-        val pages = mock(ModPages::class.java)
         `when`(view.state).thenReturn(state)
         `when`(pages.open(link.modId, link.target)).thenReturn(view)
         `when`(pages.openHome(link.modId, link.target)).thenReturn(view)
@@ -47,6 +47,7 @@ internal class FakeModPages(screen: AppModScreen? = null) {
         `when`(manager.homeDesk).thenReturn(desk)
         `when`(manager.isLoaded).thenReturn(true)
         `when`(manager.mods).thenReturn(installed)
+        `when`(manager.steadyMods).thenReturn(installed)
         `when`(manager.find(link.modId)).thenAnswer { installed.value.firstOrNull() }
         `when`(mods.manager).thenReturn(manager)
         `when`(mods.screen).thenReturn(screen)

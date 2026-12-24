@@ -3,11 +3,13 @@ package moe.ouom.neriplayer.mod.authoring.manual
 import kotlin.math.ln
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import moe.ouom.neriplayer.mod.authoring.ApiEntry
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
-import moe.ouom.neriplayer.mod.authoring.ScriptDesk
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ApiEntry
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /**
  * 接口说明里的一条：一个接口、一个钩子或事件、清单里的一行，或者一项权限
@@ -22,7 +24,9 @@ class ApiTopic internal constructor(
     val more: String,
     val code: String,
     internal val run: Boolean,
-    internal val header: List<String>
+    internal val header: List<String>,
+    /** 例子要用的文件，和代码放在同一个包里 */
+    val files: Map<String, String> = emptyMap()
 ) {
     /** 界面上显示的写法，接口带上参数 */
     val title: String get() = if (name.startsWith(TAG)) name.substringAfter(' ') else entry.name + entry.call.orEmpty()
@@ -130,8 +134,12 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
         entry.call.orEmpty().removeSurrounding("(", ")").split(',').map { it.trim().removeSuffix("?") }
 
     /** 能直接安装的完整模组，已经写好需要的权限。只能看不能运行的返回 null */
-    fun build(topic: ApiTopic, id: String): String? {
+    fun build(topic: ApiTopic, id: String): ModPackage? {
         if (!topic.runnable) return null
+        return topic.files.entries.fold(ModPackage.ofScript(script(topic, id))) { all, (path, text) -> all.with(path, text) }
+    }
+
+    private fun script(topic: ApiTopic, id: String): String {
         val button = if (topic.run) listOf("""setting {"key":"run","type":"button","title":"${pick("运行", "Run")}"}""") else emptyList()
         val tags = listOf("neri ${ModManifestParser.API_LEVEL}", "id $id", "name ${topic.entry.name}", "version 1.0.0") + topic.header + button
         val body = if (topic.run) "neri.settings.onClick('run', async () => {\n${topic.code.prependIndent("  ")}\n})" else topic.code
@@ -155,7 +163,8 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
         appendLine(topic.title + topic.entry.needs?.let { "  (@permission $it)" }.orEmpty())
         listOf(topic.about, topic.more).filter(String::isNotEmpty).forEach(::appendLine)
         describe(parts(topic), "", HashSet())
-        if (code.isNotEmpty()) appendLine("${pick("例子", "Example")}:\n```js\n${code.trim()}\n```")
+        if (code.isNotEmpty()) appendLine("${pick("例子", "Example")}:\n" + if (topic.files.isEmpty()) "```js\n${code.trim()}\n```" else CodeBlocks.block(PackPaths.ENTRY, code))
+        topic.files.forEach { (path, text) -> appendLine(CodeBlocks.block(path, text)) }
     }.trimEnd()
 
     private fun StringBuilder.describe(parts: List<ApiPart>, indent: String, seen: MutableSet<List<ApiEntry>>) {
@@ -186,7 +195,8 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
     private fun topic(group: String, file: ManualFile.Topic): ApiTopic {
         val entry = checkNotNull(entryOf(file.name)) { "unknown topic ${file.name}" }
         return ApiTopic(
-            file.name, group, entry, entry.about(chinese), localized(file.more), localized(file.code), file.run, file.header.map(::localized)
+            file.name, group, entry, entry.about(chinese), localized(file.more), localized(file.code), file.run, file.header.map(::localized),
+            file.files.mapValues { localized(it.value) }
         )
     }
 
@@ -209,9 +219,12 @@ class ApiManual(private val desk: ScriptDesk, text: String, val chinese: Boolean
         @Serializable
         class Group(val name: String, val title: String, val about: String, val topics: List<Topic>)
 
-        /** [run] 的例子要等用户点了按钮才能运行，[header] 是清单里另外要写的内容 */
+        /** [run] 的例子要等用户点了按钮才能运行，[header] 是清单里另外要写的内容，[files] 是包里别的文件 */
         @Serializable
-        class Topic(val name: String, val more: String = "", val code: String = "", val run: Boolean = false, val header: List<String> = emptyList())
+        class Topic(
+            val name: String, val more: String = "", val code: String = "", val run: Boolean = false, val header: List<String> = emptyList(),
+            val files: Map<String, String> = emptyMap()
+        )
     }
 
     companion object {

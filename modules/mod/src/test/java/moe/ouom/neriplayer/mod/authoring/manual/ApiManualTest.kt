@@ -11,8 +11,10 @@ import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
+import moe.ouom.neriplayer.mod.pack.PackPaths
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.tls.HandshakeCertificates
@@ -59,9 +61,9 @@ class ApiManualTest {
             val authoring = authoring(language)
             val desk = authoring.desk()
             for (topic in authoring.manual().topics) {
-                val source = authoring.manual().build(topic, "com.example.sample") ?: continue
-                assertEquals(topic.name, emptyList<ScriptProblemKind>(), desk.review(desk.glance(source)).problems.map { it.kind })
-                val local = source.replace("https://api.github.com/", "https://api.github.com:$port/")
+                val code = authoring.manual().build(topic, "com.example.sample") ?: continue
+                assertEquals(topic.name, emptyList<ScriptProblemKind>(), desk.review(ScriptProject.of(code)).map { it.kind })
+                val local = code.with(PackPaths.ENTRY, code.script.replace("https://api.github.com/", "https://api.github.com:$port/"))
                 ModTestHarness(File(folder.root, "$language-${topic.name}"), httpClient = client, tunnelled = true).use { harness ->
                     val mod = harness.install(local)
                     try {
@@ -135,8 +137,8 @@ class ApiManualTest {
     fun onlyExamplesThatRunBecomeMods() {
         assertNull(manual.build(topic("lx.on"), "com.example.a"))
         assertNull(manual.build(topic("@name"), "com.example.a"))
-        val pressed = checkNotNull(manual.build(topic("neri.http.fetch"), "com.example.a"))
+        val pressed = checkNotNull(manual.build(topic("neri.http.fetch"), "com.example.a")).script
         assertTrue(pressed, "@permission network api.github.com" in pressed && "neri.settings.onClick('run'" in pressed)
-        assertFalse("onClick('run'" in checkNotNull(manual.build(topic("neri.menu"), "com.example.a")))
+        assertFalse("onClick('run'" in checkNotNull(manual.build(topic("neri.menu"), "com.example.a")).script)
     }
 }

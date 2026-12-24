@@ -62,7 +62,7 @@
     <string name="mod_action_update">Cập nhật</string>
     <string name="mod_installed">Đã cài đặt \"%1$s\"</string>
     <string name="mod_installed_with_error">Đã cài đặt \"%1$s\" nhưng không chạy được. Xem chi tiết trong nhật ký của mod</string>
-    <string name="mod_url_hint">Nhập liên kết https tới tệp script. Các quyền sẽ hiện ra trước và không có gì chạy cho đến khi bạn xác nhận</string>
+    <string name="mod_url_hint">Nhập liên kết https tới một mod, là ZIP hoặc tệp .js. Các quyền sẽ hiện ra trước và không có gì chạy cho đến khi bạn xác nhận</string>
     <string name="mod_url_load">Tải</string>
     <string name="mod_url_must_be_https">Chỉ hỗ trợ liên kết https</string>
     <string name="mod_load_failed">Không hoàn tất được: %1$s</string>

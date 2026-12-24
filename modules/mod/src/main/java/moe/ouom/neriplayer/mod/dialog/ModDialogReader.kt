@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.pack.PackedPictures
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.ui.ModColors
 
@@ -172,7 +173,7 @@ private class DialogReading(private val mod: InstalledMod, input: JsonElement, r
             "square" -> false
             else -> throw IOException("unknown image shape: $shape. It is wide or square")
         }
-        val usable = ModSongs.usableCover(mod, JsonObject(mapOf("coverUrl" to JsonPrimitive(url))))
+        val usable = PackedPictures.addressOf(mod, url) ?: ModSongs.usableCover(mod, JsonObject(mapOf("coverUrl" to JsonPrimitive(url))))
             ?: throw IOException("this image is not on a site the mod may connect to: ${url.take(MAX_TITLE_CHARS)}")
         return ModDialogImage(usable, wide, image.words("description", MAX_TITLE_CHARS).orEmpty())
     }

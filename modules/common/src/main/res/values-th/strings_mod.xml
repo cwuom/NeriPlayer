@@ -62,7 +62,7 @@
     <string name="mod_action_update">อัปเดต</string>
     <string name="mod_installed">ติดตั้ง \"%1$s\" แล้ว</string>
     <string name="mod_installed_with_error">ติดตั้ง \"%1$s\" แล้ว แต่ทำงานไม่สำเร็จ ดูรายละเอียดในบันทึกการทำงาน</string>
-    <string name="mod_url_hint">ป้อนลิงก์ https ของไฟล์สคริปต์ แอปจะแสดงสิทธิ์ที่ขอก่อน และจะไม่มีอะไรทำงานจนกว่าคุณจะยืนยัน</string>
+    <string name="mod_url_hint">ป้อนลิงก์ https ของม็อด จะเป็น ZIP หรือไฟล์ .js ก็ได้ แอปจะแสดงสิทธิ์ที่ขอก่อน และจะไม่มีอะไรทำงานจนกว่าคุณจะยืนยัน</string>
     <string name="mod_url_load">โหลด</string>
     <string name="mod_url_must_be_https">รองรับเฉพาะลิงก์ https</string>
     <string name="mod_load_failed">ทำไม่สำเร็จ: %1$s</string>

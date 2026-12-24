@@ -62,7 +62,7 @@
     <string name="mod_action_update">Обновить</string>
     <string name="mod_installed">Мод «%1$s» установлен</string>
     <string name="mod_installed_with_error">Мод «%1$s» установлен, но не запустился. Подробности в его журнале</string>
-    <string name="mod_url_hint">Введите https-ссылку на файл скрипта. Сначала вы увидите нужные ему разрешения, и ничего не запустится без вашего подтверждения</string>
+    <string name="mod_url_hint">Введите https-ссылку на мод: ZIP или файл .js. Сначала вы увидите нужные ему разрешения, и ничего не запустится без вашего подтверждения</string>
     <string name="mod_url_load">Загрузить</string>
     <string name="mod_url_must_be_https">Поддерживаются только ссылки https</string>
     <string name="mod_load_failed">Не удалось выполнить: %1$s</string>

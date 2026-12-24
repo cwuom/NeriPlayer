@@ -79,6 +79,8 @@
     let refreshHours = 0
     let dueAt = null
     let renewing = null
+    /** 用户每登录一次就变。之前发出去的请求说的是上一个账号，它们失败了不能算在换上来的那个头上，也不能替它重做 */
+    let logins = 0
     /** reason 是模组自己抛出的那一个，里面的说明要原样给用户看 */
     const giveUp = async (state, reason = expired()) => {
       if (state) await call('account.expire', { at: state.at })
@@ -126,12 +128,14 @@
     }
     /** 写入的方法 again 为 false：断在半路的那一次说不定已经写进去了，重做会写两遍，所以续好以后让用户自己再试 */
     const signedIn = (run, again = true) => async (input) => {
+      const asked = logins
       await keepFresh()
+      if (asked !== logins) throw expired('the account has changed')
       let reason
       try {
         return await run(input)
       } catch (error) {
-        if (error?.code !== EXPIRED) throw error
+        if (error?.code !== EXPIRED || asked !== logins) throw error
         reason = error
       }
       try {
@@ -139,6 +143,7 @@
       } catch (error) {
         throw error?.code === EXPIRED ? reason : error
       }
+      if (asked !== logins) throw reason
       if (!again) throw Object.assign(new Error('the sign-in was renewed, please try again'), { code: 'account-renewed' })
       // 等回答的时候用户可能换了账号，说失效的是现在这一个，不是换上来的那个
       const state = await call('account.state')
@@ -172,7 +177,12 @@
       refreshHours = refresh ? Math.max(0, Number(definition.refreshHours ?? 0)) : 0
       const enter = (name, run) => handlers.set(name, async (input) => {
         dueAt = null
-        return run(input)
+        logins += 1
+        try {
+          return await run(input)
+        } finally {
+          logins += 1
+        }
       })
       if (submit) enter('source.login', async ({ values }) => accountOf(await requireFunction(submit, 'login.submit')(values), 'login.submit'))
       if (qr) {

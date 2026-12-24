@@ -62,7 +62,7 @@
     <string name="mod_action_update">Aggiorna</string>
     <string name="mod_installed">\"%1$s\" installata</string>
     <string name="mod_installed_with_error">\"%1$s\" è stata installata, ma l\'esecuzione non è riuscita. Vedi il suo log per i dettagli</string>
-    <string name="mod_url_hint">Inserisci un link https al file dello script. Prima vengono mostrati i suoi permessi e nulla viene eseguito finché non confermi</string>
+    <string name="mod_url_hint">Inserisci un link https a una mod, in ZIP o come file .js. Prima vengono mostrati i suoi permessi e nulla viene eseguito finché non confermi</string>
     <string name="mod_url_load">Carica</string>
     <string name="mod_url_must_be_https">Sono supportati solo link https</string>
     <string name="mod_load_failed">Impossibile completare: %1$s</string>

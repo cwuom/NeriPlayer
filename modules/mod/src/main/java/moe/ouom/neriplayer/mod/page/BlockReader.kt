@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModSongs
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.pack.PackedPictures
 import moe.ouom.neriplayer.mod.page.BlockFields.Companion.LONG_CHARS
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -188,8 +189,8 @@ internal class BlockReader(
 
     fun picture(value: JsonElement?): String? {
         val url = (value as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotEmpty) ?: return null
-        val allowed = ModSongs.usableCover(mod, JsonObject(mapOf("coverUrl" to value)))
-        if (allowed == null) note("a picture was left out, its host has to be listed in @permission network: ${url.take(MAX_URL_CHARS)}")
+        val allowed = PackedPictures.addressOf(mod, url) ?: ModSongs.usableCover(mod, JsonObject(mapOf("coverUrl" to value)))
+        if (allowed == null) note("a picture was left out. Its host has to be listed in @permission network, or its path in the package has to be right: ${url.take(MAX_URL_CHARS)}")
         return allowed
     }
 
