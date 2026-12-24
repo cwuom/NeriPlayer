@@ -8,34 +8,38 @@ import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayDeletionIndex
 
-/** [outlived] 是已经不作数、可以从本机清掉的删除记录 */
-internal class RestoredPlays(val entries: List<PlayedEntry>, val outlived: Set<SyncRecentPlayDeletion>)
+/** [history] 从新到旧排好；[outlived] 是已经不作数、可以从本机清掉的删除记录 */
+internal class RestoredHistory(val history: List<PlayedEntry>, val outlived: Set<SyncRecentPlayDeletion>)
 
 /**
- * 备份之后从历史里删掉的歌，播放时间挪到删除之后，不然下次同步又会被删掉。
- * 删除记录可能已经传到别的设备，只清掉本机的不够。挪动后先后顺序不变
+ * 把备份里的历史并进现有的历史 [current]。
+ *
+ * 备份之后从历史里删掉的歌，播放时间要挪到删除之后，不然下次同步又会被删掉。
+ * 删除记录可能已经传到别的设备，只清掉本机的不够。
+ *
+ * 先后顺序不能变，所以排在它后面听的歌也跟着往后让，本机原有的也一样；时间本来就更晚的不动，
+ * 重复恢复也就不会一直往后推
  */
-internal fun List<PlayedEntry>.outliveDeletions(
-    deletions: List<SyncRecentPlayDeletion>,
-    current: List<PlayedEntry>
-): RestoredPlays {
-    if (deletions.isEmpty()) return RestoredPlays(this, emptySet())
+internal fun List<PlayedEntry>.restoreInto(
+    current: List<PlayedEntry>,
+    deletions: List<SyncRecentPlayDeletion>
+): RestoredHistory {
+    val merged = (this + current).sortedByDescending { it.playedAt }.distinctBy { it.identityKey().stableKey() }
+    if (deletions.isEmpty()) return RestoredHistory(merged, emptySet())
     val index = SyncRecentPlayDeletionIndex(deletions)
-    val currentTimes = current.associate { it.identityKey().stableKey() to it.playedAt }
+    val restoredKeys = mapTo(HashSet()) { it.identityKey().stableKey() }
     val outlived = LinkedHashSet<SyncRecentPlayDeletion>()
     var latest = Long.MIN_VALUE
-    val entries = sortedByDescending { it.playedAt }.asReversed().map { entry ->
-        val records = index.of(entry.toIdentitySong())
-        val deletedAt = records.maxOfOrNull { it.deletedAt }
-        if (deletedAt == null || deletedAt < entry.playedAt) return@map entry
+    val history = merged.asReversed().map { entry ->
+        // 只有备份里有的歌才算用户要找回来的，别的歌的删除记录照旧有效
+        val records = if (entry.identityKey().stableKey() in restoredKeys) index.of(entry.toIdentitySong()) else emptyList()
         outlived += records
-        // 历史里那一条本来就比删除新，恢复的不用再挪，重复恢复也就不会一直往后推
-        val currentTime = currentTimes[entry.identityKey().stableKey()]
-        if (currentTime != null && currentTime > deletedAt) return@map entry
-        latest = maxOf(deletedAt, latest) + 1
+        val floor = records.fold(latest) { time, record -> maxOf(time, record.deletedAt) }
+        if (entry.playedAt > floor) return@map entry
+        latest = floor + 1
         entry.copy(playedAt = latest)
     }
-    return RestoredPlays(entries.asReversed(), outlived)
+    return RestoredHistory(history.asReversed(), outlived)
 }
 
 internal fun PlayedEntry.identityKey(): SongIdentity = SongIdentity(id, album, localFilePath ?: mediaUri)

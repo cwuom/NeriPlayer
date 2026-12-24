@@ -52,7 +52,6 @@ import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.model.SongIdentity
-import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import moe.ouom.neriplayer.data.sync.store.preferences.SyncPreferences
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
@@ -773,14 +772,11 @@ class PlayHistoryRepository private constructor(
     internal suspend fun mergeRestoredHistory(entries: List<PlayedEntry>) = withContext(Dispatchers.IO) {
         historyMutex.withLock {
             if (!ensureInitializedLocked()) throw IOException("Cannot restore unknown play history", initialLoadFailure)
-            val restored = entries.outliveDeletions(storage.getRecentPlayDeletions(), current = _history.value)
-            val merged = (restored.entries + _history.value)
-                .sortedByDescending { it.playedAt }
-                .distinctBy { it.identityKey().stableKey() }
+            val restored = entries.restoreInto(_history.value, storage.getRecentPlayDeletions())
             // 备份恢复必须确认主存提交，不能沿用播放记账的暂存容错
-            persistSnapshotChecked(merged)
+            persistSnapshotChecked(restored.history)
             currentCoroutineContext().ensureActive()
-            _history.value = merged
+            _history.value = restored.history
             pendingUiChanges = false
             // 历史存好了再清。中途断掉也不要紧，留下的记录比恢复后的时间旧，删不掉它们
             if (restored.outlived.isNotEmpty()) storage.removeRecentPlayDeletions(restored.outlived)
