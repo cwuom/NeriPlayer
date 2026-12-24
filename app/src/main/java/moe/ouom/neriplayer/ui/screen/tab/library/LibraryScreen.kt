@@ -215,6 +215,12 @@ internal fun LibraryTabOrder.open(
     scope.launch { pagerState.animateScrollToPage(index) }
 }
 
+/** 打开 [page] 上的条目：选中这一页，并让分页就停在这里。退出过渡时旧页面还在，动画走完会把别的标签报上去 */
+internal fun LibraryTabOrder.stay(page: Int, pagerState: PagerState, onTabChange: (LibraryTab) -> Unit) {
+    onTabChange(tabs[page])
+    if (pagerState.isScrollInProgress) pagerState.requestScrollToPage(page)
+}
+
 /**
  * 进入页面、标签顺序变化时让分页停在选中的标签上，并把用户切到的标签回报给宿主。
  * 只回报停下来的那一页：点较远的标签时会依次经过中间的页，它们不是用户的选择。
@@ -446,11 +452,12 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize(),
                     pageSpacing = 0.dp
                 ) { page ->
-                    // 平台和收藏页的条目共用回调，宿主按选中的标签分辨来源；分页没停稳就点开时它还是旧的，先更新
+                    // 点开条目前先停在它那一页：平台和收藏页共用回调，宿主按选中的标签分辨来源，返回时也回到这一页
+                    val stay = { tabOrder.stay(page, pagerState, onTabChange) }
                     when (val tab = orderedTabs[page]) {
                         LibraryTab.MY_MUSIC -> moe.ouom.neriplayer.ui.screen.server.MusicServerScreen(
-                            onAlbumClick = onServerAlbumClick,
-                            onArtistClick = onServerArtistClick,
+                            onAlbumClick = { stay(); onServerAlbumClick(it) },
+                            onArtistClick = { stay(); onServerArtistClick(it) },
                             showTitle = false,
                             onListStateAvailable = { serverListState = it },
                             offlineMode = offlineMode
@@ -462,8 +469,8 @@ fun LibraryScreen(
                                 val finalName = name.trim().ifBlank { defaultPlaylistName }
                                 vm.createLocalPlaylist(finalName)
                             },
-                            onClick = onLocalPlaylistClick,
-                            onArtistClick = onLocalArtistClick,
+                            onClick = { stay(); onLocalPlaylistClick(it) },
+                            onArtistClick = { stay(); onLocalArtistClick(it) },
                             onRename = { playlistId, newName ->
                                 vm.renameLocalPlaylist(playlistId, newName)
                             },
@@ -484,14 +491,14 @@ fun LibraryScreen(
 
                         LibraryTab.FAVORITE -> FavoritePlaylistList(
                             listState = favoriteListState,
-                            onHotPlaylistClick = onHotPlaylistClick,
-                            onNeteasePlaylistClick = { onTabChange(tab); onNeteasePlaylistClick(it) },
-                            onNeteaseAlbumClick = { onTabChange(tab); onNeteaseAlbumClick(it) },
-                            onNeteaseArtistClick = onNeteaseArtistClick,
-                            onBiliPlaylistClick = { onTabChange(tab); onBiliPlaylistClick(it) },
-                            onYouTubeMusicPlaylistClick = { onTabChange(tab); onYouTubeMusicPlaylistClick(it) },
-                            onYouTubeMusicCreatorClick = onYouTubeMusicCreatorClick,
-                            onBiliUploaderClick = onBiliUploaderClick,
+                            onHotPlaylistClick = { stay(); onHotPlaylistClick(it) },
+                            onNeteasePlaylistClick = { stay(); onNeteasePlaylistClick(it) },
+                            onNeteaseAlbumClick = { stay(); onNeteaseAlbumClick(it) },
+                            onNeteaseArtistClick = { stay(); onNeteaseArtistClick(it) },
+                            onBiliPlaylistClick = { stay(); onBiliPlaylistClick(it) },
+                            onYouTubeMusicPlaylistClick = { stay(); onYouTubeMusicPlaylistClick(it) },
+                            onYouTubeMusicCreatorClick = { stay(); onYouTubeMusicCreatorClick(it) },
+                            onBiliUploaderClick = { stay(); onBiliUploaderClick(it) },
                             offlineMode = offlineMode
                         )
 
@@ -507,9 +514,9 @@ fun LibraryScreen(
                             albumListState = neteaseAlbumState,
                             selectedCategory = selectedNeteaseCategory,
                             onCategoryChange = { selectedNeteaseCategory = it },
-                            onPlaylistClick = { onTabChange(tab); onNeteasePlaylistClick(it) },
-                            onAlbumClick = { onTabChange(tab); onNeteaseAlbumClick(it) },
-                            onCloudClick = { onTabChange(tab); onNeteaseCloudClick() },
+                            onPlaylistClick = { stay(); onNeteasePlaylistClick(it) },
+                            onAlbumClick = { stay(); onNeteaseAlbumClick(it) },
+                            onCloudClick = { stay(); onNeteaseCloudClick() },
                             showCloudEntry = ui.neteaseLoggedIn,
                             offlineMode = offlineMode
                         ) }
@@ -522,7 +529,7 @@ fun LibraryScreen(
                             playlists = ui.youtubeMusicPlaylists,
                             error = ui.youtubeMusicError,
                             listState = youtubeMusicListState,
-                            onClick = { onTabChange(tab); onYouTubeMusicPlaylistClick(it) },
+                            onClick = { stay(); onYouTubeMusicPlaylistClick(it) },
                             onRetry = { vm.refreshYouTubeMusicPlaylists() },
                             offlineMode = offlineMode
                         ) }
@@ -535,11 +542,11 @@ fun LibraryScreen(
                             playlists = ui.biliPlaylists,
                             error = ui.biliError,
                             listState = biliListState,
-                            onClick = { onTabChange(tab); onBiliPlaylistClick(it) },
+                            onClick = { stay(); onBiliPlaylistClick(it) },
                             showWatchLaterEntry = ui.biliAccountMid != null,
                             onWatchLaterClick = {
                                 ui.biliAccountMid?.let { mid ->
-                                    onTabChange(tab); onBiliWatchLaterClick(biliWatchLaterPlaylist(mid, watchLaterTitle))
+                                    stay(); onBiliWatchLaterClick(biliWatchLaterPlaylist(mid, watchLaterTitle))
                                 }
                             },
                             offlineMode = offlineMode

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 import android.app.Application
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -211,6 +212,22 @@ class LibraryPagerTabSyncTest {
     }
 
     @Test
+    fun `an item opened during the animation keeps its own tab`() {
+        composeRule.setContent { Library(savedTab = LOCAL) }
+        composeRule.waitForIdle()
+
+        tapAndStopHalfway(MY_MUSIC)
+        val opened = shownOrder[pager.currentPage]
+        // 滚动中的触摸会先停住分页，读屏的点击不会；退出过渡时页面还在，时钟接着走
+        composeRule.onNodeWithText(pageText(opened)).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertShows(opened)
+        assertEquals("the animation reports nothing afterwards", listOf(MY_MUSIC, opened), reported)
+    }
+
+    @Test
     fun `dragging back during the animation gives up the tapped tab`() {
         composeRule.setContent { Library(savedTab = LOCAL) }
         composeRule.waitForIdle()
@@ -321,7 +338,10 @@ class LibraryPagerTabSyncTest {
                     onTabSelected = { index -> tabOrder.open(index, pagerState, scope, report) }
                 )
                 HorizontalPager(pagerState, Modifier.fillMaxSize().testTag(PAGER_TAG)) { page ->
-                    Text(pageText(tabs[page]), Modifier.fillMaxSize())
+                    Text(
+                        pageText(tabs[page]),
+                        Modifier.fillMaxSize().clickable { tabOrder.stay(page, pagerState, report) }
+                    )
                 }
             }
         }
