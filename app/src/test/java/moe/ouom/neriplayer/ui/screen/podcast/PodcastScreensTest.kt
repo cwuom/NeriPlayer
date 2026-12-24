@@ -1,0 +1,301 @@
+package moe.ouom.neriplayer.ui.screen.podcast
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeMajorSectionEnv
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
+import moe.ouom.neriplayer.ui.theme.NeriTheme
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.OK
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.detail
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.episodes
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.found
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.foundEpisodes
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radio
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radios
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverViewModel
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryViewModel
+import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
+import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.RuleChain
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "en-w411dp-h1400dp-mdpi")
+class PodcastScreensTest {
+    private val rule = createComposeRule()
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(SettingsAppRule()).around(rule)
+
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+    private val requests = FakePodcastRequests()
+    private val repository = NeteasePodcastRepository(requests, Dispatchers.Unconfined)
+    private val readState = PodcastReadStateRepository(context.getSharedPreferences("podcast-ui-test", Context.MODE_PRIVATE))
+    private val opened = ArrayList<Long>()
+    private val sections = ArrayList<HomePodcastSource>()
+    private val played = ArrayList<Pair<List<Long>, Int>>()
+    private val opener = PodcastOpener({ opened += it.id }, { songs, index -> played += songs.map { it.id } to index }, { sections += it })
+
+    private fun show(style: UiStyle = UiStyle.Clean, content: @Composable () -> Unit) {
+        rule.setContent {
+            NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
+                CompositionLocalProvider(LocalPodcastOpener provides opener, content = content)
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun showLibrary(style: UiStyle = UiStyle.Clean, offlineMode: Boolean = false) {
+        val library = PodcastLibraryViewModel(repository, readState, MutableStateFlow(requests.account)) { 0L }
+        val discover = PodcastDiscoverViewModel(repository)
+        show(style) { PodcastLibraryTab(rememberPodcastTabState(offlineMode, library), offlineMode, canPull = true, library, discover) }
+    }
+
+    private fun text(id: Int, vararg arguments: Any) = context.getString(id, *arguments)
+    private fun tap(text: String) = rule.onNodeWithText(text).performClick().also { rule.waitForIdle() }
+    private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
+    private fun tapButton(id: Int) = rule.onNodeWithContentDescription(text(id)).performClick().also { rule.waitForIdle() }
+
+    private val browse: suspend (String) -> String = { call ->
+        when {
+            call == "categories" -> """{"code":200,"categories":[{"id":3,"name":"Stories"}]}"""
+            call == "recommended" -> radios(8L)
+            call.startsWith("hot:3") -> radios(4L)
+            call.startsWith("hot") -> radios(1L)
+            call.startsWith("search radios") -> found(9L)
+            call.startsWith("search episodes") -> foundEpisodes(5L, 6L)
+            else -> radios(1L, 2L, episodes = 12)
+        }
+    }
+
+    @Test
+    fun withoutAnAccountTheTabStartsWithSomethingToListenTo() {
+        requests.answer = browse
+        showLibrary()
+        tap("Podcast 1")
+        assertEquals(listOf(1L), opened)
+
+        tap(text(CoreCommonR.string.podcast_subscriptions))
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_sign_in_hint)).assertIsDisplayed()
+        assertEquals("nothing to filter", 0, rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun subscriptionsShowNewEpisodesUntilAllAreRead() {
+        requests.account = "a"
+        requests.answer = browse
+        readState.sync(listOf(radio(1L, episodes = 9), radio(2L, episodes = 12)))
+        showLibrary()
+        val new = context.resources.getQuantityString(CoreCommonR.plurals.podcast_new_episodes, 3, 3)
+        assertEquals(1, count(new))
+
+        rule.onNode(hasSetTextAction()).performTextInput("host 2")
+        rule.waitForIdle()
+        assertEquals("the filter also looks at the host", 0, count("Podcast 1"))
+        tap("Podcast 2")
+        assertEquals(listOf(2L), opened)
+        rule.onNode(hasSetTextAction()).performTextInput("xyz")
+        rule.waitForIdle()
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_search_empty)).assertIsDisplayed()
+    }
+
+    @Test
+    fun markingEverythingAsReadTakesTheBadgesAway() {
+        requests.account = "a"
+        requests.answer = browse
+        readState.sync(listOf(radio(1L, episodes = 11), radio(2L, episodes = 12)))
+        showLibrary(UiStyle.Material)
+        val new = context.resources.getQuantityString(CoreCommonR.plurals.podcast_new_episodes, 1, 1)
+        assertEquals(1, count(new))
+        tap(text(CoreCommonR.string.podcast_mark_all_read))
+        assertEquals(0, count(new))
+        assertEquals("the button is only there when it does something", 0, count(text(CoreCommonR.string.podcast_mark_all_read)))
+    }
+
+    @Test
+    fun anEmptyLibraryPointsToDiscoverAndAFailureCanBeRetried() {
+        requests.account = "a"
+        requests.answer = { FakePodcastRequests.REJECTED }
+        showLibrary()
+        requests.answer = { radios() }
+        tap(text(CoreCommonR.string.server_retry))
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_subscriptions_empty)).assertIsDisplayed()
+    }
+
+    @Test
+    fun offlineSaysSoInsteadOfLoadingForever() {
+        requests.account = "a"
+        showLibrary(offlineMode = true)
+        rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertIsDisplayed()
+        tap(text(CoreCommonR.string.podcast_discover))
+        rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertIsDisplayed()
+        assertEquals(emptyList<String>(), requests.calls)
+    }
+
+    @Test
+    fun aCategoryChangesThePopularListAndHidesTheRecommendations() {
+        requests.answer = browse
+        showLibrary()
+        assertEquals(1, count(text(CoreCommonR.string.podcast_recommended)))
+        tap("Stories")
+        assertEquals(0, count(text(CoreCommonR.string.podcast_recommended)))
+        assertEquals(0, count("Podcast 1"))
+        tap("Podcast 4")
+        assertEquals(listOf(4L), opened)
+    }
+
+    @Test
+    fun aFoundEpisodePlaysAndAFoundPodcastOpens() {
+        requests.answer = browse
+        showLibrary()
+        rule.onNode(hasSetTextAction()).performTextInput("night")
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitUntil(5_000) { count("Episode 6") == 1 }
+        tap("Episode 6")
+        assertEquals(listOf(listOf(1005L, 1006L) to 1), played)
+        tap("Podcast 9")
+        assertEquals(listOf(9L), opened)
+    }
+
+    private fun showDetail(answer: suspend (String) -> String, offlineMode: Boolean = false) {
+        requests.answer = answer
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState) { 0L }
+        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm) }
+    }
+
+    @Test
+    fun aPodcastListsItsEpisodesWithDateAndPlaysAndCanBeSubscribed() {
+        requests.account = "a"
+        showDetail({ call ->
+            when {
+                call.startsWith("radio") -> detail(radio(1L).copy(category = "Stories", subCount = 1200, description = "About the pier"))
+                call.startsWith("programs") -> episodes(5L, 6L)
+                else -> OK
+            }
+        })
+        val plays = rule.onAllNodesWithText("Dec 25, 2025", substring = true).fetchSemanticsNodes()
+        assertEquals("every episode says when it came out", 2, plays.size)
+        rule.onNodeWithText(context.resources.getQuantityString(CoreCommonR.plurals.podcast_episode_count, 10, 10)).assertExists()
+        tap("Episode 6")
+        assertEquals(listOf(listOf(1005L, 1006L) to 1), played)
+
+        tapButton(CoreCommonR.string.podcast_subscribe)
+        rule.onNodeWithContentDescription(text(CoreCommonR.string.podcast_unsubscribe)).assertIsDisplayed()
+        assertEquals("subscribe:1", requests.calls.last())
+    }
+
+    @Test
+    fun theMenuTurnsTheOrderAround() {
+        showDetail({ call -> if (call.startsWith("radio")) detail(radio(1L)) else episodes(5L) })
+        val buttons = rule.onAllNodesWithContentDescription(text(CoreCommonR.string.cd_more_actions))
+        val tops = buttons.fetchSemanticsNodes().map { it.boundsInRoot.top }
+        buttons[tops.indexOf(tops.min())].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_oldest_first), useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals("programs:1:0:oldest", requests.calls.last())
+    }
+
+    @Test
+    fun aPodcastOpenedOfflineExplainsTheEmptyPage() {
+        showDetail({ error("offline") }, offlineMode = true)
+        rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertExists()
+        assertEquals(emptyList<String>(), requests.calls)
+    }
+
+    private fun homeEnv(vararg states: HomePodcastSectionState, online: Boolean = true) = HomeMajorSectionEnv(
+        ui = HomeUiState(podcastSections = states.toList()), showContinue = false, showTrending = false, showRadar = false,
+        showRecommended = false, showBiliMusic = false, showOnlineFeeds = online, continueListState = LazyListState(),
+        radarPlaylistListState = LazyListState(), loadingText = "Loading", registerKey = { it }
+    )
+
+    @Test
+    fun theHomeShelfOpensAPodcastOrTheFullList() {
+        val hot = HomePodcastSectionState(HomePodcastSource.HOT, HomeSectionState(listOf(radio(1L))))
+        val recommended = HomePodcastSectionState(HomePodcastSource.RECOMMENDED, HomeSectionState(loading = true))
+        val env = mutableStateOf(homeEnv(hot, recommended))
+        show { LazyVerticalGrid(GridCells.Fixed(2)) { addHomePodcastBlock(env.value) } }
+        rule.onNodeWithText("Podcast 1", useUnmergedTree = true).performClick()
+        tap(text(CoreCommonR.string.podcast_hot))
+        assertEquals(listOf(1L), opened)
+        assertEquals(listOf(HomePodcastSource.HOT), sections)
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_recommended)).assertIsDisplayed()
+
+        env.value = homeEnv(hot, online = false)
+        rule.waitForIdle()
+        assertEquals("offline there is nothing to open", 0, count(text(CoreCommonR.string.podcast_hot)))
+    }
+
+    @Test
+    fun theFullListLoadsRetriesAndOpens() {
+        var working = false
+        show {
+            val grid = remember { LazyGridState() }
+            HomePodcastListScreen(HomePodcastSource.HOT, {}, { opened += it.id }, grid, offlineMode = false) {
+                if (working) listOf(radio(1L), radio(2L)) else throw IOException("down")
+            }
+        }
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_hot)).assertIsDisplayed()
+        working = true
+        tap(text(CoreCommonR.string.server_retry))
+        rule.onNodeWithText("Podcast 2", useUnmergedTree = true).performClick()
+        assertEquals(listOf(2L), opened)
+    }
+
+    @Test
+    fun theFullListSaysWhenThereIsNothingOrNoNetwork() {
+        val offline = mutableStateOf(true)
+        show {
+            val grid = remember { LazyGridState() }
+            HomePodcastListScreen(HomePodcastSource.RECOMMENDED, {}, {}, grid, offline.value) { emptyList() }
+        }
+        rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertIsDisplayed()
+        offline.value = false
+        rule.waitForIdle()
+        rule.onNodeWithText(text(CoreCommonR.string.home_section_empty)).assertIsDisplayed()
+    }
+
+    @Test
+    fun aPodcastIsRestoredWithWhatTheListKnew() {
+        val radio = NeteasePodcastRadio(1L, "Podcast", "https://example.test/1.jpg", "Host", programCount = 7)
+        assertEquals(radio, restorePodcastRadio(radio.toSaveMap()))
+        assertEquals(null, restorePodcastRadio(null))
+        assertEquals(null, restorePodcastRadio(mapOf("id" to 1L)))
+        assertEquals(null, restorePodcastRadio(mapOf("id" to 0L, "name" to "Podcast")))
+    }
+}

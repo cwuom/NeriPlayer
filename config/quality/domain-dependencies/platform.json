@@ -1602,7 +1602,16 @@
       "moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary",
       "org.json.JSONArray",
       "org.json.JSONObject",
-      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession"
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession",
+      "moe.ouom.neriplayer.data.model.netease.podcast.*",
+      "moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiErrorsKt",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException",
+      "org.json.JSONException",
+      "kotlin.Pair",
+      "kotlin.TuplesKt",
+      "kotlinx.coroutines.sync.Mutex",
+      "kotlinx.coroutines.sync.MutexKt"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1614,7 +1623,16 @@
     "reasons": {
       "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下",
-      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
+      "moe.ouom.neriplayer.data.model.netease.podcast.*": "播客仓库对外给的就是这几个模型",
+      "moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode": "播客的浏览接口只认不加密的 API 模式，调用时要指明",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiErrorsKt": "业务码不是 200 时用客户端已有的规则分出风控、限流和其他失败",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException": "同上，解析时抛出，界面按类型说明原因",
+      "org.json.JSONException": "响应缺少该有的列表时抛出，不当成没有内容",
+      "kotlin.Pair": "播客请求参数用 mapOf 的 to 写法",
+      "kotlin.TuplesKt": "播客请求参数用 mapOf 的 to 写法",
+      "kotlinx.coroutines.sync.Mutex": "订阅列表的刷新和订阅操作排队进行，晚回来的刷新不会盖掉刚订阅的",
+      "kotlinx.coroutines.sync.MutexKt": "同上"
     }
   },
   {

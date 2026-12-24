@@ -20,6 +20,7 @@ package moe.ouom.neriplayer.platform.netease.podcast
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,7 +46,10 @@ private const val SUBSCRIPTION_PAGE_SIZE = 100
 private const val MAX_SUBSCRIPTION_PAGES = 20
 
 /** 网易云播客：浏览、搜索和当前账号的订阅。请求失败时都抛出，由界面说明原因 */
-class NeteasePodcastRepository(private val requests: NeteasePodcastRequests) {
+class NeteasePodcastRepository(
+    private val requests: NeteasePodcastRequests,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
     private val loadedSubscriptions = MutableStateFlow<List<NeteasePodcastRadio>?>(null)
 
     /** 当前账号订阅的播客，新订阅的在前面。没登录或还没取到时为 null */
@@ -123,5 +127,5 @@ class NeteasePodcastRepository(private val requests: NeteasePodcastRequests) {
         }
     }
 
-    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(dispatcher) { block() }
 }

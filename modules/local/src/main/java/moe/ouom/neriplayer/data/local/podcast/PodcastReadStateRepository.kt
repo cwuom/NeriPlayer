@@ -18,7 +18,7 @@ private const val KEY_SEEN = "seen_program_counts"
  *
  * 网易云没有提供未读数，所以只记在本机。第一次见到的播客按当时的期数算起，不会把以前的节目都当成更新
  */
-class PodcastReadStateRepository internal constructor(private val prefs: SharedPreferences) {
+class PodcastReadStateRepository(private val prefs: SharedPreferences) {
     private val seenCounts = MutableStateFlow(read())
 
     /** 播客编号对应已经看过的期数 */

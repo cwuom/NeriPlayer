@@ -118,8 +118,11 @@ object NeteasePodcastMapping {
     private fun JSONObject.list(key: String): JSONArray =
         optJSONArray(key) ?: throw JSONException("NetEase podcast response has no $key")
 
-    private inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T?): List<T> =
-        (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
+    private inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T?): List<T> {
+        val items = ArrayList<T>(length())
+        for (index in 0 until length()) optJSONObject(index)?.let(transform)?.let(items::add)
+        return items
+    }
 
     private fun JSONObject.positiveLong(key: String): Long? = optLong(key, 0L).takeIf { it > 0L }
 

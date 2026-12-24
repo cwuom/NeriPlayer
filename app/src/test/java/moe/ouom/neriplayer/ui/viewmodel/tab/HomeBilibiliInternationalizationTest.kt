@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
@@ -43,9 +44,12 @@ import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -74,6 +78,8 @@ class HomeBilibiliInternationalizationTest {
     private val internationalLayout = MutableStateFlow(InternationalHomeLayout())
     private val youtubeClient = mock(YouTubeMusicClient::class.java)
     private val savedBilibiliEnabled = MutableStateFlow(true)
+    private val savedPodcastEnabled = MutableStateFlow(false)
+    private val podcastRequests = FakePodcastRequests()
     private val biliClient = mock(BiliClient::class.java)
     private val restoredDependencies = mutableListOf<() -> Unit>()
     private val period = BiliMusicRankPeriod(101L, 1, 1000L)
@@ -122,11 +128,15 @@ class HomeBilibiliInternationalizationTest {
             MutableStateFlow(HomeRecommendedSubSectionIds.DEFAULT_ORDER)
         )
         `when`(settingsRepo.homeRecommendedHiddenFlow).thenReturn(MutableStateFlow(emptySet<String>()))
+        `when`(settingsRepo.homeCardPodcastFlow).thenReturn(savedPodcastEnabled)
+        `when`(settingsRepo.homePodcastOrderFlow).thenReturn(MutableStateFlow(HomePodcastSubSectionIds.DEFAULT_ORDER))
+        `when`(settingsRepo.homePodcastHiddenFlow).thenReturn(MutableStateFlow(setOf(HomePodcastSubSectionIds.RECOMMENDED)))
         val youtubeAuthRepo = mock(YouTubeAuthRepository::class.java)
         `when`(youtubeAuthRepo.getAuthOnce()).thenAnswer { youtubeAuth.value }
         `when`(youtubeAuthRepo.authFlow).thenReturn(youtubeAuth)
         replaceLazy("neteaseCookieRepo", cookieRepo)
         replaceLazy("neteaseClient", mock(NeteaseClient::class.java))
+        replaceLazy("neteasePodcastRepo", NeteasePodcastRepository(podcastRequests, dispatcher))
         replaceLazy("settingsRepo", settingsRepo)
         replaceLazy("youtubeAuthRepo", youtubeAuthRepo)
         replaceLazy("youtubeMusicClient", youtubeClient, delegateField = "youtubeMusicClientDelegate")
@@ -154,6 +164,28 @@ class HomeBilibiliInternationalizationTest {
         advanceTimeBy(1_000)
         runCurrent()
         verifyNoInteractions(AppContainer.neteaseClient, biliClient)
+    }
+
+    @Test
+    fun `podcasts follow the card switch and stay quiet on the international home`() = homeTest {
+        val vm = createViewModel()
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals("the card is off", emptyList<String>(), podcastRequests.calls)
+
+        savedPodcastEnabled.value = true
+        runCurrent()
+        assertEquals("the hidden section is not requested", listOf("hot:all:0"), podcastRequests.calls)
+        val shown = vm.uiState.value.podcastSections.single()
+        assertEquals(HomePodcastSource.HOT to listOf(1L), shown.source to shown.section.items.map { it.id })
+
+        internationalEnabled.value = true
+        runCurrent()
+        vm.refreshNeteaseHome()
+        savedPodcastEnabled.value = false
+        savedPodcastEnabled.value = true
+        runCurrent()
+        assertEquals(1, podcastRequests.calls.size)
     }
 
     @Test

@@ -40,7 +40,7 @@ interface NeteasePodcastRequests {
     fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String
     suspend fun searchRadios(keyword: String, limit: Int): String
     fun searchPrograms(keyword: String, limit: Int): String
-    fun subscriptions(limit: Int, offset: Int): String
+    suspend fun subscriptions(limit: Int, offset: Int): String
     fun setSubscribed(radioId: Long, subscribed: Boolean): String
 }
 
@@ -68,7 +68,7 @@ class NeteaseClientPodcastRequests(private val client: NeteaseClient) : NeteaseP
     override fun searchPrograms(keyword: String, limit: Int): String =
         api("/search/voice/get", page(limit, 0) + mapOf("keyword" to keyword, "scene" to "normal"))
 
-    override fun subscriptions(limit: Int, offset: Int): String =
+    override suspend fun subscriptions(limit: Int, offset: Int): String =
         client.callWeApi("/djradio/get/subed", page(limit, offset) + ("total" to "true"))
 
     override fun setSubscribed(radioId: Long, subscribed: Boolean): String =

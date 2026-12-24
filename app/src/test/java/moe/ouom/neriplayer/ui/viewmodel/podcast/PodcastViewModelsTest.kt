@@ -1,0 +1,351 @@
+package moe.ouom.neriplayer.ui.viewmodel.podcast
+
+import android.app.Application
+import android.content.Context
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.OK
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.REJECTED
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.detail
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.episodes
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.found
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.foundEpisodes
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radio
+import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radios
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class)
+class PodcastViewModelsTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val requests = FakePodcastRequests(account = "a")
+    private val repository = NeteasePodcastRepository(requests, dispatcher)
+    private val readState = PodcastReadStateRepository(
+        ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("podcast-vm-test", Context.MODE_PRIVATE)
+    )
+    private val account = MutableStateFlow<String?>("a")
+    private var now = 0L
+    private val open = ArrayList<ViewModel>()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() {
+        open.forEach { it.viewModelScope.cancel() }
+        Dispatchers.resetMain()
+    }
+
+    private fun test(block: suspend TestScope.() -> Unit) = runTest(dispatcher) {
+        try {
+            block()
+        } finally {
+            open.forEach { it.viewModelScope.cancel() }
+        }
+    }
+
+    private fun library() = PodcastLibraryViewModel(repository, readState, account) { now }.also { open += it }
+    private fun discover() = PodcastDiscoverViewModel(repository).also { open += it }
+    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState) { now }.also { open += it }
+
+    private fun signIn(name: String?) {
+        requests.account = name
+        account.value = name
+    }
+
+    @Test
+    fun `subscriptions load once the library opens and count what is new`() = test {
+        requests.answer = { radios(1L, 2L, episodes = 10) }
+        val vm = library()
+        runCurrent()
+        assertEquals("nobody has opened the library", emptyList<String>(), requests.calls)
+
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(listOf(1L, 2L), vm.uiState.value.subscriptions?.map { it.id })
+        assertEquals("a first look has no backlog", emptyMap<Long, Int>(), vm.uiState.value.unread)
+
+        requests.answer = { radios(1L, 2L, episodes = 13) }
+        vm.refresh()
+        runCurrent()
+        assertEquals(mapOf(1L to 3, 2L to 3), vm.uiState.value.unread)
+
+        vm.markAllRead()
+        runCurrent()
+        assertEquals(emptyMap<Long, Int>(), vm.uiState.value.unread)
+    }
+
+    @Test
+    fun `coming back asks again only after half an hour`() = test {
+        val vm = library()
+        vm.enter(offlineMode = false)
+        runCurrent()
+        now += 10 * 60_000L
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(1, requests.calls.size)
+
+        now += 25 * 60_000L
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(2, requests.calls.size)
+    }
+
+    @Test
+    fun `offline and signed out send nothing`() = test {
+        val vm = library()
+        vm.enter(offlineMode = true)
+        vm.refresh()
+        runCurrent()
+        assertTrue(vm.uiState.value.signedIn)
+        assertNull(vm.uiState.value.subscriptions)
+        signIn(null)
+        vm.enter(offlineMode = false)
+        vm.refresh()
+        runCurrent()
+        assertFalse(vm.uiState.value.signedIn)
+        assertEquals(emptyList<String>(), requests.calls)
+    }
+
+    @Test
+    fun `switching the account replaces the list and stops the old request`() = test {
+        requests.answer = { if (requests.account == "a") awaitCancellation() else radios(7L) }
+        val vm = library()
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertTrue(vm.uiState.value.refreshing)
+        signIn("b")
+        runCurrent()
+        assertEquals(listOf(7L), vm.uiState.value.subscriptions?.map { it.id })
+        assertFalse(vm.uiState.value.refreshing)
+
+        signIn(null)
+        runCurrent()
+        assertNull(vm.uiState.value.subscriptions)
+    }
+
+    @Test
+    fun `a failed refresh keeps the list and gives the reason`() = test {
+        requests.answer = { radios(1L) }
+        val vm = library()
+        vm.enter(offlineMode = false)
+        runCurrent()
+        requests.answer = { REJECTED }
+        vm.refresh()
+        runCurrent()
+        assertNotNull(vm.uiState.value.error)
+        assertEquals(1, vm.uiState.value.subscriptions?.size)
+    }
+
+    @Test
+    fun `discover shows categories and recommendations without an account`() = test {
+        requests.account = null
+        requests.answer = { call ->
+            when (call) {
+                "categories" -> """{"code":200,"categories":[{"id":3,"name":"Stories"}]}"""
+                "recommended" -> radios(8L, 8L, 9L)
+                else -> radios(1L, 2L, more = true)
+            }
+        }
+        val vm = discover()
+        vm.enter(offlineMode = true)
+        runCurrent()
+        assertEquals(emptyList<String>(), requests.calls)
+
+        vm.enter(offlineMode = false)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(listOf("categories", "hot:all:0", "recommended"), requests.calls.sorted())
+        assertEquals("Stories", vm.uiState.value.categories.single().name)
+        assertEquals(listOf(8L, 9L), vm.uiState.value.recommended.map { it.id })
+        assertEquals(listOf(1L, 2L), vm.hot.value.items.map { it.id })
+
+        requests.answer = { call -> if (call == "hot:3:30") radios(5L) else radios(4L, more = true) }
+        vm.selectCategory(3L)
+        vm.selectCategory(3L)
+        assertEquals("the other category is gone at once", emptyList<Any>(), vm.hot.value.items)
+        runCurrent()
+        vm.loadMoreHot()
+        runCurrent()
+        assertEquals(listOf("hot:3:0", "hot:3:30"), requests.calls.takeLast(2))
+        assertEquals(listOf(4L, 5L), vm.hot.value.items.map { it.id })
+    }
+
+    @Test
+    fun `only the popular list reports that nothing could be loaded`() = test {
+        requests.answer = { REJECTED }
+        val vm = discover()
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertNotNull(vm.hot.value.error)
+        assertEquals(PodcastDiscoverUiState(), vm.uiState.value)
+
+        requests.answer = { radios(1L) }
+        vm.retryHot()
+        runCurrent()
+        assertEquals(1, vm.hot.value.items.size)
+    }
+
+    @Test
+    fun `typing waits for a pause and searches podcasts and episodes together`() = test {
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else foundEpisodes(5L) }
+        val vm = discover()
+        vm.search("n")
+        advanceTimeBy(200)
+        vm.search("night ")
+        advanceTimeBy(401)
+        runCurrent()
+        assertEquals(listOf("search episodes:night", "search radios:night"), requests.calls.sorted())
+        assertEquals(listOf(1L), vm.search.value.radios.map { it.id })
+        assertEquals(listOf(1005L), vm.search.value.programs.map { it.songId })
+        assertFalse(vm.search.value.searching)
+
+        vm.search("  ")
+        assertEquals(PodcastSearchUiState(query = "  "), vm.search.value)
+    }
+
+    @Test
+    fun `one working search is enough and a full failure can be retried`() = test {
+        requests.answer = { call -> if (call.startsWith("search radios")) REJECTED else foundEpisodes(5L) }
+        val vm = discover()
+        vm.search("night")
+        advanceTimeBy(401)
+        runCurrent()
+        assertNull(vm.search.value.error)
+        assertEquals(1, vm.search.value.programs.size)
+
+        requests.answer = { REJECTED }
+        vm.retrySearch()
+        runCurrent()
+        assertNotNull(vm.search.value.error)
+
+        vm.search("")
+        val before = requests.calls.size
+        vm.retrySearch()
+        runCurrent()
+        assertEquals("nothing to search for", before, requests.calls.size)
+    }
+
+    private fun answerDetail(subscribed: Boolean = false, episodes: Int = 10): suspend (String) -> String = { call ->
+        when {
+            call.startsWith("radio") -> detail(radio(1L, episodes).copy(description = "About", subscribed = subscribed))
+            call.startsWith("programs") -> episodes(5L, 6L)
+            call == "subscriptions" -> radios(1L, 2L, episodes = episodes)
+            else -> OK
+        }
+    }
+
+    @Test
+    fun `a podcast opens with its description and episodes and asks again after five minutes`() = test {
+        requests.answer = answerDetail()
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = true)
+        runCurrent()
+        assertEquals(emptyList<String>(), requests.calls)
+
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("About", vm.uiState.value.radio.description)
+        assertEquals(listOf(1005L, 1006L), vm.programs.value.items.map { it.songId })
+
+        now += 4 * 60_000L
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(2, requests.calls.size)
+        now += 2 * 60_000L
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(4, requests.calls.size)
+    }
+
+    @Test
+    fun `the order can be turned around`() = test {
+        requests.answer = answerDetail()
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        vm.setOldestFirst(true)
+        vm.setOldestFirst(true)
+        runCurrent()
+        assertEquals(listOf("programs:1:0:newest", "programs:1:0:oldest"), requests.calls.filter { it.startsWith("programs") })
+        assertTrue(vm.uiState.value.oldestFirst)
+    }
+
+    @Test
+    fun `opening a subscribed podcast clears its updates`() = test {
+        requests.answer = answerDetail(subscribed = true, episodes = 10)
+        val library = library()
+        library.enter(offlineMode = false)
+        runCurrent()
+        requests.answer = answerDetail(subscribed = true, episodes = 14)
+        library.refresh()
+        runCurrent()
+        assertEquals(mapOf(1L to 4, 2L to 4), library.uiState.value.unread)
+
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = true)
+        runCurrent()
+        assertEquals(mapOf(2L to 4), library.uiState.value.unread)
+        assertTrue(vm.uiState.value.subscribed)
+    }
+
+    @Test
+    fun `subscribing shows up in the library and a refusal puts the button back`() = test {
+        requests.answer = answerDetail()
+        val library = library()
+        library.enter(offlineMode = false)
+        val vm = detailOf(3L)
+        runCurrent()
+        val failures = ArrayList<UiText>()
+        vm.toggleSubscription(onSignedOut = { error("signed in") }, onFailed = failures::add)
+        runCurrent()
+        assertTrue(vm.uiState.value.subscribed)
+        assertFalse(vm.uiState.value.changingSubscription)
+        assertEquals(listOf(3L, 1L, 2L), library.uiState.value.subscriptions?.map { it.id })
+
+        requests.answer = { REJECTED }
+        vm.toggleSubscription(onSignedOut = { error("signed in") }, onFailed = failures::add)
+        runCurrent()
+        assertEquals("unsubscribe:3", requests.calls.last())
+        assertEquals(1, failures.size)
+        assertTrue("still subscribed", vm.uiState.value.subscribed)
+    }
+
+    @Test
+    fun `subscribing needs an account`() = test {
+        requests.account = null
+        val vm = detailOf(1L)
+        var asked = 0
+        vm.toggleSubscription(onSignedOut = { asked++ }, onFailed = { error("not sent") })
+        runCurrent()
+        assertEquals(1, asked)
+        assertEquals(emptyList<String>(), requests.calls)
+    }
+}

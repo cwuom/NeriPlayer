@@ -46,11 +46,11 @@ class HomeSectionOrderTest {
     fun radarPrecedesTrendingUnlessTheUserSavedAnotherOrder() {
         val defaults = HomeMajorSectionIds.DEFAULT_ORDER
         assertEquals(
-            listOf("continue", "radar", "trending", "recommended", "bilibili"),
+            listOf("continue", "radar", "trending", "recommended", "podcast", "bilibili"),
             parseHomeSectionOrder(null, defaults)
         )
         val saved = listOf("continue", "trending", "radar", "recommended", "bilibili")
-        assertEquals(saved, parseHomeSectionOrder(encodeHomeSectionOrder(saved), defaults))
+        assertEquals("a section added later goes last", saved + "podcast", parseHomeSectionOrder(encodeHomeSectionOrder(saved), defaults))
     }
 
     @Test
@@ -60,7 +60,7 @@ class HomeSectionOrderTest {
             HomeMajorSectionIds.DEFAULT_ORDER
         )
         assertEquals(
-            listOf("radar", "continue", "trending", "recommended", "bilibili"),
+            listOf("radar", "continue", "trending", "recommended", "podcast", "bilibili"),
             parsed
         )
     }
