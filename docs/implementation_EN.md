@@ -410,7 +410,7 @@ Mods are JavaScript scripts that users install themselves, either one `.js` file
 - **Entry point**: `ModManager` installs mods, turns them on and off, grants permissions and reads their settings. The rest of the app talks only to it.
 - **ZIP packages**: `pack` reads and writes them and checks paths, counts, sizes and digests. Files refer to each other with standard `import`, only inside their own package, and an error names the file and the line.
 - **Isolation**: every script runs in a separate `isolatedProcess` with its own thread, engine and memory limit. That process has no network or file access and exits after about 2 idle minutes.
-- **Permissions**: every request goes to `ModBroker` in the main process, which decides by the permissions granted at that moment and caches nothing. Credentials are never passed to a script.
+- **Permissions**: every request goes to `ModBroker` in the main process, which decides by the permissions granted at that moment and caches nothing. The credentials of accounts the app itself is signed in to (platforms, music servers and sync) are never passed to a script. The source of a mod is different: it receives what the user types into its sign-in form and the result of a QR code or web sign-in.
 - **Hooks**: playback, lyrics, search, downloads, playlists and Home ask mods through `ModHooks`. Without a subscriber this costs one read of a bit mask.
 - **Looks**: `ModAppearance` merges backgrounds, effects, icons, theme colors and texts into immutable data that the interface draws. No script runs while drawing.
 - **Sources**: mod sources appear in Explore, Library and search like the built-in platforms. `SourceOrderSettings` stores their order.
