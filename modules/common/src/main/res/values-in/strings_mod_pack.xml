@@ -87,5 +87,5 @@
     <string name="mod_status_crashed">Dinonaktifkan setelah aplikasi berhenti</string>
     <string name="mod_crashed_message">Mod ini kemungkinan besar membuat aplikasi berhenti, jadi dinonaktifkan: %1$s</string>
     <string name="mod_crash_suspects">Dipakai saat aplikasi berhenti: %1$s</string>
-    <string name="mod_crash_disable_suspects">Nonaktifkan mod ini</string>
+    <string name="mod_crash_disable_suspects">Nonaktifkan semua mod ini</string>
 </resources>

@@ -9,9 +9,9 @@ import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
 
-/** 和 [report] 那次崩溃有关的模组 */
+/** 和 [report] 那次崩溃有关的模组。[guilty] 是查清楚了、要停用的那个 */
 @Serializable
-internal data class ModSuspects(val report: String, val mods: Set<String>)
+internal data class ModSuspects(val report: String, val mods: Set<String>, val guilty: String? = null)
 
 /** 模组目录里和崩溃有关的两个文件。读写磁盘 */
 internal open class ModCrashFiles(val directory: File) {

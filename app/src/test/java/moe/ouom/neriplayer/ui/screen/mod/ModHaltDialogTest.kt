@@ -45,7 +45,9 @@ class ModHaltDialogTest {
         val news = MutableStateFlow(listOf(crashed))
         val manager = mock(ModManager::class.java)
         `when`(manager.haltNews).thenReturn(news)
-        `when`(manager.haltsSeen()).then { news.value = emptyList() }
+        // 关掉的同时又停用了一个
+        `when`(manager.haltsSeen(listOf(crashed))).then { news.value = listOf(faulty) }
+        `when`(manager.haltsSeen(listOf(faulty))).then { news.value = emptyList() }
         rule.setContent {
             NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "885522", uiStyle = UiStyle.Clean) { ModHaltHost(manager) }
         }
@@ -54,6 +56,9 @@ class ModHaltDialogTest {
         rule.onNodeWithText(text(CoreCommonR.string.mod_halt_kept)).assertExists()
         rule.onNodeWithText(text(CoreCommonR.string.mod_halt_close)).performClick()
         rule.onNodeWithText(text(CoreCommonR.string.mod_halt_title, "雪花")).assertDoesNotExist()
+        rule.onNodeWithText(text(CoreCommonR.string.mod_halt_title, "示例 音源")).assertExists()
+        rule.onNodeWithText(text(CoreCommonR.string.mod_halt_close)).performClick()
+        rule.onNodeWithText(text(CoreCommonR.string.mod_halt_close)).assertDoesNotExist()
     }
 
     @Test

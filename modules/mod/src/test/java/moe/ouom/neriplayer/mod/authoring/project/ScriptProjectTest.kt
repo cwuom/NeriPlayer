@@ -87,6 +87,17 @@ class ScriptProjectTest {
         )
     }
 
+    /** 没有写分号时，加一减一后面换行就是下一句。漏掉的话，给那个文件改名时这里不会跟着改 */
+    @Test
+    fun aStatementAfterCountingUpIsReadToo() {
+        for (step in listOf("count++", "count--", "count++ ", "a + count++")) {
+            val links = links("let count = 0, a = 1\nexport const b = $step\nimport('./other.js')\nexport const c = 1")
+            assertEquals(step, listOf("./other.js") to listOf("b", "c"), links.imports.map(ScriptImport::path) to links.exports.toList())
+        }
+        assertEquals("the sum goes on in the next line", listOf("b", "c"), links("export const b = 1 +\nfunction () {}, c = 2").exports.toList())
+        assertEquals(listOf("b", "c"), links("export const b = count+++\nfunction () {}, c = 2").exports.toList())
+    }
+
     @Test
     fun permissionsAndHostsOfEveryFileGoIntoTheOneHeader() {
         val project = project(

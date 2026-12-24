@@ -25,7 +25,12 @@ class EffectLedgerTest {
     private var full = false
     private var writes = 0
 
-    private fun reopen() = EffectLedger(file, { now }) { text ->
+    private var trying = emptySet<String>()
+
+    /** 磁盘上那份说谁还在试运行 */
+    private fun onDisk(): Set<String> = EffectLedger(file.copyTo(File(folder.root, "copy.json"), overwrite = true)).load()
+
+    private fun reopen() = EffectLedger(file, { now }, { trying = it }) { text ->
         writes++
         if (full) throw IOException("no space left")
         file.writeText(text)
@@ -86,11 +91,12 @@ class EffectLedgerTest {
         writes = 0
         repeat(20) { ledger.finish("a.a/snow/1", passed = true) }
         assertEquals("not written again and again while the disk is full", 1, writes)
-        assertEquals("still on trial as far as the disk knows", setOf("a.a"), EffectLedger(file).trying())
+        assertEquals("still on trial as far as the disk knows", setOf("a.a/snow/1"), onDisk())
+        assertTrue("a crash from now on is not its fault", trying.isEmpty())
         full = false
         now += 31_000_000_000L
         assertTrue(ledger.begin("a.a/snow/1"))
-        assertEquals("shown again after it passed", emptySet<String>(), EffectLedger(file).trying())
+        assertEquals("shown again after it passed", emptySet<String>(), onDisk())
         assertTrue(reopen().second.isEmpty())
     }
 
@@ -104,6 +110,44 @@ class EffectLedgerTest {
         full = false
         assertFalse(file.exists())
         assertTrue(reopen().second.isEmpty())
+    }
+
+    /** 一个通过了却写不进去，不能连累还在试运行的另一个：它把应用弄崩时要查得到 */
+    @Test
+    fun aRecordOthersStillNeedIsKept() {
+        val (ledger, _) = reopen()
+        assertTrue(ledger.begin("a.a/snow/1") && ledger.begin("a.b/rain/1"))
+        full = true
+        ledger.finish("a.a/snow/1", passed = true)
+        assertTrue("a.b/rain/1" in onDisk())
+        assertEquals(setOf("a.b"), trying)
+        ledger.finish("a.b/rain/1", passed = true)
+        assertFalse("nobody needs it any more", file.exists())
+    }
+
+    /** 上次没收尾的刚要改记成停掉就写不进去了，旧的那份是唯一的依据 */
+    @Test
+    fun anInterruptedTrialIsNotLostWhenTheDiskIsFull() {
+        reopen().first.begin("a.a/snow/1")
+        full = true
+        repeat(2) { assertEquals(setOf("a.a/snow/1"), reopen().first.stopped.value) }
+        full = false
+        assertEquals(setOf("a.a/snow/1"), reopen().first.stopped.value)
+    }
+
+    @Test
+    fun whoIsOnTrialIsToldRightAway() {
+        val (ledger, _) = reopen()
+        ledger.begin("a.a/snow/1")
+        ledger.begin("a.a/rain/1")
+        assertEquals(setOf("a.a"), trying)
+        ledger.finish("a.a/snow/1", passed = true)
+        assertEquals("the other one is still on trial", setOf("a.a"), trying)
+        ledger.stop("a.a/rain/1")
+        assertTrue(trying.isEmpty())
+        full = true
+        assertFalse(ledger.begin("a.b/snow/1"))
+        assertTrue("it is not drawn then", trying.isEmpty())
     }
 
     /** 空间满了的时候，别的效果试运行，不能让以前停掉的又自己跑起来 */
