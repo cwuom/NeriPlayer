@@ -34,8 +34,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import moe.ouom.neriplayer.mod.authoring.ScriptSuggestion
-import moe.ouom.neriplayer.mod.authoring.SuggestionKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptSuggestion
+import moe.ouom.neriplayer.mod.authoring.script.SuggestionKind
 
 /** 一眼看出补全出来的是函数、对象的一项还是一段代码 */
 @Composable
@@ -49,6 +49,7 @@ internal fun SuggestionMark(kind: SuggestionKind) {
         SuggestionKind.Local -> "x" to colors.onSurfaceVariant
         SuggestionKind.Keyword -> "k" to colors.onSurfaceVariant
         SuggestionKind.Snippet -> "≡" to colors.secondary
+        SuggestionKind.Import -> "↳" to colors.primary
     }
     Box(Modifier.size(20.dp).background(tint.copy(alpha = 0.14f), RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
         Text(mark, style = MaterialTheme.typography.labelMedium, fontFamily = FontFamily.Monospace, color = tint)

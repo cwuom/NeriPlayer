@@ -90,18 +90,16 @@ fun List<LyricEntry>.toEditableLyricsText(): String {
     if (isEmpty()) {
         return ""
     }
-    return joinToString("\n") { entry ->
-        if (entry.words.isNullOrEmpty()) {
-            entry.toLrcText()
-        } else {
-            entry.toYrcText()
-        }
-    }
+    // 有一行带逐字时间，读回来时整份都按逐字格式解析，普通行也要写成这种格式才不会丢
+    val wordTimed = any { !it.words.isNullOrEmpty() }
+    return joinToString("\n") { entry -> entry.onOneLine().let { if (wordTimed) it.toYrcText() else it.toLrcText() } }
 }
 
-/** 用来存下来再读：只要有一行带逐字时间，读的时候就只认逐字格式的行，所以没有字的行也写成那种行头 */
-fun List<LyricEntry>.toStoredLyricsText(): String =
-    if (none { !it.words.isNullOrEmpty() }) toEditableLyricsText() else joinToString("\n") { it.toYrcText() }
+/** 用来存下来再读，写法和给用户编辑的一样，读回来不会少行 */
+fun List<LyricEntry>.toStoredLyricsText(): String = toEditableLyricsText()
+
+/** 没有时间的续行读回来时会被丢掉，换成空格留在同一行；字数不变，逐字时间才对得上 */
+private fun LyricEntry.onOneLine(): LyricEntry = copy(text = text.replace('\r', ' ').replace('\n', ' '))
 
 fun resolvePreferredLyricContent(
     matchedLyric: String?,

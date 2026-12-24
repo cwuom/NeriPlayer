@@ -2,7 +2,7 @@
 
 # Mod developer guide
 
-This page describes all of API level 1, feature by feature. If this is your first mod, read the [README](./README_EN.md#your-first-mod) first. For permissions and safe coding, see [Security](./security_EN.md).
+This page describes all of API level 1, feature by feature. If this is your first mod, read the [README](./README_EN.md#your-first-mod) first. For permissions and safe coding, see [Security](./security_EN.md). [Mods made of several files](./packages_EN.md) explains how to split a mod and how its files use each other.
 
 - [1. Manifest](#1-manifest)
 - [2. How scripts run](#2-how-scripts-run)
@@ -24,7 +24,7 @@ This page describes all of API level 1, feature by feature. If this is your firs
 
 ## 1. Manifest
 
-The comment block at the very top of the file is the manifest. From this comment alone the app knows the mod's name and the permissions it needs. It does not have to run the code first.
+The comment block at the very top of the file is the manifest. In a mod of several files it belongs into `mod.js`. From this comment alone the app knows the mod's name and the permissions it needs. It does not have to run the code first.
 
 ```js
 /**
@@ -37,7 +37,7 @@ The comment block at the very top of the file is the manifest. From this comment
  * @description What it does, in one sentence
  * @description:zh 一句话说清楚它做什么
  * @homepage https://example.com/my-mod
- * @update https://example.com/my-mod.js
+ * @update https://example.com/my-mod.zip
  * @color #4FA3D9
  * @icon M12 2L22 20H2Z
  * @permission network api.example.com *.cdn.example.com
@@ -52,13 +52,13 @@ The comment block at the very top of the file is the manifest. From this comment
 | `@id` | Yes | Segments of lowercase letters, digits, `-` and `_`, joined by dots. At least two segments, at most 64 characters. Do not change it after release, because a changed ID is a different mod. IDs starting with `neri.` are reserved for the mods that come with the app |
 | `@name` | Yes | The displayed name |
 | `@version` `@author` `@description` `@homepage` | No | Shown in the list and on the details page. At most 256 characters each |
-| `@update` | No | The https address of new versions, used when the user taps **Check for updates** |
+| `@update` | No | The https address of new versions, a `.zip` or a `.js`, used when the user taps **Check for updates** |
 | `@permission` | No | One per line, see the [permission table](./security_EN.md#permissions). `network` is followed by host names |
 | `@setting` | No | One setting per line, see [section 3](#3-settings) |
 | `@icon` | No | The icon shown in the list: an SVG path on a 24×24 canvas. Overlapping parts are cut out. With `stroke=1.8 ` in front, only the lines are drawn. Without it, the first character of the name is shown |
 | `@color` | No | The icon color, written as `#RRGGBB`. Only the hue is used. The app picks the lightness to suit the light or dark theme |
 
-**Multiple languages.** Add `:language` to `@name`, `@description`, `@author` or `@homepage` and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. All other tags are the same in every language, so permissions and hosts never change with it. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), then `:en` when the interface is not in Chinese, and falls back to the one without a language. The app has 15 interface languages; Chinese and English texts are enough for everyone to understand a mod. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way.
+**Multiple languages.** Add `:language` to `@name`, `@description`, `@author` or `@homepage` and it is used when the interface is in that language, for example `@name:en` or `@description:zh-TW`. All other tags are the same in every language, so permissions and hosts never change with it. The app looks for the full tag first (`zh-TW`), then the main language (`zh`), then `:en` when the interface is not in Chinese, and falls back to the one without a language. The app has 15 interface languages; Chinese and English texts are enough for everyone to understand a mod. `title` and `description` in a setting's JSON can be written as `"title:en"` in the same way. Mods of several files can write `%key%` and keep the texts in the [`i18n` folder](./packages_EN.md#4-texts-and-translations).
 
 **How to write hosts.**
 
@@ -86,7 +86,7 @@ Four rules follow from this:
 - Variables last only for the current run. Store anything you want to keep in `neri.storage`.
 - Synchronous code in a callback must not take more than 4 seconds, or it is interrupted. After 3 timeouts or out-of-memory failures within 10 minutes, the mod is turned off automatically. Time spent waiting for the network does not count.
 
-The runtime is QuickJS. It supports ES2023 syntax and the standard library, but has no `Intl`. There is no DOM and there are no built-in Node.js modules. `eval`, `new Function` and `import()` are not available. `console`, `setTimeout`, `setInterval` (250 ms at the shortest) and the matching clear functions can be used directly.
+The runtime is QuickJS. It supports ES2023 syntax and the standard library, but has no `Intl`. There is no DOM and there are no built-in Node.js modules. `eval` and `new Function` are not available, and `import` only reads [files of the same package](./packages_EN.md#3-use-other-files). `console`, `setTimeout`, `setInterval` (250 ms at the shortest) and the matching clear functions can be used directly.
 
 Use `neri.has('feature name')` to check whether the app has a feature. Examples are `'ui.icon'` and `'source.explore'`. All names are listed under `Feature` in [neri-mod.d.ts](./neri-mod.d.ts).
 
@@ -1391,6 +1391,19 @@ You write the same for every phone, and the app does what the phone is capable o
 
 At most 16 parts and 1 second of vibration at a time, 2 seconds with the pauses, and 3 seconds of vibration within any 10. Beyond that it resolves to `false`. A new one takes over from one that has not finished. Nothing happens when the user turned vibration off in the app, or touch vibration off in the system.
 
+### Sounds
+
+Permission: `ui.sound`. Feature name: `ui.sound`. A sound is a file of the package, so only ZIP mods can use it. Resolves to whether it played.
+
+```js
+await neri.ui.sound('assets/bell.ogg')
+await neri.ui.sound('assets/bell.ogg', { volume: 0.4 })   // 0 to 1, 1 by default
+```
+
+It follows the volume of the system sounds and neither pauses nor lowers the music. With the phone on silent nothing plays and the result is `false`.
+
+`ogg` `opus` `mp3` `m4a` `aac` `wav` and `flac` work, up to 10 seconds and 1 MB each. ogg is the smallest, a bell takes a few KB. One sound plays at a time, a new one takes over. At most 10 play within 10 seconds, after that the result is `false`. A complete example is [favorite-chime](./examples/favorite-chime).
+
 For more content, switches or a list of songs, make a page of your own: [Pages, title bar buttons and tabs](./pages_EN.md).
 
 ## 10. Icons
@@ -1641,10 +1654,10 @@ The standard `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder`, `atob` and 
 
 Users see the same page, so do only what your `@description` says. It holds no contents, address parameters, form values or sign-in data, and no error text of your script, only the line number. A script can neither read nor change it.
 
-**Write on a computer.** Put [neri-mod.d.ts](./neri-mod.d.ts) next to your script and create a `jsconfig.json`. VS Code then offers completion and type checking:
+**Write on a computer.** Put [neri-mod.d.ts](./neri-mod.d.ts) and this `jsconfig.json` into the folder of your mod. VS Code then offers completion and type checking. [pack.py](./packages_EN.md#7-write-on-a-computer) checks the mod, packs it and sends it to the phone:
 
 ```json
-{ "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+{ "compilerOptions": { "checkJs": true, "strict": false, "lib": ["ES2023"], "module": "esnext", "moduleResolution": "bundler", "types": [] }, "include": ["**/*.js", "neri-mod.d.ts"] }
 ```
 
 **When a permission is not allowed.** After a tap on a menu item or button the app [asks the user once](#asking-for-a-permission-or-an-option). When they refuse, or nobody is waiting, the matching call throws an error whose `error.code` is `denied:` followed by the permission name.
@@ -1675,6 +1688,7 @@ try {
 | Item | Limit |
 |---|---|
 | Script size | 2 million characters |
+| Mods made of several files | 512 files, 32 MB together when unpacked, see [limits of packages](./packages_EN.md#9-limits) |
 | Memory | 48 MB per mod |
 | Handed to the app at once | What a handler returns and what a call is given, 8 MB as JSON. Past that, only this one call fails |
 | One stretch of synchronous code | 8 seconds at startup, then 4 seconds per callback |

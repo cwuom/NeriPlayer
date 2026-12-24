@@ -59,6 +59,7 @@ class ModServers internal constructor(
     private val ports: ModPorts,
     private val log: (modId: String, level: Char, message: String) -> Unit,
     private val limits: ServerLimits = ServerLimits(),
+    private val read: (modId: String, path: String) -> ByteArray? = { _, _ -> null },
     private val ask: suspend (modId: String, request: JsonObject) -> JsonElement
 ) {
     private class Plan(val modId: String, val spec: ModServerSpec, val lan: Boolean) {
@@ -160,7 +161,9 @@ class ModServers internal constructor(
         if (spec.port in ports.reserved()) return ModServerProblem.Reserved
         // 一个只在本机、一个开给局域网时，有的系统会让两个都监听成功
         if (listening.values.any { it.port == spec.port }) return ModServerProblem.InUse
-        val server = ModHttpServer(spec, plan.lan, { keys.of(modId) }, ports, limits, { level, message -> log(modId, level, message) }) { ask(modId, it) }
+        val server = ModHttpServer(
+            spec, plan.lan, { keys.of(modId) }, ports, limits, { level, message -> log(modId, level, message) }, { read(modId, it) }
+        ) { ask(modId, it) }
         try {
             // 密钥存不下来就不开，不然每次重启都会变
             if (!spec.open) keys.of(modId)

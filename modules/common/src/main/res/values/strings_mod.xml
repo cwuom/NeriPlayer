@@ -62,7 +62,7 @@
     <string name="mod_action_update">Update</string>
     <string name="mod_installed">\"%1$s\" installed</string>
     <string name="mod_installed_with_error">\"%1$s\" was installed but failed to run. See its log for details</string>
-    <string name="mod_url_hint">Enter an https link to the script file. Its permissions are shown first and nothing runs until you confirm</string>
+    <string name="mod_url_hint">Enter an https link to a mod, a ZIP or a .js file. Its permissions are shown first and nothing runs until you confirm</string>
     <string name="mod_url_load">Load</string>
     <string name="mod_url_must_be_https">Only https links are supported</string>
     <string name="mod_load_failed">Could not complete: %1$s</string>

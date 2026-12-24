@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.core.player.policy.progress.LONG_FORM_PLAYBACK_MIN_DU
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackPositionForPersistence
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackResumePosition
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 
 interface PlaybackProgressPort {
     fun rememberLongFormEnabled(): Boolean
@@ -80,7 +81,7 @@ class PlaybackProgressOwner(
         requestedPositionMs: Long,
         allowRememberedPosition: Boolean
     ): Long {
-        val requested = requestedPositionMs.coerceAtLeast(0L)
+        val requested = song.fixedTimeMs(requestedPositionMs.coerceAtLeast(0L))
         if (!allowRememberedPosition || !port.rememberLongFormEnabled() ||
             song.durationMs < LONG_FORM_PLAYBACK_MIN_DURATION_MS) return requested
         return resolveLongFormPlaybackResumePosition(

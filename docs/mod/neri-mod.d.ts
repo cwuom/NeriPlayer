@@ -1,8 +1,7 @@
 /**
  * NeriPlayer 模组接口，第 1 级
  *
- * 只用于编辑器补全和类型检查，不参与运行。把这个文件放在脚本旁边，再新建一个 jsconfig.json：
- *   { "compilerOptions": { "checkJs": true, "lib": ["ES2023"], "types": [] }, "include": ["*.js", "neri-mod.d.ts"] }
+ * 只用于编辑器补全和类型检查，不参与运行。和 docs/mod/tools/jsconfig.json 一起放在模组的文件夹里，打包和安装时会略过
  */
 
 declare namespace Neri {
@@ -29,11 +28,12 @@ declare namespace Neri {
     | 'audio.notch' | 'audio.delay' | 'audio.chorus' | 'audio.reverb' | 'audio.compressor' | 'audio.limiter' | 'audio.saturation'
     | 'audio.tremolo' | 'audio.width' | 'audio.balance' | 'audio.pan' | 'audio.channels' | 'audio.crossfeed'
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
-    | 'permissions' | 'settings.request' | 'ui.vibrate' | 'player.volume'
+    | 'permissions' | 'settings.request' | 'ui.vibrate' | 'ui.sound' | 'player.volume'
     | 'gesture' | 'ui.show'
     | 'ui.page' | 'ui.button' | 'ui.tab' | 'ui.blocks'
     | 'ui.home' | 'ui.homeSections'
     | 'ui.card' | 'menu.targets'
+    | 'packages' | 'assets' | 't'
 
   /** 写在清单里的 @permission */
   type Permission =
@@ -42,7 +42,7 @@ declare namespace Neri {
     | 'library.read' | 'library.write' | 'platform.read' | 'platform.write' | 'server' | 'server.lan'
     | 'ui.menu' | 'ui.toast' | 'ui.dialog' | 'ui.share' | 'ui.background' | 'ui.effect' | 'ui.icon' | 'ui.theme' | 'ui.text'
     | 'history.read' | 'downloads.read' | 'downloads.write'
-    | 'ui.vibrate' | 'player.volume'
+    | 'ui.vibrate' | 'ui.sound' | 'player.volume'
     | 'device.state' | 'history.modify' | 'ui.gesture'
     | 'ui.page' | 'ui.bar'
     | 'ui.home'
@@ -550,13 +550,15 @@ declare namespace Neri {
     bytes(): Uint8Array
   }
 
-  /** json、html、text、bytes 和 stream 只写一个。内容最多 5 MB */
+  /** json、html、text、file、bytes 和 stream 只写一个。内容最多 5 MB，file 不受这个限制 */
   interface ServerContent {
     /** 默认 200 */
     status?: number
     headers?: Record<string, string | number>
     json?: unknown
     html?: string
+    /** 包里的文件，例如 'www/index.html'。应用直接读，没有时回答 404 */
+    file?: string
     text?: string
     bytes?: Uint8Array | ArrayBuffer
     /** 内容类型，例如 image/png */
@@ -1663,6 +1665,17 @@ declare namespace Neri {
       push(channel: string, data: unknown): Promise<number>
     }
     readonly http: { fetch(url: string, options?: RequestOptions): Promise<Response> }
+    /** 取 i18n 文件夹里写好的文字，跟着界面语言走。{name} 换成 values.name，键没有写过时原样返回 */
+    t(key: string, values?: Record<string, unknown>): string
+    /** 模组包里的文件。路径从包的根目录算起，用到时才读，每次最多 4 MB */
+    readonly assets: {
+      list(folder?: string): string[]
+      has(path: string): boolean
+      text(path: string): Promise<string>
+      json(path: string): Promise<any>
+      /** 图片、声音和字体用这个 */
+      bytes(path: string): Promise<Uint8Array>
+    }
     /** 一共 1 MB，卸载时删除 */
     readonly storage: {
       get(key: string): Promise<any>
@@ -1849,6 +1862,11 @@ declare namespace Neri {
       vibrate(pattern?: Feel | Vibration | (Feel | Exclude<Vibration, { curve: CurvePoint[] }>)[] | number | number[]): Promise<boolean>
       /** 这台手机能震出什么。不看也能用，应用会挑最接近的 */
       haptics(): Promise<Haptics>
+      /**
+       * 响一下包里的短提示音，例如 'assets/bell.ogg'。跟着手机的提示音音量走，不打断正在放的歌。
+       * 最长 10 秒、最大 1 MB，volume 从 0 到 1。返回有没有响，手机静音或者响得太多时是 false
+       */
+      sound(path: string, options?: { volume?: number }): Promise<boolean>
       /** 打开应用自己的一页：播放页、全屏封面、歌词或播放队列。没有在放歌时什么也不做 */
       show(page: 'player' | 'cover' | 'lyrics' | 'queue'): Promise<void>
       /** 传 null 取消 */
@@ -1950,3 +1968,12 @@ declare class TextDecoder {
   constructor(encoding?: string)
   decode(data?: ArrayBuffer | ArrayBufferView): string
 }
+
+// 模组包里的文件：import look from './looks/wave.agsl' 得到文字，.json 得到解析好的内容
+declare module '*.agsl' { const text: string; export default text }
+declare module '*.glsl' { const text: string; export default text }
+declare module '*.html' { const text: string; export default text }
+declare module '*.css' { const text: string; export default text }
+declare module '*.svg' { const text: string; export default text }
+declare module '*.txt' { const text: string; export default text }
+declare module '*.json' { const value: any; export default value }

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -12,15 +13,21 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtistInfo
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.platform.subsonic.repository.songsKey
 
 data class ServerArtistDetailState(
     val artist: ServerArtist? = null,
     val revision: Long? = null,
     val albums: List<ServerAlbum> = emptyList(),
     val loading: Boolean = false,
-    val error: Int? = null
+    val error: Int? = null,
+    val info: ServerArtistInfo? = null,
+    /** 服务器给得出热门歌曲时才有，打开后按普通歌曲列表展示 */
+    val topSongs: ServerAlbum? = null
 )
 
 class ServerArtistDetailViewModel(
@@ -29,6 +36,8 @@ class ServerArtistDetailViewModel(
     private val mutableState = MutableStateFlow(ServerArtistDetailState())
     val state = mutableState.asStateFlow()
     private var request: Job? = null
+    private var relatedRequest: Job? = null
+    private var relatedLoaded = false
     private var accountsRequest: Job? = null
     private var version = 0L
     private var accountsReady = false
@@ -62,6 +71,7 @@ class ServerArtistDetailViewModel(
             mutableState.value = state.value.copy(artist = artist)
         } else {
             request?.cancel()
+            forgetRelated()
             version++
             mutableState.value = ServerArtistDetailState(artist = artist, loading = true)
         }
@@ -102,17 +112,19 @@ class ServerArtistDetailViewModel(
         if (profile == null) {
             NPLogger.w("ServerArtistDetail", "Server account no longer available: profile=${artist.profileId}, artist=${artist.id}")
             request?.cancel()
+            forgetRelated()
             version++
             mutableState.value = snapshot.copy(
                 revision = null, albums = emptyList(), loading = false,
-                error = CoreCommonR.string.server_unavailable
+                error = CoreCommonR.string.server_unavailable, info = null, topSongs = null
             )
         } else if (snapshot.revision != profile.revision) {
             request?.cancel()
+            forgetRelated()
             version++
             mutableState.value = snapshot.copy(
-                artist = artist.copy(fallbackCoverUrl = null),
-                revision = profile.revision, albums = emptyList(), loading = true, error = null
+                artist = artist.copy(fallbackCoverUrl = null), revision = profile.revision,
+                albums = emptyList(), loading = true, error = null, info = null, topSongs = null
             )
             load(force = false)
         }
@@ -145,6 +157,7 @@ class ServerArtistDetailViewModel(
                 val updated = repository.cachedArtist(page.artists.singleOrNull() ?: artist)
                 if (!isCurrent(requestVersion, artist, revision)) return@launch
                 mutableState.value = state.value.copy(artist = updated, albums = page.albums, loading = false, error = null)
+                loadRelated(updated, revision, force)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -153,6 +166,38 @@ class ServerArtistDetailViewModel(
                 mutableState.value = state.value.copy(loading = false, error = subsonicErrorMessageRes(error))
             }
         }
+    }
+
+    /** 简介、相似歌手和热门歌曲要等服务器去问外部服务，单独加载，失败也不影响专辑列表 */
+    private fun loadRelated(artist: ServerArtist, revision: Long, force: Boolean) {
+        if (!force && relatedLoaded) return
+        forgetRelated()
+        val requestVersion = version
+        val top = ServerAlbum(artist.profileId, artist.id, artist.name, "", artist.coverUrl, 0, ServerCollectionKind.TOP_SONGS)
+        relatedRequest = viewModelScope.launch {
+            val info = async { optional("artist info") { repository.artistInfo(artist) }?.also { info ->
+                if (isCurrent(requestVersion, artist, revision)) mutableState.value = state.value.copy(info = info)
+            } }
+            val songs = async { optional("top songs") { repository.browse(repository.songsKey(top), force).songs }?.also { songs ->
+                if (isCurrent(requestVersion, artist, revision)) mutableState.value =
+                    state.value.copy(topSongs = if (songs.isEmpty()) null else top.copy(songCount = songs.size))
+            } }
+            // 有一项没读到，下次进入页面时再试
+            val complete = info.await() != null && songs.await() != null
+            if (complete && isCurrent(requestVersion, artist, revision)) relatedLoaded = true
+        }
+    }
+
+    private fun forgetRelated() {
+        relatedRequest?.cancel()
+        relatedLoaded = false
+    }
+
+    private suspend fun <T> optional(what: String, load: suspend () -> T): T? = try { load() }
+    catch (cancelled: CancellationException) { throw cancelled }
+    catch (error: Exception) {
+        NPLogger.fallback("ServerArtistDetail", "Load $what failed", error)
+        null
     }
 
     private fun isCurrent(requestVersion: Long, artist: ServerArtist, revision: Long): Boolean =

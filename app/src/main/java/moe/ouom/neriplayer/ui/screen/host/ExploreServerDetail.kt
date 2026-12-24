@@ -49,7 +49,8 @@ internal fun ExploreServerDetail(
             ServerArtistDetailScreen(
                 artist = detail.artist,
                 onBack = onBack,
-                onAlbumClick = { album -> onOpen(ExploreSelectedItem.Server.ArtistAlbum(detail.artist, album)) },
+                onAlbumClick = { album -> onOpen(ExploreSelectedItem.Server.ArtistAlbum(detail, album)) },
+                onArtistClick = { artist -> onOpen(ExploreSelectedItem.Server.Artist(artist, parent = detail)) },
                 offlineMode = offlineMode
             )
         }

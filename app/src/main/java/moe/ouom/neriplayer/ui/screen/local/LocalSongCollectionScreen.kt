@@ -243,7 +243,7 @@ internal fun LocalSongCollectionScreen(
         },
         overlays = {
             exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, onDismiss = { exportSongs = null })
+                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, onDismiss = { exportSongs = null })
             }
             detailSong?.let { song -> LocalSongDetailsDialog(song = song, onDismiss = { detailSong = null }) }
             collection.folderPath?.takeIf { removingFolder }?.let { path ->

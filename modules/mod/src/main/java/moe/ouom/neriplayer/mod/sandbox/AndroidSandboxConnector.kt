@@ -10,6 +10,7 @@ import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 
 internal class AndroidSandboxConnector(private val context: Context) : SandboxConnector {
@@ -58,8 +59,10 @@ private class BoundSandbox(
     override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
         val host = InboundHost(inbox)
         hosts.put(modId, host)?.close()
+        // 文件可能有几百个，合成一份走共享内存，不会撑破一次 Binder 传输的上限
+        val files = boot.files?.let { ParcelText("files", Json.encodeToString(it)) }
         send {
-            remote.start(modId, ParcelText("boot", boot.bootJson), boot.scripts.map { ParcelText(it.fileName, it.source) }, host)
+            remote.start(modId, ParcelText("boot", boot.bootJson), boot.scripts.map { ParcelText(it.fileName, it.source) }, files, host)
         }
     }
 

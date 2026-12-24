@@ -37,6 +37,7 @@ internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateSto
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource,
+        keepOrder: Boolean = false,
         shuffleRemaining: (MutableList<Int>) -> Unit = { it.shuffle() }
     ): PlayerQueueSnapshot? {
         val index = startIndex.coerceIn(songs.indices)
@@ -47,7 +48,7 @@ internal class PlayerQueueSessionBindings(private val store: PlayerQueueStateSto
             PlayerQueueSnapshot.from(songs, index)
         }
         val started = store.startPlayback(
-            requested, commandSource != PlaybackCommandSource.REMOTE_SYNC, shuffleRemaining
+            requested, !keepOrder && commandSource != PlaybackCommandSource.REMOTE_SYNC, shuffleRemaining
         )
         // 队列发布之后才通知，观察方读到的一定是新队列
         _playlistStarts.update { it + 1 }

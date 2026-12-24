@@ -64,9 +64,9 @@ internal class ModCardDesk : ViewModel() {
     }
 }
 
-/** 同一张卡片在同一个歌单、同一首歌上才是同一页 */
-internal fun cardKey(place: String, card: PlacedCard, about: ModSubject?): String =
-    listOf(place, card.id, ModPageLink(card.modId, card.target).encode(), identityOf(about)).joinToString("\n")
+/** 同一张卡片在同一个歌单、同一首歌上才是同一页。[signIn] 是那个音源的哪一次登录，换了账号以后同一个编号可能是另一个歌单 */
+internal fun cardKey(place: String, card: PlacedCard, about: ModSubject?, signIn: Long? = null): String =
+    listOf(place, card.id, ModPageLink(card.modId, card.target).encode(), identityOf(about), "$signIn").joinToString("\n")
 
 /** 标题还没载入出来的不算同一个，不然脚本一直拿着空的标题 */
 internal fun identityOf(about: ModSubject?): String = when (about) {

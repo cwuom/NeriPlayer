@@ -154,6 +154,9 @@ interface ModDevice {
     fun vibrate(vibration: ModVibration): Boolean
     fun haptics(): ModHaptics
 
+    /** 响一下提示音，返回有没有响，手机静音时是 false。放不了或者太长时抛出 IOException */
+    fun sound(sound: ByteArray, volume: Float): Boolean
+
     /** 媒体音量。声音正在别的设备上播放时抛出 IOException */
     fun volume(): ModVolume
     fun setVolume(level: Int)

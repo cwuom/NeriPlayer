@@ -136,5 +136,9 @@ class ModLikesTest {
         accounts.login(ID, emptyMap(), listOf("two.example"))
         harness.waitFor("the other server hears of it") { "like old true" in harness.log(ID) }
         assertEquals("the song is not there yet, but nobody took it back", 1, favorites.songs.value?.size)
+        accounts.logout(ID)
+        accounts.login(ID, emptyMap(), listOf("two.example"))
+        harness.waitFor("somebody else with the same name on the same server") { lines("like old true").size == 2 }
+        assertEquals(1, favorites.songs.value?.size)
     }
 }

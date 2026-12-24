@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Cuenta las canciones tras 30 segundos o al terminar</string>
     <string name="settings_play_history_sync_sign_in_required">Inicia sesión en esta plataforma para activarlo</string>
     <string name="settings_play_history_sync_server_required">Añade y activa un servidor de música para activarlo</string>
+    <string name="settings_server_favorite_sync">Sincronizar favoritos del servidor</string>
+    <string name="settings_server_favorite_sync_desc">Mantiene iguales Mi música favorita y las canciones marcadas en tu servidor: un cambio en un lado también cambia el otro. Las canciones de otras fuentes no cambian</string>
+    <string name="settings_server_favorite_sync_running">Sincronizando favoritos…</string>
+    <string name="settings_server_favorite_sync_failed">La última sincronización falló. Se reintentará al volver a abrir la app o cambiar un favorito.</string>
+    <string name="settings_server_favorite_sync_held">Muchas canciones perdieron la marca de favorita en el servidor a la vez, así que aquí se conservan todas. Para volver a marcarlas, desactiva y vuelve a activar esta opción. Si ya no las quieres, quítalas de tus favoritos aquí.</string>
     <string name="settings_netease_playlist_sync">Sincronizar listas de NetEase</string>
     <string name="settings_netease_playlist_sync_desc">También añade o quita listas en tus favoritos de NetEase</string>
     <string name="netease_playlist_sync_failed">Guardado aquí, pero NetEase no confirmó el cambio</string>

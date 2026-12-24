@@ -212,8 +212,8 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 - Browse and search albums, songs, and artists; view an artist's albums.
 - Uses the existing player, artwork, and lyrics.
-- Supports local favorites, playlist management, and original-file offline downloads.
-- Preview with limited testing; server write-back, Listen Together, and profile migration are not wired up yet.
+- Supports local favorites (optionally kept in sync with the server), original-file offline downloads, and editing the playlists and ratings on your server.
+- Preview with limited testing; Listen Together and profile migration are not wired up yet.
 
 ### QQ Music
 
@@ -235,14 +235,14 @@ When online, tap a desktop-synced Bilibili multipart video in My Favorites or a 
 ## Connecting a music server
 
 > [!WARNING]
-> Preview version with limited testing. Compatibility and stability vary by server, library, and network. Server write-back, Listen Together, and profile migration are not wired up yet.
+> Preview version with limited testing. Compatibility and stability vary by server, library, and network. Listen Together and profile migration are not wired up yet.
 
 1. Under Settings → Accounts → Music servers, enter a name, address, username, and password, then save once the connection check passes.
 2. Use the server's base address, such as `https://music.example.com:4533/navidrome/`. Ports and reverse-proxy subpaths are fine; leave out `/app/` and `/rest/`.
-3. Open Library → Music servers, pick a profile, and browse or search albums, songs, artists, playlists, and favorites. Open an artist to see their albums. Playlists include your own and those other users share with you; Favorites are the songs starred on the server.
-4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
-5. Play a song, or add it to favorites, the queue, or a local playlist.
-6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
+3. Open Library → Music servers, pick a profile, and browse or search albums, songs, artists, playlists, favorites, genres, and radio stations. Open an artist to see their albums, plus a biography, top songs, and similar artists when the server knows them. Playlists include your own and those other users share with you; Favorites are the songs, albums, and artists starred on the server, and albums and artists can be favorited on their own pages. Radio lists the internet stations an administrator added on the server's website; tap one to play it. Stations cannot be downloaded.
+4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, frequently played, and highest rated albums, or play a random song mix.
+5. Play a song, or add it to favorites, the queue, or a playlist. Add to playlist lists the playlists in the app and those you may change on the song's server. Under Playlists you can create a playlist on the server; the menu at the top right of a playlist renames, shares, or deletes it, and long-pressing songs lets you select and remove them. Rate, in a song's menu, saves the rating on the server; Play similar songs starts with that song and continues with similar ones chosen by the server, which needs a service such as Last.fm connected. Create public link, also in the menu of albums and playlists, makes a share on the server: anyone with the link can listen without signing in, and the server must have sharing turned on. The menu next to the server name saves the current queue to the server, continues the queue of another device here, and lets administrators scan the server for new music. These changes are written to the server right away and show up in other clients. Favorites stay in the app by default. Turn on Music server favorites sync, under Favorites or Settings → Accounts, to keep My Favorite Music and the songs starred on the server the same: the first sync merges both lists, and after that a change on either side also changes the other.
+6. Lyrics come from the server's structured lyrics first, word by word when the server has word times, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
 7. Long-press a song or select several, then choose Download to local. If the server allows it, files keep their original format, with progress and retries in the download manager.
 8. Finished downloads appear under Local music → Downloaded and stay playable offline or after you remove the profile.
 

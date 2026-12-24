@@ -15,6 +15,7 @@
     {"name": "neri.ui.share", "call": "(text)", "needs": "ui.share", "zh": "用系统的分享面板发送文字", "en": "Send text through the system share sheet"},
     {"name": "neri.ui.vibrate", "call": "(pattern?)", "insert": "('$0')", "args": ["#vibrations"], "shape": "Vibration", "needs": "ui.vibrate", "zh": "让手机震一下。可以写触感的名字，把几下拼在一起，画一条强弱曲线，或者只写毫秒数", "en": "Vibrate. Takes the name of a feel, several of them in a row, a curve of strength, or plain milliseconds"},
     {"name": "neri.ui.haptics", "call": "()", "returns": "Haptics", "zh": "这台手机能震出什么。不看也能用，应用会替你挑最接近的", "en": "What this phone can do. You need not look, the app picks the closest"},
+    {"name": "neri.ui.sound", "call": "(path, options?)", "insert": "('$0')", "args": ["#files", "SoundOptions"], "needs": "ui.sound", "zh": "响一下包里的短提示音。跟着手机的提示音音量走，手机静音时不响，也不打断正在放的歌", "en": "Play a short sound of the package. It follows the volume of the system sounds, stays silent with the phone, and does not interrupt the music"},
     {"name": "neri.ui.show", "call": "(page)", "insert": "('$0')", "args": ["#pages"], "zh": "打开应用自己的一页：播放页、全屏封面、歌词或播放队列。只能在用户点了菜单、按钮或者做了你接手的手势以后用", "en": "Open a page of the app: the player, the cover in full screen, the lyrics or the queue. Only after a tap or a gesture you took over"},
     {"name": "neri.ui.background", "call": "(definition)", "insert": "({\n  $0\n})", "args": ["Background"], "needs": "ui.background", "zh": "调整或替换播放页的动态背景，传 null 取消", "en": "Tune or replace the player background. null removes it"},
     {"name": "neri.ui.effect", "call": "(id, definition)", "insert": "('$0', {\n  slot: 'player.overlay',\n  shader: SHADER,\n})", "args": ["", "Effect"], "needs": "ui.effect", "zh": "在播放页或封面上加动效，传 null 取消", "en": "Add an effect to the player or the cover. null removes it"},
@@ -38,6 +39,13 @@
     {"name": "neri.storage.set", "call": "(key, value)", "insert": "('$0', )", "needs": "storage", "zh": "保存能转成 JSON 的内容", "en": "Save anything that can become JSON"},
     {"name": "neri.storage.remove", "call": "(key)", "insert": "('$0')", "needs": "storage", "zh": "删除一项", "en": "Delete a value"},
     {"name": "neri.storage.keys", "call": "()", "needs": "storage", "zh": "全部键名", "en": "All keys"},
+    {"name": "neri.t", "call": "(key, values?)", "insert": "('$0')", "args": ["#texts"], "zh": "取 i18n 文件夹里写好的文字，跟着界面语言走", "en": "Take a text from the i18n folder in the interface language"},
+    {"name": "neri.assets", "zh": "模组包里的文件", "en": "Files inside the mod package"},
+    {"name": "neri.assets.list", "call": "(folder?)", "insert": "('$0')", "zh": "包里有哪些文件，可以只看一个文件夹", "en": "Paths of the files in the package, or in one folder"},
+    {"name": "neri.assets.has", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "包里有没有这个文件", "en": "Whether the package has this file"},
+    {"name": "neri.assets.text", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "把文件读成文字", "en": "Read a file as text"},
+    {"name": "neri.assets.json", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "读取 JSON 文件", "en": "Read a JSON file"},
+    {"name": "neri.assets.bytes", "call": "(path)", "insert": "('$0')", "args": ["#files"], "zh": "把文件读成字节，图片和声音用它", "en": "Read a file as bytes, for pictures and sounds"},
     {"name": "neri.settings", "zh": "清单里 @setting 声明的设置项", "en": "Settings declared with @setting"},
     {"name": "neri.settings.get", "call": "(key)", "insert": "('$0')", "args": ["#settings"], "zh": "读取一个设置", "en": "Read one setting"},
     {"name": "neri.settings.all", "call": "()", "zh": "全部设置", "en": "All settings"},
@@ -911,6 +919,9 @@
       {"name": "after", "zh": "上一下结束以后停多少毫秒再来，默认 0", "en": "How many ms to wait after the one before, 0 by default"},
       {"name": "curve", "shape": "CurvePoint[]", "zh": "不用现成的触感，自己画强弱曲线。写了它就不看其他几项", "en": "Draw the strength yourself instead of using a feel. The other fields are then ignored"}
     ]},
+    "SoundOptions": {"members": [
+      {"name": "volume", "zh": "0 到 1，默认 1", "en": "0 to 1, 1 by default"}
+    ]},
     "CurvePoint": {"members": [
       {"name": "strength", "zh": "变到多强，0 到 1", "en": "How strong it becomes, 0 to 1"},
       {"name": "sharpness", "zh": "多清脆，0 是低沉，1 是尖细，默认 0.5。要较新的手机才分得出来", "en": "How crisp, from 0 for dull to 1 for sharp, 0.5 by default. Only newer phones can tell"},
@@ -1422,6 +1433,8 @@
       {"name": "share.text", "needs": "ui.share", "input": "ShareInput", "zh": "改一下分享歌曲时带的文字", "en": "Change the text that is shared with a song"},
       {"name": "download.tags", "needs": "downloads", "input": "SongInfo", "returns": "TagDetails", "zh": "下载的文件里写什么标签", "en": "Correct the tags written into a downloaded file"}
     ],
+    "#files": [],
+    "#texts": [],
     "#lists": [
       {"name": "songs", "zh": "歌曲", "en": "Songs"}, {"name": "albums", "zh": "专辑", "en": "Albums"},
       {"name": "artists", "zh": "歌手", "en": "Artists"}, {"name": "playlists", "zh": "歌单", "en": "Playlists"}
@@ -1441,12 +1454,12 @@
       {"name": "menu"}, {"name": "ui.background"}, {"name": "ui.effect"}, {"name": "ui.text"}, {"name": "ui.icon"}, {"name": "ui.theme"}, {"name": "ui.coverMotion"}, {"name": "ui.schedule"}, {"name": "ui.toast"},
       {"name": "ui.snackbar"}, {"name": "ui.dialog"}, {"name": "ui.dialog.blocks"}, {"name": "ui.sheet"}, {"name": "ui.progress"}, {"name": "ui.share"}, {"name": "http"}, {"name": "storage"}, {"name": "settings"},
       {"name": "settings.button"}, {"name": "player.control"}, {"name": "player.queue"}, {"name": "player.lyrics"}, {"name": "audio.listen"}, {"name": "library"}, {"name": "library.edit"}, {"name": "library.saved"},
-      {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"}, {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "player.volume"},
+      {"name": "history"}, {"name": "downloads"}, {"name": "collect"}, {"name": "platform.collections"}, {"name": "permissions"}, {"name": "settings.request"}, {"name": "ui.vibrate"}, {"name": "ui.sound"}, {"name": "player.volume"},
       {"name": "crypto"}, {"name": "bytes"}, {"name": "zlib"}, {"name": "url"}, {"name": "server"}, {"name": "gesture"}, {"name": "ui.show"}, {"name": "ui.page"}, {"name": "ui.blocks"}, {"name": "ui.button"},
       {"name": "ui.tab"}, {"name": "ui.home"}, {"name": "ui.homeSections"}, {"name": "ui.card"}, {"name": "menu.targets"}, {"name": "audio.chain"}, {"name": "audio.gain"}, {"name": "audio.peak"}, {"name": "audio.lowshelf"},
       {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"},
       {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"},
-      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}
+      {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},
@@ -1505,6 +1518,7 @@
       {"name": "downloads.read", "zh": "读取下载了哪些歌", "en": "Read which songs are downloaded"},
       {"name": "downloads.write", "zh": "下载歌曲，删除下载的文件", "en": "Download songs and delete downloaded files"},
       {"name": "ui.vibrate", "zh": "震动", "en": "Vibrate"},
+      {"name": "ui.sound", "zh": "播放模组自带的短提示音", "en": "Play short sounds of its own"},
       {"name": "player.volume", "zh": "读取和调整媒体音量", "en": "Read and change the media volume"},
       {"name": "device.state", "zh": "知道网络、充电、应用是否开着和深浅色", "en": "Know the network, charging, whether the app is open and dark mode"},
       {"name": "history.modify", "zh": "决定听过的歌要不要记进最近播放", "en": "Decide which songs go into Recent"},

@@ -62,7 +62,7 @@
     <string name="mod_action_update">Güncelle</string>
     <string name="mod_installed">\"%1$s\" yüklendi</string>
     <string name="mod_installed_with_error">\"%1$s\" yüklendi ama çalıştırılamadı. Ayrıntılar için günlüğüne bakın</string>
-    <string name="mod_url_hint">Betik dosyasının https bağlantısını girin. Önce izinleri gösterilir, siz onaylayana kadar hiçbir şey çalıştırılmaz</string>
+    <string name="mod_url_hint">Bir modun https bağlantısını girin, ZIP veya .js dosyası olabilir. Önce izinleri gösterilir, siz onaylayana kadar hiçbir şey çalıştırılmaz</string>
     <string name="mod_url_load">Getir</string>
     <string name="mod_url_must_be_https">Yalnızca https bağlantıları desteklenir</string>
     <string name="mod_load_failed">Tamamlanamadı: %1$s</string>

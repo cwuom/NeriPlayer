@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Zählt Songs nach 30 Sekunden oder am Ende</string>
     <string name="settings_play_history_sync_sign_in_required">Zum Aktivieren bei dieser Plattform anmelden</string>
     <string name="settings_play_history_sync_server_required">Zum Aktivieren Musikserver hinzufügen und einschalten</string>
+    <string name="settings_server_favorite_sync">Musikserver-Favoriten abgleichen</string>
+    <string name="settings_server_favorite_sync_desc">Hält „Meine Lieblingsmusik“ und die auf dem Server markierten Songs gleich: Änderungen auf einer Seite gelten auch auf der anderen. Songs aus anderen Quellen bleiben unverändert</string>
+    <string name="settings_server_favorite_sync_running">Favoriten werden abgeglichen …</string>
+    <string name="settings_server_favorite_sync_failed">Der letzte Abgleich ist fehlgeschlagen. Beim nächsten Öffnen der App oder Ändern eines Favoriten wird es erneut versucht.</string>
+    <string name="settings_server_favorite_sync_held">Auf dem Server haben viele Songs auf einmal ihre Markierung verloren, deshalb bleiben hier alle erhalten. Um sie wieder zu markieren, schalte dies aus und wieder ein. Wenn du sie nicht mehr möchtest, entferne sie hier aus deinen Favoriten.</string>
     <string name="settings_netease_playlist_sync">NetEase-Playlist-Sync</string>
     <string name="settings_netease_playlist_sync_desc">Fügt Playlists auch deinen NetEase-Favoriten hinzu oder entfernt sie</string>
     <string name="netease_playlist_sync_failed">Hier gespeichert, aber von NetEase nicht bestätigt</string>

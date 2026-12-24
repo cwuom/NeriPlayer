@@ -37,15 +37,18 @@ internal fun ModPlaylistDetailScreen(
     onBack: () -> Unit,
     onSongClick: (List<SongItem>, Int) -> Unit,
     offlineMode: Boolean,
-    mods: AppMods = AppContainer.mods
+    mods: AppMods = AppContainer.mods,
+    seenBy: String? = null
 ) {
     val key = modPlaylistDetailKey(opened)
     val vm: ModBrowseViewModel = viewModel(key = key)
-    LaunchedEffect(opened) { vm.show(ModBrowseRequest.Songs(opened)) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val owner = rememberModContentOwner(opened.modId, mods)
+    val given = rememberStillOpen(opened, key, mods, seenBy)
+    LaunchedEffect(given, owner) { vm.show(ModBrowseRequest.Songs(given), owner) }
+    val state = vm.shownTo(owner)
     // 脚本可能随内容补全了标题、封面和简介。用户刚改的名字比它们都新，这一页也还是同一个歌单
-    var renamed by remember(opened) { mutableStateOf<ModPlaylist?>(null) }
-    val playlist = (state.playlist ?: opened).let { known -> renamed?.let { known.copy(title = it.title, description = it.description) } ?: known }
+    var renamed by remember(given) { mutableStateOf<ModPlaylist?>(null) }
+    val playlist = (state.playlist ?: given).let { known -> renamed?.let { known.copy(title = it.title, description = it.description) } ?: known }
     var removing by remember(key) { mutableStateOf<ModSongRemoval?>(null) }
     var deleting by remember(key) { mutableStateOf(false) }
     val context = LocalContext.current
@@ -67,7 +70,8 @@ internal fun ModPlaylistDetailScreen(
             onRemove = if (canRemove) ({ songs, onAgreed -> removing = ModSongRemoval(songs, onAgreed) }) else null,
             shown = ShownPlaylist(playlist.modId, playlist.id, playlist.title),
             about = modPlaylistAbout(playlist),
-            actions = { ModSaveButton(target, tellPlatform = !playlist.editable) },
+            // 换了账号还没听到新的回答时，不知道这个编号现在是哪个歌单，先不能收藏
+            actions = { if (playlist.title.isNotEmpty()) ModSaveButton(target, tellPlatform = !playlist.editable) },
             menu = { close ->
                 ModPlaylistMenuItems(
                     remember(playlist) { ModPlaylistActions.of(playlist, mods) }, close,

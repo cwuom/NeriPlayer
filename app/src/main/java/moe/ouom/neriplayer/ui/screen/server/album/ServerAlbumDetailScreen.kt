@@ -33,11 +33,12 @@ fun ServerAlbumDetailScreen(
             loading = state.loading,
             error = state.error?.let { stringResource(it) },
             onRetry = vm::retry,
-            subject = album.modSubject()
+            subject = album.modSubject(),
+            serverAlbum = album
         ),
         onBack, onSongClick, offlineMode
     )
 }
 
 internal fun serverAlbumDetailKey(album: ServerAlbum): String =
-    "server-${if (album.playlist) "playlist" else "album"}:${album.profileId.length}:${album.profileId}${album.id}"
+    "server-${album.kind.name.lowercase()}:${album.profileId.length}:${album.profileId}${album.id}"

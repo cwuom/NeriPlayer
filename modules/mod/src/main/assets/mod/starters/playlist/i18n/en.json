@@ -1,0 +1,16 @@
+{
+  "add": {
+    "menu": "Put into a playlist…",
+    "which": "Which playlist?",
+    "songs": "Songs: {count}",
+    "done": "Added",
+    "already": "It is already there"
+  },
+  "save": {
+    "button": "Save the queue as a playlist",
+    "empty": "The queue is empty",
+    "count": "Songs: {count}",
+    "name": "Name",
+    "done": "Saved"
+  }
+}

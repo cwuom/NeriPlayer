@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.mod.authoring.icon
 
 import java.io.File
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

@@ -206,6 +206,7 @@ import moe.ouom.neriplayer.util.media.saveCoverToPictures
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.ui.screen.host.rememberHostPredictiveBackTransition
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.ui.component.insight.LocalTrackInsight
 import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
 import moe.ouom.neriplayer.ui.i18n.describeFailure
@@ -1371,7 +1372,7 @@ fun NowPlayingScreen(
                                     isPlaybackWaiting = isPlaybackWaiting,
                                     playbackSpeed = playbackSoundState.speed,
                                     progressInfoPresentation = progressInfoPresentation,
-                                    seekEnabled = playbackProgressSeekEnabled,
+                                    seekEnabled = playbackProgressSeekEnabled && currentSong?.isServerRadio() != true,
                                     activeContentColor = targetNowPlayingActiveIconColor,
                                     onPreviewPositionChange = { previewPositionOverrideMs = it },
                                     progressRowModifier = Modifier

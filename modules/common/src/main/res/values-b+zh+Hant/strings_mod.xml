@@ -62,7 +62,7 @@
     <string name="mod_action_update">更新</string>
     <string name="mod_installed">「%1$s」已安裝</string>
     <string name="mod_installed_with_error">「%1$s」已安裝，但執行失敗，詳情請見它的日誌</string>
-    <string name="mod_url_hint">輸入指令碼檔案的 https 連結。會先顯示它需要的權限，在你確認之前不會執行任何內容</string>
+    <string name="mod_url_hint">輸入模組的 https 連結，ZIP 或 .js 檔案都可以。會先顯示它需要的權限，在你確認之前不會執行任何內容</string>
     <string name="mod_url_load">載入</string>
     <string name="mod_url_must_be_https">只支援 https 連結</string>
     <string name="mod_load_failed">無法完成：%1$s</string>

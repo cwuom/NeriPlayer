@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Menghitung lagu setelah 30 detik atau saat selesai</string>
     <string name="settings_play_history_sync_sign_in_required">Login ke platform ini untuk mengaktifkannya</string>
     <string name="settings_play_history_sync_server_required">Tambahkan dan aktifkan server musik untuk mengaktifkannya</string>
+    <string name="settings_server_favorite_sync">Sinkronkan favorit server musik</string>
+    <string name="settings_server_favorite_sync_desc">Menjaga Musik favoritku dan lagu berbintang di server tetap sama: perubahan di satu sisi juga mengubah sisi lainnya. Lagu dari sumber lain tidak berubah</string>
+    <string name="settings_server_favorite_sync_running">Menyinkronkan favorit…</string>
+    <string name="settings_server_favorite_sync_failed">Sinkronisasi terakhir gagal. Akan dicoba lagi saat aplikasi dibuka kembali atau favorit diubah.</string>
+    <string name="settings_server_favorite_sync_held">Banyak lagu kehilangan bintangnya di server sekaligus, jadi semuanya tetap disimpan di sini. Untuk memberi bintang lagi, matikan lalu nyalakan opsi ini. Jika tidak diinginkan lagi, hapus dari favorit di sini.</string>
     <string name="settings_netease_playlist_sync">Sinkronisasi playlist NetEase</string>
     <string name="settings_netease_playlist_sync_desc">Juga menambah atau menghapus playlist di favorit NetEase Anda</string>
     <string name="netease_playlist_sync_failed">Tersimpan di sini, tetapi NetEase tidak mengonfirmasi perubahan</string>

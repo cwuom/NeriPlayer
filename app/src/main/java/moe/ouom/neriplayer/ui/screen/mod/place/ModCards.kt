@@ -71,6 +71,7 @@ import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.playback.visual.mod.manifestIconVector
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBlockColumn
 import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
+import moe.ouom.neriplayer.ui.screen.mod.page.shown
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistHeroInPane
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCollapsingHeader
 import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreCollapsingHeaderState
@@ -111,9 +112,10 @@ private fun ModCards(
     if (cards.isEmpty()) return
     val desk = viewModel(key = "mod-cards") { ModCardDesk() }
     val offline = offlineMode ?: rememberOfflineModeState().value
+    val signIn = signInOf(about, mods)
     Column(Modifier.fillMaxWidth()) {
         cards.forEach { card ->
-            val name = remember(place, card, about) { cardKey(place, card, about) }
+            val name = remember(place, card, about, signIn) { cardKey(place, card, about, signIn) }
             key(name) {
                 val kept = remember(desk) { desk.of(name) { ModPageLink(card.modId, mods.manager.pageFor(card.target, about)) } }
                 DisposableEffect(desk, kept) {
@@ -128,6 +130,14 @@ private fun ModCards(
     }
 }
 
+/** [about] 是哪一次登录看到的，不是模组音源里的东西时为空 */
+@Composable
+private fun signInOf(about: ModSubject?, mods: AppMods): Long? {
+    val installed by mods.manager.mods.collectAsStateWithLifecycle()
+    val source = (about as? ModSubject.Collection)?.platform ?: return null
+    return installed.firstOrNull { it.id == source }?.signIn
+}
+
 /** 歌单、专辑和歌手页里的卡片。平板侧栏的底色跟着封面走，卡片自己垫一层，字才看得清 */
 @Composable
 internal fun ModSubjectCards(subject: ModSubject.Collection?, inset: Dp = 0.dp, offlineMode: Boolean? = null) {
@@ -140,7 +150,7 @@ internal fun ModSubjectCards(subject: ModSubject.Collection?, inset: Dp = 0.dp, 
 @Composable
 private fun ModCardSlot(card: PlacedCard, kept: KeptCard, mods: AppMods, offlineMode: Boolean, modifier: Modifier, title: @Composable () -> Unit) {
     val page = rememberModPage(kept.link, mods = mods)
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val blocks = remember(state.blocks) { cardBlocks(state.blocks) }
     val ready = page.available && state.ready && blocks.isNotEmpty()
     // 滚回来的时候已经有内容了，直接就在那里，不用再展开一次

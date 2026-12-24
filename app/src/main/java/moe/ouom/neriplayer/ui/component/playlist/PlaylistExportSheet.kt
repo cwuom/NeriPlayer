@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,10 +46,12 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsOutlinedButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 import java.util.concurrent.atomic.AtomicBoolean
 import moe.ouom.neriplayer.R as AppR
@@ -57,6 +59,13 @@ import moe.ouom.neriplayer.R as AppR
 private class PendingPlaylistExport(
     val targetName: String,
     val onConfirm: () -> Unit
+)
+
+/** 选中的歌都在同一台音乐服务器上时，还可以加进那台服务器的歌单 */
+internal class ServerPlaylistExport(
+    val targets: ServerPlaylistTargets,
+    val onCreate: (String) -> Unit,
+    val onAdd: (ServerAlbum) -> Unit
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -71,12 +80,14 @@ internal fun PlaylistExportSheet(
     createActionLabel: String? = null,
     confirmationTitle: String? = null,
     confirmationMessage: ((String) -> String)? = null,
-    confirmActionLabel: String? = null
+    confirmActionLabel: String? = null,
+    server: ServerPlaylistExport? = null
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val playlistListState = rememberLazyListState()
+    // 服务器歌单晚到时插在最前面，列表回到顶部才看得见
+    val playlistListState = remember(server != null) { LazyListState() }
     var newName by remember { mutableStateOf("") }
     var pendingExport by remember { mutableStateOf<PendingPlaylistExport?>(null) }
     val resolvedCreateActionLabel =
@@ -143,6 +154,14 @@ internal fun PlaylistExportSheet(
                     Spacer(Modifier.width(6.dp))
                     Text(resolvedCreateActionLabel)
                 }
+                if (server != null) MiuixSettingsOutlinedButton(
+                    modifier = Modifier.fillMaxWidth().heightIn(min = DialogButtonHeight),
+                    enabled = newName.isNotBlank() && selectedCount > 0,
+                    onClick = {
+                        val name = newName.trim()
+                        requestExportConfirmation(name) { server.onCreate(name) }
+                    }
+                ) { Text(stringResource(CoreCommonR.string.server_playlist_create_add)) }
             }
 
             LazyColumn(
@@ -157,6 +176,12 @@ internal fun PlaylistExportSheet(
                     ),
                 contentPadding = PaddingValues(bottom = 12.dp)
             ) {
+                if (server != null) serverPlaylistChoices(server.targets, rowModifier = { playlist ->
+                    Modifier.playlistExportRowClick(enabled = pendingExport == null) {
+                        context.performHapticFeedback()
+                        requestExportConfirmation(playlist.name) { server.onAdd(playlist) }
+                    }
+                })
                 items(playlists, key = { it.id }) { playlist ->
                     PlaylistChoiceRow(
                         name = playlist.name,

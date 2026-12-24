@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMetadata
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
 import moe.ouom.neriplayer.data.local.playlist.editing.PLAYLIST_NAME_LIMIT
 import moe.ouom.neriplayer.data.local.playlist.editing.validExplicitLocalSourceReference
+import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistBootstrap
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistLegacyStorage
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistNormalization
@@ -87,7 +88,9 @@ class LocalPlaylistRepository private constructor(
     providedAutoSyncTrigger: (() -> Unit)? = null,
     roomStore: LocalPlaylistRoomStore? = null,
     /** 本机歌单操作记录；测试和不需要记录的实例传 null */
-    val history: LocalPlaylistHistoryRecorder? = null
+    val history: LocalPlaylistHistoryRecorder? = null,
+    /** 记下用户点的喜欢和取消，由收藏同步写到音乐服务器 */
+    serverFavorites: ServerFavoriteRecords? = null
 ) {
     private val neteasePlaylistSync by lazy {
         NeteasePlaylistSync(pause = { Thread.sleep(it) }) { message ->
@@ -120,7 +123,7 @@ class LocalPlaylistRepository private constructor(
     )
     private val publication = LocalPlaylistPublication(
         context, state, writePolicy, normalization, storage, legacyStorage, roomStore, syncMutationStore,
-        outbox, autoSyncEnabled, history
+        outbox, autoSyncEnabled, history, serverFavorites
     )
     private val membership = LocalPlaylistMembership(context, syncMutationStore)
     private val metadata = LocalPlaylistMetadata(context, state, bootstrap, publication, membership, syncStorage)
@@ -186,11 +189,6 @@ class LocalPlaylistRepository private constructor(
     ): List<LocalPlaylistSongDeleteResult> =
         ordering.removeSongsFromPlaylistByIdentityWithResult(playlistId, songs)
 
-    suspend fun clearPlaylistSongsWithResult(
-        playlistId: Long
-    ): List<LocalPlaylistSongDeleteResult> =
-        ordering.clearPlaylistSongsWithResult(playlistId)
-
     suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
         ordering.restoreDeletedSongs(deleteResults)
 
@@ -203,14 +201,10 @@ class LocalPlaylistRepository private constructor(
     suspend fun deletePlaylistWithResult(playlistId: Long): LocalPlaylistDeleteResult? =
         ordering.deletePlaylistWithResult(playlistId)
 
-    suspend fun deletePlaylistsWithResult(
-        playlistIds: List<Long>
-    ): List<LocalPlaylistDeleteResult> =
+    suspend fun deletePlaylistsWithResult(playlistIds: List<Long>): List<LocalPlaylistDeleteResult> =
         ordering.deletePlaylistsWithResult(playlistIds)
 
-    suspend fun restoreDeletedPlaylists(
-        deleteResults: List<LocalPlaylistDeleteResult>
-    ): Boolean =
+    suspend fun restoreDeletedPlaylists(deleteResults: List<LocalPlaylistDeleteResult>): Boolean =
         ordering.restoreDeletedPlaylists(deleteResults)
 
     suspend fun moveSong(playlistId: Long, fromIndex: Int, toIndex: Int) =
@@ -526,7 +520,8 @@ class LocalPlaylistRepository private constructor(
                     ),
                     history = LocalPlaylistHistoryRecorder(
                         LocalPlaylistHistoryStore(File(appContext.filesDir, "playlist_history"))
-                    )
+                    ),
+                    serverFavorites = ServerFavoriteRecords.getInstance(appContext)
                 ).also { INSTANCE = it }
             }
         }
@@ -541,7 +536,8 @@ class LocalPlaylistRepository private constructor(
             syncMutationStore: LocalPlaylistSyncMutationStore? = null,
             autoSyncTrigger: (() -> Unit)? = null,
             roomStore: LocalPlaylistRoomStore? = null,
-            history: LocalPlaylistHistoryRecorder? = null
+            history: LocalPlaylistHistoryRecorder? = null,
+            serverFavorites: ServerFavoriteRecords? = null
         ): LocalPlaylistRepository {
             return LocalPlaylistRepository(
                 context = context,
@@ -554,7 +550,8 @@ class LocalPlaylistRepository private constructor(
                     syncMutationStore ?: InMemoryLocalPlaylistSyncMutationStore(),
                 providedAutoSyncTrigger = autoSyncTrigger,
                 roomStore = roomStore,
-                history = history
+                history = history,
+                serverFavorites = serverFavorites
             )
         }
     }
