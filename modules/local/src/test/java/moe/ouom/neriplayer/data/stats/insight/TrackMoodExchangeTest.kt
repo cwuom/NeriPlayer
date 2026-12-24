@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackBucketOrder
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -277,6 +278,36 @@ class TrackMoodExchangeTest {
             sink.seal().use { paged.stats.applyMergedStats(it, 0) }
         }
         assertEquals(phone.tracks().single().moods, paged.tracks().single().moods)
+    }
+
+    /** 统计没恢复成，已有的收听记录就不能换上备份里的情绪 */
+    @Test
+    fun `a backup that could not be restored leaves the moods alone`() = runTest {
+        val phone = device("phone")
+        phone.listen(7)
+        val key = phone.tracks().single().identityKey
+        phone.insights.save(key, record(InsightSource.Local, MusicMood.Calm))
+        val restored = device("restored")
+        restored.listen(7)
+        datasets.newOrderedSink().use { sink ->
+            phone.stats.captureSyncSnapshot(sink)
+            sink.seal().use { source ->
+                val broken = object : SyncPlaybackSource by source {
+                    override fun openBuckets(order: SyncPlaybackBucketOrder) = throw IOException("cut short")
+                }
+                assertTrue(runCatching { restored.stats.applyMergedStats(broken, 0) }.exceptionOrNull() is IOException)
+            }
+        }
+        assertNull(restored.row(key, InsightSource.Local))
+    }
+
+    @Test
+    fun `statistics are still handed over when the moods cannot be read`() = runTest {
+        val phone = device("phone")
+        phone.listen(7)
+        val known = phone.tracks()
+        val unreadable = TrackMoodExchange { throw IOException("damaged table") }
+        assertEquals(known, unreadable.attach(known))
     }
 
     @Test fun aBackupWrittenBeforeMoodsExistedReadsAsHavingNone() {
