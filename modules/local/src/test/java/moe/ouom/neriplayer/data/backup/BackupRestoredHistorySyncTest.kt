@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.data.sync.mapping.buildRecentPlaySyncSnapshots
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
+import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
 import moe.ouom.neriplayer.data.testing.InMemorySharedPreferences
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -148,18 +149,58 @@ class BackupRestoredHistorySyncTest {
             phone.restore()
             assertEquals(listOf(2L to ahead + 2, 1L to ahead + 1), phone.history.syncSnapshot().map { it.id to it.playedAt })
 
-            phone.change { updateRememberedPlaybackPosition(entry(1).toSongItem(), 5_000L) }
-            assertEquals(listOf(2L to 0L, 1L to 5_000L), phone.history.syncSnapshot().map { it.id to it.resumePositionMs })
-            assertEquals("the position does not move it back before the deletion", ahead + 1, phone.history.syncSnapshot().last().playedAt)
+            phone.change { updateRememberedPlaybackPosition(entry(1).toSongItem(), 60_000L) }
+            assertEquals(listOf(1L to ahead + 3, 2L to ahead + 2), phone.history.syncSnapshot().map { it.id to it.playedAt })
+            val synced = merge(phone.snapshot(), SyncData())
+            phone.change { updateRememberedPlaybackPosition(entry(1).toSongItem(), 20_000L) }
+            assertEquals("seeking back wins over the position that was already synced", 20_000L,
+                merge(phone.snapshot(), synced).recentPlays.single { it.songId == 1L }.resumePositionMs)
 
             phone.change { record(entry(7).toSongItem()) }
-            assertEquals("what was just played is on top", listOf("song 7", "song 2", "song 1"), phone.names())
+            assertEquals("what was just played is on top", listOf("song 7", "song 1", "song 2"), phone.names())
 
             val cloud = merge(phone.snapshot(), SyncData())
             phone.change { removeSongs(listOf(entry(2).toSongItem())) }
             assertEquals(listOf("song 7", "song 1"), merge(phone.snapshot(), cloud).recentPlays.map { it.song.name })
             phone.change { clear() }
             assertTrue(merge(phone.snapshot(), cloud).recentPlays.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a song played again after clearing history that is ahead of the clock survives the next sync`() = runBlocking {
+        Phone(listOf(entry(1))).use { phone ->
+            phone.backUp()
+            phone.apply(SyncData())
+            phone.storage.addRecentPlayDeletions(listOf(deletion(1, System.currentTimeMillis() + 3_600_000L)))
+            phone.restore()
+            val plays = listOf<PlayHistoryRepository.() -> Unit>(
+                { record(entry(1).toSongItem()) },
+                { updateRememberedPlaybackPosition(entry(1).toSongItem(), 5_000L) },
+                { record(entry(1).toSongItem(), withheldPlay = withhold(entry(1).toSongItem())) }
+            )
+            for (play in plays) {
+                phone.change { clear() }
+                val cloud = merge(phone.snapshot(), SyncData())
+                phone.apply(cloud)
+
+                phone.change(play)
+
+                val merged = merge(phone.snapshot(), cloud)
+                assertEquals(listOf("song 1"), merged.recentPlays.map { it.song.name })
+                assertTrue(merged.recentPlayDeletions.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun `a play is still recorded when the deletions cannot be read`() = runBlocking {
+        Phone(emptyList()).use { phone ->
+            doAnswer { throw SyncStorageUnavailableException() }.`when`(phone.storage).getRecentPlayDeletions()
+
+            phone.change { record(entry(1).toSongItem(), now = 500) }
+
+            assertEquals(listOf(1L to 500L), phone.history.syncSnapshot().map { it.id to it.playedAt })
         }
     }
 

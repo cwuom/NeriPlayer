@@ -45,7 +45,7 @@ internal fun List<PlayedEntry>.restoreInto(
 internal fun PlayedEntry.identityKey(): SongIdentity = SongIdentity(id, album, localFilePath ?: mediaUri)
 
 /** 只带认歌要用的部分，和同步上传时的写法一致 */
-private fun PlayedEntry.toIdentitySong() = SyncSong(
+internal fun PlayedEntry.toIdentitySong() = SyncSong(
     id = id,
     album = album,
     mediaUri = LocalSongSupport.sanitizeMediaUriForSync(mediaUri),

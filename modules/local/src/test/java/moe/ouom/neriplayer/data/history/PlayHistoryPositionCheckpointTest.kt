@@ -161,6 +161,23 @@ class PlayHistoryPositionCheckpointTest {
     }
 
     @Test
+    fun `a tick of a song that is ahead of the clock still saves only its row, with a later time`() = runTest {
+        Fixture(this).use { fixture ->
+            val ahead = System.currentTimeMillis() + 3_600_000L
+            fixture.repository.record(song(2), now = ahead)
+            runCurrent()
+            val listed = fixture.repository.historyFlow.value
+
+            fixture.checkpoint(2, 60_000L, now = System.currentTimeMillis())
+            fixture.checkpoint(2, 20_000L, now = System.currentTimeMillis())
+
+            assertSame(listed, fixture.repository.historyFlow.value)
+            val saved = fixture.repository.syncSnapshot().first()
+            assertEquals(ahead + 2 to 20_000L, saved.playedAt to saved.resumePositionMs)
+        }
+    }
+
+    @Test
     fun `a row missing from the database is written again in full`() = runTest {
         Fixture(this).use { fixture ->
             rows.deleteAll()
