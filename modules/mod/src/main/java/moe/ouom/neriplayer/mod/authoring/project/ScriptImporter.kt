@@ -58,7 +58,11 @@ internal class ScriptImporter(private val text: String, tokens: ScriptTokens, pr
     fun knows(file: String): Boolean = links.imports.any { startOf(it) != null && PackPaths.resolve(path, it.path) == file }
 
     /** [what] 是 `import` 和路径之间的部分 */
-    fun include(what: String, file: String): ScriptEdit = insert("import $what$quote${PackPaths.relative(path, file)}$quote")
+    fun include(what: String, file: String): ScriptEdit {
+        val written = PackPaths.relative(path, file)
+        val around = PackPaths.quoteFor(written, quote)
+        return insert("import $what$around$written$around")
+    }
 
     private fun extend(name: String, file: String): ScriptEdit? {
         val end = links.imports.filter { PackPaths.resolve(path, it.path) == file }.firstNotNullOfOrNull(::endOfNames) ?: return null

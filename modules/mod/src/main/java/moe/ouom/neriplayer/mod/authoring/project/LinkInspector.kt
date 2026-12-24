@@ -53,7 +53,7 @@ internal class LinkInspector(private val project: ScriptProject, private val fil
             ScriptProblem(kind, detail, lineAt(file.text, offset), fix, file = file.path)
         val path = PackPaths.resolve(file.path, import.path)
         if (path == null || path !in project.paths) {
-            val fix = found(path ?: import.path)?.let { ScriptEdit(import.offset, import.offset + import.path.length, PackPaths.relative(file.path, it), file.path) }
+            val fix = found(path ?: import.path)?.let { ScriptEdit.ofPath(file.text, import.offset, import.path, PackPaths.relative(file.path, it), file.path) }
             return listOf(problem(ScriptProblemKind.MissingFile, import.path, import.offset, fix))
         }
         if (PackPaths.extension(path) !in PackPaths.IMPORTABLE) return listOf(problem(ScriptProblemKind.NotImportable, import.path, import.offset))

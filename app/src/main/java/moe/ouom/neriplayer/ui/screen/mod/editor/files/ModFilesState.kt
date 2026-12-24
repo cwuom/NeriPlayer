@@ -238,7 +238,7 @@ private const val HEADER_CHARS = 8_000
 /** `'assets/a.png'`，已经在一对引号里就不带引号 */
 internal fun quotedPath(source: String, caret: Int, path: String): String {
     val before = source.getOrNull(caret - 1)
-    return if (before != null && before in "'\"`") path else "'$path'"
+    return if (before != null && before in "'\"`") path else PackPaths.quoteFor(path).let { "$it$path$it" }
 }
 
 /** 按文件夹分组。正在找的时候全部展开，只留名字对得上的 */

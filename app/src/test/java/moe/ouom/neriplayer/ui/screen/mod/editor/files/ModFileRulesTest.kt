@@ -201,6 +201,7 @@ class ModFileRulesTest {
         assertEquals("'assets/a.png'", quotedPath("url()", 4, "assets/a.png"))
         assertEquals("assets/a.png", quotedPath("url('')", 5, "assets/a.png"))
         assertEquals("'a.png'", quotedPath("", 0, "a.png"))
+        assertEquals("\"it's.png\"", quotedPath("", 0, "it's.png"))
         assertEquals("a\nb", shortList(listOf("a", "b")))
         assertTrue(shortList(List(9) { "$it" }).endsWith("… +3"))
     }
