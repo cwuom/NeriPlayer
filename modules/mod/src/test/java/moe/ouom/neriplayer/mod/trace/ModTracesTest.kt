@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.store.ModStore
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -243,7 +244,7 @@ class ModTracesTest {
     @Test
     fun whatATrialDoesLaterIsStillATrial() = runBlocking {
         install(menu("setTimeout(() => neri.storage.set('later', 1), 100)"), "ui.menu", "storage")
-        withContext(TraceTrial) { manager.runMenuItem(ID, "go", harness.services.song, ModTrigger.Trial) }
+        withContext(TraceTrial) { manager.runMenuItem(ID, "go", ModSubject.Song(harness.services.song), ModTrigger.Trial) }
         harness.waitFor("the timer") { manager.traces.holds(ID) && runBlocking { read() }.any { it.name == "storage.set" } }
         assertEquals("menu.go" to true, read().single { it.name == "storage.set" }.run { cause to trial })
         tap().getOrThrow()
@@ -318,5 +319,13 @@ class ModTracesTest {
         harness.waitFor("the end") { runBlocking { read() }.any { it.name == ModTraces.FETCH && it.result == TraceResult.Cancelled } }
         waiting.join(5_000L)
         assertEquals("network.lan", read().single { it.name == ModTraces.REVOKED }.permission)
+    }
+
+    @Test
+    fun anUnreadableRecordOnlyHidesWhatIsOlder() = runBlocking {
+        install(menu("await neri.player.pause()"), "ui.menu", "player.control")
+        assertTrue(file.mkdirs())
+        tap()
+        assertTrue("what happened since the start is still listed", read().isNotEmpty())
     }
 }

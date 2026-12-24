@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Arama sonuçlarını düzenleme</string>
     <string name="mod_permission_search_desc">Ne aradığınızı görür; arama sözcüklerini değiştirebilir, sonuçları süzebilir veya yeniden sıralayabilir. İnternet erişimi olan bir mod bunları kendi sunucusuna gönderebilir</string>
     <string name="mod_permission_menu">Menü öğesi ekleme</string>
-    <string name="mod_permission_menu_desc">Şimdi Çalıyor\'daki Diğer menüsüne işlemler ekler</string>
     <string name="mod_permission_toast">İleti gösterme</string>
     <string name="mod_permission_toast_desc">Modun adını taşıyan kısa iletiler gösterir</string>
     <string name="mod_permission_background">Dinamik arka planı değiştirme</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Sayfayı aç</string>
     <string name="mod_permission_page">Sayfa ekleme</string>
     <string name="mod_permission_page_desc">Kendi sayfaları olabilir. İçeriğe mod karar verir, sayfayı uygulama çizer. Başlıkları mod yazar, bu yüzden oraya asla başka bir uygulamanın şifresini girmeyin</string>
-    <string name="mod_permission_bar">Ana sayfa, Kitaplık ve Keşfet\'e öğe ekleme</string>
-    <string name="mod_permission_bar_desc">Bu sayfaların başlık çubuğuna düğme, Kitaplık ve Keşfet\'e sekme koyabilir. Fazlası bir menüye taşınır ve hiçbir zaman uygulamanın kendi düğmelerini dışarı itmez</string>
     <string name="mod_page_password_note">Yazdıklarınız %1$s moduna gider. Başka bir uygulamanın şifresini girmeyin</string>
 </resources>

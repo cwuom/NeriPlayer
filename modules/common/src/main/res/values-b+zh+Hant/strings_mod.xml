@@ -45,7 +45,6 @@
     <string name="mod_permission_search">調整搜尋結果</string>
     <string name="mod_permission_search_desc">看得到你搜尋的內容，可以改寫關鍵字，也可以篩選結果或重新排序。有網路存取權限的模組可以把這些資訊傳送到它的伺服器</string>
     <string name="mod_permission_menu">加入選單項目</string>
-    <string name="mod_permission_menu_desc">在播放頁的「更多選項」選單中加入操作</string>
     <string name="mod_permission_toast">顯示訊息</string>
     <string name="mod_permission_toast_desc">顯示標有模組名稱的簡短訊息</string>
     <string name="mod_permission_background">修改動態背景</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">開啟頁面</string>
     <string name="mod_permission_page">加入頁面</string>
     <string name="mod_permission_page_desc">可以擁有自己的頁面，內容由模組決定，畫面由應用程式繪製。標題是模組寫的，所以絕對不要在這些頁面輸入其他應用程式的密碼</string>
-    <string name="mod_permission_bar">在首頁、媒體庫和探索加入入口</string>
-    <string name="mod_permission_bar_desc">可以在這些頁面的標題列加入按鈕，並在媒體庫和探索中加入標籤。放不下的會收進選單，不會擠掉應用程式自己的按鈕</string>
     <string name="mod_page_password_note">你輸入的內容會傳給「%1$s」，請勿輸入其他應用程式的密碼</string>
 </resources>

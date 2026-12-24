@@ -33,7 +33,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.mod.account.ModAccountCard
 import moe.ouom.neriplayer.mod.account.ModAccounts
+import moe.ouom.neriplayer.mod.audio.ModHome
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.broker.AccountOperations
@@ -51,6 +55,7 @@ import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.PlatformOperations
 import moe.ouom.neriplayer.mod.broker.ProgressOperations
 import moe.ouom.neriplayer.mod.broker.ScreenOperations
+import moe.ouom.neriplayer.mod.broker.SnackbarOperations
 import moe.ouom.neriplayer.mod.broker.SongOperations
 import moe.ouom.neriplayer.mod.broker.data.UserDataOperations
 import moe.ouom.neriplayer.mod.broker.describe
@@ -68,12 +73,18 @@ import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.ModHomeDesk
 import moe.ouom.neriplayer.mod.page.ModPages
+import moe.ouom.neriplayer.mod.page.PageFrames
 import moe.ouom.neriplayer.mod.page.PageHost
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.runtime.ModFaultPolicy
@@ -91,14 +102,16 @@ import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.server.ModServers
 import moe.ouom.neriplayer.mod.sound.ModSound
 import moe.ouom.neriplayer.mod.sound.SoundOperations
+import moe.ouom.neriplayer.mod.source.ModSync
 import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
+import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModFile
 import moe.ouom.neriplayer.mod.store.ModHalt
+import moe.ouom.neriplayer.mod.store.ModQualityPicks
 import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
-import moe.ouom.neriplayer.mod.store.ModAnswerer
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
 import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
@@ -142,6 +155,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val attention = ModAttention(environment.now)
 
     private val dialogs = ModDialogReader { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")) }
+
+    /** 页面上每个图标都可能是名字，不能每次都读一遍 */
+    private val glyphs by lazy { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")).associate { it.key to ModIcon(listOf(ModIconLayer(it.outline))) } }
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
@@ -175,6 +191,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 模组自己的页面 */
     val pages: ModPages = ModPages(PagesHost(), attention)
 
+    /** 首页归谁管 */
+    val homeDesk = ModHomeDesk(registry, environment.services.screen, { id, message -> logs.append(id, 'w', message) }, environment.now)
+
     private val runtime = ModRuntime(
         scope = scope,
         connector = environment.connector,
@@ -185,6 +204,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 SongOperations(environment.services, book, attention).all,
                 PlatformOperations(environment.services, book, attention, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ScreenOperations(environment.services.screen, attention, dialogs).all,
+                SnackbarOperations(environment.services.screen, attention, dialogs, environment.now).all,
                 ProgressOperations(environment.services.screen, attention, dialogs, environment.now).all,
                 servers.operations,
                 SoundOperations { sound }.all,
@@ -194,7 +214,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 }.all,
                 DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ConsentOperations(questions).all,
-                pages.operations
+                pages.operations,
+                homeDesk.operations
             ),
             traces::moved,
             ask = { mod, permission -> questions.agree(mod.id, ModWish.Permission(permission)) }
@@ -208,6 +229,11 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     )
 
     val hooks: ModHooks = ModHooks(scope, runtime, logs)
+
+    /** 模组放在首页的分区。打开应用就会问，这时候不让它弹窗口 */
+    val home: ModHome = ModHome(store, registry.mods, environment.now) { modId ->
+        call(modId, "source.home", JsonObject(emptyMap()), ModPermission.Source)
+    }
 
     private val effects = EffectLedger(File(environment.directory, "effects.json"))
     private val settingWrites = Mutex()
@@ -358,6 +384,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 冷启动时点播放可能早于索引读完，等一下比误报“模组不存在”好 */
     suspend fun awaitLoaded() = loaded.await()
 
+    /** 索引读完没有。首页据此决定要不要等一等，免得先画出来又换掉 */
+    val isLoaded: Boolean get() = loaded.isCompleted
+
     /** 着色器编译失败或拖慢界面时停掉这一个效果，模组的其他功能不受影响 */
     fun stopEffect(effect: OwnedEffect, reason: String) {
         logs.append(effect.modId, 'e', "effect ${effect.id} stopped: $reason")
@@ -497,12 +526,16 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             accountName = previous?.accountName,
             accountAt = previous?.accountAt ?: 0L,
             accountExpired = previous?.accountExpired == true,
+            accountCard = previous?.accountCard ?: ModAccountCard(),
+            synced = previous?.synced.orEmpty(),
             lxMode = previous?.lxMode ?: LxMode.Fallback,
+            quality = previous?.quality ?: ModQualityPicks(),
             installedAt = environment.now(),
             bundled = previous?.bundled == true,
             edited = previous?.bundled == true,
             activatedAt = previous?.activatedAt ?: environment.now(),
-            assisted = assisted || previous?.assisted == true
+            assisted = assisted || previous?.assisted == true,
+            homeTurn = previous?.homeTurn ?: 0L
         )
         registry.put(mod)
         try {
@@ -532,8 +565,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     suspend fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         registry.change(modId) {
-            if (granted) it.copy(grants = it.grants + permission.id).forgetting(permission.id)
-            else it.copy(grants = it.grants - permission.id)
+            if (granted) homeDesk.seat(it.copy(grants = it.grants + permission.id).forgetting(permission.id))
+            else it.copy(grants = it.grants - permission.id, homeTurn = if (permission == ModPermission.Home) 0L else it.homeTurn)
         }
         traces.note(modId, if (granted) ModTraces.GRANTED else ModTraces.REVOKED, permission)
         if (!granted) managedBy(modId).forEach(runtime::cancelRequests)
@@ -558,6 +591,21 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     fun setAssisted(modId: String, assisted: Boolean) = registry.change(modId) { it.copy(assisted = assisted) }
 
     fun setLxMode(modId: String, mode: LxMode) = registry.change(modId) { it.copy(lxMode = mode) }
+
+    /** [level] 是档位的编号，null 表示跟着应用的音质设置走 */
+    fun setQuality(modId: String, use: ModQualityUse, level: String?) =
+        registry.change(modId) { it.copy(quality = it.quality.with(use, level)) }
+
+    /** 收藏和播放记录要不要告诉这个平台 */
+    fun setSynced(modId: String, sync: ModSync, on: Boolean) =
+        registry.change(modId) { it.copy(synced = if (on) it.synced + sync.id else it.synced - sync.id) }
+
+    internal suspend fun readLikes(modId: String): JsonObject = withContext(Dispatchers.IO) { store.readObject(modId, ModFile.Likes) }
+
+    /** 模组已经卸载时不写，不然它的目录又会冒出来 */
+    internal suspend fun writeLikes(modId: String, value: JsonObject) = withContext(Dispatchers.IO) {
+        if (registry.find(modId) != null) store.writeObject(modId, ModFile.Likes, value)
+    }
 
     suspend fun uninstall(modId: String) {
         if (registry.find(modId)?.bundled != false) return
@@ -650,11 +698,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 用户点了歌曲菜单里的一项。模组可能要等用户在弹窗里选，所以给足时间 */
-    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = runMenuItem(modId, itemId, song, ModTrigger.Tap)
+    suspend fun runMenuItem(modId: String, itemId: String, song: SongItem): JsonElement = runMenuItem(modId, itemId, ModSubject.Song(song))
 
-    internal suspend fun runMenuItem(modId: String, itemId: String, song: SongItem, trigger: ModTrigger): JsonElement =
+    suspend fun runMenuItem(modId: String, itemId: String, subject: ModSubject): JsonElement = runMenuItem(modId, itemId, subject, ModTrigger.Tap)
+
+    internal suspend fun runMenuItem(modId: String, itemId: String, subject: ModSubject, trigger: ModTrigger): JsonElement =
         attention.during(modId, trigger) {
-            val value = buildJsonObject { put("song", book.describe(song)) }
+            val value = describe(subject)
             call(modId, "menu.$itemId", value, ModPermission.Menu, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
 
@@ -696,12 +746,23 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         if (direction != null) put("direction", direction)
     }
 
-    /** 用户点了顶栏上的按钮 */
-    suspend fun pressBar(modId: String, id: String) = pressBar(modId, id, ModTrigger.Tap)
+    /** 说清楚是哪一种东西，脚本按种类的名字取 */
+    private fun describe(subject: ModSubject): JsonObject = buildJsonObject {
+        put("target", subject.kind)
+        put(subject.kind, subject.describe(book))
+    }
 
-    internal suspend fun pressBar(modId: String, id: String, trigger: ModTrigger) {
+    /** 从歌单、专辑这些页面上打开模组的页面时，把说的是哪一个放进参数里。模组自己写了的不换 */
+    fun pageFor(target: ModPageTarget, subject: ModSubject?): ModPageTarget =
+        if (subject == null || target.playlist != null) target
+        else target.copy(params = JsonObject(mapOf(subject.kind to subject.describe(book)) + target.params))
+
+    /** 用户点了顶栏上的按钮，[subject] 是在哪个歌单、专辑、歌手或哪首歌的页面上点的 */
+    suspend fun pressBar(modId: String, id: String, subject: ModSubject? = null) = pressBar(modId, id, subject, ModTrigger.Tap)
+
+    internal suspend fun pressBar(modId: String, id: String, subject: ModSubject?, trigger: ModTrigger) {
         attention.during(modId, trigger) {
-            call(modId, "bar.$id", JsonNull, ModPermission.Bar, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
+            call(modId, "bar.$id", subject?.let(::describe) ?: JsonNull, ModPermission.Bar, ACTION_TIMEOUT_MILLIS, trigger.caller(), trigger == ModTrigger.Trial)
         }
     }
 
@@ -795,9 +856,14 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }.toMap()
     }
 
-    /** 每首歌都要先问的洛雪脚本也留久一点，一首歌往往比两分钟长，不然每次切歌都得重新启动它 */
-    private fun idleMillis(modId: String): Long {
-        if (pages.isWatching(modId)) return Long.MAX_VALUE
+    /**
+     * 正在放的和下一首是谁的，谁就一直留着，地址失效和切歌时才不用等它重新启动
+     *
+     * 每首歌都要先问的洛雪脚本也留久一点，一首歌往往比两分钟长，不然每次切歌都得重新启动它
+     */
+    internal fun idleMillis(modId: String): Long {
+        val playing = environment.services.player.upcoming().any { ModSongRef.from(it)?.modId == modId }
+        if (playing || pages.isWatching(modId)) return Long.MAX_VALUE
         val mod = registry.find(modId) ?: return IDLE_MILLIS
         val asked = mod.manifest.kind == ModKind.Lx && mod.lxMode == LxMode.Always
         val follows = mod.contributions.events.isNotEmpty() || mod.contributions.live != null
@@ -830,7 +896,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             if (contributions.tasks != registry.find(modId)?.contributions?.tasks) {
                 ModTasks.problems(contributions.tasks).forEach { logs.append(modId, 'w', it) }
             }
-            registry.change(modId) { it.copy(contributions = contributions) }
+            // 每次声明都会送来全部内容，只写这次才有的
+            val known = registry.find(modId)?.contributions?.let(ModBars::problems).orEmpty()
+            (ModBars.problems(contributions) - known.toSet()).forEach { logs.append(modId, 'w', it) }
+            registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions)) }
         }
 
         override fun onUpdateNotice(modId: String, notice: JsonElement) =
@@ -858,6 +927,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override suspend fun during(modId: String, trigger: ModTrigger, action: suspend () -> JsonElement) = attention.during(modId, trigger, action)
         override fun log(modId: String, message: String) = logs.append(modId, 'w', message)
         override fun open(modId: String, target: ModPageTarget) = environment.services.screen.openPage(modId, target)
+        override fun glyph(name: String) = glyphs[name]
+        override fun frames(modId: String, target: ModPageTarget) =
+            PageFrames(store, modId, "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}", scope)
     }
 
     private inner class PrivateData : ModPrivateData {
@@ -877,7 +949,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
         /** 闲置后第一帧要先把脚本启动起来 */
         private const val LIVE_TRIAL_TIMEOUT_MILLIS = 5_000L
-        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "neri.js")
+        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "surfaces.js", "source.js", "neri.js")
         private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val IDLE_MILLIS = 2L * 60 * 1000

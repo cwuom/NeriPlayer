@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Beğenilen şarkıları eşitle</string>
+    <string name="mod_sync_likes_about">Buradaki favoriler hesabınızda da beğenilir, tersi de geçerlidir</string>
+    <string name="mod_sync_plays">Dinlediklerimi bildir</string>
+    <string name="mod_sync_plays_about">Dinlediğiniz şarkılar hesabınızın geçmişine eklenir</string>
+    <string name="mod_like_failed">%1$s: beğeni hesabınıza ulaşmadı. Buradaki favorileriniz aynı kalır</string>
+    <string name="mod_save_failed">%1$s: burada değişti ama hesabınızda değişmedi</string>
+    <string name="mod_playlist_delete">\"%1$s\" silinsin mi?</string>
+    <string name="mod_playlist_deleted">\"%1$s\" silindi</string>
+    <string name="mod_playlist_about">Açıklama</string>
+    <string name="mod_play_similar">Benzer şarkıları çal</string>
+    <string name="mod_play_similar_about">Siz durdurana kadar çalar</string>
+    <string name="mod_radio_empty">%1$s şu anda çalacak başka bir şey bulamıyor</string>
+    <string name="mod_account_until">%1$s tarihine kadar</string>
+</resources>

@@ -385,6 +385,10 @@ internal class LocalPlaylistRoomStore(
                         append("lyricSyncEdited")
                         append(song.lyricSyncEdited)
                     }
+                    if (song.modInfo != null) {
+                        append("modInfo")
+                        append(song.modInfo)
+                    }
                 }
             }
             return digest.hex()

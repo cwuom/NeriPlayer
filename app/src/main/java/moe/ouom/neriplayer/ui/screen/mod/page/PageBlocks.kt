@@ -7,14 +7,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BrokenImage
 import androidx.compose.material.icons.outlined.CheckCircleOutline
@@ -26,36 +26,43 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.mod.page.BarsBlock
 import moe.ouom.neriplayer.mod.page.ButtonsBlock
+import moe.ouom.neriplayer.mod.page.ChartBlock
+import moe.ouom.neriplayer.mod.page.ChipsBlock
+import moe.ouom.neriplayer.mod.page.CoversBlock
 import moe.ouom.neriplayer.mod.page.DividerBlock
 import moe.ouom.neriplayer.mod.page.EmptyBlock
 import moe.ouom.neriplayer.mod.page.HeadingBlock
+import moe.ouom.neriplayer.mod.page.HeroBlock
+import moe.ouom.neriplayer.mod.page.IconBlock
 import moe.ouom.neriplayer.mod.page.ImageBlock
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModBlock
-import moe.ouom.neriplayer.mod.page.ModPagedBlock
 import moe.ouom.neriplayer.mod.page.NoteBlock
 import moe.ouom.neriplayer.mod.page.PageInputKind
-import moe.ouom.neriplayer.mod.page.PageTextStyle
 import moe.ouom.neriplayer.mod.page.PageTone
+import moe.ouom.neriplayer.mod.page.PagerBlock
 import moe.ouom.neriplayer.mod.page.ProgressBlock
 import moe.ouom.neriplayer.mod.page.SelectBlock
 import moe.ouom.neriplayer.mod.page.SliderBlock
+import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.SpaceBlock
 import moe.ouom.neriplayer.mod.page.StatsBlock
 import moe.ouom.neriplayer.mod.page.SwitchBlock
 import moe.ouom.neriplayer.mod.page.TabsBlock
 import moe.ouom.neriplayer.mod.page.TextBlock
+import moe.ouom.neriplayer.mod.page.ViewBlock
 import moe.ouom.neriplayer.ui.screen.mod.modTileColor
 import moe.ouom.neriplayer.ui.screen.mod.modTileInk
 import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
@@ -64,10 +71,13 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
 /** 只占列表里一项的内容块。能往下翻的几种在 PageLists 里 */
 @Composable
 internal fun PageBlock(slot: PageSlot, scene: PageScene) = when (val block = slot.block) {
-    is SwitchBlock, is SelectBlock, is SliderBlock, is ProgressBlock, is BarsBlock -> PagePanelBlock(slot, scene)
+    is SwitchBlock, is SelectBlock, is SliderBlock, is ProgressBlock, is BarsBlock, is ChartBlock -> PagePanelBlock(slot, scene)
     is InputBlock -> if (block.kind == PageInputKind.Search) PageSearch(block, scene) else PagePanelBlock(slot, scene)
     is TabsBlock -> PageTabs(block, scene)
-    is ModPagedBlock -> Unit
+    is ChipsBlock -> PageChips(block, scene)
+    is PagerBlock -> PagerTabs(block, scene)
+    is SongsBlock -> scene.songs?.let { PageSongShelf(block, it, scene) }
+    is CoversBlock -> PageCoverShelf(block, scene)
     else -> PageContentBlock(block, scene)
 }
 
@@ -80,6 +90,7 @@ private fun PagePanelBlock(slot: PageSlot, scene: PageScene) = PagePanel(first =
         is InputBlock -> PageInput(block, scene)
         is ProgressBlock -> PageProgress(block)
         is BarsBlock -> PageBars(block)
+        is ChartBlock -> PageChart(block)
         else -> Unit
     }
 }
@@ -87,50 +98,42 @@ private fun PagePanelBlock(slot: PageSlot, scene: PageScene) = PagePanel(first =
 @Composable
 private fun PageContentBlock(block: ModBlock, scene: PageScene) = when (block) {
     is HeadingBlock -> PageHeading(block, scene)
-    is TextBlock -> PageText(block)
+    is TextBlock -> PageText(block, scene)
+    is HeroBlock -> PageHero(block, scene)
+    is ViewBlock -> PageView(block, scene, viewSides(block, scene))
+    is IconBlock -> PageIcon(block, scene, Modifier.padding(horizontal = PageInset))
     is NoteBlock -> PageNote(block, scene)
     is ImageBlock -> PageImage(block, scene)
     is ButtonsBlock -> PageButtons(block, scene)
     is StatsBlock -> PageStats(block, scene.width)
-    is DividerBlock -> HorizontalDivider(Modifier.padding(horizontal = PageInset), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+    is DividerBlock -> HorizontalDivider(Modifier.padding(horizontal = LocalPageInset.current), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     is SpaceBlock -> Spacer(Modifier.height(block.size.dp))
     is EmptyBlock -> PageMessage(block.title, block.detail, rememberModIcon(block.icon)) { block.button?.let { PageButton(it, scene) } }
     else -> Unit
 }
 
+/** 平板上内容排在中间，够不到屏幕两边，这时 bleed 就和别的卡片一样宽，带圆角 */
+@Composable
+private fun viewSides(block: ViewBlock, scene: PageScene): Modifier = when {
+    !block.bleed -> Modifier.padding(horizontal = PageInset)
+    scene.width < PageMaxWidth -> Modifier.fillMaxWidth()
+    else -> Modifier.padding(horizontal = PageInset).fillMaxWidth().clip(NeriDesign.tokens.cardShape)
+}
+
+/** 文字比卡片再往里一点，和卡片里的字对齐 */
+private val headingInset: Dp
+    @Composable @ReadOnlyComposable
+    get() = LocalPageInset.current.let { if (it == 0.dp) it else it + 4.dp }
+
 @Composable
 private fun PageHeading(block: HeadingBlock, scene: PageScene) = Row(
-    Modifier.fillMaxWidth().padding(start = PageInset + 4.dp, end = PageInset).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically
+    Modifier.fillMaxWidth().padding(start = headingInset, end = LocalPageInset.current).heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically
 ) {
     Column(Modifier.weight(1f).padding(end = 8.dp)) {
         Text(block.text, style = MaterialTheme.typography.titleLarge)
-        if (block.detail.isNotEmpty()) Text(
-            block.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (block.detail.isNotEmpty()) Text(block.detail, style = MaterialTheme.typography.bodySmall, color = quietInk)
     }
     block.button?.let { PageButton(it, scene) }
-}
-
-@Composable
-private fun PageText(block: TextBlock) {
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = PageInset + 4.dp)
-    if (block.selectable) SelectionContainer(modifier) { PageWords(block, Modifier) } else PageWords(block, modifier)
-}
-
-@Composable
-private fun PageWords(block: TextBlock, modifier: Modifier) {
-    val type = MaterialTheme.typography
-    val colors = MaterialTheme.colorScheme
-    val align = if (block.centered) TextAlign.Center else null
-    when (block.style) {
-        PageTextStyle.Body -> Text(block.text, modifier, style = type.bodyLarge, textAlign = align)
-        PageTextStyle.Title -> Text(block.text, modifier, style = type.titleMedium, textAlign = align)
-        PageTextStyle.Caption -> Text(block.text, modifier, style = type.bodySmall, color = colors.onSurfaceVariant, textAlign = align)
-        PageTextStyle.Code -> Text(
-            block.text, modifier.clip(RoundedCornerShape(12.dp)).background(colors.onSurface.copy(alpha = 0.06f)).padding(12.dp),
-            style = type.bodySmall, fontFamily = FontFamily.Monospace
-        )
-    }
 }
 
 private class NoteLook(val icon: ImageVector, val container: Color, val content: Color)
@@ -151,7 +154,7 @@ private fun noteLook(tone: PageTone): NoteLook = with(MaterialTheme.colorScheme)
 private fun PageNote(block: NoteBlock, scene: PageScene) {
     val look = noteLook(block.tone)
     Row(
-        Modifier.fillMaxWidth().padding(horizontal = PageInset).clip(NeriDesign.tokens.cardShape).background(look.container).padding(16.dp),
+        Modifier.fillMaxWidth().padding(horizontal = LocalPageInset.current).clip(NeriDesign.tokens.cardShape).background(look.container).padding(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Icon(look.icon, contentDescription = null, Modifier.size(22.dp), tint = look.content)
@@ -164,35 +167,61 @@ private fun PageNote(block: NoteBlock, scene: PageScene) {
 }
 
 @Composable
-private fun PageImage(block: ImageBlock, scene: PageScene) = Column(
-    Modifier.fillMaxWidth().padding(horizontal = PageInset), horizontalAlignment = Alignment.CenterHorizontally
-) {
-    // 很高的图按比例缩小，平板上的横图裁掉上下，都不会占满一屏
-    val full = scene.width - PageInset * 2
-    val width = if (block.ratio < 1f) minOf(full, TallestImage * block.ratio) else full
-    PagePicture(
-        block.url, IMAGE_PIXELS, scene.offlineMode, NeriDesign.tokens.coverLargeShape,
-        Modifier.size(width, if (block.ratio < 1f) width / block.ratio else minOf(width / block.ratio, WidestImage)),
-        onClick = block.action?.let { { scene.page.act(it) } }
-    ) {
-        if (block.url == null) Icon(
-            Icons.Outlined.BrokenImage, contentDescription = null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+internal fun PageImage(block: ImageBlock, scene: PageScene, modifier: Modifier = Modifier) {
+    if (LocalPageInset.current == 0.dp) return PlacedImage(block, scene, modifier)
+    Column(modifier.fillMaxWidth().padding(horizontal = PageInset), horizontalAlignment = Alignment.CenterHorizontally) {
+        // 很高的图按比例缩小，平板上的横图裁掉上下，都不会占满一屏
+        val full = scene.width - PageInset * 2
+        val width = if (block.ratio < 1f) minOf(full, TallestImage * block.ratio) else full
+        val size = if (block.box.width != null || block.box.height != null) Modifier
+        else Modifier.size(width, if (block.ratio < 1f) width / block.ratio else minOf(width / block.ratio, WidestImage))
+        PagePhoto(block, scene, size)
+        if (block.caption.isNotEmpty()) PageCaption(block.caption)
     }
-    if (block.caption.isNotEmpty()) Text(
-        block.caption, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center
+}
+
+/** 装在别的内容块里的图：大小由 `style` 决定，没写时占满宽度，按比例定高度 */
+@Composable
+private fun PlacedImage(block: ImageBlock, scene: PageScene, modifier: Modifier) {
+    val box = block.box
+    val size = when {
+        box.width == null && box.height == null -> Modifier.fillMaxWidth().aspectRatio(box.ratio ?: block.ratio)
+        box.ratio != null || box.width != null && box.height != null -> Modifier
+        else -> Modifier.aspectRatio(block.ratio, matchHeightConstraintsFirst = box.width == null)
+    }
+    if (block.caption.isEmpty()) return PagePhoto(block, scene, size, modifier)
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        PagePhoto(block, scene, size)
+        PageCaption(block.caption)
+    }
+}
+
+@Composable
+private fun PagePhoto(block: ImageBlock, scene: PageScene, size: Modifier, outer: Modifier = Modifier) = PagePicture(
+    block.url, IMAGE_PIXELS, scene.offlineMode, if (block.box.corners.isEmpty()) NeriDesign.tokens.coverLargeShape else shapeOf(block.box.corners),
+    outer.pageBox(block.box).then(size), onClick = block.action?.let { { scene.page.act(it) } }
+) {
+    if (block.url == null) Icon(
+        Icons.Outlined.BrokenImage, contentDescription = null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant
     )
 }
+
+@Composable
+private fun PageCaption(text: String) = Text(
+    text, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodySmall, color = quietInk, textAlign = TextAlign.Center
+)
 
 /** 单独一个按钮占满一行，几个按钮按各自的宽度排，放不下就换行 */
 @Composable
 private fun PageButtons(block: ButtonsBlock, scene: PageScene) {
     val single = block.items.singleOrNull()
-    if (single != null) Box(Modifier.fillMaxWidth().padding(horizontal = PageInset), contentAlignment = Alignment.Center) {
+    val inset = LocalPageInset.current
+    // 装在别的内容块里时按自己的宽度来，想占满由外面那一块说
+    if (single != null && inset == 0.dp) PageButton(single, scene)
+    else if (single != null) Box(Modifier.fillMaxWidth().padding(horizontal = inset), contentAlignment = Alignment.Center) {
         PageButton(single, scene, Modifier.widthIn(max = 480.dp).fillMaxWidth())
     } else FlowRow(
-        Modifier.fillMaxWidth().padding(horizontal = PageInset), horizontalArrangement = Arrangement.spacedBy(10.dp),
+        Modifier.then(if (inset == 0.dp) Modifier else Modifier.fillMaxWidth()).padding(horizontal = inset), horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) { block.items.forEach { PageButton(it, scene) } }
 }

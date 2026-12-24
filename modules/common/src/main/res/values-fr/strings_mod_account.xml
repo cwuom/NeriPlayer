@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Synchroniser les titres aimés</string>
+    <string name="mod_sync_likes_about">Vos favoris ici sont aussi aimés dans votre compte, et inversement</string>
+    <string name="mod_sync_plays">Signaler les écoutes</string>
+    <string name="mod_sync_plays_about">Les titres écoutés sont ajoutés à l\'historique de votre compte</string>
+    <string name="mod_like_failed">%1$s : le titre n\'a pas pu être aimé dans votre compte. Vos favoris ici ne changent pas</string>
+    <string name="mod_save_failed">%1$s : modifié ici, mais pas dans votre compte</string>
+    <string name="mod_playlist_delete">Supprimer « %1$s » ?</string>
+    <string name="mod_playlist_deleted">« %1$s » supprimée</string>
+    <string name="mod_playlist_about">Description</string>
+    <string name="mod_play_similar">Écouter des titres similaires</string>
+    <string name="mod_play_similar_about">Continue jusqu\'à ce que vous l\'arrêtiez</string>
+    <string name="mod_radio_empty">%1$s n\'a rien d\'autre à lire pour le moment</string>
+    <string name="mod_account_until">Jusqu\'au %1$s</string>
+</resources>

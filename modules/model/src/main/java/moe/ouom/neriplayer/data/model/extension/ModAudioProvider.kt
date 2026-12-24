@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.data.model.extension
 
-import java.io.IOException
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
@@ -17,18 +16,44 @@ data class ModStream(
     val sourceName: String,
     val cacheKey: String,
     /** 音频的来路。缓存到一半换了来路，前后两段不是同一个文件，不能拼起来 */
-    val origin: String
+    val origin: String,
+    /** 不为空时这只是一段试听，不能当成整首歌缓存或下载 */
+    val preview: ModPreview? = null,
+    val notice: String? = null,
+    val action: ModAction? = null,
+    /** 这首歌能换的档位，低的在前 */
+    val choices: List<ModLevelOption> = emptyList(),
+    val file: ModFileInfo = ModFileInfo(),
+    val format: ModAudioFormat = ModAudioFormat()
 ) {
     fun audioInfo() = PlaybackAudioInfo(
         source = PlaybackAudioSource.MOD,
         qualityKey = quality,
+        qualityLabel = choices.firstOrNull { it.key == quality }?.title,
+        codecLabel = format.codec,
         mimeType = mimeType,
-        sourceName = sourceName
+        bitrateKbps = format.bitrateKbps,
+        sampleRateHz = format.sampleRateHz,
+        bitDepth = format.bitDepth,
+        sourceName = sourceName,
+        limit = preview?.let { PlaybackLimit(PlaybackLimit.Kind.Preview, message = notice, preview = it) }
     )
 }
 
-/** 歌曲所属的模组没有安装，或者被停用、收回了音源权限 */
-class ModUnavailableException : IOException("mod is not available")
+/**
+ * 模组知道的文件信息，写错了会让下好的文件通不过核对，所以都可以不写
+ *
+ * [id] 说明是哪一个文件：地址换了、编号没变，下到一半的就能接着下
+ */
+data class ModFileInfo(
+    val id: String? = null, val size: Long? = null, val md5: String? = null,
+    /** 地址还能用多久 */
+    val expiresInMs: Long? = null
+)
+
+data class ModAudioFormat(
+    val codec: String? = null, val bitrateKbps: Int? = null, val sampleRateHz: Int? = null, val bitDepth: Int? = null
+)
 
 data class ModLyrics(
     val lyric: String,
@@ -52,8 +77,24 @@ interface ModAudioProvider {
     val revision: Int
     val changesLyrics: Boolean
 
-    /** 取模组自己的歌，[quality] 是应用当前的网易云音质档位；失败抛 IOException，信息可以给用户看 */
-    suspend fun resolve(song: SongItem, quality: String): ModStream
+    /**
+     * 取模组自己的歌，[quality] 是 [qualityFor] 给出的键
+     *
+     * 模组不让放时抛 [ModSongRefusedException]，连不上时抛 [ModNetworkException]，其他失败也都是 IOException，信息可以给用户看
+     */
+    suspend fun resolve(song: SongItem, quality: String, request: ModUrlRequest = ModUrlRequest()): ModStream
+
+    /** 这首模组歌曲现在该用哪一档。用户没有为这个模组单独选过时就是 [general]，也就是应用的网易云音质档位。只读内存 */
+    fun qualityFor(song: SongItem, general: String, use: ModQualityUse): String = general
+
+    /** 用户在播放页上给这首歌所属的模组换了一档，以后都用它 */
+    fun chooseQuality(song: SongItem, key: String, use: ModQualityUse) = Unit
+
+    /** 除了 [quality] 以外这首模组歌曲还可能按哪些键存着，先往下排再往上排。只读内存 */
+    fun otherCacheKeys(song: SongItem, quality: String): List<String> = emptyList()
+
+    /** 模组在用户自己的网络里时，手机没连上互联网也放得出来 */
+    fun worksOffline(song: SongItem): Boolean = false
 
     fun canReplace(song: SongItem, unavailable: Boolean): Boolean
 

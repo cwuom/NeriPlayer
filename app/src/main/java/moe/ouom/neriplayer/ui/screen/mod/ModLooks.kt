@@ -31,6 +31,7 @@ import androidx.compose.material.icons.outlined.Equalizer
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -65,6 +66,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -122,6 +124,7 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.Gesture -> Icons.Outlined.TouchApp
     ModPermission.Page -> Icons.Outlined.WebAsset
     ModPermission.Bar -> Icons.Outlined.ViewCompact
+    ModPermission.Home -> Icons.Outlined.Home
 }
 
 /** 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来 */
@@ -133,7 +136,7 @@ private val shownCapabilities = setOf(
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
     ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects, ModPermission.Gesture,
     ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text,
-    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar
+    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar, ModPermission.Home
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */
@@ -230,6 +233,7 @@ internal fun ModRow(
     below: @Composable () -> Unit = {},
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
+    titleStyle: TextStyle = MaterialTheme.typography.bodyLarge,
     trailing: @Composable RowScope.() -> Unit = {}
 ) = Row(
     modifier = modifier.fillMaxWidth().then(if (onClick == null) Modifier else Modifier.clickable(enabled, onClick = onClick))
@@ -240,7 +244,7 @@ internal fun ModRow(
     leading()
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val colors = MaterialTheme.colorScheme
-        Text(title, style = MaterialTheme.typography.bodyLarge, color = if (warning) colors.error else colors.onSurface)
+        Text(title, style = titleStyle, color = if (warning) colors.error else colors.onSurface)
         if (description.isNotBlank()) {
             Text(
                 description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,

@@ -248,7 +248,7 @@ class ModTraces internal constructor(
             val stored = file.version
             val current = changes.get()
             if (stored == savedVersion && current == seen) return null
-            if (stored != savedVersion) saved = withContext(Dispatchers.IO) { file.read(modId) }
+            if (stored != savedVersion) saved = withContext(Dispatchers.IO) { file.shown(modId) }
             savedVersion = stored
             seen = current
             return merged()

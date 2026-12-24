@@ -1,0 +1,140 @@
+package moe.ouom.neriplayer.core.mod.source
+
+import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.roaming.RoamingPlayerPort
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.source.ModRadio
+import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.screen.mod.source.toggle
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.Mockito.mock
+import org.mockito.stubbing.Answer
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ModRadioStationTest {
+    private var mod: InstalledMod? = InstalledMod(ModManifest("a.b", ModKind.Neri, "Demo"), "", accountName = "me")
+    private var offline = false
+    private var next = 1
+    private val asked = mutableListOf<Pair<String?, List<String>>>()
+    private val failures = mutableListOf<String>()
+    private val port = Port()
+    private val manager = mock(ModManager::class.java, Answer { call -> mod.takeIf { call.method.name == "find" } })
+    private val radio = mock(ModRadio::class.java, Answer { call ->
+        when (call.method.name) {
+            "canStart" -> mod != null
+            "next" -> {
+                if (offline) throw IOException("offline")
+                @Suppress("UNCHECKED_CAST")
+                asked += (call.arguments[1] as SongItem?)?.name to (call.arguments[2] as List<SongItem>).map { it.name }
+                List(3) { song("${next++}") }
+            }
+            else -> null
+        }
+    })
+    private val seeded = ModRadioMode("a.b", song("seed"))
+
+    private class Port : RoamingPlayerPort {
+        override val queue = MutableStateFlow<List<SongItem>>(emptyList())
+        override val currentSong = MutableStateFlow<SongItem?>(null)
+        override val pendingStartConfirmation = MutableStateFlow<Any?>(null)
+        override fun accountKey(): String? = throw AssertionError("the account of a built-in platform has nothing to do with it")
+        override fun turnOffHeartbeat() = Unit
+        override fun append(songs: List<SongItem>) {
+            queue.value += songs
+        }
+
+        override fun play(songs: List<SongItem>) {
+            queue.value = songs
+            currentSong.value = songs.first()
+        }
+    }
+
+    private fun song(name: String) = with(ModSongRef("a.b", name)) {
+        SongItem(numericId, name, "", "", 0, 0, null, channelId = ModSongRef.CHANNEL, audioId = audioId)
+    }
+
+    private fun TestScope.station() =
+        ModRadioStation(manager, radio, port, backgroundScope) { mode, failure, _ -> failures += "${mode.modId} $failure" }
+
+    @Test
+    fun theSourceKeepsChoosingSongs() = runTest {
+        port.queue.value = listOf(SongItem(5, "from elsewhere", "", "", 0, 0, null))
+        val station = station()
+        assertTrue(station.canStart(seeded))
+        station.start(seeded)
+        runCurrent()
+        assertEquals("what played before the radio is none of its business", "seed" to emptyList<String>(), asked.first())
+        assertEquals("the songs of this round are told", "seed" to listOf("1", "2", "3"), asked[1])
+        assertEquals(seeded, station.state.value.mode)
+        assertEquals(6, port.queue.value.size)
+    }
+
+    @Test
+    fun playingSomethingElseEndsIt() = runTest {
+        val station = station()
+        station.start(ModRadioMode("a.b"))
+        runCurrent()
+        port.play(listOf(SongItem(5, "x", "", "", 0, 0, null)))
+        runCurrent()
+        assertNull(station.state.value.mode)
+        assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun aModThatIsGoneGetsNoMoreCalls() = runTest {
+        val station = station()
+        station.start(seeded)
+        runCurrent()
+        mod = null
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertNull(station.state.value.mode)
+        assertEquals(6, port.queue.value.size)
+        assertFalse(station.canStart(seeded))
+    }
+
+    @Test
+    fun anotherServerEndsItEvenWithTheSameName() = runTest {
+        val station = station()
+        station.start(seeded)
+        runCurrent()
+        mod = mod?.copy(serverHosts = listOf("other.example"))
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertNull(station.state.value.mode)
+        assertEquals("nothing of the other server is added", 6, port.queue.value.size)
+    }
+
+    @Test
+    fun aFailureNamesTheSource() = runTest {
+        offline = true
+        val station = station()
+        station.start(seeded)
+        runCurrent()
+        assertEquals(listOf("a.b START_FAILED"), failures)
+        assertNull(station.state.value.mode)
+    }
+
+    @Test
+    fun theSameButtonStartsAndStops() = runTest {
+        val station = station()
+        station.toggle(seeded, playing = false)
+        runCurrent()
+        assertEquals(seeded, station.state.value.mode)
+        station.toggle(seeded, playing = true)
+        assertNull(station.state.value.mode)
+    }
+}

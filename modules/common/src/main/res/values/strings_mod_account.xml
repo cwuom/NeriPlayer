@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Sync liked songs</string>
+    <string name="mod_sync_likes_about">Favorites here are liked in your account too, and the other way round</string>
+    <string name="mod_sync_plays">Report what you play</string>
+    <string name="mod_sync_plays_about">Songs you listen to are added to the history of your account</string>
+    <string name="mod_like_failed">%1$s: the like didn\'t reach your account. Your favorites here stay as they are</string>
+    <string name="mod_save_failed">%1$s: changed here, but not in your account</string>
+    <string name="mod_playlist_delete">Delete \"%1$s\"?</string>
+    <string name="mod_playlist_deleted">Deleted \"%1$s\"</string>
+    <string name="mod_playlist_about">Description</string>
+    <string name="mod_play_similar">Play similar songs</string>
+    <string name="mod_play_similar_about">Keeps going until you stop it</string>
+    <string name="mod_radio_empty">%1$s has nothing more to play right now</string>
+    <string name="mod_account_until">Until %1$s</string>
+</resources>

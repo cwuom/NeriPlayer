@@ -32,7 +32,7 @@ internal class PlaybackMediaItems(
         neteaseFallbackEnabled = ::isNeteaseFallbackEnabled,
         youtubeQuality = trafficAwarePlaybackQuality::effectiveYouTubeQuality,
         biliQuality = trafficAwarePlaybackQuality::effectiveBiliQuality,
-        neteaseQuality = trafficAwarePlaybackQuality::effectiveNeteaseQuality
+        neteaseQuality = { trafficAwarePlaybackQuality.effectiveQualityFor(song) }
     )
 
     /** [primaryKey] 没有完整缓存时，这首歌还能直接放的缓存键，先试的在前 */

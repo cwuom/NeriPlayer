@@ -96,12 +96,13 @@ class ModAudioTest {
         assertEquals("https://cdn.example.com/7-high#neri-mod=$ID", stream.url)
         assertTrue(stream.playlistUrls.isEmpty())
         assertEquals(ModSongRef(ID, "7").cacheKey("exhigh"), stream.cacheKey)
+        assertEquals("a file that was stepped down to can be found again", stream.cacheKey, audio.otherCacheKeys(song, "hires")[1])
         assertEquals("[00:00.00]q1", audio.lyrics(song)?.lyric)
         assertEquals("[00:00.00]t", audio.lyrics(song)?.translated)
 
         val playlist = catalog.playlists(ID).single()
         assertEquals("p", catalog.playlistSongs(playlist, 1).songs.single().name)
-        assertEquals(listOf(1, 0), catalog.explore(ID).map { it.playlists.size })
+        assertEquals(listOf(1, 0), catalog.explore(ID).sections.map { it.playlists.size })
 
         harness.manager.setGranted(ID, ModPermission.Source, false)
         assertThrows(ModUnavailableException::class.java) { runBlocking { audio.resolve(song, "standard") } }
