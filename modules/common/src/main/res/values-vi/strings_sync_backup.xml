@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Không truy cập được thư mục tải nên đã bỏ qua</string>
     <string name="config_import_warning_invalid_setting_values">Một số cài đặt không hợp lệ đã bị bỏ qua hoặc điều chỉnh</string>
     <string name="playlist_backup_date">Ngày sao lưu: %s</string>
-    <string name="playlist_analyzing">Đang phân tích khác biệt…</string>
-    <string name="playlist_analysis_failed">Phân tích thất bại: %s</string>
     <string name="sync_title">Đồng bộ</string>
     <string name="sync_database_version_title">Phiên bản cơ sở dữ liệu đồng bộ</string>
     <string name="sync_database_version_legacy">Cũ</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Đổi chế độ tiết kiệm dữ liệu?</string>
     <string name="sync_data_saver_warning_message">Việc này có thể gây lệch dữ liệu đồng bộ. Tiếp tục?</string>
     <string name="sync_data_saver_warning_confirm">Tiếp tục</string>
-    <string name="sync_diff_failed">Phân tích khác biệt thất bại</string>
-    <string name="sync_analysis_progress">Tiến trình phân tích</string>
     <string name="backup_import_failed">Nhập danh sách phát thất bại</string>
     <string name="backup_export_failed">Xuất danh sách phát thất bại</string>
     <string name="sync_config_desc">Cấu hình đồng bộ</string>

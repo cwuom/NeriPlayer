@@ -8,7 +8,6 @@
     <string name="server_retry">Tekrar dene</string>
     <string name="server_no_results">Sonuç yok</string>
     <string name="server_more">Daha fazla yükle</string>
-    <string name="server_close">Kapat</string>
     <string name="server_remove">Kaldır</string>
     <string name="server_label">Ad (isteğe bağlı)</string>
     <string name="server_address">Sunucu adresi</string>

@@ -18,7 +18,9 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material.icons.outlined.SettingsBackupRestore
+import androidx.compose.material.icons.outlined.Timeline
 import androidx.compose.material.icons.outlined.Update
+import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -37,7 +39,9 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.mod.BundledMods
 import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
@@ -61,11 +65,25 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
             mod.manifest.settings, state.settings, running = mod.running, onPress = { AppContainer.mods.pressSetting(mod.id, it) }
         ) { key, value -> state.viewModel.setSetting(mod.id, key, value) }
     }
+    val pages = ModBars.pages(mod)
+    if (pages.isNotEmpty()) modCard("pages") {
+        MiuixSettingsSectionIntro(stringResource(CoreCommonR.string.mod_pages_title))
+        pages.forEach { page ->
+            ModRow(
+                page.title, description = page.description, leading = { ModIconTile(rememberModIcon(page.icon) ?: Icons.Outlined.WebAsset) },
+                onClick = { AppContainer.mods.openPage(mod.id, ModPageTarget(page.id)) }
+            ) { ModChevron() }
+        }
+    }
     if (mod.contributions.source?.login != null) modCard("account") {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })
     }
     mod.contributions.server?.let { server -> modCard("server") { ModServerCard(mod, server) } }
-    modCard("permissions") { ModPermissions(mod, state) }
+    if (mod.contributions.audio.isNotEmpty() && mod.switchedOn) modCard("sound") { ModSoundRow(mod.id) }
+    modCard("permissions") {
+        ModPermissions(mod, state)
+        ModMutedRows(mod) { state.viewModel.askAgain(mod.id, it) }
+    }
     modCard("actions") { ModActions(mod, state) }
 }
 
@@ -136,6 +154,10 @@ internal fun ModActions(mod: InstalledMod, state: ModsPageState) {
         onClick = { context.startActivityOrShowUnavailable(Intent(Intent.ACTION_VIEW, mod.manifest.homepage.toUri())) }
     ) { ModChevron() }
     ModSourceRows(mod, state)
+    ModRow(
+        stringResource(CoreCommonR.string.mod_trace), description = stringResource(CoreCommonR.string.mod_trace_desc),
+        leading = { ModIconTile(Icons.Outlined.Timeline) }, onClick = { state.dialog = ModDialog.Trace }
+    ) { ModChevron() }
     ModRow(
         stringResource(CoreCommonR.string.mod_logs), description = stringResource(CoreCommonR.string.mod_logs_desc),
         leading = { ModIconTile(Icons.Outlined.ReceiptLong) }, onClick = { state.dialog = ModDialog.Logs }

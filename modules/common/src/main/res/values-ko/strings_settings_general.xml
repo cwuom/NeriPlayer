@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">지금 재생 중 컨트롤</string>
     <string name="settings_personalization_playback_controls_section_desc">화면 켜 두기, 독 스타일, 탭 레이아웃을 조정합니다.</string>
     <string name="settings_lyrics_appearance_section">가사 및 글꼴</string>
-    <string name="settings_lyrics_appearance_section_desc">가사 번역과 글자 크기를 조정합니다.</string>
+    <string name="settings_lyrics_appearance_section_desc">가사 번역, 글자 크기, 줄 간격을 조정합니다.</string>
     <string name="settings_personalization_background_section">배경 이미지</string>
     <string name="settings_personalization_background_section_desc">맞춤 배경과 표시 강도를 선택합니다.</string>
     <string name="settings_display">화면 설정</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">커버 번역 글꼴</string>
     <string name="settings_lyrics_page_lyric_font_size">가사 화면 글꼴</string>
     <string name="settings_lyrics_page_translation_font_size">가사 화면 번역 글꼴</string>
+    <string name="settings_lyrics_line_spacing">가사 줄 간격</string>
+    <string name="settings_lyrics_line_spacing_desc">커버 화면, 전체 화면 가사, 플로팅 가사에 함께 적용</string>
     <string name="settings_lyrics_font_scale_value">현재: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">가사 %1$d%% · 번역 %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">화면별로 크기를 따로 설정</string>

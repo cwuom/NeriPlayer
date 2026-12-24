@@ -20,7 +20,7 @@ class ModHooks internal constructor(
     private val logs: ModLogs
 ) {
     @Volatile
-    private var mask = 0
+    private var mask = 0L
 
     @Volatile
     private var subscribers: Map<ModHook, List<String>> = emptyMap()
@@ -35,10 +35,13 @@ class ModHooks internal constructor(
             }
         }
         subscribers = table
-        mask = table.keys.fold(0) { bits, hook -> bits or hook.bit }
+        mask = table.keys.fold(0L) { bits, hook -> bits or hook.bit }
     }
 
-    fun isActive(hook: ModHook): Boolean = mask and hook.bit != 0
+    fun isActive(hook: ModHook): Boolean = mask and hook.bit != 0L
+
+    /** 订阅了 [hook] 的模组，按先后顺序 */
+    fun listeners(hook: ModHook): List<String> = subscribers[hook].orEmpty()
 
     /** 通知，不等待结果 */
     fun emit(hook: ModHook, value: () -> JsonElement) {

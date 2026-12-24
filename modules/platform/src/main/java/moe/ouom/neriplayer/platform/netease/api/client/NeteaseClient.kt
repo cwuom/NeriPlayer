@@ -41,14 +41,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.network.http.nonReplayable
-import moe.ouom.neriplayer.network.http.sendingOnce
-import okhttp3.Cookie
 import okio.ByteString.Companion.encodeUtf8
 import okhttp3.CookieJar
 import okhttp3.FormBody
-import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -57,61 +53,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.nio.charset.StandardCharsets
-import java.security.SecureRandom
 import java.util.Locale
 import java.util.zip.GZIPInputStream
-import moe.ouom.neriplayer.network.http.logHttpDiagnostics
-import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
-import moe.ouom.neriplayer.network.proxy.NetworkDns
-
-internal fun mergeNeteaseRequestCookies(
-    persistedCookies: Map<String, String>,
-    runtimeCookies: Map<String, String>,
-    requestContextCookies: Map<String, String> = emptyMap()
-): Map<String, String> {
-    return LinkedHashMap<String, String>().apply {
-        requestContextCookies.forEach { (name, value) ->
-            if (name.isNotBlank() && value.isNotBlank()) {
-                put(name, value)
-            }
-        }
-        persistedCookies.forEach { (name, value) ->
-            if (name.isNotBlank() && value.isNotBlank()) {
-                put(name, value)
-            }
-        }
-        runtimeCookies.forEach { (name, value) ->
-            if (name.isNotBlank() && value.isNotBlank()) {
-                put(name, value)
-            }
-        }
-        putIfAbsent("os", "pc")
-        putIfAbsent("appver", "8.10.35")
-    }
-}
-
-fun mergeNeteaseSessionCookies(
-    persistedCookies: Map<String, String>,
-    runtimeCookies: Map<String, String>
-): Map<String, String> {
-    val result = persistedCookies.toMutableMap()
-    listOf("NMTID", "__csrf").forEach { name ->
-        runtimeCookies[name]
-            ?.takeIf(String::isNotBlank)
-            ?.let { value -> result[name] = value }
-    }
-    return result
-}
-
-internal fun shouldPreheatNeteaseWeapiSession(
-    persistedCookies: Map<String, String>,
-    requestCookies: Map<String, String>,
-    usePersistedCookies: Boolean
-): Boolean {
-    return usePersistedCookies &&
-        !persistedCookies["MUSIC_U"].isNullOrBlank() &&
-        requestCookies["__csrf"].isNullOrBlank()
-}
 
 internal fun buildNeteaseRadarPlaylistMetadataParams(playlistId: Long): Map<String, Any> {
     require(playlistId > 0L) { "playlistId must be positive" }
@@ -140,276 +83,6 @@ private const val NETEASE_MAIN_HOST = "music.163.com"
 private const val NETEASE_SEARCH_URL = "https://$NETEASE_MAIN_HOST/weapi/cloudsearch/get/web"
 private const val NETEASE_PC_SEARCH_URL = "https://interface.music.163.com/eapi/cloudsearch/pc"
 private const val PRIVATE_PLAYLIST = "10"
-private const val NETEASE_REQUEST_OS = "pc"
-private const val NETEASE_REQUEST_APP_VERSION = "8.10.35"
-
-private fun newNeteaseSessionCookieValue(): String {
-    val bytes = ByteArray(16)
-    SecureRandom().nextBytes(bytes)
-    val hex = "0123456789abcdef"
-    return buildString(bytes.size * 2) {
-        bytes.forEach { byte ->
-            val value = byte.toInt() and 0xff
-            append(hex[value ushr 4])
-            append(hex[value and 0x0f])
-        }
-    }
-}
-
-private fun normalizeNeteasePersistedCookies(cookies: Map<String, String>): Map<String, String> {
-    return cookies.toMutableMap().apply {
-        putIfAbsent("os", NETEASE_REQUEST_OS)
-        putIfAbsent("appver", NETEASE_REQUEST_APP_VERSION)
-    }.toMap()
-}
-
-private fun neteaseAuthCookieFingerprint(cookies: Map<String, String>): String {
-    return cookies
-        .filterKeys { key ->
-            key !in setOf("NMTID", "__csrf", "_ntes_nuid", "__remember_me", "os", "appver")
-        }
-        .entries
-        .sortedBy { entry -> entry.key }
-        .joinToString("\u0000") { entry -> "${entry.key}=${entry.value}" }
-}
-
-internal class NeteaseRequestSession(
-    initialPersistedCookies: Map<String, String>
-) {
-    private val cookieStore: MutableMap<String, MutableList<Cookie>> = mutableMapOf()
-    private val cookieLock = Any()
-    private var persistedCookies = initialPersistedCookies
-    private val requestContextCookies = mapOf(
-        "__remember_me" to "true",
-        "_ntes_nuid" to newNeteaseSessionCookieValue(),
-        "NMTID" to newNeteaseSessionCookieValue()
-    )
-    internal val personalizedSessionLock = Any()
-    private var preheatedAuthCookieFingerprint: String? = null
-
-    internal val cookieJar = object : CookieJar {
-        override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
-            saveResponseCookies(cookies)
-        }
-
-        override fun loadForRequest(url: HttpUrl): List<Cookie> {
-            return requestCookiesForUrl(url)
-                .map { (name, value) ->
-                    Cookie.Builder()
-                        .name(name)
-                        .value(value)
-                        .hostOnlyDomain(url.host)
-                        .path("/")
-                        .build()
-                }
-        }
-    }
-
-    internal var okHttpClient: OkHttpClient = OkHttpClient.Builder()
-        .logHttpDiagnostics("netease")
-        .cookieJar(cookieJar)
-        // use a dynamic ProxySelector so bypass can be toggled at runtime
-        .dns(NetworkDns)
-        .proxySelector(DynamicProxySelector)
-        .build()
-        private set
-    internal val http1RetryClient: OkHttpClient = okHttpClient.newBuilder()
-        .protocols(listOf(Protocol.HTTP_1_1))
-        .build()
-
-    /** 往账号里写又不能重复的请求用它 */
-    internal val onceClient: OkHttpClient by lazy { okHttpClient.sendingOnce() }
-
-    @VisibleForTesting
-    internal fun setOkHttpClientForTest(client: OkHttpClient) {
-        okHttpClient = client
-    }
-
-    fun hasLogin(): Boolean = synchronized(cookieLock) {
-        !persistedCookies["MUSIC_U"].isNullOrBlank()
-    }
-
-    fun persistedCookiesSnapshot(): Map<String, String> = synchronized(cookieLock) {
-        persistedCookies
-    }
-
-    fun authCookieFingerprint(): String = synchronized(cookieLock) {
-        neteaseAuthCookieFingerprint(persistedCookies)
-    }
-
-    fun replacePersistedCookies(snapshot: Map<String, String>) {
-        synchronized(cookieLock) {
-            persistedCookies = snapshot
-            cookieStore.clear()
-            seedCookieJarFromPersistedLocked("music.163.com", snapshot)
-            seedCookieJarFromPersistedLocked("interface.music.163.com", snapshot)
-            preheatedAuthCookieFingerprint = null
-        }
-    }
-
-    init {
-        synchronized(cookieLock) {
-            seedCookieJarFromPersistedLocked("music.163.com", persistedCookies)
-            seedCookieJarFromPersistedLocked("interface.music.163.com", persistedCookies)
-        }
-    }
-
-    private fun seedCookieJarFromPersistedLocked(
-        host: String,
-        snapshot: Map<String, String>
-    ) {
-        val list = cookieStore.getOrPut(host) { mutableListOf() }
-        snapshot.forEach { (name, value) ->
-            val c = Cookie.Builder()
-                .name(name)
-                .value(value)
-                .domain(host)    // 域 Cookie
-                .path("/")
-                .build()
-            list.removeAll { it.sameCookieIdentity(c) }
-            list.add(c)
-        }
-    }
-
-    fun cookiesSnapshot(): Map<String, String> {
-        return synchronized(cookieLock) {
-            evictExpiredCookiesLocked()
-            val result = LinkedHashMap<String, String>()
-            cookieStore.values.forEach { list -> list.forEach { cookie -> result[cookie.name] = cookie.value } }
-            result
-        }
-    }
-
-    fun requestCookiesForUrl(requestUrl: HttpUrl): Map<String, String> {
-        return synchronized(cookieLock) {
-            requestCookiesForUrlLocked(requestUrl)
-        }
-    }
-
-    fun hasPreheatedPersonalizedSession(
-        fingerprint: String,
-        requestUrl: HttpUrl
-    ): Boolean {
-        synchronized(cookieLock) {
-            return preheatedAuthCookieFingerprint == fingerprint &&
-                !requestCookiesForUrlLocked(requestUrl)["__csrf"].isNullOrBlank()
-        }
-    }
-
-    fun markPersonalizedSessionPreheated(
-        fingerprint: String,
-        requestUrl: HttpUrl
-    ) {
-        synchronized(cookieLock) {
-            preheatedAuthCookieFingerprint = if (
-                neteaseAuthCookieFingerprint(persistedCookies) == fingerprint &&
-                !requestCookiesForUrlLocked(requestUrl)["__csrf"].isNullOrBlank()
-            ) {
-                fingerprint
-            } else {
-                null
-            }
-        }
-    }
-
-    fun needsWeapiSessionPreheat(
-        requestUrl: HttpUrl,
-        usePersistedCookies: Boolean
-    ): Boolean {
-        return synchronized(cookieLock) {
-            shouldPreheatNeteaseWeapiSession(
-                persistedCookies = persistedCookies,
-                requestCookies = requestCookiesForUrlLocked(requestUrl),
-                usePersistedCookies = usePersistedCookies
-            )
-        }
-    }
-
-    private fun saveResponseCookies(cookies: List<Cookie>) {
-        synchronized(cookieLock) {
-            cookies.forEach { fresh ->
-                removeStoredCookie(fresh)
-                if (fresh.isUsableCookie()) {
-                    cookieStore.getOrPut(fresh.domain) { mutableListOf() }.add(fresh)
-                }
-            }
-        }
-    }
-
-    private fun removeStoredCookie(cookie: Cookie) {
-        cookieStore.values.forEach { cookies ->
-            cookies.removeAll { it.sameCookieIdentity(cookie) }
-        }
-    }
-
-    private fun Cookie.isUsableCookie(): Boolean {
-        return value.isNotBlank() && expiresAt > System.currentTimeMillis()
-    }
-
-    private fun Cookie.sameCookieIdentity(other: Cookie): Boolean {
-        return name == other.name && domain == other.domain && path == other.path
-    }
-
-    private fun requestCookiesForUrlLocked(requestUrl: HttpUrl): Map<String, String> {
-        evictExpiredCookiesLocked()
-        val storedCookies = LinkedHashMap<String, String>()
-        cookieStore.values
-            .asSequence()
-            .flatMap { it.asSequence() }
-            .filter { cookie -> cookie.matches(requestUrl) }
-            .sortedWith(
-                compareBy<Cookie> { cookie -> cookie.domain.length }
-                    .thenBy { cookie -> cookie.path.length }
-                    .thenBy { cookie -> cookie.name }
-            )
-            .forEach { cookie -> storedCookies[cookie.name] = cookie.value }
-        return mergeNeteaseRequestCookies(
-            persistedCookies = persistedCookies,
-            runtimeCookies = storedCookies,
-            requestContextCookies = requestContextCookies
-        )
-    }
-
-    private fun evictExpiredCookiesLocked() {
-        val now = System.currentTimeMillis()
-        cookieStore.values.forEach { cookies ->
-            cookies.removeAll { it.expiresAt <= now }
-        }
-    }
-}
-
-internal class NeteaseRequestSessionStore {
-    private val sessionLock = Any()
-
-    @Volatile
-    private var activeSession = NeteaseRequestSession(emptyMap())
-
-    fun currentSession(): NeteaseRequestSession = activeSession
-
-    fun setPersistedCookies(cookies: Map<String, String>): NeteaseRequestSession {
-        val snapshot = normalizeNeteasePersistedCookies(cookies)
-        return synchronized(sessionLock) {
-            val current = activeSession
-            if (current.persistedCookiesSnapshot() == snapshot) {
-                return@synchronized current
-            }
-            if (current.authCookieFingerprint() != neteaseAuthCookieFingerprint(snapshot)) {
-                NeteaseRequestSession(snapshot).also { replacement ->
-                    activeSession = replacement; NPLogger.i("NERI-NeteaseClient", "login identity replaced: hasMusicU=${!snapshot["MUSIC_U"].isNullOrBlank()}, keys=${snapshot.keys}")
-                }
-            } else {
-                current.replacePersistedCookies(snapshot)
-                current
-            }
-        }
-    }
-
-    fun logout() {
-        synchronized(sessionLock) {
-            activeSession = NeteaseRequestSession(emptyMap())
-        }
-    }
-}
 
 class NeteaseClient internal constructor(
     private val commentCheckToken: suspend () -> String,
@@ -943,17 +616,6 @@ class NeteaseClient internal constructor(
         )
         return request(url, params, CryptoMode.EAPI, "POST", usePersistedCookies = true)
     }
-    
-    @Throws(IOException::class)
-    fun getUserDjRadios(userId: Long, offset: Int = 0, limit: Int = 30): String {
-        val url = "https://music.163.com/weapi/user/djradio/get/subed"
-        val params = mutableMapOf<String, Any>(
-            "uid" to userId.toString(),
-            "offset" to offset.toString(),
-            "limit" to limit.toString()
-        )
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
-    }
 
     @Throws(IOException::class)
     fun getAlbumDetail(albumId: Long, n: Int = 100000, s: Int = 8): String {
@@ -988,13 +650,6 @@ class NeteaseClient internal constructor(
     @Throws(IOException::class)
     fun getArtistDetail(artistId: Long): String {
         val url = "https://music.163.com/api/artist/head/info/get"
-        val params = mapOf("id" to artistId.toString())
-        return request(url, params, CryptoMode.API, "POST", usePersistedCookies = true)
-    }
-
-    @Throws(IOException::class)
-    fun getArtistDynamic(artistId: Long): String {
-        val url = "https://music.163.com/api/artist/detail/dynamic"
         val params = mapOf("id" to artistId.toString())
         return request(url, params, CryptoMode.API, "POST", usePersistedCookies = true)
     }
@@ -1130,73 +785,6 @@ class NeteaseClient internal constructor(
             NPLogger.w("NERI-NeteaseClient", "Playlist verification unavailable", error)
             ""
         }
-    }
-
-    @Throws(IOException::class)
-    fun getDjRadioDetail(radioId: Long, n: Int = 100000, s: Int = 8): String {
-        val url = "https://music.163.com/api/v6/playlist/detail"
-        val params = mutableMapOf<String, Any>(
-            "id" to radioId.toString(),
-            "n" to n.toString(),
-            "s" to s.toString()
-        )
-        return request(url, params, CryptoMode.API, "POST", usePersistedCookies = true)
-    }
-
-    @Throws(IOException::class)
-    fun getRelatedPlaylists(playlistId: Long): String {
-        return try {
-            val html = request(
-                url = "https://music.163.com/playlist",
-                params = mapOf("id" to playlistId.toString()),
-                mode = CryptoMode.API,
-                method = "GET",
-                usePersistedCookies = true
-            )
-
-            val regex = Regex(
-                pattern = """<div class="cver u-cover u-cover-3">[\s\S]*?<img src="([^"]+)">[\s\S]*?<a class="sname f-fs1 s-fc0" href="([^"]+)"[^>]*>([^<]+?)</a>[\s\S]*?<a class="nm nm f-thide s-fc3" href="([^"]+)"[^>]*>([^<]+?)</a>""",
-                options = setOf(RegexOption.DOT_MATCHES_ALL, RegexOption.IGNORE_CASE)
-            )
-
-            val items = mutableListOf<String>()
-
-            for (m in regex.findAll(html)) {
-                val coverRaw = m.groupValues[1]
-                val cover = coverRaw.replace(Regex("""\?param=\d+y\d+$"""), "")
-                val playlistHref = m.groupValues[2]
-                val playlistName = m.groupValues[3]
-                val userHref = m.groupValues[4]
-                val nickname = m.groupValues[5]
-
-                val playlistIdStr = playlistHref.removePrefix("/playlist?id=")
-                val userIdStr = userHref.removePrefix("/user/home?id=")
-
-                val itemJson = """
-                    {
-                      "creator": { "userId": ${jsonQuote(userIdStr)}, "nickname": ${jsonQuote(nickname)} },
-                      "coverImgUrl": ${jsonQuote(cover)},
-                      "name": ${jsonQuote(playlistName)},
-                      "id": ${jsonQuote(playlistIdStr)}
-                    }
-                """.trimIndent()
-                items.add(itemJson)
-            }
-
-            """
-                { "code": 200, "playlists": [${items.joinToString(",")}] }
-            """.trimIndent()
-        } catch (e: Exception) {
-            NPLogger.w("NERI-NeteaseClient", "getRelatedPlaylists($playlistId) failed", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "error")} }"""
-        }
-    }
-
-    @Throws(IOException::class)
-    fun getHighQualityTags(): String {
-        val url = "https://music.163.com/api/playlist/highquality/tags"
-        val params = emptyMap<String, Any>()
-        NPLogger.d("NERI-Netease", "getHighQualityTags calling")
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
     }
 
     @Throws(IOException::class)
@@ -1338,18 +926,6 @@ class NeteaseClient internal constructor(
         } catch (e: Exception) {
             NPLogger.w("NERI-NeteaseClient", "getLikedPlaylistId response could not be parsed, responseChars=${raw.length}", e); """{ "code": 500, "msg": ${jsonQuote(e.message ?: "parse error")} }"""
         }
-    }
-
-    /**
-     * 获取用户喜欢的所有歌曲 ID
-     * @param userId 用户 ID; 传 0 时自动使用当前登录用户 ID
-     */
-    @Throws(IOException::class)
-    fun getUserLikedSongIds(userId: Long): String {
-        val uid = if (userId == 0L) getCurrentUserId() else userId
-        val url = "https://music.163.com/weapi/song/like/get"
-        val params = mapOf("uid" to uid.toString())
-        return request(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
     }
 
     /**

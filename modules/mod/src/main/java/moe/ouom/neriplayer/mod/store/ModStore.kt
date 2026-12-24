@@ -182,5 +182,8 @@ internal class ModStore(private val root: File) {
 
 internal enum class ModFile(val fileName: String) {
     Settings("settings.json"),
-    Data("data.json")
+    Data("data.json"),
+
+    /** 执行轨迹里要留到下次打开的那一部分，模组读不到 */
+    Trace("trace.json")
 }

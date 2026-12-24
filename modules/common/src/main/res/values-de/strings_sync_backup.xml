@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Download-Ordner nicht zugänglich und übersprungen</string>
     <string name="config_import_warning_invalid_setting_values">Einige ungültige Einstellungen übersprungen oder angepasst</string>
     <string name="playlist_backup_date">Backup-Datum: %s</string>
-    <string name="playlist_analyzing">Unterschiede werden analysiert…</string>
-    <string name="playlist_analysis_failed">Analyse fehlgeschlagen: %s</string>
     <string name="sync_title">Synchronisierung</string>
     <string name="sync_database_version_title">Version der Sync-Datenbank</string>
     <string name="sync_database_version_legacy">Alt</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">Datensparmodus ändern?</string>
     <string name="sync_data_saver_warning_message">Das kann zu Sync-Inkonsistenzen führen. Fortfahren?</string>
     <string name="sync_data_saver_warning_confirm">Weiter</string>
-    <string name="sync_diff_failed">Differenzanalyse fehlgeschlagen</string>
-    <string name="sync_analysis_progress">Analysefortschritt</string>
     <string name="backup_import_failed">Playlist-Import fehlgeschlagen</string>
     <string name="backup_export_failed">Playlist-Export fehlgeschlagen</string>
     <string name="sync_config_desc">Sync einrichten</string>

@@ -62,7 +62,7 @@ class ModPlaylistKeeperTest {
         runTest(UnconfinedTestDispatcher()) {
             val result = async { keeper.run() }
             for (answer in answers) screen.ask.value!!.let { ask ->
-                shown += listOf(ask.dialog.title) + ask.dialog.items.map { "${it.title}|${it.detail}" } + ask.dialog.fields.map { it.title }
+                shown += listOf(ask.dialog.title) + ask.dialog.items.map { "${it.title}|${it.detail}" } + ask.dialog.settings.map { it.title }
                 ask.reply(answer)
             }
             message = result.await()

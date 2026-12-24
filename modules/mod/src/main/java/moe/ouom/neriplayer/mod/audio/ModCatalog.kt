@@ -13,6 +13,7 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModSongs.text
+import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -75,11 +76,14 @@ class ModCatalog(private val manager: ModManager, private val platforms: LxPlatf
         }.filter { it.playlists.isNotEmpty() || it.songs.isNotEmpty() }
     }
 
+    /** 脚本给出的一个歌单。模组已经卸载或者内容不完整时是空的 */
+    fun playlistOf(modId: String, value: JsonElement): ModPlaylist? = manager.find(modId)?.let { playlist(it, value) }
+
     private fun require(modId: String): InstalledMod = manager.find(modId) ?: throw ModStoppedException("mod is not installed")
 
     private suspend fun call(
         modId: String, method: String, arguments: kotlinx.serialization.json.JsonObjectBuilder.() -> Unit
-    ): JsonElement = manager.call(modId, method, buildJsonObject(arguments), ModPermission.Source)
+    ): JsonElement = manager.call(modId, method, buildJsonObject(arguments), ModPermission.Source, caller = ModCaller(tapped = false))
 
     private fun songs(modId: String, answer: JsonElement): ModSongPage {
         val mod = require(modId)

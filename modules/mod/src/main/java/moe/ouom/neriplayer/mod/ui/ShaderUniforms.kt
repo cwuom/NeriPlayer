@@ -14,9 +14,13 @@ import kotlinx.serialization.json.floatOrNull
  * RuntimeShader 对没有声明的名字和数量对不上的值都会直接抛异常，所以设置之前先按源码过滤一遍
  */
 class ShaderUniforms(shader: String) {
-    private val sizes: Map<String, Int> = declaration.findAll(shader.replace(comment, " ")).associate { match ->
+    private val source = shader.replace(comment, " ")
+    private val sizes: Map<String, Int> = declaration.findAll(source).associate { match ->
         match.groupValues[2] to (vectorSize.find(match.groupValues[1])?.value?.toInt() ?: 1)
     }
+
+    /** `uniform shader` 声明的图，内容由应用提供 */
+    val inputs: Set<String> = input.findAll(source).map { it.groupValues[1] }.toSet()
 
     fun declares(name: String): Boolean = name in sizes
 
@@ -38,6 +42,8 @@ class ShaderUniforms(shader: String) {
 
     private companion object {
         val comment = Regex("//[^\\n]*|/\\*[\\s\\S]*?\\*/")
+
+        val input = Regex("\\buniform\\s+shader\\s+([A-Za-z_]\\w*)\\s*;")
 
         /** 只收浮点类；`shader` 类型的 uniform 由应用自己提供 */
         val declaration = Regex("\\buniform\\s+(float[234]?|half[234]?|vec[234])\\s+([A-Za-z_]\\w*)\\s*;")

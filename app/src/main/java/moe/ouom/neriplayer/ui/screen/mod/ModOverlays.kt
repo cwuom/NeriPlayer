@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.ui.screen.mod.create.ModCreateHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModEditorHost
 import moe.ouom.neriplayer.ui.screen.mod.editor.modLogText
 import moe.ouom.neriplayer.ui.screen.mod.reference.ModReferenceHost
+import moe.ouom.neriplayer.ui.screen.mod.trace.ModTraceHost
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -51,6 +52,7 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
             ModDialog.Url -> ModUrlDialog(state, close)
             ModDialog.Uninstall -> if (mod != null) ModUninstallDialog(mod, close) { state.viewModel.uninstall(mod.id) }
             ModDialog.Logs -> if (mod != null) ModLogsDialog(mod, close)
+            ModDialog.Trace -> if (mod != null) ModTraceHost(mod, state.editor, close)
             ModDialog.Login -> if (mod != null) ModLoginDialog(mod, onDismiss = close)
             null -> Unit
         }
@@ -60,10 +62,12 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
     }
 }
 
+private val askedWhenUsed = setOf(ModPermission.Vibrate, ModPermission.Volume, ModPermission.DownloadsRead)
+
 /**
  * 安装页默认勾选哪些权限
  *
- * 高风险的不替用户勾。更新时沿用原来的选择，新增的一律不勾。洛雪脚本只有联网和音源两项，
+ * 高风险的不替用户勾，震动、音量和下载记录等真的用到时再问。更新时沿用原来的选择，新增的一律不勾。洛雪脚本只有联网和音源两项，
  * 缺一项就完全不能用，所以默认勾上，同时写明它能访问任意网址
  */
 internal fun defaultModGrants(preview: ModInstallPreview): Set<ModPermission> {
@@ -72,7 +76,7 @@ internal fun defaultModGrants(preview: ModInstallPreview): Set<ModPermission> {
     return when {
         installed != null -> requested.filterTo(HashSet(), installed::isGranted) - preview.newPermissions
         preview.manifest.kind == ModKind.Lx -> requested
-        else -> requested.filterTo(HashSet()) { modPermissionRisk(preview.manifest, it) != ModPermissionRisk.High }
+        else -> requested.filterTo(HashSet()) { it !in askedWhenUsed && modPermissionRisk(preview.manifest, it) != ModPermissionRisk.High }
     }
 }
 

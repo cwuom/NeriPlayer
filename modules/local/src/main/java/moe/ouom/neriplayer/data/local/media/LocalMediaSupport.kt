@@ -39,8 +39,6 @@ import moe.ouom.neriplayer.data.local.media.document.DocumentTreeCache
 import moe.ouom.neriplayer.data.local.media.document.LocalAssetCacheInvalidation
 import moe.ouom.neriplayer.data.local.media.inspection.LocalMediaScanner
 import moe.ouom.neriplayer.data.local.media.inspection.inspectQuickImpl
-import moe.ouom.neriplayer.data.local.media.inspection.resolveDurationFastImpl
-import moe.ouom.neriplayer.data.local.media.inspection.resolveMediaStoreDurationsFastImpl
 import moe.ouom.neriplayer.data.local.media.inspection.toSongItemImpl
 import moe.ouom.neriplayer.data.local.media.lyrics.LocalLyricsReader
 import moe.ouom.neriplayer.data.local.media.lyrics.LyricsInspectionLog
@@ -53,28 +51,18 @@ import moe.ouom.neriplayer.data.local.media.metadata.LocalSidecarWriter
 import moe.ouom.neriplayer.data.local.media.sidecar.ContentSidecarLookup
 import moe.ouom.neriplayer.data.local.media.sidecar.localCoverSidecarNameImpl
 import moe.ouom.neriplayer.data.local.media.sidecar.parseLocalMetadataSidecarImpl
-import moe.ouom.neriplayer.data.local.media.tags.ContainerMetadata
 import moe.ouom.neriplayer.data.local.media.tags.EditableMetadataWriter
 import moe.ouom.neriplayer.data.local.media.tags.EmbeddedMetadataPropertyPlan
 import moe.ouom.neriplayer.data.local.media.tags.EmbeddedTagTransaction
 import moe.ouom.neriplayer.data.local.media.tags.hasExpectedPropertyMapValuesImpl
-import moe.ouom.neriplayer.data.local.media.tags.parseId3FileMetadataImpl
-import moe.ouom.neriplayer.data.local.media.tags.parseWaveMetadataImpl
 import moe.ouom.neriplayer.data.local.media.tags.readTextContentImpl
-import moe.ouom.neriplayer.data.local.media.tags.readTextFileImpl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.data.model.local.LocalMediaDetails
 // 使用别名避免门面方法递归调用自身
-import moe.ouom.neriplayer.data.local.media.cover.mediaStoreAlbumArtUri as localMediaStoreAlbumArtUri
-// 使用别名避免门面方法递归调用自身
 import moe.ouom.neriplayer.data.local.media.document.documentParentCacheKey as localDocumentParentCacheKey
 // 使用别名避免门面方法递归调用自身
 import moe.ouom.neriplayer.data.local.media.downloadDirectory as localDownloadDirectory
-// 使用别名避免门面方法递归调用自身
-import moe.ouom.neriplayer.data.local.media.inspection.resolveLocalFile as localResolveLocalFile
-// 使用别名避免门面方法递归调用自身
-import moe.ouom.neriplayer.data.local.media.prepareShareableFile as localPrepareShareableFile
 // 使用别名避免门面方法递归调用自身
 import moe.ouom.neriplayer.data.local.media.sidecar.resolveCachedEditableMetadataReference as localResolveCachedEditableMetadataReference
 // 使用别名避免门面方法递归调用自身
@@ -172,14 +160,6 @@ object LocalMediaSupport {
     fun needsLyricSidecarRepair(context: Context, song: SongItem): Boolean =
         lyricsReader.needsLyricSidecarRepair(context, song)
 
-    suspend fun writeLocalCoverSidecar(
-        context: Context,
-        song: SongItem,
-        coverReference: String?,
-        writeCover: Boolean,
-        stableIdentityKey: String? = null
-    ): Boolean = sidecarWriter.writeLocalCoverSidecar(context, song, coverReference, writeCover, stableIdentityKey)
-
     /**
      * 只读取歌词相关字段，避免歌词首屏触发 TagLib、封面和音频轨道解析
      */
@@ -209,23 +189,11 @@ object LocalMediaSupport {
 
     fun invalidateSafReadCaches() = documentCache.invalidateSafReadCaches()
 
-    fun resolveLocalFile(context: Context, uri: Uri): File? = localResolveLocalFile(context, uri)
-
     fun inspectQuick(
         context: Context,
         uri: Uri,
         includeAudioTrackInfo: Boolean = false
     ): LocalMediaDetails = inspectQuickImpl(context, uri, includeAudioTrackInfo)
-
-    /**
-     * 只读取 Provider 或音频轨头暴露的时长
-     */
-    fun resolveDurationFast(context: Context, uri: Uri): Long = resolveDurationFastImpl(context, uri)
-
-    fun resolveMediaStoreDurationsFast(
-        context: Context,
-        sources: List<Uri>
-    ): Map<String, Long> = resolveMediaStoreDurationsFastImpl(context, sources)
 
     fun inspectMetadataOnly(
         context: Context,
@@ -247,8 +215,6 @@ object LocalMediaSupport {
 
     fun peekMediaStoreAlbumArtUri(context: Context, source: Uri): String? = coverResolver.peekMediaStoreAlbumArtUri(context, source)
 
-    fun mediaStoreAlbumArtUri(albumId: Long): String = localMediaStoreAlbumArtUri(albumId)
-
     /**
      * 列表恢复时只检查已经生成的缩略图, 避免重新打开音频并解析内嵌图片
      */
@@ -266,12 +232,7 @@ object LocalMediaSupport {
 
     fun downloadDirectory(context: Context): File = localDownloadDirectory(context)
 
-    // 优先直接分享受控目录中的文件，无法直出时再复制到缓存 staging 后分享
-    fun prepareShareableFile(context: Context, sourceFile: File): File = localPrepareShareableFile(context, sourceFile)
-
     fun readTextContent(context: Context, reference: String): String? = readTextContentImpl(context, reference)
-
-    fun readTextFile(file: File): String? = readTextFileImpl(file)
 
     fun readLocalMetadataSidecarFast(
         context: Context,
@@ -289,10 +250,6 @@ object LocalMediaSupport {
         expected: PropertyMap,
         requiredKeys: Set<String>
     ): Boolean = hasExpectedPropertyMapValuesImpl(actual, expected, requiredKeys)
-
-    fun parseId3FileMetadata(file: File): ContainerMetadata? = parseId3FileMetadataImpl(file)
-
-    fun parseWaveMetadata(file: File): ContainerMetadata? = parseWaveMetadataImpl(file)
 
     fun localCoverSidecarName(
         baseName: String,

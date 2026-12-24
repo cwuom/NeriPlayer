@@ -197,6 +197,53 @@ class PlaybackMediaCacheOwnerTest {
     }
 
     @Test
+    fun `a disabled or unknown limit keeps audio that a cleanup already picked`() = withStore { directory, provider ->
+        fillStore(directory, provider, "one", "two")
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, null)
+        try {
+            val cache = owner.acquireCache()!!
+            assertFalse(owner.removeWhileEnabled(cache, "one"))
+            owner.updateMaxCacheSize(0L)
+            assertFalse(owner.removeWhileEnabled(cache, "one"))
+            assertEquals(setOf("one", "two"), cache.keys)
+
+            owner.updateMaxCacheSize(-1L)
+            assertTrue(owner.removeWhileEnabled(cache, "one"))
+            assertEquals(setOf("two"), cache.keys)
+        } finally {
+            owner.close()
+        }
+    }
+
+    @Test
+    fun `a cleanup never waits while the limit is being changed`() = withStore { directory, provider ->
+        fillStore(directory, provider, "one")
+        val changing = CountDownLatch(1)
+        val finishChange = CountDownLatch(1)
+        val owner = PlaybackMediaCacheOwner(lazyOf(directory), provider, null, onCacheWritable = {
+            changing.countDown()
+            finishChange.await(10, TimeUnit.SECONDS)
+        })
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val cache = owner.acquireCache()!!
+            val change = executor.submit { owner.updateMaxCacheSize(-1L) }
+            assertTrue(changing.await(10, TimeUnit.SECONDS))
+
+            assertFalse(owner.removeWhileEnabled(cache, "one"))
+            assertEquals(setOf("one"), cache.keys)
+
+            finishChange.countDown()
+            change.get(10, TimeUnit.SECONDS)
+            assertTrue(owner.removeWhileEnabled(cache, "one"))
+        } finally {
+            finishChange.countDown()
+            executor.shutdownNow()
+            owner.close()
+        }
+    }
+
+    @Test
     fun `closing while the store is still opening returns without waiting for the open`() = withStore { directory, provider ->
         val openStarted = CountDownLatch(1)
         val finishOpen = CountDownLatch(1)

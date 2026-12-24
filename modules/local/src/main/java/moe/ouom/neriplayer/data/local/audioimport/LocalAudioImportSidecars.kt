@@ -8,8 +8,22 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
+import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
+import moe.ouom.neriplayer.data.local.media.isMediaStoreSidecarReference
 import moe.ouom.neriplayer.data.local.media.isMediaStoreUri
+import moe.ouom.neriplayer.data.local.media.sidecar.findNearbyLyricFilesImpl
 import moe.ouom.neriplayer.data.model.SongItem
+
+internal enum class LyricSidecarKind {
+    ORIGINAL,
+    TRANSLATED,
+    ROMANIZED
+}
+
+internal data class LocalSidecarDirectoryIndex(
+    val filesByName: Map<String, String>,
+    val metadataByAudioName: Map<String, String>
+)
 
 internal const val LOCAL_SIDECAR_INDEX_MAX_ENTRIES = 8_192
 
@@ -368,4 +382,178 @@ internal fun copyIfExists(source: File, target: File) {
     }.onFailure {
         NPLogger.w(LOCAL_AUDIO_IMPORT_TAG, "Failed to copy sidecar ${source.absolutePath}", it)
     }
+}
+
+fun selectMetadataSidecarReference(
+    referencesByName: Map<String, String>,
+    audioName: String,
+    indexedReference: String? = null
+): String? {
+    indexedReference?.takeIf(String::isNotBlank)?.let { return it }
+    return referencesByName.entries
+        .asSequence()
+        .filter { entry ->
+            ManagedDownloadTreeNaming.metadataNameOrdinal(entry.key, audioName) != null
+        }
+        .minWithOrNull(
+            compareBy(
+                { entry ->
+                    ManagedDownloadTreeNaming.metadataNameOrdinal(entry.key, audioName)
+                        ?: Int.MAX_VALUE
+                },
+                { entry -> entry.key }
+            )
+        )
+        ?.value
+}
+
+internal fun buildLocalSidecarMetadataIndex(
+    filesByName: Map<String, String>
+): Map<String, String> {
+    val best = HashMap<String, Pair<Int, String>>()
+    filesByName.forEach { (normalizedName, reference) ->
+        val audioName = ManagedDownloadTreeNaming.metadataAudioName(normalizedName)
+            ?: return@forEach
+        val key = audioName.lowercase(Locale.ROOT)
+        val ordinal = ManagedDownloadTreeNaming.metadataNameOrdinal(
+            actualName = normalizedName,
+            audioName = audioName
+        ) ?: Int.MAX_VALUE
+        val previous = best[key]
+        if (previous == null || ordinal < previous.first ||
+            (ordinal == previous.first && reference < previous.second)
+        ) {
+            best[key] = ordinal to reference
+        }
+    }
+    return best.mapValues { (_, value) -> value.second }
+}
+
+data class SidecarCopyPlan(
+    val source: File,
+    val target: File
+)
+
+private fun lyricSidecarSuffix(sourceName: String, sourceBase: String): String? =
+    sourceName.removePrefix(sourceBase).takeIf { it.startsWith('.') || it.startsWith('_') }
+
+fun buildNearbySidecarCopyPlans(
+    sourceFile: File,
+    targetFile: File,
+    lyricExtensions: List<String>,
+    imageExtensions: List<String>,
+    coverNames: List<String>
+): List<SidecarCopyPlan> {
+    val sourceDir = sourceFile.parentFile ?: return emptyList()
+    val targetDir = targetFile.parentFile ?: return emptyList()
+    val sourceBase = sourceFile.nameWithoutExtension
+    val targetBase = targetFile.nameWithoutExtension
+    val targetCoverDir = File(targetDir, "Covers")
+
+    return buildList {
+        fun addIfExists(source: File, target: File) {
+            if (source.exists()) {
+                add(SidecarCopyPlan(source = source, target = target))
+            }
+        }
+
+        val nearbyLyricFiles = findNearbyLyricFilesImpl(
+            file = sourceFile,
+            extensions = lyricExtensions
+        )
+
+        fun addSelectedLyricSidecar(source: File?) {
+            source ?: return
+            val suffix = lyricSidecarSuffix(source.name, sourceBase) ?: return
+            addIfExists(source, File(targetDir, "$targetBase$suffix"))
+        }
+
+        addSelectedLyricSidecar(nearbyLyricFiles.original)
+        addSelectedLyricSidecar(nearbyLyricFiles.translated)
+        addSelectedLyricSidecar(nearbyLyricFiles.romanized)
+
+        imageExtensions.forEach { extension ->
+            addIfExists(File(sourceDir, "$sourceBase.$extension"), File(targetDir, "$targetBase.$extension"))
+        }
+
+        coverNames.forEach { name ->
+            imageExtensions.forEach { extension ->
+                addIfExists(
+                    File(sourceDir, "$name.$extension"),
+                    File(targetCoverDir, "$targetBase.$extension")
+                )
+            }
+        }
+
+        val sourceCoverDir = File(sourceDir, "Covers")
+        imageExtensions.forEach { extension ->
+            addIfExists(File(sourceCoverDir, "$sourceBase.$extension"), File(targetDir, "$targetBase.$extension"))
+        }
+    }
+}
+
+/**
+ * 旧 metadata 可能保存了已经失效的 SAF 封面引用, 优先使用当前快照重绑定的引用
+ */
+fun selectHydratedLocalCoverReference(
+    sidecarCover: String?,
+    existingCover: String?,
+    reboundCover: String?,
+    metadataFallbackCover: String?
+): String? {
+    val sidecar = sidecarCover.normalizeImportedCoverReference()
+    val existing = existingCover.normalizeImportedCoverReference()
+    val rebound = reboundCover.normalizeImportedCoverReference()
+    val fallback = metadataFallbackCover.normalizeImportedCoverReference()
+
+    // 仍可直接使用的侧车封面保持原有权威性, 避免被远端候选替换
+    return usableSidecarCoverReference(sidecar)
+        ?: rebound
+        ?: rescannedCoverReference(existing, sidecar)
+        ?: fallback
+        ?: existing
+        ?: sidecar
+}
+
+private fun usableSidecarCoverReference(sidecar: String?): String? =
+    sidecar?.takeUnless(::isPotentiallyStaleSafCoverReference)
+
+// 扫描结果可能是新的 SAF URI, 不能因为它不是 MediaStore URI 就丢掉
+private fun rescannedCoverReference(existing: String?, sidecar: String?): String? =
+    existing?.takeUnless { sameImportedCoverReference(it, sidecar) }
+
+internal data class LocalCoverHydrationResult(
+    val song: SongItem,
+    val clearCoverUrl: Boolean = false,
+    val clearOriginalCoverUrl: Boolean = false
+)
+
+/**
+ * 快速扫描留下的旧 SAF 引用不能覆盖后续详细扫描得到的新封面
+ */
+fun selectMergedImportedCoverReference(
+    quickCover: String?,
+    detailedCover: String?
+): String? {
+    val quick = quickCover.normalizeImportedCoverReference()
+    val detailed = detailedCover.normalizeImportedCoverReference()
+    return when {
+        quick == null -> detailed
+        detailed == null -> quick
+        isPotentiallyStaleSafCoverReference(quick) && quick != detailed -> detailed
+        else -> quick
+    }
+}
+
+internal fun String?.normalizeImportedCoverReference(): String? {
+    return this?.trim()?.takeIf(String::isNotBlank)?.takeUnless(::isMediaStoreCoverReference)
+}
+
+internal fun sameImportedCoverReference(first: String?, second: String?): Boolean {
+    return first != null && second != null && first == second
+}
+
+internal fun isPotentiallyStaleSafCoverReference(reference: String): Boolean {
+    return reference.startsWith("content://", ignoreCase = true) &&
+        !isMediaStoreSidecarReference(reference)
 }

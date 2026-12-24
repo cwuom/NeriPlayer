@@ -4,17 +4,25 @@ import java.io.IOException
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** 会打断用户的内容。提示一闪而过，随时可以弹；其余的只在用户刚用过这个模组时才允许 */
-internal class ScreenOperations(private val screen: ModScreen, private val attention: ModAttention) {
+internal class ScreenOperations(private val screen: ModScreen, private val attention: ModAttention, private val dialogs: ModDialogReader) {
     val all: Map<String, Operation> = mapOf(
         "ui.toast" to Operation(ModPermission.Toast) { mod, input ->
             done { screen.toast(mod.manifest.name, input.text("message").take(MAX_TOAST_CHARS)) }
         },
-        "ui.dialog" to asked(ModPermission.Dialog) { mod, input -> screen.ask(mod.manifest.name, ModDialog.read(input)) },
+        // 打开的是应用自己的页面，什么也读不到；没有用户点它就不能打开，所以不另外要权限
+        "ui.show" to Operation(null) { mod, input ->
+            val wanted = input.text("page")
+            val page = AppPage.entries.firstOrNull { it.id == wanted } ?: throw IOException("unknown page: $wanted")
+            attention.require(mod.id, silent = true)
+            done { screen.show(page) }
+        },
+        "ui.dialog" to asked(ModPermission.Dialog) { mod, input -> screen.ask(mod.manifest.name, dialogs.dialog(mod, input)) },
         "ui.copy" to attended { mod, input ->
             done { screen.copy(mod.manifest.name, input.text("text").take(MAX_TEXT_CHARS)) }
         },

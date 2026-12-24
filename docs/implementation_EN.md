@@ -231,6 +231,13 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
 - With mixed playback off, both the system output and the USB exclusive output pause when another app starts playing. After a short interruption such as a call or a voice message, playback continues, unless the user has pressed pause or play or changed the song in the meantime. Moving the position only changes where it continues.
 
+### Cache for online playback
+
+- A cache key is made of the song, the platform and the quality the user chose. It does not tell which quality was stored; the cache descriptor does. The source switch, the way a stream was obtained and the network type all change the key, so `CompletePlaybackCache` looks for a complete copy of the song under its other keys before going online. A copy below the current quality is used only when there is no network, when no stream can be obtained, or when the platform offers nothing better.
+- Without a login or after a membership ended, the stored audio is a downgraded one. While such a copy plays, `CachedQualityRecheck` asks NetEase or Bilibili at most once a day; once a better quality is confirmed, the next playback fetches it. Prefetching never removes a song that is cached in full.
+- `OtherQualityCacheCleanup` remembers per platform since when the quality has not changed, and after 14 days removes that platform's audio in other qualities. The default quality and a separately chosen mobile data quality both count as in use, and changing the quality starts the count again. It works in the background, at most three songs a minute and one song every five minutes during playback. The song being played and downloaded songs are never touched, and nothing is removed while the cache size is set to 0.
+- Audio in an old cache directory moves to the current one song by song, and the original is deleted only after the copy is complete. Songs that do not fit, are better than the copy already there, or were interrupted stay where they are until the next start.
+
 ### Highlights and music moods
 
 - `TrackInsightOwner` fills in missing records after a song has played for 2.5 seconds without a break and cancels as soon as the song changes; a restored queue, a paused song, or a failed load does not count as listening. The platform lookup and on-device analysis run side by side without waiting for each other, once per song. A part the user turned off is neither requested nor computed.
@@ -506,7 +513,7 @@ Recovery and cancellation:
 
 ### Backup
 
-- `BackupManager` supports playlist JSON backup, import and diff analysis.
+- `BackupManager` supports playlist JSON backup and import.
 - Configuration exports exclude login state by default. You can include music-service authorization and GitHub/WebDAV credentials, and optionally encrypt the file with a password.
 - Imports accept legacy plaintext files, and encrypted files require the original password.
 - Files without login state keep the device's existing accounts and sync credentials.

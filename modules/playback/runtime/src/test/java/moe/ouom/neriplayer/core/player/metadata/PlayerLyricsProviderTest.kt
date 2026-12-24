@@ -516,6 +516,22 @@ class PlayerLyricsProviderTest {
     }
 
     @Test
+    fun `an error reply is never kept as lyrics`() = runTest {
+        val cache = TestLyricsCache()
+        val replies = ArrayDeque(listOf("""{"code":301,"msg":"login"}""", """{"code":-460}""", """{"code":200,"lrc":{"lyric":"[00:01.00]line"}}"""))
+        val loader: suspend (Long) -> String = { replies.removeFirst() }
+
+        repeat(2) {
+            PlayerLyricsProvider.getOrLoadNeteaseLyricsCacheEntry(13L, cache, loader)
+            assertNull(cache.get(13L))
+        }
+        val entry = PlayerLyricsProvider.getOrLoadNeteaseLyricsCacheEntry(13L, cache, loader)
+
+        assertEquals("line", entry.preferredLyricEntries.single().text)
+        assertNotNull(cache.get(13L))
+    }
+
+    @Test
     fun `cold NetEase lyric load does not repopulate cache after clearing`() = runTest {
         val cache = TestLyricsCache()
         val loaderStarted = CompletableDeferred<Unit>()
