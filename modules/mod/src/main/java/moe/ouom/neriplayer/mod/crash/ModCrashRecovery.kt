@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.mod.crash
 import java.io.File
 import java.io.IOException
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.mod.store.ModStore
@@ -13,7 +12,7 @@ import moe.ouom.neriplayer.mod.store.ModStore
  *
  * 只读写文件，不启动任何模组，安全模式里也能用
  */
-internal class ModCrashRecovery(private val directory: File, private val store: ModStore = ModStore(directory)) {
+internal class ModCrashRecovery(directory: File, private val store: ModStore = ModStore(directory)) {
     private val files = ModCrashFiles(directory)
 
     /**
@@ -22,7 +21,7 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
      */
     fun settle(report: ModCrashReport?, crashedAfter: (Long) -> Boolean = { false }): ModCrashOutcome {
         val clues = files.clues ?: ModCrashClues()
-        val crash = report ?: unreported(clues, crashedAfter) ?: return ModCrashOutcome.None.also { forget() }
+        val crash = report ?: unreported(clues, crashedAfter) ?: return ModCrashOutcome.None.also { forgetAll() }
         val settled = try {
             judge(crash, clues)
         } catch (error: IOException) {
@@ -42,6 +41,11 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
         files.clues = null
     }
 
+    private fun forgetAll() {
+        forget()
+        forgetSuspects()
+    }
+
     /** 报告没写成时，模组这边在崩溃那一刻记下的、系统记下的都仍然算数。不然可能一直启动、一直崩溃 */
     private fun unreported(clues: ModCrashClues, crashedAfter: (Long) -> Boolean): ModCrashReport? = when {
         clues.message.isNotEmpty() -> ModCrashReport("", ModCrashKind.Kotlin)
@@ -50,14 +54,17 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
     }
 
     private fun judge(report: ModCrashReport, clues: ModCrashClues): Boolean {
-        // 停在安全模式里又重新打开时，还是同一份报告，已经查过了
-        if (report.kind == ModCrashKind.Other || report.name.isNotEmpty() && known()?.report == report.name) return false
-        val trials = if (report.kind == ModCrashKind.Native) EffectLedger(File(directory, EFFECTS)).trying() else emptySet()
-        val verdict = ModCrashVerdict.of(report, clues, trials)
+        if (report.kind == ModCrashKind.Other) return false
+        // 还是同一份报告，已经查过了：要么停在安全模式里又重新打开，要么停用以后没来得及清掉报告应用就没了
+        val before = known()?.takeIf { report.name.isNotEmpty() && it.report == report.name }
+        if (before != null) return store.readAll().any { it.id == before.guilty && it.halt == ModHalt.Crashed }
+        val verdict = ModCrashVerdict.of(report, clues)
+        val guilty = verdict.guilty?.takeIf { id -> store.readAll().any { it.id == id && it.switchedOn } }
         // 先记下来再停用。空间满了停用不成时，安全模式里还说得出是谁
-        remember(ModSuspects(report.name, verdict.suspects + setOfNotNull(verdict.guilty)))
-        if (turnOff(setOfNotNull(verdict.guilty)) { it.haltedBy(ModHalt.Crashed, report.describe(clues), news = true) } == 0) return false
-        remember(null)
+        remember(ModSuspects(report.name, verdict.suspects + setOfNotNull(verdict.guilty), guilty))
+        if (turnOff(setOfNotNull(guilty)) { it.haltedBy(ModHalt.Crashed, report.describe(clues), news = true) } == 0) return false
+        // 有报告时先留着，报告真的清掉了才不需要它
+        if (report.name.isEmpty()) forgetSuspects()
         return true
     }
 
@@ -100,7 +107,6 @@ internal class ModCrashRecovery(private val directory: File, private val store: 
 
     companion object {
         private const val TAG = "ModCrash"
-        const val EFFECTS = "effects.json"
 
         /** 空间满了写不进磁盘的那一份。安全模式和这里在同一个进程，它仍然列得出是谁 */
         @Volatile

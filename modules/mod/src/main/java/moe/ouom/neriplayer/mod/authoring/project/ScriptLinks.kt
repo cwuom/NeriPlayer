@@ -206,7 +206,7 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
         if (token.style != ScriptStyle.Keyword || token.text in OPERATORS) return false
         if (token.text in STATEMENTS) return true
         val before = tokens[at - 1]
-        return endsValue(before) && '\n' in text.substring(before.start + before.text.length, token.start)
+        return (endsValue(before) || endsStep(before)) && '\n' in text.substring(before.start + before.text.length, token.start)
     }
 
     private fun endsValue(token: Token): Boolean = when (token.style) {
@@ -216,8 +216,16 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
         else -> true
     }
 
+    /** `count++` 也是写完了的值。连着三个的话，最后一个是加号，后面还有 */
+    private fun endsStep(last: Token): Boolean {
+        if (last.style != ScriptStyle.Symbol || last.text !in STEPS) return false
+        val signs = generateSequence(at - 1) { it - 1 }.takeWhile { it >= 0 && tokens[it].text == last.text && tokens[it].start == last.start - (at - 1 - it) }
+        return signs.count() % 2 == 0
+    }
+
     private companion object {
         const val MAX_BEFORE_NAME = 4
+        val STEPS = setOf("+", "-")
         val OPERATORS = setOf("in", "instanceof")
         val VALUES = setOf("this", "super", "null", "undefined", "true", "false")
 

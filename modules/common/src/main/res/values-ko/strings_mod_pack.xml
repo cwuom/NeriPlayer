@@ -87,5 +87,5 @@
     <string name="mod_status_crashed">비정상 종료 후 꺼짐</string>
     <string name="mod_crashed_message">이 모드 때문에 앱이 비정상 종료되었을 가능성이 높아 껐습니다: %1$s</string>
     <string name="mod_crash_suspects">비정상 종료 당시 사용 중: %1$s</string>
-    <string name="mod_crash_disable_suspects">이 모드 끄기</string>
+    <string name="mod_crash_disable_suspects">이 모드들 끄기</string>
 </resources>

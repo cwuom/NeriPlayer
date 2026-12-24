@@ -56,24 +56,23 @@ class ModCrashReport(internal val name: String, internal val kind: ModCrashKind,
 internal data class ModCrashVerdict(val guilty: String? = null, val suspects: Set<String> = emptySet()) {
     companion object {
         /**
-         * [trials] 是着色器正在试运行的模组
-         *
          * 只有直接的证据才算查清楚：异常从它的内容里抛出来，或者出错的那种工作这次运行期间只有它一个在做。
          * 当时也在屏幕上、连着几次都在场，这些都只是可疑，出现多少次都不停用
          */
-        fun of(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict = when (report.kind) {
+        fun of(report: ModCrashReport, clues: ModCrashClues): ModCrashVerdict = when (report.kind) {
             ModCrashKind.Kotlin -> if (clues.thrownBy != null) ModCrashVerdict(clues.thrownBy) else ModCrashVerdict(suspects = clues.shownOnMain)
-            ModCrashKind.Native -> if (report.outOfMemory) ModCrashVerdict() else inNative(report, clues, trials)
+            ModCrashKind.Native -> if (report.outOfMemory) ModCrashVerdict() else inNative(report, clues)
             ModCrashKind.Other -> ModCrashVerdict()
         }
 
-        private fun inNative(report: ModCrashReport, clues: ModCrashClues, trials: Set<String>): ModCrashVerdict {
+        private fun inNative(report: ModCrashReport, clues: ModCrashClues): ModCrashVerdict {
+            val trials = clues.active[ModWork.Trial].orEmpty()
             val compiling = clues.active[ModWork.Compile].orEmpty()
             val drawing = clues.active[ModWork.Shader].orEmpty() + compiling + trials
             return when {
                 report.inSound -> clues.active[ModWork.Sound].orEmpty().let { pin(it, near = it) }
                 // 着色器画过好几秒才算通过。通过了的不一定怪它，显卡驱动自己也会出错。
-                // 试运行的记录可能是更早留下的，也可能那一个还在编译、画着的是同一个模组的另一个，所以还要当时真的在画它
+                // 在试运行的那一个可能还在编译，画着的是同一个模组的另一个，所以还要当时真的在画它
                 report.inDrawing -> pin(trials.intersect(clues.active[ModWork.Shader].orEmpty()) - compiling, near = drawing)
                 report.inBackground -> ModCrashVerdict(suspects = drawing)
                 report.blank -> ModCrashVerdict(suspects = drawing + clues.active[ModWork.Sound].orEmpty())

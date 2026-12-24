@@ -36,7 +36,7 @@ class ModSandboxService : Service() {
     private val binder = object : IModSandbox.Stub() {
         override fun watch(turns: SharedMemory) {
             try {
-                marks.cells = turns.use(SharedMemory::mapReadWrite)
+                marks.open(turns.use(SharedMemory::mapReadWrite))
             } catch (error: ErrnoException) {
                 NPLogger.w("ModSandbox", "the turn board could not be opened", error)
             }
@@ -74,8 +74,7 @@ class ModSandboxService : Service() {
 
     private fun release(isolate: ModIsolate) {
         hosts.remove(isolate)
-        marks.leave(isolate)
-        isolate.stop()
+        isolate.stop { marks.leave(isolate) }
     }
 
     private companion object {

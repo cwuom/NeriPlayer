@@ -8,7 +8,8 @@ class ModCrashVerdictTest {
     private val drawing = nativeReport("RenderThread")
     private val kotlin = ModCrashReport("crash.log", ModCrashKind.Kotlin, "Thread: main")
 
-    private fun judge(report: ModCrashReport, clues: ModCrashClues = ModCrashClues(), trials: Set<String> = emptySet()) = ModCrashVerdict.of(report, clues, trials)
+    private fun judge(report: ModCrashReport, clues: ModCrashClues = ModCrashClues(), trials: Set<String> = emptySet()) =
+        ModCrashVerdict.of(report, clues.copy(active = clues.active + (ModWork.Trial to trials)))
 
     private fun using(work: ModWork, vararg modIds: String) = ModCrashClues(mapOf(work to modIds.toSet()))
     private fun guilty(modId: String) = ModCrashVerdict(modId)
@@ -47,7 +48,7 @@ class ModCrashVerdictTest {
     @Test
     fun aShaderAnswersForACrashDuringItsTrial() {
         assertEquals(guilty("a.b"), judge(drawing, using(ModWork.Shader, "a.b"), trials = setOf("a.b")))
-        assertEquals("left over from an earlier run or not drawn yet", suspects("a.b"), judge(drawing, trials = setOf("a.b")))
+        assertEquals("it is not drawn yet", suspects("a.b"), judge(drawing, trials = setOf("a.b")))
         assertEquals("another one was drawn as well", suspects("a.b", "c.d"), judge(drawing, using(ModWork.Shader, "a.b", "c.d"), trials = setOf("a.b")))
         assertEquals("either of them could be it", suspects("a.b", "c.d"), judge(drawing, trials = setOf("a.b", "c.d")))
         assertEquals("it is still being compiled", suspects("a.b"), judge(drawing, using(ModWork.Compile, "a.b"), trials = setOf("a.b")))

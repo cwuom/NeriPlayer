@@ -18,11 +18,19 @@ import moe.ouom.neriplayer.common.logging.NPLogger
  * 平稳跑完才算通过；如果应用在这期间消失，下次启动时那一笔还在，对应的效果就不再启用
  */
 internal class EffectLedger(
-    private val file: File, private val clock: () -> Long = System::nanoTime, private val write: (String) -> Unit = file::writeTextAtomically
+    private val file: File, private val clock: () -> Long = System::nanoTime,
+    /** 正在试运行的是哪些模组的效果。每次变化先说一声再写进磁盘 */
+    private val trying: (modIds: Set<String>) -> Unit = {},
+    private val write: (String) -> Unit = file::writeTextAtomically
 ) {
     private val json = Json { ignoreUnknownKeys = true }
-    private var record = Record()
     private val mutableStopped = MutableStateFlow<Set<String>>(emptySet())
+    private var record = Record()
+        set(value) {
+            field = value
+            mutableStopped.value = value.stopped
+            trying(value.trials.mapTo(HashSet()) { it.substringBefore('/') })
+        }
     val stopped: StateFlow<Set<String>> = mutableStopped.asStateFlow()
 
     /** 返回上次试运行时没能收尾的效果 */
@@ -32,7 +40,6 @@ internal class EffectLedger(
         val interrupted = saved.trials
         kept = saved
         record = Record(passed = saved.passed, stopped = saved.stopped + interrupted)
-        mutableStopped.value = record.stopped
         if (interrupted.isNotEmpty()) save()
         return interrupted
     }
@@ -43,9 +50,6 @@ internal class EffectLedger(
 
     /** 磁盘上的是哪一份 */
     private var kept = Record()
-
-    /** 只看一眼磁盘上正在试运行的是哪些模组的效果，不算收尾 */
-    fun trying(): Set<String> = read().trials.mapTo(HashSet()) { it.substringBefore('/') }
 
     /** 返回 false 表示这一笔没能写进磁盘。那样崩溃以后就查不出是谁，这次不要显示它 */
     @Synchronized
@@ -79,7 +83,6 @@ internal class EffectLedger(
         // 空间满着时，效果每顺畅一阵都会来报一次，不能每次都再写一遍
         if (next == record && !(behind && clock() - triedAt >= RETRY_NANOS)) return true
         record = next
-        mutableStopped.value = next.stopped
         return save()
     }
 
@@ -93,11 +96,17 @@ internal class EffectLedger(
     } catch (error: IOException) {
         NPLogger.w(TAG, "effect trial record could not be saved", error)
         behind = true
-        // 旧的那份里已经收尾了的，下次启动会被当成没收尾的停掉，不如去掉，最多是再试运行一次。
-        // 里面还记着停掉的效果时要留着：错停一个好的可以再打开，崩溃过的不能又自己跑起来
-        if (kept.stopped.isEmpty() && !record.trials.containsAll(kept.trials) && file.delete()) kept = Record()
+        if (isOutdated(kept) && file.delete()) kept = Record()
         false
     }
+
+    /**
+     * [old] 里的都已经好好收尾了。留着的话，下次启动会当成没收尾的停掉，不如去掉，最多是再试运行一次
+     *
+     * 只要还有一个停掉的、或者还在试运行的要靠它，就得留着：错停一个好的可以再打开，崩溃过的不能又自己跑起来
+     */
+    private fun isOutdated(old: Record): Boolean =
+        old.trials.isNotEmpty() && old.stopped.isEmpty() && old.trials.none { it in record.trials || it in record.stopped }
 
     private fun read(): Record = try {
         if (file.exists()) json.decodeFromString(file.readText()) else Record()

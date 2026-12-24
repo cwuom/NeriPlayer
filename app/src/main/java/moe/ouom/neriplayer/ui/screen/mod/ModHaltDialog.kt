@@ -24,7 +24,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogConte
 @Composable
 internal fun ModHaltHost(manager: ModManager) {
     val halted by manager.haltNews.collectAsStateWithLifecycle()
-    if (halted.isNotEmpty()) ModHaltDialog(halted, manager::haltsSeen)
+    // 画出来的是哪些就只算看过哪些。点下去的时候再读，可能已经多了一个
+    val shown = halted
+    if (shown.isNotEmpty()) ModHaltDialog(shown) { manager.haltsSeen(shown) }
 }
 
 /** 这些话是应用说的，模组改不了，它的提示条也不会盖在上面 */

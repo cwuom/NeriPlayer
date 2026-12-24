@@ -64,7 +64,7 @@ import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.consent.ModQuestions
 import moe.ouom.neriplayer.mod.consent.ModSwitches
 import moe.ouom.neriplayer.mod.consent.ModWish
-import moe.ouom.neriplayer.mod.crash.ModCrashRecovery
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.live.ModLiveFeed
@@ -220,7 +220,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         call(modId, "source.home", JsonObject(emptyMap()), ModPermission.Source)
     }
 
-    private val effects = EffectLedger(File(environment.directory, ModCrashRecovery.EFFECTS))
+    private val effects = EffectLedger(File(environment.directory, "effects.json"), trying = ModCrashWatch::trying)
     private val settingWrites = Mutex()
     private val loaded = CompletableDeferred<Unit>()
 
@@ -429,8 +429,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         .distinctUntilChanged()
         .stateIn(scope, SharingStarted.Eagerly, emptyList())
 
-    /** 用户看过弹窗了 */
-    fun haltsSeen() = haltNews.value.forEach { mod -> registry.change(mod.id) { it.copy(haltNews = false) } }
+    /** 用户在弹窗里看过 [shown] 了。弹窗开着时又停用的不在里面，还要再说 */
+    fun haltsSeen(shown: List<InstalledMod>) = shown.forEach { mod ->
+        registry.change(mod.id) { if (it.halt == mod.halt && it.haltMessage == mod.haltMessage) it.copy(haltNews = false) else it }
+    }
 
     /** 出问题时一次关掉全部模组 */
     suspend fun disableAll() {

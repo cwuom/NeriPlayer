@@ -22,6 +22,10 @@ enum class ModWork {
     @SerialName("compile")
     Compile,
 
+    /** 着色器还没有平稳地画满一阵 */
+    @SerialName("trial")
+    Trial,
+
     @SerialName("sound")
     Sound,
 
@@ -88,6 +92,9 @@ object ModCrashWatch {
     /** 同一个模组可能有几处同时显示，最后一处离开才算没有了 */
     fun leave(work: ModWork, modId: String) = active.update { it.with(work) { mods -> mods - modId } }
 
+    /** 正在试运行着色器的换成 [modIds] 这些。通过没有由记账的那边说了算，所以每次都是整份换掉 */
+    internal fun trying(modIds: Set<String>) = active.update { it.with(ModWork.Trial) { modIds.toList() } }
+
     /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上。返回时已经写进磁盘，之后才能真的开始 */
     suspend fun join(work: ModWork, modIds: Collection<String>) {
         active.update { it.with(work) { mods -> (mods + modIds).distinct() } }
@@ -95,8 +102,9 @@ object ModCrashWatch {
     }
 
     /** 等到现在用着的都写进磁盘。之后才真的开始画，这样第一帧就出错也查得到 */
-    suspend fun settle() {
-        if (behind == true || written != active.value.kept) withContext(Dispatchers.IO) { catchUp(retry = true) }
+    suspend fun settle() = withContext(Dispatchers.IO) {
+        // 写没写过要等别人写完才看得准：正在写的可能是更早的样子，写完就把现在的盖掉了
+        catchUp(retry = true)
     }
 
     /** 让磁盘上的跟上现在的样子。崩溃时写下的更完整，那以后 [files] 是空的，不会再被盖掉 */
