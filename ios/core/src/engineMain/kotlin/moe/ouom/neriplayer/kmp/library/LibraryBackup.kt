@@ -9,15 +9,19 @@ import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
+import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackStatBucket
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
+import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
+import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
@@ -141,7 +145,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
     }
 
     private fun Database.Session.addHistory(plays: List<SyncRecentPlay>) {
-        val records = plays.map { it to SongMapping.toSong(it.song) }
+        val records = outliveDeletions(plays).map { it to SongMapping.toSong(it.song) }
         addMissingSongs(records.map { it.second })
         executeEach(
             "INSERT INTO history(song_key, last_played_at, resume_ms, sync) VALUES (?, ?, ?, ?) " +
@@ -149,6 +153,28 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
                 "WHERE excluded.last_played_at > history.last_played_at",
             records
         ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
+    }
+
+    /**
+     * 备份之后从历史里删掉的歌，播放时间挪到删除之后，不然下次同步又会被删掉。
+     * 删除记录可能已经传到别的设备，只清掉本机的不够。挪动后先后顺序不变
+     */
+    private fun Database.Session.outliveDeletions(plays: List<SyncRecentPlay>): List<SyncRecentPlay> {
+        val deletedAt = syncRows(SyncRowKind.PLAY_DELETION, SyncRecentPlayDeletion.serializer()).associate { it.stableKey() to it.deletedAt }
+        if (deletedAt.isEmpty()) return plays
+        var latest = Long.MIN_VALUE
+        val overruled = ArrayList<String>()
+        val moved = plays.sortedBy { it.playedAt }.map { play ->
+            // 旧版本留下的删除记录用的是没有整理过的编号
+            val keys = listOf(play.song.stableKey(), SongIdentity(play.song.id, play.song.album, play.song.mediaUri).stableKey())
+            val time = keys.mapNotNull(deletedAt::get).maxOrNull()
+            if (time == null || time < play.playedAt) return@map play
+            overruled += keys
+            latest = maxOf(time, latest) + 1
+            play.copy(playedAt = latest)
+        }
+        removeSyncRows(SyncRowKind.PLAY_DELETION, overruled)
+        return moved
     }
 
     /** 一条一条写，统计有几万行也不会在内存里拼成一整份 */

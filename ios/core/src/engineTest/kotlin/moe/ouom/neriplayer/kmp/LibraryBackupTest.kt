@@ -6,6 +6,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
+import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
+import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
+import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.kmp.library.LibraryBackup
 import moe.ouom.neriplayer.kmp.library.RestoreReport
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -100,6 +105,48 @@ class LibraryBackupTest {
         assertEquals(listOf(album.title), phone.collections.saved().map { it.title })
         val restored = phone.sync.snapshot().use { it.data.favoritePlaylists.single() }
         assertTrue(restored.modifiedAt > deletion.modifiedAt && !restored.isDeleted)
+    }
+
+    /** 删除记录已经传到平板，恢复之后照样要留得住，先后顺序也不变 */
+    @Test
+    fun historyClearedLaterComesBackAndSurvivesSync() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        phone.library.recordPlay(song("3"))
+        phone.backup().write(path)
+        phone.library.removeFromHistory(listOf(song("3").key))
+        phone.library.clearHistory()
+        phone.passHistoryTo(tablet)
+        phone.library.recordPlay(song("9"))
+        phone.backup().restore(path)
+        assertTrue(phone.sync.snapshot().use { it.data.recentPlayDeletions }.isEmpty())
+        tablet.passHistoryTo(phone)
+        phone.passHistoryTo(tablet)
+        for (device in listOf(phone, tablet)) {
+            assertEquals(listOf("3", "2", "1"), device.library.recentlyPlayed(9).map { it.song.id } - "9")
+            assertEquals(4, device.library.recentlyPlayed(9).size)
+        }
+        // 再恢复一次不会又挪一遍
+        val times = phone.library.recentlyPlayed(9)
+        phone.backup().restore(path)
+        assertEquals(times, phone.library.recentlyPlayed(9))
+    }
+
+    private object Host : SyncMergeHost {
+        override val favoritesPlaylistId = SyncSystemPlaylists.FAVORITES_ID
+        override val mergeSuccessMessage = ""
+        override val initialUploadMessage = ""
+        override fun systemPlaylist(id: Long, name: String): SyncSystemPlaylist? = null
+        override fun localRenameMessage(name: String) = name
+        override fun remoteRenameMessage(name: String) = name
+    }
+
+    /** 和真的同步用同一套合并规则 */
+    private suspend fun Device.passHistoryTo(other: Device) = sync.snapshot().use { mine ->
+        other.sync.snapshot().use { theirs ->
+            val merged = SyncDataMerger(Host).merge(theirs.data, mine.data, 0L).mergedData
+            assertTrue(other.sync.apply(SyncDataset(merged, theirs.playback), true, other.sync.mutationVersion()))
+        }
     }
 
     /** 安卓导出的样子：没有收藏的歌单，空值写成 null，多出不认识的字段 */
