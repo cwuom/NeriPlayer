@@ -117,6 +117,9 @@ class PlayerController internal constructor(
 
     /** 恢复上次会话后还没真正加载，第一次点播放时从这里开始 */
     private var resumeMs = 0L
+
+    /** 这首歌用户自己拖过进度。拖到开头也算，不能再换成上次听到的位置 */
+    private var isPositionChosen = false
     private var lastPositionMs = 0L
     private var savedPositionMs = 0L
     private var retriedToken = NO_TOKEN
@@ -377,6 +380,7 @@ class PlayerController internal constructor(
         val duration = current.durationMs
         val target = if (duration > 0) positionMs.coerceIn(0, duration) else positionMs.coerceAtLeast(0)
         lastPositionMs = target
+        isPositionChosen = true
         session?.positionMs = target
         if (loadedToken == NO_TOKEN) resumeMs = target else engine?.seek(target)
         update { it.copy(seeks = it.seeks + 1) }
@@ -836,7 +840,8 @@ class PlayerController internal constructor(
             }
             refused.clear()
             // 取流期间用户可能已经拖过进度
-            val from = if (resumeMs > 0 || isRemote || activeRoom?.isController == false) resumeMs else longResumePosition(song)
+            val isDecided = resumeMs > 0 || isPositionChosen || isRemote || activeRoom?.isController == false
+            val from = if (isDecided) resumeMs else longResumePosition(song)
             resumeMs = from
             lastPositionMs = from
             val item = EngineItem(nextToken++, song, stream)
@@ -859,6 +864,7 @@ class PlayerController internal constructor(
     /** 换歌前收尾：记下长音频的位置，结束这一次收听 */
     private fun leaveCurrent() {
         if (loadedToken != NO_TOKEN) rememberLongPosition()
+        isPositionChosen = false
         finishSession()
     }
 
@@ -893,6 +899,7 @@ class PlayerController internal constructor(
 
     /** 自然放完：最后一次进度可能停在结尾前面一点，也算听到头了 */
     private fun finishCurrent() {
+        isPositionChosen = false
         lastPositionMs = maxOf(lastPositionMs, current.durationMs)
         rememberLongPosition()
         finishSession(completed = true)

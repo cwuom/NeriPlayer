@@ -36,42 +36,64 @@ internal class SongStation<Mode : Any>(
     val state: StateFlow<StationState<Mode>> = current.asStateFlow()
     private var refill: Job? = null
 
+    /** 正在补歌的那个。换一个的时候，它的歌还在放就继续补，等新的真的开始了才换掉 */
+    private var playing: Mode? = null
+
+    /** 每次开始和停下都加一，取歌回来时对不上，说明用户已经改了主意 */
+    private var turn = 0
+
     /** 放进过队列的歌，用来去重，也用来判断队列还归不归自己 */
     private val given = LinkedHashSet<String>()
 
-    /** 拿到第一批就开始放，后面的边放边补 */
+    /** 拿到第一批就开始放，后面的边放边补。取歌的时候又停下或者换了一个，就当没有开始过 */
     suspend fun start(mode: Mode) = withContext(scope.coroutineContext[ContinuationInterceptor]!!) {
         if (player.room?.isActive == true) throw NeriException(ErrorKind.UNAVAILABLE, "stations are off while listening together")
         val before = player.current.queue
-        val previous = current.value
         val account = accountOf(mode) ?: throw NeriException(ErrorKind.UNAVAILABLE, "the station is not available")
+        val mine = ++turn
         current.value = StationState(mode, isStarting = true)
         try {
             val songs = collect(mode, emptySet(), emptyList())
+            if (turn != mine) return@withContext
             if (songs.isEmpty()) throw NeriException(ErrorKind.UNAVAILABLE, "the station returned no songs")
-            // 取歌的这段时间用户可能已经点了别的歌，不能再盖掉
-            if (player.current.queue.songs != before.songs) return@withContext restore(previous)
+            // 取歌的这段时间用户可能已经点了别的歌，不能再盖掉。退出登录或者收回了权限也不再开始
+            if (player.current.queue.songs != before.songs || accountOf(mode) != account) return@withContext settle()
             refill?.cancel()
             given.clear()
             given += songs.map { it.key }
             player.play(songs, startIndex = 0, shuffle = false)
-            current.value = StationState(mode)
+            playing = mode
+            settle()
             refill = scope.launch { keepFilled(mode, account) }
         } catch (error: Throwable) {
-            restore(previous)
+            if (turn == mine) settle() else if (error !is CancellationException) return@withContext
             throw error
         }
     }
 
-    fun stop() {
-        refill?.cancel()
-        refill = null
-        given.clear()
-        current.value = StationState()
+    fun stop() = stopExcept { false }
+
+    /** 新的还没开始就停下时，歌还在放的那个只要 [keep] 认它就接着补 */
+    fun stopExcept(keep: (Mode) -> Boolean) {
+        turn++
+        if (playing?.let(keep) != true) endRefill()
+        settle()
     }
 
-    private fun restore(previous: StationState<Mode>) {
-        current.value = if (refill?.isActive == true) previous.copy(isStarting = false) else StationState()
+    /** 别的正要开始时，[drop] 认的那个不再等着接回来 */
+    fun forget(drop: (Mode) -> Boolean) {
+        if (playing?.let(drop) == true) endRefill()
+    }
+
+    private fun endRefill() {
+        refill?.cancel()
+        refill = null
+        playing = null
+        given.clear()
+    }
+
+    private fun settle() {
+        current.value = StationState(playing)
     }
 
     private suspend fun keepFilled(mode: Mode, account: String) {
@@ -95,8 +117,10 @@ internal class SongStation<Mode : Any>(
             player.append(more)
         }
         refill = null
+        playing = null
         given.clear()
-        current.value = StationState()
+        // 新的正要开始时，显示的是它
+        if (!current.value.isStarting) settle()
     }
 
     /** 网易云的接口一次最多给三首，还可能和给过的重复 */

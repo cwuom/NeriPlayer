@@ -94,4 +94,31 @@ class RoamingStationTest {
         assertEquals(picked, setup.queue)
         assertNull(setup.state.mode)
     }
+
+    @Test
+    fun endingItWhileLoadingLeavesTheQueueAlone() = station { setup ->
+        val own = listOf(song("own"))
+        setup.player.play(own, 0, shuffle = false)
+        val starting = setup.scope.async(start = CoroutineStart.UNDISPATCHED) { setup.station.start(NeteaseRoamingModes.DEFAULT) }
+        advanceTimeBy(10)
+        assertTrue(setup.state.isStarting)
+        setup.station.stop()
+        starting.await()
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(own, setup.queue)
+        assertEquals(RoamingState(), setup.state)
+    }
+
+    @Test
+    fun theLastChoiceWins() = station { setup ->
+        val first = setup.scope.async(start = CoroutineStart.UNDISPATCHED) { setup.station.start(NeteaseRoamingModes.DEFAULT) }
+        advanceTimeBy(10)
+        setup.station.start(NeteaseRoamingModes.EXPLORE)
+        first.await()
+        runCurrent()
+        assertEquals(NeteaseRoamingModes.EXPLORE, setup.state.mode)
+        assertEquals(false, setup.state.isStarting)
+        assertEquals(setup.player.current.song, setup.queue.first())
+    }
 }

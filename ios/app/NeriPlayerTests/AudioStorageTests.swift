@@ -145,6 +145,21 @@ struct StreamCacheTests {
         #expect(reopened.completeFile(key: "missing") == nil)
     }
 
+    /// 平台没有说长度时要等收完才知道。前面满 1 MB 已经自动存过一次，后来补上的长度也要存下来
+    @Test func aLengthLearnedAtTheEndIsRemembered() throws {
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let cache = StreamCache(directory: folder, limitBytes: 1 << 30)
+        let size = 1 << 20
+        try cache.queue.sync {
+            let entry = cache.acquire(source("a"))
+            try entry.write(Data(repeating: 1, count: size), at: 0)
+            entry.describe(length: Int64(size), mimeType: "audio/mpeg")
+            try entry.prepareHead(length: 0)
+            cache.release(entry)
+        }
+        #expect(StreamCache(directory: folder, limitBytes: 1 << 30).completeFile(key: "a") != nil)
+    }
+
     @Test func dropsTheLeastRecentlyPlayedButNeverTheOneInUse() async throws {
         defer { try? FileManager.default.removeItem(at: folder) }
         let cache = StreamCache(directory: folder, limitBytes: 1 << 30)

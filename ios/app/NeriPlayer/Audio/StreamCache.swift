@@ -49,6 +49,8 @@ nonisolated final class CacheEntry {
     private let infoURL: URL
     private var handle: FileHandle?
     private var unsavedBytes: Int64 = 0
+    /// 长度、类型和文件头这些信息改了也要存，就算没有新的声音
+    private var isInfoSaved = true
 
     init(info: Info, directory: URL) {
         self.info = info
@@ -66,8 +68,12 @@ nonisolated final class CacheEntry {
             // 同一个键的内容长度变了说明平台换了文件，旧数据拼在一起会花音
             if info.contentLength != nil { reset() }
             info.contentLength = length
+            isInfoSaved = false
         }
-        if info.mimeType == nil { info.mimeType = mimeType }
+        if info.mimeType == nil, let mimeType {
+            info.mimeType = mimeType
+            isInfoSaved = false
+        }
     }
 
     func write(_ data: Data, at offset: Int64) throws {
@@ -96,11 +102,13 @@ nonisolated final class CacheEntry {
             }
         }
         info.isHeadReady = true
+        isInfoSaved = false
     }
 
     func save() {
-        guard unsavedBytes > 0 || !FileManager.default.fileExists(atPath: infoURL.path) else { return }
+        guard unsavedBytes > 0 || !isInfoSaved || !FileManager.default.fileExists(atPath: infoURL.path) else { return }
         unsavedBytes = 0
+        isInfoSaved = true
         // 先确保数据落盘再写区间，断电时最多重新下载一小段，不会把空洞当成声音
         try? handle?.synchronize()
         try? JSONEncoder().encode(info).write(to: infoURL, options: .atomic)

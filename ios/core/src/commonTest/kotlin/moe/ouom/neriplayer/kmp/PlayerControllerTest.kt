@@ -750,6 +750,29 @@ class PlayerControllerTest {
         assertEquals(null, rig.journal.positions["2"])
     }
 
+    /** 地址还没取到就拖回开头，是真的要从头听，暂停再放也一样。换一首再回来才照旧接着上次的 */
+    @Test
+    fun draggingALongItemToItsStartIsKept() = rig { rig ->
+        val remembered = 20 * 60_000L
+        rig.journal.positions["mix"] = remembered
+        val list = listOf(song("mix", 60 * 60_000L), song("2"))
+        rig.gate = CompletableDeferred()
+        rig.player.play(list, 0, shuffle = false)
+        runCurrent()
+        rig.player.seekTo(0)
+        rig.player.pause()
+        rig.player.resume()
+        rig.gate?.complete(Unit)
+        runCurrent()
+        assertEquals(0L, rig.engine.loaded.last().second)
+        rig.player.next()
+        runCurrent()
+        rig.journal.positions["mix"] = remembered
+        rig.player.previous()
+        runCurrent()
+        assertEquals("mix" to remembered, rig.engine.loaded.last().let { it.first.song.id to it.second })
+    }
+
     @Test
     fun aLongItemInTheMiddleIsNotPreparedFromItsStart() = rig { rig ->
         rig.journal.positions["mix"] = 20 * 60_000L
@@ -758,6 +781,8 @@ class PlayerControllerTest {
         rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
         advanceTimeBy(10_000)
         assertNull(rig.engine.queued)
+        // 在上一首里拖过进度，不算在这一首头上
+        rig.player.seekTo(0)
         rig.player.onEnded(rig.engine.last.token)
         runCurrent()
         assertEquals(20 * 60_000L, rig.engine.loaded.last().second)
