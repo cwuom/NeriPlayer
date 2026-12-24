@@ -132,6 +132,30 @@ class LibraryBackupTest {
         assertEquals(times, phone.library.recentlyPlayed(9))
     }
 
+    /** 只删了其中一首：它回到原来的位置，备份里的和备份之后才听的都不会跑到它前面去 */
+    @Test
+    fun aSingleRestoredPlayKeepsItsPlace() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        for (id in listOf("1", "2", "3")) phone.library.recordPlay(song(id))
+        phone.backup().write(path)
+        phone.library.recordPlay(song("4"))
+        phone.library.rememberPosition(song("3"), 5_000)
+        val before = phone.library.recentlyPlayed(9).map { it.song.id }
+        phone.library.removeFromHistory(listOf(song("1").key))
+        phone.passHistoryTo(tablet)
+        time += 1_000
+        phone.library.recordPlay(song("5"))
+        val newest = phone.library.recentlyPlayed(1)
+        phone.backup().restore(path)
+        assertEquals(newest, phone.library.recentlyPlayed(1), "删除之后才听的不用动")
+        tablet.passHistoryTo(phone)
+        phone.passHistoryTo(tablet)
+        for (device in listOf(phone, tablet)) assertEquals(listOf("5") + before, device.library.recentlyPlayed(9).map { it.song.id })
+        val resumed = phone.sync.snapshot().use { dataset -> dataset.data.recentPlays.single { it.songId == 3L } }
+        assertEquals(5_000L, resumed.resumePositionMs)
+    }
+
     private object Host : SyncMergeHost {
         override val favoritesPlaylistId = SyncSystemPlaylists.FAVORITES_ID
         override val mergeSuccessMessage = ""

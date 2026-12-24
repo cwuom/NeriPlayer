@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackCursor
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.library.Database.Companion.LOCAL_FILES_ID
+import moe.ouom.neriplayer.kmp.model.Song
 
 /** 恢复之后告诉用户的几个数 */
 data class RestoreReport(val createdPlaylists: Int, val mergedPlaylists: Int, val addedSongs: Int)
@@ -145,36 +146,47 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
     }
 
     private fun Database.Session.addHistory(plays: List<SyncRecentPlay>) {
-        val records = outliveDeletions(plays).map { it to SongMapping.toSong(it.song) }
+        val records = plays.map { it to SongMapping.toSong(it.song) }.sortedByDescending { it.first.playedAt }.distinctBy { it.second.key }
+        val known = query("SELECT song_key, last_played_at FROM history") { it.getText(0) to it.getLong(1) }.toMap()
+        val added = records.filter { (play, song) -> play.playedAt > (known[song.key] ?: Long.MIN_VALUE) }
+        val moved = outliveDeletions(added, known)
         addMissingSongs(records.map { it.second })
         executeEach(
             "INSERT INTO history(song_key, last_played_at, resume_ms, sync) VALUES (?, ?, ?, ?) " +
-                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = excluded.resume_ms " +
-                "WHERE excluded.last_played_at > history.last_played_at",
-            records
+                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = excluded.resume_ms",
+            added
         ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
+        executeEach("UPDATE history SET last_played_at = ? WHERE song_key = ?", moved) { (key, time) -> arrayOf(time, key) }
     }
 
     /**
-     * 备份之后从历史里删掉的歌，播放时间挪到删除之后，不然下次同步又会被删掉。
-     * 删除记录可能已经传到别的设备，只清掉本机的不够。挪动后先后顺序不变
+     * 备份之后从历史里删掉的歌，播放时间要挪到删除之后，不然下次同步又会被删掉。
+     * 删除记录可能已经传到别的设备，只清掉本机的不够。
+     *
+     * 先后顺序不能变，所以排在它后面的歌也跟着往后让，本机原有的也一样。返回要挪的歌和新的时间
      */
-    private fun Database.Session.outliveDeletions(plays: List<SyncRecentPlay>): List<SyncRecentPlay> {
+    private fun Database.Session.outliveDeletions(added: List<Pair<SyncRecentPlay, Song>>, known: Map<String, Long>): List<Pair<String, Long>> {
         val deletedAt = syncRows(SyncRowKind.PLAY_DELETION, SyncRecentPlayDeletion.serializer()).associate { it.stableKey() to it.deletedAt }
-        if (deletedAt.isEmpty()) return plays
-        var latest = Long.MIN_VALUE
+        if (deletedAt.isEmpty()) return emptyList()
         val overruled = ArrayList<String>()
-        val moved = plays.sortedBy { it.playedAt }.map { play ->
+        val deletions = HashMap<String, Long>()
+        for ((play, song) in added) {
             // 旧版本留下的删除记录用的是没有整理过的编号
             val keys = listOf(play.song.stableKey(), SongIdentity(play.song.id, play.song.album, play.song.mediaUri).stableKey())
-            val time = keys.mapNotNull(deletedAt::get).maxOrNull()
-            if (time == null || time < play.playedAt) return@map play
+            val time = keys.mapNotNull(deletedAt::get).maxOrNull() ?: continue
+            if (time < play.playedAt) continue
+            deletions[song.key] = time
             overruled += keys
-            latest = maxOf(time, latest) + 1
-            play.copy(playedAt = latest)
         }
         removeSyncRows(SyncRowKind.PLAY_DELETION, overruled)
-        return moved
+        val times = known + added.associate { (play, song) -> song.key to play.playedAt }
+        var latest = Long.MIN_VALUE
+        return times.entries.sortedBy { it.value }.mapNotNull { (key, time) ->
+            val floor = maxOf(latest, deletions[key] ?: Long.MIN_VALUE)
+            if (floor < time) return@mapNotNull null
+            latest = floor + 1
+            key to latest
+        }
     }
 
     /** 一条一条写，统计有几万行也不会在内存里拼成一整份 */
