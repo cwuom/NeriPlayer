@@ -33,8 +33,7 @@ struct SettingsView: View {
         }
         .overlay { if found.isEmpty, !query.trimmingCharacters(in: .whitespaces).isEmpty { ContentUnavailableView.search(text: query) } }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "搜索设置")
-        .navigationTitle("设置")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageTitle(Text("设置"), buttons: min(2, app.mods.bars[.settings]?.count ?? 0))
         .toolbar { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: .settings) } }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
         .sheet(item: $login) { SignInSheet(site: $0) }

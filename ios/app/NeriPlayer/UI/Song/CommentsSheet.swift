@@ -315,6 +315,8 @@ private struct CommentRow: View {
         .contextMenu {
             Button("复制", systemImage: "doc.on.doc") { copyText(comment.text, app: app) }
             if let reply { Button("回复", systemImage: "arrowshape.turn.up.left", action: reply) }
+        } preview: {
+            Text(verbatim: comment.text).lineLimit(10).padding(16).frame(width: 300, alignment: .leading).background(Color(.secondarySystemGroupedBackground))
         }
     }
 

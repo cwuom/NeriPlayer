@@ -69,14 +69,13 @@ struct SearchView: View {
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .contentMargins(.bottom, isSelecting ? 84 : 0, for: .scrollContent)
         .scrollDismissesKeyboard(.immediately)
-        .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : String(localized: "探索"))
         .toolbar { selectionToolbar }
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) {
             if isSelecting { BatchBar(songs: foundSongs.filter { selection.contains($0.key) }, onDone: stopSelecting) { EmptyView() } }
         }
         .onChange(of: foundSongs.isEmpty) { _, isEmpty in if isEmpty { stopSelecting() } }
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageTitle(isSelecting ? Text("已选 \(selection.count) 首") : Text("探索"), buttons: 1 + min(2, app.mods.bars[.explore]?.count ?? 0), isOwn: !isSelecting)
         // 位置交给系统决定时，iOS 27 的标签栏布局里会没有输入框
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "歌曲、歌手、专辑，或粘贴链接")
         .onSubmit(of: .search) { submit(text) }
@@ -263,7 +262,7 @@ struct SearchView: View {
                 NavigationLink(value: Route.collection(item)) {
                     HStack(spacing: 14) {
                         CoverImage(reference: item.coverUrl, size: 58, cornerRadius: item.kind == .artist ? 29 : 8, symbol: item.symbol)
-                            .matchedTransitionSource(id: item.key, in: zoom)
+                            .zoomSource(item.key, in: zoom)
                         VStack(alignment: .leading, spacing: 3) {
                             Text(item.title).lineLimit(1)
                             if !item.subtitle.isEmpty { Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }

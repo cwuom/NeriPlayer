@@ -50,7 +50,7 @@ struct SongRow: View {
             .accessibilityLabel("更多操作")
         }
         .buttonStyle(.plain)
-        .contextMenu { SongMenu(song: song) }
+        .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) { SongMenu(song: song) }
         .swipeActions(edge: .leading) {
             Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
                 .tint(.indigo)

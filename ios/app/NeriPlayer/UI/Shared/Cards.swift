@@ -67,7 +67,7 @@ struct CollectionCard: View {
                             .padding(7)
                     }
                 }
-                .matchedTransitionSource(id: collection.key, in: zoom) { $0.clipShape(.rect(cornerRadius: 12, style: .continuous)) }
+                .zoomSource(collection.key, in: zoom, cornerRadius: 12)
                 VStack(alignment: isArtist ? .center : .leading, spacing: 2) {
                     Text(collection.title).font(.footnote.weight(.medium)).lineLimit(2)
                     if !collection.subtitle.isEmpty { Text(collection.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
@@ -78,7 +78,9 @@ struct CollectionCard: View {
             .contentShape(.rect)
         }
         .buttonStyle(.pressable(0.95))
-        .contextMenu { CollectionMenu(collection: collection) }
+        .heldMenu(covers: [collection.coverUrl].compactMap { $0 }, symbol: collection.symbol, isRound: isArtist, title: Text(verbatim: collection.title), detail: Text(verbatim: collection.subtitle)) {
+            CollectionMenu(collection: collection)
+        }
     }
 }
 

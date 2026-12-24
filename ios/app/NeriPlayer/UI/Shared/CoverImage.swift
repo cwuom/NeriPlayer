@@ -83,6 +83,8 @@ final class Fetched<Value> {
     /// 本来就在内存里的也要自己留着：进后台时缓存会被系统清掉，回来得还在。留住它不会让界面多刷新一次
     @ObservationIgnored private var held: (key: String, value: Value)?
     @ObservationIgnored private var requested: String?
+    /// 没取到时隔一会儿再试，次数用完就算了
+    private static var waits: [Duration] { [.seconds(2), .seconds(6), .seconds(20)] }
 
     func value(for key: String?, ready: (String) -> Value? = { _ in nil }, fetch: @escaping (String) async -> Value?) -> Value? {
         guard let key else { return nil }
@@ -95,7 +97,12 @@ final class Fetched<Value> {
         guard requested != key else { return nil }
         requested = key
         Task { [weak self] in
-            let value = await fetch(key)
+            var value = await fetch(key)
+            for wait in Self.waits where value == nil {
+                try? await Task.sleep(for: wait)
+                guard self?.requested == key else { return }
+                value = await fetch(key)
+            }
             guard let self, requested == key else { return }
             requested = nil
             guard let value else { return }

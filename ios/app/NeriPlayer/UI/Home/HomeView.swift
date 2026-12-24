@@ -67,8 +67,7 @@ struct OwnHome: View {
             refreshes += 1
             try? await Task.sleep(for: .milliseconds(600))
         }
-        .navigationTitle(greeting.title)
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageTitle(Text(greeting.title), buttons: 1 + (app.mods.icon("home.title") == nil ? 0 : 1) + min(2, app.mods.bars[.home]?.count ?? 0))
         .toolbar {
             if let ornament = app.mods.icon("home.title") { ToolbarItem { Image(uiImage: ornament).foregroundStyle(.tint).accessibilityHidden(true) }.plainBackground() }
             ToolbarItemGroup { ModBarButtons(bar: .home) }
@@ -182,7 +181,7 @@ private struct RecentGrid: View {
                         .clipShape(.rect(cornerRadius: 10, style: .continuous))
                     }
                     .buttonStyle(.pressable(0.96))
-                    .contextMenu { SongMenu(song: song) }
+                    .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) { SongMenu(song: song) }
                 }
             }
             .padding(.horizontal, 20)
@@ -217,7 +216,10 @@ private struct ContinueShelf: View {
                         .frame(width: 118, alignment: isArtist ? .center : .leading)
                     }
                     .buttonStyle(.pressable(0.95))
-                    .contextMenu {
+                    .heldMenu(
+                        covers: local?.covers ?? [item.coverUrl].compactMap { $0 }, symbol: local?.symbol ?? item.ref?.symbol ?? "music.note.list", isRound: isArtist,
+                        title: Text(verbatim: local?.displayName ?? item.title), detail: Text(item.ref?.platform.displayName ?? "本地歌单")
+                    ) {
                         if let ref = item.ref { CollectionMenu(collection: ref) }
                         Button("从这里移除", systemImage: "minus.circle") { app.perform { try await app.core.forgetRecent(item: item) } }
                     }
@@ -333,7 +335,7 @@ private struct ChartCard: View {
             NavigationLink(value: Route.collection(chart)) {
                 HStack(spacing: 14) {
                     CoverImage(reference: chart.coverUrl, size: 94, cornerRadius: 10, symbol: "chart.bar.fill")
-                        .matchedTransitionSource(id: chart.key, in: zoom) { $0.clipShape(.rect(cornerRadius: 10, style: .continuous)) }
+                        .zoomSource(chart.key, in: zoom, cornerRadius: 10)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(chart.title).font(.subheadline.weight(.bold))
                         ForEach(Array(chart.highlights.prefix(3).enumerated()), id: \.offset) { index, line in

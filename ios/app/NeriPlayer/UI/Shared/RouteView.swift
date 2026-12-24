@@ -5,13 +5,14 @@ struct RouteView: View {
     let route: Route
     let zoom: Namespace.ID
 
-    var body: some View { page.pageBackdrop() }
+    /// 标题样式要写明：交给系统猜时，直接打开里面的页面会多画一个大标题，压在内容上
+    var body: some View { page.pageBackdrop().toolbarTitleDisplayMode(.inline) }
 
     @ViewBuilder
     private var page: some View {
         switch route {
         case .collection(let ref) where ref.kind == .creatorItems: CreatorItemsPage(ref: ref, zoom: zoom)
-        case .collection(let ref): CollectionPage(ref: ref, zoom: zoom).navigationTransition(.zoom(sourceID: ref.key, in: zoom))
+        case .collection(let ref): CollectionPage(ref: ref, zoom: zoom).zooms(from: ref.key, in: zoom)
         case .playlist(let id, let name): PlaylistPage(id: id, name: name)
         case .localSongs: LocalSongsPage()
         case .downloads: DownloadsPage()

@@ -65,8 +65,7 @@ struct LibraryView: View {
                 .onChange(of: proxy.size.width) { shown = nil; Task { shown = source } }
             }
         }
-        .navigationTitle("媒体库")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .pageTitle(Text("媒体库"), buttons: 3 + min(2, app.mods.bars[.library]?.count ?? 0))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 ModBarButtons(bar: .library)
@@ -439,10 +438,10 @@ struct CollectionRows<Actions: View>: View {
                     } detail: {
                         detail?(item) ?? text(item)
                     }
-                    .matchedTransitionSource(id: item.key, in: zoom)
+                    .zoomSource(item.key, in: zoom)
                 }
                 .buttonStyle(.plain)
-                .contextMenu { actions(item) }
+                .heldMenu(covers: [item.coverUrl].compactMap { $0 }, symbol: item.symbol, isRound: item.kind == .artist, title: Text(verbatim: item.title), detail: detail?(item) ?? text(item)) { actions(item) }
             }
         }
     }

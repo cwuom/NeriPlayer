@@ -67,7 +67,7 @@ struct HeroRow: View {
                     .lineLimit(1)
                     .padding(.horizontal, 16)
                     .frame(width: HeroCard.width, height: HeroCard.height - HeroCard.width, alignment: .leading)
-                    .background(.black.opacity(0.16))
+                    .background(.black.opacity(0.16), in: .rect)
                 }
                 .foregroundStyle(onAccent)
                 .background(.tint, in: .rect(cornerRadius: 18, style: .continuous))

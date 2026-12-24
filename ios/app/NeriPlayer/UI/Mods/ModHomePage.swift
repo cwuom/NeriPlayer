@@ -22,8 +22,7 @@ struct ModHomePage: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .refreshable { try? await model.session.refresh() }
-            .navigationTitle(Text(verbatim: title.isEmpty ? owner.modName : title))
-            .toolbarTitleDisplayMode(.inlineLarge)
+            .pageTitle(Text(verbatim: title.isEmpty ? owner.modName : title), buttons: 3 + min(2, app.mods.bars[.home]?.count ?? 0))
             .toolbar {
                 ModPageActions(model: model, most: 2)
                 ToolbarItemGroup { ModBarButtons(bar: .home) }

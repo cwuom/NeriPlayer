@@ -178,7 +178,7 @@ struct FolderRow: View {
             }
         }
         .buttonStyle(.plain)
-        .contextMenu {
+        .heldMenu(covers: [folder.coverUrl].compactMap { $0 }, symbol: "folder.fill", title: Text(verbatim: name), detail: Text("\(folder.songCount) 首")) {
             Button("从本地库移除", systemImage: "minus.circle", role: .destructive) { isRemoving = true }
         }
         .confirmationDialog("从本地库移除", isPresented: $isRemoving, titleVisibility: .visible) {
@@ -300,7 +300,7 @@ private struct LocalPlaylists: View {
             ShelfRow(covers: playlist.covers, symbol: playlist.symbol) { Text(playlist.displayName) } detail: { Text("\(playlist.songCount) 首") }
         }
         .buttonStyle(.plain)
-        .contextMenu {
+        .heldMenu(covers: playlist.covers, symbol: playlist.symbol, title: Text(verbatim: playlist.displayName), detail: Text("\(playlist.songCount) 首")) {
             Button("播放", systemImage: "play") { app.perform { app.player.play(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
             Button("随机播放", systemImage: "shuffle") { app.perform { app.player.shuffle(try await app.core.playlistSongs(id: playlist.id), playlist: playlist.id) } }
             if !playlist.isSystem {
