@@ -50,6 +50,8 @@
 
 > master 分支 CI 默认上传 `arm64-v8a` APK。
 
+**iPhone 和 iPad**：稳定版和 Nightly 都附带 iOS 预览版，文件名带 `iOS-preview`、以 `.ipa` 结尾。想要最新的改动，可以到 [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) 下载最近一次成功构建的 `neri-ios-preview`。预览版还没有经过充分测试，要用自己的 Apple ID 签名后安装，步骤见[这里](../README.md#iphone-和-ipad预览版)。
+
 ### d. 本地构建
 
 1. 克隆仓库并初始化子模块：
@@ -433,5 +435,6 @@ NeriPlayer 内置“一起听”，你可以部署自己的服务端，也可以
 
 - 反馈前先开启开发者模式（设置页点击 **版本号** 7 次），应用会启用普通文件日志，崩溃日志单独保存。
 - 前往 [Issues](https://github.com/cwuom/NeriPlayer/issues)，提供系统版本、机型、应用版本、复现步骤与关键日志。
+- iOS 预览版的问题请用[这个表单](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。日志在「设置 → 通用 → 运行日志」里，出错后先别关掉应用，导出后附上。
 - Windows 过滤日志：`adb logcat | findstr NeriPlayer`
 - Linux / macOS 过滤日志：`adb logcat | grep NeriPlayer`

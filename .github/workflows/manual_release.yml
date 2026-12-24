@@ -39,13 +39,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release:
+  # 先定下提交和构建时间，安卓和 iOS 的安装包用同一份
+  prepare:
     runs-on: ubuntu-latest
-    # 含最多 90 分钟等待同一提交的 Android CI 跑完
-    timeout-minutes: 210
-    permissions:
-      contents: write
-      actions: read
+    timeout-minutes: 10
+    outputs:
+      target_sha: ${{ steps.target.outputs.sha }}
+      build_uuid: ${{ steps.identity.outputs.build_uuid }}
+      build_timestamp: ${{ steps.identity.outputs.build_timestamp }}
+      build_version_timestamp: ${{ steps.identity.outputs.build_version_timestamp }}
     steps:
       - name: Guard release destination
         env:
@@ -67,6 +69,104 @@ jobs:
         uses: actions/checkout@v5
         with:
           ref: ${{ inputs.target_ref || github.sha }}
+          persist-credentials: false
+
+      - name: Resolve the release commit
+        id: target
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout trusted release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-tooling
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Prepare shared build identity
+        id: identity
+        run: python3 -B .release-tooling/.github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"
+
+  ios:
+    name: iOS preview
+    needs: prepare
+    runs-on: xcode-27
+    timeout-minutes: 90
+    # iOS 还是预览版，打不出来时照常发布安卓版
+    continue-on-error: true
+    outputs:
+      artifact: ${{ steps.artifact.outputs.name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          fetch-depth: 0
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Checkout trusted release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-tooling
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .github/actions/ios-ipa
+
+      - name: Check whether this commit has the iOS app
+        id: source
+        run: |
+          if [[ -d ios/app/NeriPlayer.xcodeproj ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This commit has no iOS app; releasing Android only."
+          fi
+
+      - name: Build the IPA
+        if: ${{ steps.source.outputs.present == 'true' }}
+        uses: ./.release-tooling/.github/actions/ios-ipa
+        with:
+          build-timestamp: ${{ needs.prepare.outputs.build_timestamp }}
+          build-version-timestamp: ${{ needs.prepare.outputs.build_version_timestamp }}
+
+      - name: Upload the IPA
+        if: ${{ steps.source.outputs.present == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-preview-${{ needs.prepare.outputs.target_sha }}
+          path: ipa-output/*.ipa
+          if-no-files-found: error
+
+      - name: Upload crash symbols
+        if: ${{ steps.source.outputs.present == 'true' }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-symbols-${{ needs.prepare.outputs.target_sha }}
+          path: ipa-output/*.zip
+          if-no-files-found: error
+
+      - name: Hand the IPA to the release
+        id: artifact
+        if: ${{ steps.source.outputs.present == 'true' }}
+        run: echo "name=ios-preview-${{ needs.prepare.outputs.target_sha }}" >> "$GITHUB_OUTPUT"
+
+  release:
+    needs: prepare
+    runs-on: ubuntu-latest
+    # 含最多 90 分钟等待同一提交的 Android CI 跑完
+    timeout-minutes: 210
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      tag_name: ${{ steps.meta.outputs.tag_name }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
           fetch-depth: 0
           submodules: recursive
           persist-credentials: false
@@ -92,14 +192,10 @@ jobs:
           python3 -B .release-tooling/.github/scripts/verify_release_gates.py
           --repository "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)" --wait-minutes 90
 
-      - name: Prepare shared build identity
-        id: identity
-        run: python3 -B .release-tooling/.github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"
-
       - name: Prepare release metadata
         id: meta
         env:
-          BUILD_VERSION_TIMESTAMP: ${{ steps.identity.outputs.build_version_timestamp }}
+          BUILD_VERSION_TIMESTAMP: ${{ needs.prepare.outputs.build_version_timestamp }}
           TEST_RELEASE: ${{ inputs.test_release }}
         run: |
           set -euo pipefail
@@ -122,9 +218,9 @@ jobs:
 
       - name: Share build identity with Gradle
         env:
-          BUILD_UUID: ${{ steps.identity.outputs.build_uuid }}
-          BUILD_TIMESTAMP: ${{ steps.identity.outputs.build_timestamp }}
-          BUILD_VERSION_TIMESTAMP: ${{ steps.identity.outputs.build_version_timestamp }}
+          BUILD_UUID: ${{ needs.prepare.outputs.build_uuid }}
+          BUILD_TIMESTAMP: ${{ needs.prepare.outputs.build_timestamp }}
+          BUILD_VERSION_TIMESTAMP: ${{ needs.prepare.outputs.build_version_timestamp }}
         run: |
           {
             echo "ORG_GRADLE_PROJECT_buildUuid=${BUILD_UUID}"
@@ -213,9 +309,9 @@ jobs:
 
       - name: Stage and verify release artifacts
         env:
-          NERI_BUILD_UUID: ${{ steps.identity.outputs.build_uuid }}
-          NERI_BUILD_TIMESTAMP: ${{ steps.identity.outputs.build_timestamp }}
-          NERI_BUILD_VERSION_TIMESTAMP: ${{ steps.identity.outputs.build_version_timestamp }}
+          NERI_BUILD_UUID: ${{ needs.prepare.outputs.build_uuid }}
+          NERI_BUILD_TIMESTAMP: ${{ needs.prepare.outputs.build_timestamp }}
+          NERI_BUILD_VERSION_TIMESTAMP: ${{ needs.prepare.outputs.build_version_timestamp }}
           NERI_SIGNING_MODE: ${{ inputs.test_release && 'unsigned' || 'signed' }}
         run: |
           python3 -B .release-tooling/.github/scripts/release_artifacts.py stage \
@@ -315,22 +411,74 @@ jobs:
             release-notes.md
           if-no-files-found: error
 
+  publish:
+    needs: [prepare, ios, release]
+    if: ${{ !cancelled() && needs.release.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TARGET_SHA: ${{ needs.prepare.outputs.target_sha }}
+      BUILD_VERSION_TIMESTAMP: ${{ needs.prepare.outputs.build_version_timestamp }}
+    steps:
+      - name: Checkout trusted release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-tooling
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download the verified Android release
+        uses: actions/download-artifact@v7
+        with:
+          name: release-${{ needs.release.outputs.tag_name }}
+
+      - name: Verify the downloaded files
+        working-directory: release-assets
+        run: sha256sum --check --strict SHA256SUMS.txt
+
+      - name: Download the iOS preview
+        id: ios
+        if: ${{ needs.ios.outputs.artifact != '' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ needs.ios.outputs.artifact }}
+          path: ios-preview
+
+      - name: Add the iOS preview to the release
+        if: ${{ steps.ios.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          python3 -B .release-tooling/.github/scripts/ios_ipa.py release \
+            --ipa-dir ios-preview --assets-dir release-assets --notes-file release-notes.md \
+            --expected-sha "$TARGET_SHA" --expected-timestamp "$BUILD_VERSION_TIMESTAMP"
+
+      - name: Warn when the iOS preview is missing
+        run: |
+          shopt -s nullglob
+          packages=(release-assets/*.ipa)
+          if [ "${#packages[@]}" -eq 0 ]; then
+            echo "::warning title=No iOS preview::This release is published without an IPA; see the iOS preview job."
+          fi
+
       - name: Recheck full Android CI before publication
         if: ${{ !inputs.test_release }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: >-
           python3 -B .release-tooling/.github/scripts/verify_release_gates.py
-          --repository "$GITHUB_REPOSITORY" --sha "$(git rev-parse HEAD)"
+          --repository "$GITHUB_REPOSITORY" --sha "$TARGET_SHA"
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
-          TAG_NAME: ${{ steps.meta.outputs.tag_name }}
-          TARGET_SHA: ${{ steps.meta.outputs.target_sha }}
+          TAG_NAME: ${{ needs.release.outputs.tag_name }}
           TEST_RELEASE: ${{ inputs.test_release }}
-          BUILD_VERSION_TIMESTAMP: ${{ steps.identity.outputs.build_version_timestamp }}
         run: |
           set -euo pipefail
           shopt -s nullglob

@@ -53,3 +53,7 @@ AGENTS.md
 /app/src/androidTest/assets/metadata/synthetic-free-first-8-provenance.json
 /hidden-api/build/
 /baselineprofile/build/
+
+# iOS 安装包
+/ipa-output/
+/ipa-build.log

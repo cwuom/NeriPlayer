@@ -35,12 +35,19 @@ nonisolated enum AppLog {
     /// 写成一个文件交给用户自己发，应用不会往外传
     static func export(_ lines: [Line]) -> URL? {
         let info = ProcessInfo.processInfo
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        let head = "NeriPlayer \(version), iOS \(info.operatingSystemVersionString)\n\n"
+        let head = "NeriPlayer \(AppVersion.number) (\(AppVersion.build)), iOS \(info.operatingSystemVersionString)\n\n"
         let text = lines.reversed().map { "\($0.date.ISO8601Format()) [\($0.category)]\($0.isError ? " !" : "") \($0.text)" }.joined(separator: "\n")
         let url = URL.temporaryDirectory.appending(path: "NeriPlayer-log.txt")
         return (try? Data((head + text).utf8).write(to: url, options: .atomic)) == nil ? nil : url
     }
+}
+
+/// 反馈问题时用来认是哪一份安装包。发布的包写着提交和打包时间，自己编译的只有构建号
+nonisolated enum AppVersion {
+    static let number = info("CFBundleShortVersionString")
+    static let build = [info("NeriBuildVersion"), info("CFBundleVersion")].first { !$0.isEmpty } ?? ""
+
+    private static func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
 }
 
 nonisolated final class CrashReceiver: NSObject, MXMetricManagerSubscriber, Sendable {

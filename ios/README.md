@@ -2,6 +2,9 @@
 
 原生 SwiftUI 界面，加上用 Kotlin Multiplatform 写的核心。需要 iOS 18 或更新版本，iPhone 和 iPad 都能用。
 
+> [!WARNING]
+> 这是预览版，还没有经过充分测试。安装方法见[首页](../README.md#iphone-和-ipad预览版)，遇到问题请[及时反馈](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。
+
 ## 现在能做什么
 
 **音乐来源**
@@ -130,6 +133,20 @@
 ## 构建
 
 需要 Xcode 27.1 或更新版本（折叠屏的接口从这一版才有）、JDK 21。用 Xcode 打开 `app/NeriPlayer.xcodeproj` 直接运行，构建时会先编译 Kotlin 核心。真机运行要在 Signing & Capabilities 里选自己的开发者账号。
+
+### 打成 IPA
+
+发布稳定版和 Nightly 时会一起打包，每次改动 iOS 的代码也会在 [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) 里打一份。用的都是同一个脚本，本机也能跑：
+
+```bash
+python3 .github/scripts/ios_ipa.py build --version "$(git rev-parse --short HEAD).$(date +%m%d%H%M)" --timestamp "$(date +%s)000"
+```
+
+在仓库根目录运行，成品在 `ipa-output/`。包里没有苹果的签名，只有一个临时签名，用来告诉 AltStore 这类工具应用需要哪些权限，小组件要靠它才能和应用共用数据。同一个目录里的 `NeriPlayer-iOS-symbols-*.zip` 用来还原崩溃记录里的函数名，不发布，在那次构建的 Artifacts 里能找到。
+
+发布时 iOS 打包失败不会拦住安卓版，那一版就只有 APK。
+
+### 测试
 
 核心可以单独测试，不需要模拟器：
 

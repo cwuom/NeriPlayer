@@ -19,6 +19,8 @@
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="150" alt="下载安卓版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E5%8D%93%E7%89%88-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
+  <a href="#iphone-和-ipad预览版"><img width="160" alt="iOS 预览版" src="https://img.shields.io/badge/iOS_%E9%A2%84%E8%A7%88%E7%89%88-6B7280?style=for-the-badge&logo=apple&logoColor=white" /></a>
+  &nbsp;
   <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="120" alt="下载电脑版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E7%94%B5%E8%84%91%E7%89%88-6B7280?style=for-the-badge" /></a>
   &nbsp;
   <a href="https://neri.kano.kim"><img width="120" alt="去官网看看" src="https://img.shields.io/badge/%E5%8E%BB%E5%AE%98%E7%BD%91%E7%9C%8B%E7%9C%8B-6B7280?style=for-the-badge" /></a>
@@ -28,6 +30,7 @@
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="最新稳定版" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=%E7%A8%B3%E5%AE%9A%E7%89%88" /></a>
   <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="下载次数" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%E4%B8%8B%E8%BD%BD" /></a>
   <img alt="支持 Android 9 及以上" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="iOS 18 及以上，预览版" src="https://img.shields.io/badge/iOS-18%2B%20%E9%A2%84%E8%A7%88%E7%89%88-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram 频道" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
@@ -148,6 +151,21 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 以后更新不用再来这里，在应用里打开「设置 → 关于 → 软件更新」就行。想抢先试新功能，可以看[其他版本](./docs/user-guide.md#安装与其他版本)。
 
 **电脑上也能用。** Windows、macOS 和 Linux 请到 [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 下载。
+
+### iPhone 和 iPad（预览版）
+
+> [!WARNING]
+> iOS 版是预览版，**还没有经过充分测试**，可能会闪退，也可能有功能不正常，重要的歌单请先备份。遇到问题请[及时反馈](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)，写上设备型号、系统版本和应用版本。
+
+安卓上的主要功能基本都有：各平台的歌、逐字歌词、卡拉 OK、情绪识别、一起听、同步和模组。哪些地方和安卓不一样，列在 [iOS 说明](./ios/README.md#和安卓不一样的地方)里。
+
+需要 iOS 18 或 iPadOS 18 以上。它没有上架 App Store，要用自己的 Apple ID 签名后才能装：
+
+1. 打开[发布页](https://github.com/cwuom/NeriPlayer/releases)，在最近一个版本的 **Assets** 里，下载文件名带 **`iOS-preview`**、以 `.ipa` 结尾的那个。
+2. 用 [AltStore](https://altstore.io)、[SideStore](https://sidestore.io) 或 [Sideloadly](https://sideloadly.io) 把它装到设备上，按工具的提示登录自己的 Apple ID。
+3. 打不开的话，先到系统的「设置 → 通用 → VPN 与设备管理」里信任自己的 Apple ID，再到「设置 → 隐私与安全性」里打开「开发者模式」。
+
+免费的 Apple ID 签一次能用 7 天，到期前在同一个工具里续签，歌单和设置都会留着。iOS 版不能在应用里更新，有新版本时用同样的办法再装一次。
 
 ## 第一次用，从这里开始
 
@@ -349,10 +367,10 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 多半是系统为了省电把应用停掉了。请在系统设置里允许 NeriPlayer 后台运行，并把电池优化改成不限制。
 
 **有 iOS 版吗？**<br>
-没有，目前只有安卓版和[电脑版](https://github.com/cwuom/NeriPlayer-Desktop)。
+有[预览版](#iphone-和-ipad预览版)，iPhone 和 iPad 都能装。它还没有经过充分测试，遇到问题请[及时反馈](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。
 
 **遇到问题找谁？**<br>
-怎么用、怎么设置，到 [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) 提问。确定是出错了，就提交 [Issue](https://github.com/cwuom/NeriPlayer/issues)，写上手机型号、系统版本、应用版本和出错前做了什么，[附上日志](./docs/user-guide.md#问题反馈)会更快找到原因。提问前也可以先翻翻[已知问题](./docs/user-guide.md#已知问题与能力边界)。
+怎么用、怎么设置，到 [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) 提问。确定是出错了，就提交 [Issue](https://github.com/cwuom/NeriPlayer/issues)，写上手机型号、系统版本、应用版本和出错前做了什么，[附上日志](./docs/user-guide.md#问题反馈)会更快找到原因。iOS 预览版的问题请用[这个表单](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。提问前也可以先翻翻[已知问题](./docs/user-guide.md#已知问题与能力边界)。
 
 > [!IMPORTANT]
 > 本项目仅供学习与研究使用，请勿用于非法用途。请只在你拥有权利、授权或平台规则允许的范围内访问、播放或保存内容。
@@ -362,6 +380,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 ## 给开发者
 
 - **自己编译、提交代码**：[贡献指南](./CONTRIBUTING.md)、[实现概览](./docs/implementation.md)、[架构速查](./docs/architecture/README.md)
+- **编译 iOS 版**：[iOS 说明](./ios/README.md)
 - **写模组**：[模组开发文档](./docs/mod/README.md)，从最小的例子到权限、发布和兼容性约定
 - **自建一起听服务端**：[部署说明](./docs/user-guide.md#一起听服务端部署)
 

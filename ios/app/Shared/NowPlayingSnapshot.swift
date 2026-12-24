@@ -40,8 +40,12 @@ nonisolated struct NowPlayingSnapshot: Codable, Equatable, Sendable {
     /// 刚放上桌面的歌词小组件用它叫应用送歌词来
     static let needsLyrics = "moe.ouom.neriplayer.needs-lyrics"
 
-    /// 自己签名安装时可能没有共用文件夹的权限，这时小组件只当快捷入口用
-    private static var folder: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) }
+    /// AltStore 这类工具签名时会给共用文件夹改名，新名字写在 ALTAppGroups 里。
+    /// 有的签名没有这项权限，这时小组件只当快捷入口用
+    private static let folder: URL? = {
+        let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
+        return ([group] + renamed).lazy.compactMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }.first
+    }()
     static var cover: URL? { folder?.appending(path: "cover.jpg") }
     /// 灵动岛用的，图片大过它显示的尺寸系统会画成灰块
     static var smallCover: URL? { folder?.appending(path: "cover-small.jpg") }

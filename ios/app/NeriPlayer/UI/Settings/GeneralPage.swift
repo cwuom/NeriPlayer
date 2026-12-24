@@ -139,14 +139,16 @@ struct AboutPage: View {
                 VStack(spacing: 10) {
                     Image("Icon\(AppIconChoice.current.rawValue)").resizable().frame(width: 84, height: 84).clipShape(.rect(cornerRadius: 19, style: .continuous))
                     Text(verbatim: "NeriPlayer").font(.title2.weight(.bold))
-                    Text("版本 \(info("CFBundleShortVersionString"))（\(info("CFBundleVersion"))）").font(.subheadline).foregroundStyle(.secondary)
+                    Text("版本 \(AppVersion.number)（\(AppVersion.build)）").font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+                    Text("预览版").font(.footnote.weight(.medium)).foregroundStyle(.tint)
+                        .padding(.horizontal, 10).padding(.vertical, 4).background(.tint.opacity(0.12), in: .capsule)
                 }
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
             Section {
                 Link("项目主页", destination: URL(string: "https://github.com/cwuom/NeriPlayer")!)
-                Link("反馈问题", destination: URL(string: "https://github.com/cwuom/NeriPlayer/issues")!)
+                Link("反馈问题", destination: URL(string: "https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml")!)
                 NavigationLink("使用说明与隐私") { StatementPage().pageBackdrop() }
             } footer: { Text("NeriPlayer 不提供也不存储任何音乐，内容来自你登录的平台、你的服务器和你自己的文件。") }
             Section("开源许可") {
@@ -163,6 +165,4 @@ struct AboutPage: View {
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
     }
-
-    private func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
 }
