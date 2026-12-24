@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 
 internal fun cacheKeyToExportFileName(cacheKey: String, versionToken: String? = null): String {
@@ -147,12 +148,13 @@ internal class DlnaPlaybackBridge(
         return true
     }
 
-    override fun castBlockedReason(): String? =
-        if (LanPlaybackBinding.externalAudio) {
-            port.getLocalizedString(CoreCommonR.string.dlna_err_listen_together_active)
-        } else {
-            null
-        }
+    override fun castBlockedReason(): String? = when {
+        LanPlaybackBinding.externalAudio -> port.getLocalizedString(CoreCommonR.string.dlna_err_listen_together_active)
+        nowPlaying.currentSong.value?.isServerRadio() == true -> radioNotCastable()
+        else -> null
+    }
+
+    private fun radioNotCastable(): String = port.getLocalizedString(CoreCommonR.string.dlna_err_radio)
 
     override fun onSwitchBackToLocal(resumePositionMs: Long, wasPlaying: Boolean) {
         if (!engine.initialized) return
@@ -328,10 +330,11 @@ internal class DlnaPlaybackBridge(
         port.postPlayerEvent(PlayerEvent.ShowError(message))
     }
 
-    override suspend fun resolveSongUrlForDlna(
-        song: SongItem,
-        forPrequeue: Boolean
-    ): DlnaUrlResolution {
+    /** 投送要先把整首歌下载成文件，电台没有结尾，会一直下载到存储空间用完 */
+    override suspend fun resolveSongUrlForDlna(song: SongItem, forPrequeue: Boolean): DlnaUrlResolution =
+        if (song.isServerRadio()) DlnaUrlResolution.Failure(radioNotCastable()) else resolveCastUrl(song, forPrequeue)
+
+    private suspend fun resolveCastUrl(song: SongItem, forPrequeue: Boolean): DlnaUrlResolution {
         val sinkInfo = DlnaCastManager.castStateFlow.value.activeDevice?.sinkProtocolInfo.orEmpty()
         val silentSideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false })
 

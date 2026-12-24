@@ -58,6 +58,7 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 import moe.ouom.neriplayer.core.player.url.PlaybackCacheDescriptors
 import moe.ouom.neriplayer.core.player.url.PlaybackUrlEventsPort
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
@@ -538,14 +539,14 @@ internal class PlaybackUrlRefresher(
             if (!gate.runMutation { playbackAttempt.recordLoadedMediaRequest(semantics.requestGeneration) }) return@withContext
             if (!gate.runMutation { playbackAttempt.finishPendingMediaLoad() }) return@withContext
             if (!gate.runMutation { port.syncExoRepeatMode() }) return@withContext
-            val startPositionMs = resolveRefreshedMediaStartPosition(
+            val startPositionMs = song.fixedTimeMs(resolveRefreshedMediaStartPosition(
                 pendingSeekPositionMs = playbackProgressOwner.pendingSeekPositionOrNull(),
                 requestedResumePositionMs = resumePositionMs,
                 observedPlaybackPositionMs = playbackStatus.positionMs.value,
                 requestedPositionGeneration = semantics.positionGeneration,
                 currentPositionGeneration = playbackAttempt.positionGeneration,
                 observedPositionBelongsToRequestedMedia = observedPositionBelongsToRequestedMedia
-            )
+            ))
             if (startPositionMs > 0) {
                 if (!gate.runMutation {
                         engine.player.seekTo(startPositionMs)

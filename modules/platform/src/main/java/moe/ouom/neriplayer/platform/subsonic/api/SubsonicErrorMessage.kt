@@ -20,6 +20,7 @@ fun subsonicErrorMessageRes(error: Throwable, accountInput: Boolean = false): In
         SubsonicFailureKind.ACCOUNT_UNAVAILABLE -> R.string.server_unavailable
         SubsonicFailureKind.CONFIG_CHANGED -> R.string.server_error_config_changed
         SubsonicFailureKind.INVALID_RESPONSE -> R.string.server_error_response
+        SubsonicFailureKind.TOO_MANY_SONGS -> R.string.server_share_too_many
     }
     error is IllegalArgumentException && accountInput -> R.string.server_error_input
     else -> R.string.server_request_failed

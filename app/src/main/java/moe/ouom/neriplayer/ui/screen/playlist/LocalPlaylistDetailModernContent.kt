@@ -890,7 +890,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     val removeAll = localSongs.isNotEmpty() &&
                                             selectedKeys.size == localSongs.size &&
                                             localSongs.all { it.stableKey() in selectedKeys }
-                                    var songsToRemove = emptyList<SongItem>()
+                                    // 全选时也只删看到的这些，后台刚加进来的歌不能跟着删掉
+                                    var songsToRemove = previousSongs
                                     val expectedSongs = if (removeAll) {
                                         emptyList()
                                     } else {
@@ -909,14 +910,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     showDeleteMultiConfirm = false
                                     exitSelectionMode()
 
-                                    if (removeAll) {
-                                        vm.clearSongs { result ->
-                                            handleLocalSongDeleteResult(previousSongs, result)
-                                        }
-                                    } else {
-                                        vm.removeSongs(songsToRemove) { result ->
-                                            handleLocalSongDeleteResult(previousSongs, result)
-                                        }
+                                    vm.removeSongs(songsToRemove) { result ->
+                                        handleLocalSongDeleteResult(previousSongs, result)
                                     }
                                 }) {
                                 Text(

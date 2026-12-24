@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.core.mod
 
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -21,6 +23,18 @@ class PlaylistModLibraryTest {
         assertEquals(favorites.take(2), syncedFavorites(favorites, favorites))
         assertEquals("the title a mod gives does not matter", listOf(online), syncedFavorites(favorites, listOf(online.copy(name = "别的"))))
         assertEquals("a file and its online song are one favorite", listOf(file), syncedFavorites(favorites, listOf(online.copy(id = 2, audioId = "2"))))
+    }
+
+    @Test
+    fun starsOnAMusicServerAreFoundByTheSongTheyBelongTo() {
+        val refs = listOf("a", "b").map { ServerSongRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", it) }
+        val (first, second) = refs.map { SongItem(it.numericId, it.songId, "", "", 0, 0, null, it.mediaUri, channelId = ServerSongRef.CHANNEL, audioId = it.audioId) }
+        val all = favorites + first + second
+        assertEquals(listOf(first), syncedServerFavorites(all, listOf(first.copy(name = "another title"), online)))
+        assertEquals("other platforms never ask about the server", emptyList<SongItem>(), syncedServerFavorites(all, favorites))
+        // 从扫描结果收藏的下载文件记着来源，用文件管理器打开的同一个文件没有
+        val download = file.copy(sourceStableKey = first.stableKey())
+        assertEquals(listOf(download), syncedServerFavorites(listOf(online, download, second), listOf(file)))
     }
 
     @Test
