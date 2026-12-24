@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Sincronizar canciones que te gustan</string>
+    <string name="mod_sync_likes_about">Tus favoritas de aquí también se marcan en tu cuenta, y al revés</string>
+    <string name="mod_sync_plays">Informar de lo que escuchas</string>
+    <string name="mod_sync_plays_about">Las canciones que escuchas se añaden al historial de tu cuenta</string>
+    <string name="mod_like_failed">%1$s: no se pudo marcar en tu cuenta. Tus favoritas de aquí no cambian</string>
+    <string name="mod_save_failed">%1$s: cambiado aquí, pero no en tu cuenta</string>
+    <string name="mod_playlist_delete">¿Eliminar «%1$s»?</string>
+    <string name="mod_playlist_deleted">«%1$s» eliminada</string>
+    <string name="mod_playlist_about">Descripción</string>
+    <string name="mod_play_similar">Reproducir canciones parecidas</string>
+    <string name="mod_play_similar_about">Sigue sonando hasta que lo pares</string>
+    <string name="mod_radio_empty">%1$s no tiene nada más que reproducir ahora</string>
+    <string name="mod_account_until">Hasta el %1$s</string>
+</resources>

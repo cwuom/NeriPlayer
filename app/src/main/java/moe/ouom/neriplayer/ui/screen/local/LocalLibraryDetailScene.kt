@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.data.model.library.LocalFolderTree
 import moe.ouom.neriplayer.data.model.library.LocalLibrarySnapshot
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.host.LibrarySelectedItem
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
 import moe.ouom.neriplayer.ui.screen.tab.library.toEntry
 import moe.ouom.neriplayer.util.format.formatTotalDuration
@@ -196,7 +197,8 @@ internal fun localAlbumCollection(
         entries = entries,
         searchPlaceholder = context.getString(AppR.string.local_album_search_hint),
         emptyText = context.getString(AppR.string.local_album_empty),
-        sort = LocalCollectionSortProfile.album(album.key)
+        sort = LocalCollectionSortProfile.album(album.key),
+        subject = album.modSubject(album.displayTitle(context))
     )
 }
 

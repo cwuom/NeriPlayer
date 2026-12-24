@@ -106,10 +106,11 @@ class ScriptCompletionTest {
 
     @Test
     fun knowsWhatAnObjectMayContain() {
-        assertEquals(listOf("id", "title", "icon", "sources", "onClick"), labels("neri.menu({|"))
-        assertEquals("used keys are gone", listOf("title", "icon", "sources", "onClick"), labels("neri.menu({ id: 'a', |})"))
+        assertEquals(listOf("id", "title", "icon", "sources", "targets", "onClick"), labels("neri.menu({|"))
+        assertEquals("used keys are gone", listOf("title", "icon", "sources", "targets", "onClick"), labels("neri.menu({ id: 'a', |})"))
         assertEquals(
-            listOf("title", "message", "style", "icon", "image", "items", "fields", "buttons", "confirm", "cancel"), labels("await neri.ui.dialog({|")
+            listOf("title", "message", "style", "icon", "image", "items", "fields", "blocks", "buttons", "confirm", "cancel"),
+            labels("await neri.ui.dialog({|")
         )
         assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ items: [{|"))
         assertEquals(listOf("title", "detail", "value", "icon", "type"), labels("neri.ui.dialog({ fields: [{ options: [{|"))
@@ -118,7 +119,7 @@ class ScriptCompletionTest {
         assertEquals(listOf("update", "close", "cancelled"), labels("const progress = neri.ui.progress('x')\nprogress.|"))
         assertEquals(listOf("items", "index"), labels("const queue = await neri.player.queue()\nqueue.|"))
         assertEquals(listOf("id", "title", "songCount", "favorites"), labels("const [first] = await neri.library.playlists()\nfor (const playlist of []) playlist.|"))
-        assertTrue(labels("neri.source({\n  name: 'x',\n  se|\n})").single() == "search")
+        assertEquals(listOf("search", "searchKinds"), labels("neri.source({\n  name: 'x',\n  se|\n})"))
         assertEquals("neri.http.fetch(url, { method: '|', })", accept("neri.http.fetch(url, { me| })", "method"))
         assertEquals(listOf("GET", "POST"), labels("neri.http.fetch(url, { method: '|' })").take(2))
         assertEquals(listOf("key", "title", "type", "placeholder"), labels("neri.source({ login: { fields: [{ | }] } })"))
@@ -209,7 +210,8 @@ class ScriptCompletionTest {
         val names = listOf(
             "Song", "SongInput", "PlaylistInput", "Stream", "Lyrics", "LoginField", "Source", "PlayerState", "RequestOptions", "Response",
             "Background", "Effect", "ScheduledLook", "MenuItem", "Dialog", "DialogItem", "Theme", "Queue", "CurrentLyrics", "LibraryPlaylist", "Finished",
-            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task"
+            "Login", "LoginResult", "QrLogin", "QrCode", "WebLogin", "WebPage", "Account", "Platform", "PlatformPlaylist", "Match", "Task",
+            "AlbumInput", "ArtistInput", "SourceTarget", "CommentInput", "AccountCard"
         )
         for (name in names) {
             val body = types.substringAfter("  interface $name {\n").substringBefore("\n  }")

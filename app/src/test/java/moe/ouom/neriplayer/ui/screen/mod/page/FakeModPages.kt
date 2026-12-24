@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomeDesk
 import moe.ouom.neriplayer.mod.page.ModPageState
 import moe.ouom.neriplayer.mod.page.ModPageView
 import moe.ouom.neriplayer.mod.page.ModPages
@@ -33,14 +34,18 @@ internal class FakeModPages(screen: AppModScreen? = null) {
     val installed = MutableStateFlow(listOf(mod()))
     val link = ModPageLink("a.b", ModPageTarget("report"))
     private val background = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
-    private val manager = mock(ModManager::class.java)
+    val desk: ModHomeDesk = mock(ModHomeDesk::class.java)
+    val manager: ModManager = mock(ModManager::class.java)
     val mods: AppMods = mock(AppMods::class.java)
 
     init {
         val pages = mock(ModPages::class.java)
         `when`(view.state).thenReturn(state)
         `when`(pages.open(link.modId, link.target)).thenReturn(view)
+        `when`(pages.openHome(link.modId, link.target)).thenReturn(view)
         `when`(manager.pages).thenReturn(pages)
+        `when`(manager.homeDesk).thenReturn(desk)
+        `when`(manager.isLoaded).thenReturn(true)
         `when`(manager.mods).thenReturn(installed)
         `when`(manager.find(link.modId)).thenAnswer { installed.value.firstOrNull() }
         `when`(mods.manager).thenReturn(manager)

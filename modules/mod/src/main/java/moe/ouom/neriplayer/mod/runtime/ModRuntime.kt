@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.networkCodeOf
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
@@ -75,6 +76,12 @@ class ModCallException(
         const val EXPIRED = "account-expired"
         const val RENEWED = "account-renewed"
         const val DECLINED = "declined"
+
+        /** 没有连上对方的服务器，过一会儿可能就好了 */
+        const val NETWORK = "network"
+
+        /** 对方太久没有回答。再试很可能还是要等这么久 */
+        const val TIMEOUT = "timeout"
 
         /** 模组没有写明原因时的说明，写了的话照它写的显示 */
         const val EXPIRED_MESSAGE = "the sign-in has expired, please sign in again"
@@ -538,6 +545,7 @@ internal class ModRuntime(
             is ModDeniedException -> ModCallException.DENIED + error.permission.id
             is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
             is ModRefusedException -> ModCallException.DECLINED.takeIf { error.byUser }
+            is IOException -> networkCodeOf(error)
             else -> null
         }
     }

@@ -209,7 +209,7 @@ private fun PersistedSongItem.toEntity(
         ),
         lyricSyncPayloadJson = LyricSyncPersistence(
             revision = lyricSyncRevision, edited = lyricSyncEdited,
-            romanized = matchedRomanizedLyric, originalRomanized = originalRomanizedLyric
+            romanized = matchedRomanizedLyric, originalRomanized = originalRomanizedLyric, modInfo = modInfo
         ).toPersistenceJson()
     )
 }
@@ -253,7 +253,8 @@ private fun PlaybackQueueSongEntity.toPersistedSong(): PersistedSongItem {
         streamUrl = streamUrl,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
-        )
+        ),
+        modInfo = lyrics.modInfo
     )
 }
 

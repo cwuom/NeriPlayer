@@ -41,7 +41,7 @@ class ModApiSurfaceTest {
                       for (const key of Object.keys(value)) {
                         const next = value[key]
                         names.push(path + key)
-                        if (typeof next === 'object' && next !== null) walk(next, path + key + '.')
+                        if (next !== null && ['object', 'function'].includes(typeof next)) walk(next, path + key + '.')
                       }
                     }
                     neri.menu({ id: 'names', title: 'x', onClick: () => { walk(neri, 'neri.'); return names } })
@@ -93,6 +93,6 @@ class ModApiSurfaceTest {
     }
 
     private companion object {
-        val BUILT_IN_TYPES = setOf("Promise", "Record", "Partial", "Error", "Uint8Array", "ArrayBuffer", "ArrayBufferView", "URLSearchParams", "Pick", "Exclude")
+        val BUILT_IN_TYPES = setOf("Promise", "Record", "Partial", "Error", "Uint8Array", "ArrayBuffer", "ArrayBufferView", "URLSearchParams", "Pick", "Omit", "Exclude")
     }
 }

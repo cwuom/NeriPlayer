@@ -19,12 +19,18 @@
 - `neri.source`、`neri.menu`、`neri.hook`、`neri.gesture`、`neri.ui.*` 写在最外层，直接执行，不要放在异步操作之后。
 - 最外层不要联网，也不要做耗时的计算。
 - 要说明原因或一次要用几项权限时，先用 `neri.permissions.request(权限, 原因)` 问，返回 `false` 就停下，不要反复问。自己的开关用 `neri.settings.request`。
+- 要让用户在首页、歌单、专辑、歌手页或播放页直接看到内容，用 `neri.ui.card`，没有东西可说时让 `load` 返回 `[]`。对整个歌单、专辑、歌手或选中的几首歌做一件事，用 `neri.menu` 的 `targets`，不要让用户先打开你的页面再选。
 - `@setting` 每行一个，值是一行 JSON。设置影响外观时，用 `neri.settings.onChange` 重新登记。
 - 钩子返回 `undefined` 表示不改。只登记真正用得上的钩子，`player.beforePlay`、`playback.quality`、`notification.text` 这类每首歌、每一行歌词都会问，里面不要联网。
 - `search.results`、`playlist.load`、`recommend.results` 只能从给你的内容里挑选和排序，要放进别的歌用 `player.beforeNext`、`queue.transform`、`queue.ending` 或者 `neri.player`。
 - `neri.gesture` 只用用户说到的地方和手势。要代替应用原来的操作才写 `replace: true`，并在说明里告诉用户哪个操作变了。跟着手指走的动画只有封面的 `drag` 有，由应用来画，样子用 `neri.ui.coverMotion` 改，拿不到坐标。
+- 写音源时，平台有的都接上：`searchKinds` 分类搜索，`artist`、`artistItems`、`album` 打开歌手页和专辑页，`tags` 和 `exploreMore` 用在探索页。歌曲的 `artists` 和 `album` 要带编号，用户才点得开。
+- `home` 的分区要有不变的 `id`，没登录时返回空数组，里面不能弹窗。
 - 不要把账号、密码、token 写进代码或日志，需要登录时用 `neri.source` 的 `login`。平台支持的话优先写 `web` 或 `qr`，用户不用把密码交给模组。
-- 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。音源的 `create`、`add`、`remove` 只续期不重做，这一次失败，由用户再点一次。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。
+- 歌放不了时在 `url` 里抛出 `neri.source.refused({ reason, message, action })`，`message` 写给用户看，不要返回空地址。只有试听时返回 `preview`。`rejected` 里的地址刚才失败了，要换一个。断网和超时应用会自己重试，脚本里不要重试。
+- 登录会过期的平台写上 `refresh`，请求得到 401 时 `throw neri.account.expired()`，应用会续期并重做一遍。音源的 `create`、`add`、`remove`、`rename`、`delete`、`comment`、`played` 只续期不重做，这一次失败，由用户再点一次。不要为了自动登录保存密码。`refresh` 只在对方明确拒绝时返回 `null`，断网要抛出错误。
+- 平台支持的账号功能都写在 `neri.source` 里，写了哪个应用就有哪个：`like`、`liked` 同步喜欢的歌，`save`、`savedAlbums`、`savedArtists` 管收藏，`comments`、`comment`、`likeComment` 管评论，`link`、`linkHosts`、`open` 管链接，`similar`、`radio` 一直放下去，`played` 上报播放记录。不要自己再做一套菜单。
+- 这些函数没有做成就抛出错误，不要返回假的结果。`linkHosts` 只写自己平台的网站。
 - `neri.platform` 是用户在应用里登录的平台账号，`neri.library` 是手机里的歌单，`neri.source` 的 `add`、`remove` 是模组自己的平台，不要混用。
 - 往账号里写内容之前先读两边，只写有差别的部分，列给用户看并得到同意。写入不会重试，也可能只成功一部分，写完重新读一遍再记下结果。移出歌曲默认不做，而且只能在用户点了按钮以后做，歌单要是用户自己的，每一首都要在里面。每个模组每小时最多查 6000 次、改 4000 次，读一个歌单算查 10 次，不要反复重读。
 - 跨平台找同一首歌用 `neri.platform.match`，一次最多 200 首，只采用 `sure` 为 `true` 的。`null` 是没找到，带着 `error` 的是没查成，过一会儿只重查那几首。
@@ -66,6 +72,8 @@
 | 要做几秒以上的事情没有任何反应 | 用 `neri.ui.progress` 显示进度，每一步都 `await`，`update` 返回 `false` 时马上停下 |
 | 用几个连着的弹窗问一件事 | 关掉一个就不能再弹下一个。一次问完：选项用 `choice`，几种做法用 `buttons`，找不回来的操作写 `tone: 'danger'` |
 | 在 `neri.on`、定时器或最外层打开弹窗、复制、分享 | 这些只能写在菜单的 `onClick`、`neri.settings.onClick` 或者写了 `replace` 的手势里，提醒用户请用 `neri.ui.toast` |
+| 只写 `toast('已删除')`，用户没法反悔 | `neri.ui.snackbar({ text: '已删除', action: { title: '撤销', onClick } })`，返回 `action`、`dismissed` 或 `timeout` |
+| 一步一步的设置用好几个弹窗 | `neri.ui.dialog({ title, blocks: (page) => [ … ] })` 里放页面的内容块，用 `page.update` 边点边变，写了 `id` 的控件合成回答，要加权限 `ui.page` |
 | `playback.resolve` 里不看 `reason`，每首歌都联网 | 只想补上放不了的歌时，先写 `if (reason !== 'unavailable') return` |
 | 歌曲缺 `id`，或者用列表里的序号当 `id` | `id` 用平台自己的固定编号，转成字符串；还要有 `title`，时长 `durationMs` 是毫秒 |
 | 只写了接口的主机，图片或播放地址在另一个主机 | 封面和播放地址的主机也要写进 `@permission network` |
@@ -82,6 +90,8 @@
 | 按平台写死 `neri.platform.collections` 能读的内容 | 先用 `neri.platform.offers` 看这个平台有没有，没有的会抛出错误 |
 | 设置改了，外观没有变 | 把登记外观的代码写成函数，最外层调用一次，再交给 `neri.settings.onChange` |
 | 页面里用定时器反复 `page.refresh()` | 用 `page.interval` 定时、`page.update('id', { … })` 只改那一块，看不见时会自动停下 |
+| 页面里用 `page.interval` 或一连串 `page.update` 做动画 | 给 `view` 写 `animate: true`，用一次 `page.update('id', { style: { … } })`，动画由应用来画 |
+| 在 `await` 或事件里才第一次调用 `neri.ui.home` | 写在脚本最外层，不然每次启动脚本时首页都会先变回去。用户换回应用自己的首页以后不要反复调用，要等他自己再选 |
 | 页面里开关的 `value` 写死，改了又弹回去 | `value` 从 `neri.storage` 读，在 `onChange` 里存；不需要记住时就不写 `value` |
 | 用 `new Date()` 判断节日，或者用定时器每天检查 | 用 `neri.ui.schedule`，应用会在当天自动换上 |
 | 着色器写成 GLSL：`gl_FragCoord`、`texture2D`、`void main()` | AGSL 的入口是 `half4 main(float2 position)`，用到的 `time`、`resolution` 要先声明 `uniform`，循环次数写死 |

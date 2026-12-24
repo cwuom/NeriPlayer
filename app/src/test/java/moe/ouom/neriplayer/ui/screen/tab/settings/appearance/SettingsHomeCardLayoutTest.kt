@@ -65,7 +65,8 @@ class SettingsHomeCardLayoutTest {
                         internationalEnabled = false,
                         homeStartAvailable = true,
                         state = AppHomeCardsSettingsState(true, true, true, true, true),
-                        actions = actions
+                        actions = actions,
+                        mods = HomeModSettings()
                     )
                 }
             }

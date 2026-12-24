@@ -108,7 +108,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import moe.ouom.neriplayer.platform.comments.resolveCommentSource
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -139,6 +138,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.comment.clampCommentTimestampPosition
+import moe.ouom.neriplayer.ui.component.comment.rememberCommentSource
 import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
 import moe.ouom.neriplayer.ui.component.playback.scaleButtonSize
 import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
@@ -213,6 +213,7 @@ import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedQueue
 import moe.ouom.neriplayer.ui.playback.gesture.modGestures
 import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.screen.mod.place.hasRoomForModButton
 import moe.ouom.neriplayer.ui.screen.lyrics.rememberLyricsPageMenu
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
@@ -626,7 +627,7 @@ fun NowPlayingScreen(
     val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // 评论来源只由「逻辑音源」决定 (平台 + 原始资源 id), 与最终播放地址无关 (§3/§49.2)
-    val commentSource = remember(currentSong) { resolveCommentSource(currentSong) }
+    val commentSource = rememberCommentSource(currentSong)
 
     // 歌曲切到不支持评论的音源时一并收起面板标记, 否则后续歌曲又能取到评论时,
     // 面板会在没有任何点击的情况下自己重新弹出来 (§8/§48)
@@ -880,6 +881,8 @@ fun NowPlayingScreen(
 
     val openCurrentArtist: () -> Unit = {
         when {
+            currentSong?.let { openModArtist(it) } == true -> Unit
+
             currentSong?.let(::isBiliUploaderNavigationSource) == true -> {
                 openCurrentBiliUploader()
             }
@@ -1479,7 +1482,8 @@ fun NowPlayingScreen(
                                         onFavorite = onFavoriteCover,
                                         onComment = onCoverComment,
                                         onMoreOptions = onCoverMoreOptions,
-                                        modifier = Modifier.align(Alignment.CenterEnd)
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                        fitsModButton = hasRoomForModButton(maxWidth * 0.5f, actionButtonSize, if (coverCommentAvailable) 3 else 2)
                                     )
                                 }
                             }

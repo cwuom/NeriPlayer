@@ -14,12 +14,17 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 
 class ReusableCacheKeysTest {
     private val preferences = PlayerPreferencesOwner()
-    private val quality = mock(TrafficAwarePlaybackQuality::class.java).also {
+    /** 模组自己起的档位，为空时和网易云用同一档 */
+    private var levelOfMod: String? = null
+    private val quality = mock(TrafficAwarePlaybackQuality::class.java) { call ->
+        if (call.method.name == "effectiveQualityFor") levelOfMod ?: "standard" else RETURNS_DEFAULTS.answer(call)
+    }.also {
         `when`(it.effectiveNeteaseQuality()).thenReturn("standard")
         `when`(it.effectiveBiliQuality()).thenReturn("low")
         `when`(it.effectiveYouTubeQuality()).thenReturn("medium")
@@ -78,6 +83,17 @@ class ReusableCacheKeysTest {
 
         assertEquals(ref.cacheKey("standard"), items.computeCacheKey(song))
         assertEquals(listOf(ref.cacheKey("lossless")), keys(song, items.computeCacheKey(song)))
+    }
+
+    @Test
+    fun `a song kept in a level of its own mod also finds the common ones`() {
+        `when`(quality.otherPlayableQualities(PlaybackAudioSource.MOD, "standard", false)).thenReturn(listOf("lossless"))
+        val ref = ModSongRef("com.example.demo", "1")
+        val song = song(ref.numericId).copy(channelId = ModSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
+        levelOfMod = "mod:master"
+
+        assertEquals(ref.cacheKey("mod:master"), items.computeCacheKey(song))
+        assertEquals(listOf("standard", "lossless").map(ref::cacheKey), keys(song, items.computeCacheKey(song)))
     }
 
     @Test

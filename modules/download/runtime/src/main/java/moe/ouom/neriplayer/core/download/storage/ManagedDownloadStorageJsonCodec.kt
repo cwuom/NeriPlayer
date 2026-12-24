@@ -343,6 +343,7 @@ internal object ManagedDownloadStorageJsonCodec {
             put("etag", etag)
             put("lastModified", lastModified)
             put("expectedContentLength", normalizedExpectedLength)
+            put("contentId", contentId)
         }
     }
 
@@ -353,7 +354,8 @@ internal object ManagedDownloadStorageJsonCodec {
             sourceUrl = optString("sourceUrl").takeIf(String::isNotBlank),
             etag = optString("etag").takeIf(String::isNotBlank),
             lastModified = optString("lastModified").takeIf(String::isNotBlank),
-            expectedContentLength = expectedLength
+            expectedContentLength = expectedLength,
+            contentId = optString("contentId").takeIf(String::isNotBlank)
         )
         return fingerprint.takeIf {
             !it.sourceUrl.isNullOrBlank() ||

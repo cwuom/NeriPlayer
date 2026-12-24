@@ -61,6 +61,9 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailAdaptiveLayout
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailProfileCard
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernDockedSearchField
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.server.ServerAlbumRow
@@ -141,6 +144,7 @@ fun ServerArtistDetailScreen(
                     HapticIconButton(onClick = vm::refresh, enabled = !loading) {
                         Icon(Icons.Outlined.Refresh, stringResource(CoreCommonR.string.server_refresh))
                     }
+                    ModSubjectActions(displayedArtist.modSubject())
                 },
                 modifier = Modifier.scrollToTopOnTitleBarTap {
                     // 用户主动回顶后，不能再让待恢复的旧位置在数据到达时把列表拉回去
@@ -200,6 +204,7 @@ internal fun ServerArtistDetailContent(
         profile = {
             CreatorDetailProfileCard(artist.name, artist.imageUrl, summary, offlineMode, tabletProfile = true,
                 artwork = { ServerArtistArtwork(artist, offlineMode, it, sizePx = 512) })
+            ModSubjectCards(artist.modSubject(), offlineMode = offlineMode)
         }
     ) { splitLayout ->
         val itemKeys = remember(splitLayout, loading, error, albums, about.leadingKeys, about.trailingKeys) {
@@ -234,6 +239,7 @@ internal fun ServerArtistDetailContent(
                 if (!splitLayout) item(key = "artist-profile") {
                     CreatorDetailProfileCard(artist.name, artist.imageUrl, summary, offlineMode,
                         artwork = { ServerArtistArtwork(artist, offlineMode, it, sizePx = 256) })
+                    ModSubjectCards(artist.modSubject(), offlineMode = offlineMode)
                 }
                 serverArtistLeadingItems(about)
                 if (loading) item(key = "loading") { LinearProgressIndicator(Modifier.fillMaxWidth()) }
