@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "checkJs": true,
+    "strict": false,
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "resolveJsonModule": true,
+    "paths": { "/*": ["./*"] },
+    "types": []
+  },
+  "include": ["**/*.js", "neri-mod.d.ts"],
+  "exclude": ["node_modules"]
+}

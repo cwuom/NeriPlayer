@@ -79,6 +79,7 @@ internal class ModBrowseViewModel(
     val state = mutableState.asStateFlow()
     private var job: Job? = null
     private var requestedPage = 1
+    private val owner = ModContentOwner()
     private val searchWords = ModSearchWords(lists::query)
 
     /** 来源给过的内容，被模组拿掉的歌也算 */
@@ -90,12 +91,17 @@ internal class ModBrowseViewModel(
         }
     }
 
-    fun show(request: ModBrowseRequest?) {
-        if (request == state.value.request) return
+    /** [from] 见 [moe.ouom.neriplayer.mod.store.InstalledMod.contentOwner]，换了的话同样的请求也要重新取。原来那些可能是另一个账号的，不留着 */
+    fun show(request: ModBrowseRequest?, from: String? = null) {
+        val moved = owner.moveTo(from)
+        if (request == state.value.request && !moved) return
         job?.cancel()
         mutableState.value = ModBrowseState(request)
         if (request != null) load(request, page = 1)
     }
+
+    /** 现在的内容不是 [from] 的，等 [show] 换掉 */
+    fun isStale(from: String?): Boolean = owner.differsFrom(from)
 
     fun refresh() {
         state.value.request?.let { load(it, page = 1) }

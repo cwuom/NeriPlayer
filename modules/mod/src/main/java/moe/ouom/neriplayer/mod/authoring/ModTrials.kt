@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.mod.audio.stream.ModLevels
 import moe.ouom.neriplayer.mod.authoring.trial.SubjectSamples
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.hook.HookSamples
 import moe.ouom.neriplayer.mod.hook.ModNetwork
 import moe.ouom.neriplayer.mod.live.LiveSamples
@@ -30,6 +31,7 @@ import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
+import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
@@ -48,7 +50,10 @@ class ModTrial internal constructor(val key: String, val label: String, val kind
 }
 
 /** [value] 和 [error] 只有一个不为空。[line] 是出错的那一行，从 1 开始 */
-class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Long, val line: Int? = null)
+/** [at] 是出错的位置，知道时才有 */
+class ModTrialResult(val value: JsonElement?, val error: String?, val millis: Long, val at: ScriptPosition? = null) {
+    val line: Int? get() = at?.line
+}
 
 /**
  * 不离开编辑器就能运行模组的某一部分
@@ -90,15 +95,20 @@ class ModTrials(
     /** 着色器要等画出来才知道对不对。保存以后马上编译一遍，写错的地方直接记进日志，点一下就能跳到那一行 */
     suspend fun checkLooks(mod: InstalledMod) {
         val problems = stage.problems(mod).ifEmpty { return }
-        val script = try { manager.source(mod.id) } catch (_: IOException) { "" }
-        problems.forEach { problem -> manager.reportLook(mod.id, problem.message + shaderLine(script, problem)?.let { "\n    at mod.js:$it" }.orEmpty()) }
+        val texts = try {
+            manager.code(mod.id).let { code -> mapOf(PackPaths.ENTRY to code.script) + code.importable().orEmpty() }
+        } catch (_: IOException) {
+            emptyMap()
+        }
+        problems.forEach { problem -> manager.reportLook(mod.id, problem.message + shaderPlace(texts, problem)?.let { "\n    at $it" }.orEmpty()) }
     }
 
-    /** 编译错误里的行号是从着色器开头数的，换成在脚本里的行号。着色器是拼出来的就找不到了 */
-    private fun shaderLine(script: String, problem: LookProblem): Int? {
-        val start = problem.shader?.let(script::indexOf)?.takeIf { it >= 0 } ?: return null
+    /** 编译错误里的行号是从着色器开头数的，换成在写着它的那个文件里的位置。着色器是拼出来的就找不到了 */
+    private fun shaderPlace(texts: Map<String, String>, problem: LookProblem): String? {
+        val shader = problem.shader ?: return null
+        val (file, text) = texts.entries.firstOrNull { shader in it.value } ?: return null
         val inside = SHADER_POSITION.find(problem.message)?.groupValues?.get(1)?.toIntOrNull() ?: 1
-        return script.substring(0, start).count { it == '\n' } + inside
+        return "$file:${text.substring(0, text.indexOf(shader)).count { it == '\n' } + inside}"
     }
 
     /**
@@ -124,7 +134,7 @@ class ModTrials(
             remember(modId, trial.key, answer)
             ModTrialResult(answer, null, elapsed(started))
         } catch (error: IOException) {
-            ModTrialResult(null, error.message ?: "failed", elapsed(started), (error as? ModCallException)?.line)
+            ModTrialResult(null, error.message ?: "failed", elapsed(started), (error as? ModCallException)?.at)
         }
     }
 

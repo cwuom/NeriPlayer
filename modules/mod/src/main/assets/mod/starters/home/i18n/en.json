@@ -1,0 +1,11 @@
+{
+  "title": "My Home",
+  "empty": "Listen to a few songs first",
+  "continue": "Pick up where you stopped",
+  "play": "Play",
+  "recent": "Heard lately",
+  "week": {
+    "minutes": "{minutes} minutes",
+    "detail": "Listened in the last 7 days"
+  }
+}

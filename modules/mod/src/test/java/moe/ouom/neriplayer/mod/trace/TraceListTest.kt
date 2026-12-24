@@ -10,6 +10,7 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.Assert.assertEquals
@@ -140,7 +141,8 @@ class TraceListTest {
         assertEquals("invalid url: …", TraceProblem.plain("invalid url: https://a.com/?token=secret"))
         assertEquals("bad … end", TraceProblem.plain("bad ${"x".repeat(33)} end\nsecond line"))
         assertEquals("unknown repeat mode: loop", TraceProblem.plain("unknown repeat mode: loop"))
-        assertEquals("@script:12", TraceProblem.of(ModCallException("secret", line = 12)))
+        assertEquals("@script:12", TraceProblem.of(ModCallException("secret", at = ScriptPosition("mod.js", 12))))
+        assertEquals("@script:lib/api.js:3", TraceProblem.of(ModCallException("secret", at = ScriptPosition("lib/api.js", 3))))
         assertEquals("@script", TraceProblem.of(ModCallException("secret")))
         assertEquals("@arguments", TraceProblem.of(IllegalArgumentException("Unexpected char in Authorization value: secret")))
         assertEquals("@timeout", TraceProblem.of(java.net.SocketTimeoutException("secret")))

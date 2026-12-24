@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.mod.authoring.OutlineKind
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModUiContributions
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
@@ -42,17 +41,17 @@ internal fun ModGuidePanel(session: ModEditorSession, page: ModEditorPageState) 
     val dirty by page.viewModel.dirty.collectAsStateWithLifecycle()
     val mods by AppContainer.mods.manager.mods.collectAsStateWithLifecycle()
     val mod = mods.firstOrNull { it.id == session.modId }
-    val todos = page.viewModel.code.outline.filter { it.kind == OutlineKind.Todo }
+    val todos = page.viewModel.code.todos
     val installed = mod != null
     LazyColumn {
         step(1, CoreCommonR.string.mod_guide_edit, CoreCommonR.string.mod_guide_edit_desc, done = todos.isEmpty(), onClick = null)
         items(todos) { todo ->
             Row(
-                Modifier.fillMaxWidth().clickable { page.showLine(todo.line) }.heightIn(min = 40.dp).padding(start = 52.dp, end = 16.dp),
+                Modifier.fillMaxWidth().clickable { page.showAt(todo.at) }.heightIn(min = 40.dp).padding(start = 52.dp, end = 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(todo.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
-                ModLineNumber(todo.line)
+                ModPlace(todo.at)
             }
         }
         step(2, CoreCommonR.string.mod_guide_install, CoreCommonR.string.mod_guide_install_desc, done = installed && !dirty, onClick = page::save)

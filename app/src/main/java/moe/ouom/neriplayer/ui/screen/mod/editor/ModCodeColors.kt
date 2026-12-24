@@ -6,8 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind.Severity
-import moe.ouom.neriplayer.mod.authoring.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind.Severity
+import moe.ouom.neriplayer.mod.authoring.script.ScriptStyle
 
 internal class ModCodeColors(
     val text: Int,

@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.mod.authoring.icon
 
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
-import moe.ouom.neriplayer.mod.authoring.ScriptScanner
-import moe.ouom.neriplayer.mod.authoring.ScriptStyle
-import moe.ouom.neriplayer.mod.authoring.headerEnd
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.script.ScriptStyle
+import moe.ouom.neriplayer.mod.authoring.script.headerEnd
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 
 /** 把挑好的图标写进源码。以前写过的原地换掉，没写过就加上，需要的权限一起写进清单 */

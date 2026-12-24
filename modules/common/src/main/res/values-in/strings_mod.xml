@@ -62,7 +62,7 @@
     <string name="mod_action_update">Perbarui</string>
     <string name="mod_installed">\"%1$s\" terpasang</string>
     <string name="mod_installed_with_error">\"%1$s\" terpasang, tetapi gagal berjalan. Lihat detailnya di log</string>
-    <string name="mod_url_hint">Masukkan link https ke file skrip. Izinnya ditampilkan dulu dan tidak ada yang berjalan sebelum Anda mengonfirmasi</string>
+    <string name="mod_url_hint">Masukkan link https ke mod, berupa ZIP atau file .js. Izinnya ditampilkan dulu dan tidak ada yang berjalan sebelum Anda mengonfirmasi</string>
     <string name="mod_url_load">Muat</string>
     <string name="mod_url_must_be_https">Hanya link https yang didukung</string>
     <string name="mod_load_failed">Tidak bisa diselesaikan: %1$s</string>

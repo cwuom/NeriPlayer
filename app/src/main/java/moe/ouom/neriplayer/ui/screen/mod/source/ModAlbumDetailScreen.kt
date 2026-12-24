@@ -6,12 +6,10 @@ import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -39,8 +37,9 @@ internal fun ModAlbumDetailScreen(
 ) {
     val key = "mod-album:${album.modId}:${album.id}"
     val vm: ModBrowseViewModel = viewModel(key = key)
-    LaunchedEffect(album) { vm.show(ModBrowseRequest.Album(album)) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val owner = rememberModContentOwner(album.modId, mods)
+    LaunchedEffect(album, owner) { vm.show(ModBrowseRequest.Album(album), owner) }
+    val state = vm.shownTo(owner)
     val shown = state.album ?: album
     val target = remember(shown) { ModTarget.of(shown) }
     val context = LocalContext.current

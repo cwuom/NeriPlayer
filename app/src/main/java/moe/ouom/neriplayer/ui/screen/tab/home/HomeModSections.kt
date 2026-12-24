@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.model.settings.home.isModHomeKey
 import moe.ouom.neriplayer.data.model.settings.home.modHomeKey
 import moe.ouom.neriplayer.mod.audio.ModExploreSection
 import moe.ouom.neriplayer.mod.audio.ModHome
+import moe.ouom.neriplayer.mod.audio.ModHomeContent
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -50,10 +51,10 @@ internal data class HomeModSection(val modId: String, val owner: String, val ico
 }
 
 /** 先按模组的先后，再按模组自己写的先后 */
-internal fun homeModSections(mods: List<InstalledMod>, answers: Map<String, List<ModExploreSection>>): List<HomeModSection> =
+internal fun homeModSections(mods: List<InstalledMod>, answers: Map<String, ModHomeContent>): List<HomeModSection> =
     mods.filter(ModHome::hasHome).flatMap { mod ->
         val source = mod.contributions.source
-        answers[mod.id].orEmpty().map { HomeModSection(mod.id, source?.name ?: mod.manifest.name, source?.icon, it) }
+        answers[mod.id]?.of(mod).orEmpty().map { HomeModSection(mod.id, source?.name ?: mod.manifest.name, source?.icon, it) }
     }
 
 /** 用户藏起来的也在里面。没有模组往首页放东西时只看一眼模组列表 */
@@ -120,7 +121,7 @@ private val NoHomeMods = HomeMods()
 @Composable
 private fun keepHomeModsFresh(mods: AppMods, offline: Boolean): Boolean {
     val installed by mods.manager.mods.collectAsStateWithLifecycle()
-    val visits = remember(installed) { installed.filter(ModHome::hasHome).map { Triple(it.id, it.sha256, it.accountAt) } }
+    val visits = remember(installed) { installed.filter(ModHome::hasHome).map { it.id to it.contentOwner } }
     if (visits.isEmpty()) return false
     val home = mods.manager.home
     LaunchedEffect(home, visits, offline) {

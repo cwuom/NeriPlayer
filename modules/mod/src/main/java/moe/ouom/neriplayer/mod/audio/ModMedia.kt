@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.audio
 
+import java.io.IOException
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonNull
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.NetworkScope
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.PackedPictures
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
@@ -59,6 +61,7 @@ class ModMedia(tunnelled: () -> Boolean = { false }) : Interceptor {
 
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
+        if (PackedPictures.isAddress(request.url)) return PackedPictures.answer(request, manager ?: throw IOException("mods are not ready"))
         val origin = originOf(request.url) ?: return chain.proceed(request)
         val builder = request.newBuilder().tag(Passage::class.java, Passage(origin, request.url))
         origin.headers.forEach { (name, value) -> builder.header(name, value) }

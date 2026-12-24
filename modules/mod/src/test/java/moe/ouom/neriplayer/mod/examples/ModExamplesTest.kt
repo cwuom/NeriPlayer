@@ -754,7 +754,7 @@ class ModExamplesTest {
             // 图标和文字也可以只写在 schedule 里
             ModPermission.Icon to "icons:", ModPermission.Text to "text",
             ModPermission.LibraryRead to "neri.library.songs", ModPermission.LibraryWrite to "neri.library.create|neri.library.add",
-            ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Volume to "neri.player.setVolume",
+            ModPermission.Vibrate to "neri.ui.vibrate", ModPermission.Sound to "neri.ui.sound", ModPermission.Volume to "neri.player.setVolume",
             ModPermission.PlatformRead to "neri.platform.", ModPermission.PlatformWrite to "neri.platform.add",
             ModPermission.Dialog to "neri.ui.dialog", ModPermission.Share to "neri.ui.copy", ModPermission.Theme to "neri.ui.theme",
             ModPermission.Server to "neri.server.listen(", ModPermission.LanServer to "lan:",

@@ -30,13 +30,13 @@ class ModFormRulesTest {
 
     @Test
     fun oversizedScriptsAreRejectedWhileReading() {
-        assertEquals("中文", ModScriptLoader.readScript(ByteArrayInputStream("中文".toByteArray())))
+        assertEquals("中文", ModScriptLoader.read(ByteArrayInputStream("中文".toByteArray())).script)
         val endless = object : java.io.InputStream() {
             override fun read(): Int = 0
             override fun read(target: ByteArray, offset: Int, length: Int): Int = length
         }
-        val error = assertThrows(ManifestException::class.java) { ModScriptLoader.readScript(endless) }
-        assertEquals(ManifestProblem.TooLarge, error.problem)
+        val error = assertThrows(ManifestException::class.java) { ModScriptLoader.read(endless) }
+        assertEquals(ManifestProblem.PackageTooLarge, error.problem)
         assertTrue(ModManifestParser.MAX_SCRIPT_CHARS > 0)
     }
 
