@@ -27,6 +27,7 @@ import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeFeaturedArtwork
 import moe.ouom.neriplayer.ui.screen.tab.home.homeFeaturedLabelBackdropRequest
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -90,7 +91,8 @@ internal fun PodcastRadioRow(radio: NeteasePodcastRadio, offlineMode: Boolean, o
 internal fun PodcastProgramRow(program: NeteasePodcastProgram, offlineMode: Boolean, onClick: () -> Unit) = PodcastRow(
     title = program.name,
     subtitle = listOf(program.radioName, formatDuration(program.durationMs)).filter(String::isNotBlank).joinToString(" · "),
-    coverUrl = program.coverUrl,
+    // 原图可能有好几 MB，用和播放时一样的小图
+    coverUrl = remember(program) { program.toSongItem().coverUrl },
     offlineMode = offlineMode,
     onClick = onClick
 )

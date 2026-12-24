@@ -31,10 +31,10 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
-import moe.ouom.neriplayer.ui.component.control.NeriChoiceChip
-import moe.ouom.neriplayer.ui.component.control.NeriCircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.i18n.asString
-import moe.ouom.neriplayer.ui.screen.playlist.detail.playFrom
+import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeShelfCardSpacing
 import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryInlineSearchField
@@ -114,7 +114,7 @@ private fun LazyListScope.searchResults(
     }
     if (search.programs.isNotEmpty()) {
         item(key = "podcast-episodes-title") { PodcastSectionTitle(CoreCommonR.string.podcast_episodes) }
-        itemsIndexed(search.programs, key = { _, it -> "episode:${it.id}" }, contentType = { _, _ -> "episode" }) { index, program ->
+        itemsIndexed(search.programs, key = { _, it -> "episode:${it.songId}" }, contentType = { _, _ -> "episode" }) { index, program ->
             PodcastProgramRow(program, offlineMode) { onPlay(index) }
         }
     }
@@ -163,5 +163,5 @@ private fun PodcastSectionTitle(textRes: Int) = Text(
 
 @Composable
 internal fun PodcastLoading() = Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-    NeriCircularProgressIndicator()
+    CircularProgressIndicator()
 }

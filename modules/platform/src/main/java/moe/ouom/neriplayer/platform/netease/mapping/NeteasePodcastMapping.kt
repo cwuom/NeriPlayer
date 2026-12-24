@@ -32,6 +32,8 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
+/** 首页卡片和详情页顶部都够用 */
+private const val PODCAST_RADIO_COVER_SIZE = 600
 private const val PODCAST_COVER_SIZE = 300
 private const val PODCAST_LARGE_COVER_SIZE = 1024
 
@@ -80,7 +82,7 @@ object NeteasePodcastMapping {
         return NeteasePodcastRadio(
             id = id,
             name = item.text("name") ?: return null,
-            coverUrl = item.text("picUrl")?.let(::https),
+            coverUrl = item.text("picUrl")?.let { withNeteaseImageSize(https(it), PODCAST_RADIO_COVER_SIZE) },
             creatorName = item.optJSONObject("dj")?.text("nickname").orEmpty(),
             // 列表接口和详情接口里这个字段的大小写不一样
             description = item.text("desc") ?: item.text("rcmdText") ?: item.text("rcmdtext").orEmpty(),

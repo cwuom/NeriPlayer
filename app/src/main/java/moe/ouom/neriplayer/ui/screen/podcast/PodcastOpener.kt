@@ -27,7 +27,7 @@ internal fun NeteasePodcastRadio.toSaveMap(): HashMap<String, Any?> = hashMapOf(
     "id" to id, "name" to name, "coverUrl" to coverUrl, "creatorName" to creatorName, "programCount" to programCount
 )
 
-internal fun restorePodcastRadio(saved: Map<String, Any?>?): NeteasePodcastRadio? {
+internal fun restorePodcastRadio(saved: Map<*, *>?): NeteasePodcastRadio? {
     val id = saved?.savedNumber("id")?.toLong()?.takeIf { it > 0L } ?: return null
     return NeteasePodcastRadio(
         id = id,

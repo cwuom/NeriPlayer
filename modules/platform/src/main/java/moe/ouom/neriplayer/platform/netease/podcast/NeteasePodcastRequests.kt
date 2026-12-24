@@ -23,7 +23,7 @@ package moe.ouom.neriplayer.platform.netease.podcast
  */
 
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
-import moe.ouom.neriplayer.platform.netease.api.crypto.CryptoMode
+import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 
 private const val PODCAST_API = "https://music.163.com/api"
 private const val SEARCH_TYPE_RADIO = 1009
