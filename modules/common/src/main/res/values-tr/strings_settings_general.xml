@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Şimdi Çalıyor denetimleri</string>
     <string name="settings_personalization_playback_controls_section_desc">Ekranı açık tutmayı, Dock stilini ve sekme düzenini ayarlayın.</string>
     <string name="settings_lyrics_appearance_section">Sözler ve yazı tipleri</string>
-    <string name="settings_lyrics_appearance_section_desc">Söz çevirisini ve yazı boyutlarını ayarlayın.</string>
+    <string name="settings_lyrics_appearance_section_desc">Söz çevirisini, yazı boyutlarını ve satır aralığını ayarlayın.</string>
     <string name="settings_personalization_background_section">Arka plan görseli</string>
     <string name="settings_personalization_background_section_desc">Özel arka plan ve görünme gücünü seçin.</string>
     <string name="settings_display">Ekran ayarları</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Kapak sayfası çeviri yazısı</string>
     <string name="settings_lyrics_page_lyric_font_size">Sözler sayfası yazısı</string>
     <string name="settings_lyrics_page_translation_font_size">Sözler sayfası çeviri yazısı</string>
+    <string name="settings_lyrics_line_spacing">Söz satır aralığı</string>
+    <string name="settings_lyrics_line_spacing_desc">Kapak sayfası, tam ekran sözler ve yüzen sözler için geçerlidir</string>
     <string name="settings_lyrics_font_scale_value">Mevcut: %%%1$d</string>
     <string name="settings_lyrics_font_scale_pair_value">Sözler %%%1$d · Çeviri %%%2$d</string>
     <string name="settings_lyrics_font_scale_hint">Her sayfanın boyutunu ayrı ayarlayın</string>

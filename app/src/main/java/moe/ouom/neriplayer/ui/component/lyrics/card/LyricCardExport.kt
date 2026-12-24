@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.isLocalSong
@@ -20,13 +21,13 @@ private const val LyricShareCardCacheMaxFiles = 8
 private const val LyricShareCardCacheMinAgeMs = 5 * 60 * 1000L
 
 /** 把画好的歌词图片连同歌名和链接交给系统分享。 */
-internal suspend fun shareLyricCard(context: Context, card: Bitmap, song: SongItem, queue: List<SongItem>) {
+internal suspend fun shareLyricCard(context: Context, card: Bitmap, song: SongItem, queue: List<SongItem>, mods: AppMods?) {
     val file = withContext(Dispatchers.IO) { saveLyricShareCard(context.applicationContext, card, song) }
     val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
-        putExtra(Intent.EXTRA_TEXT, buildLyricCardShareText(song, queue))
+        putExtra(Intent.EXTRA_TEXT, buildLyricCardShareText(song, queue, mods))
         putExtra(Intent.EXTRA_TITLE, song.displayName())
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         clipData = ClipData.newUri(context.contentResolver, file.name, uri)
@@ -34,11 +35,12 @@ internal suspend fun shareLyricCard(context: Context, card: Bitmap, song: SongIt
     context.startActivityOrShowUnavailable(Intent.createChooser(sendIntent, null))
 }
 
-private fun buildLyricCardShareText(song: SongItem, queue: List<SongItem>): String {
+private suspend fun buildLyricCardShareText(song: SongItem, queue: List<SongItem>, mods: AppMods?): String {
     val titleLine = "${song.displayName()} - ${song.displayArtist()}"
     if (song.isLocalSong()) return titleLine
     val shareUrl = buildRemoteSongShareUrl(song, queue)
-    return if (shareUrl.isNullOrBlank()) titleLine else "$titleLine\n$shareUrl"
+    val text = if (shareUrl.isNullOrBlank()) titleLine else "$titleLine\n$shareUrl"
+    return mods?.playback?.sharedText(song, text, shareUrl) ?: text
 }
 
 private fun saveLyricShareCard(context: Context, bitmap: Bitmap, song: SongItem): File {

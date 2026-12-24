@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.url.writeCachedPlaybackDescriptor
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
+import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,18 +64,19 @@ class MediaCacheStorageMigrationTest {
     }
 
     @Test
-    fun absentCompleteResourceCopiesInChunksWithAllMetadataAndLeavesSourceIntact() = withCaches { primary, legacy ->
+    fun absentCompleteResourceMovesInChunksWithAllMetadata() = withCaches { primary, legacy ->
         val payload = ByteArray(200_000) { (it % 113).toByte() }
         store(legacy, KEY, payload)
         legacy.applyContentMetadataMutations(KEY, ContentMetadataMutations().set("custom_extra", byteArrayOf(7, 9)))
+        val metadata = legacy.getContentMetadata(KEY)
 
         val result = migrateRetainedMediaCacheResources(primary, legacy)
 
         assertEquals(1, result.copiedResources)
         assertEquals(payload.size.toLong(), result.copiedBytes)
         assertArrayEquals(payload, bytes(primary, KEY))
-        assertArrayEquals(payload, bytes(legacy, KEY))
-        assertEquals(legacy.getContentMetadata(KEY), primary.getContentMetadata(KEY))
+        assertEquals(metadata, primary.getContentMetadata(KEY))
+        assertTrue("an imported song must not take space twice", legacy.keys.isEmpty())
     }
 
     @Test
@@ -88,8 +90,68 @@ class MediaCacheStorageMigrationTest {
         assertEquals(0, result.copiedResources)
         assertEquals(1, result.skippedResources)
         assertArrayEquals(byteArrayOf(1, 2), bytes(primary, KEY))
-        assertArrayEquals(byteArrayOf(8, 9, 10), bytes(legacy, KEY))
+        assertTrue("the copy nobody reads any more is gone", legacy.keys.isEmpty())
         assertEquals(metadata, primary.getContentMetadata(KEY))
+    }
+
+    @Test
+    fun aBetterCopyInTheRetainedStoreIsNotThrownAwayForADowngradedOne() = withCaches { primary, legacy ->
+        store(primary, KEY, byteArrayOf(1, 2), quality = "standard")
+        store(legacy, KEY, byteArrayOf(8, 9, 10), quality = "lossless")
+
+        migrateRetainedMediaCacheResources(primary, legacy)
+
+        assertArrayEquals(byteArrayOf(1, 2), bytes(primary, KEY))
+        assertArrayEquals(byteArrayOf(8, 9, 10), bytes(legacy, KEY))
+    }
+
+    @Test
+    fun anImportCutShortByAKilledProcessStartsOver() = withCaches { primary, legacy ->
+        val payload = ByteArray(200_000) { (it % 113).toByte() }
+        store(legacy, KEY, payload)
+        store(primary, KEY, payload.copyOf(1_000), expectedLength = payload.size.toLong())
+        assertEquals(legacy.getContentMetadata(KEY), primary.getContentMetadata(KEY))
+        val playing = primary.startReadWrite(KEY, 1_000L, payload.size - 1_000L)
+
+        assertEquals(0, migrateRetainedMediaCacheResources(primary, legacy).copiedResources)
+        assertEquals("playback is filling this one", 1_000L, primary.cacheSpace)
+
+        primary.releaseHoleSpan(playing)
+        migrateRetainedMediaCacheResources(primary, legacy, canImportResource = { it <= 100_000L })
+        assertEquals("the whole song would not fit, so the start stays", 1_000L, primary.cacheSpace)
+
+        assertEquals(1, migrateRetainedMediaCacheResources(primary, legacy).copiedResources)
+        assertArrayEquals(payload, bytes(primary, KEY))
+        assertTrue(legacy.keys.isEmpty())
+    }
+
+    @Test
+    fun aSongBeingFilledAfterASeekKeepsWhatItAlreadyHas() = withCaches { primary, legacy ->
+        val payload = ByteArray(200_000) { (it % 113).toByte() }
+        store(legacy, KEY, payload)
+        store(primary, KEY, payload.copyOf(1_000), expectedLength = payload.size.toLong())
+        val afterSeek = primary.startReadWrite(KEY, 50_000L, payload.size - 50_000L)
+        val file = primary.startFile(KEY, 50_000L, 1_000L)
+        file.writeBytes(payload.copyOfRange(50_000, 51_000))
+        primary.commitFile(file, 1_000L)
+        primary.releaseHoleSpan(afterSeek)
+        val playing = primary.startReadWrite(KEY, 51_000L, payload.size - 51_000L)
+
+        try {
+            assertEquals(0, migrateRetainedMediaCacheResources(primary, legacy).copiedResources)
+            assertEquals(2_000L, primary.cacheSpace)
+            assertEquals(payload.size.toLong(), legacy.cacheSpace)
+        } finally {
+            primary.releaseHoleSpan(playing)
+        }
+    }
+
+    @Test
+    fun importsNeverPushOutWhatIsAlreadyInUse() {
+        assertTrue(fitsWithoutEviction(limit = 100L, used = 40L, length = 60L))
+        assertFalse(fitsWithoutEviction(limit = 100L, used = 41L, length = 60L))
+        assertFalse(fitsWithoutEviction(limit = 0L, used = 0L, length = 1L))
+        assertTrue(fitsWithoutEviction(CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES, used = 1L shl 40, length = 1L shl 30))
     }
 
     @Test
@@ -110,13 +172,14 @@ class MediaCacheStorageMigrationTest {
         val payload = byteArrayOf(1, 3, 5, 7)
         store(legacy, KEY, payload)
         legacy.writeCachedPlaybackDescriptor(KEY, descriptor(payload.size.toLong(), null))
+        val metadata = legacy.getContentMetadata(KEY)
 
         val result = migrateRetainedMediaCacheResources(primary, legacy)
 
         assertEquals(1, result.copiedResources)
         assertArrayEquals(payload, bytes(primary, KEY))
-        assertEquals(legacy.getContentMetadata(KEY), primary.getContentMetadata(KEY))
-        assertArrayEquals(payload, bytes(legacy, KEY))
+        assertEquals(metadata, primary.getContentMetadata(KEY))
+        assertTrue(legacy.keys.isEmpty())
     }
 
     @Test
@@ -217,10 +280,11 @@ class MediaCacheStorageMigrationTest {
         key: String,
         payload: ByteArray,
         expectedLength: Long = payload.size.toLong(),
-        identified: Boolean = true
+        identified: Boolean = true,
+        quality: String = "lossless"
     ) {
         cache.applyContentMetadataMutations(key, ContentMetadataMutations().set(ContentMetadata.KEY_CONTENT_LENGTH, expectedLength))
-        if (identified) cache.writeCachedPlaybackDescriptor(key, descriptor(expectedLength))
+        if (identified) cache.writeCachedPlaybackDescriptor(key, descriptor(expectedLength, quality = quality))
         val hole = cache.startReadWrite(key, 0L, expectedLength)
         try {
             val file = cache.startFile(key, 0L, payload.size.toLong())
@@ -231,8 +295,12 @@ class MediaCacheStorageMigrationTest {
         }
     }
 
-    private fun descriptor(length: Long, identity: String? = "remote-object") = cachedPlaybackDescriptorFromAudioInfo(
-        audioInfo = PlaybackAudioInfo(PlaybackAudioSource.NETEASE, qualityKey = "lossless", mimeType = "audio/flac"),
+    private fun descriptor(
+        length: Long,
+        identity: String? = "remote-object",
+        quality: String = "lossless"
+    ) = cachedPlaybackDescriptorFromAudioInfo(
+        audioInfo = PlaybackAudioInfo(PlaybackAudioSource.NETEASE, qualityKey = quality, mimeType = "audio/flac"),
         expectedContentLength = length,
         representationIdentity = identity
     )

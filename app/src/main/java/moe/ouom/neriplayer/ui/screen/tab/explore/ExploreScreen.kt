@@ -193,6 +193,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.BilibiliExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
+import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.mod.source.ModExploreTab
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeExploreSearchType
@@ -204,6 +205,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.util.saveSafely
 
@@ -826,6 +828,7 @@ fun ExploreScreen(
             NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
                 modifier = Modifier.scrollToTopOnTitleBarTap(scrollExploreToTop),
+                actions = { ModBarButtons(ModBars.EXPLORE) },
                 scrollBehavior = scrollBehavior
             )
         }
@@ -1412,6 +1415,7 @@ private fun ExploreOfflineContent(topAppBarState: TopAppBarState) {
         topBar = {
             NeriLargeTopAppBar(
                 title = { Text(stringResource(AppR.string.nav_explore)) },
+                actions = { ModBarButtons(ModBars.EXPLORE) },
                 scrollBehavior = scrollBehavior
             )
         }

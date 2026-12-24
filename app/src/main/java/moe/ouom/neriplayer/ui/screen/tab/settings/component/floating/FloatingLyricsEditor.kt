@@ -30,7 +30,7 @@ internal class FloatingLyricsEditor(
     private val onOverlayPreview: (FloatingLyricsPreferences) -> Unit
 ) {
     val preview: FloatingLyricsPreferences
-        get() = draft.value ?: committed
+        get() = draft.value?.copy(lineSpacingScale = committed.lineSpacingScale) ?: committed
 
     // 基于 preview 而不是 committed：刚松手的滑块值可能还没被仓库回推，不能被这次开关覆盖回去
     fun update(transform: (FloatingLyricsPreferences) -> FloatingLyricsPreferences) {

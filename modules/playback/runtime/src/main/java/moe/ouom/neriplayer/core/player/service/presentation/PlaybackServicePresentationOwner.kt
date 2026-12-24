@@ -44,8 +44,11 @@ import moe.ouom.neriplayer.core.player.service.car.ucarCollectTarget
 import moe.ouom.neriplayer.core.player.service.car.ucarRequestedCollectState
 import moe.ouom.neriplayer.core.player.service.car.ucarCollectState
 import moe.ouom.neriplayer.core.player.audio.isBluetoothOutputType
+import moe.ouom.neriplayer.core.player.mods.PlayerModSignals
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.service.notification.serviceNotificationTitle
+import moe.ouom.neriplayer.data.local.media.displayArtist
 
 internal data class PlaybackNotificationSnapshot(
     val songKey: String?,
@@ -282,7 +285,9 @@ internal class PlaybackServicePresentationOwner(
         val song = playback.song
         val artworkSnapshot = artwork.snapshotFor(song)
         val playbackControlPlaying = servicePlaybackControlPlaying(playback)
-        val text = notificationText(song)
+        val written = PlayerModSignals.nowPlayingText.value?.takeIf { it.songKey == song?.stableKey() }
+        val title = written?.title ?: serviceNotificationTitle(song)
+        val text = notificationText(song, written?.subtitle)
         val favorite = isFavoriteSong(song)
         val interactiveFavorite = requiresInteractiveFavoriteConfirmation(song)
         val snapshot = serviceNotificationSnapshot(
@@ -296,6 +301,7 @@ internal class PlaybackServicePresentationOwner(
             artwork = artworkSnapshot,
             lyricState = lyricState,
             floatingLyricsEnabled = floatingLyricsEnabled,
+            title = title,
         )
         val renderInputs = PlaybackServiceNotificationRenderInputs(
             song = song,
@@ -308,6 +314,7 @@ internal class PlaybackServicePresentationOwner(
             lyricState = lyricState,
             artwork = artworkSnapshot.notificationBitmap,
             shareUrl = null,
+            title = title,
         )
         return PreparedServiceNotification(snapshot, renderInputs)
     }
@@ -395,7 +402,7 @@ internal class PlaybackServicePresentationOwner(
             colorOsLyricsEnabled = metadataInputs.colorOsLyricsEnabled,
             bluetoothTranslationEnabled = bluetoothTranslationOverride
                 ?: metadataInputs.bluetoothTranslationEnabled,
-        )
+        ).rewrittenByMods(PlayerModSignals.nowPlayingText.value, song?.stableKey(), metadataInputs.colorOsLyricsEnabled)
         val snapshot = serviceMetadataSnapshot(
             song, text, artworkSnapshot, playback.queue.size, playback.queueIndex,
             carArtwork.observe(song, artworkSnapshot),
@@ -620,9 +627,10 @@ internal class PlaybackServicePresentationOwner(
         return ucarCollectTarget(ucarRequestedCollectState(extras), isFavoriteSong(song))
     }
 
-    private fun notificationText(song: SongItem?): String {
+    /** [written] 是模组写的，写在歌手的位置 */
+    private fun notificationText(song: SongItem?, written: String?): String {
         val timer = source.timer()
-        return serviceNotificationText(song, timer.state, timer.remaining, port::localizedString)
+        return serviceNotificationText(song, timer.state, timer.remaining, port::localizedString, written ?: song?.displayArtist().orEmpty())
     }
 
     private fun isFavoriteSong(song: SongItem?, keys: Set<String> = favoriteSongKeys): Boolean {

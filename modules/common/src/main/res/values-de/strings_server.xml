@@ -8,7 +8,6 @@
     <string name="server_retry">Wiederholen</string>
     <string name="server_no_results">Keine Ergebnisse</string>
     <string name="server_more">Mehr laden</string>
-    <string name="server_close">Schließen</string>
     <string name="server_remove">Entfernen</string>
     <string name="server_label">Name (optional)</string>
     <string name="server_address">Serveradresse</string>

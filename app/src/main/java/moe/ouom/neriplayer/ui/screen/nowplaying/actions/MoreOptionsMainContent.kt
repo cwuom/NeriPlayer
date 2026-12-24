@@ -74,6 +74,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -125,6 +126,7 @@ import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.insight.SongMoodSummary
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 播放页更多菜单。可用的歌曲操作取决于当前音源。 */
@@ -592,6 +594,7 @@ internal fun rememberShareSongAction(
     val context = LocalContext.current
     val composeResources = LocalResources.current
     val coroutineScope = rememberStorageSafeScope()
+    val mods = LocalSongMenuMods.current
     return share@{
         if (song == null) return@share
         if (song.isLocalSong()) {
@@ -621,12 +624,15 @@ internal fun rememberShareSongAction(
                 shareUrl,
             )
         }
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            putExtra(Intent.EXTRA_TEXT, shareText)
-            type = "text/plain"
+        // 没有模组改分享的文字时不会挂起，点下去当场就打开
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_TEXT, mods?.playback?.sharedText(song, shareText, shareUrl) ?: shareText)
+                type = "text/plain"
+            }
+            val shareIntent = Intent.createChooser(sendIntent, null)
+            onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
         }
-        val shareIntent = Intent.createChooser(sendIntent, null)
-        onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
     }
 }
 

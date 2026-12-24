@@ -47,9 +47,6 @@
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/tree/ManagedDownloadTreeDirectories.kt": {
     "ManagedDownloadTreeDirectories.refreshDownloadLibraryEntries(Context,ManagedDownloadRootHandle)": 126
   },
-  "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/batch/AudioDownloadBatchCoordinator.kt": {
-    "AudioDownloadBatchCoordinator.downloadPlaylist(Context,List<SongItem>,Int,Map<String,Long>,suspend(SongItem)->Unit,suspend(SongItem)->Unit,suspend(SongItem,Throwable)->Unit,suspend(SongItem)->Unit,suspend(SongItem)->Unit)": 296
-  },
   "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/lyrics/AudioDownloadLyricsCoordinator.kt": {
     "AudioDownloadLyricsCoordinator.download(Context,SongItem,String,String,Boolean,Long?,Long?,Boolean,String?,suspend(songKey:String,stage:String,batchSessionId:Long?,attemptId:Long?,requireActiveAttempt:Boolean,operationId:String?)->Unit,(songKey:String,stage:String,batchSessionId:Long?,attemptId:Long?,requireActiveAttempt:Boolean,operationId:String?,block:()->String?)->String?,(songKey:String,operationId:String?,sidecarReferences:DownloadedSidecarReferences)->Unit)": 280
   },

@@ -26,6 +26,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.text.style.TextMotion
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -94,6 +95,7 @@ fun AdvancedLyricsView(
         return
     }
 
+    val lineSpacingScale = LocalLyricLineSpacingScale.current
     val normalFontSize = scaledLyricFontSize(baseFontSizeSp, lyricFontScale).sp
     val accompanimentFontSize = scaledLyricFontSize(baseFontSizeSp * 0.62f, lyricFontScale).sp
     val normalTextStyle = remember(normalFontSize) {
@@ -116,12 +118,15 @@ fun AdvancedLyricsView(
     val translationTextStyle = remember(
         baseTranslationTextStyle,
         baseFontSizeSp,
-        translationFontScale
+        translationFontScale,
+        lineSpacingScale
     ) {
         val translationFontSize = scaledLyricFontSize(baseFontSizeSp * 0.70f, translationFontScale).sp
         baseTranslationTextStyle.copy(
             fontSize = translationFontSize,
-            lineHeight = (translationFontSize.value * 1.12f).sp
+            lineHeight = (translationFontSize.value * spacedLyricLineHeight(1.12f, lineSpacingScale)).sp,
+            // Material 的样式会把行高也加在单行上，这里只让折行之间的空白变化
+            lineHeightStyle = LineHeightStyle.Default
         )
     }
     val blurDelta = (lyricBlurAmount * 0.45f).coerceIn(0f, 4f)
@@ -156,7 +161,7 @@ fun AdvancedLyricsView(
         )
         // 预排区允许向上移动行内留白，但传给列表的总边距不能为负
         val effectiveOffset = fitFocusedLyricOffset(
-            preferredOffset, maxHeight, lineHeight, AdvancedLyricLinePadding
+            preferredOffset, maxHeight, lineHeight, AdvancedLyricLinePadding * lineSpacingScale
         ).coerceAtLeast(-keepAliveZone)
 
         CompositionLocalProvider(LocalTextStyle provides translationTextStyle) {
@@ -191,6 +196,7 @@ fun AdvancedLyricsView(
                 textColor = textColor,
                 showTranslation = showLyricTranslation,
                 showPhonetic = false,
+                lineSpacingScale = lineSpacingScale,
                 useBlurEffect = lyricBlurEnabled,
                 animateViewportScroll = animateViewportScroll,
                 userScrollEnabled = userScrollEnabled,

@@ -19,6 +19,20 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class SongIdentityExtensionsTest {
     @Test
+    fun `identity is resolved once per song and again for an edited copy`() {
+        val ref = ServerSongRef("00000000-0000-0000-0000-000000000001", "same-id")
+        val server = song(ref.numericId, "Album", ref.mediaUri, ServerSongRef.CHANNEL, ref.audioId)
+        val key = server.stableKey()
+        assertSame(server.identity(), server.identity())
+        assertSame(key, server.stableKey())
+        // 记住的结果不参与相等判断，也不会带到换了来源的副本上
+        assertEquals(song(ref.numericId, "Album", ref.mediaUri, ServerSongRef.CHANNEL, ref.audioId), server)
+        val moved = server.copy(channelId = "netease", audioId = "42", mediaUri = null)
+        assertEquals("42|netease|", moved.stableKey())
+        assertEquals(key, server.stableKey())
+    }
+
+    @Test
     fun `server download and visual ownership use the same complete profile scoped identity`() {
         val refs = listOf(
             ServerSongRef("00000000-0000-0000-0000-000000000001", "same-id"),

@@ -86,14 +86,22 @@ internal suspend fun followPlaybackHooks(
     launch { correctSongs(manager, playback) }
 }
 
-private suspend fun ModManager.whileWanted(vararg wanted: ModHook, follow: suspend () -> Unit) {
+internal suspend fun ModManager.whileWanted(vararg wanted: ModHook, follow: suspend () -> Unit) {
     mods.map { wanted.any(hooks::isActive) }.distinctUntilChanged().collectLatest { if (it) follow() }
 }
+
+/** 同 [whileWanted]，订阅的模组换了一批或者更新了也从头来过，被关掉的那个留下的东西由 [follow] 收走 */
+internal suspend fun ModManager.whileAnswered(hook: ModHook, follow: suspend () -> Unit) =
+    listenersOf(hook).distinctUntilChanged().collectLatest { if (it.isNotEmpty()) follow() }
+
+/** 订阅了 [hook] 的模组，各自是哪个版本 */
+internal fun ModManager.listenersOf(hook: ModHook): Flow<List<Any>> =
+    mods.map { all -> hooks.listeners(hook).map { id -> id to all.firstOrNull { it.id == id }?.sha256 } }
 
 /** 正在播放的歌。打开应用时恢复的上一首要等真的开始播放才算，不为它启动模组 */
 private fun startedSongs() = PlayerManager.currentSongFlow.filterNotNull().distinctUntilChangedBy(SongItem::stableKey)
 
-private suspend fun awaitPlaying() = PlayerManager.isPlayingFlow.first { it }
+internal suspend fun awaitPlaying() = PlayerManager.isPlayingFlow.first { it }
 
 @OptIn(FlowPreview::class)
 private suspend fun reportQueueChanges(manager: ModManager) =

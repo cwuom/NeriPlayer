@@ -2,25 +2,38 @@ package moe.ouom.neriplayer.core.mod
 
 import android.app.Application
 import android.content.Intent
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.mod.broker.ModDialog
 import moe.ouom.neriplayer.mod.broker.ModRemoval
+import moe.ouom.neriplayer.mod.consent.ModConsent
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.consent.ModWish
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
+import moe.ouom.neriplayer.mod.dialog.ModProgressStep
 import moe.ouom.neriplayer.mod.hook.ModRefusal
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -59,6 +72,23 @@ class AppModScreenTest {
     }
 
     @Test
+    fun aPermissionQuestionWaitsForTheDialogBeforeIt() = runTest(dispatcher) {
+        val question = ModConsent(InstalledMod(ModManifest("a.b", ModKind.Neri, "Test"), ""), ModWish.Permission(ModPermission.Volume), "", false)
+        val dialog = async { screen.ask("a", ModDialog("first")) }
+        val asking = async { screen.consent(question) }
+        assertNull(screen.consent.value)
+        shown()?.reply(null)
+        assertSame(question, screen.consent.value?.question)
+        screen.consent.value?.reply(ModConsentAnswer.Allow)
+        assertEquals(ModConsentAnswer.Allow, asking.await())
+        val ignored = async { screen.consent(question) }
+        advanceTimeBy(60_001L)
+        assertNull("nobody answered", screen.consent.value)
+        assertEquals(ModConsentAnswer.Deny, ignored.await())
+        assertNull(dialog.await())
+    }
+
+    @Test
     fun aDialogLeavesWithItsMod() = runTest(dispatcher) {
         val asking = async { screen.ask("a", ModDialog("first")) }
         asking.cancel()
@@ -71,6 +101,22 @@ class AppModScreenTest {
         val mentioned = (10_000L..20_000L step 1_000L).filter { screen.mayMention(ModHook.BeforePlay, it) }
         assertEquals(listOf(10_000L, 14_000L, 18_000L), mentioned)
         assertTrue("downloads are counted on their own", screen.mayMention(ModHook.BeforeDownload, 18_500L))
+    }
+
+    @Test
+    fun progressStaysUntilItIsOver() = runTest(dispatcher) {
+        fun progress(title: String) =
+            ModProgress(title, icon = null, cancel = "", ModManifest("com.example.dlg", ModKind.Neri, "我的模组"), ModProgressStep(null, ""))
+
+        fun titles() = screen.working.value.map { it.progress.title }
+        val first = async { screen.progress("a", progress("first")) }
+        val second = async { screen.progress("b", progress("second")) }
+        assertEquals(listOf("first", "second"), titles())
+        screen.working.value.last().cancel()
+        second.await()
+        assertEquals(listOf("first"), titles())
+        first.cancel()
+        assertEquals(emptyList<String>(), titles())
     }
 
     @Test
@@ -104,5 +150,24 @@ class AppModScreenTest {
         assertTrue(agreed.await())
         val intent = shadowOf(context).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW to address, intent.action to intent.dataString)
+    }
+
+    @Test
+    fun thePageOpensWhereTheUserIs() {
+        val opened = mutableListOf<String>()
+        fun open(page: String) {
+            screen.openPage("a.b", ModPageTarget(page))
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        open("nobody listens")
+        val app = screen.onOpenPage { opened += "app ${it.modId} ${it.target.page}" }
+        open("one")
+        val editor = screen.onOpenPage { opened += "editor ${it.target.page}" }
+        open("two")
+        editor.close()
+        open("three")
+        app.close()
+        open("four")
+        assertEquals(listOf("app a.b one", "editor two", "app a.b three"), opened)
     }
 }

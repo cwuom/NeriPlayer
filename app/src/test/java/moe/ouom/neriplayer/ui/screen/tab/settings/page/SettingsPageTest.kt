@@ -106,6 +106,7 @@ class SettingsPageTest {
             "show_lyric_translation",
             "lyric_translation_use_phonetic",
             "lyric_font_scale",
+            "lyric_line_spacing_scale",
             "nowplaying_cover_lyric_font_scale",
             "nowplaying_cover_translation_font_scale",
             "lyrics_page_lyric_font_scale",
@@ -355,6 +356,7 @@ class SettingsPageTest {
         listOf(
             "setting:show_lyric_translation",
             "setting:lyric_translation_use_phonetic",
+            "setting:lyric_line_spacing_scale",
             "setting:nowplaying_cover_lyric_font_scale",
             "setting:lyrics_page_lyric_font_scale",
             "setting:lyrics_page_translation_font_scale"

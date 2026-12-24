@@ -339,7 +339,8 @@ class LyricAligner internal constructor(
     }
 
     private fun alignNow(song: AlignableSong, plan: LyricAlignPlan, key: String): Step {
-        val alignment = song.align(plan) ?: return Step.Progress(LyricAlignUpdate.NoMatch)
+        // 记下来，以后再放这首歌不用重新下载、重新听一遍
+        val alignment = song.align(plan) ?: return Step.Done(key, store.rememberUnmatched(key))
         val stored = StoredAlignment(alignment)
         store.write(key, stored)
         NPLogger.d(

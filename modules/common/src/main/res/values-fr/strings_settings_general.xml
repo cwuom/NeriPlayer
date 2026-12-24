@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Commandes de lecture</string>
     <string name="settings_personalization_playback_controls_section_desc">Écran allumé, style Dock et onglets.</string>
     <string name="settings_lyrics_appearance_section">Paroles et polices</string>
-    <string name="settings_lyrics_appearance_section_desc">Traduction des paroles et tailles de police.</string>
+    <string name="settings_lyrics_appearance_section_desc">Traduction des paroles, tailles de police et interligne.</string>
     <string name="settings_personalization_background_section">Image de fond</string>
     <string name="settings_personalization_background_section_desc">Choisir un fond et son intensité.</string>
     <string name="settings_display">Affichage</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Police de traduction (pochette)</string>
     <string name="settings_lyrics_page_lyric_font_size">Police des paroles</string>
     <string name="settings_lyrics_page_translation_font_size">Police de traduction de la page</string>
+    <string name="settings_lyrics_line_spacing">Interligne des paroles</string>
+    <string name="settings_lyrics_line_spacing_desc">Page pochette, paroles en plein écran et paroles flottantes</string>
     <string name="settings_lyrics_font_scale_value">Actuel : %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Paroles %1$d%% · Traduction %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Réglez la taille de chaque page séparément</string>

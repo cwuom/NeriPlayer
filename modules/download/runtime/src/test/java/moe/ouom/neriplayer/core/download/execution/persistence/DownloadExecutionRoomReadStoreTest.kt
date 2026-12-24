@@ -281,7 +281,7 @@ class DownloadExecutionRoomReadStoreTest {
         fixture.rewrite("op-1") { it.copy(bytesWritten = 64L, totalBytes = 0L) }
         assertTrue(fixture.batchStateBits(retryableBatch) and DownloadBatchState.COMPLETED != 0)
 
-        val entries = reads.listProgressEntries(context, database).associateBy { it.request.operationId }
+        val entries = reads.listProgressEntriesAnyLibrary(context, database).associateBy { it.request.operationId }
         assertEquals(setOf("op-1", "op-3", "op-4"), entries.keys)
         assertEquals(64L, entries.getValue("op-1").bytesWritten)
         assertNull(entries.getValue("op-1").totalBytes)
@@ -290,7 +290,6 @@ class DownloadExecutionRoomReadStoreTest {
         assertEquals(DownloadBatchState.OPEN, entries.getValue("op-4").batchStateBits)
 
         fixture.rewrite("op-4") { it.copy(libraryId = "old-root") }
-        assertEquals(setOf("op-1", "op-3"), reads.listProgressEntries(context, database).map { it.request.operationId }.toSet())
         assertEquals(
             setOf("op-1", "op-3", "op-4"),
             reads.listProgressEntriesAnyLibrary(context, database).map { it.request.operationId }.toSet()

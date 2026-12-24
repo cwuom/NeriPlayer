@@ -19,17 +19,31 @@ import kotlin.math.roundToInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
+import moe.ouom.neriplayer.data.model.settings.lyrics.MAX_LYRIC_LINE_SPACING_SCALE
+import moe.ouom.neriplayer.data.model.settings.lyrics.MIN_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
 import moe.ouom.neriplayer.data.settings.lyrics.MAX_LYRIC_FONT_SCALE
 import moe.ouom.neriplayer.data.settings.lyrics.MIN_LYRIC_FONT_SCALE
-import moe.ouom.neriplayer.data.settings.lyrics.normalizeLyricFontScale
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingSliderRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingSwitchRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSlider
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.settings.AutoSettingsListItem
+
+/** One spacing for every place that shows lyrics, unlike the text sizes below it. */
+@Composable
+internal fun LyricLineSpacingSetting(scale: Float, onScaleChange: (Float) -> Unit) {
+    LyricScaleRow(
+        key = AutoSettingsKeys.LYRIC_LINE_SPACING_SCALE,
+        currentScale = scale,
+        valueRange = MIN_LYRIC_LINE_SPACING_SCALE..MAX_LYRIC_LINE_SPACING_SCALE,
+        steps = 14,
+        description = stringResource(CoreCommonR.string.settings_lyrics_line_spacing_desc),
+        onScaleCommit = onScaleChange
+    )
+}
 
 /** Text sizes, kept apart for the lyrics on the cover page and on the lyrics page. */
 @Composable
@@ -90,12 +104,24 @@ private fun LyricFontScaleRow(
     currentScale: Float,
     onScaleCommit: (Float) -> Unit
 ) {
+    LyricScaleRow(key, currentScale, MIN_LYRIC_FONT_SCALE..MAX_LYRIC_FONT_SCALE, 10, null, onScaleCommit)
+}
+
+@Composable
+private fun LyricScaleRow(
+    key: Preferences.Key<Float>,
+    currentScale: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    description: String?,
+    onScaleCommit: (Float) -> Unit
+) {
     var pendingScale by remember(key.name) {
-        mutableFloatStateOf(normalizeLyricFontScale(currentScale))
+        mutableFloatStateOf(currentScale.coerceIn(valueRange))
     }
 
     LaunchedEffect(currentScale) {
-        val normalizedScale = normalizeLyricFontScale(currentScale)
+        val normalizedScale = currentScale.coerceIn(valueRange)
         if ((pendingScale - normalizedScale).absoluteValue > 0.001f) {
             pendingScale = normalizedScale
         }
@@ -105,6 +131,13 @@ private fun LyricFontScaleRow(
         setting = AutoSettingsMetadata.requireSetting(key),
         supportingContent = {
             Column(Modifier.fillMaxWidth()) {
+                description?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 Text(
                     text = stringResource(
                         CoreCommonR.string.settings_lyrics_font_scale_value,
@@ -117,10 +150,10 @@ private fun LyricFontScaleRow(
                     value = pendingScale,
                     onValueChange = { pendingScale = it },
                     onValueChangeFinished = {
-                        onScaleCommit(normalizeLyricFontScale(pendingScale))
+                        onScaleCommit(pendingScale.coerceIn(valueRange))
                     },
-                    valueRange = MIN_LYRIC_FONT_SCALE..MAX_LYRIC_FONT_SCALE,
-                    steps = 10
+                    valueRange = valueRange,
+                    steps = steps
                 )
             }
         }

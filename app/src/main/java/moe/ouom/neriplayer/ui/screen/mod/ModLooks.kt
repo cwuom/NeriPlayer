@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
@@ -24,8 +25,12 @@ import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.DownloadDone
 import androidx.compose.material.icons.outlined.EmojiSymbols
 import androidx.compose.material.icons.outlined.Equalizer
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
@@ -34,6 +39,7 @@ import androidx.compose.material.icons.outlined.ManageSearch
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayCircle
 import androidx.compose.material.icons.outlined.Router
 import androidx.compose.material.icons.outlined.Save
@@ -41,7 +47,11 @@ import androidx.compose.material.icons.outlined.Sell
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.Vibration
+import androidx.compose.material.icons.outlined.ViewCompact
 import androidx.compose.material.icons.outlined.Wallpaper
+import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -68,6 +78,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.ui.ModColors
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconArt
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconImage
+import moe.ouom.neriplayer.ui.playback.visual.mod.modIconVector
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (permission) {
@@ -77,8 +88,10 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.Source -> Icons.Outlined.LibraryMusic
     ModPermission.Account -> Icons.Outlined.AccountCircle
     ModPermission.PlayerRead -> Icons.Outlined.Equalizer
+    ModPermission.AudioRead -> Icons.Outlined.GraphicEq
     ModPermission.PlayerControl -> Icons.Outlined.PlayCircle
     ModPermission.PlaybackModify -> Icons.Outlined.SwapHoriz
+    ModPermission.AudioEffects -> Icons.Outlined.GraphicEq
     ModPermission.LyricsModify -> Icons.Outlined.Lyrics
     ModPermission.SearchModify -> Icons.Outlined.ManageSearch
     ModPermission.ListsModify -> Icons.AutoMirrored.Outlined.Sort
@@ -99,6 +112,16 @@ internal fun modPermissionIcon(permission: ModPermission): ImageVector = when (p
     ModPermission.Icon -> Icons.Outlined.EmojiSymbols
     ModPermission.Theme -> Icons.Outlined.Palette
     ModPermission.Text -> Icons.Outlined.TextFields
+    ModPermission.HistoryRead -> Icons.Outlined.History
+    ModPermission.DownloadsRead -> Icons.Outlined.DownloadDone
+    ModPermission.DownloadsWrite -> Icons.Outlined.FileDownload
+    ModPermission.Vibrate -> Icons.Outlined.Vibration
+    ModPermission.Volume -> Icons.AutoMirrored.Outlined.VolumeUp
+    ModPermission.Device -> Icons.Outlined.PhoneAndroid
+    ModPermission.HistoryModify -> Icons.Outlined.History
+    ModPermission.Gesture -> Icons.Outlined.TouchApp
+    ModPermission.Page -> Icons.Outlined.WebAsset
+    ModPermission.Bar -> Icons.Outlined.ViewCompact
 }
 
 /** 列表里用小图标说明这个模组带来了什么。联网、保存数据这类手段不算功能，不列出来 */
@@ -108,8 +131,9 @@ internal fun modCapabilities(mod: InstalledMod): List<ModPermission> = mod.manif
 private val shownCapabilities = setOf(
     ModPermission.Source, ModPermission.PlaybackModify, ModPermission.LyricsModify, ModPermission.SearchModify,
     ModPermission.ListsModify, ModPermission.MetadataModify, ModPermission.Downloads, ModPermission.LibraryWrite,
-    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu,
-    ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text
+    ModPermission.PlatformWrite, ModPermission.Server, ModPermission.Menu, ModPermission.AudioEffects, ModPermission.Gesture,
+    ModPermission.Background, ModPermission.Effect, ModPermission.Icon, ModPermission.Theme, ModPermission.Text,
+    ModPermission.HistoryRead, ModPermission.DownloadsWrite, ModPermission.Page, ModPermission.Bar
 )
 
 /** 清单里带了图标就用它，颜色只取色相，深浅跟着主题走，和其他模组放在一起才整齐 */
@@ -145,12 +169,13 @@ internal fun ModAvatarTile(hue: Float, size: Dp, modifier: Modifier = Modifier, 
         modifier.size(size).clip(RoundedCornerShape(size * 0.28f)).background(modTileColor(hue, dark)), contentAlignment = Alignment.Center
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides if (dark) Color.hsl(hue, 0.60f, 0.84f) else Color.hsl(hue, 0.58f, 0.28f), content = content
+            LocalContentColor provides modTileInk(hue, dark), content = content
         )
     }
 }
 
 internal fun modTileColor(hue: Float, dark: Boolean): Color = if (dark) Color.hsl(hue, 0.36f, 0.27f) else Color.hsl(hue, 0.52f, 0.86f)
+internal fun modTileInk(hue: Float, dark: Boolean): Color = if (dark) Color.hsl(hue, 0.60f, 0.84f) else Color.hsl(hue, 0.58f, 0.28f)
 
 @Composable
 internal fun ModAvatarFace(art: ModIconArt?, name: String, size: Dp) {
@@ -167,6 +192,9 @@ internal fun modInitial(name: String): String {
     val start = name.indexOfFirst(Char::isLetterOrDigit).takeIf { it >= 0 } ?: return "♪"
     return String(Character.toChars(name.codePointAt(start))).uppercase()
 }
+
+@Composable
+internal fun rememberModIcon(icon: ModIcon?): ImageVector? = remember(icon) { icon?.let(::modIconVector) }
 
 /** 圆形或方形的图标底，跟随当前界面风格，与设置首页一致 */
 @Composable
