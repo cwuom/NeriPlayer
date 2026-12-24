@@ -30,10 +30,12 @@ import moe.ouom.neriplayer.core.player.lan.media.LanHostAudioPublication
 import moe.ouom.neriplayer.core.player.lan.relay.LanRelayOrigin
 import moe.ouom.neriplayer.core.player.lan.relay.LanPlaybackCacheSnapshot
 import moe.ouom.neriplayer.core.player.lan.relay.openLanNeteaseFallback
+import moe.ouom.neriplayer.core.player.lan.track.lanModStreamUrls
 import moe.ouom.neriplayer.core.player.url.listenTogetherQualityKeyFromStreamUrl
 import moe.ouom.neriplayer.core.player.url.lanPlayableStreamUrls
 import moe.ouom.neriplayer.core.player.url.listenTogetherYouTubeRecoveryForHttpStatus
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
+import moe.ouom.neriplayer.core.player.url.resolve.isModPreviewCacheKey
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
@@ -41,6 +43,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.localMediaUri
 import moe.ouom.neriplayer.data.ltw.mapping.trustedListenTogetherStreamUrls
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.isModSong
 import moe.ouom.neriplayer.data.model.lan.*
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -87,7 +90,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
                 if (current()) report(received, total, current)
             }
             val renew = refresh && active?.source?.track?.stableKey == track.stableKey
-            val cached = if (local == null && track.channelId != ServerSongRef.CHANNEL && !renew) {
+            val cached = if (local == null && (song.isModSong() || track.channelId != ServerSongRef.CHANNEL) && !renew) {
                 readCachedSnapshot(track, song, host, reportProgress)
             } else null
             snapshot = cached?.snapshot
@@ -101,6 +104,9 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
                     opened = LanRelayOrigin.open(DefaultDataSource.Factory(playerHost.application),
                         local, playerHost.application.contentResolver.getType(local))
                 }
+                null
+            } else if (song.isModSong()) {
+                openModSource(song, renew, invalidate) { opened = it }
                 null
             } else if (track.channelId == ServerSongRef.CHANNEL) {
                 val ref = checkNotNull(ServerSongRef.from(song)) { "SOURCE" }
@@ -148,7 +154,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
     ): CachedSource? {
         val cache = playerHost.awaitPlaybackMediaCache() ?: return null
         val key = initial?.takeIf { it.trackKey == track.stableKey }?.cacheKey ?: playerHost.computeCacheKey(song)
-        if (key.startsWith("netease-preview-v1-")) return null
+        if (key.startsWith("netease-preview-v1-") || isModPreviewCacheKey(key)) return null
         val operation = currentCoroutineContext()
         val current = {
             operation.isActive && host === server && playerHost.currentPlaybackCache === cache &&
@@ -169,6 +175,22 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
             File(playerHost.application.cacheDir, "lan-complete-audio"), info,
             cached.expectedContentLength, cached.representationIdentity, current, report) ?: return null
         return CachedSource(ready, info)
+    }
+
+    private suspend fun openModSource(song: SongItem, renew: Boolean, invalidate: (String) -> Unit, onOpen: (LanRelayOrigin) -> Unit) {
+        val factory = checkNotNull(playerHost.lanRelayDataSourceFactory()) { "SOURCE" }
+        initial = null
+        for (url in lanModStreamUrls(playerHost.resolveModStream(song, renew))) {
+            try {
+                return onOpen(LanRelayOrigin.openRemote(factory::forLanRelay, PlayerDependencies.repositories.sharedOkHttpClient,
+                    url.toUri(), playerHost.application.cacheDir, onInvalidated = invalidate))
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) {
+                currentCoroutineContext().ensureActive()
+                logFailure("CANDIDATE", error, null)
+            }
+        }
+        error("SOURCE")
     }
 
     private suspend fun selectCandidate(track: ListenTogetherTrack, song: SongItem, renew: Boolean,

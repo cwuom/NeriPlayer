@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.mod.authoring.ModTrial
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.broker.ModTrigger
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -256,7 +257,7 @@ class UserDataOperationsTest {
             "return downloads.start(song)", "return downloads.delete((await downloads.list()).items.map((it) => it.song))", "return library.delete(2)"
         )) {
             install(body, "downloads.read", "downloads.write", "library.write")
-            assertEquals(body, refusal, failure { harness.manager.runMenuItem(ID, "go", harness.services.song, ModTrigger.Trial) })
+            assertEquals(body, refusal, failure { harness.manager.runMenuItem(ID, "go", ModSubject.Song(harness.services.song), ModTrigger.Trial) })
             harness.manager.uninstall(ID)
         }
         assertTrue(calls.isEmpty() && data.asked.isEmpty())

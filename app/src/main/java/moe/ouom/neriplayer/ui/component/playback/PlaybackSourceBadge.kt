@@ -42,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
@@ -64,7 +65,8 @@ enum class PlaybackSourceType {
 fun PlaybackSourceBadge(
     source: PlaybackSourceType,
     modifier: Modifier = Modifier,
-    modName: String? = null
+    modName: String? = null,
+    modIcon: ImageVector? = null
 ) {
     val shownModName = modName.takeIf { source == PlaybackSourceType.MOD }
     Row(
@@ -77,7 +79,7 @@ fun PlaybackSourceBadge(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Icon(
-            painter = playbackSourceIcon(source),
+            painter = playbackSourceIcon(source, modIcon),
             contentDescription = shownModName ?: stringResource(playbackSourceDescription(source)),
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.size(16.dp)
@@ -97,13 +99,13 @@ fun PlaybackSourceBadge(
 }
 
 @Composable
-private fun playbackSourceIcon(source: PlaybackSourceType): Painter = when (source) {
+private fun playbackSourceIcon(source: PlaybackSourceType, modIcon: ImageVector?): Painter = when (source) {
     PlaybackSourceType.NETEASE -> painterResource(CoreCommonR.drawable.ic_netease_cloud_music)
     PlaybackSourceType.BILIBILI -> painterResource(CoreCommonR.drawable.ic_bilibili)
     PlaybackSourceType.YOUTUBE_MUSIC -> painterResource(CoreCommonR.drawable.ic_youtube)
     PlaybackSourceType.LOCAL -> rememberVectorPainter(Icons.Outlined.LibraryMusic)
     PlaybackSourceType.SUBSONIC -> rememberVectorPainter(Icons.Outlined.Dns)
-    PlaybackSourceType.MOD -> rememberVectorPainter(Icons.Outlined.Extension)
+    PlaybackSourceType.MOD -> rememberVectorPainter(modIcon ?: Icons.Outlined.Extension)
 }
 
 @StringRes

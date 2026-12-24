@@ -45,6 +45,16 @@ class PlaybackQualityOwnerTest {
     }
 
     @Test
+    fun `levels a mod made up keep their exact name`() = runTest {
+        val port = RecordingPort(PlaybackAudioSource.MOD)
+        val owner = PlaybackQualityOwner(backgroundScope, port)
+        owner.changeCurrentPlaybackQuality(" mod:Master-24 ")
+        owner.changeCurrentPlaybackQuality("EXHIGH")
+        runCurrent()
+        assertEquals(setOf(PlaybackAudioSource.MOD to "mod:Master-24", PlaybackAudioSource.MOD to "exhigh"), port.persisted.toSet())
+    }
+
+    @Test
     fun `picking the usual quality takes the song back from a mod`() = runTest {
         val port = RecordingPort(PlaybackAudioSource.NETEASE)
         val owner = PlaybackQualityOwner(backgroundScope, port)

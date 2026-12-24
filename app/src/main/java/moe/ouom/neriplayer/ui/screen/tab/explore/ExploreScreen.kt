@@ -195,7 +195,12 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.mod.source.ModExploreTab
+import moe.ouom.neriplayer.ui.screen.mod.source.ModSearchHeader
+import moe.ouom.neriplayer.ui.screen.mod.source.ModSearchInput
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTargetOpener
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.ModTargetRow
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.shouldLoadExploreSearchMore
@@ -206,6 +211,10 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.ui.component.song.playOrExplain
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.util.saveSafely
 
@@ -293,7 +302,7 @@ internal fun exploreSearchScrollContextKey(
         SearchSource.YOUTUBE_MUSIC -> youtubeSearchType.name
         else -> "-"
     }
-    return "${source.name}|$sourceType|$normalizedKeyword"
+    return "${source.storageKey}|$sourceType|$normalizedKeyword"
 }
 
 internal fun shouldResetExploreSearchScroll(
@@ -453,6 +462,7 @@ fun ExploreScreen(
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
+    val openModTarget = rememberModTargetOpener()
     val composeResources = LocalResources.current
     if (offlineMode) {
         ExploreOfflineContent(topAppBarState)
@@ -526,7 +536,9 @@ fun ExploreScreen(
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val sourceOrder = rememberExploreSourceOrder(isInternational)
     val orderedSearchSources = sourceOrder.sources
-    val modListState = rememberLazyListState()
+    val modTabs = rememberModTabStates()
+    val modTab = (ui.selectedSearchSource as? SearchSource.Mod)?.tab
+    val modListState = modTab?.let { modTabs.of(it).list }
     val initialSearchPage = remember(orderedSearchSources, ui.selectedSearchSource) {
         orderedSearchSources.indexOf(ui.selectedSearchSource).takeIf { it >= 0 } ?: 0
     }
@@ -764,7 +776,7 @@ fun ExploreScreen(
                 ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> shouldAllowCollapsingTopAppBar(
                     serverListState.canScrollForward, serverListState.canScrollBackward, topAppBarState.collapsedFraction
                 )
-                ui.selectedSearchSource == SearchSource.MODS -> shouldAllowCollapsingTopAppBar(
+                modListState != null -> shouldAllowCollapsingTopAppBar(
                     modListState.canScrollForward, modListState.canScrollBackward, topAppBarState.collapsedFraction
                 )
                 searchQuery.isNotEmpty() -> shouldAllowCollapsingTopAppBar(
@@ -798,7 +810,7 @@ fun ExploreScreen(
         scrollMainTabToTop(topAppBarState) {
             when {
                 ui.selectedSearchSource == SearchSource.MUSIC_SERVER -> serverListState.scrollToTopForReselect()
-                ui.selectedSearchSource == SearchSource.MODS -> modListState.scrollToTopForReselect()
+                modListState != null -> modListState.scrollToTopForReselect()
                 searchQuery.isNotEmpty() -> searchListState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.NETEASE -> gridState.scrollToTopForReselect()
                 ui.selectedSearchSource == SearchSource.YOUTUBE_MUSIC ->
@@ -916,6 +928,8 @@ fun ExploreScreen(
                         unselectedAlpha = tagChipUnselectedAlpha,
                         borderAlpha = tagChipBorderAlpha
                     )
+                    ModSearchHeader(modTab, modTabs, ModSearchInput(searchQuery, searchFieldFocused), onWord = { submitExploreSearch(it) })
+                    if (searchQuery.isBlank()) ModCards(ModCardPlaces.EXPLORE, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), offlineMode = offlineMode)
                     }
                 }
 
@@ -945,15 +959,16 @@ fun ExploreScreen(
                         onAlbumClick = onServerAlbumClick,
                         onArtistClick = onServerArtistClick
                     )
-                } else if (currentSource == SearchSource.MODS) {
+                } else if (currentSource is SearchSource.Mod) {
                     ModExploreTab(
+                        tab = currentSource.tab,
                         query = if (searchQuery.isBlank()) "" else effectiveSearchKeyword,
                         active = page == pagerState.currentPage,
-                        listState = modListState,
+                        state = remember(modTabs, currentSource) { modTabs.of(currentSource.tab) },
                         headerPadding = searchPanelHorizontalPadding,
                         rows = ModSongRows(favoriteSongLookup::contains, localPlaylistsReady, offlineMode) { song, songs, index ->
                             songActionHandlers.rowActions(
-                                song, { onSongClick(songs, index) }, onSongPlayPreservingQueue, onSongPlayNext, onSongAddToQueueEnd
+                                song, { playOrExplain(songs, index, play = onSongClick) }, onSongPlayPreservingQueue, onSongPlayNext, onSongAddToQueueEnd
                             )
                         }
                     )
@@ -1097,7 +1112,7 @@ fun ExploreScreen(
                                                     stringResource(CoreCommonR.string.explore_creator_result_subtitle_fallback)
                                                 },
                                                 coverUrl = item.creator.coverUrl,
-                                                offlineMode = offlineMode,
+                                                offlineMode = offlineMode, subject = { item.creator.modSubject() },
                                                 onClick = { onYouTubeCreatorClick(item.creator) }
                                             )
                                         }
@@ -1106,10 +1121,12 @@ fun ExploreScreen(
                                                 title = item.creator.name,
                                                 subtitle = stringResource(CoreCommonR.string.bili_uploader_mid, item.creator.mid),
                                                 coverUrl = item.creator.avatarUrl,
-                                                offlineMode = offlineMode,
+                                                offlineMode = offlineMode, subject = { item.creator.modSubject() },
                                                 onClick = { onBiliUploaderClick(item.creator) }
                                             )
                                         }
+                                        is ExploreSearchResult.ModCollection ->
+                                            ModTargetRow(item.target, offlineMode) { openModTarget(item.target) }
                                         is ExploreSearchResult.Notice -> {
                                             ExploreSearchNoticeRow(
                                                 item
@@ -1182,7 +1199,7 @@ fun ExploreScreen(
                                 gridState = youtubeGridState
                             )
                         }
-                        SearchSource.MUSIC_SERVER, SearchSource.MODS -> Unit
+                        SearchSource.MUSIC_SERVER, is SearchSource.Mod -> Unit
                         SearchSource.LINK_RECOGNITION -> ExploreLinkRecognitionPlaceholder(
                             horizontalPadding = searchPanelHorizontalPadding,
                             bottomPadding = miniPlayerHeight

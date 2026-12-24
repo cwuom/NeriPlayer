@@ -30,7 +30,9 @@ internal object PageOutline {
         touches(state).map(PageTouch::name).filter(String::isNotEmpty).distinct().takeIf(List<String>::isNotEmpty)?.let { put("tap", names(it)) }
     }
 
+    /** 一块装着一块的也照样说出来，太多时只说前面的 */
     private fun block(block: ModBlock): JsonElement {
+        if (block is PagerBlock) return pager(block)
         val lines = lines(block)
         val shown = lines.items.take(MAX_ITEMS).filter(String::isNotBlank)
         return buildJsonObject {
@@ -40,12 +42,33 @@ internal object PageOutline {
             if (shown.isNotEmpty()) put("items", names(shown))
             if (lines.items.size > shown.size) put("count", lines.items.size)
             if ((block as? ModPagedBlock)?.paging != null) put("more", true)
+            if (block is ModHolderBlock) put("blocks", JsonArray(block.inside.take(MAX_ITEMS).map(::block)))
         }
+    }
+
+    private fun pager(block: PagerBlock): JsonElement = buildJsonObject {
+        put("type", block.type)
+        if ('#' !in block.key) put("id", block.key)
+        put("items", names(block.pages.map { it.option.title }))
+        put("shown", block.page?.option?.title.orEmpty())
+        put("blocks", JsonArray(block.page?.blocks.orEmpty().take(MAX_ITEMS).map(::block)))
     }
 
     private class Lines(val text: List<String>, val items: List<String> = emptyList())
 
-    private fun lines(block: ModBlock): Lines = content(block) ?: control(block) ?: Lines(emptyList())
+    private fun lines(block: ModBlock): Lines = content(block) ?: control(block) ?: free(block) ?: Lines(emptyList())
+
+    private fun free(block: ModBlock): Lines? = when (block) {
+        is HeroBlock -> Lines(listOf(block.title, block.detail) + block.facts + block.description, block.buttons.map(ModPageButton::title))
+        is ChipsBlock -> Lines(listOf(block.options.filter(block::isPicked).joinToString(", ", transform = ModPageOption::title)), block.options.map(ModPageOption::title))
+        is ChartBlock -> Lines(
+            listOf(block.kind.name.lowercase()),
+            block.series.map { line(it.title, "${it.values.size} points") } + block.slices.map { line(it.title, it.label.ifEmpty { it.value.toString() }) }
+        )
+        is IconBlock -> Lines(listOf(block.title.ifEmpty { if (block.icon == null) "no icon" else "" }))
+        is ViewBlock -> Lines(listOf(block.title))
+        else -> null
+    }
 
     private fun content(block: ModBlock): Lines? = when (block) {
         is HeadingBlock -> Lines(listOf(block.text, block.detail))
@@ -84,7 +107,7 @@ internal object PageOutline {
     fun find(state: ModPageState, name: String): PageTouch? = touches(state).let { all -> all.firstOrNull { it.name == name } ?: all.firstOrNull { it.id == name } }
 
     private fun touches(state: ModPageState): List<PageTouch> =
-        state.actions.mapNotNull { touch("", it) } + state.blocks.flatMap { tapped(it) ?: changed(it) }
+        state.actions.mapNotNull { touch("", it) } + state.blocks.everyBlock().flatMap { tapped(it) ?: placed(it) ?: changed(it) }
 
     private fun touch(id: String, button: ModPageButton?): PageTouch? = button?.action?.let { PageTouch(button.title, id, it) }
 
@@ -93,9 +116,29 @@ internal object PageOutline {
         is NoteBlock -> listOfNotNull(touch(block.key, block.button))
         is EmptyBlock -> listOfNotNull(touch(block.key, block.button))
         is ButtonsBlock -> block.items.mapNotNull { touch(block.key, it) }
-        is ListBlock -> block.items.mapNotNull { row -> row.action?.let { PageTouch(row.title, row.key, it) } }
-        is CoversBlock -> block.items.mapNotNull { cover -> cover.action?.let { PageTouch(cover.title, cover.key, it) } }
+        is ListBlock -> block.items.flatMap(::rowTouches)
+        is CoversBlock -> block.items.flatMap { cover ->
+            listOfNotNull(cover.action?.let { PageTouch(cover.title, cover.key, it) }, touch(cover.key, cover.overlay))
+        }
         is SongsBlock -> block.items.mapNotNull { song -> block.action?.let { PageTouch(song.name, block.key, it, ModSongs.describe(song)) } }
+        else -> null
+    }
+
+    private fun rowTouches(row: PageRow): List<PageTouch> =
+        listOfNotNull(row.action?.let { PageTouch(row.title, row.key, it) }) +
+            (row.buttons + row.menu + listOfNotNull(row.swipe?.start, row.swipe?.end)).mapNotNull { touch(row.key, it) }
+
+    /** 自由排版的一块没有名字时，用里面的第一段文字 */
+    private fun placed(block: ModBlock): List<PageTouch>? = when (block) {
+        is TextBlock -> block.rich.flatMap(PageParagraph::spans).mapNotNull { span -> span.action?.let { PageTouch(span.text, block.key, it) } }
+        is HeroBlock -> block.buttons.mapNotNull { touch(block.key, it) }
+        is IconBlock -> listOfNotNull(block.action?.let { PageTouch(block.title, block.key, it) })
+        is ImageBlock -> listOfNotNull(block.action?.let { PageTouch(block.caption, block.key, it) })
+        is ViewBlock -> listOfNotNull(
+            block.action?.let { action ->
+                PageTouch(block.title.ifEmpty { block.inside.everyBlock().filterIsInstance<TextBlock>().firstOrNull()?.text.orEmpty() }, block.key, action)
+            }
+        )
         else -> null
     }
 
@@ -106,6 +149,8 @@ internal object PageOutline {
             is SwitchBlock -> change(block.title, block.key, block.onChange, JsonPrimitive(!block.isOn))
             is SelectBlock -> change(block.title, block.key, block.onChange, block.value)
             is SliderBlock -> change(block.title, block.key, block.onChange, block.shown)
+            is ChipsBlock -> change("", block.key, block.onChange, block.shown)
+            is PagerBlock -> change("", block.key, block.onChange, block.shown)
             else -> null
         }
     )
@@ -115,7 +160,10 @@ internal object PageOutline {
 
     /** 点了会由应用打开什么 */
     fun describe(target: ModPageTarget): JsonObject = buildJsonObject {
-        if (target.playlist != null) put("playlist", target.playlist) else {
+        target.playlist?.let { put("playlist", it) }
+        target.album?.let { put("album", it) }
+        target.artist?.let { put("artist", it) }
+        if (!target.isNative) {
             put("page", target.page)
             put("params", target.params)
         }

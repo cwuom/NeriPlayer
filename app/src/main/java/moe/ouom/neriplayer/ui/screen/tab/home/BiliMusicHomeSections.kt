@@ -78,7 +78,7 @@ internal fun LazyGridScope.addBiliMusicRankSection(
     val hasContent = state.songs.isNotEmpty()
     if (!hasContent && !state.loading && state.error == null) return
 
-    item(
+    homeItem(
         key = registerKey("home:biliMusic:rank:header"),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeBiliRankHeader
@@ -97,7 +97,7 @@ internal fun LazyGridScope.addBiliMusicRankSection(
     }
 
     when {
-        hasContent -> item(
+        hasContent -> homeItem(
             key = registerKey("home:biliMusic:rank:content"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeBiliRankStrip
@@ -109,7 +109,7 @@ internal fun LazyGridScope.addBiliMusicRankSection(
             )
         }
 
-        state.loading -> item(
+        state.loading -> homeItem(
             key = registerKey("home:biliMusic:rank:loading"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeLoading
@@ -117,7 +117,7 @@ internal fun LazyGridScope.addBiliMusicRankSection(
             BiliMusicSectionLoading(text = stringResource(CoreCommonR.string.home_loading))
         }
 
-        else -> item(
+        else -> homeItem(
             key = registerKey("home:biliMusic:rank:error"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeError
@@ -147,7 +147,7 @@ internal fun LazyGridScope.addBiliMusicHotSection(
     val hasContent = state.items.isNotEmpty()
     if (!hasContent && !state.loading && state.error == null) return
 
-    item(
+    homeItem(
         key = registerKey("home:biliMusic:hot:header"),
         span = { GridItemSpan(maxLineSpan) },
         contentType = HomeContentTypeBiliHeader
@@ -160,7 +160,7 @@ internal fun LazyGridScope.addBiliMusicHotSection(
     }
 
     when {
-        hasContent -> item(
+        hasContent -> homeItem(
             key = registerKey("home:biliMusic:hot:content"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeBiliHotStrip
@@ -172,7 +172,7 @@ internal fun LazyGridScope.addBiliMusicHotSection(
             )
         }
 
-        state.loading -> item(
+        state.loading -> homeItem(
             key = registerKey("home:biliMusic:hot:loading"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeLoading
@@ -180,7 +180,7 @@ internal fun LazyGridScope.addBiliMusicHotSection(
             BiliMusicSectionLoading(text = stringResource(CoreCommonR.string.home_loading))
         }
 
-        else -> item(
+        else -> homeItem(
             key = registerKey("home:biliMusic:hot:error"),
             span = { GridItemSpan(maxLineSpan) },
             contentType = HomeContentTypeError

@@ -132,7 +132,8 @@ internal class CompletePlaybackCache(
         return null
     }
 
-    private suspend fun read(
+    /** 正好记在 [cacheKey] 下的那一份 */
+    suspend fun read(
         song: SongItem,
         cacheKey: String,
         shouldApplyCacheMutation: () -> Boolean

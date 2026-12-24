@@ -74,6 +74,46 @@ class ModTrialsTest {
     }
 
     @Test
+    fun browsingUsesWhatTheLastAnswerShowed() = runBlocking {
+        ModTestHarness(folder.root).use { harness ->
+            val mod = harness.install(
+                ModTestHarness.neri(
+                    """
+                    neri.source({
+                      name: 'Test',
+                      search: () => [{ id: 's', title: 'S', artists: [{ id: 'art', name: 'A' }], album: { id: 'alb', title: 'T' } }],
+                      suggest: (text) => [text + '!'],
+                      explore: () => [{ id: 'sec', title: 'Section' }],
+                      exploreMore: (section, page) => [{ id: section + page, title: 'x' }],
+                      home: () => [],
+                      album: (id, page) => [{ id: id + page, title: 'x' }],
+                      artist: (id) => ({ name: id }),
+                      artistItems: (id, tab, page) => [{ id: id + tab + page, title: 'x' }],
+                    })
+                    """.trimIndent(), "permission source"
+                )
+            )
+            val trials = ModTrials(harness.manager)
+            assertEquals(
+                listOf("search", "suggest", "home", "explore", "exploreMore", "album", "artist", "artistItems"), trials.of(mod).map(ModTrial::label)
+            )
+            assertTrue(checkNotNull(trials.find(mod, "source.suggest")).takesText)
+            suspend fun run(method: String, text: String = "") =
+                trials.run(mod.id, checkNotNull(trials.find(mod, "source.$method")), text, playing = null).value.toString()
+
+            assertTrue("typed" in run("album", "typed"))
+            assertTrue("a!" in run("suggest", "a"))
+            run("search")
+            run("explore")
+            assertTrue("alb1" in run("album"))
+            assertTrue("art" in run("artist"))
+            assertTrue("artsongs1" in run("artistItems"))
+            assertTrue("sec1" in run("exploreMore"))
+            assertEquals("[]", run("home"))
+        }
+    }
+
+    @Test
     fun buttonsAndTheEndOfASongCanBeTried() = runBlocking {
         ModTestHarness(folder.root).use { harness ->
             val mod = harness.install(
@@ -153,6 +193,37 @@ class ModTrialsTest {
                 "everything is done by the time the result is shown",
                 """["Hello world","Hello world","Hello ","world"]""", harness.manager.storage(mod.id)["heard"].toString()
             )
+        }
+    }
+
+    /** 会改动账号的不能在这里试，只读的对着刚搜到的歌来试 */
+    @Test
+    fun onlyTheReadingPartsOfAnAccountCanBeTried() = runBlocking {
+        val writing = listOf("create", "add", "remove", "rename", "delete", "like", "save", "comment", "likeComment", "played")
+        val source = """neri.source({
+            name: 'Full', search: (query) => [{ id: `found-${'$'}{query}`, title: query }],
+            ${writing.joinToString { "$it: () => { throw new Error('$it was called') }" }},
+            liked: (songs) => songs.map((song) => song.id), savedAlbums: (page) => [{ id: 1, title: `page ${'$'}{page}` }],
+            similar: (song) => [{ id: `like-${'$'}{song.id}`, title: 'S' }], radio: ({ song, recent }) => [{ id: `${'$'}{song.id}-${'$'}{recent.length}`, title: 'R' }],
+            comments: (target, { page, sort, parent }) => [{ id: 1, author: 'A', text: [target.type, target.id, page, sort, parent].join() }],
+            link: (target) => `https://example.com/${'$'}{target.id}`, open: (url) => ({ song: { id: url, title: 'O' } }),
+        })"""
+        ModTestHarness(folder.root).use { harness ->
+            val mod = harness.install(ModTestHarness.neri(source, "permission source"))
+            val trials = ModTrials(harness.manager)
+            assertEquals(
+                listOf("search", "savedAlbums", "liked", "similar", "radio", "comments", "link", "open").map { "source.$it" },
+                trials.of(mod).map(ModTrial::key)
+            )
+            suspend fun run(key: String, text: String = ""): String =
+                trials.run(mod.id, trials.find(mod, "source.$key")!!, text, playing = null).let { it.error ?: it.value.toString() }
+            run("search", "7")
+            for ((key, expected) in listOf(
+                "savedAlbums" to "page 1", "liked" to "found-7", "similar" to "like-found-7", "radio" to "found-7-0",
+                "comments" to "song,found-7,1,hot,", "link" to "https://example.com/found-7"
+            )) assertTrue("$key: ${run(key)}", expected in run(key))
+            assertTrue(trials.find(mod, "source.open")!!.takesText)
+            assertTrue("https://example.com/song/1" in run("open", "https://example.com/song/1"))
         }
     }
 

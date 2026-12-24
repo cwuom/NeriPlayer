@@ -121,9 +121,9 @@ import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
-import moe.ouom.neriplayer.data.model.settings.home.applyHomeSectionOrder
 import moe.ouom.neriplayer.data.model.settings.home.encodeHomeSectionHidden
 import moe.ouom.neriplayer.data.model.settings.home.encodeHomeSectionOrder
+import moe.ouom.neriplayer.data.model.settings.home.parseHomeOrderWithMods
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeSectionHidden
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeSectionOrder
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
@@ -671,7 +671,7 @@ class SettingsRepository(private val context: Context) {
 
     val homeMajorOrderFlow: Flow<List<String>> =
         autoSettingsRepository.homeMajorOrderFlow.map { raw ->
-            parseHomeSectionOrder(raw, HomeMajorSectionIds.DEFAULT_ORDER)
+            parseHomeOrderWithMods(raw, HomeMajorSectionIds.DEFAULT_ORDER)
         }.distinctUntilChanged()
 
     val homeTrendingOrderFlow: Flow<List<String>> =
@@ -708,7 +708,7 @@ class SettingsRepository(private val context: Context) {
     val libraryTabOrderFlow: Flow<List<String>> =
         autoSettingsRepository.libraryTabOrderFlow.map(::parseTabOrder).distinctUntilChanged()
 
-    val sourceOrders = SourceOrderSettings(autoSettingsRepository)
+    val sourceOrders = SourceOrderSettings(autoSettingsRepository, context.dataStore)
 
     val playbackFadeInFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.PLAYBACK_FADE_IN] ?: true }
@@ -1515,7 +1515,7 @@ class SettingsRepository(private val context: Context) {
     }
 
     suspend fun setInternationalHomeOrder(order: List<String>) {
-        val normalized = applyHomeSectionOrder(InternationalHomeSectionIds.DEFAULT_ORDER, order, emptySet())
+        val normalized = parseHomeOrderWithMods(encodeHomeSectionOrder(order), InternationalHomeSectionIds.DEFAULT_ORDER)
         context.dataStore.edit { it[AutoSettingsKeys.INTERNATIONAL_HOME_ORDER] = encodeHomeSectionOrder(normalized) }
     }
 
@@ -1940,7 +1940,7 @@ private val Preferences.keepsPreviousRegion: Boolean
 fun Preferences.toInternationalHomeLayout(): InternationalHomeLayout {
     val sections = InternationalHomeSectionIds.DEFAULT_ORDER
     return InternationalHomeLayout(
-        order = parseHomeSectionOrder(this[AutoSettingsKeys.INTERNATIONAL_HOME_ORDER], sections),
+        order = parseHomeOrderWithMods(this[AutoSettingsKeys.INTERNATIONAL_HOME_ORDER], sections),
         hidden = parseHomeSectionHidden(this[AutoSettingsKeys.INTERNATIONAL_HOME_HIDDEN], sections),
         hiddenFeedKinds = parseHomeSectionHidden(
             this[AutoSettingsKeys.INTERNATIONAL_HOME_FEED_HIDDEN],
