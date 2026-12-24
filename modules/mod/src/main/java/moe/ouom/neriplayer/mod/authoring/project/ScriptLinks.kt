@@ -162,13 +162,13 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
         var expecting = true
         while (at < tokens.size) {
             val token = tokens[at]
-            if (depth == 0 && (token.text == ";" || token.style == ScriptStyle.Keyword && startsLine(token))) return
+            if (depth == 0 && (token.text == ";" || startsStatement(token))) return
             if (expecting && (token.text == "{" || token.text == "[")) {
                 pattern()
                 expecting = false
                 continue
             }
-            if (expecting && token.style == ScriptStyle.Name) exports += token.text
+            if (expecting && token.isWord) exports += token.text
             // 模板字符串被 `${}` 切成几段，段头段尾的花括号不算
             if (token.style == ScriptStyle.Symbol) when (token.text[0]) {
                 '(', '[', '{' -> depth++
@@ -201,9 +201,27 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
 
     private val Token.isWord: Boolean get() = style == ScriptStyle.Name || style == ScriptStyle.Keyword
 
-    private fun startsLine(token: Token): Boolean = token.start == 0 || text[token.start - 1] == '\n'
+    /** 没有写分号时，从这个词起是不是下一句。`function`、`class` 这些也能写在值里，要看前面的值写完没有 */
+    private fun startsStatement(token: Token): Boolean {
+        if (token.style != ScriptStyle.Keyword || token.text in OPERATORS) return false
+        if (token.text in STATEMENTS) return true
+        val before = tokens[at - 1]
+        return endsValue(before) && '\n' in text.substring(before.start + before.text.length, token.start)
+    }
+
+    private fun endsValue(token: Token): Boolean = when (token.style) {
+        ScriptStyle.Symbol -> token.text in ")]}"
+        ScriptStyle.Keyword -> token.text in VALUES
+        ScriptStyle.Text -> !token.text.endsWith("\${")
+        else -> true
+    }
 
     private companion object {
         const val MAX_BEFORE_NAME = 4
+        val OPERATORS = setOf("in", "instanceof")
+        val VALUES = setOf("this", "super", "null", "undefined", "true", "false")
+
+        /** 只能写在一句的开头 */
+        val STATEMENTS = setOf("export", "const", "let", "var", "if", "for", "while", "do", "switch", "try", "throw", "return", "break", "continue")
     }
 }
