@@ -384,3 +384,4 @@ feature player.radio
 feature ui.tab.source
 feature ui.page.look
 feature source.add.sheet
+feature source.about.sheet

@@ -328,7 +328,7 @@ The pages below a chosen category are the exception. The sections of every page 
 
 **`more: true` belongs together with `exploreMore`.** The app asks for the next page with the `id` of the section. A section without an `id` cannot be opened.
 
-**Lists do not need everything.** In a list, an album or playlist only needs an `id`, a title and a cover. Once it is opened, `album()` and `playlist()` can return the description, the date and the number of songs with the first page, and the app fills them in at the top. When an album is opened from a link, there is nothing but the `id`, so everything depends on this step:
+**Lists do not need everything.** In a list, an album or playlist only needs an `id`, a title and a cover. Once it is opened, `album()` and `playlist()` can return the description, the date and the number of songs with the first page, and the app fills in the date and the number at the top and puts the description under Details in the menu. When an album is opened from a link, there is nothing but the `id`, so everything depends on this step:
 
 ```js
 album: async (id, page) => {
