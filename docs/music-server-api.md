@@ -189,7 +189,7 @@
 | updatePlaylist | playlistId；name、public、songIdToAdd（可重复）、songIndexToRemove（可重复） | 无 | 改名、公开状态、加歌和移除；每次最多 100 首 |
 | deletePlaylist | id | 无 | 删除歌单，不影响歌曲文件 |
 | setRating | id、rating（0–5） | 无 | 当前账号的评分，0 为清除；原评分取自 getSong 的 `userRating` |
-| star / unstar | albumId、artistId | 无 | 在专辑页或歌手页点收藏时写入 |
+| star / unstar | id（可重复）、albumId、artistId | 无 | 歌曲在开启收藏同步后写入，按编码后的地址长度分批（ID 部分不超过 1500 字节），代理答 414 时对半拆开重发，整批被拒绝时改为逐首提交；专辑和歌手在各自页面点收藏时写入 |
 | getPlayQueue / savePlayQueue | 保存时：id（可重复）、current、position | playQueue.entry[]、current、position、changedBy | 手动存取跨设备的播放队列，每次最多存 200 首；取回时保留服务器上的顺序和位置，随机播放打开时也不重新打乱 |
 | createShare | id（歌曲、专辑或歌单） | shares.share[].url | 生成公开链接，返回后打开系统分享；Navidrome 直接分享歌单，其他服务器把歌单拆成歌曲，超过 200 首时提示分享不了 |
 | startScan | 无 | scanStatus | 让服务器扫描曲库，需要管理员账号 |
@@ -505,7 +505,18 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 - 只有选中的歌都来自同一台服务器时，才会列出该服务器的歌单作为添加目标。
 - 写入成功后重新读取对应目录；重读失败只影响显示的新旧，不会报成修改失败。
 - 歌单内排序未接入：接口只能整张覆盖，会丢掉其他客户端同时做的改动。
-- 在音理里收藏歌曲只修改本地数据，不调用服务端 star 接口；专辑和歌手的收藏直接写到服务器。
+- 在音理里收藏默认只修改本地数据。在“设置 → 账号”或“喜欢”分类里打开“音乐服务器收藏同步”（`server_favorite_sync_enabled`，默认关闭，不随配置导出）后，`ServerFavoriteSync` 让“我喜欢的音乐”里的服务器歌曲与服务器上喜欢的歌曲保持一致：
+  - 第一次同步取两边的并集，之后只在一边新出现的歌补到另一边。
+  - 只有用户在本机亲手取消过的歌才会取消服务器上的星标。`ServerFavoriteRecords` 在歌单提交时就把每次喜欢和取消写进本机存储，断网或关掉应用后也能接着写到服务器，成功后才删除；同一首歌以最后一次为准。
+  - 本机少了歌但用户没有点过取消（例如其他设备的删除经云同步合并进来）时，两边都不动，也不会从服务器加回来。
+  - 服务器的喜欢列表可能不完整：文件暂时读不到的歌会从 `getStarred2` 里消失，但 `getSong` 仍带着 `starred`。所以在列表里见过、后来不见了的歌要逐首用 `getSong` 确认还在、而且没有 `starred`，才从本机移除；这类移除记在歌单的操作记录里，可以撤销。两边列表里都不见了的歌也要这样确认过才忘记，否则文件回来后会被当成新收藏。
+  - 服务器一次少了至少 3 首且超过一半，或者超过 20 首时，可能是重建了数据库或恢复了旧备份，本机全部保留，开关下方会说明。这个状态会保存下来，直到服务器什么都不缺为止，用户把最后一首补回去时也立即解除；关掉再打开开关就重新取并集，在本机取消喜欢则算确认不要。
+  - 本地收藏变化 0.8 秒后同步，应用回到前台时最多每 60 秒同步一次，上次失败时立即重试。个别歌曲被服务器拒绝时不影响其他歌曲，也不会因此从本机移除；曲库里已经没有的歌，在重新收藏或重启应用之前不再重复提交。
+  - 一次同步按“加到本机、写服务器、逐首核实”的顺序进行，每一步的结果都立即保存：断网后只补没做完的，已经写成的不会重发，也不会被当成新的改动。写每批之前重新看一遍本机的收藏，用户中途改了主意的歌不再提交。
+  - 模组把服务器歌曲移出收藏前，和网易云双向同步一样先问用户。
+  - 地址和用户名都相同的配置只有一份参与同步。同一台服务器用两个地址各加一次时无法识别，每首收藏会有两份，取消其中一份会连带取消另一份。
+  - 歌曲引用带着添加它的那台设备上的配置 ID，因此两台设备既用云同步共享歌单、又各自和同一台服务器同步收藏时，每首收藏在每台设备上各有一份。
+  - 关闭开关会清除记录，不会改动任何一边的收藏。
 - GitHub/WebDAV 同步携带无凭据歌曲引用，不携带服务器配置和密码。
 - 另一设备缺少相同配置 ID 时不可播放，不按同名服务器自动重绑定。
 - 本地下载复用持久队列、工作文件、受管目录和 SAF 提交流程。
@@ -529,7 +540,7 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 | browseKey / browse | profileId、albumId/query、category、offset、size；force | ServerBrowseKey / ServerBrowsePage，绑定配置 revision，支持缓存及强制刷新 |
 | catalogKey / catalog | profileId、category；force | 完整分类快照键 / ServerBrowsePage，专辑与单曲默认 500 条自动遍历；歌单目录的摘要放在 albums 并带 `playlist` 标记 |
 | playlistKey / songsKey | profileId、playlistId / 专辑或歌单摘要 | 歌单曲目快照键 / 按摘要类型选择专辑或歌单曲目键，同 ID 的专辑与歌单互不覆盖 |
-| editor | - | SubsonicLibraryEditor，修改服务器歌单和评分，`changes` 通知正在显示该内容的页面重新读取 |
+| editor | - | SubsonicLibraryEditor，修改服务器的喜欢、歌单和评分，`changes` 通知正在显示该内容的页面重新读取 |
 | playlistAccess | 歌单摘要 | 当前账号能否修改及是否公开；本次运行没有联网读过时为空 |
 | artistAlbumsKey / artistAlbums | profileId、artistId；force | 歌手专辑快照键 / ServerBrowsePage，含专辑与服务器歌手信息，缓存 24 小时 |
 | cachedArtist / cachedArtists | 歌手摘要 / profileId、歌手摘要列表 | 只读缓存，合并服务器头像与歌曲封面，批量读取不逐歌手请求网络或 Room |

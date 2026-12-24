@@ -37,6 +37,7 @@ class SubsonicLibraryEditorTest {
 
     private inner class FakeServer {
         val rows = mutableListOf<String>()
+        val starred = linkedSetOf<String>()
         val requests = mutableListOf<HttpUrl>()
         var name = "List"
         var public = false
@@ -50,6 +51,12 @@ class SubsonicLibraryEditorTest {
         var version: String? = null
         var hidden = 0
         val unknown = mutableSetOf<String>()
+        var refusesUnknown = false
+        val forbidden = mutableSetOf<String>()
+        // 服务器停下时，反向代理对每个请求都答这个状态
+        var gatewayStatus = 200
+        // 反向代理接受的最长地址
+        var longestAddress = Int.MAX_VALUE
         var emptyCreate = false
         val older = mutableListOf<String>()
         var beforeAnswer: (method: String) -> Unit = {}
@@ -62,8 +69,24 @@ class SubsonicLibraryEditorTest {
             beforeAnswer(method)
             if (failReads && method.startsWith("get") || method == failing || writes().size > failAfterWrites) return failure(0)
             return when (method) {
+                "star", "unstar" -> if (url.queryParameterValues("id").any { it in forbidden }) failure(50)
+                else if (method == "unstar") {
+                    val ids = url.queryParameterValues("id").filterNotNull().toSet()
+                    starred -= ids
+                    if (refusesUnknown && ids.any { it in unknown }) failure(70) else ok("")
+                } else {
+                    // 和 Airsonic-Advanced 一样，遇到没有的歌就停下，前面的已经写进去了
+                    val ids = url.queryParameterValues("id").filterNotNull()
+                    val known = ids.takeWhile { it !in unknown || !refusesUnknown }
+                    starred += known - unknown
+                    if (known.size < ids.size) failure(70) else ok("")
+                }
                 "setRating" -> ok("").also { rating = requireNotNull(url.queryParameter("rating")).toInt() }
-                "getSong" -> ok(""""song":{"id":"${url.queryParameter("id")}","title":"T","userRating":$rating}""")
+                "getSong" -> url.queryParameter("id").let { id ->
+                    if (id in unknown) failure(70)
+                    else ok(""""song":{"id":"$id","title":"T","userRating":$rating${if (id in starred) ""","starred":"2026-12-23T00:00:00Z"""" else ""}}""")
+                }
+                "getStarred2" -> ok(""""starred2":{"song":[${starred.joinToString { """{"id":"$it","title":"$it"}""" }}]}""")
                 "getPlaylists" -> ok(""""playlists":{"playlist":[${(older + if (exists) listOf(header() + "}") else emptyList()).joinToString()}]}""")
                 "getPlaylist" -> ok(""""playlist":${header()},"entry":[${rows.joinToString { """{"id":"$it","title":"$it"}""" }}]}""")
                 "createPlaylist" -> {
@@ -102,8 +125,10 @@ class SubsonicLibraryEditorTest {
         `when`(accounts.profile(profile.id)).thenReturn(profile)
         `when`(accounts.credentials(profile.id)).thenReturn(SubsonicCredentials(profile, "test-password"))
         val client = OkHttpClient.Builder().addInterceptor { chain ->
-            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
-                .body(server.answer(chain.request().url).toResponseBody("application/json".toMediaType())).build()
+            val url = chain.request().url
+            val tooLong = url.toString().length > server.longestAddress
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(if (tooLong) 414 else server.gatewayStatus).message("OK")
+                .body((if (tooLong) "" else server.answer(url)).toResponseBody("application/json".toMediaType())).build()
         }.build()
         return SubsonicRepository(accounts, SubsonicClient(client), SubsonicBrowseCache(scope = scope, now = { 1_000L }))
     }
@@ -111,6 +136,151 @@ class SubsonicLibraryEditorTest {
     private fun song(id: String, profileId: String = profile.id) = ServerSongRef(profileId, id).let { ref ->
         SongItem(id = ref.numericId, name = id, artist = "", album = "", albumId = 0L, durationMs = 1L, coverUrl = null,
             mediaUri = ref.mediaUri, channelId = ServerSongRef.CHANNEL, audioId = ref.audioId)
+    }
+
+    @Test fun `starring many songs is split into requests and the favorites page shows the result`() = runTest {
+        val server = FakeServer()
+        val repo = repository(server, backgroundScope)
+        val ids = (1..205).map { "song & $it" }
+        val change = backgroundScope.async { repo.editor.changes.first() }
+        runCurrent()
+
+        repo.editor.setStarred(profile.id, ids + ids.first(), true)
+
+        assertEquals(ids.toSet(), server.starred)
+        assertEquals(ids, server.writes().flatMap { it.queryParameterValues("id") })
+        assertTrue(server.writes().all { it.encodedQuery.orEmpty().length < 2_000 })
+        assertEquals(205, repo.catalog(profile.id, ServerLibraryCategory.FAVORITES).songs.size)
+        assertEquals(ServerLibraryChange(profile.id, ServerLibraryCategory.FAVORITES), change.await())
+
+        repo.editor.setStarred(profile.id, ids.drop(1), false)
+        assertEquals(setOf(ids.first()), server.starred)
+    }
+
+    @Test fun `a song that is gone does not keep the others from being starred`() = runTest {
+        val server = FakeServer().apply { unknown += "gone"; refusesUnknown = true }
+        val editor = repository(server, backgroundScope).editor
+        assertEquals(ServerStarResult(unknown = setOf("gone")), editor.setStarred(profile.id, listOf("a", "gone", "b"), true))
+        assertEquals(setOf("a", "b"), server.starred)
+        assertEquals(ServerStarResult(unknown = setOf("gone")), editor.setStarred(profile.id, listOf("gone", "a"), false))
+        assertEquals(setOf("b"), server.starred)
+    }
+
+    @Test fun `songs the account may not change are reported and the others are saved`() = runTest {
+        val server = FakeServer().apply { forbidden += "locked"; starred += listOf("locked", "a") }
+        val editor = repository(server, backgroundScope).editor
+        assertEquals(ServerStarResult(refused = setOf("locked")), editor.setStarred(profile.id, listOf("locked", "a"), false))
+        assertEquals(ServerStarResult(refused = setOf("locked")), editor.setStarred(profile.id, listOf("locked", "b"), true))
+        assertEquals(setOf("locked", "b"), server.starred)
+    }
+
+    @Test fun `a server that refuses every song is not asked about each of them`() = runTest {
+        val ids = (1..100).map { "s$it" }
+        val server = FakeServer().apply { forbidden += ids }
+        assertEquals(ServerStarResult(refused = ids.toSet()), repository(server, backgroundScope).editor.setStarred(profile.id, ids, true))
+        assertTrue(server.writes().size < 30)
+    }
+
+    @Test fun `every answer is passed on at once and songs no longer wanted are left out`() = runTest {
+        val server = FakeServer().apply { forbidden += "locked" }
+        val repo = repository(server, backgroundScope)
+        val accepted = mutableListOf<Set<String>>()
+        val wanted = mutableSetOf("a", "b", "c", "locked")
+
+        repo.editor.setStarred(profile.id, wanted.toList(), true, stillWanted = { ids -> ids.filter(wanted::contains) }) {
+            accepted += it
+            wanted -= setOf("a", "b", "c") - accepted.flatten()
+            if (accepted.size == 1) server.failReads = true
+        }
+
+        // 第一次整批被拒绝后逐首写；第一首写成时其余的已经不要了
+        assertEquals(1, accepted.size)
+        assertEquals(accepted.single(), server.starred)
+    }
+
+    @Test fun `long song IDs are split into more requests`() = runTest {
+        val server = FakeServer()
+        val ids = (1..100).map { "%036d".format(it) }
+        repository(server, backgroundScope).editor.setStarred(profile.id, ids, true)
+        assertEquals(listOf(37, 37, 26), server.writes().map { it.queryParameterValues("id").size })
+        assertEquals(ids.toSet(), server.starred)
+    }
+
+    @Test fun `the length of an address counts as it is sent`() = runTest {
+        val server = FakeServer()
+        val ids = (1..100).map { "A B C D E & $it" }
+        repository(server, backgroundScope).editor.setStarred(profile.id, ids, true)
+        assertEquals(ids.toSet(), server.starred)
+        for (write in server.writes()) {
+            val length = write.encodedQuery.orEmpty().split('&').filter { it.startsWith("id=") }.sumOf { it.length + 1 }
+            assertTrue("$length", length <= 1_500)
+        }
+    }
+
+    @Test fun `a proxy that takes only short addresses gets smaller requests`() = runTest {
+        val server = FakeServer().apply { longestAddress = 700 }
+        val ids = (1..40).map { "%036d".format(it) }
+        val editor = repository(server, backgroundScope).editor
+        val accepted = mutableListOf<String>()
+        editor.setStarred(profile.id, ids, true) { accepted += it }
+        assertEquals(ids.toSet(), server.starred)
+        assertEquals(ids, accepted.sorted())
+
+        // 有一首自己就太长，其他的照样写
+        val long = "x".repeat(700)
+        val result = editor.setStarred(profile.id, listOf("a", long, "b"), true)
+        assertEquals(ServerStarResult(refused = setOf(long)), result)
+        assertEquals(ids.toSet() + "a" + "b", server.starred)
+    }
+
+    @Test fun `the list read after a write is there without another request`() = runTest {
+        val server = FakeServer()
+        val repo = repository(server, backgroundScope)
+        repo.editor.setStarred(profile.id, listOf("a"), true)
+        val requests = server.requests.size
+        assertEquals(listOf("a"), repo.catalog(profile.id, ServerLibraryCategory.FAVORITES).songs.map { it.name })
+        assertEquals(requests, server.requests.size)
+
+        // 写成了但没能重读，下一次必须重新问
+        server.beforeAnswer = { method -> server.failReads = method != "star" }
+        repo.editor.setStarred(profile.id, listOf("b"), true)
+        server.beforeAnswer = {}
+        server.failReads = false
+        assertEquals(listOf("a", "b"), repo.catalog(profile.id, ServerLibraryCategory.FAVORITES).songs.map { it.name })
+    }
+
+    @Test fun `a song behind many refused ones gets its turn`() = runTest {
+        val ids = (1..30).map { "s$it" }
+        val server = FakeServer().apply { forbidden += ids - "s30" }
+        val editor = repository(server, backgroundScope).editor
+        var tries = 0
+        while ("s30" !in server.starred && tries++ < 200) editor.setStarred(profile.id, ids, true)
+        assertEquals(setOf("s30"), server.starred)
+    }
+
+    @Test fun `a gateway without its server is a failure and not an answer about songs`() = runTest {
+        val server = FakeServer().apply { gatewayStatus = 404; starred += "a" }
+        val editor = repository(server, backgroundScope).editor
+        assertTrue(runCatching { editor.setStarred(profile.id, listOf("a"), false) }.isFailure)
+        assertTrue(runCatching { editor.starOf(ServerSongRef(profile.id, "a")) }.isFailure)
+    }
+
+    @Test fun `only a song that is still there and has no star counts as unstarred`() = runTest {
+        val server = FakeServer().apply { unknown += "gone"; starred += "a" }
+        val editor = repository(server, backgroundScope).editor
+        assertEquals(listOf(ServerSongStar.STARRED, ServerSongStar.UNSTARRED, ServerSongStar.GONE),
+            listOf("a", "b", "gone").map { editor.starOf(ServerSongRef(profile.id, it)) })
+        // 说不清的答复不能当成没有星标，连不上时要让整次同步停下
+        server.failReads = true
+        assertEquals(ServerSongStar.UNCLEAR, editor.starOf(ServerSongRef(profile.id, "b")))
+        server.gatewayStatus = 503
+        assertTrue(runCatching { editor.starOf(ServerSongRef(profile.id, "b")) }.isFailure)
+    }
+
+    @Test fun `nothing to star sends nothing`() = runTest {
+        val server = FakeServer()
+        repository(server, backgroundScope).editor.setStarred(profile.id, emptyList(), true)
+        assertTrue(server.requests.isEmpty())
     }
 
     @Test fun `rating is read from and written to the server`() = runTest {
@@ -276,6 +446,20 @@ class SubsonicLibraryEditorTest {
         repo.editor.removeFromPlaylist(playlist, listOf(song("a")))
 
         assertEquals(listOf("b"), repo.browse(key).songs.map { it.name })
+    }
+
+    @Test fun `pages hear about the part of a long change that got through`() = runTest {
+        val server = FakeServer().apply { failAfterWrites = 1 }
+        val repo = repository(server, backgroundScope)
+        val change = backgroundScope.async { repo.editor.changes.first() }
+        runCurrent()
+
+        assertEquals(50, repo.editor.setStarred(profile.id, (1..150).map { "s$it" }, true).refused.size)
+
+        assertEquals(100, server.starred.size)
+        assertEquals(ServerLibraryCategory.FAVORITES, change.await().category)
+        server.failAfterWrites = Int.MAX_VALUE
+        assertEquals(100, repo.catalog(profile.id, ServerLibraryCategory.FAVORITES).songs.size)
     }
 
     @Test fun `renaming sharing and deleting reach the server`() = runTest {

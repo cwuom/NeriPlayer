@@ -5,7 +5,6 @@ import java.io.File
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
-import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -68,19 +67,6 @@ class LocalPlaylistSongEditingTest : LocalPlaylistRepositoryTestSupport() {
 
         assertEquals(before, repository.playlists.value)
         assertEquals(commits, storage.commitCount)
-    }
-
-    @Test
-    fun `clearing an empty or unknown playlist reports no deleted songs`() = runTest {
-        val storage = storageWith(playlist(1L, "Empty"), playlist(2L, "Gym", 21L))
-        val repository = repository(storage, RecordingSyncMutationStore())
-        val commits = storage.commitCount
-
-        assertEquals(emptyList<LocalPlaylistSongDeleteResult>(), repository.clearPlaylistSongsWithResult(1L))
-        assertEquals(emptyList<LocalPlaylistSongDeleteResult>(), repository.clearPlaylistSongsWithResult(3L))
-
-        assertEquals(commits, storage.commitCount)
-        assertEquals(mapOf(1L to emptyList<Long>(), 2L to listOf(21L)), songIds(repository))
     }
 
     private fun storageWith(vararg playlists: LocalPlaylist) =

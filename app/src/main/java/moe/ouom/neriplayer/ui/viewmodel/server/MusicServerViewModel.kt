@@ -88,7 +88,7 @@ internal fun musicServerListItemKeys(
     if (!state.loading && state.error == null && state.isEmpty(songKeys.size)) add("empty")
 }
 
-/** 歌单页可以新建歌单，喜欢页可以切换类型；搜索时让位给结果 */
+/** 歌单页可以新建歌单，喜欢页可以切换类型和开启收藏同步；搜索时让位给结果 */
 internal val MusicServerState.hasCategoryOption: Boolean
     get() = query.isBlank() && (category == ServerLibraryCategory.PLAYLISTS || category.tab == ServerLibraryCategory.FAVORITES)
 
@@ -139,7 +139,7 @@ class MusicServerViewModel(
     init {
         reloadAccounts()
         viewModelScope.launch {
-            repository.browseCache.updates.collect { updateArtistArtwork() }
+            repository.browseCache.updates.collect { updateArtistArtwork(); showSyncedFavorites() }
         }
         viewModelScope.launch {
             repository.editor.changes.collect { change ->
@@ -148,6 +148,22 @@ class MusicServerViewModel(
                 if (shown.album == null && change.profileId == shown.profileId && change.category == shown.category) load()
             }
         }
+    }
+
+    /** 收藏同步会在后台读到新的喜欢列表，正停在这一页时跟着更新，之前没加载出来的也一样 */
+    private suspend fun showSyncedFavorites() {
+        val shown = state.value
+        if (shown.category != ServerLibraryCategory.FAVORITES || shown.album != null || shown.loading) return
+        val saved = try { repository.cached(repository.catalogKey(shown.profileId ?: return, shown.category)) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            NPLogger.fallback(TAG, "Cached favorites unavailable", error)
+            return
+        }
+        val now = state.value
+        // 读缓存时只改了搜索草稿不算离开这一页
+        val samePage = now.profileId == shown.profileId && now.category == shown.category && now.album == null && !now.loading
+        if (samePage && saved != null && saved.savedAtMs > now.savedAtMs) load()
     }
 
     private suspend fun updateArtistArtwork() {

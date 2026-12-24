@@ -94,6 +94,9 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.startup.app.InstrumentationTestRuntime
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
+import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteSync
+import moe.ouom.neriplayer.data.local.playlist.favorites.SubsonicServerFavorites
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
@@ -518,6 +521,14 @@ object AppContainer {
         }
     }
 
+    internal val serverFavoriteSync by lazy {
+        ServerFavoriteSync(
+            enabled = settingsRepo.settingFlow(AutoSettingsSchema.playback.serverFavoriteSyncEnabled),
+            server = SubsonicServerFavorites { subsonicRepository },
+            records = ServerFavoriteRecords.getInstance(application)
+        ) { LocalPlaylistRepository.getInstance(application) }
+    }
+
     internal val neteasePlaylistFavoriteSync by lazy {
         NeteasePlaylistFavoriteSync(
             scope = scope,
@@ -748,6 +759,7 @@ object AppContainer {
         warmCoverUrlMapper()
         warmBiliCookieRepository()
         startCookieObserver()
+        scope.launch { serverFavoriteSync.observe() }
         startYouTubeAuthObserver()
         startSettingsObserver()
         warmYouTubePlaybackOnAppStart()

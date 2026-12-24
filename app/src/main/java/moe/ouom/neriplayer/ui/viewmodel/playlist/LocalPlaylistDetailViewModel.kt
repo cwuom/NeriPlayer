@@ -239,18 +239,6 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         }
     }
 
-    fun clearSongs(
-        onResult: (Result<List<LocalPlaylistSongDeleteResult>>) -> Unit = {}
-    ) {
-        viewModelScope.launch {
-            onResult(
-                runLocalPlaylistMutationSafely("clearSongs") {
-                    repo.clearPlaylistSongsWithResult(playlistId)
-                }
-            )
-        }
-    }
-
     fun delete(onResult: (Result<List<LocalPlaylistDeleteResult>>) -> Unit) {
         viewModelScope.launch {
             onResult(
