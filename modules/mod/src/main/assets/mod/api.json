@@ -529,7 +529,7 @@
       {"name": "playlists", "call": "()", "returns": "PlaylistInput[]", "insert": "async playlists() {\n  $0\n  return []\n}", "zh": "媒体库里的歌单", "en": "Playlists in Library"},
       {"name": "playlist", "call": "(id, page)", "returns": "PlaylistPage", "insert": "async playlist(id, page) {\n  $0\n  return { items: [], hasMore: false }\n}", "zh": "打开一个歌单", "en": "Open a playlist"},
       {"name": "create", "call": "(title)", "insert": "async create(title) {\n  $0\n  return ''\n}", "zh": "在你的平台新建歌单，返回它的 id", "en": "Create a playlist on your platform and return its id"},
-      {"name": "add", "call": "(id, songs)", "insert": "async add(id, songs) {\n  $0\n}", "zh": "往歌单里加歌。songs 都是你这个音源的歌，别处来的歌应用已经先找好了", "en": "Add songs to a playlist. They are all from your source, the app looked up the others first"},
+      {"name": "add", "call": "(id, songs)", "insert": "async add(id, songs) {\n  $0\n}", "zh": "往歌单里加歌，应用的“添加到歌单”里会多出你这个音源的一组。songs 都是你这个音源的歌，别处来的歌应用已经先找好了", "en": "Add songs to a playlist. Your source gets a group of its own in “Add to playlist”. The songs are all from your source, the app looked up the others first"},
       {"name": "remove", "call": "(id, songs)", "insert": "async remove(id, songs) {\n  $0\n}", "zh": "从歌单里移出歌", "en": "Take songs out of a playlist"},
       {"name": "rename", "call": "(id, change)", "insert": "async rename(id, { title, description }) {\n  $0\n}", "zh": "给用户自己的歌单改名字和简介", "en": "Change the title and description of the user's own playlist"},
       {"name": "delete", "call": "(id)", "insert": "async delete(id) {\n  $0\n}", "zh": "删除用户自己的歌单。应用已经问过用户", "en": "Delete the user's own playlist. The app has asked the user"},
@@ -1467,7 +1467,7 @@
       {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"},
       {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"},
       {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"},
-      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}
+      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}, {"name": "source.add.sheet"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},

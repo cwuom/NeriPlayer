@@ -48,7 +48,7 @@ internal fun ModRadioRow(mods: AppMods, modId: String, offlineMode: Boolean) =
         val look = collectionRowLook
         CollectionRow(
             look, stringResource(CoreCommonR.string.mod_play_similar_about), Modifier.clickable(role = Role.Button, onClick = toggle),
-            leading = { ModIconTile(if (playing) Icons.Outlined.StopCircle else Icons.Outlined.Radio, CoverSlot) },
+            leading = { ModIconTile(if (playing) Icons.Outlined.StopCircle else Icons.Outlined.Radio, CoverSlot, slot = look.coverShape) },
             title = { Text(stringResource(if (playing) CoreCommonR.string.roaming_stop else CoreCommonR.string.roaming_start), style = look.title) }
         ) { if (playing && starting) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
     }

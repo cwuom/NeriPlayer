@@ -12,7 +12,7 @@ import moe.ouom.neriplayer.mod.workshop.WorkshopTool.Field
 private const val STRING = "string"
 private const val FILES =
     "Path to content, for example {\"mod.js\": \"...\", \"lib/api.js\": \"...\", \"i18n/en.json\": \"...\"}. " +
-        "A picture or sound is {\"base64\": \"...\"}. Files of a shared mod that you do not name stay as they are"
+        "A picture or sound is {\"base64\": \"...\"}. null deletes the file. Files of a shared mod that you do not name stay as they are"
 
 /** 一次最多读出这么多字，再长的一段一段读，不然一个文件就占满了对方的记忆 */
 private const val MAX_PAGE_CHARS = 60_000

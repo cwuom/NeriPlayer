@@ -132,11 +132,6 @@ class ModWorkshop(
         code.without(path)
     }
 
-    private fun requireMovable(code: ModPackage, path: String) {
-        if (path == PackPaths.ENTRY) throw WorkshopRefusal("Every mod starts from ${PackPaths.ENTRY}, it cannot be renamed or deleted.")
-        if (path !in code.sizes) throw missing(path, code.sizes.keys)
-    }
-
     private suspend fun change(id: String, change: (ModPackage) -> ModPackage): WorkshopWrite {
         val current = code(id)
         return write(readable { change(current) }, id, current.sha256)
@@ -312,23 +307,34 @@ class ModWorkshop(
     }
 }
 
-/** 交上来的文件。[id] 是要改的模组，不写时看清单里的标识。[single] 是只交了一个脚本，没有说它属于一个包 */
-class HandedIn(val id: String?, private val files: Map<String, ByteArray>, private val single: Boolean = false) {
+/** 交上来的文件，内容是 null 的要删掉。[id] 是要改的模组，不写时看清单里的标识。[single] 是只交了一个脚本，没有说它属于一个包 */
+class HandedIn(val id: String?, private val files: Map<String, ByteArray?>, private val single: Boolean = false) {
     internal val idInHeader: String? by lazy { files[PackPaths.ENTRY]?.toString(Charsets.UTF_8)?.let(::idIn) }
 
     /** 没有入口时为空 */
     internal fun alone(): ModPackage? {
         val entry = files[PackPaths.ENTRY] ?: return null
-        return if (single) ModPackage.ofScript(entry.toString(Charsets.UTF_8)) else ModPackage.of(files)
+        if (single) return ModPackage.ofScript(entry.toString(Charsets.UTF_8))
+        return ModPackage.of(files.mapValues { (path, bytes) -> bytes ?: throw missing(path, files.keys - path) })
     }
 
-    internal fun on(code: ModPackage): ModPackage = files.entries.fold(code) { current, (path, bytes) -> current.with(path, bytes) }
+    /** 先删再写，只换了大小写的名字才不会撞在一起 */
+    internal fun on(code: ModPackage): ModPackage {
+        val (gone, kept) = files.entries.partition { it.value == null }
+        val left = gone.fold(code) { current, (path) -> requireMovable(current, path).let { current.without(path) } }
+        return kept.fold(left) { current, (path, bytes) -> current.with(path, checkNotNull(bytes)) }
+    }
 
     internal companion object {
         private val HEADER_ID = Regex("""@id\s+(\S+)""")
 
         fun idIn(script: String): String? = HEADER_ID.find(script)?.groupValues?.get(1)
     }
+}
+
+private fun requireMovable(code: ModPackage, path: String) {
+    if (path == PackPaths.ENTRY) throw WorkshopRefusal("Every mod starts from ${PackPaths.ENTRY}, it cannot be renamed or deleted.")
+    if (path !in code.sizes) throw missing(path, code.sizes.keys)
 }
 
 internal fun missing(path: String, present: Collection<String>) =

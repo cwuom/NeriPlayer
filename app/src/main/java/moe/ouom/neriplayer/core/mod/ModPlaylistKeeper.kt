@@ -34,10 +34,19 @@ internal class ModPlaylistKeeper(
 ) {
     private val strings: Resources get() = LanguageManager.applyLanguage(context).resources
 
-    suspend fun add(modId: String, songs: List<SongItem>): String? {
-        val playlist = choose(find(modId)) ?: return null
-        return report(edits.add(playlist, songs), playlist.title)
+    suspend fun add(modId: String, songs: List<SongItem>): String? = choose(find(modId))?.let { add(it, songs) }
+
+    suspend fun add(playlist: ModPlaylist, songs: List<SongItem>): String = report(edits.add(playlist, songs), playlist.title)
+
+    /** 起好名字才会新建，用户关掉窗口时返回 null */
+    suspend fun addToNew(modId: String, songs: List<SongItem>): String? {
+        val playlist = createFor(find(modId)) ?: return null
+        onCreated(modId)
+        return add(playlist, songs)
     }
+
+    /** 用户能往里加歌的歌单 */
+    suspend fun open(modId: String): List<ModPlaylist> = catalog.playlists(modId).filter(ModPlaylist::editable)
 
     suspend fun create(modId: String): String? =
         createFor(find(modId))?.let { strings.getString(CoreCommonR.string.mod_playlist_created, it.title) }
@@ -74,7 +83,7 @@ internal class ModPlaylistKeeper(
     private fun find(modId: String): InstalledMod = manager.find(modId) ?: throw IOException("mod is not installed")
 
     private suspend fun choose(mod: InstalledMod): ModPlaylist? {
-        val playlists = catalog.playlists(mod.id).filter(ModPlaylist::editable)
+        val playlists = open(mod.id)
         val fresh = strings.getString(CoreCommonR.string.playlist_create)
         val items = playlists.mapIndexed { index, playlist ->
             val count = playlist.songCount?.let { strings.getQuantityString(R.plurals.explore_song_count, it, it) }

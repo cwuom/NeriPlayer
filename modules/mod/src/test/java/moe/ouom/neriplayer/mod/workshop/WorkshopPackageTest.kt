@@ -4,6 +4,7 @@ import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
@@ -136,6 +137,28 @@ class WorkshopPackageTest {
             call("mod_rename_file", "id" to id, "from" to "i18n/en.json", "to" to "lib/words/hello.js"),
             call("mod_rename_file", "id" to id, "from" to "none.js", "to" to "a.js"), call("mod_rename_file", "id" to id, "from" to "i18n/en.json", "to" to "../../en.json")
         )) assertTrue(attempt.text, attempt.failed)
+    }
+
+    /** 拆分和合并文件时一次就能换好，检查的也是删掉以后的样子 */
+    @Test
+    fun aFileWrittenAsNullIsDeletedTogetherWithTheOtherChanges() = runBlocking {
+        val id = installed()
+        val gone = files("lib/greet.js" to JsonNull)
+        val left = call("mod_check", "id" to id, "files" to gone)
+        assertTrue(left.text, left.problems().any { it.startsWith("mod.js:") && "lib/greet.js" in it })
+        assertEquals("rejected", call("mod_write", "id" to id, "files" to gone).string("status"))
+
+        val merged = files(
+            "mod.js" to entry.replace("lib/greet.js", "lib/Greet.js"), "lib/Greet.js" to "export const greet = () => 'merged'",
+            "lib/greet.js" to JsonNull, "assets/a.png" to JsonNull
+        )
+        assertEquals(emptyList<String>(), call("mod_check", "id" to id, "files" to merged).problems())
+        assertEquals("installed", call("mod_write", "id" to id, "files" to merged).string("status"))
+        assertEquals("merged", call("mod_run", "id" to id, "part" to "menu.greet").string("value"))
+        assertEquals(setOf("mod.js", "lib/Greet.js", "i18n/en.json"), paths())
+        for (path in listOf("mod.js", "lib/none.js")) assertTrue(path, call("mod_write", "id" to id, "files" to files(path to JsonNull)).failed)
+        val fresh = files("mod.js" to entry.replace(ID, "com.example.fresh"), "lib/greet.js" to JsonNull)
+        assertTrue("a new mod has nothing to delete", "no file lib/greet.js" in call("mod_write", "files" to fresh).text)
     }
 
     @Test

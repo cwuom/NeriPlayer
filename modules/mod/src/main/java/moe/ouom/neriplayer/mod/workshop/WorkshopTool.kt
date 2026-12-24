@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod.workshop
 import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
@@ -100,7 +101,7 @@ internal class WorkshopInput(private val values: JsonObject) {
         if (source != null) return HandedIn(optional("id"), mapOf(PackPaths.ENTRY to source.toByteArray()), single = true)
         if (files == null) return null
         val given = files as? JsonObject ?: throw WorkshopArgumentException("files must be an object with a path for each content")
-        return HandedIn(optional("id"), given.entries.associate { (path, content) -> PackPaths.clean(path) to bytes(path, content) })
+        return HandedIn(optional("id"), given.entries.associate { (path, content) -> PackPaths.clean(path) to if (content is JsonNull) null else bytes(path, content) })
     }
 
     private fun bytes(path: String, content: JsonElement): ByteArray {

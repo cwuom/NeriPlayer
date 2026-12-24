@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -20,23 +21,28 @@ import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.mod.audio.stream.ModLevel
 import moe.ouom.neriplayer.mod.audio.stream.ModLevels
+import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
+import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingIcon
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 
 /** 一个自己分了音质的模组音源。[picked] 是 null 时跟着应用的设置 */
-internal class ModQualityChoice(val manifest: ModManifest, val name: String, val levels: List<ModLevel>, val picked: ModLevel?)
+internal class ModQualityChoice(
+    val manifest: ModManifest, val name: String, val levels: List<ModLevel>, val picked: ModLevel?, val icon: ModIcon? = null
+)
 
 /** 只有起过自己名字的才列出来，用四个通用档位的一直跟着应用的设置 */
 internal fun modQualityChoices(mods: List<InstalledMod>, use: ModQualityUse): List<ModQualityChoice> =
     mods.filter { it.running && it.isGranted(ModPermission.Source) }.mapNotNull { mod ->
         val source = mod.contributions.source
         val levels = ModLevels.of(source).takeIf(ModLevels::named) ?: return@mapNotNull null
-        ModQualityChoice(mod.manifest, source?.name ?: mod.manifest.name, levels.all, levels.find(mod.quality.of(use)))
+        ModQualityChoice(mod.manifest, source?.name ?: mod.manifest.name, levels.all, levels.find(mod.quality.of(use)), source?.icon)
     }
 
 /** 每个自己分了音质的模组音源占一行，接在各个平台后面。没有这样的模组时什么也没有 */
@@ -67,7 +73,11 @@ internal fun ModQualityRows(choices: List<ModQualityChoice>, onChange: (String, 
 @Composable
 private fun ModQualityRow(choice: ModQualityChoice, onClick: () -> Unit) = ListItem(
     modifier = Modifier.settingsItemClickable(onClick = onClick),
-    leadingContent = { ModAvatar(choice.manifest, 24.dp) },
+    leadingContent = {
+        // 写了图标的和内置平台画得一样
+        val icon = rememberModIcon(choice.icon)
+        if (icon == null) ModAvatar(choice.manifest, 24.dp) else SettingIcon("mod:${choice.manifest.id}", rememberVectorPainter(icon), null)
+    },
     headlineContent = { Text(choice.name) },
     supportingContent = { Text(choice.picked?.let { levelTitle(it) } ?: stringResource(CoreCommonR.string.mod_quality_follow)) },
     trailingContent = { SettingChevron() },
