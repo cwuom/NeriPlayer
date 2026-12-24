@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Chưa có cài đặt sẵn cá nhân. Bạn có thể lưu trong phần Cài đặt → Hiệu ứng âm thanh và tốc độ.</string>
+    <string name="audio_quick_speed_lan">Khi nghe chung qua mạng cục bộ, phòng nghe sẽ điều khiển tốc độ phát.</string>
+    <string name="audio_quick_speed_hires">Thay đổi tốc độ phát không có tác dụng khi đang bật đầu ra độ phân giải cao 32 bit.</string>
+    <string name="audio_quick_cast">Các cài đặt này chỉ áp dụng cho thiết bị này và không thay đổi âm thanh trên thiết bị nhận nội dung truyền.</string>
     <string name="settings_audio_effects_title">Hiệu ứng âm thanh và tốc độ</string>
     <string name="settings_audio_effects_desc">Cài đặt sẵn, equalizer, tinh chỉnh loa, sân khấu âm và tốc độ</string>
     <string name="audio_effects_master">Bật hiệu ứng âm thanh</string>

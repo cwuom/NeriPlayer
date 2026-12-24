@@ -12,7 +12,7 @@ English | [中文](./README.md) | [Türkçe](./README_TR.md)
 The project name and icon are inspired by Kazamata Neri from 星空鉄道とシロの旅.
 </p>
 
-<p><strong>Free · Open source · No ads · About 17 MB</strong></p>
+<p><strong>Free · Open source · No ads · About 23 MB</strong></p>
 
 <p><strong>This project and its maintainer do not accept any sponsorship, donation, or commercial funding.</strong></p>
 
@@ -136,7 +136,7 @@ The research-relevant parts of NeriPlayer have their own technical documents in 
 
 ## Install
 
-1. Open the [latest stable release](https://github.com/cwuom/NeriPlayer/releases/latest), scroll to **Assets**, and tap the file with **`arm64-v8a`** in its name that ends in `.apk`. It is about 17 MB.
+1. Open the [latest stable release](https://github.com/cwuom/NeriPlayer/releases/latest), scroll to **Assets**, and tap the file with **`arm64-v8a`** in its name that ends in `.apk`. It is about 23 MB.
 2. Open the downloaded file. If Android asks whether to allow apps from this source, choose Allow.
 3. Start the app and follow the setup: pick a language and a look, connect the platforms you use, and play something. You can skip the platforms and connect them later.
 
@@ -322,7 +322,7 @@ Turn it on under Settings → Backup and restore, and update every device to the
 
 ### Light, smooth, and reliable
 
-The download is about 17 MB. The models for karaoke and word timing are fetched only when you use them. There are no ads, and no analytics or crash-reporting SDKs.
+The download is about 23 MB. The models for karaoke and word timing are fetched only when you use them. There are no ads, and no analytics or crash-reporting SDKs.
 
 - **Suits different phones**: on first launch the app looks at your phone's hardware and recommends a level of motion effects. On a modest phone, Light puts smoothness and battery first. In battery saver, or when the phone gets very hot, the expensive effects switch off by themselves
 - **Big libraries open quickly**: the app shows your library as it was last time and checks it in the background. On a OnePlus 15, checking a download folder with 1,000 songs took 0.7 to 1.9 seconds

@@ -24,9 +24,7 @@ package moe.ouom.neriplayer.ui.screen.lyrics
  */
 
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberPlaybackToolbarActions
 import moe.ouom.neriplayer.data.identity.stableKey
 import android.content.ClipData
 import android.content.res.Configuration
@@ -308,16 +306,15 @@ fun LyricsScreen(
     var showSleepTimer by remember { mutableStateOf(false) }
     var showVolumeSheet by remember { mutableStateOf(false) }
     var showAddSheet by remember { mutableStateOf(false) }
-    val toolbarActions = PlaybackToolbarActions(
+    val toolbarActions = rememberPlaybackToolbarActions(
         items = toolbarItems,
         previewNotice = previewNotice,
-        sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
+        playback = pagePlayback,
+        snackbar = snackbarHostState,
         onQueue = { showQueueSheet = true },
         onSleepTimer = { showSleepTimer = true },
         onVolume = { showVolumeSheet = true },
         onAddToPlaylist = { showAddSheet = true },
-        onShare = rememberShareSongAction(currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState),
-        onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
         onLyrics = onNavigateBack,
         lyricsShown = true
     )

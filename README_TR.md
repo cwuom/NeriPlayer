@@ -12,7 +12,7 @@
 Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri karakterinden esinlenmiştir.
 </p>
 
-<p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 17 MB</strong></p>
+<p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 23 MB</strong></p>
 
 <p><strong>Bu proje ve bakımcısı hiçbir sponsorluk, bağış veya ticari fon kabul etmez.</strong></p>
 
@@ -123,7 +123,7 @@ Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emot
 
 ## Kurulum
 
-1. [Son kararlı sürümü](https://github.com/cwuom/NeriPlayer/releases/latest) açın, **Assets** bölümüne inin ve adında **`arm64-v8a`** geçen, `.apk` ile biten dosyaya dokunun. Yaklaşık 17 MB'tır.
+1. [Son kararlı sürümü](https://github.com/cwuom/NeriPlayer/releases/latest) açın, **Assets** bölümüne inin ve adında **`arm64-v8a`** geçen, `.apk` ile biten dosyaya dokunun. Yaklaşık 23 MB'tır.
 2. İndirilen dosyayı açın. Android bu kaynaktan uygulama yüklemeye izin verilip verilmeyeceğini sorarsa izin verin.
 3. Uygulamayı başlatın ve kurulumu izleyin: dili ve görünümü seçin, kullandığınız platformları bağlayın ve dinlemeye başlayın. Platformları atlayıp daha sonra da bağlayabilirsiniz.
 
@@ -309,7 +309,7 @@ Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar v
 
 ### Hafif, akıcı ve güvenilir
 
-İndirme boyutu yaklaşık 17 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
+İndirme boyutu yaklaşık 23 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
 
 - **Farklı telefonlara uyar**: uygulama ilk açılışta telefonun donanımına bakar ve uygun hareket efektlerini önerir. Daha mütevazı telefonlarda **Hafif** akıcılığı ve pil ömrünü öne alır. Pil tasarrufunda veya telefon çok ısındığında ağır efektler kendiliğinden kapanır
 - **Büyük kütüphaneler bekletmez**: uygulama önce kütüphanenin son hâlini gösterir, ardından arka planda denetler. OnePlus 15'te 1.000 şarkılık bir indirme klasörünün denetimi 0,7 ile 1,9 saniye sürdü

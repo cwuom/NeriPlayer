@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.toolbar
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPagePlayback
+import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlaybackOutputIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsGroup
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsItem
@@ -16,11 +18,17 @@ import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
 import androidx.compose.material.icons.outlined.Lyrics
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.MicExternalOn
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,6 +41,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.R as AppR
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
@@ -50,6 +60,8 @@ internal val PlaybackToolbarItem.titleRes: Int
         PlaybackToolbarItem.ADD -> CoreCommonR.string.playlist_add_to
         PlaybackToolbarItem.SHARE -> CoreCommonR.string.toolbar_share_song
         PlaybackToolbarItem.LYRICS -> CoreCommonR.string.lyrics_title
+        PlaybackToolbarItem.SPEED -> AppR.string.audio_effects_tab_speed
+        PlaybackToolbarItem.AUDIO_EFFECTS -> AppR.string.audio_effects_tab_presets
     }
 
 internal val PlaybackToolbarItem.icon: ImageVector
@@ -61,6 +73,8 @@ internal val PlaybackToolbarItem.icon: ImageVector
         PlaybackToolbarItem.ADD -> Icons.AutoMirrored.Outlined.PlaylistAdd
         PlaybackToolbarItem.SHARE -> Icons.Outlined.Share
         PlaybackToolbarItem.LYRICS -> Icons.Outlined.Lyrics
+        PlaybackToolbarItem.SPEED -> Icons.Outlined.Speed
+        PlaybackToolbarItem.AUDIO_EFFECTS -> Icons.Outlined.GraphicEq
     }
 
 /**
@@ -77,11 +91,21 @@ internal class PlaybackToolbarActions(
     val onAddToPlaylist: () -> Unit,
     val onShare: () -> Unit,
     val onHiddenKaraokePanel: () -> Unit,
+    private val onAudioPanel: (PlaybackAudioPanel) -> Unit,
     val onLyrics: (() -> Unit)?,
-    val lyricsShown: Boolean = false
+    val lyricsShown: Boolean = false,
+    private val capacity: MutableIntState = mutableIntStateOf(Int.MAX_VALUE)
 ) {
-    val items = if (onLyrics == null) items - PlaybackToolbarItem.LYRICS else items
+    private val configured = if (onLyrics == null) items - PlaybackToolbarItem.LYRICS else items
+    val items get() = if (configured.size <= capacity.intValue) configured else configured.take(capacity.intValue)
     val enabled: Boolean get() = previewNotice == null
+
+    /** 折叠到「更多」时保留配置顺序，宽度恢复后自动显示。 */
+    @Composable
+    fun FitToWidth(width: Dp) {
+        val slots = (width / 32.dp).toInt().coerceAtLeast(1)
+        SideEffect { capacity.intValue = slots }
+    }
 
     fun action(item: PlaybackToolbarItem): () -> Unit {
         if (previewNotice != null && item != PlaybackToolbarItem.LYRICS) return { previewNotice(item.titleRes) }
@@ -95,19 +119,49 @@ internal class PlaybackToolbarActions(
         PlaybackToolbarItem.ADD -> onAddToPlaylist
         PlaybackToolbarItem.SHARE -> onShare
         PlaybackToolbarItem.KARAOKE -> onHiddenKaraokePanel
+        PlaybackToolbarItem.SPEED -> ({ onAudioPanel(PlaybackAudioPanel.SPEED) })
+        PlaybackToolbarItem.AUDIO_EFFECTS -> ({ onAudioPanel(PlaybackAudioPanel.EFFECTS) })
         PlaybackToolbarItem.LYRICS -> onLyrics ?: {}
     }
 
     /** 工具栏没有位置显示时，让更多菜单列出全部操作 */
     fun withoutItems() = PlaybackToolbarActions(
         emptyList(), previewNotice, sleepTimerActive, onQueue, onSleepTimer, onVolume, onAddToPlaylist, onShare,
-        onHiddenKaraokePanel, onLyrics, lyricsShown
+        onHiddenKaraokePanel, onAudioPanel, onLyrics, lyricsShown
     )
 }
 
+@Composable
+internal fun rememberPlaybackToolbarActions(
+    items: List<PlaybackToolbarItem>,
+    playback: NowPlayingPagePlayback,
+    snackbar: SnackbarHostState,
+    previewNotice: ((Int) -> Unit)?,
+    onQueue: () -> Unit,
+    onSleepTimer: () -> Unit,
+    onVolume: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onLyrics: (() -> Unit)?,
+    lyricsShown: Boolean
+) = PlaybackToolbarActions(
+    items = items,
+    previewNotice = previewNotice,
+    sleepTimerActive = { playback.sleepTimer.value.isActive },
+    onQueue = onQueue,
+    onSleepTimer = onSleepTimer,
+    onVolume = onVolume,
+    onAddToPlaylist = onAddToPlaylist,
+    onShare = rememberShareSongAction(playback.currentSong.value, { playback.source.currentQueueFlow.value }, snackbar),
+    onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
+    onAudioPanel = rememberPlaybackAudioPanel(playback.sound.value, previewNotice == null),
+    capacity = remember { mutableIntStateOf(Int.MAX_VALUE) },
+    onLyrics = onLyrics,
+    lyricsShown = lyricsShown
+)
+
 // 面板由播放页持有。关闭「更多」后，隐藏的卡拉 OK 按钮会离开组合。
 @Composable
-internal fun rememberHiddenKaraokePanel(): () -> Unit {
+private fun rememberHiddenKaraokePanel(): () -> Unit {
     var open by rememberSaveable { mutableStateOf(false) }
     if (open) {
         Karaoke.controllerOrNull()?.let { controller ->

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">ยังไม่มีพรีเซ็ตส่วนตัว บันทึกได้ที่ การตั้งค่า → เอฟเฟกต์เสียงและความเร็ว</string>
+    <string name="audio_quick_speed_lan">เมื่อฟังด้วยกันผ่านเครือข่ายท้องถิ่น ห้องฟังจะเป็นตัวกำหนดความเร็วในการเล่น</string>
+    <string name="audio_quick_speed_hires">การปรับความเร็วในการเล่นจะไม่มีผลเมื่อเปิดใช้เอาต์พุตความละเอียดสูงแบบ 32 บิต</string>
+    <string name="audio_quick_cast">การตั้งค่าเหล่านี้มีผลเฉพาะกับอุปกรณ์นี้และไม่เปลี่ยนเสียงของอุปกรณ์ที่รับการแคสต์</string>
     <string name="settings_audio_effects_title">เอฟเฟกต์เสียงและความเร็ว</string>
     <string name="settings_audio_effects_desc">ค่าที่ตั้งไว้ อีควอไลเซอร์ ปรับลำโพง เวทีเสียง และความเร็ว</string>
     <string name="audio_effects_master">เปิดใช้เอฟเฟกต์เสียง</string>

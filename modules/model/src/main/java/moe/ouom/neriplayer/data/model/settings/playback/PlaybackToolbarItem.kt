@@ -8,7 +8,9 @@ enum class PlaybackToolbarItem(val id: String) {
     KARAOKE("karaoke"),
     ADD("add"),
     SHARE("share"),
-    LYRICS("lyrics");
+    LYRICS("lyrics"),
+    SPEED("speed"),
+    AUDIO_EFFECTS("audio_effects");
 
     companion object {
         val defaults = listOf(QUEUE, KARAOKE, OUTPUT, LYRICS, ADD)

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Belum ada preset pribadi. Simpan preset di Setelan → Efek audio dan kecepatan.</string>
+    <string name="audio_quick_speed_lan">Saat mendengarkan bersama di jaringan lokal, ruang dengar mengatur kecepatan pemutaran.</string>
+    <string name="audio_quick_speed_hires">Perubahan kecepatan pemutaran tidak berpengaruh saat output resolusi tinggi 32-bit aktif.</string>
+    <string name="audio_quick_cast">Setelan ini hanya berlaku di perangkat ini dan tidak mengubah suara di perangkat penerima.</string>
     <string name="settings_audio_effects_title">Efek audio dan kecepatan</string>
     <string name="settings_audio_effects_desc">Preset, ekualiser, penyetelan speaker, panggung suara, dan kecepatan</string>
     <string name="audio_effects_master">Aktifkan efek suara</string>
