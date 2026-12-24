@@ -505,6 +505,23 @@ class TrackInsightOwnerTest {
         }
     }
 
+    /** 一次都没问过平台也要记下来，否则旧匹配的情绪会从其他设备同步回来 */
+    @Test
+    fun leavingAMatchIsRememberedEvenBeforeTheFirstAnswer() = runTest {
+        for (next in listOf(null, "9")) {
+            val port = port().apply { isPlaying.value = false }
+            val current = MutableStateFlow<SongItem?>(song)
+            owner(port).observe(backgroundScope, current, MutableStateFlow(both))
+            advanceTimeBy(1_000)
+            assertNull(port.record(InsightSource.Netease))
+            port.subject = next
+            current.value = song.copy(name = "changed")
+            advanceTimeBy(1_000)
+            assertNotNull(port.record(InsightSource.Netease))
+            port.assertPlatformAnswerForgotten(next)
+        }
+    }
+
     private fun FakePort.assertPlatformAnswerForgotten(subject: String? = null) {
         val left = record(InsightSource.Netease)
         assertNull(left?.chorus)

@@ -20,14 +20,15 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     /**
      * 用户更换或清除匹配后，旧曲目的结论不再属于这首歌。
      *
-     * [matchCleared] 表示刚才还对应着某首曲目，现在没有了。光看记录分不出“清除了匹配”和“从来没有匹配过”。
+     * [matchChanged] 表示刚才对应着另一首曲目。光看记录分不出“清除了匹配”和“从来没有匹配过”；
+     * 还没问过平台、没有记录时也要记一笔，不然旧匹配的情绪会从其他设备同步回来。
      */
-    suspend fun discardRematched(key: String, song: SongItem, matchCleared: Boolean = false) {
-        val stored = port.find(key, InsightSource.Netease) ?: return
+    suspend fun discardRematched(key: String, song: SongItem, matchChanged: Boolean = false) {
+        val stored = port.find(key, InsightSource.Netease)
         val subject = port.platformSubject(song)
-        val neverMatched = subject == null && !matchCleared && stored.isBorrowed
-        if (stored.subject == subject || neverMatched) return
-        port.rematch(key, subject)
+        val outdated = if (stored == null) matchChanged else stored.subject != subject
+        val neverMatched = subject == null && !matchChanged && stored?.isBorrowed == true
+        if (outdated && !neverMatched) port.rematch(key, subject)
     }
 
     /** 其他设备匹配过、同步来的情绪。这台设备没有匹配这首歌，也就谈不上换了匹配 */
