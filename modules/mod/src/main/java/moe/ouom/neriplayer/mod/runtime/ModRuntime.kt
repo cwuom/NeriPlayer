@@ -297,11 +297,13 @@ internal class ModRuntime(
         scope.launch {
             lifecycle.withLock {
                 // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。几个同时在运行时说不清是谁，这次就都不记
-                running.singleOrNull()?.takeIf(sessions::containsKey)?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
+                val culprit = running.singleOrNull()?.takeIf(sessions::containsKey)
                 sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
                 sessions.clear()
                 sandbox?.close()
                 sandbox = null
+                // 收拾完再说：知道以后马上又调用它的，用的就已经是新的进程
+                culprit?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
             }
         }
     }
