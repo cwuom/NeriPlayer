@@ -4,6 +4,7 @@ import java.util.Locale
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.pack.ModCode
 import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.ModWords
 import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.pack.WorkingCopy
 
@@ -125,7 +126,7 @@ internal object ModFileTemplates {
 
     /** 已经有别的语言时抄一份过来，照着翻译就行 */
     private fun wordsToTranslate(content: WorkingCopy): String? =
-        content.paths.filter { it.startsWith(PackPaths.WORDS) && it.endsWith(".json") }.minByOrNull { if (it == "${PackPaths.WORDS}en.json") "" else it }?.let(content::text)
+        content.paths.filter(ModWords::isWords).minByOrNull { if (it == "${PackPaths.WORDS}en.json") "" else it }?.let(content::text)
 
     /** `lib/play-list.js` 里第一个函数叫 `playList` */
     private fun functionName(path: String): String {

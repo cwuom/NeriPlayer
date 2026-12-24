@@ -155,15 +155,19 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
         } else if (path != null) passesOn += path
     }
 
-    /** `const a = 1, b = 2`，也认 `const { a, b } = c`。读到这一句结束为止 */
+    /** `const a = 1, b = 2`，也认 `const { a, b } = c` 和 `const [a, b] = c`。读到这一句结束为止 */
     private fun variables() {
         at++
-        if (peek() == "{") return list().forEach { exports += it.second }
         var depth = 0
         var expecting = true
         while (at < tokens.size) {
             val token = tokens[at]
             if (depth == 0 && (token.text == ";" || token.style == ScriptStyle.Keyword && startsLine(token))) return
+            if (expecting && (token.text == "{" || token.text == "[")) {
+                pattern()
+                expecting = false
+                continue
+            }
             if (expecting && token.style == ScriptStyle.Name) exports += token.text
             // 模板字符串被 `${}` 切成几段，段头段尾的花括号不算
             if (token.style == ScriptStyle.Symbol) when (token.text[0]) {
@@ -174,6 +178,28 @@ private class LinkReader(private val text: String, tokens: ScriptTokens) {
             at++
         }
     }
+
+    /**
+     * `{ a, b: c, d = 1 }` 和 `[a, , ...b]`，可以一层套一层。冒号前面的是那边的名字，等号后面的是默认值，都不算。
+     * 读完停在最外面的右括号后面
+     */
+    private fun pattern() {
+        var depth = 0
+        // 默认值从第几层开始，0 表示不在默认值里
+        var defaultAt = 0
+        do {
+            val token = tokens[at++]
+            when (token.text) {
+                "{", "[", "(" -> depth++
+                "}", "]", ")" -> if (--depth < defaultAt) defaultAt = 0
+                "," -> if (depth == defaultAt) defaultAt = 0
+                "=" -> if (defaultAt == 0) defaultAt = depth
+                else -> if (defaultAt == 0 && token.isWord && peek() != ":") exports += token.text
+            }
+        } while (depth > 0 && at < tokens.size)
+    }
+
+    private val Token.isWord: Boolean get() = style == ScriptStyle.Name || style == ScriptStyle.Keyword
 
     private fun startsLine(token: Token): Boolean = token.start == 0 || text[token.start - 1] == '\n'
 

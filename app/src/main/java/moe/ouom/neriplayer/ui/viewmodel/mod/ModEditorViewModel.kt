@@ -48,7 +48,7 @@ import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 /**
  * 正在编辑的模组
  *
- * [modId] 为空表示正在写一个还没安装的模组，[draft] 是它的草稿存在哪里。编辑框里显示的是 [path]，[source] 是它放进编辑框时的内容。
+ * [modId] 为空表示正在写一个还没安装的模组，[draft] 是它的草稿存在哪里。编辑框里显示的是 [path]，[source] 是刚打开它时的内容，后来打的字在 [ModFileDesk.content] 里。
  * [load] 变了就全部重新放进编辑框，只换文件和保存以后都不变
  */
 internal class ModEditorSession(

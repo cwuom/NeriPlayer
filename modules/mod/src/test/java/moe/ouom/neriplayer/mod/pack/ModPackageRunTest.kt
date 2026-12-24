@@ -66,6 +66,21 @@ class ModPackageRunTest {
         assertEquals("the entry is read by its place in the package", "mod.js", error.at?.file)
     }
 
+    /** 有些电脑和相机给的扩展名是大写的 */
+    @Test
+    fun theCaseOfAnExtensionDoesNotMatter() = runBlocking {
+        harness.install(
+            pack(
+                "import { title } from './lib/TITLE.JS'\nneri.menu({ id: 'a', title: title + neri.t('hello'), onClick: () => {} })",
+                "lib/TITLE.JS" to "import list from '../data/list.Json'\nexport const title = list.join('')", "data/list.Json" to "[1,2]",
+                "i18n/en.JSON" to """{"hello":"Hi"}"""
+            )
+        )
+        assertEquals(listOf("12Hi"), titles())
+        val alone = manager.checkSyntax(pack("neri.log('a')", "lib/ALONE.JS" to "const = 1"))
+        assertTrue(alone.orEmpty(), "ALONE.JS" in alone.orEmpty())
+    }
+
     @Test
     fun errorsNameTheFileTheyHappenedIn() = runBlocking {
         harness.install(
