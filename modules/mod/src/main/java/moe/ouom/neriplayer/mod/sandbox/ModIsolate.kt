@@ -76,7 +76,7 @@ internal class ModIsolate(
     private fun check(engine: ScriptEngine, entry: IsolateScript) {
         engine.check(entry.source, entry.fileName, START_BUDGET_MILLIS, isModule = boot.files != null)
         boot.files.orEmpty().forEach { (path, source) ->
-            val waiting = path.endsWith(".js") && path != entry.fileName && path !in imported
+            val waiting = PackPaths.isScript(path) && path != entry.fileName && path !in imported
             if (waiting) engine.check(source, path, START_BUDGET_MILLIS, isModule = true)
         }
     }

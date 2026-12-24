@@ -62,7 +62,8 @@ internal class ModCodeStack(context: Context, private val page: ModEditorPageSta
         colors?.let(slot.view::applyColors)
         page.attach(slot.view)
         slot.view.wantsFocus = typing
-        if (kept == null) slot.view.load(session.source, placeOf(session.path), isCode = isCode(session.path))
+        // 界面重建时 session 还是老样子，之后打的字只在 files 里
+        if (kept == null) slot.view.load(page.viewModel.files.content.text(session.path) ?: session.source, placeOf(session.path), isCode = isCode(session.path))
         else page.onReturned(slot.view, typing)
         // 新的先拿到焦点，旧的才拿走，键盘就不会收起来
         before?.let { removeView(it.view) }

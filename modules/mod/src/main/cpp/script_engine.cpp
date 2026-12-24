@@ -1,5 +1,7 @@
 #include "script_engine.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -47,9 +49,13 @@ bool isAbsent(JSValueConst value) {
     return JS_IsUndefined(value) || JS_IsNull(value);
 }
 
+/** 扩展名不分大小写，和 PackPaths 一样。[suffix] 用小写 */
 bool endsWith(const std::string& text, const char* suffix) {
     const size_t length = std::strlen(suffix);
-    return text.size() >= length && text.compare(text.size() - length, length, suffix) == 0;
+    if (text.size() < length) return false;
+    return std::equal(suffix, suffix + length, text.end() - static_cast<std::ptrdiff_t>(length), [](char wanted, char written) {
+        return wanted == (written >= 'A' && written <= 'Z' ? static_cast<char>(written - 'A' + 'a') : written);
+    });
 }
 
 /** 把 [path] 里的 . 和 .. 走完，走出包外时返回 false */
