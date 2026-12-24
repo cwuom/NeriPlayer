@@ -230,6 +230,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - The player layer handles the sleep timer, fade-in/fade-out, crossfade-next and playback mode recovery.
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
 - With mixed playback off, both the system output and the USB exclusive output pause when another app starts playing. After a short interruption such as a call or a voice message, playback continues, unless the user has pressed pause or play or changed the song in the meantime. Moving the position only changes where it continues.
+- When "play sound from multiple apps" is on in ColorOS, the system no longer tells media apps that they lost focus. `SystemMixedPlaybackGuard` then watches the system's list of active playback: media sound from another app that lasts about a second pauses the music, and it does not continue by itself. Before our own playback starts, one focus request without a stated usage makes other apps stop.
 
 ### Cache for online playback
 

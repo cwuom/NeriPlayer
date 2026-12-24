@@ -1,0 +1,237 @@
+package moe.ouom.neriplayer.core.player.audio.focus
+
+import android.app.Application
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.os.Looper
+import android.provider.Settings
+import androidx.media3.common.Player
+import androidx.test.core.app.ApplicationProvider
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.audio.output.BackgroundAudioAnchor
+import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** 系统打开“多应用同时播放”后不再通知失去焦点，靠播放列表的变化来停下 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28, 36], manifest = Config.NONE)
+class SystemMixedPlaybackGuardTest {
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+    private val audio = shadowOf(application.getSystemService(AudioManager::class.java))
+    private val port = FakePort()
+    private val guard = SystemMixedPlaybackGuard(application, port)
+
+    init {
+        systemMultiSound(true)
+    }
+
+    @Test
+    fun `another app that starts playing pauses the music`() {
+        startMusic()
+        sounds(OWN, OTHER)
+        assertEquals(0, port.pauses)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `nothing happens while the system reports focus itself`() {
+        systemMultiSound(false)
+        startMusic()
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `mixed playback keeps the music going`() {
+        port.mixed = true
+        startMusic()
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `a short sound does not pause the music`() {
+        startMusic()
+        sounds(OWN, OTHER)
+        idle(400)
+        sounds(OWN)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `sounds that are not media are ignored`() {
+        startMusic()
+        sounds(OWN, AudioAttributes.USAGE_ASSISTANCE_SONIFICATION, AudioAttributes.USAGE_GAME)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `an app that keeps playing from before does not stop the music again and again`() {
+        sounds(OTHER)
+        startMusic(OWN, OTHER)
+        settle()
+        assertEquals(0, port.pauses)
+
+        sounds(OWN)
+        settle()
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `an app that starts during a quick song change is still noticed`() {
+        startMusic()
+        stopMusic()
+        idle(300)
+        startMusic(OWN, OTHER)
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `an app that starts while the song is buffering pauses it once it sounds`() {
+        startMusic()
+        port.playing = false
+        sounds(OTHER)
+        settle()
+        assertEquals(0, port.pauses)
+
+        port.playing = true
+        sounds(OWN, OTHER)
+        guard.onIsPlayingChanged(true)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `pressing play right after being paused is respected`() {
+        startMusic()
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+
+        startMusic(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `a stopped guard no longer reacts`() {
+        startMusic()
+        guard.stop()
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `starting the music asks other apps to stop with a request the system does not hide`() {
+        sounds(OTHER)
+        guard.beforePlaybackStart(playWhenReady = false)
+
+        val request = checkNotNull(audio.lastAudioFocusRequest).audioFocusRequest
+        assertEquals(AudioManager.AUDIOFOCUS_GAIN, request.focusGain)
+        assertEquals(AudioAttributes.USAGE_UNKNOWN, request.audioAttributes.usage)
+        assertEquals(AudioAttributes.CONTENT_TYPE_UNKNOWN, request.audioAttributes.contentType)
+        assertSame(request, audio.lastAbandonedAudioFocusRequest)
+    }
+
+    @Test
+    fun `starting the music leaves focus alone when there is nobody to ask`() {
+        guard.beforePlaybackStart(playWhenReady = false)
+        assertNull(audio.lastAudioFocusRequest)
+
+        sounds(OTHER)
+        port.mixed = true
+        guard.beforePlaybackStart(playWhenReady = false)
+        port.mixed = false
+        systemMultiSound(false)
+        guard.beforePlaybackStart(playWhenReady = false)
+        assertNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `a player that still holds focus is not asked to stop itself`() {
+        startMusic(OWN, OTHER)
+        guard.beforePlaybackStart(playWhenReady = true)
+        stopMusic()
+        guard.beforePlaybackStart(playWhenReady = false)
+        assertNull(audio.lastAudioFocusRequest)
+
+        settle()
+        guard.beforePlaybackStart(playWhenReady = false)
+        assertNotNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `the player port counts its own sound`() {
+        PlayerTestEnvironment.install()
+        val fake = FakeExoPlayer().apply { isPlaying = true; playWhenReady = true }
+        fake.installInto(PlayerManager, application) {
+            val real = PlayerManagerSystemMixedPlaybackPort
+            assertFalse(real.allowsMixedPlayback())
+            assertTrue(real.isPlaying())
+            assertEquals(1 + BackgroundAudioAnchor.playingCount, real.ownMediaPlaybackCount())
+        }
+    }
+
+    private fun startMusic(vararg usages: Int = intArrayOf(OWN)) {
+        port.playing = true
+        guard.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        sounds(*usages)
+        settle()
+    }
+
+    private fun stopMusic() {
+        port.playing = false
+        guard.onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+    }
+
+    private fun sounds(vararg usages: Int) = audio.setActivePlaybackConfigurationsFor(
+        usages.map { AudioAttributes.Builder().setUsage(it).build() }, true
+    )
+
+    private fun systemMultiSound(on: Boolean) {
+        Settings.System.putInt(application.contentResolver, "multi_sounds_play", if (on) 1 else 0)
+    }
+
+    private fun settle() = idle(1_100)
+
+    private fun idle(millis: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
+
+    private inner class FakePort : SystemMixedPlaybackPort {
+        var mixed = false
+        var playing = false
+        var pauses = 0
+
+        override fun allowsMixedPlayback() = mixed
+        override fun isPlaying() = playing
+        override fun ownMediaPlaybackCount() = 1
+        override fun pauseForOtherApp() {
+            pauses++
+            stopMusic()
+        }
+    }
+
+    private companion object {
+        const val OWN = AudioAttributes.USAGE_MEDIA
+        const val OTHER = AudioAttributes.USAGE_MEDIA
+    }
+}

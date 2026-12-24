@@ -50,6 +50,7 @@ class BackgroundAudioAnchorTest {
         assertTrue(released.await(3, TimeUnit.SECONDS))
         assertEquals(6, attempts.get())
         assertEquals("inactive", anchor.diagnosticSummary())
+        assertEquals(0, BackgroundAudioAnchor.playingCount)
     }
 
     @Test

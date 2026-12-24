@@ -11,6 +11,7 @@ import kotlinx.coroutines.cancel
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackSoundOwner
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackQualityPort
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackSoundPort
@@ -69,6 +70,8 @@ internal class PlayerRuntimeSession(
     var playbackSoundOwner = PlaybackSoundOwner(mainScope, ioScope, PlayerManagerPlaybackSoundPort)
         private set
     var audioOutputRouteMonitor: AudioOutputRouteMonitor? = null
+        private set
+    var systemMixedPlaybackGuard: SystemMixedPlaybackGuard? = null
         private set
     var playbackTransportOwner = PlaybackTransportOwner(
         mainScope, PlayerManagerPlaybackTransportPort, SystemClock::elapsedRealtime
@@ -139,6 +142,16 @@ internal class PlayerRuntimeSession(
     fun stopAudioOutputRouteMonitor() {
         audioOutputRouteMonitor?.stop()
         audioOutputRouteMonitor = null
+    }
+
+    fun startSystemMixedPlaybackGuard(guard: SystemMixedPlaybackGuard) {
+        systemMixedPlaybackGuard?.stop()
+        systemMixedPlaybackGuard = guard
+    }
+
+    fun stopSystemMixedPlaybackGuard() {
+        systemMixedPlaybackGuard?.stop()
+        systemMixedPlaybackGuard = null
     }
 
     fun releaseScopes() {
