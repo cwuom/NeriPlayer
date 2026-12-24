@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.screen.mod.list.FakeListMods
@@ -82,6 +83,7 @@ class RemoteSongCollectionScreenTest {
         rule.onNodeWithText("歌曲 1", useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals("a tap chooses the song", emptyList<Int>(), played)
+        assertEquals(1, shown(context.resources.getQuantityString(AppR.plurals.common_selected_count, 1, 1)))
         tap(CoreCommonR.string.cd_exit_select)
         rule.onNodeWithText("歌曲 1", useUnmergedTree = true).performClick()
         rule.waitForIdle()
