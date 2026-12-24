@@ -308,7 +308,7 @@ async album(id, page) {
 
 Both pages open from search results, from the menu of a song and from the player page, and look like the built-in ones. When a song has several artists, the app lets the user choose one first. `tabs` holds at most 8 entries, written like `searchKinds`. Without it, the tabs are songs and albums.
 
-Besides the songs, `album()` and `playlist()` can fill in the header on the first page. Whatever you leave out stays as it was in the list. An album takes `title`, `artist`, `artists`, `coverUrl`, `description`, `songCount`, `date` and `badges`. A playlist takes `title`, `description`, `coverUrl`, `songCount`, `creator`, `playCount`, `saved` and `editable`.
+Besides the songs, `album()` and `playlist()` can fill in the header on the first page. Whatever you leave out stays as it was in the list. An album takes `title`, `artist`, `artists`, `coverUrl`, `description`, `songCount`, `date` and `badges`. A playlist takes `title`, `description`, `coverUrl`, `songCount`, `creator`, `playCount`, `saved` and `editable`. The `description` takes no room in the list. Users open it with Details in the menu at the top right, and without one the item is not there. Older versions of the app show it above the songs, `neri.has('source.about.sheet')` tells them apart.
 
 Your own pages can open them too, see [Opening other pages](./pages_EN.md#6-opening-other-pages).
 
@@ -587,7 +587,7 @@ delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 | With | The app offers |
 |---|---|
 | `create` | A button for a new playlist on the page of this source in Library |
-| `add` (`playlists` is needed as well) | "Add to a … playlist" in the menu of every song, wherever it comes from |
+| `add` (`playlists` is needed as well) | A group for this source in the "Add to playlist" window, for songs from anywhere. With several songs selected it is in the menu |
 | `remove` | Removing selected songs in a playlist. The app asks the user first |
 | `rename` | Renaming in the menu of a playlist, title and description together |
 | `delete` | Deleting in the menu of a playlist. The app asks the user first |

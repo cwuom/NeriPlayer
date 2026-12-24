@@ -14,7 +14,7 @@ internal object SyncRecentPlayMerger {
         remote: List<SyncRecentPlay>,
         deletions: List<SyncRecentPlayDeletion>
     ): List<SyncRecentPlay> {
-        val deletionByIdentity = mergeRecentPlayDeletions(deletions, emptyList()).associateBy { it.identity().stableKey() }
+        val deletionIndex = SyncRecentPlayDeletionIndex(deletions)
         val lyricsByIdentity = LinkedHashMap<String, SyncSong>()
         (local.asSequence() + remote.asSequence()).forEach { play ->
             val normalized = SyncSongLyricMergePolicy.normalize(play.song)
@@ -32,8 +32,7 @@ internal object SyncRecentPlayMerger {
             )
             .distinctBy { it.song.identity().stableKey() }
             .filter { recentPlay ->
-                val deletion = deletionForSong(recentPlay.song, deletionByIdentity)
-                deletion == null || recentPlay.playedAt > deletion.deletedAt
+                deletionIndex.of(recentPlay.song).none { it.deletedAt >= recentPlay.playedAt }
             }
             .map { play ->
                 play.copy(song = SyncSongLyricMergePolicy.merge(play.song, listOfNotNull(lyricsByIdentity[play.song.identity().stableKey()])))
@@ -63,12 +62,6 @@ internal object SyncRecentPlayMerger {
         if (normalized.album != "netease" && deletion.mediaUri.isNullOrBlank()) return deletion
         if (normalized == deletion.identity()) return deletion
         return deletion.copy(songId = normalized.id, album = normalized.album, mediaUri = normalized.mediaUri)
-    }
-
-    private fun deletionForSong(song: SyncSong, deletions: Map<String, SyncRecentPlayDeletion>): SyncRecentPlayDeletion? {
-        val canonical = deletions[song.identity().stableKey()]
-        val legacy = deletions[SongIdentity(song.id, song.album, song.mediaUri).stableKey()]
-        return if (legacy != null && (canonical == null || legacy.deletedAt > canonical.deletedAt)) legacy else canonical
     }
 
     fun pruneRecentPlayDeletions(

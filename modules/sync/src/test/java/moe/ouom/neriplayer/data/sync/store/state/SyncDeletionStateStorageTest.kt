@@ -92,6 +92,18 @@ class SyncDeletionStateStorageTest {
     }
 
     @Test
+    fun `removing several history records keeps a newer deletion of the same song`() {
+        store.addRecentPlayDeletions(listOf(recent(1, 10), recent(2, 10), recent(3, 10)))
+        val seen = store.getRecentPlayDeletions().filter { it.songId != 3L }.toSet()
+        store.addRecentPlayDeletions(listOf(recent(2, 20)))
+        store.removeRecentPlayDeletions(seen)
+        assertEquals(mapOf(2L to 20L, 3L to 10L), store.getRecentPlayDeletions().associate { it.songId to it.deletedAt })
+        assertEquals(3L, store.getSyncMutationVersion())
+        store.removeRecentPlayDeletions(seen)
+        assertEquals("nothing left to remove", 3L, store.getSyncMutationVersion())
+    }
+
+    @Test
     fun `legacy history source labels normalize through read add guarded replace and removal`() {
         prefs.values["recent_play_deletions"] = """[{"songId":7,"album":"Netease","deletedAt":20,"deviceId":"legacy"}]"""
         assertEquals(listOf(recent(7, 20, "legacy")), store.getRecentPlayDeletions())

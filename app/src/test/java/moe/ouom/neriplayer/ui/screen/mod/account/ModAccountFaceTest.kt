@@ -15,9 +15,12 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.mod.account.ModAccountCard
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModLoginSpec
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
@@ -88,6 +91,14 @@ class ModAccountFaceTest {
         card = ModAccountCard(badge = "Plus")
         rule.onNodeWithText("Plus").assertIsDisplayed()
         rule.onNodeWithText("到期", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theIconOfTheSourceStandsInForItsFirstLetter() {
+        rule.setContent { MaterialTheme { ModSourceFace(mod, 44.dp) } }
+        rule.onNodeWithText("示").assertIsDisplayed()
+        mod = mod.copy(contributions = ModContributions(source = ModSourceSpec("示例平台", icon = ModIcon(listOf(ModIconLayer("M4 4h16v16h-16z"))))))
+        rule.onNodeWithText("示").assertDoesNotExist()
     }
 
     @Test

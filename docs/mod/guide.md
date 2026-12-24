@@ -308,7 +308,7 @@ async album(id, page) {
 
 从搜索结果、歌曲菜单和播放页都能进到这两页，样子和应用自带的一样。一首歌有几位歌手时，应用先让用户选一位。`tabs` 最多 8 个，写法和 `searchKinds` 一样，不写就是歌曲和专辑。
 
-`album()` 和 `playlist()` 除了歌，还可以在第一页带上头部的内容，没写的保持列表里的样子。专辑可以写 `title`、`artist`、`artists`、`coverUrl`、`description`、`songCount`、`date` 和 `badges`；歌单可以写 `title`、`description`、`coverUrl`、`songCount`、`creator`、`playCount`、`saved` 和 `editable`。
+`album()` 和 `playlist()` 除了歌，还可以在第一页带上头部的内容，没写的保持列表里的样子。专辑可以写 `title`、`artist`、`artists`、`coverUrl`、`description`、`songCount`、`date` 和 `badges`；歌单可以写 `title`、`description`、`coverUrl`、`songCount`、`creator`、`playCount`、`saved` 和 `editable`。`description` 不占列表的位置，用户在右上角菜单的“详情”里看，没写就没有这一项。旧版应用把它放在歌曲上面，要分清时用 `neri.has('source.about.sheet')`。
 
 自己的页面里也能打开它们，见[打开别的页面](./pages.md#6-打开别的页面)。
 
@@ -587,7 +587,7 @@ delete: (id) => postJson(`/playlists/${id}/delete`, {}),
 | 写了 | 界面上多出 |
 |---|---|
 | `create` | 媒体库里这个音源的页面上，新建歌单的按钮 |
-| `add`（还要有 `playlists`） | 歌曲菜单里的“添加到……歌单”，任何来源的歌都有这一项 |
+| `add`（还要有 `playlists`） | “添加到歌单”的窗口里多出这个音源的一组，任何来源的歌都能加。多选歌曲时在菜单里 |
 | `remove` | 歌单里多选以后的移出，应用会先请用户确认 |
 | `rename` | 歌单菜单里的重命名，名字和简介一起改 |
 | `delete` | 歌单菜单里的删除，应用会先请用户确认 |

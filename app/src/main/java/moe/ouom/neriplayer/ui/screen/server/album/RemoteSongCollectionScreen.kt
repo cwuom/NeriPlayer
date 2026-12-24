@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.screen.server.album
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -55,7 +54,6 @@ import moe.ouom.neriplayer.ui.component.song.playOrExplain
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
-import moe.ouom.neriplayer.ui.screen.artist.CreatorExpandableText
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
@@ -94,7 +92,7 @@ internal class RemoteSongCollection(
     val onRemove: ((songs: List<SongItem>, onAgreed: () -> Unit) -> Unit)? = null,
     /** 模组整理歌单时看到的来源和标识 */
     val shown: ShownPlaylist = ShownPlaylist("server", key, title),
-    /** 来源给了更多介绍时不为空，头部换成一项一项的，简介排在歌曲上面 */
+    /** 来源给了更多介绍时不为空，头部换成一项一项的，简介放在菜单的“详情”里 */
     val about: RemoteCollectionAbout? = null,
     /** 顶栏上菜单前面的按钮，例如收藏 */
     val actions: @Composable () -> Unit = {},
@@ -163,10 +161,9 @@ internal fun RemoteSongCollectionScreen(
     val current = rememberPlayingSongLookup(currentSong)
     val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }
     val playingIndex = current.rememberFirstIndexIn(songs)
-    val description = collection.about?.description?.ifBlank { null }
-    fun locatePlaying() {
-        scope.launch { listState.animateScrollToItem(playingIndex + if (description == null) 2 else 3) }
-    }
+    val details = rememberCollectionDetails(location, server?.title ?: collection.title, collection.about)
+    // 歌曲上面是头部和播放按钮两项
+    fun locatePlaying() { scope.launch { listState.animateScrollToItem(playingIndex + 2) } }
     LaunchedEffect(albumIndex) { selectedKeys = selectedKeys.intersect(albumIndex.queueIndices.keys) }
     fun exitSelection() { selectionMode = false; selectedKeys = emptySet() }
     fun toggleSelection(song: SongItem) {
@@ -219,6 +216,7 @@ internal fun RemoteSongCollectionScreen(
                 onDownloadAll = { download(allSongs) }, onAddToPlaylist = { exportSongs = allSongs },
                 onRefresh = collection.onRefresh, onDownloads = { showDownloads = true },
                 more = { close ->
+                    details.MenuItem(close)
                     server?.MenuItems(close)
                     collection.menu(close)
                 }
@@ -251,11 +249,11 @@ internal fun RemoteSongCollectionScreen(
                 onPlayInOrder = { play(false) }, onShufflePlay = { play(true) },
                 onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
                 onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
-                onExportToLocalPlaylist = { exportSongs = allSongs }
+                onExportToLocalPlaylist = { exportSongs = allSongs },
+                onEnterSelection = { selectedKeys = emptySet(); selectionMode = true }
             )
         },
         content = {
-            if (description != null) aboutItem(description)
             itemsIndexed(songs, key = { _, song -> song.stableKey() }, contentType = { _, _ -> "local_playlist_song" }) { index, song ->
                 val key = song.stableKey()
                 PlaylistModernSongRow(
@@ -283,6 +281,7 @@ internal fun RemoteSongCollectionScreen(
         },
         overlays = {
             server?.Dialogs()
+            details.Sheet()
             if (showDownloads) {
                 val tasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
                 BatchDownloadManagerSheet(tasks, onDismiss = { showDownloads = false })
@@ -292,10 +291,6 @@ internal fun RemoteSongCollectionScreen(
             }
         }
     )
-}
-
-private fun LazyListScope.aboutItem(description: String) = item(key = "album-about", contentType = "about") {
-    CreatorExpandableText(description, collapsedMaxLines = 3, Modifier.padding(horizontal = 20.dp, vertical = 10.dp))
 }
 
 /** 歌曲后面的一项：没取到时可以重试，还有下一页时接着取，什么也没有时说一声 */

@@ -25,7 +25,7 @@ import moe.ouom.neriplayer.ui.playback.visual.mod.modIconVector
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsGroup
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.MoreOptionsItem
 
-/** [itemId] 为空的是应用替模组音源加的“添加到歌单” */
+/** [itemId] 为空的是应用替模组音源加的“添加到歌单”，只有选中几首歌时才有 */
 internal data class ModMenuEntry(
     val modId: String, val modName: String, val itemId: String?, val title: String, val icon: ImageVector? = null
 )
@@ -46,12 +46,8 @@ internal fun modPlaylistTargets(mods: List<InstalledMod>): List<InstalledMod> = 
         (source.login == null || mod.accountName != null && !mod.accountExpired)
 }
 
-/** 能加进模组歌单里的歌。歌单、专辑和歌手不是歌，没有这一项 */
-private fun songsOf(subject: ModSubject): List<SongItem> = when (subject) {
-    is ModSubject.Song -> listOf(subject.song)
-    is ModSubject.Songs -> subject.songs
-    is ModSubject.Collection -> emptyList()
-}
+/** 一首歌从“添加到歌单”的窗口里加，不在每首歌的菜单里各占一项。多选没有那个窗口，留在菜单里 */
+private fun songsOf(subject: ModSubject): List<SongItem> = (subject as? ModSubject.Songs)?.songs.orEmpty()
 
 /** 模组给 [subject] 加的操作，点了以后做什么由 [draw] 接到各自的菜单上 */
 @Composable

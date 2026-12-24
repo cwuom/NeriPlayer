@@ -47,7 +47,7 @@
 | `lyric` | 播放页的歌词，下载时一起存下来 | 没有歌词 |
 | `login`、`neri.account` | 设置 → 第三方平台登录，以及需要登录时弹出的窗口 | 不能登录 |
 | `playlists`、`savedAlbums`、`savedArtists`、`radio` 其中一个 | 媒体库里你的那个标签 | 媒体库里没有你的内容 |
-| `create`、`add`、`remove`、`rename`、`delete` | 新建歌单的按钮、歌曲菜单里的“添加到歌单”、歌单的菜单和多选 | 歌单只能看 |
+| `create`、`add`、`remove`、`rename`、`delete` | 新建歌单的按钮、“添加到歌单”里这个音源的一组、歌单的菜单和多选 | 歌单只能看 |
 | `like`、`liked`、`save` | 红心，歌单、专辑和歌手页的收藏按钮 | 只收藏在应用里，不告诉平台 |
 | `comments`、`comment`、`likeComment` | 播放页的评论 | 没有评论，或者只能看 |
 | `link`、`linkHosts`、`open` | 分享菜单，粘贴到搜索框里的链接 | 分享的只有歌名，链接认不出来 |
@@ -328,7 +328,7 @@ const toCard = (user) => ({
 
 **`more: true` 要和 `exploreMore` 一起写。** 应用用分区的 `id` 来问下一页，没有 `id` 的分区点不开。
 
-**列表里不用给全。** 专辑和歌单在列表里只要有编号、名字和封面。点开以后，`album()` 和 `playlist()` 可以在第一页把介绍、日期、歌曲数量一起带回来，应用会补到页面顶部。从链接打开时只有一个编号，全靠这一步：
+**列表里不用给全。** 专辑和歌单在列表里只要有编号、名字和封面。点开以后，`album()` 和 `playlist()` 可以在第一页把介绍、日期、歌曲数量一起带回来。日期和数量补到页面顶部，介绍放在菜单的“详情”里。从链接打开时只有一个编号，全靠这一步：
 
 ```js
 album: async (id, page) => {
@@ -372,7 +372,7 @@ neri.ui.page({ id: 'mine', title: '媒体库', load: loadLibrary })
 neri.ui.tab({ place: 'library', page: 'mine', source: true })
 ```
 
-`source: true` 让页面留在音源的那个标签里。`playlists`、`create`、`add` 这些照样要写在 `neri.source` 里，歌曲菜单里的“添加到歌单”靠的是它们。没有登录时，应用会在页面上方显示登录的提示，页面里不用再写一遍。
+`source: true` 让页面留在音源的那个标签里。`playlists`、`create`、`add` 这些照样要写在 `neri.source` 里，“添加到歌单”里你这个音源的那一组靠的是它们。没有登录时，应用会在页面上方显示登录的提示，页面里不用再写一遍。
 
 ## 什么时候说话
 

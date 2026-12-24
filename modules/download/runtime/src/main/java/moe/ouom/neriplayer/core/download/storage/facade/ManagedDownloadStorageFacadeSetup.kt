@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.work.WorkManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.*
@@ -82,7 +83,8 @@ internal class ManagedDownloadStorageBootstrap(
                                 terminalTemporaryWriteRecovery.externalSignalRequiredCount
                     )
                 }.onFailure { error ->
-                    NPLogger.w(TAG, "后台初始化下载存储失败: ${error.message}", error)
+                    if (error is CancellationException) throw error
+                    NPLogger.w(TAG, "后台初始化下载存储失败: ${error.javaClass.simpleName}")
                 }.getOrDefault(StartupRecoveryResult())
             }
             startupRecovery.record(result)
@@ -137,7 +139,9 @@ internal class ManagedDownloadStorageBootstrap(
     internal fun schedulePendingAudioWriteCleanup(context: Context) {
         val appContext = context.applicationContext
         snapshotScope.launch {
-            artifactRecovery.cleanupPendingAudioWrites(appContext)
+            tryDownloadStorageRecovery("清理待提交音频") {
+                artifactRecovery.cleanupPendingAudioWrites(appContext)
+            }
         }
     }
 
@@ -151,10 +155,12 @@ internal class ManagedDownloadStorageBootstrap(
         return artifactRecovery.cleanupUnfinalizedDownloadArtifacts(context)
     }
 
-    internal fun scheduleUnfinalizedDownloadArtifactCleanup(context: Context) {
+    internal fun scheduleUnfinalizedDownloadArtifactCleanup(context: Context): Job {
         val appContext = context.applicationContext
-        snapshotScope.launch {
-            val result = artifactRecovery.cleanupUnfinalizedDownloadArtifacts(appContext)
+        return snapshotScope.launch {
+            val result = tryDownloadStorageRecovery("清理未完成下载") {
+                artifactRecovery.cleanupUnfinalizedDownloadArtifacts(appContext)
+            } ?: return@launch
             if (result.hasRecoveredEntries) {
                 startupRecovery.publish(result)
             }

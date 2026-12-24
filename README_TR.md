@@ -328,14 +328,18 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 
 ### Modlar: kendinizden bir şey ekleyin
 
-Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.js` dosyasıdır ve bir anahtarla açılır.
+Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun, ana sayfayı kendi sayfanızla değiştirin veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.zip` veya `.js` dosyasıdır. Kurun ve bir anahtarla açın.
 
 <img src="docs/images/readme/mods-en.webp" width="100%" alt="Her birinde hazır gelen tek bir mod açık olan üç oynatıcı sayfası: kutup ışığı, dilek fenerleri ve yıldızlı gökyüzü" />
 
 - **On biri hazır gelir**: kar, kutup ışığı, yıldızlı gökyüzü, dökülen yapraklar, havai fişek, dilek fenerleri ve bayramlarda simgeleri değiştiren Festivals
 - **LX Music kaynak betikleri çalışır**: özel kaynakları dosyadan veya bağlantıdan içe aktarın. Uygulama hiçbir betik içermez ve önermez
-- **İzinlere siz karar verirsiniz**: her site ve her izin kurulumdan önce listelenir, istemediğinizi kapatırsınız. Modlar ağ ve dosya erişimi olmayan ayrı bir süreçte çalışır, oturum bilgilerinizi göremez
-- **Telefonda düzenlenir**: kodu açın, değiştirin, kaydedin, sonucu hemen görün
+- **Eklediğiniz kaynak, hazır gelenler gibi çalışır**: arama, sanatçı sayfaları, albümler, yorumlar ve kendi kalite seçenekleri olabilir; beğeniler ve listeler hesapla eşitlenir. Bir şarkı yalnızca önizlemeyse veya üyelik istiyorsa kaynak nedenini söyler
+- **Yalnızca görünüm değil**: kapağı sürükleyince sonraki şarkıya nasıl geçileceği, şarkı sözüne çift dokununca ne olacağı, telefonun nasıl titreşeceği, bas ve yankı miktarı, hatta kendi sayfanız modlarla eklenebilir. [41 örnek](./docs/mod/README_EN.md#examples) kurulmaya hazır (İngilizce)
+- **İzinlere siz karar verirsiniz**: her site ve her izin kurulumdan önce listelenir, istemediğinizi kapatırsınız. Modlar ağ ve dosya erişimi olmayan ayrı bir süreçte çalışır, oturum bilgilerinizi göremez. Kurulduktan sonra ne yaptıkları **Etkinlik** bölümünde yazar
+- **Telefonda yazılır**: yeni mod oluştururken uygulama adım adım yol gösterir, düzenleyici kodu tamamlar ve denetler, isterseniz yapay zekâ da yazabilir. Kaydedin, sonucu hemen görün. Büyük bir modu birkaç dosyaya bölebilir, resimleri ve çevirileriyle tek bir ZIP olarak paylaşabilirsiniz
+
+Başkasının yazdığı modu kurmak üç adımdır: **Ayarlar → Modlar** sayfasını açın, dosyadan veya bağlantıdan yüklemeyi seçin, istediği izinlere bakıp kurun.
 
 Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama görülmedi; kullanılmayan modlar süreç tutmaz. Kullanım için [kılavuza](./docs/user-guide_TR.md#modları-kullanma), kendi modunuzu yazmak için [geliştirici belgelerine](./docs/mod/README_EN.md) (İngilizce) bakın.
 
@@ -364,6 +368,12 @@ Hayır. Telefonunuzdaki şarkılar ve herkese açık YouTube Music içerikleri h
 **Hesabım ve dinleme geçmişim nereye gidiyor?**<br>
 Varsayılan olarak telefonunuzda kalır. Uygulamada reklam, analiz veya çökme bildirimi SDK'sı yoktur. Senkronizasyonu açarsanız çalma listeleri ve istatistikler yalnızca kendi GitHub deponuza veya WebDAV alanınıza yazılır, geliştiricinin sunucusundan geçmez. Uzaktaki dosya uçtan uca şifrelenmez, bu yüzden özel bir yerde saklayın. Ayrıntılar [Gizlilik](./docs/user-guide_TR.md#gizlilik) bölümündedir.
 
+**LX Music kaynağını nasıl içe aktarırım?**<br>
+**Ayarlar → Modlar → LX Music sources** sayfasını açıp dosyadan veya bağlantıdan içe aktarın. Keşfet sayfasına onun sekmesi eklenir. Uygulama hiçbir kaynak betiği içermez ve önermez.
+
+**Başkalarının yazdığı modlar güvenli mi?**<br>
+Modlar NetEase Cloud Music, Bilibili ve YouTube Music oturum bilgilerinizi göremez, telefonunuzdaki dosyaları okuyamaz ve her izin için onayınız gerekir. Yine de ağ izni olan bir mod, görmesine izin verdiğiniz bilgiyi dışarı gönderebilir. Yalnızca güvendiklerinizi kurun, gereksiz izinleri kapatın. [Nasıl karar verilir](./docs/user-guide_TR.md#modları-kullanma)
+
 **Uygulamadan çıkınca müzik duruyor, ne yapabilirim?**<br>
 Büyük olasılıkla sistem pil tasarrufu için uygulamayı kapatmıştır. Telefon ayarlarından NeriPlayer'ın arka planda çalışmasına izin verin ve pil kullanımını kısıtlamasız yapın.
 
@@ -385,7 +395,7 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 - **Mod yazmak**: [geliştirici belgeleri](./docs/mod/README_EN.md) (İngilizce)
 - **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 
-**Yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın.
+**Uygulamanın kendisine yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın. Kendi kullanacağınız kaynağı mod olarak yazabilirsiniz, uygulamayı değiştirmek gerekmez.
 
 Sırada video oynatma ve mevcut platformlar için daha fazla hesap özelliği var. Mevcut özelliklerle ilgili issue'lar ve pull request'ler ile kullanım deneyimleriniz memnuniyetle karşılanır.
 

@@ -47,7 +47,7 @@
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
     'source.searchKinds', 'source.tags', 'songs.badges',
-    'source.refused', 'source.qualities',
+    'source.refused', 'source.qualities', 'source.add.sheet', 'source.about.sheet',
     'ui.snackbar', 'ui.home', 'ui.homeSections', 'ui.card', 'ui.blocks', 'ui.dialog.blocks', 'menu.targets',
     'packages', 'assets', 't',
   ])

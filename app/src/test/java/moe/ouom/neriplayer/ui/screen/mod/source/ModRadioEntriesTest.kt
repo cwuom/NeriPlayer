@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -20,12 +21,17 @@ import moe.ouom.neriplayer.core.mod.source.ModRadioStation
 import moe.ouom.neriplayer.core.mod.source.ModSourceActions
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.source.ModRadio
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.tab.explore.LocalShelfRows
+import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
+import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -97,6 +103,24 @@ class ModRadioEntriesTest {
         rule.onNodeWithText("开始漫游").performClick()
         assertEquals(ModRadioMode("a.b"), state.value.mode)
         assertEquals(listOf("start", "start"), done)
+    }
+
+    /** 图标占满封面的位置，文字才和下面的歌单对得齐 */
+    @Test
+    fun theRowLinesUpWithThePlaylistsBelowIt() {
+        rule.setContent {
+            NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "885522", uiStyle = UiStyle.Clean, animateColors = false) {
+                CompositionLocalProvider(LocalShelfRows provides true) {
+                    Column {
+                        ModRadioRow(mods, "a.b", offline)
+                        ModPlaylistRow(ModPlaylist("a.b", "1", "我的歌单", songCount = 1), false) {}
+                    }
+                }
+            }
+        }
+        val (radio, playlist) = listOf("开始漫游", "我的歌单").map { rule.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().left.value }
+        assertEquals("the margin, a cover and the gap", 104f, radio, 0.6f)
+        assertEquals(playlist, radio, 0.6f)
     }
 
     @Test

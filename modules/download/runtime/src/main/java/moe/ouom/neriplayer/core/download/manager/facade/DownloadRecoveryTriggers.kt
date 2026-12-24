@@ -259,12 +259,7 @@ internal class DownloadRecoveryTriggers(
                         failedCount = 1
                     )
                 }.getOrElse { error ->
-                    NPLogger.w(
-                        TAG,
-                        "迁移后 pending artifact 收敛失败，保留凭据等待重试: " +
-                            error.message,
-                        error
-                    )
+                    NPLogger.w(TAG, "迁移后清理未完成下载失败，保留凭据等待重试: ${error.javaClass.simpleName}")
                     StartupRecoveryResult(failedCount = 1)
                 }
                 if (!admission.isDownloadAdmissionTicketCurrent(appContext, admissionTicket)) {

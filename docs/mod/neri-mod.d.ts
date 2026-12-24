@@ -30,7 +30,7 @@ declare namespace Neri {
     | 'library.edit' | 'library.saved' | 'history' | 'downloads' | 'collect' | 'platform.collections'
     | 'permissions' | 'settings.request' | 'ui.vibrate' | 'ui.sound' | 'player.volume'
     | 'gesture' | 'ui.show'
-    | 'ui.page' | 'ui.button' | 'ui.tab' | 'ui.tab.source' | 'ui.page.look' | 'ui.blocks'
+    | 'ui.page' | 'ui.button' | 'ui.tab' | 'ui.tab.source' | 'ui.page.look' | 'source.add.sheet' | 'source.about.sheet' | 'ui.blocks'
     | 'ui.home' | 'ui.homeSections'
     | 'ui.card' | 'menu.targets'
     | 'packages' | 'assets' | 't'

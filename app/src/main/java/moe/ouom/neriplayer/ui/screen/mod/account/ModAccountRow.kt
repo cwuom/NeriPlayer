@@ -25,7 +25,6 @@ import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
-import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.ModRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.SettingsAccountCardSurface
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -48,7 +47,7 @@ internal fun ModAccountCards() {
             SettingsAccountCardSurface(padding = PaddingValues(horizontal = 4.dp, vertical = 10.dp)) {
                 Column {
                     ModAccountRow(
-                        mod, { ModAvatar(mod.id, mod.contributions.source?.name.orEmpty(), AvatarSize) }, onLogin = { loginId = mod.id },
+                        mod, { ModSourceFace(mod, AvatarSize) }, onLogin = { loginId = mod.id },
                         titleStyle = MaterialTheme.typography.titleMedium
                     )
                     ModSyncRows(mod, Modifier.width(AvatarSize))

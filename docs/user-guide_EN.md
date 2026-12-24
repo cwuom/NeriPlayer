@@ -123,7 +123,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
   - Requires sign-in and a network connection.
   - The entry is hidden when playback falls back to Bilibili or local audio.
 - **Category browsing**: local, favorites, NetEase Cloud Music, YouTube Music, and Bilibili entries. YouTube Music can be disabled entirely, and Bilibili music can be hidden from the home page alone.
-- **Home discovery**: the domestic home shows charts, daily picks, and radar playlists. To choose which types of YouTube Music recommendations appear on the international home, open **Home & startup → Your recommendations** and toggle tracks, playlists, albums, or artists. Each home keeps its own layout.
+- **Home discovery**: the domestic home shows charts, daily picks, and radar playlists. To choose which types of YouTube Music recommendations appear on the international home, open **Home and library → Your recommendations** and toggle tracks, playlists, albums, or artists. Each home keeps its own layout.
 - **Search**: per-platform search, with paging on NetEase Cloud Music, Bilibili, and YouTube Music.
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
@@ -171,6 +171,21 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Playback candidates**: the host can share up to 3 candidates; listeners resolve them with their own quality policy first.
 
 - **LAN Listen Together** lets devices on the same Wi-Fi discover rooms or join by address. Manage rooms from the speaker button in the player, Now Playing → More, or Settings → Listen Together. The host can share audio, cover art, and lyrics. Members can play and pause by default. The Progress permission controls both skipping and seeking and is enabled by default. They can see the room volume and adjust their own device volume and timing offset. If the host grants volume control, members can also drag the room volume slider to adjust all devices together or change just the host device’s volume. Permission settings are saved on the host device. LAN rooms run separately from cloud rooms and currently do not support USB exclusive output. See the [module documentation](../modules/ltwlan/README.md).
+
+### 🧩 Mods
+
+- **One file is one mod**: install a `.zip` or `.js` file from storage or a link under Settings → Mods. One switch turns it on, and you can disable or uninstall it at any time.
+- **Eleven are built in**: LX Music sources, Festivals, Snowfall, Falling petals, Drizzle, Fireflies, Fireworks, Sky lanterns, Aurora, Starry sky and Cover ripple.
+- **What they can change**:
+  - Content: music sources, lyrics, search results, the queue, song details, playlists and Home recommendations, or all of Home.
+  - Looks: the dynamic background, visual effects, how the cover moves when the song changes, icons, the theme color and app texts.
+  - Controls: gestures, vibration, volume, and sound processing such as bass and reverb.
+  - Interface: menu items, dialogs, messages at the bottom of the screen, pages of their own, buttons and tabs in the top bar, and cards on Home, in playlists and in the player.
+- **Playlists and accounts**: with your consent a mod can read and change local playlists, see your listening history and downloads, and read and change playlists in your NetEase Cloud Music, Bilibili and YouTube Music accounts. It never gets your credentials.
+- **Permissions**: listed one by one before installation and adjustable later. An update that wants more asks first, and Activity shows what a mod has done.
+- **Write your own**: a guide for new mods, an editor with completion, checks and trial runs, and a connection for AI apps. A mod can have several files, and you share it as one exported ZIP.
+
+See [Using mods](#using-mods) for how to use them and what to look out for.
 
 ### 🛟 Stability and diagnostics
 
@@ -220,6 +235,12 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - Now Playing metadata and lyric completion.
 - No login, playback, or library pages.
 
+### Sources from mods
+
+- A source you installed or wrote appears in Explore, Library and search. If it needs an account, sign in under Settings → Accounts.
+- If a source lets you add songs to its playlists, it has a group of its own at the top of "Add to playlist" on the player page. Open it to pick a playlist or make a new one. For several songs, select them first and use the menu.
+- Each mod decides what it can search and play and whether its playlists can be changed. The app ships and recommends no sources, see [Using mods](#using-mods).
+
 ### Local Audio
 
 - Share / open import, device and folder scanning, and playback.
@@ -263,7 +284,7 @@ See the [API contract](./music-server-api.md) for protocol and client behavior (
 
 ## Using mods
 
-A mod is a single `.js` file. It can add a music source, change backgrounds and icons, add visual effects, and rewrite lyrics or app texts. Find them under Settings → Mods.
+A mod is one `.zip` or `.js` file. It can add a music source, change backgrounds and icons, add visual effects, rewrite lyrics or app texts, and bring gestures, vibration and pages of its own. It can even replace Home. Find them under Settings → Mods.
 
 **Bundled mods**
 
@@ -276,8 +297,8 @@ They come with the app. LX Music sources and Festivals are on by default, the ot
 **Installing a mod someone else wrote**
 
 1. Choose From a file or From a link.
-2. The sheet lists every permission it asks for and every website it can reach. Go through them and turn off what you do not want to give.
-3. Tap Install. You can change permissions, disable or uninstall the mod on its page at any time.
+2. The sheet lists every permission it asks for, every website it can reach and, for a ZIP, the files inside. Go through them and turn off what you do not want to give.
+3. Tap Install. You can change permissions, disable or uninstall the mod on its page at any time. Uninstalling also deletes its saved data, settings and sign-in. Songs from it stay in your playlists but can no longer play.
 
 If an update asks for more permissions, it waits for your answer first.
 
@@ -286,13 +307,36 @@ While you use a mod and it needs a permission that is off, the app asks whether 
 **How to judge a mod**
 
 - A mod that only changes the look does not need network access. If it asks for it, find out why
-- "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
+- "Can reach any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
 - Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
 - To see what a mod has done since you installed it, open **Activity** on its page. It lists the sites it reached, the playlists it changed and what was refused, in order of time
 
+**What the common permissions mean**
+
+Permissions that only change the look, such as effects, icons and the theme color, are safe to give. The ones below touch your content or accounts and deserve a closer look. All others are explained when you are asked for them:
+
+| Permission | What it allows | When to give it |
+|---|---|---|
+| Internet access | Reach the websites listed. "Can reach any website" means anywhere | For features that need the network, such as sources and sync |
+| Account sign-in | It receives the account name and password you type into its sign-in form | Only to an author you trust, once you know which platform you are signing in to |
+| Read your listening history | What you played, on which day and for how long | To mods that make statistics. If it also has network access, consider whether it might send this away |
+| See your platform accounts, change your platform accounts | Read or change your playlists on NetEase Cloud Music, Bilibili and YouTube Music | To keep playlists in step across platforms. It never gets your credentials, and it asks every time before removing or unliking songs |
+| Change your playlists | Create, rename and sort playlists, add and remove songs | To mods that tidy up playlists. Deleting a playlist always asks first |
+| Replace interface text | Rewrite texts in the app, including button labels | To translations and similar mods. The pages for managing and authorizing mods are not affected |
+| Take over Home | Show its own page as Home, or decide the order of its parts | When you want a different Home. "Use the app's own Home" is in the title bar and in Settings, and your Home settings are kept |
+| Open a port, port for the local network | Let other apps on the phone, or devices on the same Wi-Fi, use the mod | For a web remote or shortcuts, and only on networks you trust |
+
+**When a mod has taken over Home**
+
+With the permission to take over Home, a mod can show its own page there. The Home options in Settings are then greyed out. A note above them says which mod is in charge, and its own settings are listed below. Tap "Use the app's own Home" to go back. Disabling or uninstalling the mod, or taking the permission away, does the same, and your earlier Home settings are still there. A mod that only changes the order leaves these options usable.
+
+**When a source says a song cannot play**
+
+Some sources tell you the reason: only a clip is available, a membership is required, or the song is not offered in your region. There may be a button that signs you in or opens an explanation. A song marked as a clip is never cached as the full song. The mod writes these messages, the app only shows them.
+
 **Ordering sources**
 
-Long-press a source tab in Explore and drag it to change the order. Several mod sources can be ordered the same way. Explore opens on the first one. The same order is under Settings → Home & startup → Explore source order.
+Long-press a source tab in Explore and drag it to change the order. Several mod sources can be ordered the same way. Explore opens on the first one. The same order is under Settings → Home and library → Explore source order.
 
 **Editing the source**
 

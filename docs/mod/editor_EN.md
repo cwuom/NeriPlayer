@@ -158,7 +158,7 @@ Then just say what you want, for example "Write a NeriPlayer mod that adds a men
 | `mod_read` | Reads one of the files, a long one in several parts. It can also give an outline of the whole mod |
 | `mod_files` | The files of a mod and their sizes |
 | `mod_check` | Checks a mod without installing or running it |
-| `mod_write` | Submits a whole mod, or only the files that are new or changed, to install or update it |
+| `mod_write` | Submits a whole mod, or only the files that are new or changed, to install or update it. A file with the content `null` is deleted |
 | `mod_edit` | Replaces pieces of one or several files, then updates |
 | `mod_rename_file` | Renames or moves a file and changes every place that uses it |
 | `mod_delete_file` | Deletes a file nobody needs. It refuses while other files still use it and names them |
