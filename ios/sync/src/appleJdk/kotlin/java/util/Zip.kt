@@ -58,6 +58,9 @@ class CRC32 {
 
 class GZIPInputStream(source: InputStream) : ZlibInputStream(source, GZIP_WINDOW)
 
+/** ZIP 里的每一项，没有头和校验。多读进来的那几个字节属于后面一项，用 [leftover] 还回去 */
+internal class RawInflaterStream(source: InputStream) : ZlibInputStream(source, -ZLIB_WINDOW)
+
 class InflaterInputStream(source: InputStream) : ZlibInputStream(source, ZLIB_WINDOW)
 
 /** 两种压缩流只差一个窗口参数 */
@@ -66,6 +69,9 @@ sealed class ZlibInputStream(private val source: InputStream, window: Int) : Inp
     private val input = ByteArray(BUFFER)
     private var pending = 0
     private var position = 0
+
+    /** 上次把给的地方写满了，解好的内容可能还有一截留在 zlib 里。压得很紧时输入早就读完了，要先取完它再要新的 */
+    private var hasMore = false
     private var finished = false
     private var closed = false
     private val single = ByteArray(1)
@@ -79,6 +85,8 @@ sealed class ZlibInputStream(private val source: InputStream, window: Int) : Inp
         if (inflateInit2_(stream.ptr, window, ZLIB_VERSION, sizeOf<z_stream>().toInt()) != Z_OK) throw ZipException("zlib is unavailable")
     }
 
+    internal fun leftover(): ByteArray = input.copyOfRange(position, position + pending)
+
     override fun read(): Int = if (read(single, 0, 1) < 0) -1 else single[0].toInt() and 0xff
 
     override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
@@ -86,7 +94,7 @@ sealed class ZlibInputStream(private val source: InputStream, window: Int) : Inp
         if (closed) throw IOException("stream is closed")
         if (length == 0) return 0
         while (!finished) {
-            if (pending == 0) {
+            if (pending == 0 && !hasMore) {
                 position = 0
                 pending = source.read(input, 0, input.size)
                 if (pending <= 0) throw EOFException("Unexpected end of ZLIB input stream")
@@ -99,13 +107,14 @@ sealed class ZlibInputStream(private val source: InputStream, window: Int) : Inp
 
     private fun step(bytes: ByteArray, offset: Int, length: Int): Int = input.usePinned { source ->
         bytes.usePinned { target ->
-            stream.next_in = source.addressOf(position).reinterpret()
+            stream.next_in = source.addressOf(if (pending == 0) 0 else position).reinterpret()
             stream.avail_in = pending.convert()
             stream.next_out = target.addressOf(offset).reinterpret()
             stream.avail_out = length.convert()
             val result = inflate(stream.ptr, Z_NO_FLUSH)
             position += pending - stream.avail_in.toInt()
             pending = stream.avail_in.toInt()
+            hasMore = stream.avail_out == 0u
             when (result) {
                 Z_STREAM_END -> finished = true
                 Z_OK, Z_BUF_ERROR -> Unit
@@ -115,16 +124,26 @@ sealed class ZlibInputStream(private val source: InputStream, window: Int) : Inp
         }
     }
 
-    override fun close() {
+    /** 只还掉自己占的内存，来源还要接着读 */
+    internal fun release() {
         if (closed) return
         closed = true
         inflateEnd(stream.ptr)
         nativeHeap.free(stream)
+    }
+
+    override fun close() {
+        if (closed) return
+        release()
         source.close()
     }
 }
 
-class GZIPOutputStream(private val target: OutputStream) : OutputStream() {
+class GZIPOutputStream(target: OutputStream) : ZlibOutputStream(target, GZIP_WINDOW)
+
+internal class RawDeflaterStream(target: OutputStream) : ZlibOutputStream(target, -ZLIB_WINDOW)
+
+sealed class ZlibOutputStream(private val target: OutputStream, window: Int) : OutputStream() {
     private val stream = nativeHeap.alloc<z_stream>()
     private val output = ByteArray(BUFFER)
     private var closed = false
@@ -133,8 +152,8 @@ class GZIPOutputStream(private val target: OutputStream) : OutputStream() {
         stream.zalloc = null
         stream.zfree = null
         stream.opaque = null
-        val result = deflateInit2_(stream.ptr, Z_DEFAULT_COMPRESSION, Z_DEFLATED, GZIP_WINDOW, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, sizeOf<z_stream>().toInt())
-        if (result != Z_OK) throw ZipException("gzip is unavailable")
+        val result = deflateInit2_(stream.ptr, Z_DEFAULT_COMPRESSION, Z_DEFLATED, window, 8, Z_DEFAULT_STRATEGY, ZLIB_VERSION, sizeOf<z_stream>().toInt())
+        if (result != Z_OK) throw ZipException("zlib is unavailable")
     }
 
     override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
@@ -155,7 +174,7 @@ class GZIPOutputStream(private val target: OutputStream) : OutputStream() {
             }
             if (produced > 0) target.write(output, 0, produced)
             if (result == Z_STREAM_END) break
-            if (result != Z_OK && result != Z_BUF_ERROR) throw ZipException("gzip failed")
+            if (result != Z_OK && result != Z_BUF_ERROR) throw ZipException("compression failed")
         } while (stream.avail_out == 0u || (mode == Z_FINISH))
     }
 
