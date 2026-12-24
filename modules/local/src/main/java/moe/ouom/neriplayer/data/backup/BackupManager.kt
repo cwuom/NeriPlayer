@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncDislikeDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncDislikeEntry
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
+import moe.ouom.neriplayer.data.stats.insight.TrackMatches
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -280,7 +281,8 @@ class BackupManager internal constructor(
                     importPlaybackStats(
                         playbackStatsRepo = playbackStatsRepo,
                         statistics = content.statistics,
-                        playbackStatsClearedAt = backupData.playbackStatsClearedAt
+                        playbackStatsClearedAt = backupData.playbackStatsClearedAt,
+                        playlistRepo = playlistRepo
                     )
                     // 名单放在歌单恢复之后：mergeRestoredPlaylists 内部可能抛错，
                     // 名单写早了会在歌单失败时留下一份「半导入」的数据
@@ -513,7 +515,8 @@ class BackupManager internal constructor(
     private suspend fun importPlaybackStats(
         playbackStatsRepo: PlaybackStatsRepository,
         statistics: SyncPlaybackSource,
-        playbackStatsClearedAt: Long
+        playbackStatsClearedAt: Long,
+        playlistRepo: LocalPlaylistRepository
     ) {
         val hasTracks = statistics.openTracks().use { it.nextPage().isNotEmpty() }
         val hasBuckets = statistics.openBuckets().use { it.nextPage().isNotEmpty() }
@@ -521,7 +524,8 @@ class BackupManager internal constructor(
         playbackStatsRepo.applyMergedStats(
             source = statistics,
             playbackStatsClearedAt = playbackStatsClearedAt.coerceAtLeast(0L),
-            respectLocalClear = false
+            respectLocalClear = false,
+            matches = TrackMatches.of(playlistRepo.playlists.value)
         )
     }
 

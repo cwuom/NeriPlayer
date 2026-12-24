@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.data.sync.runtime.SyncLocalDataApplier
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
+import moe.ouom.neriplayer.data.stats.insight.TrackMatches
 import org.mockito.ArgumentMatchers.*
 import org.mockito.Mockito.*
 
@@ -50,6 +51,8 @@ class SyncLocalHostTest {
     private val snapshotReaderMatcherFallback: () -> SyncData = { SyncData() }
     private fun anyPlaybackStore(): FileSyncPlaybackDatasetStore =
         any(FileSyncPlaybackDatasetStore::class.java) ?: playbackStoreMatcherFallback
+    private fun sameSource(source: SyncPlaybackSource): SyncPlaybackSource = same(source) ?: source
+    private fun anyMatches(): TrackMatches = any(TrackMatches::class.java) ?: TrackMatches.None
     private fun anySnapshotReader(): () -> SyncData = any<() -> SyncData>() ?: snapshotReaderMatcherFallback
     @After fun clearMapper() { CoverUrlMapper.installForTest(null); fixtures.forEach { it.directory.deleteRecursively() } }
 
@@ -325,12 +328,12 @@ class SyncLocalHostTest {
 
         verify(fixture.stats, times(2)).checkCapturedRevision(17L)
         verify(fixture.stats, never()).applySyncSnapshot(any(SyncPlaybackSource::class.java) ?: source, anyLong(), anyLong())
-        verify(fixture.stats, never()).learnMoods(source)
+        verify(fixture.stats, never()).learnMoods(sameSource(source), anyMatches())
 
         `when`(fixture.stats.checkCapturedRevision(17L)).thenReturn(true)
         val offering = SyncDataset(SyncData(), source, 17L, playbackMatchesCaptured = true, playbackOffersMoods = true)
         assertTrue(fixture.store.apply(offering, false, 7L))
-        verify(fixture.stats).learnMoods(source)
+        verify(fixture.stats).learnMoods(sameSource(source), anyMatches())
     }
 
     @Test

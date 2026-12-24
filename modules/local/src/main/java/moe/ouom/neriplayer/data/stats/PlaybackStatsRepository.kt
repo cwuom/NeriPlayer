@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import moe.ouom.neriplayer.data.local.database.store.stats.readListeningReport
 import moe.ouom.neriplayer.data.stats.history.PlaybackHistoryReader
+import moe.ouom.neriplayer.data.stats.insight.TrackMatches
 import moe.ouom.neriplayer.data.stats.insight.TrackMoodExchange
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
@@ -411,8 +412,9 @@ class PlaybackStatsRepository internal constructor(
         }
     }
 
-    /** 记下其他设备认出来的情绪 */
-    suspend fun learnMoods(source: SyncPlaybackSource) = withContext(Dispatchers.IO) { moods.learn(source) }
+    /** 记下其他设备认出来的情绪，旧匹配留下的除外 */
+    suspend fun learnMoods(source: SyncPlaybackSource, matches: TrackMatches) =
+        withContext(Dispatchers.IO) { moods.learn(source, matches) }
 
     suspend fun getStatForTrack(identityKey: String): TrackStat? = withContext(Dispatchers.IO) {
         if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
@@ -492,11 +494,11 @@ class PlaybackStatsRepository internal constructor(
         mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
             access.mergeLegacyBackup(id, syncStats, syncDailyStats, barrier, respectLocalClear)
         }
-        moods.learn(syncStats)
+        moods.learn(syncStats, TrackMatches.None)
     }
 
-    suspend fun applyMergedStats(source: SyncPlaybackSource, playbackStatsClearedAt: Long, respectLocalClear: Boolean = true) {
-        moods.learnAfter(source) { readOnce ->
+    suspend fun applyMergedStats(source: SyncPlaybackSource, playbackStatsClearedAt: Long, respectLocalClear: Boolean = true, matches: TrackMatches = TrackMatches.None) {
+        moods.learnAfter(source, matches) { readOnce ->
             mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
                 access.mergeLegacyBackup(id, readOnce, barrier, respectLocalClear, app)
             }

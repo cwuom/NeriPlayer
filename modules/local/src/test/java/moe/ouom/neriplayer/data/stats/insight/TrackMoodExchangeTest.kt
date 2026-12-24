@@ -20,11 +20,19 @@ import moe.ouom.neriplayer.data.model.insight.MoodShare
 import moe.ouom.neriplayer.data.model.insight.MusicMood
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackMood
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsSyncCounterSnapshot
+import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
+import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
+import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
+import moe.ouom.neriplayer.data.sync.mapping.fromSongItem
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackBucketOrder
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
@@ -61,9 +69,17 @@ class TrackMoodExchangeTest {
         return Device(database, PlaybackStatsRepository(context, store, backgroundScope) { name })
     }
 
-    private suspend fun Device.listen(id: Long) = stats.recordListenDeltaNow(
-        SongItem(id, "Song $id", "Artist", "Netease - Album", 0, 180_000, null), 60_000, 1,
-        scheduleSync = false, eventId = "event-$id", playedAt = 1_704_153_600_000L + id, playedZone = "UTC"
+    private suspend fun Device.listen(id: Long) = listen(SongItem(id, "Song $id", "Artist", "Netease - Album", 0, 180_000, null))
+
+    private suspend fun Device.listen(song: SongItem) = stats.recordListenDeltaNow(
+        song, 60_000, 1,
+        scheduleSync = false, eventId = "event-${song.id}", playedAt = 1_704_153_600_000L + song.id, playedZone = "UTC"
+    )
+
+    /** 一首 B 站的歌，歌词匹配到网易云的 [match] */
+    private fun video(match: String?) = SongItem(
+        7, "Song", "Artist", "Bilibili", 0, 180_000, null,
+        matchedLyricSource = match?.let { MusicPlatform.CLOUD_MUSIC }, matchedSongId = match
     )
 
     private suspend fun Device.tracks(): List<SyncTrackStat> = datasets.newOrderedSink().use { sink ->
@@ -71,12 +87,12 @@ class TrackMoodExchangeTest {
         sink.seal().use { source -> source.openTracks().use { it.nextPage() } }
     }
 
-    private suspend fun Device.sendTo(other: Device) = datasets.newOrderedSink().use { sink ->
+    private suspend fun Device.sendTo(other: Device, library: SyncData = SyncData()) = datasets.newOrderedSink().use { sink ->
         val captured = stats.captureSyncSnapshot(sink)
         sink.seal().use { source ->
             val revision = checkNotNull(other.store.readPrimaryState()).revision
             assertTrue(other.stats.applySyncSnapshot(source, captured.clearedAt, revision))
-            other.stats.learnMoods(source)
+            other.stats.learnMoods(source, TrackMatches.of(library))
         }
     }
 
@@ -210,6 +226,70 @@ class TrackMoodExchangeTest {
         assertEquals(before, tablet.row(key, InsightSource.Netease))
     }
 
+    /** 新匹配和旧匹配的情绪可以一起同步过来；没问过这首歌的设备也不能把旧的当成现在的 */
+    @Test
+    fun `a device that never asked only takes the mood of the current match`() = runTest {
+        val phone = device("phone")
+        phone.listen(video("7"))
+        val key = phone.tracks().single().identityKey
+        val answer = record(InsightSource.Netease, MusicMood.Sad, subject = "7")
+        phone.insights.save(key, answer)
+        phone.insights.save(key, record(InsightSource.Local, MusicMood.Calm))
+        val places = listOf<(SyncSong) -> SyncData>(
+            { SyncData(playlists = listOf(SyncPlaylist(songs = listOf(it)))) },
+            { SyncData(favoritePlaylists = listOf(SyncFavoritePlaylist(songs = listOf(it)))) },
+            { SyncData(recentPlays = listOf(SyncRecentPlay(song = it))) }
+        )
+        for (place in places) for (match in listOf("7", "9", null)) {
+            val tablet = device("tablet")
+            phone.sendTo(tablet, place(SyncSong.fromSongItem(video(match))))
+            val expected = answer.mood.takeIf { match != "9" }
+            assertEquals("$match", expected, tablet.insights.find(key, InsightSource.Netease)?.mood)
+            assertEquals(MusicMood.Calm, tablet.insights.find(key, InsightSource.Local)?.mood?.value?.moods?.single()?.mood)
+        }
+    }
+
+    @Test
+    fun `deleted playlists do not say what a song is matched to`() = runTest {
+        val phone = device("phone")
+        phone.listen(video("9"))
+        val key = phone.tracks().single().identityKey
+        val answer = record(InsightSource.Netease, MusicMood.Sad, subject = "9")
+        phone.insights.save(key, answer)
+        val before = listOf(SyncSong.fromSongItem(video("7")))
+        val library = SyncData(
+            playlists = listOf(SyncPlaylist(songs = before, isDeleted = true)),
+            favoritePlaylists = listOf(SyncFavoritePlaylist(songs = before, isDeleted = true))
+        )
+        val tablet = device("tablet")
+        phone.sendTo(tablet, library)
+        assertEquals(answer.mood, tablet.insights.find(key, InsightSource.Netease)?.mood)
+
+        // 同一首歌在两个歌单里对应着不同的曲目，两边都算
+        val both = library.copy(playlists = listOf(SyncPlaylist(songs = before + SyncSong.fromSongItem(video("9")))))
+        val other = device("other")
+        phone.sendTo(other, both)
+        assertEquals(answer.mood, other.insights.find(key, InsightSource.Netease)?.mood)
+    }
+
+    @Test
+    fun `a restored backup does not bring back the mood of an old match`() = runTest {
+        val phone = device("phone")
+        phone.listen(video("7"))
+        val key = phone.tracks().single().identityKey
+        val answer = record(InsightSource.Netease, MusicMood.Sad, subject = "7")
+        phone.insights.save(key, answer)
+        for (match in listOf("7", "9")) {
+            val restored = device("restored")
+            val matches = TrackMatches.of(listOf(LocalPlaylist(1, "Mine", mutableListOf(video(match)))))
+            datasets.newOrderedSink().use { sink ->
+                phone.stats.captureSyncSnapshot(sink)
+                sink.seal().use { restored.stats.applyMergedStats(it, 0, matches = matches) }
+            }
+            assertEquals(answer.mood.takeIf { match == "7" }, restored.insights.find(key, InsightSource.Netease)?.mood)
+        }
+    }
+
     /** 上次截取的统计会留着复用，情绪变了就不能再用它 */
     @Test
     fun `only a changed mood makes the last capture stale`() = runTest {
@@ -246,12 +326,12 @@ class TrackMoodExchangeTest {
             sink.seal().use { source ->
                 phone.stats.learnMoods(object : SyncPlaybackSource by source {
                     override fun openTracks() = throw IOException("disk full")
-                })
+                }, TrackMatches.None)
                 val cancelled = CancellationException("stopped")
                 val stopped = runCatching {
                     phone.stats.learnMoods(object : SyncPlaybackSource by source {
                         override fun openTracks() = throw cancelled
-                    })
+                    }, TrackMatches.None)
                 }.exceptionOrNull()
                 assertTrue(stopped is CancellationException)
             }

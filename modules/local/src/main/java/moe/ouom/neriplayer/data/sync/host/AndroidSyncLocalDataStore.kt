@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
+import moe.ouom.neriplayer.data.stats.insight.TrackMatches
 import moe.ouom.neriplayer.data.stats.PlaybackStatsCaptureBarrier
 import moe.ouom.neriplayer.data.heartbeat.DislikedSongRepository
 import moe.ouom.neriplayer.data.heartbeat.HeartbeatDislikeSyncSnapshot
@@ -182,7 +183,7 @@ internal class AndroidSyncLocalDataStore(
     private suspend fun applyPlayback(dataset: SyncDataset, revision: Long): Boolean {
         val applied = if (dataset.playbackMatchesCaptured) playbackStatsRepo.checkCapturedRevision(revision)
         else playbackStatsRepo.applySyncSnapshot(dataset.playback, dataset.data.playbackStatsClearedAt, revision)
-        if (applied && dataset.playbackOffersMoods) playbackStatsRepo.learnMoods(dataset.playback)
+        if (applied && dataset.playbackOffersMoods) playbackStatsRepo.learnMoods(dataset.playback, TrackMatches.of(dataset.data))
         return applied
     }
 
