@@ -964,8 +964,8 @@ object ManagedDownloadStorage {
     internal fun treeDirectoriesForTest(): ManagedDownloadTreeDirectories = treeDirectories
     @VisibleForTesting
     internal fun migrationProgressSessionForTest(): ManagedDownloadMigrationProgressSession = migrationProgressSession
-    @VisibleForTesting
-    internal fun invalidateSnapshotForTest() = snapshotCacheStore.invalidate(null)
+    @VisibleForTesting internal fun invalidateSnapshotForTest() = snapshotCacheStore.invalidate(null)
+    @VisibleForTesting internal fun bootstrapForTest() = bootstrap
     @VisibleForTesting internal fun directoryAccessForTest() = directoryAccess
     @VisibleForTesting internal fun fastIndexForTest() = fastIndex
     @VisibleForTesting internal fun lyricsForTest() = lyrics

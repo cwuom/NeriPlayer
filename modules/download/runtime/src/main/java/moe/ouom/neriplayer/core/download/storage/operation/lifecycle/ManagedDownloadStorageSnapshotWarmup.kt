@@ -54,7 +54,7 @@ internal class ManagedDownloadStorageSnapshotWarmup(
                     lyricsRefresh.notifyRefresh()
                 }
             }.onFailure { error ->
-                NPLogger.w(TAG, "后台预热下载歌词索引失败: ${error.message}", error)
+                NPLogger.w(TAG, "后台预热下载歌词索引失败: ${error.javaClass.simpleName}")
             }
         }
     }
