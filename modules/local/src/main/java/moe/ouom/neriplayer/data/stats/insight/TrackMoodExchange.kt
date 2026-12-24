@@ -28,24 +28,24 @@ internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabas
     }
 
     /** 统计已经写好了，情绪没记成不影响它，下次同步再记。 */
-    suspend fun learn(source: SyncPlaybackSource) = attempt(LEARNING) {
+    suspend fun learn(source: SyncPlaybackSource, matches: TrackMatches) = attempt(LEARNING) {
         source.openTracks().use { cursor ->
             while (true) {
                 val page = cursor.nextPage()
                 if (page.isEmpty()) break
-                learnPage(offeredBy(page))
+                learnPage(offeredBy(page), matches)
             }
         }
     }
 
-    suspend fun learn(tracks: List<SyncTrackStat>) = learnAll(offeredBy(tracks))
+    suspend fun learn(tracks: List<SyncTrackStat>, matches: TrackMatches) = learnAll(offeredBy(tracks), matches)
 
     /**
      * 恢复备份时统计只能读一遍，先把读到的情绪留着，[restore] 成功了才记下来。
      *
      * 统计没恢复成的话，已有的收听记录不能平白换上备份里的情绪。
      */
-    suspend fun learnAfter(source: SyncPlaybackSource, restore: suspend (SyncPlaybackSource) -> Unit) {
+    suspend fun learnAfter(source: SyncPlaybackSource, matches: TrackMatches, restore: suspend (SyncPlaybackSource) -> Unit) {
         val offered = ArrayList<OfferedMoods>()
         restore(object : SyncPlaybackSource by source {
             override fun openTracks(): SyncPlaybackCursor<SyncTrackStat> {
@@ -55,11 +55,11 @@ internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabas
                 }
             }
         })
-        learnAll(offered)
+        learnAll(offered, matches)
     }
 
-    private suspend fun learnAll(offered: List<OfferedMoods>) =
-        offered.chunked(SYNC_PLAYBACK_PAGE_RECORDS).forEach { attempt(LEARNING) { learnPage(it) } }
+    private suspend fun learnAll(offered: List<OfferedMoods>, matches: TrackMatches) =
+        offered.chunked(SYNC_PLAYBACK_PAGE_RECORDS).forEach { attempt(LEARNING) { learnPage(it, matches) } }
 
     /** 只留要用的两项，几万首歌也不占多少内存 */
     private fun offeredBy(tracks: List<SyncTrackStat>): List<OfferedMoods> =
@@ -76,12 +76,12 @@ internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabas
         null
     }
 
-    private suspend fun learnPage(offered: List<OfferedMoods>) {
+    private suspend fun learnPage(offered: List<OfferedMoods>, matches: TrackMatches) {
         if (offered.isEmpty()) return
         val database = database()
         database.withTransaction {
             val stored = database.trackInsightDao().findAll(offered.map(OfferedMoods::identityKey))
-            val updates = updates(offered, stored)
+            val updates = updates(offered, stored, matches)
             if (updates.isNotEmpty()) {
                 database.trackInsightDao().upsertAll(updates)
                 TrackMoodRevision.advance(database)
@@ -89,11 +89,14 @@ internal class TrackMoodExchange(private val database: () -> NeriUserDataDatabas
         }
     }
 
-    private fun updates(offered: List<OfferedMoods>, stored: List<TrackInsightEntity>): List<TrackInsightEntity> {
+    private fun updates(
+        offered: List<OfferedMoods>, stored: List<TrackInsightEntity>, matches: TrackMatches
+    ): List<TrackInsightEntity> {
         val rows = stored.associateBy { it.identityKey to it.source }
         val known = moodsOf(stored)
         return offered.flatMap { track ->
             SyncTrackMoodPolicy.lessons(known[track.identityKey].orEmpty(), track.moods)
+                .filter { matches.accept(track.identityKey, it) }
                 .mapNotNull { it.appliedTo(rows[track.identityKey to it.source], track.identityKey) }
         }
     }
