@@ -269,9 +269,10 @@ fun mergeFolderScanResults(
         if (matchedIndex == null) {
             mergedSongs += safSong
         } else {
+            val indexedSong = mergedSongs[matchedIndex]
             mergedSongs[matchedIndex] = mergeImportedSongMetadata(
-                quickSong = mergedSongs[matchedIndex],
-                detailedSong = safSong
+                quickSong = indexedSong,
+                detailedSong = if (safResult.metadataDeferred) safSong.withIndexedIdentityOverGuess(indexedSong) else safSong
             )
         }
     }
