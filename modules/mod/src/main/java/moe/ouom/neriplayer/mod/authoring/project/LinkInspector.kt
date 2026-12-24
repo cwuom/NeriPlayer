@@ -87,7 +87,8 @@ internal class LinkInspector(private val project: ScriptProject, private val fil
     /** 第一个参数就是这段引号里的文本，后面没有再拼别的 */
     private fun isWhole(text: String, call: ScriptCall, value: String): Boolean {
         val open = text.indexOf(value, text.indexOf('(', call.offset)) - 1
-        val after = text.asSequence().drop(open + value.length + 2).firstOrNull { !it.isWhitespace() }
+        // 从这个位置往后看，不能从开头数过来：长脚本里有几千处调用
+        val after = (open + value.length + 2 until text.length).firstOrNull { !text[it].isWhitespace() }?.let(text::get)
         return text.getOrElse(open) { ' ' } in "'\"" && (after == null || after in ",)")
     }
 

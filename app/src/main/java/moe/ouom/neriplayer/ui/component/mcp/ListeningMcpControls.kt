@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mcp.ListeningMcpService
 import moe.ouom.neriplayer.core.mcp.McpAccessToken
+import moe.ouom.neriplayer.core.mcp.mcpClientConfig
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
@@ -236,19 +237,6 @@ internal fun usbForwardCommand(address: String): String {
     val port = address.substringAfterLast(':').substringBefore('/')
     return "adb forward tcp:$port tcp:$port"
 }
-
-/** 大多数支持 MCP 的客户端都认这一种写法 */
-internal fun mcpClientConfig(address: String, token: String): String = """
-    {
-      "mcpServers": {
-        "neriplayer": {
-          "type": "http",
-          "url": "$address",
-          "headers": { "Authorization": "Bearer $token" }
-        }
-      }
-    }
-""".trimIndent()
 
 internal fun listeningMcpPromptClip(resources: Resources, address: String, token: String, mods: Boolean = false): ClipData {
     val prompt = resources.getString(R.string.mcp_prompt, address, token)

@@ -9,12 +9,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -73,20 +70,6 @@ private suspend fun awaitInUse() {
 private suspend fun ModManager.reportState(hook: ModHook, states: () -> Flow<ModSignal>) =
     statesFor(listenersOf(hook), ::awaitInUse, states)
         .collect(::report)
-
-/**
- * 先送一次现在的样子，之后有变化才送
- *
- * 换了一批模组就从头再来，刚装上的才知道现在是什么样，原来就有的会多收到一次。没有人听时不收集 [states]
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> statesFor(listeners: Flow<List<Any>>, ready: suspend () -> Unit, states: () -> Flow<T>): Flow<T> =
-    listeners.distinctUntilChanged().flatMapLatest { all ->
-        if (all.isEmpty()) emptyFlow() else flow {
-            ready()
-            emitAll(states().distinctUntilChanged())
-        }
-    }
 
 /** 跟着别人的操作一起动的不算 */
 internal fun seekOf(command: PlaybackCommand, song: SongItem?): ModSignal? {

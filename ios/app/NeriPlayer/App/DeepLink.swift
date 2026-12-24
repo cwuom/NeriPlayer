@@ -1,0 +1,65 @@
+import Foundation
+import NeriCore
+
+/// 从小组件、快捷指令或别的应用打开某个页面，例如 `neriplayer://page/history`、`neriplayer://open?link=…`
+enum DeepLink {
+    static let scheme = "neriplayer"
+
+    static func page(_ name: String) -> URL { URL(string: "\(scheme)://page/\(name)")! }
+
+    /// 只负责跳转，不会自己开始播放，免得网页上的链接弄出声音
+    static func handle(_ url: URL, app: AppModel, router: Router) {
+        guard url.scheme == scheme else { return app.open(file: url) }
+        router.closeSheets()
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        switch url.host() {
+        case "page": open(page: url.lastPathComponent, app: app, router: router)
+        case "open":
+            guard let link = query.first(where: { $0.name == "link" })?.value else { return }
+            app.perform {
+                await app.start()
+                guard let content = try await app.core.catalog.openLink(text: link) else { return app.show("认不出这个链接", symbol: "link") }
+                if let page = content.collection {
+                    router.tab = .explore
+                    router.open(.collection(page))
+                } else if let song = content.song {
+                    router.songSheet = SongSheetRequest(kind: .info, song: song)
+                }
+            }
+        case "listen-together":
+            app.perform {
+                await app.start()
+                app.together.read(url.absoluteString)
+                router.showsTogether = true
+            }
+        default: break
+        }
+    }
+
+    private static func open(page: String, app: AppModel, router: Router) {
+        let tabs: [String: AppTab] = ["home": .home, "explore": .explore, "library": .library, "settings": .settings]
+        let routes: [String: Route] = [
+            "history": .history, "downloads": .downloads, "listening": .listening, "local": .localSongs, "songs": .songs, "daily": .shelf(.dailySongs),
+            "hot": .hot(monthly: false), "categories": .categories, "sync": .sync, "dislikes": .dislikes
+        ]
+        if page.hasPrefix("settings-"), let setting = SettingsPage(rawValue: String(page.dropFirst(9))) {
+            router.showsPlayer = false
+            router.tab = .settings
+            router.settingsPath = [.setting(setting)]
+        } else if page == "lyrics" {
+            router.showsPlayer = app.player.hasSong
+            router.opensLyrics = app.player.hasSong
+        } else if page == "player" {
+            router.showsPlayer = app.player.hasSong
+        } else if page == "together" {
+            router.showsTogether = true
+        } else if let tab = tabs[page] {
+            router.showsPlayer = false
+            router.tab = tab
+            router.popToRoot()
+        } else if let route = routes[page] {
+            router.tab = .library
+            router.open(route)
+        }
+    }
+}

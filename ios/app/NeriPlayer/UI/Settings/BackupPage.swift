@@ -1,0 +1,206 @@
+import NeriCore
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// 备份与恢复：歌单文件和安卓通用，设置文件只给 iPhone 和 iPad 用
+struct BackupPage: View {
+    @Environment(AppModel.self) private var app
+    @State private var exported: URL?
+    @State private var importing: Kind?
+    @State private var showsPassword = false
+    /// 选好了、还在等密码的设置文件
+    @State private var locked: Data?
+    @State private var password = ""
+    @State private var isWorking = false
+
+    private enum Kind { case library, settings }
+
+    var body: some View {
+        Form {
+            Section {
+                NavigationLink(value: Route.sync) { Label("多设备同步", systemImage: "arrow.triangle.2.circlepath") }
+            } footer: { Text("想让几台设备一直保持一致，用同步更省事。下面的文件适合换手机或留个底。") }
+            Section {
+                Button("导出歌单和听歌记录", systemImage: "square.and.arrow.up") { exportLibrary() }
+                Button("从备份恢复", systemImage: "square.and.arrow.down") { importing = .library }
+            } header: { Text("歌单和记录") } footer: { Text("和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。") }
+            Section {
+                Button("导出设置", systemImage: "square.and.arrow.up") { showsPassword = true }
+                Button("导入设置", systemImage: "square.and.arrow.down") { importing = .settings }
+            } header: { Text("设置") } footer: { Text("设了密码才会把账号、音乐服务器和同步的登录信息一起放进去。背景图片不在里面。") }
+        }
+        .disabled(isWorking)
+        .overlay { if isWorking { ProgressView().controlSize(.large).padding(28).background(.regularMaterial, in: .rect(cornerRadius: 18)) } }
+        .navigationTitle("备份与恢复")
+        .navigationBarTitleDisplayMode(.inline)
+        .fileMover(isPresented: .init(get: { exported != nil }, set: { if !$0 { exported = nil } }), file: exported) { result in
+            if case .success = result { app.show("已存好") }
+        }
+        .fileImporter(isPresented: .init(get: { importing != nil }, set: { _ in }), allowedContentTypes: [.json, .plainText, .data], allowsMultipleSelection: false) { result in
+            let kind = importing
+            importing = nil
+            guard case .success(let urls) = result, let url = urls.first else { return }
+            if kind == .library { restoreLibrary(url) } else { openSettings(url) }
+        } onCancellation: { importing = nil }
+        .sheet(isPresented: $showsPassword) { ExportSettingsSheet { exportSettings(password: $0) } }
+        .alert("输入文件密码", isPresented: .init(get: { locked != nil }, set: { if !$0 { locked = nil; password = "" } }), presenting: locked) { data in
+            SecureField("密码", text: $password)
+            Button("取消", role: .cancel) {}
+            Button("导入") { importSettings(data, password: password) }
+        } message: { _ in Text("导出这份设置时加了密码。") }
+    }
+
+    private func work(_ body: @escaping () async throws -> Void) {
+        isWorking = true
+        Task {
+            defer { isWorking = false }
+            do { try await body() } catch let error as SettingsFile.Failure {
+                app.show(error.text, symbol: "exclamationmark.triangle")
+            } catch { app.report(error) }
+        }
+    }
+
+    private func file(_ name: String) -> URL { URL.temporaryDirectory.appending(path: "\(name)-\(TrafficMeter.name(of: .now)).json") }
+
+    private func exportLibrary() {
+        work {
+            let target = file("NeriPlayer")
+            try? FileManager.default.removeItem(at: target)
+            try await app.core.backup.export(path: target.path)
+            exported = target
+        }
+    }
+
+    private func restoreLibrary(_ url: URL) {
+        work {
+            let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: copy) }
+            guard await Self.copy(url, to: copy), let report = try await app.core.backup.restore(path: copy.path) else {
+                return app.show("这不是 NeriPlayer 的歌单备份", symbol: "doc.questionmark")
+            }
+            if report.createdPlaylists + report.addedSongs == 0 {
+                app.show("备份里的歌单和歌这里都有了", symbol: "info.circle")
+            } else {
+                app.show("新建了 \(Int(report.createdPlaylists)) 张歌单，加进 \(Int(report.addedSongs)) 首歌")
+            }
+        }
+    }
+
+    private func exportSettings(password: String?) {
+        work {
+            let logins = password == nil ? nil : try await app.core.logins.export()
+            let data = try await Self.seal(JSONSerialization.data(withJSONObject: app.settings.archive()), logins: logins, password: password)
+            let target = file("NeriPlayer-settings")
+            try data.write(to: target, options: [.atomic, .completeFileProtection])
+            exported = target
+        }
+    }
+
+    private func openSettings(_ url: URL) {
+        let isOurs = url.startAccessingSecurityScopedResource()
+        defer { if isOurs { url.stopAccessingSecurityScopedResource() } }
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 4 << 20, let data = try? Data(contentsOf: url) else {
+            return app.show(SettingsFile.Failure.unreadable.text, symbol: "exclamationmark.triangle")
+        }
+        do {
+            apply(try SettingsFile.read(data, password: nil))
+        } catch SettingsFile.Failure.needsPassword { locked = data } catch { app.show(SettingsFile.Failure.unreadable.text, symbol: "exclamationmark.triangle") }
+    }
+
+    private func importSettings(_ data: Data, password: String) {
+        work {
+            let opened = try await Self.unseal(data, password: password)
+            let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
+            if let logins = opened.logins { try await app.core.logins.restore(text: logins) }
+            apply(.init(settings: settings))
+        }
+    }
+
+    private func apply(_ content: SettingsFile.Content) {
+        let before = app.settings.archive()
+        app.settings.restore(content.settings)
+        app.settingsRestored()
+        app.show("设置已导入", action: .init(title: "撤销") {
+            app.settings.restore(before)
+            app.settingsRestored()
+            app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+        })
+    }
+
+    // 生成钥匙要算一小会儿，不能卡住界面
+    @concurrent
+    private static func seal(_ settings: Data, logins: String?, password: String?) async throws -> Data {
+        let values = try JSONSerialization.jsonObject(with: settings) as? [String: Any] ?? [:]
+        return try SettingsFile.write(.init(settings: values, logins: logins), password: password)
+    }
+
+    @concurrent
+    private static func unseal(_ data: Data, password: String) async throws -> (settings: Data, logins: String?) {
+        let content = try SettingsFile.read(data, password: password)
+        return (try JSONSerialization.data(withJSONObject: content.settings), content.logins)
+    }
+
+    /// 选中的文件可能还在 iCloud 上，要先等它下完
+    @concurrent
+    private static func copy(_ url: URL, to target: URL) async -> Bool {
+        let isOurs = url.startAccessingSecurityScopedResource()
+        defer { if isOurs { url.stopAccessingSecurityScopedResource() } }
+        var isDone = false
+        NSFileCoordinator().coordinate(readingItemAt: url, error: nil) { isDone = (try? FileManager.default.copyItem(at: $0, to: target)) != nil }
+        return isDone
+    }
+}
+
+private extension SettingsFile.Failure {
+    var text: LocalizedStringResource {
+        switch self {
+        case .unreadable: "这不是 NeriPlayer 的设置文件"
+        case .needsPassword: "这个文件要输入密码"
+        case .wrongPassword: "密码不对，或者文件损坏了"
+        }
+    }
+}
+
+private struct ExportSettingsSheet: View {
+    let export: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var usesPassword = false
+    @State private var password = ""
+    @State private var repeated = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle("加密码，连同登录信息一起导出", isOn: $usesPassword)
+                    if usesPassword {
+                        SecureField("密码", text: $password).textContentType(.newPassword)
+                        SecureField("再输一遍", text: $repeated).textContentType(.newPassword)
+                    }
+                } footer: {
+                    if !usesPassword {
+                        Text("只包含设置，不含任何账号。")
+                    } else if !repeated.isEmpty, repeated != password {
+                        Text("两次输入的密码不一样").foregroundStyle(.red)
+                    } else {
+                        Text("至少 \(SettingsFile.minimumPassword) 个字符。密码不会保存，忘了就打不开这份文件。拿到文件和密码的人能登录你的账号，别发给别人。")
+                    }
+                }
+            }
+            .animation(Motion.gentle, value: usesPassword)
+            .navigationTitle("导出设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("导出") {
+                        dismiss()
+                        export(usesPassword ? password : nil)
+                    }
+                    .disabled(usesPassword && (password.count < SettingsFile.minimumPassword || password != repeated))
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+}

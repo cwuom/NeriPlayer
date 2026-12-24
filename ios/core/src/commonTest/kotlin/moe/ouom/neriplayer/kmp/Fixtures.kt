@@ -1,0 +1,49 @@
+package moe.ouom.neriplayer.kmp
+
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
+import moe.ouom.neriplayer.kmp.playback.AudioEngine
+import moe.ouom.neriplayer.kmp.playback.EngineItem
+
+internal fun song(id: String, durationMs: Long = 200_000, platform: Platform = Platform.NETEASE) =
+    Song(platform = platform, id = id, title = "歌 $id", artist = "歌手", durationMs = durationMs)
+
+internal fun songs(count: Int): List<Song> = (1..count).map { song(it.toString()) }
+
+/** 每个测试用一个独立的临时数据库文件 */
+internal expect fun temporaryDatabasePath(): String
+
+internal class FakeHttp(private val answer: (HttpRequest) -> String) : HttpTransport {
+    val requests = mutableListOf<HttpRequest>()
+
+    override suspend fun execute(request: HttpRequest): HttpResponse {
+        requests += request
+        return HttpResponse(200, emptyMap(), emptyMap(), answer(request).encodeToByteArray())
+    }
+}
+
+/** 不出声也不回报的引擎 */
+internal class SilentEngine : AudioEngine {
+    override fun prepareForLoad() = Unit
+    override fun load(item: EngineItem, startMs: Long, autoplay: Boolean) = Unit
+    override fun enqueueNext(item: EngineItem?) = Unit
+    override fun skipToEnqueued() = Unit
+    override fun play() = Unit
+    override fun pause() = Unit
+    override fun stop() = Unit
+    override fun seek(positionMs: Long) = Unit
+    override fun setRate(rate: Float) = Unit
+    override fun positionMs(): Long = 0
+}
+
+/** 需要外部服务的测试靠环境变量打开，没设就跳过 */
+internal expect fun testEnvironment(name: String): String?
+
+/** 用来认出“主线程” */
+internal expect fun currentThreadId(): Long
+
+/** 测试里开的房间不往外广播，免得同一个网络里的手机看到 */
+internal expect fun keepRoomsPrivate()

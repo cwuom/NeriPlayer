@@ -1,0 +1,20 @@
+# 局域网一起听: 协议、房间规则、排程、媒体服务器和会话; 以 ! 开头的行是绑定安卓系统的部分, 由 src 里的同名实现代替
+modules/common/src/main/java/moe/ouom/neriplayer/common/concurrent/RequestGeneration.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/lan/*.kt
+modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/**/*.kt
+!modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/audio/LanWebAudioEngine.kt
+!modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/discovery/LanDiscovery.kt
+!modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/session/LanHostAddress.kt
+!modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/session/LanKeepAlive.kt
+# 播放器那一侧与平台无关的部分: 排序时先显示再等确认, 队列里的小封面由房主代取, 开始时刻的推算
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/queue/LanQueuePendingMoves.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/artwork/*.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/LanMedia3Schedule.kt
+!modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/artwork/LanQueueArtworkBitmapLoader.kt
+# 让 AI 工具查听歌统计的服务
+modules/network/src/main/java/moe/ouom/neriplayer/network/server/BoundedHttpServer.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/ListeningStatsHttpServer.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/ListeningStatsProtocol.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/McpClientConfig.kt
+app/src/main/java/moe/ouom/neriplayer/core/mcp/McpExtension.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/stats/report/ListeningReport.kt

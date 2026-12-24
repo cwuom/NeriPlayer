@@ -50,6 +50,8 @@ If you run into a problem with a Nightly prerelease, you’re welcome to [report
 
 > CI on the master branch uploads an `arm64-v8a` APK by default.
 
+**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from the most recent successful [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) build. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
+
 ### d. Local build
 
 1. Clone the repository and initialize submodules:
@@ -478,5 +480,6 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 
 - Enable developer mode first (tap the **version number** 7 times in Settings). It turns on plain file logging, and crash logs are saved separately.
 - Open an [issue](https://github.com/cwuom/NeriPlayer/issues) with the OS version, device model, app version, reproduction steps, and relevant logs.
+- For the iOS preview, use [this form](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml). The log is under Settings → General → App log. Export it before closing the app and attach it.
 - Filter logs on Windows: `adb logcat | findstr NeriPlayer`
 - Filter logs on Linux / macOS: `adb logcat | grep NeriPlayer`

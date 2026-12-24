@@ -6,12 +6,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.mod.manifest.ModSubject
-import moe.ouom.neriplayer.mod.page.CoversBlock
-import moe.ouom.neriplayer.mod.page.ListBlock
-import moe.ouom.neriplayer.mod.page.ModBlock
 import moe.ouom.neriplayer.mod.page.PlacedCard
-import moe.ouom.neriplayer.mod.page.SongsBlock
-import moe.ouom.neriplayer.mod.page.changingEvery
 
 /** `neri.ui.card` 的 `place` 里能写的地方。歌单、专辑和歌手页用 [ModSubject] 里的名字 */
 internal object ModCardPlaces {
@@ -80,18 +75,3 @@ internal fun identityOf(about: ModSubject?): String = when (about) {
     is ModSubject.Songs -> about.songs.joinToString("\n") { it.stableKey() }
     is ModSubject.Collection -> listOf(about.kind, about.platform, about.id, about.title.isBlank()).joinToString("/")
 }
-
-/** 卡片只放一页开头的几块，每一块也只留前面几项，其余的到整页里看 */
-internal fun cardBlocks(blocks: List<ModBlock>): List<ModBlock> = blocks.take(MAX_BLOCKS).changingEvery(::shortened)
-
-private fun shortened(block: ModBlock): ModBlock = when (block) {
-    is ListBlock -> block.copy(items = block.items.take(MAX_ROWS), paging = null)
-    is SongsBlock -> block.copy(items = block.items.take(if (block.isPlain) MAX_ROWS else MAX_SHELF), paging = null)
-    is CoversBlock -> block.copy(items = block.items.take(if (block.grid) MAX_GRID else MAX_SHELF), paging = null)
-    else -> block
-}
-
-private const val MAX_BLOCKS = 4
-private const val MAX_ROWS = 5
-private const val MAX_GRID = 6
-private const val MAX_SHELF = 20

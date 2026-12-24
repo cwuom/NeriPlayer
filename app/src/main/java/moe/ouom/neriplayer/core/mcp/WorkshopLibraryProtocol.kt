@@ -11,16 +11,30 @@ import moe.ouom.neriplayer.mod.workshop.WorkshopArgumentException
 import moe.ouom.neriplayer.mod.workshop.WorkshopPrompt
 import moe.ouom.neriplayer.mod.workshop.WorkshopTools
 
-internal val WORKSHOP_CAPABILITIES = listOf("resources", "prompts")
+/** 把开发模组的工具接到局域网服务上，资料和提示词这两类请求也由它答 */
+internal class WorkshopMcpExtension(private val tools: WorkshopTools) : McpExtension {
+    override val instructions: String get() = WorkshopTools.INSTRUCTIONS
+    override val capabilities: List<String> = listOf("resources", "prompts")
+    override val definitions: JsonArray get() = WorkshopTools.DEFINITIONS
+    override val maxRequestBytes: Int get() = WorkshopTools.MAX_REQUEST_BYTES
 
-/** 资料和提示词这两类请求，只有打开了开发模组才有。方法名不认识时返回 null */
-internal fun workshopAnswer(tools: WorkshopTools, method: String, params: JsonObject?): JsonObject? = when (method) {
-    "resources/list" -> resources(tools)
-    "resources/templates/list" -> buildJsonObject { put("resourceTemplates", JsonArray(emptyList())) }
-    "resources/read" -> resource(tools, params?.text("uri").orEmpty())
-    "prompts/list" -> prompts()
-    "prompts/get" -> prompt(params?.text("name").orEmpty(), params?.get("arguments") as? JsonObject)
-    else -> null
+    override suspend fun call(name: String, arguments: JsonObject): McpToolAnswer? = translating {
+        tools.call(name, arguments)?.let { McpToolAnswer(it.text, it.structured, it.failed, it.jpeg) }
+    }
+
+    override fun answer(method: String, params: JsonObject?): JsonObject? = translating {
+        when (method) {
+            "resources/list" -> resources(tools)
+            "resources/templates/list" -> buildJsonObject { put("resourceTemplates", JsonArray(emptyList())) }
+            "resources/read" -> resource(tools, params?.text("uri").orEmpty())
+            "prompts/list" -> prompts()
+            "prompts/get" -> prompt(params?.text("name").orEmpty(), params?.get("arguments") as? JsonObject)
+            else -> null
+        }
+    }
+
+    private inline fun <T> translating(action: () -> T): T =
+        try { action() } catch (invalid: WorkshopArgumentException) { throw McpArgumentException(invalid.message.orEmpty()) }
 }
 
 private fun resources(tools: WorkshopTools) = buildJsonObject {

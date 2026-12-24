@@ -23,7 +23,7 @@ import moe.ouom.neriplayer.mod.workshop.WorkshopTools
 internal class ModWorkshopGate(
     private val context: Context, scope: CoroutineScope, private val workshop: ModWorkshop, allowed: Flow<Boolean>
 ) {
-    private val tools = WorkshopTools(workshop)
+    private val tools = WorkshopMcpExtension(WorkshopTools(workshop))
     private val notifications = context.getSystemService(NotificationManager::class.java)
 
     @Volatile
@@ -39,7 +39,7 @@ internal class ModWorkshopGate(
         scope.launch { workshop.proposals.collect(::announce) }
     }
 
-    fun tools(): WorkshopTools? = tools.takeIf { open }
+    fun tools(): McpExtension? = tools.takeIf { open }
 
     fun close() {
         open = false

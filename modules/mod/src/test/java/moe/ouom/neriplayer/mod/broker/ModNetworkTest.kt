@@ -102,7 +102,7 @@ class ModNetworkTest {
         assertEquals("network", networkCodeOf(IOException("wrapped", ConnectException("refused"))))
         assertEquals("network", networkCodeOf(SSLHandshakeException("bad")))
         assertEquals("timeout", networkCodeOf(SocketTimeoutException()))
-        assertEquals("timeout", networkCodeOf(IOException(ModTimeoutException("slow"))))
+        assertEquals("timeout", networkCodeOf(IOException("wrapped", ModTimeoutException("slow"))))
         assertNull(networkCodeOf(IOException("too many redirects")))
         assertNull(networkCodeOf(ModDeniedException(ModPermission.Network, "not in the list")))
     }

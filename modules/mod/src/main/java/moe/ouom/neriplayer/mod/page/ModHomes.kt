@@ -1,5 +1,14 @@
 package moe.ouom.neriplayer.mod.page
 
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.transformLatest
+import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModHomeSpec
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -12,6 +21,7 @@ import moe.ouom.neriplayer.mod.store.InstalledMod
  */
 object ModHomes {
     private const val DECLINED = -1L
+    private val RestartWait = 1.seconds
 
     /** 想要首页也得到了许可的，用户在设置里从它们里面选 */
     fun asking(mods: List<InstalledMod>): List<InstalledMod> = mods.filter { mod ->
@@ -21,6 +31,29 @@ object ModHomes {
 
     fun owner(mods: List<InstalledMod>): InstalledMod? =
         asking(mods).filter { it.homeTurn != DECLINED }.minByOrNull { if (it.homeTurn > 0L) it.homeTurn else Long.MAX_VALUE }
+
+    /**
+     * 首页归谁，一有变化就再给一次
+     *
+     * 只有重新开始的模组等它一小会儿，写模组时每存一次才不会闪一下。别的变化都是当场的，首页不能停在关掉的模组上
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun owners(mods: Flow<List<InstalledMod>>, hold: Duration = RestartWait): Flow<InstalledMod?> = flow {
+        var last: String? = null
+        emitAll(
+            mods.transformLatest { installed ->
+                if (last?.let { isRestarting(installed, it) } == true) delay(hold)
+                val owner = owner(installed)
+                last = owner?.id
+                emit(owner)
+            }
+        )
+    }
+
+    /** 刚存了新版本，脚本还没来得及再说一遍要什么。关掉、收回权限和它自己说不要了都不算 */
+    fun isRestarting(mods: List<InstalledMod>, modId: String): Boolean = mods.any { mod ->
+        mod.id == modId && mod.running && mod.isGranted(ModPermission.Home) && mod.contributions == ModContributions()
+    }
 
     /** 第一次想要首页时排到队尾。得到许可和声明的先后不一定，两处都要看 */
     internal fun queued(mod: InstalledMod, now: Long): InstalledMod =

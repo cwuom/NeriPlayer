@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
 import moe.ouom.neriplayer.data.model.SongItem
 import java.util.Locale
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeCatalogPolicy
+import moe.ouom.neriplayer.data.model.youtube.music.youtubeContentCountryCodes
 import moe.ouom.neriplayer.data.model.youtube.music.youtubeContentLanguageTags
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -36,11 +37,7 @@ data class YouTubeContentPreferences(
 
 object YouTubeContentSettings {
     val languageTags = youtubeContentLanguageTags
-    val countryCodes = listOf(
-        "AE", "AR", "AU", "BR", "CA", "CL", "CN", "CO", "DE", "EG", "ES", "FR", "GB",
-        "HK", "ID", "IN", "IT", "JP", "KR", "MX", "MY", "NG", "NL", "PE", "PH", "PL",
-        "RU", "SA", "SG", "TH", "TR", "TW", "US", "VN", "ZA"
-    )
+    val countryCodes = youtubeContentCountryCodes
 
     @Volatile
     private var appContext: Context? = null

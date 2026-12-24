@@ -19,6 +19,8 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="284" alt="Android için indir" src="https://img.shields.io/badge/Android_i%C3%A7in_indir-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
   &nbsp;
+  <a href="#iphone-ve-ipad-önizleme"><img width="213" alt="iOS önizleme" src="https://img.shields.io/badge/iOS_%C3%B6nizleme-6B7280?style=for-the-badge&logo=apple&logoColor=white" /></a>
+  &nbsp;
   <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="144" alt="Masaüstü uygulamasını indir" src="https://img.shields.io/badge/Masa%C3%BCst%C3%BC-6B7280?style=for-the-badge" /></a>
   &nbsp;
   <a href="https://neri.kano.kim/en/"><img width="155" alt="Web sitesi (İngilizce)" src="https://img.shields.io/badge/Web_sitesi-6B7280?style=for-the-badge" /></a>
@@ -28,6 +30,7 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Kararl%C4%B1" /></a>
   <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%C4%B0ndirme" /></a>
   <img alt="Android 9 ve üzeri" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="iOS 18 ve üzeri, önizleme" src="https://img.shields.io/badge/iOS-18%2B%20%C3%B6nizleme-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram kanalı" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
@@ -135,6 +138,33 @@ Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde ve katlanabilir cihazla
 Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkında → Uygulama güncellemeleri** bölümünü açın. Yeni özellikleri erken denemek için [diğer sürümlere](./docs/user-guide_TR.md#kurulum-ve-diğer-sürümler) bakın.
 
 **Bilgisayarda da çalışır.** Windows, macOS ve Linux sürümleri [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) sayfasındadır.
+
+### iPhone ve iPad (önizleme)
+
+> [!WARNING]
+> iOS sürümü bir önizlemedir ve **henüz yeterince test edilmemiştir**. Uygulama çökebilir, bazı özellikler düzgün çalışmayabilir; önemli çalma listelerinizi önce yedekleyin. Bir sorunla karşılaşırsanız cihaz modelini, sistem sürümünü ve uygulama sürümünü yazarak lütfen [bize bildirin](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml).
+
+Android'deki başlıca özelliklerin çoğu burada da var: tüm platformlardaki şarkılar, kelime kelime sözler, karaoke, ruh hâli tanıma, birlikte dinleme, senkronizasyon ve modlar. Android'den farkları [iOS notlarında](./ios/README.md#和安卓不一样的地方) (Çince) bulabilirsiniz.
+
+<p align="center"><img src="./docs/images/readme/ios-phone-en.webp" width="900" alt="iPhone üzerinde NeriPlayer: ana sayfa, oynatıcı, kelime kelime sözler ve ruh hâllerini gösteren dinleme istatistikleri"></p>
+
+**Katlanabilir iPhone Duo'da kapalı, açık ve yarı katlı hâlin her biri için ayrı bir düzen var:**
+
+<p align="center"><img src="./docs/images/readme/ios-duo-en.webp" width="900" alt="iPhone Duo üzerinde NeriPlayer: kapalıyken kapak ve düğmeler, açıkken solda kapak sağda sözler, masada yarı katlıyken üstte sözler altta düğmeler"></p>
+
+- **Kapalı**: her şey dış ekrandan yapılır, düğmeler sağda ve tek elle ulaşılacak yerdedir.
+- **Açık**: oynatıcı kat yerinden ikiye ayrılır; solda kapak ve düğmeler, sağda tam sayfa sözler bulunur. Çalma listeleri ve albümler iki sütundan dörde çıkar.
+- **Masada yarı katlı**: kapak veya sözler üst yarıda, düğmeler alt yarıdadır, kat yerine hiçbir şey gelmez. Şarkıya eşlik ederken ya da yemek yaparken sözleri okumak için uygundur.
+
+Telefonu açıp kapatmak müziği kesmez, bulunduğunuz sayfada kalırsınız.
+
+iOS 18 veya iPadOS 18 ve üzeri gerekir. Uygulama App Store'da olmadığı için yüklemeden önce kendi Apple kimliğinizle imzalamanız gerekir:
+
+1. [Sürümler sayfasını](https://github.com/cwuom/NeriPlayer/releases) açın, en yeni sürümün **Assets** bölümünden adında **`iOS-preview`** geçen ve `.ipa` ile biten dosyayı indirin.
+2. Dosyayı [AltStore](https://altstore.io), [SideStore](https://sidestore.io) veya [Sideloadly](https://sideloadly.io) ile cihazınıza yükleyin ve araç sorduğunda kendi Apple kimliğinizle giriş yapın.
+3. Uygulama açılmazsa önce Ayarlar → Genel → VPN ve Aygıt Yönetimi bölümünde Apple kimliğinize güvenin, ardından Ayarlar → Gizlilik ve Güvenlik bölümünde Geliştirici Modu'nu açın.
+
+Ücretsiz bir Apple kimliğiyle imza 7 gün geçerlidir. Süresi dolmadan aynı araçla yenilerseniz çalma listeleriniz ve ayarlarınız korunur. iOS sürümü kendini güncelleyemez; yeni sürümleri de aynı şekilde yükleyin.
 
 ## İlk adımlar
 
@@ -348,10 +378,10 @@ Modlar NetEase Cloud Music, Bilibili ve YouTube Music oturum bilgilerinizi göre
 Büyük olasılıkla sistem pil tasarrufu için uygulamayı kapatmıştır. Telefon ayarlarından NeriPlayer'ın arka planda çalışmasına izin verin ve pil kullanımını kısıtlamasız yapın.
 
 **iOS sürümü var mı?**<br>
-Hayır. Yalnızca Android uygulaması ve [masaüstü uygulaması](https://github.com/cwuom/NeriPlayer-Desktop) vardır.
+iPhone ve iPad için bir [önizleme sürümü](#iphone-ve-ipad-önizleme) var. Henüz yeterince test edilmedi, karşılaştığınız sorunları lütfen [bildirin](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml).
 
 **Nereden yardım alabilirim?**<br>
-Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) bölümünde sorun. Bir hata varsa telefon modeli, Android sürümü, uygulama sürümü ve öncesinde ne yaptığınızla birlikte bir [issue](https://github.com/cwuom/NeriPlayer/issues) açın. [Günlük eklemek](./docs/user-guide_TR.md#hata-bildirimi) nedeni daha çabuk bulmamıza yardımcı olur. Yanıt [bilinen sorunlar](./docs/user-guide_TR.md#bilinen-sorunlar) arasında olabilir.
+Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) bölümünde sorun. Bir hata varsa telefon modeli, Android sürümü, uygulama sürümü ve öncesinde ne yaptığınızla birlikte bir [issue](https://github.com/cwuom/NeriPlayer/issues) açın. [Günlük eklemek](./docs/user-guide_TR.md#hata-bildirimi) nedeni daha çabuk bulmamıza yardımcı olur. iOS önizlemesi için [bu formu](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml) kullanın. Yanıt [bilinen sorunlar](./docs/user-guide_TR.md#bilinen-sorunlar) arasında olabilir.
 
 > [!IMPORTANT]
 > Bu proje yalnızca öğrenme ve araştırma amaçlıdır. Yasa dışı amaçlarla kullanmayın. İçeriklere yalnızca hakkınız, yetkiniz veya platform izniniz olduğu durumlarda erişin, oynatın veya kaydedin.
@@ -361,6 +391,7 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 ## Geliştiriciler için
 
 - **Uygulamayı derlemek veya koda katkıda bulunmak**: [katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce)
+- **iOS sürümünü derlemek**: [iOS notları](./ios/README.md) (Çince)
 - **Mod yazmak**: [geliştirici belgeleri](./docs/mod/README_EN.md) (İngilizce)
 - **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 

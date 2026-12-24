@@ -31,8 +31,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
-import moe.ouom.neriplayer.data.local.media.displayCoverUrl
-import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -104,8 +102,6 @@ private fun CoverImage(model: String?, modifier: Modifier) {
         modifier = modifier
     )
 }
-
-internal fun SongItem.shownCover(): String? = displayCoverUrl() ?: coverUrl
 
 /** 展开后把换封面前后摆在一起看 */
 @Composable

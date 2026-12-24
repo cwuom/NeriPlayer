@@ -1,19 +1,13 @@
 package moe.ouom.neriplayer.core.mod
 
-import android.app.Activity
-import android.app.Application
-import android.os.Bundle
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.live.LiveSound
 import moe.ouom.neriplayer.core.player.audio.live.SoundFrame
 import moe.ouom.neriplayer.core.player.audio.live.SoundRequest
 import moe.ouom.neriplayer.core.player.audio.live.SoundState
-import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.mod.live.ModLive
 import moe.ouom.neriplayer.mod.live.ModLiveFrame
 import moe.ouom.neriplayer.mod.live.ModLiveState
@@ -21,10 +15,8 @@ import moe.ouom.neriplayer.mod.manifest.ModLiveSpec
 
 /** 模组听到的就是正在响的声音。应用退到后台以后，只有说明了要在后台听的才接着听 */
 internal class AppModLive(
-    private val visible: StateFlow<Boolean>, private val casting: () -> Boolean = DlnaCastManager::isCastingActive,
-    private val state: StateFlow<SoundState> = LiveSound.state,
-    private val positionMs: () -> Long = PlayerManager.playbackPositionFlow::value,
-    private val speed: () -> Float = { PlayerManager.playbackSoundStateFlow.value.speed }
+    private val visible: StateFlow<Boolean>, private val casting: () -> Boolean, private val state: StateFlow<SoundState>,
+    private val positionMs: () -> Long, private val speed: () -> Float
 ) : ModLive {
     override fun state(background: Boolean): ModLiveState = when {
         !background && !visible.value -> ModLiveState.Background
@@ -70,31 +62,4 @@ internal class SongClock(private val nanoTime: () -> Long = System::nanoTime) {
         const val MAX_AHEAD_MILLIS = 5_000L
         const val PAUSED_NANOS = 1_500_000_000L
     }
-}
-
-/** 有没有页面开着 */
-internal class AppVisibility(application: Application) : Application.ActivityLifecycleCallbacks {
-    private var started = 0
-    private val shown = MutableStateFlow(false)
-    val visible: StateFlow<Boolean> = shown
-
-    init {
-        application.registerActivityLifecycleCallbacks(this)
-    }
-
-    override fun onActivityStarted(activity: Activity) {
-        started++
-        shown.value = true
-    }
-
-    override fun onActivityStopped(activity: Activity) {
-        started = (started - 1).coerceAtLeast(0)
-        shown.value = started > 0
-    }
-
-    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) = Unit
-    override fun onActivityResumed(activity: Activity) = Unit
-    override fun onActivityPaused(activity: Activity) = Unit
-    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-    override fun onActivityDestroyed(activity: Activity) = Unit
 }

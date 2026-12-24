@@ -1,0 +1,9 @@
+# 模组引擎整个和安卓共用, 路径相对仓库根目录。只排除绑在安卓系统上的部分:
+# 跨进程的隔离服务换成进程内的一条线程, JNI 换成 C 接口, 见 src/engineMain 和 src/appleMain
+modules/mod/src/main/java/**/*.kt
+!modules/mod/src/main/java/moe/ouom/neriplayer/mod/AndroidMods.kt
+!modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/ModSandboxService.kt
+!modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/AndroidSandboxConnector.kt
+!modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/ParcelText.kt
+!modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/TurnBoard.kt
+modules/common/src/main/java/moe/ouom/neriplayer/common/io/AtomicFileWrite.kt

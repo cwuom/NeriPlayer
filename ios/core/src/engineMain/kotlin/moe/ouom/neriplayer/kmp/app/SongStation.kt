@@ -1,0 +1,146 @@
+package moe.ouom.neriplayer.kmp.app
+
+import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.playback.PlayQueue
+import moe.ouom.neriplayer.kmp.playback.PlayerController
+
+/** [mode] 为 null 表示没有在放 */
+internal data class StationState<Mode : Any>(val mode: Mode? = null, val isStarting: Boolean = false)
+
+/**
+ * 一直放下去的电台：队列快见底时自动补歌。私人漫游和模组音源的电台都用它
+ *
+ * 它只往普通队列里放歌。用户换了别的内容播放，队列里不再以它的歌为主，它就自己停下，不会往别人的队列里塞歌。
+ * [fetch] 还会收到这一轮已经在队列里的歌，刚开始时是空的。[accountOf] 变了或者变成 null，说明换了账号或者来源没了，也停下
+ */
+internal class SongStation<Mode : Any>(
+    private val scope: CoroutineScope,
+    private val player: PlayerController,
+    private val accountOf: (Mode) -> String? = { "" },
+    private val fetch: suspend (Mode, List<Song>) -> List<Song>
+) {
+    private val current = MutableStateFlow(StationState<Mode>())
+    val state: StateFlow<StationState<Mode>> = current.asStateFlow()
+    private var refill: Job? = null
+
+    /** 正在补歌的那个。换一个的时候，它的歌还在放就继续补，等新的真的开始了才换掉 */
+    private var playing: Mode? = null
+
+    /** 每次开始和停下都加一，取歌回来时对不上，说明用户已经改了主意 */
+    private var turn = 0
+
+    /** 放进过队列的歌，用来去重，也用来判断队列还归不归自己 */
+    private val given = LinkedHashSet<String>()
+
+    /** 拿到第一批就开始放，后面的边放边补。取歌的时候又停下或者换了一个，就当没有开始过 */
+    suspend fun start(mode: Mode) = withContext(scope.coroutineContext[ContinuationInterceptor]!!) {
+        if (player.room?.isActive == true) throw NeriException(ErrorKind.UNAVAILABLE, "stations are off while listening together")
+        val before = player.current.queue
+        val account = accountOf(mode) ?: throw NeriException(ErrorKind.UNAVAILABLE, "the station is not available")
+        val mine = ++turn
+        current.value = StationState(mode, isStarting = true)
+        try {
+            val songs = collect(mode, emptySet(), emptyList())
+            if (turn != mine) return@withContext
+            if (songs.isEmpty()) throw NeriException(ErrorKind.UNAVAILABLE, "the station returned no songs")
+            // 取歌的这段时间用户可能已经点了别的歌，不能再盖掉。退出登录或者收回了权限也不再开始
+            if (player.current.queue.songs != before.songs || accountOf(mode) != account) return@withContext settle()
+            refill?.cancel()
+            given.clear()
+            given += songs.map { it.key }
+            player.play(songs, startIndex = 0, shuffle = false)
+            playing = mode
+            settle()
+            refill = scope.launch { keepFilled(mode, account) }
+        } catch (error: Throwable) {
+            if (turn == mine) settle() else if (error !is CancellationException) return@withContext
+            throw error
+        }
+    }
+
+    fun stop() = stopExcept { false }
+
+    /** 新的还没开始就停下时，歌还在放的那个只要 [keep] 认它就接着补 */
+    fun stopExcept(keep: (Mode) -> Boolean) {
+        turn++
+        if (playing?.let(keep) != true) endRefill()
+        settle()
+    }
+
+    /** 别的正要开始时，[drop] 认的那个不再等着接回来 */
+    fun forget(drop: (Mode) -> Boolean) {
+        if (playing?.let(drop) == true) endRefill()
+    }
+
+    private fun endRefill() {
+        refill?.cancel()
+        refill = null
+        playing = null
+        given.clear()
+    }
+
+    private fun settle() {
+        current.value = StationState(playing)
+    }
+
+    private suspend fun keepFilled(mode: Mode, account: String) {
+        while (true) {
+            val queue = player.state.first { !it.queue.isOurs() || it.queue.remaining <= REFILL_AT }.queue
+            if (!queue.isOurs() || accountOf(mode) != account) break
+            val more = try {
+                collect(mode, given, queue.songs)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: NeriException) {
+                emptyList()
+            }
+            if (!player.current.queue.isOurs() || accountOf(mode) != account) break
+            if (more.isEmpty()) {
+                // 断网或暂时没有新歌，过一会儿再试，不能连着请求
+                delay(RETRY_MS)
+                continue
+            }
+            given += more.map { it.key }
+            player.append(more)
+        }
+        refill = null
+        playing = null
+        given.clear()
+        // 新的正要开始时，显示的是它
+        if (!current.value.isStarting) settle()
+    }
+
+    /** 网易云的接口一次最多给三首，还可能和给过的重复 */
+    private suspend fun collect(mode: Mode, known: Set<String>, queue: List<Song>): List<Song> {
+        val songs = LinkedHashMap<String, Song>()
+        for (round in 1..MAX_ROUNDS) {
+            fetch(mode, queue).forEach { if (it.key !in known && it.blockedReason == null) songs[it.key] = it }
+            if (songs.size >= BATCH || (songs.isNotEmpty() && known.isEmpty())) break
+        }
+        return songs.values.toList()
+    }
+
+    private val PlayQueue.remaining: Int get() = songs.size - 1 - index
+
+    private fun PlayQueue.isOurs(): Boolean = songs.isNotEmpty() && songs.count { it.key in given } * 2 >= songs.size
+
+    private companion object {
+        const val REFILL_AT = 2
+        const val BATCH = 3
+        const val MAX_ROUNDS = 4
+        const val RETRY_MS = 20_000L
+    }
+}

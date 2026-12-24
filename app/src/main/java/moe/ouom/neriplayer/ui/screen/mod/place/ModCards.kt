@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.page.PlacedCard
+import moe.ouom.neriplayer.mod.page.cardBlocks
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods

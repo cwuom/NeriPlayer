@@ -1,0 +1,292 @@
+package moe.ouom.neriplayer.kmp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.library.Database
+import moe.ouom.neriplayer.kmp.library.DownloadRecord
+import moe.ouom.neriplayer.kmp.library.LibraryContext
+import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.LocalFile
+import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
+import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.library.LibraryShelves
+import moe.ouom.neriplayer.kmp.library.platformPage
+import moe.ouom.neriplayer.kmp.model.ArtistRef
+import moe.ouom.neriplayer.kmp.model.CollectionKind
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
+
+class LibraryStoreTest {
+    private var clock = 1_000L
+    private fun open(path: String = temporaryDatabasePath()) = Database(path, createSqliteDriver(), createDatabaseDispatcher())
+    private fun store(database: Database = open()) = LibraryStore(LibraryContext(database) { clock++ })
+
+    @Test
+    fun newSongsGoOnTopAndDuplicatesAreSkipped() = runTest {
+        val store = store()
+        val id = store.createPlaylist("  跑步  ")
+        assertEquals(3, store.addToPlaylist(id, songs(3)))
+        assertEquals(1, store.addToPlaylist(id, songs(4)))
+        assertEquals(listOf("4", "1", "2", "3"), store.playlistSongs(id).map { it.id })
+        store.reorderPlaylist(id, listOf("netease:4", "netease:1", "netease:3", "netease:2"))
+        store.removeFromPlaylist(id, listOf("netease:3"))
+        assertEquals(listOf("4", "1", "2"), store.playlistSongs(id).map { it.id })
+        val saved = store.playlists().single { it.id == id }
+        assertEquals("跑步", saved.name)
+        assertEquals(3, saved.songCount)
+        store.deletePlaylists(listOf(id))
+        assertTrue(store.playlists().none { it.id == id })
+    }
+
+    @Test
+    fun playlistNamesFollowTheSameRulesAsAndroid() = runTest {
+        val store = store()
+        val id = store.createPlaylist("Rock")
+        fun kindOf(name: String) = suspend { assertFailsWith<NeriException> { store.createPlaylist(name) }.kind }
+        assertEquals(ErrorKind.NAME_INVALID, kindOf("   ")())
+        assertEquals(ErrorKind.NAME_INVALID, kindOf("一二三四五六七八九十十一")())
+        listOf("rock ", "我喜欢的音乐", " 本地文件").forEach { assertEquals(ErrorKind.NAME_TAKEN, kindOf(it)()) }
+        store.renamePlaylist(id, "ROCK")
+        assertEquals("ROCK", store.playlists().single { it.id == id }.name)
+        assertEquals(id + 1, store.createPlaylist("第二张").let { minOf(it, id + 1) }, "编号不会重复")
+    }
+
+    @Test
+    fun savedPlaylistsGetAFreeName() = runTest {
+        val store = store()
+        assertEquals("一二三四五六七八九十", store.savePlaylist("一二三四五六七八九十十一", songs(2)))
+        assertEquals("一二三四五六七八 2", store.savePlaylist("一二三四五六七八九十", songs(1)))
+        assertEquals("歌单", store.savePlaylist("  ", emptyList()))
+        assertEquals("本地文件 2", store.savePlaylist("本地文件", emptyList()))
+        assertEquals(listOf("1", "2"), store.playlistSongs(store.playlists().first { it.songCount == 2 }.id).map { it.id })
+    }
+
+    @Test
+    fun playlistsCanBeReordered() = runTest {
+        val store = store()
+        store.ensureFavorites()
+        val ids = listOf("一", "二", "三").map { store.createPlaylist(it) }
+        store.reorderPlaylists(listOf(ids[2], ids[0], ids[1]))
+        assertEquals(listOf("我喜欢的音乐", "三", "一", "二", "本地文件"), store.playlists().map { it.name })
+    }
+
+    @Test
+    fun playlistCoversAreDistinctAndFollowTheOrder() = runTest {
+        val store = store()
+        val empty = store.createPlaylist("空")
+        val id = store.createPlaylist("拼图")
+        val covers = listOf("a", "a", null, "b", "c", "d", "e")
+        store.addToPlaylist(id, covers.mapIndexed { index, cover -> song("$index").copy(coverUrl = cover) })
+        assertEquals(listOf("a", "b", "c", "d"), store.playlists().single { it.id == id }.covers)
+        assertEquals("a", store.playlists().single { it.id == id }.coverUrl)
+        assertNull(store.playlists().single { it.id == empty }.coverUrl)
+    }
+
+    @Test
+    fun favoritesPutTheNewestFirstAndCannotBeDeleted() = runTest {
+        val store = store()
+        store.ensureFavorites()
+        store.ensureFavorites()
+        val id = store.playlists().single { it.isFavorites }.id
+        songs(3).forEach { store.setFavorite(it, true) }
+        store.setFavorite(song("2"), false)
+        assertEquals(listOf("3", "1"), store.playlistSongs(id).map { it.id })
+        assertEquals(setOf("netease:1", "netease:3"), store.favoriteKeys())
+        store.deletePlaylists(listOf(id))
+        store.renamePlaylist(id, "改名")
+        assertEquals("我喜欢的音乐", store.playlists().single { it.isFavorites }.name)
+    }
+
+    @Test
+    fun historyKeepsEverySongOnceWithTheNewestFirst() = runTest {
+        val store = store()
+        repeat(3) { store.recordPlay(song("1")) }
+        for (i in 2..700) store.recordPlay(song(i.toString()))
+        store.recordPlay(song("2"))
+        assertEquals(listOf("2", "700"), store.recentlyPlayed(2).map { it.song.id })
+        assertEquals(700, store.recentlyPlayed(1_000).size, "和安卓一样不设上限")
+        store.removeFromHistory(listOf("netease:2"))
+        assertEquals("700", store.recentlyPlayed(1).single().song.id)
+        store.clearHistory()
+        assertTrue(store.recentlyPlayed(10).isEmpty())
+    }
+
+    @Test
+    fun missingLocalFilesDisappearEverywhere() = runTest {
+        val store = store()
+        val a = song("a", platform = Platform.LOCAL).copy(relativePath = "a.mp3")
+        val b = song("b", platform = Platform.LOCAL).copy(relativePath = "b.mp3")
+        store.syncLocalFiles(listOf(LocalFile(a, "a.mp3", 10, 1), LocalFile(b, "b.mp3", 20, 2)), setOf("a.mp3", "b.mp3"))
+        store.setFavorite(a, true)
+        store.recordPlay(a)
+        assertEquals("10:1", store.localFileStamps()["a.mp3"])
+        store.syncLocalFiles(listOf(LocalFile(b, "b.mp3", 21, 3)), setOf("b.mp3"))
+        assertEquals(listOf("b"), store.localSongs().map { it.id })
+        assertEquals("21:3", store.localFileStamps()["b.mp3"])
+        assertTrue(store.favoriteKeys().isEmpty())
+        assertTrue(store.recentlyPlayed(5).isEmpty())
+    }
+
+    @Test
+    fun movedOrRenamedFilesAreStillTheSameSong() = runTest {
+        val store = store()
+        fun file(path: String, size: Long, seconds: Int) = LocalFile(
+            song("hash-$path", platform = Platform.LOCAL).copy(title = path, relativePath = path, durationMs = seconds * 1000L), path, size, 1
+        )
+        suspend fun keys() = store.localSongs().associate { it.relativePath to it.key }
+        assertTrue(store.isNew())
+        store.ensureFavorites()
+        assertFalse(store.isNew())
+        store.syncLocalFiles(listOf(file("a.mp3", 10, 100), file("b.mp3", 20, 200)), setOf("a.mp3", "b.mp3"))
+        val before = keys()
+        store.setFavorite(store.localSongs().first { it.relativePath == "a.mp3" }, true)
+
+        // 挪进文件夹，原来的位置又放了一首别的
+        store.syncLocalFiles(listOf(file("日语/a.mp3", 10, 100), file("a.mp3", 30, 300)), setOf("日语/a.mp3", "a.mp3", "b.mp3"))
+        assertEquals(before["a.mp3"], keys()["日语/a.mp3"])
+        assertEquals(setOf(before["a.mp3"]), store.favoriteKeys())
+        assertEquals("日语/a.mp3", store.localPath(before.getValue("a.mp3")))
+        assertEquals(3, keys().values.toSet().size, "新来的那首要有自己的标识")
+
+        // 两个文件对调名字
+        val middle = keys()
+        store.syncLocalFiles(listOf(file("b.mp3", 30, 300), file("a.mp3", 20, 200)), setOf("日语/a.mp3", "a.mp3", "b.mp3"))
+        assertEquals(middle["a.mp3"] to middle["b.mp3"], keys().let { it["b.mp3"] to it["a.mp3"] })
+
+        // 原地改过标签，大小变了也还是它
+        val swapped = keys()
+        store.syncLocalFiles(listOf(file("b.mp3", 31, 300)), setOf("日语/a.mp3", "a.mp3", "b.mp3"))
+        assertEquals(swapped, keys())
+
+        store.syncLocalFiles(emptyList(), setOf("a.mp3", "b.mp3"))
+        assertTrue(store.favoriteKeys().isEmpty())
+        assertEquals(2, store.localSongs().size)
+    }
+
+    @Test
+    fun downloadsSurviveReopeningAndOrphansAreRemoved() = runTest {
+        val path = temporaryDatabasePath()
+        val store = store(open(path))
+        store.saveDownload(DownloadRecord(song("7"), "7.flac", 99, "audio/flac", "LOSSLESS"))
+        store.recordPlay(song("8"))
+        store.clearHistory()
+        store.removeOrphans()
+        val again = store(open(path))
+        assertEquals("7.flac", again.download("netease:7")?.fileName)
+        assertNull(again.download("netease:8"))
+        again.removeDownload("netease:7")
+        assertTrue(again.downloads().isEmpty())
+    }
+
+    @Test
+    fun searchHistoryIsRecentFirstAndUnique() = runTest {
+        val store = store()
+        listOf("a", "b", "a ", " ").forEach { store.rememberSearch(it) }
+        assertEquals(listOf("a", "b"), store.searchHistory())
+        repeat(30) { store.rememberSearch("q$it") }
+        assertEquals(20, store.searchHistory().size)
+        store.clearSearchHistory()
+        assertTrue(store.searchHistory().isEmpty())
+    }
+
+    @Test
+    fun failedTransactionLeavesNothingBehind() = runTest {
+        val database = open()
+        val store = store(database)
+        val id = store.createPlaylist("x")
+        assertFailsWith<NeriException> {
+            database.transaction {
+                execute("UPDATE playlists SET name = 'broken' WHERE id = ?", id)
+                execute("INSERT INTO missing_table VALUES (1)")
+            }
+        }
+        assertEquals("x", store.playlists().first().name)
+        store.renamePlaylist(id, "y")
+        assertEquals("y", store.playlists().first().name)
+    }
+
+    @Test
+    fun localSongsAreGroupedByFolder() = runTest {
+        val store = store()
+        fun file(path: String) = LocalFile(song(path, platform = Platform.LOCAL).copy(relativePath = path), path, 1, 1)
+        store.syncLocalFiles(listOf(file("根目录.mp3"), file("日语/一.mp3")), setOf("根目录.mp3", "日语/一.mp3"))
+        store.syncLocalFiles(listOf(file("日语/二.mp3"), file("日语/现场/三.mp3")), setOf("根目录.mp3", "日语/一.mp3", "日语/二.mp3", "日语/现场/三.mp3"))
+        val shelves = LibraryShelves(store.librarySongs())
+        val index = shelves.index()
+        val folders = index.folders.associateBy { it.path }
+        assertEquals(setOf("", "日语", "日语/现场"), folders.keys)
+        assertEquals("", index.folderRoot)
+        assertEquals("现场" to 1, folders.getValue("日语/现场").let { it.name to it.songCount })
+        assertEquals(3 to 1, folders.getValue("日语").let { it.songCount to it.folderCount }, "歌曲数连子文件夹一起算")
+        val page = assertNotNull(shelves.folderPage("日语"))
+        assertEquals(listOf("日语/一.mp3", "日语/二.mp3"), page.songs.map { it.id })
+        assertEquals(listOf("现场"), page.folders.map { it.name })
+        assertEquals("日语/现场/三.mp3", page.allSongs.last().id)
+        assertNull(shelves.folderPage("没有这个"))
+        store.syncLocalFiles(emptyList(), setOf("日语/一.mp3", "日语/现场/三.mp3"))
+        assertEquals("日语", LibraryShelves(store.librarySongs()).index().folderRoot, "一路只有一个文件夹时直接从里面开始")
+    }
+
+    @Test
+    fun libraryIsGroupedByArtistAndAlbum() = runTest {
+        val store = store()
+        fun entry(id: String, artist: String, album: String, platform: Platform = Platform.NETEASE) =
+            song(id, platform = platform).copy(artist = artist, artists = artist.split("/").map { ArtistRef("9$it", it) }, album = album, albumId = "5")
+        store.setFavorite(entry("1", "A/B", "First"), true)
+        store.saveDownload(DownloadRecord(entry("2", "a", "first"), "2.mp3", 1, null, null))
+        store.addToPlaylist(store.createPlaylist("x"), listOf(entry("1", "A/B", "First"), entry("3", "C", "First"), entry("4", "UP", "视频", Platform.BILIBILI)))
+        store.recordPlay(entry("5", "Z", "只听过"))
+        val shelves = LibraryShelves(store.librarySongs())
+        val index = shelves.index()
+        assertEquals(4, index.songs.size)
+        assertEquals(mapOf("A" to 2, "B" to 1, "C" to 1, "UP" to 1), index.artists.associate { it.name.uppercase() to it.songCount })
+        assertEquals(listOf(1, 2), index.albums.map { it.songCount }.sorted(), "同名专辑按歌手分开，B 站视频不算专辑")
+        val group = shelves.songsBy("a")
+        assertEquals(setOf("1", "2"), group.map { it.id }.toSet())
+        assertEquals("9A", group.sortedBy { it.id }.platformPage(CollectionKind.ARTIST, "A")?.id)
+        assertEquals("5", shelves.album("", "First", "C").songs.platformPage(CollectionKind.ALBUM, "First")?.id)
+    }
+
+    /** 合辑里每首的歌手不同，仍然是一张；多碟的按碟分开 */
+    @Test
+    fun importedAlbumsFollowTheirTags() = runTest {
+        val store = store()
+        fun file(path: String, artist: String, album: String, position: Int, year: Int = 0, owner: String = "") = LocalFile(
+            song(path, platform = Platform.LOCAL).copy(relativePath = path, artist = artist, album = album, albumPosition = position), path, 1, 1, owner, year
+        )
+        val files = listOf(
+            file("合辑/CD2/a.mp3", "甲", "年度精选", 2001, 2020), file("合辑/CD1/b.mp3", "乙", "年度精选", 1002, 2020),
+            file("合辑/CD1/c.mp3", "丙 feat. 丁", "年度精选", 1001, 2020), file("散的.mp3", "", "", 0)
+        )
+        store.syncLocalFiles(files, files.mapTo(HashSet()) { it.relativePath })
+        store.setFavorite(song("9").copy(artist = "戊", album = "年度精选"), true)
+        val shelves = LibraryShelves(store.librarySongs())
+        val index = shelves.index()
+        val compilation = index.albums.single { it.name == "年度精选" && it.artist.isEmpty() }
+        assertEquals(3 to 2020, compilation.songCount to compilation.year)
+        val page = shelves.album(compilation.key, "", "")
+        assertEquals(listOf("合辑/CD1/c.mp3", "合辑/CD1/b.mp3", "合辑/CD2/a.mp3"), page.songs.map { it.id })
+        assertEquals(listOf(1, 1, 2), page.discs)
+        assertEquals(page.songs, shelves.album("", "年度精选", "丁").songs, "从歌曲打开时认得出合辑")
+        assertEquals(listOf("9"), shelves.album("", "年度精选", "戊").songs.map { it.id })
+        assertEquals("", index.albums.single { it.songCount == 1 && it.artist.isEmpty() }.name, "没写专辑的单独一组")
+        assertTrue(index.artists.any { it.name == "丁" })
+    }
+
+    /** 局域网房间里的封面离开就删了，存进来只会是一张打不开的图 */
+    @Test
+    fun roomCoversAreNeverSaved() = runTest {
+        val store = store()
+        store.recordPlay(song("1").copy(coverUrl = "https://p1.music.126.net/a.jpg"))
+        for (id in listOf("1", "2")) store.recordPlay(song(id).copy(coverUrl = "file:///var/caches/lan-covers/$id.png"))
+        val covers = store.recentlyPlayed(10).associate { it.song.id to it.song.coverUrl }
+        assertEquals(mapOf("1" to "https://p1.music.126.net/a.jpg", "2" to null), covers)
+    }
+}

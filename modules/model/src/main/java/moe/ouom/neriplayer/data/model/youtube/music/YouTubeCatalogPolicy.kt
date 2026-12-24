@@ -11,6 +11,12 @@ val youtubeContentLanguageTags = listOf(
     "zh", "zh-CN", "zh-TW"
 )
 
+val youtubeContentCountryCodes = listOf(
+    "AE", "AR", "AU", "BR", "CA", "CL", "CN", "CO", "DE", "EG", "ES", "FR", "GB",
+    "HK", "ID", "IN", "IT", "JP", "KR", "MX", "MY", "NG", "NL", "PE", "PH", "PL",
+    "RU", "SA", "SG", "TH", "TR", "TW", "US", "VN", "ZA"
+)
+
 interface YouTubeCatalogPolicy {
     val languageTag: String get() = ""
     val countryCode: String get() = ""

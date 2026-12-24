@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.tab.home
 
-import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +14,7 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomes
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.screen.mod.page.waitingFor
 import org.junit.Assert.assertEquals
@@ -51,7 +51,7 @@ class HomeOwnerTest {
     fun aModThatStartsAgainKeepsHomeForAMoment() = runTest {
         val installed = MutableStateFlow(listOf(mod()))
         val seen = mutableListOf<String?>()
-        backgroundScope.launch { homeOwners(installed, hold = 1.seconds).collect { seen += it?.manifest?.id } }
+        backgroundScope.launch { homeOwners(installed).collect { seen += it?.manifest?.id } }
         runCurrent()
         assertEquals(listOf<String?>("a.b"), seen)
 
@@ -70,10 +70,10 @@ class HomeOwnerTest {
     fun aModThatIsOffOrMayNotAnyMoreLosesHomeAtOnce() = runTest {
         val installed = MutableStateFlow(listOf(mod()))
         val seen = mutableListOf<String?>()
-        backgroundScope.launch { homeOwners(installed, hold = 1.seconds).collect { seen += it?.manifest?.id } }
+        backgroundScope.launch { homeOwners(installed).collect { seen += it?.manifest?.id } }
         runCurrent()
         for (gone in listOf(mod().copy(enabled = false), mod(grants = setOf("ui.page")), mod(home = null))) {
-            assertFalse(isRestarting(listOf(gone), "a.b"))
+            assertFalse(ModHomes.isRestarting(listOf(gone), "a.b"))
             installed.value = listOf(gone)
             runCurrent()
             assertNull(seen.last())
@@ -84,8 +84,8 @@ class HomeOwnerTest {
         installed.value = emptyList()
         runCurrent()
         assertNull("uninstalled", seen.last())
-        assertTrue(isRestarting(listOf(mod().copy(contributions = ModContributions())), "a.b"))
-        assertFalse(isRestarting(listOf(mod("c.d").copy(contributions = ModContributions())), "a.b"))
+        assertTrue(ModHomes.isRestarting(listOf(mod().copy(contributions = ModContributions())), "a.b"))
+        assertFalse(ModHomes.isRestarting(listOf(mod("c.d").copy(contributions = ModContributions())), "a.b"))
     }
 
     @Test

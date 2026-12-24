@@ -1,0 +1,8 @@
+build/
+.gradle/
+.kotlin/
+local.properties
+xcuserdata/
+*.xcuserstate
+DerivedData/
+__pycache__/

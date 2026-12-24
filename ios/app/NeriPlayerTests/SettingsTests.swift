@@ -1,0 +1,227 @@
+import Foundation
+import NeriCore
+import Testing
+@testable import NeriPlayer
+
+struct SettingsTests {
+    /// 会改动服务器的开关默认关着，恢复默认时也要关上
+    @Test func favoritesStayOffTheServersUntilAsked() throws {
+        let name = "test.servers.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        #expect(!AppSettings(store: store).syncsServerLikes)
+        AppSettings(store: store).syncsServerLikes = true
+        #expect(AppSettings(store: store).syncsServerLikes)
+        AppSettings(store: store).reset()
+        #expect(!AppSettings(store: store).syncsServerLikes)
+    }
+
+    @Test func plainFileLeavesLoginsOut() throws {
+        let data = try SettingsFile.write(.init(settings: ["accent": "indigo"], logins: "secret"), password: nil)
+        #expect(!String(decoding: data, as: UTF8.self).contains("secret"))
+        let content = try SettingsFile.read(data, password: nil)
+        #expect(content.settings["accent"] as? String == "indigo")
+        #expect(content.logins == nil)
+    }
+
+    @Test func encryptedFileNeedsTheRightPassword() throws {
+        let data = try SettingsFile.write(.init(settings: ["accent": "indigo"], logins: "secret"), password: "correct horse")
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(!text.contains("secret") && !text.contains("accent"))
+        #expect(throws: SettingsFile.Failure.needsPassword) { try SettingsFile.read(data, password: nil) }
+        #expect(throws: SettingsFile.Failure.wrongPassword) { try SettingsFile.read(data, password: "wrong horse") }
+        #expect(try SettingsFile.read(data, password: "correct horse").logins == "secret")
+    }
+
+    @Test func foreignFilesAreRejected() {
+        for text in ["", "{}", #"{"type":"other","content":{"settings":{}}}"#, #"{"type":"neriplayer.ios.settings"}"#] {
+            #expect(throws: SettingsFile.Failure.unreadable) { try SettingsFile.read(Data(text.utf8), password: nil) }
+        }
+    }
+
+    /// 旧版本存下的设置里没有新加的项，认不出的值也不能让整份设置作废
+    @Test func olderLookSettingsKeepTheirValues() {
+        let look = SettingsCoder.decode(Data(#"{"customAccent":255,"controlSize":"huge","textSize":"large"}"#.utf8), fallback: LookSettings())
+        #expect(look.customAccent == 255 && look.textSize == .large)
+        #expect(look.controlSize == .medium && look.lyricControlSize == .medium && look.savedAccents.isEmpty)
+    }
+
+    @Test func resetBringsEverythingBackExceptTheWelcome() throws {
+        let name = "test.reset.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.hasOnboarded = true
+        settings.acceptedStatement = Statement.version
+        settings.look.controlSize = .large
+        settings.historySyncMinutes = 30
+        settings.cacheLimitMegabytes = 0
+        settings.reset()
+        #expect(settings.look == LookSettings() && settings.historySyncMinutes == 10 && settings.cacheLimitMegabytes == 1024)
+        #expect(settings.hasOnboarded && settings.hasConsented)
+        let reopened = AppSettings(store: store)
+        #expect(reopened.look == LookSettings() && reopened.hasConsented)
+    }
+
+    /// 只崩过一次可能是碰巧，连着两次才停下来，用上了才重新算
+    @Test func safeModeWaitsForTheSecondCrash() throws {
+        let name = "test.launch.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        for isLast in [false, true] {
+            let tally = LaunchTally(store: store)
+            #expect(!tally.isSafeMode)
+            tally.begin()
+            #expect(LaunchTally(store: store).isSafeMode == isLast)
+        }
+        // 安全模式里又退出，下次还在安全模式
+        LaunchTally(store: store).begin()
+        #expect(LaunchTally(store: store).isSafeMode)
+        LaunchTally(store: store).settled()
+        #expect(!LaunchTally(store: store).isSafeMode)
+    }
+
+    /// 只有窗口出来以后没用上的才算，系统在后台拉起来又收走的不算
+    @Test func backgroundLaunchesAreNotCounted() throws {
+        let name = "test.launch.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        for _ in 1...3 {
+            let tally = LaunchTally(store: store)
+            tally.begin()
+            tally.built()
+            #expect(!LaunchTally(store: store).isSafeMode)
+        }
+    }
+
+    /// 没自己选过平台时，搜索默认跟着地区走
+    @Test func theFirstSearchPlatformFollowsTheRegion() throws {
+        let name = "test.region.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.content.region = .mainland
+        #expect(settings.searchPlatform == .netease)
+        settings.content.region = .international
+        #expect(settings.searchPlatform == .youtube)
+        settings.searchPlatform = .bilibili
+        settings.content.region = .mainland
+        #expect(settings.searchPlatform == .bilibili && AppSettings(store: store).searchPlatform == .bilibili)
+    }
+
+    /// 引导的进度条按章节走，每一步都要落在某一章里，顺序不能倒回去
+    @Test func welcomeStepsFollowTheirChapters() {
+        let chapters = WelcomeStep.allCases.map(\.chapter.rawValue)
+        #expect(chapters == chapters.sorted() && Set(chapters).count == WelcomeChapter.allCases.count)
+        #expect(WelcomeStep.privacy.rawValue < WelcomeStep.accounts.rawValue)
+        #expect(Set(WelcomeStep.allCases.map(\.page)).count == WelcomeStep.allCases.count - 1)
+    }
+
+    /// 旧版本存下的顺序里没有新加的板块，它要补在后面而不是消失
+    @Test func homeKeepsNewBlocks() {
+        var layout = HomeLayout()
+        let all = layout.blocks(isInternational: false)
+        #expect(all.count > 2)
+        layout.order = [all[2].id, "gone", all[0].id]
+        #expect(layout.blocks(isInternational: false).count == all.count)
+        #expect(layout.blocks(isInternational: false).first?.id == all[2].id)
+        layout.hidden = [all[0].id]
+        #expect(!layout.visible(isInternational: false).contains { $0.id == all[0].id })
+    }
+
+    /// 音源模组放进首页的几排可以排，暂时不在时也记着位置
+    @Test func homeRemembersShelvesOfMods() {
+        var layout = HomeLayout()
+        let added = [HomeBlock.added(id: "mod:a.b:new", title: "新专辑")]
+        #expect(layout.blocks(isInternational: false, added: added)[2] == added[0])
+        layout.arrange(Array(layout.blocks(isInternational: false, added: added).reversed()))
+        let place = layout.blocks(isInternational: false, added: added).firstIndex(of: added[0])
+        #expect(!layout.blocks(isInternational: false).contains(added[0]))
+        #expect(layout.blocks(isInternational: false, added: added).firstIndex(of: added[0]) == place)
+        layout.arrange(layout.blocks(isInternational: false))
+        #expect(layout.order.last == added[0].id)
+        #expect(layout.blocks(isInternational: false, added: added).count == HomeBlock.standard.count + 1)
+    }
+
+    @Test func regionDecidesWhatComesFirst() {
+        var content = ContentSettings()
+        content.region = .mainland
+        #expect(content.streamingPlatforms == [.netease, .bilibili, .youtube])
+        #expect(HomeLayout().blocks(isInternational: content.isInternational).count == HomeLayout().blocks(isInternational: true).count)
+        content.region = .international
+        #expect(content.searchPlatforms(hasServer: true, hasMods: false) == [.youtube, .netease, .bilibili, .subsonic, .local])
+        #expect(HomeLayout().blocks(isInternational: true)[2] == .shelf(.youtubePicks))
+    }
+
+    /// 拖动排序时，眼下看不到的平台留在原来的位置
+    @Test func searchOrderKeepsHiddenPlatforms() {
+        var content = ContentSettings()
+        content.region = .mainland
+        content.setSearchOrder([.local, .youtube, .netease, .bilibili])
+        #expect(content.searchPlatforms(hasServer: true, hasMods: false) == [.local, .youtube, .netease, .bilibili, .subsonic])
+        content.usesYouTube = false
+        #expect(content.searchPlatforms(hasServer: false, hasMods: false) == [.local, .netease, .bilibili])
+        content.setSearchOrder([.bilibili, .local, .netease])
+        content.usesYouTube = true
+        #expect(content.searchPlatforms(hasServer: false, hasMods: false) == [.bilibili, .youtube, .local, .netease])
+        #expect(content.searchPlatforms(hasServer: false, hasMods: true).contains(.mod))
+    }
+
+    @Test func proxyAddressesAreChecked() throws {
+        let route = try #require(NetworkRoute.rules.proxy(isSocks: true, host: " 10.0.0.2 ", port: "1080"))
+        #expect(route.uri == "socks5://10.0.0.2:1080")
+        #expect(NetworkRoute.rules.savedProxy(uri: route.uri) == route)
+        #expect(NetworkRoute.rules.proxy(isSocks: false, host: "bad host", port: "80") == nil)
+        #expect(NetworkRoute.rules.resolver(url: "http://dns.example/dns-query") == nil)
+        #expect(NetworkRoute.rules.resolver(url: "https://dns.google/dns-query")?.title == "Google")
+        #expect(NetworkRoute.rules.resolver(url: "https://dns.example/q")?.servers.isEmpty == true)
+    }
+
+    @Test func outputButtonStaysInTheMiddle() {
+        var settings = PlaybackSettings()
+        #expect(settings.shownTools == [.queue, .vocals, .output, .lyrics, .playlist])
+        settings.addTool(.sleep)
+        settings.addTool(.insight)
+        #expect(settings.shownTools == [.queue, .vocals, .lyrics, .output, .playlist, .sleep, .insight])
+        // 拖别的按钮，它还在中间
+        settings.moveTools(from: [0], to: 7)
+        #expect(settings.shownTools == [.vocals, .lyrics, .playlist, .output, .sleep, .insight, .queue])
+        settings.removeTool(.vocals)
+        settings.removeTool(.lyrics)
+        #expect(settings.shownTools == [.playlist, .sleep, .output, .insight, .queue])
+        // 用户亲手拖到最前面的就不再动它
+        settings.moveTools(from: [2], to: 0)
+        settings.addTool(.sound)
+        #expect(settings.shownTools == [.output, .playlist, .sleep, .insight, .queue, .sound])
+        settings.removeTool(.output)
+        settings.addTool(.output)
+        #expect(PlayerTool.isCentered(settings.shownTools))
+        settings.resetTools()
+        #expect(settings.shownTools == PlayerTool.standard)
+    }
+
+    @Test func widgetProgressRunsFromTheSavedMoment() throws {
+        let now = Date.now
+        var song = NowPlayingSnapshot(
+            key: "a", title: "", artist: "", isPlaying: true, isMoving: true, isFavorite: false, position: 30, duration: 100, rate: 2, at: now, hasCover: false
+        )
+        let interval = try #require(song.interval)
+        #expect(abs(interval.lowerBound.timeIntervalSince(now) + 15) < 0.01)
+        #expect(abs(interval.upperBound.timeIntervalSince(now) - 35) < 0.01)
+        #expect(abs(song.date(of: 50).timeIntervalSince(now) - 10) < 0.01)
+        song.isMoving = false
+        #expect(song.interval == nil)
+        #expect(try JSONDecoder().decode(NowPlayingSnapshot.self, from: JSONEncoder().encode(song)) == song)
+    }
+
+    /// 每一类只算一次，加起来就是文件夹里的全部
+    @Test func storageIsCountedOnce() async throws {
+        let root = URL.temporaryDirectory.appending(path: "storage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let documents = root.appending(path: "documents"), support = root.appending(path: "support"), downloads = documents.appending(path: "NeriPlayer")
+        for (folder, name, size) in [(downloads, "a.flac", 40), (documents, "b.mp3", 20), (support, "library.db", 30), (support.appending(path: "vocal/deep"), "w.bin", 50), (support, "traffic.json", 1)] {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(count: size << 10).write(to: folder.appending(path: name))
+        }
+        let usage = await StorageUsage.measure(caches: [], documents: documents, support: support, downloads: downloads)
+        #expect(usage.bytes == StorageUsage.bytes(at: documents) + StorageUsage.bytes(at: support))
+        #expect(usage.groups[1].items.map { $0.bytes > 0 } == [true, true, false])
+        #expect(usage.groups[2].items.count == 3)
+        #expect(StorageUsage.bytes(at: root.appending(path: "missing")) == 0)
+    }
+}

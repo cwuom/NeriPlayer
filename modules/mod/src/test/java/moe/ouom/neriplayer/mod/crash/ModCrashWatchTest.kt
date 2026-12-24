@@ -4,18 +4,15 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -156,15 +153,6 @@ class ModCrashWatchTest {
         assertFalse("the older record would be the last one", early)
         assertEquals(mapOf(ModWork.Shader to setOf("a.b")), resumed.await())
         stopped.join()
-    }
-
-    /** 真的在等锁了才往下走。没有等就做完了的话返回 true */
-    private suspend fun Deferred<*>.endsWithoutWaiting(): Boolean {
-        fun isWaiting() = Thread.getAllStackTraces().any { (thread, stack) ->
-            thread.state == Thread.State.BLOCKED && stack.any { it.className == ModCrashWatch::class.java.name }
-        }
-        withTimeout(10_000) { while (!isCompleted && !isWaiting()) delay(5) }
-        return isCompleted
     }
 
     /** 记不下来的时候要说一声，音效就先不用了 */

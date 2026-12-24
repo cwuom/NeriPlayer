@@ -1,0 +1,31 @@
+package = okhttp3.wire
+language = Objective-C
+headers = Network/Network.h
+headerFilter = none
+---
+/* 系统传来的 nw_content_context_t 是个块，Kotlin 一转换就崩溃，所以收发都在这里包一层，不让它露出去 */
+typedef void (^NeriWireReceived)(const void* _Nullable bytes, size_t size, bool complete, nw_error_t _Nullable error);
+typedef void (^NeriWireSent)(nw_error_t _Nullable error);
+
+static inline void neri_wire_receive(nw_connection_t _Nonnull connection, uint32_t maximum, NeriWireReceived _Nonnull done) {
+    nw_connection_receive(connection, 1, maximum, ^(dispatch_data_t content, nw_content_context_t context, bool complete, nw_error_t error) {
+        if (content == NULL) return done(NULL, 0, complete, error);
+        const void* bytes = NULL;
+        size_t size = 0;
+        dispatch_data_t map = dispatch_data_create_map(content, &bytes, &size);
+        done(bytes, size, complete, error);
+#if __has_feature(objc_arc)
+        (void)map;
+#else
+        dispatch_release(map);
+#endif
+    });
+}
+
+static inline void neri_wire_send(nw_connection_t _Nonnull connection, const void* _Nonnull bytes, size_t size, NeriWireSent _Nonnull done) {
+    dispatch_data_t data = dispatch_data_create(bytes, size, NULL, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+    nw_connection_send(connection, data, NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT, true, done);
+#if !__has_feature(objc_arc)
+    dispatch_release(data);
+#endif
+}

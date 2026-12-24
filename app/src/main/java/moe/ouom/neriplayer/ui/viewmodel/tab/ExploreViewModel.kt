@@ -420,7 +420,7 @@ class ExploreViewModel @JvmOverloads constructor(
     private var highQualityLoadCookies: Map<String, String>? = null
     private var searchJob: Job? = null
     private var searchMoreJob: Job? = null
-    private val modSearchWords = ModSearchWords()
+    private val modSearchWords = ModSearchWords { source, query -> AppContainer.mods.lists.query(source, query) }
     private var ytMusicPlaylistsJob: Job? = null
     private var ytMusicPlaylistsPending = false
     private var searchRequestVersion = 0L

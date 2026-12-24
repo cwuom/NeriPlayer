@@ -1,0 +1,188 @@
+package moe.ouom.neriplayer.kmp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
+import moe.ouom.neriplayer.kmp.bilibili.BiliSignature
+import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
+import moe.ouom.neriplayer.kmp.bilibili.parseClock
+import moe.ouom.neriplayer.kmp.bilibili.plainText
+import moe.ouom.neriplayer.kmp.model.AudioQuality
+import moe.ouom.neriplayer.kmp.model.CollectionKind
+import moe.ouom.neriplayer.kmp.model.CollectionRef
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.SearchKind
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.httpsUrl
+import moe.ouom.neriplayer.kmp.net.parseJsonObject
+import moe.ouom.neriplayer.kmp.net.percentEncode
+import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+import moe.ouom.neriplayer.kmp.netease.toNeteaseSong
+import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
+import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
+
+class PlatformParsingTest {
+    @Test
+    fun bilibiliIdsClockAndText() {
+        assertEquals("BV1L9Uoa9EUx", BiliVideoId.fromAid(111298867365120L))
+        assertEquals("BV17x411w7KC", BiliVideoId.fromAid(170001L))
+        for (aid in listOf(1L, 170001L, 111298867365120L)) assertEquals(aid, BiliVideoId.toAid(BiliVideoId.fromAid(aid)))
+        assertEquals(null, BiliVideoId.toAid("BV1ab"))
+        assertEquals(BiliVideoId.fromAid(900_123) to 3, BiliVideoId.legacy(BiliVideoId.fromAid(900_123L * 10_000 + 3)))
+        for (aid in listOf(170001L, 1_906_000_001L, 111298867365120L)) assertEquals(null, BiliVideoId.legacy(BiliVideoId.fromAid(aid)))
+        assertEquals(225L, parseClock("3:45"))
+        assertEquals(3_725L, parseClock("1:02:05"))
+        assertEquals(0L, parseClock("abc"))
+        assertEquals("周杰伦 & 晴天", plainText("<em class=\"keyword\">周杰伦</em> &amp; 晴天"))
+    }
+
+    /** 社区文档公开的样例，密钥和结果都是固定值 */
+    @Test
+    fun bilibiliSignatureMatchesTheDocumentedExample() {
+        val key = BiliSignature.mixinKey(
+            "https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png",
+            "https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"
+        )
+        assertEquals("ea1db124af3c7062474693fa704f4ff8", key)
+        val query = BiliSignature.sign(mapOf("foo" to "114", "bar" to "514", "zab" to "1919810"), key, 1702204169)
+        assertEquals("bar=514&foo=114&wts=1702204169&zab=1919810&w_rid=8f6f2b5b3d485fe1886cec6a0be8c5d4", query)
+    }
+
+    @Test
+    fun urlsAreEncodedAndUpgraded() {
+        assertEquals("a%20b%26%E6%AD%8C~-_.", percentEncode("a b&歌~-_."))
+        assertEquals("https://p1.music.126.net/x.jpg", httpsUrl("http://p1.music.126.net/x.jpg"))
+        assertEquals("https://i0.hdslb.com/y.png", httpsUrl("//i0.hdslb.com/y.png"))
+        assertNull(httpsUrl(""))
+    }
+
+    @Test
+    fun neteaseSongsParseBothShapes() {
+        val modern = parseJsonObject("""{"id":186016,"name":"晴天","ar":[{"id":6452,"name":"周杰伦"}],"al":{"id":18905,"name":"叶惠美","picUrl":"http://p3.music.126.net/a.jpg"},"dt":269000,"fee":8}""").toNeteaseSong()!!
+        val legacy = parseJsonObject("""{"id":186016,"name":"晴天","artists":[{"id":6452,"name":"周杰伦"}],"album":{"id":18905,"name":"叶惠美","picUrl":"http://p3.music.126.net/a.jpg"},"duration":269000}""").toNeteaseSong()!!
+        assertEquals(modern.copy(requiresMembership = false), legacy.copy(requiresMembership = false))
+        assertEquals("netease:186016", modern.key)
+        assertEquals("https://p3.music.126.net/a.jpg", modern.coverUrl)
+        assertNull(parseJsonObject("""{"name":"没有编号"}""").toNeteaseSong())
+    }
+
+    @Test
+    fun serverAddressesAreNormalized() {
+        assertEquals("https://music.example.com", SubsonicApi.normalizeBaseUrl(" music.example.com/ "))
+        assertEquals("http://192.168.1.2:4533", SubsonicApi.normalizeBaseUrl("http://192.168.1.2:4533/rest/"))
+        assertNull(SubsonicApi.normalizeBaseUrl("ftp://x"))
+        assertNull(SubsonicApi.normalizeBaseUrl("   "))
+    }
+
+    @Test
+    fun subsonicSearchAndStreamNeverSendThePlainPassword() = runTest {
+        val http = FakeHttp {
+            """{"subsonic-response":{"status":"ok","version":"1.16.1","searchResult3":{"song":[{"id":"s1","title":"歌","artist":"人","album":"辑","duration":61,"coverArt":"c1","suffix":"flac","contentType":"audio/flac"}]}}}"""
+        }
+        val api = SubsonicApi(http)
+        api.setAccounts(listOf(ServerAccount("acc", "家", "https://music.example.com", "user", "s3cret-pass")))
+        val found = api.search("acc", "歌", SearchKind.SONGS, 0).songs.single()
+        assertEquals("subsonic:acc/s1", found.key)
+        assertEquals(61_000L, found.durationMs)
+        val stream = api.resolve(found)
+        assertTrue("/rest/stream" in stream.url || "/rest/download" in stream.url)
+        val cover = api.coverUrl(found.coverUrl!!, 300)!!
+        assertTrue((http.requests.map { it.url } + stream.url + cover).none { "s3cret-pass" in it })
+    }
+
+    @Test
+    fun serverPlaylistsAndFavoritesListEachSongOnce() = runTest {
+        val songs = """[{"id":"s1","title":"一"},{"id":"s2","title":"二"},{"id":"s1","title":"一"}]"""
+        val http = FakeHttp { request ->
+            val content = if ("/rest/getStarred2" in request.url) """"starred2":{"song":$songs}""" else """"playlist":{"id":"p1","name":"通勤","entry":$songs}"""
+            """{"subsonic-response":{"status":"ok","version":"1.16.1",$content}}"""
+        }
+        val api = SubsonicApi(http)
+        api.setAccounts(listOf(ServerAccount("acc", "家", "https://music.example.com", "user", "pass")))
+        val playlist = CollectionRef(Platform.SUBSONIC, CollectionKind.PLAYLIST, "acc/p1", "通勤")
+        assertEquals(listOf("一", "二"), api.starred("acc").songs.map { it.title })
+        assertEquals(listOf("一", "二"), api.detail(playlist).songs.map { it.title })
+    }
+
+    @Test
+    fun unknownServerCoverHasNoAddress() = runTest {
+        val api = SubsonicApi(FakeHttp { "{}" })
+        assertNull(api.coverUrl("subsonic-cover:gone/c1", 300))
+    }
+
+    @Test
+    fun bilibiliPartsBecomeSongs() = runTest {
+        val http = FakeHttp { request ->
+            when {
+                "/web-interface/wbi/view" in request.url -> """{"code":0,"data":{"bvid":"BV1xx","aid":1,"title":"合集","pic":"http://i0.hdslb.com/p.jpg","owner":{"mid":1,"name":"UP"},"pages":[{"cid":11,"page":1,"part":"第一首","duration":60},{"cid":12,"page":2,"part":"第二首","duration":70}]}}"""
+                else -> """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"},"nav":{"img":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}"""
+            }
+        }
+        val detail = BiliApi(http)
+            .video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, "BV1xx", "合集"))
+        assertEquals(listOf("bili:BV1xx:11", "bili:BV1xx:12"), detail.songs.map(Song::key))
+        assertEquals(70_000L, detail.songs[1].durationMs)
+        assertEquals(AudioQuality.HIGH, AudioQuality.fromName("nope"))
+    }
+
+    @Test
+    fun everyPlatformHasTheSameTiersAsAndroid() {
+        fun keys(platform: Platform) = AudioQuality.options(platform).map { it.key(platform) }
+        assertEquals(listOf("standard", "higher", "exhigh", "lossless", "hires", "jyeffect", "sky", "jymaster"), keys(Platform.NETEASE))
+        assertEquals(listOf("low", "medium", "high", "lossless", "hires", "dolby"), keys(Platform.BILIBILI))
+        assertEquals(listOf("low", "medium", "high", "very_high"), keys(Platform.YOUTUBE))
+        // 平台没有的档位往下找最近的一档
+        assertEquals("exhigh", AudioQuality.HIGH.key(Platform.NETEASE))
+        assertEquals("standard", AudioQuality.LOW.key(Platform.NETEASE))
+        assertEquals("medium", AudioQuality.HIGHER.key(Platform.BILIBILI))
+        assertEquals("very_high", AudioQuality.HIRES.key(Platform.YOUTUBE))
+        AudioQuality.options(Platform.NETEASE).forEach { assertEquals(it, AudioQuality.fromKey(Platform.NETEASE, it.key(Platform.NETEASE))) }
+    }
+
+    @Test
+    fun cloudDriveFallsBackToUploadedTags() = runTest {
+        val http = FakeHttp {
+            """{"code":200,"count":2,"hasMore":false,"data":[
+                {"songId":186016,"songName":"晴天","artist":"周杰伦","album":"叶惠美","simpleSong":{"id":186016,"name":"晴天","ar":[{"id":6452,"name":"周杰伦"}],"al":{"id":18905,"name":"叶惠美","picUrl":"http://p3.music.126.net/a.jpg"},"dt":269000}},
+                {"songId":77,"songName":"自己录的歌","artist":"我","album":"","fileName":"a.mp3","simpleSong":{"id":77,"name":null,"ar":[{"id":0,"name":""}],"al":{"id":0,"name":null},"dt":61000}}]}"""
+        }
+        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        assertEquals(listOf("晴天" to "周杰伦", "自己录的歌" to "我"), drive.songs.map { it.title to it.artist })
+        assertEquals("netease:77", drive.songs[1].key)
+        assertEquals(1, http.requests.size)
+    }
+
+    @Test
+    fun bilibiliCollectedListTellsSeasonsFromFolders() = runTest {
+        val http = FakeHttp {
+            """{"code":0,"data":{"count":2,"list":[
+                {"id":3301,"title":"现场合集","cover":"http://i0.hdslb.com/a.jpg","media_count":12,"type":21,"mid":9,"upper":{"mid":9,"name":"UP"}},
+                {"id":8802,"title":"别人的收藏","cover":"","media_count":3,"type":11,"upper":{"mid":5,"name":"另一位"}}]}}"""
+        }
+        val found = BiliCollections(BiliApi(http)).collected(1)
+        assertEquals(listOf(CollectionKind.SEASON, CollectionKind.FAVORITE_FOLDER), found.map { it.kind })
+        assertEquals(listOf("9", "5"), found.map { it.ownerId })
+        assertEquals("https://i0.hdslb.com/a.jpg", found[0].coverUrl)
+    }
+
+    @Test
+    fun watchLaterSkipsEpisodesAndCourses() = runTest {
+        val http = FakeHttp { request ->
+            if ("/toview/" in request.url) {
+                """{"code":0,"data":{"count":2,"list":[
+                    {"aid":1,"bvid":"BV1aa","title":"一首歌","pic":"//i0.hdslb.com/b.jpg","duration":200,"owner":{"mid":3,"name":"UP"}},
+                    {"aid":2,"bvid":"BV1bb","title":"番剧第一集","duration":1400,"is_pgc":true}]}}"""
+            } else {
+                """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/bfs/wbi/7cd084941338484aae1ad9425b84077c.png","sub_url":"https://i0.hdslb.com/bfs/wbi/4932caff0ff746eab6f01bf08b70ac45.png"}}}"""
+            }
+        }
+        val detail = BiliCollections(BiliApi(http)).detail(CollectionRef(Platform.BILIBILI, CollectionKind.WATCH_LATER, "3", "稍后再看"))
+        assertEquals("BV1aa", detail.songs.single().id)
+        assertEquals(200_000L, detail.songs.single().durationMs)
+    }
+}

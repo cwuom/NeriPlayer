@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.mod.page.PageCover
 import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.PlacedCard
 import moe.ouom.neriplayer.mod.page.SongsBlock
+import moe.ouom.neriplayer.mod.page.cardBlocks
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

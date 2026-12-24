@@ -49,6 +49,8 @@ Bir Nightly ön sürümünde sorunla karşılaşırsanız, [her zaman bildirebil
 
 > master dalındaki CI varsayılan olarak bir `arm64-v8a` APK yükler.
 
+**iPhone ve iPad**: kararlı sürümler ve Nightly sürümleri iOS önizlemesini de içerir; dosyanın adında `iOS-preview` geçer ve `.ipa` ile biter. En yeni değişiklikler için son başarılı [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) derlemesinden `neri-ios-preview` dosyasını indirin. Önizleme henüz yeterince test edilmemiştir ve yüklemek için kendi Apple kimliğinizle imzalamanız gerekir. [Adımlar burada](../README_TR.md#iphone-ve-ipad-önizleme).
+
 ### d. Yerel derleme
 
 1. Depoyu klonlayın ve alt modülleri başlatın:
@@ -457,5 +459,6 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 
 - Önce geliştirici modunu etkinleştirin (**Ayarlar** içinde **sürüm numarası** alanına 7 kez dokunun). Bu işlem düz dosya günlüğünü açar ve çökme günlükleri ayrı olarak kaydedilir.
 - İşletim sistemi sürümü, cihaz modeli, uygulama sürümü, yeniden oluşturma adımları ve ilgili günlüklerle bir [issue](https://github.com/cwuom/NeriPlayer/issues) açın.
+- iOS önizlemesi için [bu formu](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml) kullanın. Günlük **Ayarlar → Genel → Çalışma günlükleri** altındadır; uygulamayı kapatmadan önce dışa aktarıp ekleyin.
 - Windows'ta günlükleri filtreleme: `adb logcat | findstr NeriPlayer`
 - Linux / macOS'ta günlükleri filtreleme: `adb logcat | grep NeriPlayer`
