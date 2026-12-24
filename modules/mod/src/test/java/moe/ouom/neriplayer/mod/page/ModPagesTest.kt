@@ -485,7 +485,9 @@ class ModPagesTest {
         for (const inset of ['wide', 500, 7]) {
           try { neri.ui.page({ id: 'c', title: 'Page C', inset, load: () => [] }) } catch (error) { console.log(error.message) }
         }
+        neri.ui.tab({ place: 'library', page: 'nowhere', source: true })
         neri.ui.tab({ place: 'library', page: 'a', source: true })
+        neri.ui.tab({ place: 'library', page: 'b', title: 'Second', source: true })
         neri.ui.tab({ place: 'explore', page: 'b' })
         """,
         "permission ui.bar", "permission source"
@@ -494,9 +496,9 @@ class ModPagesTest {
         fun placed() = (ModBars.tabs(mods(), ModBars.LIBRARY_TAB) + ModBars.tabs(mods(), ModBars.EXPLORE_TAB)).map { it.title to it.forSource }
         assertEquals(listOf(32f, null), mods().single().contributions.pages.map { it.inset })
         assertEquals(3, harness.log(ID).lines().count { "the inset of a page is between 8 and 64" in it })
-        assertEquals(listOf("Page A" to true, "Page B" to false), placed())
+        assertEquals("one page stands in, the other keeps its own tab", listOf("Page A" to true, "Second" to false, "Page B" to false), placed())
         harness.manager.setGranted(ID, ModPermission.Source, false)
-        assertEquals("without the source it is a tab like any other", listOf("Page A" to false, "Page B" to false), placed())
+        assertEquals("without the source it is a tab like any other", listOf("Page A" to false, "Second" to false, "Page B" to false), placed())
     }
 
     @Test

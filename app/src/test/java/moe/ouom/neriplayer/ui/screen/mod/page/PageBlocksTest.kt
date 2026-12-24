@@ -101,6 +101,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.SongPageTools
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -492,6 +493,26 @@ class PageBlocksTest {
         val density = rule.density.density
         val row = ((below.top.value + 2) * density).toInt().coerceAtMost(picture.height - 1)
         assertTrue("nothing leaks out below", (0 until picture.width step 4).none { x -> picture.getPixel(x, row).let { it and 0xFF > 200 && (it shr 16 and 0xFF) < 120 } })
+    }
+
+    /** 圆角外面、方框里面的那一点要露出页面的底色，没写圆角的就是图自己的颜色 */
+    @Test
+    fun aBlurredViewIsCutToItsRoundCorners() {
+        val square = ViewStyle(width = ViewSize(part = 1f), height = ViewSize(dp = 80f), color = PageColor(argb = 0xFF0000FF.toInt()), blur = 24f)
+        show(
+            ViewBlock("round", style = square.copy(corners = List(4) { 40f }), inside = listOf(text("圆的"))),
+            ViewBlock("square", style = square, inside = listOf(text("方的")))
+        )
+        val picture = picture()
+        val density = rule.density.density
+        fun at(name: String, x: Dp, y: Dp): Int {
+            val box = rule.onNodeWithText(name, useUnmergedTree = true).getBoundsInRoot()
+            return picture.getPixel(((box.left + x).value * density).toInt(), ((box.top + y).value * density).toInt())
+        }
+        val page = at("圆的", (-4).dp, 40.dp)
+        assertEquals("the corner shows the page behind it", page, at("圆的", 3.dp, 3.dp))
+        assertNotEquals("the middle is filled", page, at("圆的", 40.dp, 60.dp))
+        assertNotEquals("without corners it is filled up to the edge", page, at("方的", 3.dp, 3.dp))
     }
 
     @Test

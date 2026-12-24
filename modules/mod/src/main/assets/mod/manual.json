@@ -699,7 +699,7 @@
     },
     {
      "name": "neri.player.stopRadio",
-     "more": "{{只管自己开始的那个，别的音源的漫游不受影响。|Only ends your own radio, never one of another source.}}",
+     "more": "{{只管自己音源的那个，用户在菜单里打开的也算。别的音源的漫游不受影响。|Only ends the radio of your own source, also when the user started it from the menu. The radio of another source goes on.}}",
      "code": "await neri.player.stopRadio()",
      "run": true
     },

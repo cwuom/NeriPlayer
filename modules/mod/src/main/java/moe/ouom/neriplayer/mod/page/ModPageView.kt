@@ -78,6 +78,7 @@ class ModPageView internal constructor(
 
     /** 打开、下拉刷新和重试都是它。失败时写进 [ModPageState.error]，不抛出 */
     suspend fun load() {
+        val asked = shown
         expired = false
         frames?.begin()
         content.update { it.copy(loading = true, error = null) }
@@ -85,7 +86,7 @@ class ModPageView internal constructor(
             val answer = call("page.load", LOAD_TIMEOUT_MILLIS) {
                 put("page", page)
                 put("params", params)
-                put("shown", shown)
+                put("shown", asked)
             }
             if (answer is JsonObject) show(answer)
             content.update { it.copy(ready = true) }
@@ -95,8 +96,8 @@ class ModPageView internal constructor(
         } finally {
             content.update { it.copy(loading = false) }
         }
-        // 脚本还在启动时说过的“看不见了”它没有收到，新建好的页面会以为自己看得见
-        if (!shown) tellShown()
+        // 脚本还在启动时说过的“看不见了”和“又看得见了”它都没有收到，新建好的页面只知道载入时的样子
+        if (!asked || !shown) tellShown()
     }
 
     private fun tellShown() = host.tell(modId, "page.shown", message { put("shown", shown) })
