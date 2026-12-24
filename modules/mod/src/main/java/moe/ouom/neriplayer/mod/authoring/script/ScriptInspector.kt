@@ -42,7 +42,19 @@ enum class ScriptProblemKind(val severity: Severity) {
 }
 
 /** 把 [file] 里的 [from] 到 [to] 换成 [text] */
-class ScriptEdit(val from: Int, val to: Int, val text: String, val file: String = PackPaths.ENTRY)
+class ScriptEdit(val from: Int, val to: Int, val text: String, val file: String = PackPaths.ENTRY) {
+    internal companion object {
+        /** 把 [source] 里引号中从 [at] 开始的路径 [written] 换成 [next]，原来的引号包不住它时一起换掉 */
+        fun ofPath(source: String, at: Int, written: String, next: String, file: String): ScriptEdit {
+            val old = source[at - 1]
+            val quote = PackPaths.quoteFor(next, old)
+            val end = at + written.length
+            if (quote == old) return ScriptEdit(at, end, next, file)
+            // 写到一半时后面还没有引号
+            return ScriptEdit(at - 1, if (source.getOrNull(end) == old) end + 1 else end, "$quote$next$quote", file)
+        }
+    }
+}
 
 /** 在 [file] 的第 [line] 行，从 1 开始。[fix] 不为空时可以一键改好，改的可能是另一个文件：少要的权限要加在清单里 */
 class ScriptProblem(
