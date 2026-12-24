@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">Rechercher des genres</string>
     <string name="server_similar_play">Lire des titres similaires</string>
     <string name="server_similar_empty">Le serveur ne propose aucun titre similaire</string>
+    <string name="server_queue_continue">Reprendre depuis un autre appareil</string>
+    <string name="server_queue_save">Enregistrer la file sur le serveur</string>
+    <string name="server_queue_saved">Titres enregistrés sur le serveur : %1$d</string>
+    <string name="server_queue_empty">Aucune file enregistrée sur le serveur</string>
+    <string name="server_queue_nothing">La file ne contient aucun titre de ce serveur</string>
+    <string name="server_scan_start">Rechercher de la nouvelle musique sur le serveur</string>
+    <string name="server_scan_started">Le serveur analyse sa bibliothèque. Actualisez dans un moment pour voir les nouveautés</string>
+    <string name="server_share_link">Créer un lien public</string>
+    <string name="server_share_disabled">Le partage est désactivé sur ce serveur</string>
+    <string name="server_share_too_many">Trop de titres pour les partager en une seule fois sur ce serveur</string>
     <string name="server_artist_top_songs">Titres populaires</string>
     <string name="server_artist_similar">Artistes similaires</string>
     <string name="server_search_playlists_hint">Rechercher des playlists</string>

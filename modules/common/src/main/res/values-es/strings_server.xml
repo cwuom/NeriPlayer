@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">Buscar géneros</string>
     <string name="server_similar_play">Reproducir canciones similares</string>
     <string name="server_similar_empty">El servidor no tiene canciones similares para esto</string>
+    <string name="server_queue_continue">Continuar desde otro dispositivo</string>
+    <string name="server_queue_save">Guardar la cola en el servidor</string>
+    <string name="server_queue_saved">Canciones guardadas en el servidor: %1$d</string>
+    <string name="server_queue_empty">No hay ninguna cola guardada en el servidor</string>
+    <string name="server_queue_nothing">La cola no tiene canciones de este servidor</string>
+    <string name="server_scan_start">Buscar música nueva en el servidor</string>
+    <string name="server_scan_started">El servidor está buscando. Actualiza en un rato para ver la música nueva</string>
+    <string name="server_share_link">Crear enlace público</string>
+    <string name="server_share_disabled">Este servidor tiene desactivado el uso compartido</string>
+    <string name="server_share_too_many">Demasiadas canciones para compartirlas a la vez en este servidor</string>
     <string name="server_artist_top_songs">Canciones populares</string>
     <string name="server_artist_similar">Artistas similares</string>
     <string name="server_search_playlists_hint">Buscar listas</string>

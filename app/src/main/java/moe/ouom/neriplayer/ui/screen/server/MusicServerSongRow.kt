@@ -30,6 +30,7 @@ internal fun MusicServerSongRow(
     onAddToQueue: () -> Unit,
     onDownload: () -> Unit,
     onPlaySimilar: () -> Unit = {},
+    onShare: () -> Unit = {},
     offlineMode: Boolean = false,
     downloadPresenceVersion: Int = 0
 ) {
@@ -47,7 +48,8 @@ internal fun MusicServerSongRow(
             ServerAlbumSongMenu(
                 song = song, favorite = favorite, favoriteBusy = favoriteBusy, downloaded = downloaded,
                 onFavorite = onFavorite, onDownload = onDownload, onAddToPlaylist = onAddToPlaylist,
-                onPlayNext = onPlayNext, onAddToQueue = onAddToQueue, onPlaySimilar = onPlaySimilar
+                onPlayNext = onPlayNext, onAddToQueue = onAddToQueue, onPlaySimilar = onPlaySimilar,
+                onShare = onShare
             )
         }
     }

@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">Search genres</string>
     <string name="server_similar_play">Play similar songs</string>
     <string name="server_similar_empty">The server has no similar songs for this</string>
+    <string name="server_queue_continue">Continue from another device</string>
+    <string name="server_queue_save">Save queue to the server</string>
+    <string name="server_queue_saved">Songs saved to the server: %1$d</string>
+    <string name="server_queue_empty">No queue has been saved on the server</string>
+    <string name="server_queue_nothing">The queue has no songs from this server</string>
+    <string name="server_scan_start">Scan the server for new music</string>
+    <string name="server_scan_started">The server is scanning. Refresh in a while to see new music</string>
+    <string name="server_share_link">Create public link</string>
+    <string name="server_share_disabled">Sharing is turned off on this server</string>
+    <string name="server_share_too_many">Too many songs to share at once on this server</string>
     <string name="server_artist_top_songs">Top songs</string>
     <string name="server_artist_similar">Similar artists</string>
     <string name="server_search_playlists_hint">Search playlists</string>

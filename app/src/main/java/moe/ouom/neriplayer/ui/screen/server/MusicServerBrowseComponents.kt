@@ -55,7 +55,8 @@ internal fun ServerBrowserHeader(
     canRefresh: Boolean,
     onRefresh: () -> Unit,
     onDownloads: () -> Unit,
-    onBack: (() -> Unit)?
+    onBack: (() -> Unit)?,
+    menu: @Composable () -> Unit = {}
 ) {
     Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) HapticIconButton(onClick = onBack) {
@@ -63,7 +64,7 @@ internal fun ServerBrowserHeader(
         }
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
             maxLines = 2, overflow = TextOverflow.Ellipsis)
-        ServerBrowserActions(refreshing, canRefresh, onRefresh, onDownloads)
+        ServerBrowserActions(refreshing, canRefresh, onRefresh, onDownloads, menu)
     }
 }
 
@@ -72,7 +73,8 @@ internal fun ServerBrowserActions(
     refreshing: Boolean,
     canRefresh: Boolean,
     onRefresh: () -> Unit,
-    onDownloads: () -> Unit
+    onDownloads: () -> Unit,
+    menu: @Composable () -> Unit = {}
 ) {
     HapticIconButton(onClick = onDownloads) {
         Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.download_manager))
@@ -80,6 +82,7 @@ internal fun ServerBrowserActions(
     HapticIconButton(onClick = onRefresh, enabled = canRefresh && !refreshing) {
         Icon(Icons.Outlined.Refresh, stringResource(CoreCommonR.string.server_refresh))
     }
+    menu()
 }
 
 @Composable

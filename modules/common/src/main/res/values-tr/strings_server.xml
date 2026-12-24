@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">Tür ara</string>
     <string name="server_similar_play">Benzer şarkıları çal</string>
     <string name="server_similar_empty">Sunucuda buna benzer şarkı yok</string>
+    <string name="server_queue_continue">Başka cihazdan devam et</string>
+    <string name="server_queue_save">Sırayı sunucuya kaydet</string>
+    <string name="server_queue_saved">Sunucuya kaydedilen şarkı: %1$d</string>
+    <string name="server_queue_empty">Sunucuda kayıtlı sıra yok</string>
+    <string name="server_queue_nothing">Sırada bu sunucudan şarkı yok</string>
+    <string name="server_scan_start">Sunucuda yeni müzik tara</string>
+    <string name="server_scan_started">Sunucu tarıyor. Yeni müzikleri görmek için biraz sonra yenileyin</string>
+    <string name="server_share_link">Herkese açık bağlantı oluştur</string>
+    <string name="server_share_disabled">Bu sunucuda paylaşım kapalı</string>
+    <string name="server_share_too_many">Bu sunucuda tek seferde paylaşmak için çok fazla şarkı var</string>
     <string name="server_artist_top_songs">Popüler şarkılar</string>
     <string name="server_artist_similar">Benzer sanatçılar</string>
     <string name="server_search_playlists_hint">Çalma listesi ara</string>

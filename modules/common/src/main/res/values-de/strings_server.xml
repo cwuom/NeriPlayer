@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">Genres suchen</string>
     <string name="server_similar_play">Ähnliche Titel abspielen</string>
     <string name="server_similar_empty">Der Server kennt dazu keine ähnlichen Titel</string>
+    <string name="server_queue_continue">Von anderem Gerät fortsetzen</string>
+    <string name="server_queue_save">Warteschlange auf dem Server speichern</string>
+    <string name="server_queue_saved">Auf dem Server gespeicherte Titel: %1$d</string>
+    <string name="server_queue_empty">Auf dem Server ist keine Warteschlange gespeichert</string>
+    <string name="server_queue_nothing">Die Warteschlange enthält keine Titel von diesem Server</string>
+    <string name="server_scan_start">Server nach neuer Musik durchsuchen</string>
+    <string name="server_scan_started">Der Server sucht. Aktualisiere in Kürze, um neue Musik zu sehen</string>
+    <string name="server_share_link">Öffentlichen Link erstellen</string>
+    <string name="server_share_disabled">Teilen ist auf diesem Server deaktiviert</string>
+    <string name="server_share_too_many">Zu viele Titel, um sie auf diesem Server auf einmal zu teilen</string>
     <string name="server_artist_top_songs">Beliebte Titel</string>
     <string name="server_artist_similar">Ähnliche Künstler</string>
     <string name="server_search_playlists_hint">Playlists suchen</string>

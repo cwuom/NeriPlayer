@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">Поиск жанров</string>
     <string name="server_similar_play">Слушать похожие песни</string>
     <string name="server_similar_empty">На сервере нет похожих песен</string>
+    <string name="server_queue_continue">Продолжить с другого устройства</string>
+    <string name="server_queue_save">Сохранить очередь на сервере</string>
+    <string name="server_queue_saved">Сохранено песен на сервере: %1$d</string>
+    <string name="server_queue_empty">На сервере нет сохранённой очереди</string>
+    <string name="server_queue_nothing">В очереди нет песен с этого сервера</string>
+    <string name="server_scan_start">Найти новую музыку на сервере</string>
+    <string name="server_scan_started">Сервер выполняет поиск. Обновите чуть позже, чтобы увидеть новую музыку</string>
+    <string name="server_share_link">Создать публичную ссылку</string>
+    <string name="server_share_disabled">На этом сервере отключён общий доступ</string>
+    <string name="server_share_too_many">Слишком много песен, чтобы поделиться ими сразу на этом сервере</string>
     <string name="server_artist_top_songs">Популярные песни</string>
     <string name="server_artist_similar">Похожие исполнители</string>
     <string name="server_search_playlists_hint">Поиск плейлистов</string>

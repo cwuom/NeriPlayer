@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">搜索流派</string>
     <string name="server_similar_play">播放相似歌曲</string>
     <string name="server_similar_empty">服务器没有提供相似歌曲</string>
+    <string name="server_queue_continue">继续其他设备的播放</string>
+    <string name="server_queue_save">把播放列表存到服务器</string>
+    <string name="server_queue_saved">已存到服务器，共 %1$d 首</string>
+    <string name="server_queue_empty">服务器上还没有保存的播放列表</string>
+    <string name="server_queue_nothing">当前播放列表里没有这台服务器的歌曲</string>
+    <string name="server_scan_start">让服务器扫描新歌曲</string>
+    <string name="server_scan_started">服务器正在扫描，稍后刷新即可看到新歌曲</string>
+    <string name="server_share_link">生成公开链接</string>
+    <string name="server_share_disabled">这台服务器没有开启分享</string>
+    <string name="server_share_too_many">歌曲太多，这台服务器一次分享不了</string>
     <string name="server_artist_top_songs">热门歌曲</string>
     <string name="server_artist_similar">相似歌手</string>
     <string name="server_search_playlists_hint">搜索歌单</string>

@@ -104,6 +104,8 @@ fun MusicServerScreen(
     val libraryActions = rememberServerLibraryActions(snackbar)
     val songFavorites = rememberServerSongFavorites(repository, snackbar)
     val similarSongs = rememberServerSimilarSongs(snackbar)
+    val session = rememberServerSession(snackbar)
+    val sessionMenu: @Composable () -> Unit = { state.profileId?.let { ServerSessionMenu(it, session) } }
     val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
     var showDownloadManager by remember { mutableStateOf(false) }
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
@@ -196,7 +198,7 @@ fun MusicServerScreen(
                         refreshing = state.loading || state.accountsLoading,
                         canRefresh = state.profileId != null, onRefresh = vm::refresh,
                         onDownloads = { showDownloadManager = true },
-                        onBack = null
+                        onBack = null, menu = sessionMenu
                     )
                 }
                 if (!selectionMode) item(key = "profiles") {
@@ -207,7 +209,7 @@ fun MusicServerScreen(
                             refreshing = state.loading || state.accountsLoading,
                             canRefresh = state.profileId != null,
                             onRefresh = vm::refresh,
-                            onDownloads = { showDownloadManager = true }
+                            onDownloads = { showDownloadManager = true }, menu = sessionMenu
                         )
                     }
                 }
@@ -269,6 +271,7 @@ fun MusicServerScreen(
                                     onFavorite = { songFavorites.toggle(song) }, onAddToPlaylist = { exportSongs = listOf(song) },
                                     onPlayNext = { PlayerManager.addToQueueNext(song) }, onAddToQueue = { PlayerManager.addToQueueEnd(song) },
                                     onDownload = { downloadSongs(listOf(song)) }, onPlaySimilar = { similarSongs.play(song) },
+                                    onShare = { session.share(song) },
                                     offlineMode = offlineMode,
                                     downloadPresenceVersion = downloadPresenceVersion
                                 )

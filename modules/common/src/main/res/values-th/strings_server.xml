@@ -68,6 +68,16 @@
     <string name="server_search_genres_hint">ค้นหาแนวเพลง</string>
     <string name="server_similar_play">เล่นเพลงที่คล้ายกัน</string>
     <string name="server_similar_empty">เซิร์ฟเวอร์ไม่มีเพลงที่คล้ายกัน</string>
+    <string name="server_queue_continue">เล่นต่อจากอุปกรณ์อื่น</string>
+    <string name="server_queue_save">บันทึกคิวไปยังเซิร์ฟเวอร์</string>
+    <string name="server_queue_saved">บันทึกไปยังเซิร์ฟเวอร์แล้ว %1$d เพลง</string>
+    <string name="server_queue_empty">ยังไม่มีคิวที่บันทึกไว้บนเซิร์ฟเวอร์</string>
+    <string name="server_queue_nothing">ในคิวไม่มีเพลงจากเซิร์ฟเวอร์นี้</string>
+    <string name="server_scan_start">สแกนหาเพลงใหม่บนเซิร์ฟเวอร์</string>
+    <string name="server_scan_started">เซิร์ฟเวอร์กำลังสแกน รีเฟรชอีกสักครู่เพื่อดูเพลงใหม่</string>
+    <string name="server_share_link">สร้างลิงก์สาธารณะ</string>
+    <string name="server_share_disabled">เซิร์ฟเวอร์นี้ปิดการแชร์ไว้</string>
+    <string name="server_share_too_many">มีเพลงมากเกินไปที่จะแชร์พร้อมกันบนเซิร์ฟเวอร์นี้</string>
     <string name="server_artist_top_songs">เพลงยอดนิยม</string>
     <string name="server_artist_similar">ศิลปินที่คล้ายกัน</string>
     <string name="server_search_playlists_hint">ค้นหาเพลย์ลิสต์</string>
