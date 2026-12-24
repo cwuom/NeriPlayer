@@ -20,8 +20,13 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     /** 用户更换或清除匹配后，旧曲目的结论不再属于这首歌。 */
     suspend fun discardRematched(key: String, song: SongItem) {
         val stored = port.find(key, InsightSource.Netease) ?: return
-        if (stored.subject != port.platformSubject(song)) port.forget(key, InsightSource.Netease)
+        val subject = port.platformSubject(song)
+        if (stored.subject == subject || subject == null && stored.isBorrowed) return
+        port.rematch(key, subject)
     }
+
+    /** 其他设备匹配过、同步来的情绪。这台设备没有匹配这首歌，也就谈不上换了匹配 */
+    private val TrackInsightRecord.isBorrowed get() = mood != null && chorus == null && audioMs == null
 
     /** 补问缺少的部分；没有对应曲目时什么也不做。 */
     suspend fun refresh(key: String, song: SongItem, wanted: InsightParts) {

@@ -325,6 +325,12 @@ class SyncLocalHostTest {
 
         verify(fixture.stats, times(2)).checkCapturedRevision(17L)
         verify(fixture.stats, never()).applySyncSnapshot(any(SyncPlaybackSource::class.java) ?: source, anyLong(), anyLong())
+        verify(fixture.stats, never()).learnMoods(source)
+
+        `when`(fixture.stats.checkCapturedRevision(17L)).thenReturn(true)
+        val offering = SyncDataset(SyncData(), source, 17L, playbackMatchesCaptured = true, playbackOffersMoods = true)
+        assertTrue(fixture.store.apply(offering, false, 7L))
+        verify(fixture.stats).learnMoods(source)
     }
 
     @Test

@@ -347,12 +347,13 @@ class TrackInsightRepositoryTest {
     }
 
     @Test
-    fun `forgotten record no longer answers`() = withRepository { _, repository ->
+    fun `a changed match discards only the platform answer`() = withRepository { _, repository ->
         repository.save("a", record(InsightSource.Netease, chorus(30_000, InsightSource.Netease)))
-        repository.forget("a", InsightSource.Local)
-        assertEquals(30_000L, repository.observe("a", InsightSource.Local).first().chorus?.main?.startMs)
-        repository.forget("a", InsightSource.Netease)
-        assertNull(repository.find("a", InsightSource.Netease))
+        repository.save("a", record(InsightSource.Local, chorus(40_000, InsightSource.Local)))
+        repository.rematch("a", "9", 5L)
+        val expected = TrackInsightRecord(InsightSource.Netease, null, null, "9", revision = InsightSource.Netease.revision, updatedAt = 5L)
+        assertEquals(expected, repository.find("a", InsightSource.Netease))
+        assertEquals(40_000L, repository.observe("a", InsightSource.Netease, "9").first().chorus?.main?.startMs)
     }
 
     @Test

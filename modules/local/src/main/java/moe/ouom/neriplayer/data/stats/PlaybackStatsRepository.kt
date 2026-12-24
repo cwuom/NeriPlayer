@@ -401,15 +401,18 @@ class PlaybackStatsRepository internal constructor(
         try {
             val barrier = maxOf(frozen.clearedAt, clearedAt)
             PlaybackStatsRoomDiffAccess(roomStore).build(frozen.id, source, app)
-            val applied = mutex.withLock {
-                roomStore.commitDiffSnapshot(frozen.id, expectedRevision).also { if (it) _clearedAt.value = barrier }
+            mutex.withLock {
+                val applied = roomStore.commitDiffSnapshot(frozen.id, expectedRevision)
+                if (applied) _clearedAt.value = barrier
+                applied
             }
-            if (applied) moods.learn(source)
-            applied
         } finally {
             withContext(NonCancellable) { roomStore.releaseSnapshot(frozen.id) }
         }
     }
+
+    /** 记下其他设备认出来的情绪 */
+    suspend fun learnMoods(source: SyncPlaybackSource) = withContext(Dispatchers.IO) { moods.learn(source) }
 
     suspend fun getStatForTrack(identityKey: String): TrackStat? = withContext(Dispatchers.IO) {
         if (!awaitInitialized()) throw IOException("Playback statistics unavailable", initialLoadFailure)
@@ -494,9 +497,8 @@ class PlaybackStatsRepository internal constructor(
 
     suspend fun applyMergedStats(source: SyncPlaybackSource, playbackStatsClearedAt: Long, respectLocalClear: Boolean = true) {
         mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
-            access.mergeLegacyBackup(id, source, barrier, respectLocalClear, app)
+            access.mergeLegacyBackup(id, moods.learning(source), barrier, respectLocalClear, app)
         }
-        moods.learn(source)
     }
 
     private suspend fun mergeBackupStatistics(playbackStatsClearedAt: Long, respectLocalClear: Boolean,
