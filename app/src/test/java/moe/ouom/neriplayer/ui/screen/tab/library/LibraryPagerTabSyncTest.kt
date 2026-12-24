@@ -1,14 +1,14 @@
 package moe.ouom.neriplayer.ui.screen.tab.library
 
 import android.app.Application
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +35,13 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import moe.ouom.neriplayer.data.model.library.LocalAlbumSummary
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
+import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
+import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
+import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.BILI
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.FAVORITE
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.LOCAL
@@ -73,6 +78,11 @@ class LibraryPagerTabSyncTest {
     private var shownOrder = defaultOrder
     private val reported = mutableListOf<LibraryTab>()
     private lateinit var pager: PagerState
+    private var pageClick: @Composable (stay: () -> Unit) -> () -> Unit = { it }
+
+    /** 外层打开详情页时，宿主最后收到的标签 */
+    private val openedFrom = mutableListOf<LibraryTab>()
+    private val browser = LocalLibraryBrowser({ itemOpened() }, { itemOpened() }, { itemOpened() })
 
     @Test
     fun `tapping a far tab ends on that tab`() = assertFarTabsOpen()
@@ -212,19 +222,28 @@ class LibraryPagerTabSyncTest {
     }
 
     @Test
-    fun `an item opened during the animation keeps its own tab`() {
-        composeRule.setContent { Library(savedTab = LOCAL) }
-        composeRule.waitForIdle()
+    fun `an item opened during the animation keeps its own tab`() = assertOpeningKeepsTab { stay ->
+        { stay(); itemOpened() }
+    }
 
-        tapAndStopHalfway(MY_MUSIC)
-        val opened = shownOrder[pager.currentPage]
-        // 滚动中的触摸会先停住分页，读屏的点击不会；退出过渡时页面还在，时钟接着走
-        composeRule.onNodeWithText(pageText(opened)).performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.mainClock.autoAdvance = true
-        composeRule.waitForIdle()
+    @Test
+    fun `a mod playlist opened during the animation keeps its own tab`() = assertOpeningKeepsTab {
+        LocalModPlaylistOpener.current.let { open -> { open?.invoke(ModPlaylist("a.b", "1", "mix")) } }
+    }
 
-        assertShows(opened)
-        assertEquals("the animation reports nothing afterwards", listOf(MY_MUSIC, opened), reported)
+    @Test
+    fun `a local folder opened during the animation keeps its own tab`() = assertOpeningKeepsTab {
+        LocalLocalLibraryBrowser.current.let { browser -> { browser?.openFolder?.invoke("Music") } }
+    }
+
+    @Test
+    fun `a local album opened during the animation keeps its own tab`() = assertOpeningKeepsTab {
+        LocalLocalLibraryBrowser.current.let { browser -> { browser?.openAlbum?.invoke(LocalAlbumSummary("key", "title", "artist", false, null, emptyList())) } }
+    }
+
+    @Test
+    fun `the local import page opened during the animation keeps its own tab`() = assertOpeningKeepsTab {
+        LocalLocalLibraryBrowser.current.let { browser -> { browser?.openImport?.invoke() } }
     }
 
     @Test
@@ -294,6 +313,27 @@ class LibraryPagerTabSyncTest {
         assertTrue(pager.currentPage != shownOrder.indexOf(target))
     }
 
+    /** 滚动中的触摸会先停住分页，读屏的点击不会；退出过渡时页面还在，所以点开以后时钟接着走 */
+    private fun assertOpeningKeepsTab(opener: @Composable (stay: () -> Unit) -> () -> Unit) {
+        pageClick = opener
+        composeRule.setContent { Library(savedTab = LOCAL) }
+        composeRule.waitForIdle()
+
+        tapAndStopHalfway(MY_MUSIC)
+        val source = shownOrder[pager.currentPage]
+        composeRule.onNodeWithText(pageText(source)).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertEquals("the host knows the tab when the item opens", listOf(source), openedFrom)
+        assertShows(source)
+        assertEquals("the animation reports nothing afterwards", listOf(MY_MUSIC, source), reported)
+    }
+
+    private fun itemOpened() {
+        openedFrom += reported.last()
+    }
+
     private fun assertShows(tab: LibraryTab) {
         assertEquals(tab, shownOrder[pager.currentPage])
         composeRule.onNodeWithText(pageText(tab)).assertIsDisplayed()
@@ -337,11 +377,13 @@ class LibraryPagerTabSyncTest {
                     selectedTabIndex = tabs.indexOf(shownTab),
                     onTabSelected = { index -> tabOrder.open(index, pagerState, scope, report) }
                 )
-                HorizontalPager(pagerState, Modifier.fillMaxSize().testTag(PAGER_TAG)) { page ->
-                    Text(
-                        pageText(tabs[page]),
-                        Modifier.fillMaxSize().clickable { tabOrder.stay(page, pagerState, report) }
-                    )
+                CompositionLocalProvider(
+                    LocalLocalLibraryBrowser provides browser,
+                    LocalModPlaylistOpener provides { itemOpened() }
+                ) {
+                    LibraryPager(pagerState, tabOrder, report, Modifier.testTag(PAGER_TAG)) { tab, stay ->
+                        Text(pageText(tab), Modifier.fillMaxSize().clickable(onClick = pageClick(stay)))
+                    }
                 }
             }
         }

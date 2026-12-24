@@ -37,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -213,12 +212,6 @@ internal fun LibraryTabOrder.open(
 ) {
     onTabChange(tabs[index])
     scope.launch { pagerState.animateScrollToPage(index) }
-}
-
-/** 打开 [page] 上的条目：选中这一页，并让分页就停在这里。退出过渡时旧页面还在，动画走完会把别的标签报上去 */
-internal fun LibraryTabOrder.stay(page: Int, pagerState: PagerState, onTabChange: (LibraryTab) -> Unit) {
-    onTabChange(tabs[page])
-    if (pagerState.isScrollInProgress) pagerState.requestScrollToPage(page)
 }
 
 /**
@@ -447,14 +440,8 @@ fun LibraryScreen(
                     onReorder = tabOrder.save
                 )
 
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxSize(),
-                    pageSpacing = 0.dp
-                ) { page ->
-                    // 点开条目前先停在它那一页：平台和收藏页共用回调，宿主按选中的标签分辨来源，返回时也回到这一页
-                    val stay = { tabOrder.stay(page, pagerState, onTabChange) }
-                    when (val tab = orderedTabs[page]) {
+                LibraryPager(pagerState, tabOrder, onTabChange) { tab, stay ->
+                    when (tab) {
                         LibraryTab.MY_MUSIC -> moe.ouom.neriplayer.ui.screen.server.MusicServerScreen(
                             onAlbumClick = { stay(); onServerAlbumClick(it) },
                             onArtistClick = { stay(); onServerArtistClick(it) },
