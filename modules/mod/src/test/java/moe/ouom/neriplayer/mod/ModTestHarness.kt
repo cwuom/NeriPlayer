@@ -305,7 +305,7 @@ internal class InProcessConnector : SandboxConnector {
 
             override fun close() {
                 closed.incrementAndGet()
-                isolates.values.forEach(ModIsolate::stop)
+                isolates.values.forEach { it.stop() }
                 isolates.clear()
             }
         }.also(opened::add)

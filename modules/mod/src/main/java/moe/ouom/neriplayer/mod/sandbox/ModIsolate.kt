@@ -85,16 +85,24 @@ internal class ModIsolate(
         engine?.dispatch(type, payload, turnBudgetMillis)
     }
 
-    fun stop() {
+    /** 不等它停下来就返回。[onGone] 在正执行的那一轮和收拾都结束以后，在它自己的线程上调用 */
+    fun stop(onGone: () -> Unit = {}) {
         if (stopped) return
         stopped = true
         engine?.cancel()
         runCatching {
             executor.execute {
-                timers.values.forEach { it.cancel(false) }
-                timers.clear()
-                engine?.close()
-                engine = null
+                // 释放引擎也是在执行原生代码，出了事同样要查得到
+                watchdog.enter(this)
+                try {
+                    timers.values.forEach { it.cancel(false) }
+                    timers.clear()
+                    engine?.close()
+                    engine = null
+                } finally {
+                    watchdog.exit(this)
+                    onGone()
+                }
             }
         }
         executor.shutdown()

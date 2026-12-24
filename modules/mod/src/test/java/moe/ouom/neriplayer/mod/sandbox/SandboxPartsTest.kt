@@ -105,7 +105,7 @@ class SandboxPartsTest {
 
         mods.values.forEach(watchdog::enter)
         assertTrue("there is no memory yet", board.running().isEmpty())
-        marks.cells = memory
+        marks.open(memory)
         mods.values.forEach(watchdog::enter)
         assertEquals("the third one does not fit", setOf("a.b", "c.d"), board.running())
         watchdog.exit(mods.getValue("a.b"))
@@ -119,11 +119,56 @@ class SandboxPartsTest {
         marks.clear()
         watchdog.enter(mods.getValue("a.b"))
         assertTrue("whoever got stuck was already named", board.running().isEmpty())
-        marks.cells = memory
+        marks.open(memory)
         watchdog.enter(mods.getValue("a.b"))
         assertEquals(setOf("a.b"), board.running())
+        val restarted = isolate(watchdog)
+        marks.seat(restarted, board.slotOf("a.b"))
+        watchdog.enter(restarted)
+        watchdog.exit(mods.getValue("a.b"))
+        marks.leave(mods.getValue("a.b"))
+        assertEquals("the old one is gone, the new one is at work", setOf("a.b"), board.running())
+        watchdog.exit(restarted)
+        assertTrue(board.running().isEmpty())
         repeat(2) { board.close() }
         assertEquals("nothing is read once the memory is gone", emptySet<String>() to 1, board.running() to released)
+    }
+
+    /** 叫它停下时，它可能还在执行。这时整个进程崩掉的话，不能只剩下旁边那个看着像是它弄的 */
+    @Test
+    fun aStoppedModCountsUntilItsLastTurnIsOver() {
+        val memory = ByteBuffer.allocate(2)
+        val board = TurnBoard(null, memory.asReadOnlyBuffer())
+        val marks = TurnMarks().apply { open(memory) }
+        val watchdog = TurnWatchdog(60_000, System::currentTimeMillis, onTurn = marks::mark) {}
+        val busy = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val gone = CountDownLatch(1)
+        var whileClosing = emptySet<String>()
+        val engine = object : ScriptEngine by idleEngine {
+            override fun dispatch(type: String, payload: String?, budgetMillis: Long): String? {
+                busy.countDown()
+                go.await()
+                return null
+            }
+
+            override fun close() {
+                whileClosing = board.running()
+            }
+        }
+        val isolate = ModIsolate(IsolateBoot("{}", listOf(IsolateScript("a.js", ""))), RecordingInbox(), watchdog, { engine })
+        marks.seat(isolate, board.slotOf("a.b"))
+        isolate.start()
+        assertTrue(busy.await(10, TimeUnit.SECONDS))
+        isolate.stop {
+            marks.leave(isolate)
+            gone.countDown()
+        }
+        assertEquals("it was only asked to stop", setOf("a.b"), board.running())
+        go.countDown()
+        assertTrue(gone.await(10, TimeUnit.SECONDS))
+        assertEquals("giving the engine back is its work too", setOf("a.b"), whileClosing)
+        assertTrue(board.running().isEmpty())
     }
 
     @Test

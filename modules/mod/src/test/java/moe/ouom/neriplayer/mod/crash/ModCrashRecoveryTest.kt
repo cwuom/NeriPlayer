@@ -4,7 +4,6 @@ import java.io.File
 import java.io.IOException
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
-import moe.ouom.neriplayer.mod.store.EffectLedger
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.mod.store.ModStore
@@ -49,6 +48,18 @@ class ModCrashRecoveryTest {
         assertNull(files.clues)
     }
 
+    /** 停用以后、清掉报告之前应用又没了。同一份报告再来时已经处理好了，不用进安全模式 */
+    @Test
+    fun aReportThatWasNotClearedInTimeIsStillSettled() {
+        files.clues = shown(mod.id, other.id).copy(thrownBy = mod.id)
+        repeat(3) { assertEquals(ModCrashOutcome.Settled, recovery.settle(kotlinCrash())) }
+        assertTrue(found(other.id).switchedOn)
+        store.saveAll(store.readAll().map { it.copy(enabled = true, halt = null) })
+        assertEquals("the user turned it on again", ModCrashOutcome.Open, recovery.settle(kotlinCrash()))
+        assertEquals(ModCrashOutcome.None, recovery.settle(null))
+        assertNull("nothing is left once the report is gone", files.suspects)
+    }
+
     /** 每一次照常启动都至少少了一个开着的模组，所以怎么也绕不成圈 */
     @Test
     fun crashingAgainWithoutARunningModOpensSafeMode() {
@@ -56,7 +67,7 @@ class ModCrashRecoveryTest {
         files.clues = clues
         assertEquals(ModCrashOutcome.Settled, recovery.settle(kotlinCrash("1.log")))
         files.clues = clues
-        assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("2.log")))
+        repeat(2) { assertEquals(ModCrashOutcome.Open, recovery.settle(kotlinCrash("2.log"))) }
     }
 
     /** 存储空间满了写不出报告，只有系统记着应用是崩溃退出的 */
@@ -155,9 +166,8 @@ class ModCrashRecoveryTest {
     }
 
     @Test
-    fun aShaderOnTrialIsFoundInTheLedger() {
-        EffectLedger(File(folder.root, ModCrashRecovery.EFFECTS)).begin("${mod.id}/background")
-        files.clues = ModCrashClues(mapOf(ModWork.Shader to setOf(mod.id)))
+    fun aShaderOnTrialAnswersForTheCrash() {
+        files.clues = ModCrashClues(mapOf(ModWork.Shader to setOf(mod.id), ModWork.Trial to setOf(mod.id)))
         assertEquals(ModCrashOutcome.Settled, recovery.settle(nativeReport("RenderThread")))
         assertEquals("SIGSEGV while its effect was shown", found(mod.id).haltMessage)
     }

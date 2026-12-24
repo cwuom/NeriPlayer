@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -14,6 +15,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -119,12 +121,60 @@ class ModCrashWatchTest {
         val first = launch(Dispatchers.IO) { ModCrashWatch.join(ModWork.Sound, setOf("a.b")) }
         withContext(Dispatchers.IO) { writing.await() }
         val second = async(Dispatchers.IO) { ModCrashWatch.join(ModWork.Sound, setOf("a.b")).let { files.clues?.active } }
-        delay(50)
-        val early = second.isCompleted
+        val early = second.endsWithoutWaiting()
         go.countDown()
         assertFalse("the file is not there yet", early)
         assertEquals(mapOf(ModWork.Sound to setOf("a.b")), second.await())
         first.join()
+    }
+
+    /** 页面刚停下，没有它的那一份正在写，这时又回来接着画。没等它写完的话，磁盘上最后就没有它 */
+    @Test
+    fun comingBackWhileTheRecordIsWrittenWritesItAgain() = runBlocking {
+        val writing = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        ModCrashWatch.open(object : ModCrashFiles(directory) {
+            override var clues: ModCrashClues?
+                get() = super.clues
+                set(value) {
+                    if (value?.active?.isEmpty() == true) {
+                        writing.countDown()
+                        go.await()
+                    }
+                    super.clues = value
+                }
+        })
+        ModCrashWatch.enter(ModWork.Shader, "a.b")
+        ModCrashWatch.settle()
+        ModCrashWatch.leave(ModWork.Shader, "a.b")
+        val stopped = launch(Dispatchers.IO) { ModCrashWatch.catchUp() }
+        withContext(Dispatchers.IO) { writing.await() }
+        ModCrashWatch.enter(ModWork.Shader, "a.b")
+        val resumed = async(Dispatchers.IO) { ModCrashWatch.settle().let { files.clues?.active } }
+        val early = resumed.endsWithoutWaiting()
+        go.countDown()
+        assertFalse("the older record would be the last one", early)
+        assertEquals(mapOf(ModWork.Shader to setOf("a.b")), resumed.await())
+        stopped.join()
+    }
+
+    /** 真的在等锁了才往下走。没有等就做完了的话返回 true */
+    private suspend fun Deferred<*>.endsWithoutWaiting(): Boolean {
+        fun isWaiting() = Thread.getAllStackTraces().any { (thread, stack) ->
+            thread.state == Thread.State.BLOCKED && stack.any { it.className == ModCrashWatch::class.java.name }
+        }
+        withTimeout(10_000) { while (!isCompleted && !isWaiting()) delay(5) }
+        return isCompleted
+    }
+
+    @Test
+    fun whatIsOnTrialIsWrittenDownUntilItIsOver() = watching {
+        ModCrashWatch.trying(setOf("a.b", "c.d"))
+        ModCrashWatch.settle()
+        assertEquals(mapOf(ModWork.Trial to setOf("a.b", "c.d")), files.clues?.active)
+        ModCrashWatch.trying(emptySet())
+        ModCrashWatch.settle()
+        assertEquals(emptyMap<ModWork, Set<String>>(), files.clues?.active)
     }
 
     /** 编译器可能带着整个应用一起崩溃，所以要先写下来 */

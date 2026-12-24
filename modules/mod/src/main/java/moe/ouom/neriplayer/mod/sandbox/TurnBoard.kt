@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.mod.sandbox
 
 import android.os.SharedMemory
 import java.nio.ByteBuffer
-import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.logging.NPLogger
 
 /**
@@ -63,34 +62,46 @@ internal class TurnBoard(
     }
 }
 
-/** 隔离进程里写的那一头 */
+/** 隔离进程里写的那一头。脚本线程、看门狗和 Binder 线程都会来，所以一次只能有一个在写 */
 internal class TurnMarks {
-    private val slots = ConcurrentHashMap<ModIsolate, Int>()
+    private val slots = HashMap<ModIsolate, Int>()
+
+    /** 同一个模组刚停下又启动时，新旧两个在同一个位置上，都停了才算没在运行 */
+    private val running = HashSet<ModIsolate>()
 
     /** 主进程没有给内存时为空，什么也不记 */
-    @Volatile
-    var cells: ByteBuffer? = null
+    private var cells: ByteBuffer? = null
 
+    @Synchronized
+    fun open(board: ByteBuffer) {
+        cells = board
+    }
+
+    @Synchronized
     fun seat(isolate: ModIsolate, slot: Int) {
         slots[isolate] = slot
     }
 
-    /** 已经不归它管了，没走完的那一轮也不再算 */
+    /** [isolate] 的线程已经做完最后一件事。只是叫它停下时还不能走：它可能还在执行，这时出事仍然要算上它 */
+    @Synchronized
     fun leave(isolate: ModIsolate) {
         mark(isolate, false)
         slots.remove(isolate)
     }
 
     /** 进程马上要因为其中一个结束，是谁已经说过了，正好也在运行的那些不用跟着担 */
+    @Synchronized
     fun clear() {
         val board = cells ?: return
         cells = null
         for (slot in 0 until board.capacity()) board.put(slot, 0)
     }
 
-    fun mark(isolate: ModIsolate, running: Boolean) {
-        val board = cells ?: return
+    @Synchronized
+    fun mark(isolate: ModIsolate, isRunning: Boolean) {
         val slot = slots[isolate] ?: return
-        if (slot < board.capacity()) board.put(slot, if (running) 1 else 0)
+        if (isRunning) running += isolate else running -= isolate
+        val board = cells ?: return
+        if (slot < board.capacity()) board.put(slot, if (running.any { slots[it] == slot }) 1 else 0)
     }
 }
