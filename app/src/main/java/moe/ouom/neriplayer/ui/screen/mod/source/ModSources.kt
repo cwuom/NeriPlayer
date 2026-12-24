@@ -132,4 +132,4 @@ internal val ModExploreMethods = arrayOf(SEARCH_METHOD, EXPLORE_METHOD)
 private const val PLAYLISTS_METHOD = "playlists"
 
 /** 有其中一个就在媒体库里占一个标签 */
-internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists")
+internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists", "radio")

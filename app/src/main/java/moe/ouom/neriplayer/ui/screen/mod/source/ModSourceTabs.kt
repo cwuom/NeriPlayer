@@ -126,7 +126,10 @@ internal fun ModLibraryTab(
 private class ModPaneLook(
     val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val tags: ModTabState? = null,
     val shelf: ModShelf? = null
-)
+) {
+    /** 媒体库里只能漫游的音源没有别的可列，也就不用说没有内容 */
+    fun lists(request: ModBrowseRequest?): Boolean = request != null || !library
+}
 
 @Composable
 private fun ModSourcePane(
@@ -196,7 +199,7 @@ private fun ColumnScope.ModSourceContent(
             modItems(only.items, rows, opener)
         }
         if (look.library) modShelfItems(selected, state, rows.offlineMode, opener) else modItems(state.items, rows, opener)
-        modFooter(state, vm, modEmptyMessage(wanted))
+        if (look.lists(wanted)) modFooter(state, vm, modEmptyMessage(wanted))
     }
 }
 
