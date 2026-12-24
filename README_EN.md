@@ -159,6 +159,8 @@ You do not have to come back here for updates: open Settings → About → App u
 
 Most of the main Android features are there: songs from every platform, word-by-word lyrics, karaoke, mood recognition, listening together, sync, and mods. The differences from Android are listed in the [iOS notes](./ios/README.md#和安卓不一样的地方) (in Chinese).
 
+<p align="center"><img src="./docs/images/readme/ios-phone-en.webp" width="900" alt="NeriPlayer on iPhone: home, player, word-by-word lyrics, and listening statistics with moods"></p>
+
 **The folding iPhone Duo has its own layouts for closed, open, and half-folded:**
 
 <p align="center"><img src="./docs/images/readme/ios-duo-en.webp" width="900" alt="NeriPlayer on iPhone Duo: cover and controls when closed, cover on the left and lyrics on the right when open, lyrics above and controls below when half-folded on a table"></p>

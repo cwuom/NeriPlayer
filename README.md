@@ -159,6 +159,8 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 
 安卓上的主要功能基本都有：各平台的歌、逐字歌词、卡拉 OK、情绪识别、一起听、同步和模组。哪些地方和安卓不一样，列在 [iOS 说明](./ios/README.md#和安卓不一样的地方)里。
 
+<p align="center"><img src="./docs/images/readme/ios-phone-zh.webp" width="900" alt="iPhone 上的 NeriPlayer：首页、播放页、逐字歌词，以及带情绪分析的听歌统计"></p>
+
 **折叠屏 iPhone Duo 是专门适配过的，合上、展开、半折各有各的排版：**
 
 <p align="center"><img src="./docs/images/readme/ios-duo-zh.webp" width="900" alt="iPhone Duo 上的 NeriPlayer：合上时看封面和按键，展开时左边封面、右边歌词，半折立在桌上时上半屏歌词、下半屏按键"></p>

@@ -5,6 +5,8 @@
 > [!WARNING]
 > 这是预览版，还没有经过充分测试。安装方法见[首页](../README.md#iphone-和-ipad预览版)，遇到问题请[及时反馈](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。
 
+![iPhone 上的首页、播放页、逐字歌词和听歌统计](../docs/images/readme/ios-phone-zh.webp)
+
 ## 折叠屏 iPhone Duo
 
 ![iPhone Duo 上的播放页：合上、展开、半折](../docs/images/readme/ios-duo-zh.webp)
@@ -140,7 +142,7 @@
 | `tools/room-test-server.mjs` | 在本机跑真正的一起听服务端 |
 | `tools/make-app-icons.py` | 安卓改了备选图标后，重新生成 iOS 的 |
 | `tools/make-sample-covers.py` | 画引导页里那三张示例封面 |
-| `tools/duo-picture.swift` | 把 iPhone Duo 三种状态的截图合成首页那张图 |
+| `tools/readme-picture.swift` | 给截图装上设备边框，合成首页那两张 iOS 图 |
 | `app/NeriPlayer/Audio` | AVFoundation 播放引擎、流式缓存、锁屏控制 |
 | `app/NeriPlayer/Audio/Room` | 局域网一起听的播放器：按约好的时刻出声，把房主的声音分享出去 |
 | `app/NeriPlayer/Audio/Vocal`、`Audio/Lyrics`、`Audio/Models` | 人声分离、歌词对齐、模型的下载和组装 |
