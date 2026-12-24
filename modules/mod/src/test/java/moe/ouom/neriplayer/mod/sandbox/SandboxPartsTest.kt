@@ -6,6 +6,7 @@ import java.security.KeyPairGenerator
 import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.crypto.Cipher
@@ -156,7 +157,14 @@ class SandboxPartsTest {
                 whileClosing = board.running()
             }
         }
-        val isolate = ModIsolate(IsolateBoot("{}", listOf(IsolateScript("a.js", ""))), RecordingInbox(), watchdog, { engine })
+        // Android 的线程池一关就取消所有排着队的，电脑上的 Java 会把到点的做完
+        val executor = object : ScheduledThreadPoolExecutor(1) {
+            override fun shutdown() {
+                queue.clear()
+                super.shutdown()
+            }
+        }
+        val isolate = ModIsolate(IsolateBoot("{}", listOf(IsolateScript("a.js", ""))), RecordingInbox(), watchdog, { engine }, executor = executor)
         marks.seat(isolate, board.slotOf("a.b"))
         isolate.start()
         assertTrue(busy.await(10, TimeUnit.SECONDS))
@@ -168,6 +176,8 @@ class SandboxPartsTest {
         go.countDown()
         assertTrue(gone.await(10, TimeUnit.SECONDS))
         assertEquals("giving the engine back is its work too", setOf("a.b"), whileClosing)
+        assertTrue("the thread is given back as well", executor.awaitTermination(10, TimeUnit.SECONDS))
+        isolate.deliver("late", null)
         assertTrue(board.running().isEmpty())
     }
 

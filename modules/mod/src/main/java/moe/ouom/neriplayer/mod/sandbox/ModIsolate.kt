@@ -102,10 +102,11 @@ internal class ModIsolate(
                 } finally {
                     watchdog.exit(this)
                     onGone()
+                    // 只能在这里关。Android 的线程池一关，还排着队的全都取消，这一件也不会做，引擎的内存就再也还不回去
+                    executor.shutdown()
                 }
             }
         }
-        executor.shutdown()
     }
 
     private fun submit(turn: () -> Unit) {

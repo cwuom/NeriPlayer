@@ -24,6 +24,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -165,8 +166,8 @@ internal class ModShader(effect: ModEffect) {
  *
  * 从记下试运行到编译好，这一笔一直都在。中间空着的话，正好崩溃时会以为是它画坏的，其实画着的是同一个模组的另一个效果
  */
-private suspend fun compiled(effect: OwnedEffect, watch: ModEffectWatch): ModShader? = ModCrashWatch.during(ModWork.Compile, effect.modId) {
-    if (!watch.begin(effect)) return null
+private suspend fun compiled(effect: OwnedEffect, begin: suspend () -> Boolean): ModShader? = ModCrashWatch.during(ModWork.Compile, effect.modId) {
+    if (!begin()) return null
     withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
 }
 
@@ -178,10 +179,12 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(effect.key, watch, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // 记录可能已经写进磁盘、页面却在这时离开，所以从这里起就要保证收尾
+            // 记录可能已经写进磁盘、页面却在这时离开，所以记没记上一定要等到结果，记上了才收尾
+            var begun = false
+            val begin: suspend () -> Boolean = { withContext(NonCancellable) { watch.begin(effect).also { begun = it } } }
             try {
                 ModCrashWatch.during(ModWork.Shader, effect.modId) {
-                    val active = shader?.takeIf { watch.begin(effect) } ?: compiled(effect, watch) ?: return@repeatOnLifecycle
+                    val active = (if (shader == null) compiled(effect, begin) else shader?.takeIf { begin() }) ?: return@repeatOnLifecycle
                     ModCrashWatch.settle()
                     shader = active
                     active.animate(patience) { watch.finish(effect, passed = true) }
@@ -191,7 +194,7 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
             } catch (error: IllegalArgumentException) {
                 watch.stop(effect, error.message.orEmpty())
             } finally {
-                watch.finish(effect, passed = false)
+                if (begun) watch.finish(effect, passed = false)
             }
         }
     }
