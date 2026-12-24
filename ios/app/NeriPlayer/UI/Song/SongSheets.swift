@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// 围绕一首歌弹出的几种面板
 struct SongSheetRequest: Identifiable {
-    enum Kind: Hashable { case comments, encyclopedia, info, edit, insight, lyrics, lyricSearch, lyricShare(line: Int?) }
+    enum Kind: Hashable { case comments, encyclopedia, info, edit, insight, lyrics, lyricSearch, lyricShare(line: Int?), lyricCard(LyricCardContent) }
 
     let kind: Kind
     let song: Song
@@ -24,6 +24,7 @@ struct SongSheet: View {
         case .lyrics: LyricSheet(song: request.song)
         case .lyricSearch: LyricSheet(song: request.song, searches: true)
         case .lyricShare(let line): ShareLyricsSheet(song: request.song, firstLine: line)
+        case .lyricCard(let content): LyricCardSheet(song: request.song, content: content)
         }
     }
 }

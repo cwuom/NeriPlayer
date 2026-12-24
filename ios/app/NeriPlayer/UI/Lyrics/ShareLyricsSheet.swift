@@ -84,17 +84,14 @@ struct ShareLyricsSheet: View {
 
     private var chosen: [LyricRow] { rows.filter { selection.contains($0.id) } }
 
-    private var text: String {
-        let withTranslation = app.settings.lyricCard.showsTranslation
-        return chosen.map { [$0.text, withTranslation ? $0.translation : nil].compactMap { $0 }.joined(separator: "\n") }.joined(separator: "\n")
-    }
+    private var text: String { chosen.lyricText(withTranslation: app.settings.lyricCard.showsTranslation) }
 
     private var actions: some View {
         HStack(spacing: 12) {
             Button("复制", systemImage: "doc.on.doc") { copyText(text, app: app); dismiss() }
-            ShareLink("发文字", item: "\(text)\n\n— \(song.title) · \(song.artist)")
+            ShareLink("发文字", item: text.lyricQuote(from: song))
             NavigationLink {
-                LyricCardDesigner(content: LyricCardContent(title: song.title, artist: song.artist, lines: chosen.map { .init(text: $0.text, translation: $0.translation) }), song: song)
+                LyricCardDesigner(content: chosen.lyricCard(for: song), song: song)
             } label: { Label("做成图片", systemImage: "photo").frame(maxWidth: .infinity) }
             .buttonStyle(.borderedProminent)
         }

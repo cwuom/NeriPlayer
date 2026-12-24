@@ -55,3 +55,40 @@ struct LyricCardTests {
         #expect(settings.offset(nil) == 0)
     }
 }
+
+struct LyricPickTests {
+    /// 第 3 行是间奏
+    private let rows = (0..<10).map { LyricRow(id: $0, text: "第 \($0) 句", translation: $0 == 2 ? "two" : nil, romanized: nil, words: [], startMs: 0, endMs: 0, isInterlude: $0 == 3) }
+
+    @Test func draggingTakesEveryLineOnTheWay() {
+        var pick = LyricPick(startingAt: 2, in: rows)
+        #expect(pick.chosen == [2])
+        pick.move(to: 5, in: rows)
+        #expect(pick.chosen == [2, 4, 5])
+        // 往回拖，多选的要退掉
+        pick.move(to: 1, in: rows)
+        #expect(pick.chosen == [1, 2])
+        pick.lift()
+        pick.move(to: 9, in: rows)
+        #expect(pick.chosen == [1, 2])
+        pick.toggle(1)
+        pick.toggle(7)
+        #expect(pick.chosen == [2, 7])
+        #expect(rows.filter { pick.chosen.contains($0.id) }.lyricText(withTranslation: true) == "第 2 句\ntwo\n第 7 句")
+        #expect(rows.filter { pick.chosen.contains($0.id) }.lyricText(withTranslation: false) == "第 2 句\n第 7 句")
+    }
+
+    /// 已经选了几句，再长按远处的一句，中间的一起选上
+    @Test func aSecondHoldFillsTheGap() {
+        let pick = LyricPick(startingAt: 6, in: rows, extending: LyricPick(startingAt: 1, in: rows))
+        #expect(pick.chosen == [1, 2, 4, 5, 6])
+    }
+
+    @Test func theNearestLineIsUnderTheFinger() {
+        let places = LyricPlaces()
+        places.frames = [0: CGRect(x: 0, y: 40, width: 300, height: 30), 1: CGRect(x: 0, y: 100, width: 300, height: 60)]
+        #expect(places.row(at: CGPoint(x: 200, y: 90)) == 1)
+        #expect(places.row(at: CGPoint(x: 10, y: 0)) == 0)
+        #expect(LyricPlaces().row(at: .zero) == nil)
+    }
+}

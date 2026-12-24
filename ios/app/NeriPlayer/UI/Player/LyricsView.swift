@@ -13,6 +13,11 @@ struct LyricsView: View {
     @State private var isBrowsing = false
     @State private var resumeTask: Task<Void, Never>?
     @State private var tapTask: Task<Void, Never>?
+    /// 正在选句子时才有
+    @State private var pick: LyricPick?
+    @State private var places = LyricPlaces()
+    /// 会一次选几句了就不再提示
+    @AppStorage("lyricPickLearned") private var knowsPicking = false
 
     private var model: LyricsModel { app.lyrics }
 
@@ -26,13 +31,19 @@ struct LyricsView: View {
             case .ready(let value) where value.lines.isEmpty:
                 empty
             case .ready(let value):
-                list(synced: value.isSynced).overlay(alignment: .bottomTrailing) {
-                    optionsButton.padding(.trailing, max(12, horizontalPadding - 8)).padding(.bottom, 6)
-                }
+                list(synced: value.isSynced)
+                    .overlay(alignment: .bottomTrailing) {
+                        if pick == nil { optionsButton.padding(.trailing, max(12, horizontalPadding - 8)).padding(.bottom, 6).transition(.opacity) }
+                    }
+                    .overlay(alignment: .bottom) {
+                        if let song = app.player.song, let pick { pickBar(song, pick).transition(.move(edge: .bottom).combined(with: .opacity)) }
+                    }
             }
         }
         .task(id: app.player.song?.key) {
             active = nil
+            pick = nil
+            places.frames = [:]
             isBrowsing = false
             model.need()
         }
@@ -83,24 +94,17 @@ struct LyricsView: View {
                 // 几百行文字，懒加载只排看得见的
                 LazyVStack(alignment: .leading, spacing: 24 * scale * settings.scale * settings.lineSpacing) {
                     ForEach(model.rows) { row in
-                        LyricRowView(row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, scale: scale, settings: settings) {
-                            if synced { tapped(row) }
-                        }
-                        .contextMenu {
-                            if !row.isInterlude, wish?.taken.contains(TouchKind.longPress) != true {
-                                Button("分享歌词", systemImage: "square.and.arrow.up") { open(.lyricShare(line: row.id)) }
-                                Button("复制这一句", systemImage: "doc.on.doc") { copyText([row.text, row.translation].compactMap { $0 }.joined(separator: "\n"), app: app) }
-                                if synced { Button("从这一句开始放", systemImage: "play") { play(from: row) } }
-                            }
-                        }
-                        // 边距放在每一行上：放在外面的话，滚到某一行会把它的左边对齐到屏幕边
-                        .padding(.horizontal, horizontalPadding)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .id(row.id)
+                        line(row, synced: synced)
+                            // 边距放在每一行上：放在外面的话，滚到某一行会把它的左边对齐到屏幕边
+                            .padding(.horizontal, horizontalPadding)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .id(row.id)
                     }
                 }
                 .padding(.top, 40)
                 .padding(.bottom, 260)
+                .coordinateSpace(.named(Self.space))
+                .gesture(hold(isEnabled: wish?.taken.contains(TouchKind.longPress) != true))
             }
             .scrollIndicators(.hidden)
             .mask { EdgeFade() }
@@ -121,8 +125,37 @@ struct LyricsView: View {
                 if let active { scroller.scrollTo(active, anchor: Self.anchor) }
             }
         }
-        .haptic(.selection, trigger: isBrowsing) { _, new in new }
+        .haptic(.selection, trigger: isBrowsing) { _, new in new && pick == nil }
+        .haptic(.impact(weight: .medium), trigger: pick != nil) { _, new in new }
+        .haptic(.selection, trigger: pick?.chosen) { old, new in old != nil && new != nil }
         .modTouches(.lyrics) { tapTask?.cancel() }
+    }
+
+    private func line(_ row: LyricRow, synced: Bool) -> some View {
+        LyricRowView(
+            row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, isPicked: pick?.chosen.contains(row.id), scale: scale, settings: app.settings.lyrics
+        ) {
+            // 长按松手时按钮也会算点了一下，那一下不能把刚选的又取消掉
+            guard pick?.isHeld != true, places.releasedAt.duration(to: .now) > .milliseconds(150) else { return }
+            if pick != nil { toggle(row.id) } else if synced { tapped(row) }
+        }
+        .accessibilityAction(named: "选几句歌词") { startPicking(row.id) }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { places.frames[row.id] = row.isInterlude ? nil : $0 }
+        // 离开屏幕以后位置就不更新了，留着会和看得见的几句重叠
+        .onDisappear { places.frames[row.id] = nil }
+    }
+
+    /// 长按开始选，不松手往下拖就连着选
+    private func hold(isEnabled: Bool) -> LyricHold {
+        LyricHold(space: Self.space, isEnabled: isEnabled) { point in
+            if let row = places.row(at: point) { startPicking(row) }
+        } moved: { point in
+            if let row = places.row(at: point) { withAnimation(Motion.snappy) { pick?.move(to: row, in: model.rows) } }
+        } lifted: {
+            places.releasedAt = .now
+            pick?.lift()
+            hintOnce()
+        }
     }
 
     /// 模组接手了双击时要等一会儿才算数，不然双击的第一下就跳过去了
@@ -135,6 +168,42 @@ struct LyricsView: View {
             // 等的时候换了歌就不点了，点的是上一首的歌词
             if !Task.isCancelled, app.player.song?.key == song { play(from: row) }
         }
+    }
+
+    // MARK: 选句子
+
+    nonisolated private static let space = "lyrics"
+
+    /// 选的时候不跟着歌往下滚，也不会一会儿就自己滚回去
+    private func startPicking(_ row: Int) {
+        startBrowsing()
+        withAnimation(Motion.snappy) { pick = LyricPick(startingAt: row, in: model.rows, extending: pick) }
+    }
+
+    private func toggle(_ row: Int) {
+        withAnimation(Motion.snappy) { pick?.toggle(row) }
+        if pick?.chosen.isEmpty == true { stopPicking() }
+        hintOnce()
+    }
+
+    private func stopPicking() {
+        withAnimation(Motion.snappy) { pick = nil }
+        scheduleResume()
+    }
+
+    private func hintOnce() {
+        guard !knowsPicking, let count = pick?.chosen.count else { return }
+        if count > 1 { knowsPicking = true } else { app.show("再点几句，或者按住往下拖，可以一起选", symbol: "hand.tap") }
+    }
+
+    private func pickBar(_ song: Song, _ pick: LyricPick) -> some View {
+        let chosen = model.rows.filter { pick.chosen.contains($0.id) }
+        return LyricPickBar(song: song, rows: chosen, hasTranslation: model.rows.contains { $0.translation != nil }, close: stopPicking) {
+            open(.lyricCard(chosen.lyricCard(for: song)))
+            stopPicking()
+        }
+        .padding(.horizontal, max(10, horizontalPadding - 14))
+        .padding(.bottom, 4)
     }
 
     /// 当前句停在偏上的位置，下面留出要唱的几句
@@ -161,6 +230,7 @@ struct LyricsView: View {
 
     private func scheduleResume() {
         resumeTask?.cancel()
+        guard pick == nil else { return }
         resumeTask = Task {
             try? await Task.sleep(for: .seconds(2.8))
             if !Task.isCancelled { stopBrowsing() }
@@ -213,9 +283,11 @@ private struct LyricRowView: View {
     /// 和当前句隔几行；nil 表示没有时间，全部正常显示
     let distance: Int?
     let isBrowsing: Bool
+    /// 选句子时这一句选上了没有；没在选时是空的
+    let isPicked: Bool?
     let scale: CGFloat
     let settings: LyricSettings
-    let seek: () -> Void
+    let tap: () -> Void
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -230,7 +302,7 @@ private struct LyricRowView: View {
                 .animation(Motion.lyric, value: isActive)
                 .accessibilityHidden(true)
         } else {
-            Button(action: seek) {
+            Button(action: tap) {
                 VStack(alignment: .leading, spacing: 7 * settings.lineSpacing) {
                     line.font(.system(size: 27 * scale * settings.scale, weight: .bold))
                     if settings.showsRomanized, let romanized = row.romanized { secondary(romanized, size: 15) }
@@ -246,9 +318,14 @@ private struct LyricRowView: View {
             .opacity(opacity)
             .scaleEffect(isActive || distance == nil || reduceMotion ? 1 : 0.95, anchor: .leading)
             .blur(radius: blur)
+            .background {
+                if isPicked == true {
+                    RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.17)).padding(.horizontal, -12).padding(.vertical, -9).transition(.opacity.combined(with: .scale(scale: 0.97)))
+                }
+            }
             .animation(Motion.lyric, value: distance)
             .animation(Motion.gentle, value: isBrowsing)
-            .accessibilityAddTraits(isActive ? .isSelected : [])
+            .accessibilityAddTraits(isPicked ?? isActive ? .isSelected : [])
         }
     }
 
@@ -260,7 +337,7 @@ private struct LyricRowView: View {
 
     @ViewBuilder
     private var line: some View {
-        if isActive, !row.words.isEmpty {
+        if isActive, isPicked == nil, !row.words.isEmpty {
             // 只有当前句逐帧刷新，其余都是静态文字
             Ticking(isRunning: app.player.isAdvancing) { _ in
                 text.textRenderer(WordHighlighter(time: Double(app.lyrics.positionMs)))
@@ -278,6 +355,7 @@ private struct LyricRowView: View {
     }
 
     private var opacity: Double {
+        if let isPicked { return isPicked ? 1 : 0.55 }
         guard let distance else { return 0.95 }
         if distance == 0 { return 1 }
         if isBrowsing { return 0.7 }
@@ -285,7 +363,7 @@ private struct LyricRowView: View {
     }
 
     private var blur: CGFloat {
-        guard settings.blur > 0, let distance, distance != 0, !isBrowsing, !reduceMotion else { return 0 }
+        guard settings.blur > 0, let distance, distance != 0, !isBrowsing, isPicked == nil, !reduceMotion else { return 0 }
         return min(1, CGFloat(abs(distance)) * 0.234) * settings.blur
     }
 }

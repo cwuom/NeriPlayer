@@ -55,8 +55,8 @@ nonisolated struct LyricCardStyle: Codable, Equatable, Sendable {
     mutating func apply(_ next: Theme) { (theme, serif, centered) = (next, nil, nil) }
 }
 
-nonisolated struct LyricCardContent: Equatable, Sendable {
-    struct Line: Equatable, Sendable {
+nonisolated struct LyricCardContent: Hashable, Sendable {
+    struct Line: Hashable, Sendable {
         var text: String
         var translation: String?
     }
