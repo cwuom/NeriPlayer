@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.mod.source.ModRadio
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.tab.explore.LocalShelfRows
+import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
