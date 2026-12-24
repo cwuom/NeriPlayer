@@ -145,6 +145,33 @@ class SubsonicBrowseCacheTest {
         assertEquals(1, store.writes)
     }
 
+    @Test fun `a read that began before a change is not kept as the new content`() = runTest {
+        val cache = SubsonicBrowseCache(scope = backgroundScope, now = { 100L })
+        val old = CompletableDeferred<ServerBrowsePage>()
+        val changed = page.copy(albums = emptyList())
+        val early = async { cache.fetch(key) { old.await() } }
+        runCurrent()
+
+        cache.outdate(key)
+        assertEquals(changed.albums, cache.fetch(key, force = true) { changed }.albums)
+        old.complete(page)
+
+        assertEquals(page.albums, early.await().albums)
+        assertEquals(changed.albums, cache.fetch(key) { error("still fresh") }.albums)
+    }
+
+    @Test fun `changed content is asked for again but stays readable offline`() = runTest {
+        val store = Store()
+        val cache = SubsonicBrowseCache(store, backgroundScope, now = { 100L })
+        cache.fetch(key) { page }
+        cache.outdate(key)
+        assertTrue(runCatching { cache.fetch(key) { throw java.io.IOException("offline") } }.isFailure)
+        assertEquals(page.albums, cache.snapshot(key)?.albums)
+        var calls = 0
+        repeat(2) { cache.fetch(key) { calls++; page } }
+        assertEquals(1, calls)
+    }
+
     @Test fun `last subscriber cancellation stops request and cannot populate cache`() = runTest {
         var cancelled = false
         val cache = SubsonicBrowseCache(scope = backgroundScope)

@@ -36,7 +36,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         Accounts,
         "manual:netease_login", "manual:bili_login", "manual:youtube_login", "favorite_target",
         "netease_playlist_sync_enabled", "netease_play_history_sync_enabled",
-        "bili_play_history_sync_enabled", "server_play_history_sync_enabled"
+        "bili_play_history_sync_enabled", "server_play_history_sync_enabled", "server_favorite_sync_enabled"
     ),
 
     BackupFiles(

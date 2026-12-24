@@ -310,6 +310,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "netease_play_history_sync_enabled" -> g(Icons.Rounded.History, Red)
     "bili_play_history_sync_enabled" -> g(Icons.Rounded.History, Pink)
     "server_play_history_sync_enabled" -> g(Icons.Rounded.History, Teal)
+    "server_favorite_sync_enabled" -> g(Icons.Rounded.Favorite, Teal)
     "playlist_export" -> g(Icons.Rounded.IosShare, Blue)
     "playlist_import" -> g(Icons.Rounded.FileDownload, Green)
     "config_export" -> g(Icons.Rounded.Upload, Blue)

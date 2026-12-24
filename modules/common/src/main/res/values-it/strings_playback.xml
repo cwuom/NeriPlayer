@@ -178,6 +178,7 @@
     <string name="dlna_err_listen_together_active">Esci da Ascolta insieme prima di trasmettere</string>
     <string name="dlna_err_login_required">Devi accedere per trasmettere questo brano</string>
     <string name="dlna_err_no_playable_url">Impossibile ottenere un URL per \"%1$s\"</string>
+    <string name="dlna_err_radio">Le stazioni radio non possono essere trasmesse ad altri dispositivi</string>
     <string name="dlna_err_materialize_failed">Impossibile bufferizzare o leggere l\'audio in locale</string>
     <string name="dlna_err_no_lan_ip">Collega telefono e dispositivo allo stesso Wi-Fi</string>
     <string name="dlna_err_set_uri_failed">Impossibile inviare l\'URI al dispositivo: %1$s</string>

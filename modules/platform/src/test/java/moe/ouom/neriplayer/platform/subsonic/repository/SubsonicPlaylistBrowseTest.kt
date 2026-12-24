@@ -62,7 +62,7 @@ class SubsonicPlaylistBrowseTest {
         assertTrue(key.persistent)
         assertEquals(listOf("pl / 中文", "pl-2"), page.albums.map { it.id })
         val first = page.albums.first()
-        assertEquals(ServerAlbum(profile.id, "pl / 中文", "通勤", "me", first.coverUrl, 5, playlist = true), first)
+        assertEquals(ServerAlbum(profile.id, "pl / 中文", "通勤", "me", first.coverUrl, 5, kind = ServerCollectionKind.PLAYLIST), first)
         assertTrue(requireNotNull(first.coverUrl).contains("id=pl-1"))
         assertEquals(null, page.albums.last().coverUrl)
     }
@@ -81,7 +81,7 @@ class SubsonicPlaylistBrowseTest {
             assertEquals("same-id", url.queryParameter("id"))
             """"playlist":{"id":"same-id","entry":[{"id":"c","title":"C"},{"id":"a","title":"A"},{"id":"c","title":"C"},{"id":"b","title":"B"}]}"""
         }
-        val playlist = ServerAlbum(profile.id, "same-id", "List", "me", null, 4, playlist = true)
+        val playlist = ServerAlbum(profile.id, "same-id", "List", "me", null, 4, kind = ServerCollectionKind.PLAYLIST)
         val page = repo.browse(repo.songsKey(playlist))
 
         assertEquals(listOf("c", "a", "b"), songIds(page))
@@ -94,7 +94,7 @@ class SubsonicPlaylistBrowseTest {
         }
         val album = ServerAlbum(profile.id, "same", "Same", "", null, 1)
         assertEquals(listOf("from-album"), songIds(repo.browse(repo.songsKey(album))))
-        assertEquals(listOf("from-playlist"), songIds(repo.browse(repo.songsKey(album.copy(playlist = true)))))
+        assertEquals(listOf("from-playlist"), songIds(repo.browse(repo.songsKey(album.copy(kind = ServerCollectionKind.PLAYLIST)))))
     }
 
     @Test fun `a playlist answer for another id is rejected`() = runTest {
@@ -158,12 +158,12 @@ class SubsonicPlaylistBrowseTest {
             mediaUri = ref.mediaUri, channelId = ServerSongRef.CHANNEL, audioId = ref.audioId)
         val songs = ServerBrowsePage(songs = listOf(song), savedAtMs = 100)
         val playlists = ServerBrowsePage(savedAtMs = 100,
-            albums = listOf(ServerAlbum(profile.id, "pl / 中文", "List", "me", "cover", 7, playlist = true)))
+            albums = listOf(ServerAlbum(profile.id, "pl / 中文", "List", "me", "cover", 7, kind = ServerCollectionKind.PLAYLIST)))
         val base = ServerBrowseKey(profile.id, profile.revision, "", size = 500)
         val pages = mapOf(
             base.copy(kind = PLAYLIST_CATALOG_KIND) to playlists,
             base.copy(kind = FAVORITE_CATALOG_KIND) to songs,
-            base.copy(kind = PLAYLIST_KIND, value = "pl / 中文") to songs
+            base.copy(kind = ServerCollectionKind.PLAYLIST.browseKind, value = "pl / 中文") to songs
         )
         pages.forEach { (key, page) -> store.write(key, page) }
         pages.forEach { (key, page) -> assertEquals(key.kind, page, store.read(key)) }

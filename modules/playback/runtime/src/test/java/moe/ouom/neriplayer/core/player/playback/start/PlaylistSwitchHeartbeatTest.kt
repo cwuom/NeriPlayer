@@ -126,7 +126,22 @@ class PlaylistSwitchHeartbeatTest {
         assertEquals(2, starts)
     }
 
+    @Test
+    fun `a queue continued from another device keeps its order and position even in shuffle mode`() = runTest {
+        val fixture = Fixture(this)
+        fixture.queue.setShuffleMode(true)
+
+        fixture.commands.playPlaylistImpl(fixture.other, 1, continueFromMs = 42_000L)
+
+        assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
+        assertEquals(1, fixture.queue.snapshot().currentIndex)
+        // 参数依次是序号、起始位置，最后一个是能不能改用本机记住的位置
+        val start = fixture.starts.single()
+        assertEquals(listOf(1, 42_000L, false), listOf(start[0], start[1], start.last()))
+    }
+
     private class Fixture(private val scope: TestScope) {
+        val starts = mutableListOf<List<Any?>>()
         val original = listOf(song(1L), song(2L), song(3L))
         val other = listOf(song(11L), song(12L), song(13L))
         private val recommendations = listOf(song(101L), song(102L))
@@ -141,7 +156,7 @@ class PlaylistSwitchHeartbeatTest {
         private val playbackStatus = PlaybackStatusOwner()
         private val playbackResume = mock(PlaybackResumeOwner::class.java)
         private val playbackAttempt = mock(PlaybackAttemptOwner::class.java)
-        private val queue = PlayerQueueStateStore(AppQueueSongIdentity)
+        val queue = PlayerQueueStateStore(AppQueueSongIdentity)
         private val queueSessionBindings = PlayerQueueSessionBindings(queue)
 
         val heartbeat = PlaybackHeartbeat(
@@ -204,7 +219,10 @@ class PlaylistSwitchHeartbeatTest {
             heartbeat = heartbeat,
             // 起播时发布当前歌，心动模式由此检查要不要补歌，与 PlayerManager 的接线一致
             songPlaybackStart = mock(SongPlaybackStart::class.java) { call ->
-                if (call.method.name == "playAtIndex") publishCurrentSong(call.getArgument(0))
+                if (call.method.name == "playAtIndex") {
+                    starts += call.arguments.toList()
+                    publishCurrentSong(call.getArgument(0))
+                }
                 RETURNS_DEFAULTS.answer(call)
             },
             queueNavigation = mock(PlaybackQueueNavigation::class.java),

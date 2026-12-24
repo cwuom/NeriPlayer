@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.runtime.progress
 
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -54,6 +55,14 @@ class PlaybackProgressOwnerTest {
 
         assertEquals(listOf(106_000L, 107_000L), port.persisted.map { it.second })
         assertEquals(3, port.checkpoints.size)
+    }
+
+    @Test
+    fun `a station joins the live sound instead of an old position`() {
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "a").toSong("Night", "night.test", null)
+        val owner = PlaybackProgressOwner(RecordingPort(), { first, second -> first.id == second?.id }) { 0L }
+        assertEquals(0L, owner.resolveRememberedStartPosition(station, 24_000L, true))
+        assertEquals(24_000L, owner.resolveRememberedStartPosition(song(1L, 200_000L), 24_000L, false))
     }
 
     @Test

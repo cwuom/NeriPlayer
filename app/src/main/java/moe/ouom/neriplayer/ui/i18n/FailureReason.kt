@@ -73,6 +73,7 @@ private fun serverReason(kind: SubsonicFailureKind): Int = when (kind) {
     SubsonicFailureKind.INVALID_RESPONSE -> AppR.string.server_failure_invalid_response
     SubsonicFailureKind.ACCOUNT_UNAVAILABLE -> AppR.string.server_failure_account
     SubsonicFailureKind.CONFIG_CHANGED -> AppR.string.server_failure_changed
+    SubsonicFailureKind.TOO_MANY_SONGS -> CoreCommonR.string.server_share_too_many
 }
 
 @StringRes

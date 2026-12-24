@@ -214,45 +214,6 @@ internal class LocalPlaylistOrdering(
         }
     }
 
-    suspend fun clearPlaylistSongsWithResult(
-        playlistId: Long
-    ): List<LocalPlaylistSongDeleteResult> {
-        return withContext(Dispatchers.IO) {
-            bootstrap.commitPlaylistMutation {
-                var changed = false
-                var syncMutation = LocalPlaylistSyncMutation()
-                var deletedSongs = emptyList<LocalPlaylistSongDeleteResult>()
-                val updated = state.playlists.value.map { playlist ->
-                    if (playlist.id != playlistId || playlist.songs.isEmpty()) {
-                        return@map playlist
-                    }
-                    changed = true
-                    val deletedAt = System.currentTimeMillis()
-                    deletedSongs = playlist.songs.mapIndexed { index, song ->
-                        LocalPlaylistSongDeleteResult(
-                            playlistId = playlist.id,
-                            song = song,
-                            index = index
-                        )
-                    }
-                    syncMutation += membership.buildPlaylistSongDeletionMutation(
-                        playlist.id,
-                        playlist.songs,
-                        deletedAt
-                    )
-                    playlist.copy(
-                        songs = mutableListOf(),
-                        modifiedAt = deletedAt,
-                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
-                    )
-                }
-                if (!changed) return@commitPlaylistMutation emptyList()
-                publication.publishLocked(updated, syncMutation = syncMutation)
-                deletedSongs
-            }
-        }
-    }
-
     suspend fun restoreDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean =
         restoreDeletedSongs(deleteResults, allowFavorites = false)
 

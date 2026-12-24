@@ -178,6 +178,7 @@
     <string name="dlna_err_listen_together_active">Sal de la sala de Escuchar juntos antes de transmitir</string>
     <string name="dlna_err_login_required">Inicia sesión para transmitir esta canción</string>
     <string name="dlna_err_no_playable_url">No se obtuvo una URL reproducible para \"%1$s\"</string>
+    <string name="dlna_err_radio">Las emisoras de radio no se pueden enviar a otros dispositivos</string>
     <string name="dlna_err_materialize_failed">No se pudo leer o almacenar el audio</string>
     <string name="dlna_err_no_lan_ip">Conecta el teléfono y el dispositivo al mismo Wi-Fi</string>
     <string name="dlna_err_set_uri_failed">No se pudo enviar la URI al reproductor: %1$s</string>

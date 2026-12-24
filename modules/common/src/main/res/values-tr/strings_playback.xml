@@ -178,6 +178,7 @@
     <string name="dlna_err_listen_together_active">Yayınlamadan önce Birlikte Dinle odasından ayrılın</string>
     <string name="dlna_err_login_required">Bu şarkıyı yayınlamak için oturum açmanız gerekir</string>
     <string name="dlna_err_no_playable_url">\"%1$s\" için çalınabilir URL bulunamadı</string>
+    <string name="dlna_err_radio">Radyo istasyonları başka cihazlara aktarılamaz</string>
     <string name="dlna_err_materialize_failed">Ses akışı yerel olarak arabelleğe alınamadı veya okunamadı</string>
     <string name="dlna_err_no_lan_ip">Telefonu ve cihazı aynı Wi-Fi\'ye bağlayın</string>
     <string name="dlna_err_set_uri_failed">Medya URI\'si cihaza gönderilemedi: %1$s</string>

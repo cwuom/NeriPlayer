@@ -74,22 +74,30 @@ internal fun musicServerListItemKeys(
     if (state.loading) add("loading")
     if (state.error != null) add("error")
     if (!selectionMode && state.query.isNotBlank()) add("search-title")
+    if (!selectionMode && state.hasCategoryOption) add("category-option")
     when (state.category) {
         ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> {
             if (!selectionMode) add("song-actions")
             songKeys.forEach { add("song:$it") }
         }
-        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> state.albums.forEach { add("album:${it.id}") }
-        ServerLibraryCategory.ARTISTS -> state.artists.forEach { add("artist:${it.id}") }
+        ServerLibraryCategory.RADIO -> songKeys.forEach { add("station:$it") }
+        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+        ServerLibraryCategory.FAVORITE_ALBUMS -> state.albums.forEach { add("album:${it.id}") }
+        ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> state.artists.forEach { add("artist:${it.id}") }
     }
     if (!state.loading && state.error == null && state.isEmpty(songKeys.size)) add("empty")
 }
 
+/** 歌单页可以新建歌单，喜欢页可以切换类型和开启收藏同步；搜索时让位给结果 */
+internal val MusicServerState.hasCategoryOption: Boolean
+    get() = query.isBlank() && (category == ServerLibraryCategory.PLAYLISTS || category.tab == ServerLibraryCategory.FAVORITES)
+
 /** 当前分类没有可显示的条目；歌曲数按界面实际展示的列表传入 */
 internal fun MusicServerState.isEmpty(songCount: Int): Boolean = when (category) {
-    ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> albums.isEmpty()
-    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> songCount == 0
-    ServerLibraryCategory.ARTISTS -> artists.isEmpty()
+    ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+    ServerLibraryCategory.FAVORITE_ALBUMS -> albums.isEmpty()
+    ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES, ServerLibraryCategory.RADIO -> songCount == 0
+    ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> artists.isEmpty()
 }
 
 class MusicServerViewModel(
@@ -113,7 +121,7 @@ class MusicServerViewModel(
     val locationKey: String get() = locationKey(state.value)
     private fun locationKey(value: MusicServerState): String =
         ServerBrowseKey(value.profileId ?: "", selectedRevision ?: -1L,
-            if (value.album != null) (if (value.album.playlist) "playlist" else "album") else value.category.browseKind(value.query),
+            if (value.album != null) value.album.kind.name else value.category.browseKind(value.query),
             value.album?.id ?: value.query).cacheKey + if (value.album != null) ":${value.category}" else ""
 
     fun listPosition(key: String): Pair<Int, Int> = positions[key]?.let { it.index to it.offset } ?: (0 to 0)
@@ -131,13 +139,36 @@ class MusicServerViewModel(
     init {
         reloadAccounts()
         viewModelScope.launch {
-            repository.browseCache.updates.collect { updateArtistArtwork() }
+            repository.browseCache.updates.collect { updateArtistArtwork(); showSyncedFavorites() }
         }
+        viewModelScope.launch {
+            repository.editor.changes.collect { change ->
+                val shown = state.value
+                // 其他分类进入时本来就会重新读取，只需更新正在显示的这一个
+                if (shown.album == null && change.profileId == shown.profileId && change.category == shown.category) load()
+            }
+        }
+    }
+
+    /** 收藏同步会在后台读到新的喜欢列表，正停在这一页时跟着更新，之前没加载出来的也一样 */
+    private suspend fun showSyncedFavorites() {
+        val shown = state.value
+        if (shown.category != ServerLibraryCategory.FAVORITES || shown.album != null || shown.loading) return
+        val saved = try { repository.cached(repository.catalogKey(shown.profileId ?: return, shown.category)) }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) {
+            NPLogger.fallback(TAG, "Cached favorites unavailable", error)
+            return
+        }
+        val now = state.value
+        // 读缓存时只改了搜索草稿不算离开这一页
+        val samePage = now.profileId == shown.profileId && now.category == shown.category && now.album == null && !now.loading
+        if (samePage && saved != null && saved.savedAtMs > now.savedAtMs) load()
     }
 
     private suspend fun updateArtistArtwork() {
         val snapshot = state.value
-        if (snapshot.category != ServerLibraryCategory.ARTISTS || snapshot.artists.isEmpty()) return
+        if (snapshot.artists.isEmpty()) return
         val revision = selectedRevision
         val artists = try { repository.cachedArtists(snapshot.profileId ?: return, snapshot.artists) }
         catch (cancelled: CancellationException) { throw cancelled }
@@ -227,7 +258,7 @@ class MusicServerViewModel(
         if (id == null) return
         val selectedCategory = state.value.category
         warming = viewModelScope.launch {
-            for (category in ServerLibraryCategory.entries.filter { it != selectedCategory }) {
+            for (category in ServerLibraryCategory.tabs.filter { it != selectedCategory }) {
                 try { repository.catalog(id, category) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {

@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffect
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
@@ -35,7 +36,7 @@ internal class ServerPlayback(
         val accounts = repository()?.accounts
         val profile = try {
             accounts?.load()
-            ServerSongRef.from(song)?.let { accounts?.profile(it.profileId) }
+            (ServerSongRef.from(song)?.profileId ?: ServerRadioRef.from(song)?.profileId)?.let { accounts?.profile(it) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

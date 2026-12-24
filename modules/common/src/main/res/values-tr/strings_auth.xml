@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Şarkılar 30 saniye sonra veya bitince sayılır</string>
     <string name="settings_play_history_sync_sign_in_required">Açmak için bu platformda oturum açın</string>
     <string name="settings_play_history_sync_server_required">Açmak için bir müzik sunucusu ekleyip etkinleştirin</string>
+    <string name="settings_server_favorite_sync">Müzik sunucusu favori eşitlemesi</string>
+    <string name="settings_server_favorite_sync_desc">Favori müziklerim ile sunucuda yıldızlanan şarkıları aynı tutar: bir taraftaki değişiklik diğerini de değiştirir. Diğer kaynaklardaki şarkılar değişmez</string>
+    <string name="settings_server_favorite_sync_running">Favoriler eşitleniyor…</string>
+    <string name="settings_server_favorite_sync_failed">Son eşitleme başarısız oldu. Uygulamayı yeniden açtığınızda veya bir favoriyi değiştirdiğinizde tekrar denenir.</string>
+    <string name="settings_server_favorite_sync_held">Sunucuda aynı anda çok sayıda şarkının yıldızı kayboldu, bu yüzden hepsi burada tutuldu. Yeniden yıldızlamak için bunu kapatıp açın. Artık istemiyorsanız buradaki favorilerinizden kaldırın.</string>
     <string name="settings_netease_playlist_sync">NetEase liste senkronizasyonu</string>
     <string name="settings_netease_playlist_sync_desc">Listeleri NetEase favorilerinize de ekler veya çıkarır</string>
     <string name="netease_playlist_sync_failed">Burada kaydedildi ancak NetEase değişikliği onaylamadı</string>

@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
@@ -93,6 +94,13 @@ class ModSubjectsTest {
         }
         assertEquals("the same one is recognised again", server, ServerAlbum("home", "al-1", "叶惠美", "周杰伦", null, 11).modSubject())
         assertNotEquals(server.id, ServerAlbum("other", "al-1", "叶惠美", "周杰伦", null, 11).modSubject().id)
+    }
+
+    @Test
+    fun serverCollectionsThatAreNoAlbumsLookLikePlaylists() {
+        val subjects = ServerCollectionKind.entries.map { ServerAlbum("home", "same", "名字", "", null, 1, it).modSubject() }
+        assertEquals(listOf("album", "playlist", "playlist", "playlist"), subjects.map { it.kind })
+        assertEquals("one ID in two lists is not one thing", subjects.size, subjects.map { it.id }.toSet().size)
     }
 
     @Test
