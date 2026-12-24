@@ -67,7 +67,7 @@ class ModSourcesTest {
         val tabs = modPageTabs(listOf(owner))
         assertEquals(listOf("a.b/library/notes" to "Notes", "a.b/explore/new" to "New"), tabs.map { it.id to it.name })
         assertEquals(ModPageLink("a.b", notes), tabs.first().page)
-        assertTrue(tabs.first().supports(MOD_LIBRARY_METHOD) && !tabs.first().supports(*ModExploreMethods))
+        assertTrue(tabs.first().supports(*ModLibraryMethods) && !tabs.first().supports(*ModExploreMethods))
         assertTrue(tabs.last().supports(*ModExploreMethods))
         val off = listOf(owner.copy(grants = setOf("ui.page")), owner.copy(enabled = false))
         assertTrue(modPageTabs(off).isEmpty())

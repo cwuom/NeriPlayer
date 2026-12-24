@@ -3,10 +3,19 @@ package moe.ouom.neriplayer.core.player.playback.start
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
+import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
+import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
+import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ModPlaybackGateTest {
@@ -57,6 +66,61 @@ class ModPlaybackGateTest {
         assertEquals("url", gate.unlessRefused(song, asks = { alone }) { "url" })
     }
 
+    private class Limits(var cares: Boolean = true, private val answer: suspend () -> ModLimitAnswer? = { null }) : ModGate {
+        val heard = mutableListOf<PlaybackLimit>()
+        override val asksBeforePlay = false
+        override val asksBeforeDownload = false
+        override val asksWhenLimited get() = cares
+        override suspend fun mayPlay(song: SongItem) = true
+        override suspend fun mayDownload(song: SongItem) = true
+        override suspend fun limited(song: SongItem, limit: PlaybackLimit): ModLimitAnswer? {
+            heard += limit
+            return answer()
+        }
+
+        override fun downloaded(song: SongItem) = Unit
+    }
+
+    @Test
+    fun `a limited song is only talked about when somebody wants to`() = runTest {
+        val limits = Limits { ModLimitAnswer.Skip }
+        val gate = ModPlaybackGate { limits }
+        assertEquals(ModLimitAnswer.Skip, gate.whenLimited(song, PREVIEW) { true })
+        assertNull("nothing is wrong with this song", gate.whenLimited(song, null) { true })
+        assertNull("the room decides", gate.whenLimited(song, PREVIEW) { false })
+        assertEquals(listOf(PREVIEW), limits.heard)
+        assertTrue(gate.asksWhenLimited)
+        limits.cares = false
+        assertNull(gate.whenLimited(song, PREVIEW) { true })
+        assertNull(ModPlaybackGate { null }.whenLimited(song, PREVIEW) { true })
+        assertFalse(ModPlaybackGate { null }.asksWhenLimited)
+    }
+
+    @Test
+    fun `an answer that comes after joining a room is dropped`() = runTest {
+        var alone = true
+        val gate = ModPlaybackGate { Limits { alone = false; ModLimitAnswer.Stop } }
+        assertNull(gate.whenLimited(song, PREVIEW) { alone })
+    }
+
+    @Test
+    fun `clips of every platform and refusals of a mod count as limited`() {
+        val budget = SongUrlRetryBudget()
+        assertNull(limitOf(SongUrlResult.Failure, budget))
+        assertNull(limitOf(SongUrlResult.Success("https://a"), budget))
+        val clip = SongUrlResult.Success("https://a", isPreviewClip = true, noticeMessage = "Preview only")
+        assertEquals(PlaybackLimit(PlaybackLimit.Kind.Preview, message = "Preview only"), limitOf(clip, budget))
+        val own = PlaybackLimit(PlaybackLimit.Kind.Preview, message = "60 s", preview = ModPreview(0, 60_000))
+        val ofMod = clip.copy(audioInfo = PlaybackAudioInfo(PlaybackAudioSource.MOD, limit = own))
+        assertEquals("the mod's own words come first", own, limitOf(ofMod, budget))
+
+        budget.limit = PlaybackLimit(PlaybackLimit.Kind.Refused, "member")
+        assertEquals(budget.limit, limitOf(SongUrlResult.Failure, budget))
+        assertEquals(budget.limit, limitOf(SongUrlResult.RequiresLogin, budget))
+        assertNull(limitOf(SongUrlResult.WaitingForAuthoritativeStream, budget))
+        assertNull("another source played it after all", limitOf(SongUrlResult.Success("https://a"), budget))
+    }
+
     @Test
     fun `a queue nobody may hear ends after one round`() {
         val round = Round(listOf(song(1), song(2), song(2)))
@@ -96,4 +160,8 @@ class ModPlaybackGateTest {
     }
 
     private fun song(id: Long) = song.copy(id = id)
+
+    private companion object {
+        val PREVIEW = PlaybackLimit(PlaybackLimit.Kind.Preview)
+    }
 }

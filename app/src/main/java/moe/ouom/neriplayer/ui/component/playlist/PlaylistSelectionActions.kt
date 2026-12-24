@@ -23,6 +23,10 @@ import androidx.compose.ui.res.stringResource
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.LocalModMenu
 
 @Composable
 internal fun PlaylistSelectionActions(
@@ -35,8 +39,11 @@ internal fun PlaylistSelectionActions(
     canInsert: Boolean = false,
     onInsert: (() -> Unit)? = null,
     canCurate: Boolean = false,
-    onCurate: (() -> Unit)? = null
+    onCurate: (() -> Unit)? = null,
+    selectedSongs: () -> List<SongItem> = { emptyList() }
 ) {
+    val forMods = selectionForMods(selectedSongs)
+    val hasOwnMenu = onInsert != null || onCurate != null || onSync != null
     Row {
         HapticIconButton(onClick = onToggleSelectAll) {
             Icon(
@@ -60,18 +67,25 @@ internal fun PlaylistSelectionActions(
                 contentDescription = stringResource(CoreCommonR.string.cd_export_playlist)
             )
         }
-        if (onInsert != null || onCurate != null || onSync != null) {
+        if (hasOwnMenu || forMods != null) {
             PlaylistSelectionMoreMenu(
                 canSync = canSync,
                 onSync = onSync,
                 canInsert = canInsert,
                 onInsert = onInsert,
                 canCurate = canCurate,
-                onCurate = onCurate
+                onCurate = onCurate,
+                enabled = hasOwnMenu || LocalModMenu.current?.wants(forMods) == true,
+                forMods = forMods
             )
         }
     }
 }
+
+/** 有模组往多选里加了操作时才去数选了哪些歌 */
+@Composable
+private fun selectionForMods(selectedSongs: () -> List<SongItem>): ModSubject.Songs? =
+    if (LocalModMenu.current?.wantsSongs == true) ModSubject.Songs(selectedSongs()) else null
 
 @Composable
 private fun PlaylistSelectionMoreMenu(
@@ -80,11 +94,13 @@ private fun PlaylistSelectionMoreMenu(
     canInsert: Boolean,
     onInsert: (() -> Unit)?,
     canCurate: Boolean,
-    onCurate: (() -> Unit)?
+    onCurate: (() -> Unit)?,
+    enabled: Boolean,
+    forMods: ModSubject.Songs?
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        HapticIconButton(onClick = { expanded = true }) {
+        HapticIconButton(onClick = { expanded = true }, enabled = enabled) {
             Icon(Icons.Filled.MoreVert, stringResource(CoreCommonR.string.cd_more_actions))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -123,6 +139,7 @@ private fun PlaylistSelectionMoreMenu(
                     }
                 )
             }
+            ModMenuItems(forMods) { expanded = false }
         }
     }
 }

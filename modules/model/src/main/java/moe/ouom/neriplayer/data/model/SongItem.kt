@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import android.os.Parcelable
 import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -57,7 +58,9 @@ data class SongItem(
     val lyricSyncEdited: Boolean? = null,
     // 记录用户显式扫描选中的文件，不能由远端身份或侧载元数据推断
     val explicitLocalSourceReference: String? = null,
-    val youtubeContentLabel: YouTubeContentLabel? = null
+    val youtubeContentLabel: YouTubeContentLabel? = null,
+    /** 模组音源附带的歌手、专辑编号和小标签，其他来源的歌没有 */
+    val modInfo: ModSongInfo? = null
 ) : Parcelable {
     @IgnoredOnParcel
     @Transient

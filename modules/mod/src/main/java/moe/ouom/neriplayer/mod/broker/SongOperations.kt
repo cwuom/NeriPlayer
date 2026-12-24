@@ -5,12 +5,15 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -177,4 +180,17 @@ internal fun ModPlayerState.describe(book: ModSongBook): JsonObject = buildJsonO
     put("shuffle", shuffle)
     // 单精度直接写出来会带一长串小数
     put("speed", speed.toString().toDouble())
+    describe(limit)
+}
+
+/** 只有试听或者放不了的时候才有内容，平时三项都是 null。试听的 preview 总是一个对象，不知道是哪一段时里面是 null */
+internal fun JsonObjectBuilder.describe(limit: PlaybackLimit?) {
+    put("preview", if (limit?.kind == PlaybackLimit.Kind.Preview) describe(limit.preview ?: ModPreview()) else JsonNull)
+    put("reason", limit?.reason)
+    put("message", limit?.message)
+}
+
+private fun describe(preview: ModPreview): JsonObject = buildJsonObject {
+    put("startMs", preview.startMs)
+    put("endMs", preview.endMs)
 }

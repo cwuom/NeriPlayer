@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.DataSpec
 import androidx.media3.datasource.HttpDataSource
+import moe.ouom.neriplayer.data.model.extension.ModRejectedUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -34,6 +35,17 @@ class YouTubeRejectedStreamRecoveryTest {
                 isOfflineCache = false
             )?.rejectedStreamUrl
         )
+    }
+
+    @Test
+    fun `a mod hears which address failed unless the phone was just not connected`() {
+        assertEquals(ModRejectedUrl("https://cdn/a", 403), rejectedUrlOf(httpFailure(403), "https://cdn/a"))
+        val broken = PlaybackException("broken", null, PlaybackException.ERROR_CODE_PARSING_CONTAINER_MALFORMED)
+        assertEquals(ModRejectedUrl("https://cdn/a"), rejectedUrlOf(broken, "https://cdn/a"))
+        assertNull(rejectedUrlOf(broken, null))
+        for (code in listOf(PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) {
+            assertNull(rejectedUrlOf(PlaybackException("offline", null, code), "https://cdn/a"))
+        }
     }
 
     private fun httpFailure(code: Int): PlaybackException {

@@ -60,7 +60,7 @@ internal fun LazyGridScope.addInternationalHomeShelf(
     offlineMode: Boolean
 ) {
     val trackShelf = shelf.entries.size == shelf.songs.size
-    item(
+    homeItem(
         key = registerKey(shelf.key),
         span = { GridItemSpan(maxLineSpan) },
         contentType = if (trackShelf) "youtube:tracks" else "youtube:artwork"

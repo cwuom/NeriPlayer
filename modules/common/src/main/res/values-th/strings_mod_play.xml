@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">เข้าสู่ระบบเพื่อเล่นเพลงนี้</string>
+    <string name="mod_play_refused">ตอนนี้เล่นเพลงนี้ไม่ได้</string>
+    <string name="mod_cast_no_file">แคสต์แหล่งเพลงของเพลงนี้ไม่ได้</string>
+    <string name="mod_quality_follow">ตามการตั้งค่าของแอป</string>
+</resources>

@@ -9,7 +9,6 @@ import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.app.Application
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -35,7 +34,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -48,9 +46,7 @@ import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -79,8 +75,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
-import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
-import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.viewmodel.artist.NeteaseArtistDetailUiState
 import moe.ouom.neriplayer.ui.viewmodel.artist.NeteaseArtistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.artist.NeteaseArtistHeader
@@ -88,12 +82,14 @@ import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
-import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.haptic.HapticButton
 import androidx.compose.material3.LocalContentColor
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.screen.mod.place.neteaseArtistSubject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -145,6 +141,7 @@ fun NeteaseArtistDetailScreen(
                         )
                     }
                 },
+                actions = { ModSubjectActions(artist.modSubject(ui.header?.coverUrl)) },
                 modifier = Modifier.scrollToTopOnTitleBarTap { listState.scrollToTopForReselect() },
                 windowInsets = WindowInsets.statusBars,
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
@@ -181,6 +178,7 @@ internal fun NeteaseArtistDetailContent(
     onAlbumClick: (AlbumSummary) -> Unit,
     offlineMode: Boolean
 ) {
+    val subject = ui.header?.let { neteaseArtistSubject(it.id, it.name, it.coverUrl) }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val isTabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600
     BoxWithConstraints(
@@ -217,6 +215,7 @@ internal fun NeteaseArtistDetailContent(
                         offlineMode = offlineMode,
                         onToggleFollow = onToggleFollow
                     )
+                    ModSubjectCards(subject, offlineMode = offlineMode)
                 }
                 Surface(
                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -283,6 +282,7 @@ internal fun NeteaseArtistDetailContent(
                             null
                         }
                     )
+                    ModSubjectCards(subject, offlineMode = offlineMode)
                 }
                 artistWorks(
                     ui = ui,
@@ -384,58 +384,14 @@ private fun LazyListScope.artistWorks(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ArtistWorkTabs(
-    selectedTab: Int,
-    onTabSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    if (NeriDesign.isClean) {
-        CleanSegmentedTabs(
-            labels = listOf(
-                stringResource(CoreCommonR.string.artist_tab_songs),
-                stringResource(CoreCommonR.string.artist_tab_albums)
-            ),
-            selectedIndex = selectedTab,
-            onSelected = onTabSelected,
-            modifier = modifier.fillMaxWidth().padding(vertical = 8.dp)
-        )
-        return
-    }
-    Surface(
-        modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
-        shape = neriRoundedShape(24.dp),
-        color = Color.Transparent
-    ) {
-        AdvancedGlassSurface(
-            role = AdvancedGlassRole.ScreenTopTab,
-            modifier = Modifier.fillMaxWidth(),
-            shape = neriRoundedShape(24.dp),
-            fallbackColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f),
-            tintColor = MaterialTheme.colorScheme.surfaceVariant
-        ) {
-            PrimaryTabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.primary
-            ) {
-                Tab(
-                    selected = selectedTab == 0,
-                    onClick = { onTabSelected(0) },
-                    text = { Text(stringResource(CoreCommonR.string.artist_tab_songs)) },
-                    icon = { Icon(Icons.Outlined.MusicNote, contentDescription = null) }
-                )
-                Tab(
-                    selected = selectedTab == 1,
-                    onClick = { onTabSelected(1) },
-                    text = { Text(stringResource(CoreCommonR.string.artist_tab_albums)) },
-                    icon = { Icon(Icons.Outlined.LibraryMusic, contentDescription = null) }
-                )
-            }
-        }
-    }
-}
+private fun ArtistWorkTabs(selectedTab: Int, onTabSelected: (Int) -> Unit, modifier: Modifier = Modifier) = CreatorWorkTabs(
+    listOf(
+        CreatorWorkTab(stringResource(CoreCommonR.string.artist_tab_songs), Icons.Outlined.MusicNote),
+        CreatorWorkTab(stringResource(CoreCommonR.string.artist_tab_albums), Icons.Outlined.LibraryMusic)
+    ),
+    selectedTab, onTabSelected, modifier
+)
 
 internal data class NeteaseArtistHero(
     val coverUrl: String,
