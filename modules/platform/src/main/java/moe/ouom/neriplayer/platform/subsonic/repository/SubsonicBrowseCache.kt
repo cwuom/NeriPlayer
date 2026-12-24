@@ -87,6 +87,7 @@ class SubsonicBrowseCache(
     private val pages = LinkedHashMap<ServerBrowseKey, ServerBrowsePage>(16, .75f, true)
     private class Flight(val result: Deferred<ServerBrowsePage>, var readers: Int = 0)
     private val flights = mutableMapOf<ServerBrowseKey, Flight>()
+    private val outdated = mutableSetOf<ServerBrowseKey>()
     private class ArtistHeaders(val values: MutableMap<String, ServerArtist> = mutableMapOf(), var loaded: Boolean = false)
     private val savedArtistHeaders = mutableMapOf<Pair<String, Long>, ArtistHeaders>()
     private var generation = 0L
@@ -127,16 +128,18 @@ class SubsonicBrowseCache(
 
     suspend fun fetch(key: ServerBrowseKey, force: Boolean = false,
                       loader: suspend () -> ServerBrowsePage): ServerBrowsePage {
-        if (!force) snapshot(key)?.takeIf { it.isFresh(now(), key.freshnessMs) }?.let { return it }
+        if (!force) snapshot(key)
         val flight = mutex.withLock {
-            if (!force) pages[key]?.takeIf { it.isFresh(now(), key.freshnessMs) }?.let { return it }
+            if (!force && key !in outdated) pages[key]?.takeIf { it.isFresh(now(), key.freshnessMs) }?.let { return it }
             (flights[key]?.takeUnless { it.result.isCancelled } ?: run {
                 val startedGeneration = generation
                 Flight(requestScope.async(start = CoroutineStart.LAZY) {
                     val page = loader().copy(savedAtMs = now())
                     currentCoroutineContext().ensureActive()
                     mutex.withLock {
-                        if (generation == startedGeneration) {
+                        // 不在 flights 里说明途中服务器内容被改过，这份结果只交给等它的人
+                        if (generation == startedGeneration && flights[key]?.result === currentCoroutineContext()[Job]) {
+                            outdated.remove(key)
                             if (key.persistent) {
                                 try { store?.write(key, page) }
                                 catch (cancelled: CancellationException) { throw cancelled }
@@ -166,7 +169,14 @@ class SubsonicBrowseCache(
         }
     }
 
+    /** 刚改过服务器上的这份内容：快照只留作离线浏览，下次一定重新请求；还没返回的读取可能是改动前的，不再存下 */
+    suspend fun outdate(key: ServerBrowseKey) = mutex.withLock {
+        flights.remove(key)
+        outdated += key
+    }
+
     suspend fun retainProfiles(revisions: Map<String, Long>) = mutex.withLock {
+        outdated.removeAll { revisions[it.profileId] != it.revision }
         val removedPages = pages.keys.removeAll { revisions[it.profileId] != it.revision }
         val removedFlights = flights.keys.filter { revisions[it.profileId] != it.revision }
         removedFlights.forEach {
@@ -181,6 +191,7 @@ class SubsonicBrowseCache(
         generation++
         flights.values.forEach { it.result.cancel() }
         flights.clear()
+        outdated.clear()
         pages.clear()
         savedArtistHeaders.clear()
         if (clearStore) store?.clear()

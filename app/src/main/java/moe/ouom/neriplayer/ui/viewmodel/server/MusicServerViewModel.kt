@@ -74,6 +74,7 @@ internal fun musicServerListItemKeys(
     if (state.loading) add("loading")
     if (state.error != null) add("error")
     if (!selectionMode && state.query.isNotBlank()) add("search-title")
+    if (!selectionMode && state.hasCategoryOption) add("category-option")
     when (state.category) {
         ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> {
             if (!selectionMode) add("song-actions")
@@ -84,6 +85,10 @@ internal fun musicServerListItemKeys(
     }
     if (!state.loading && state.error == null && state.isEmpty(songKeys.size)) add("empty")
 }
+
+/** 歌单页可以新建歌单；搜索时让位给结果 */
+internal val MusicServerState.hasCategoryOption: Boolean
+    get() = query.isBlank() && category == ServerLibraryCategory.PLAYLISTS
 
 /** 当前分类没有可显示的条目；歌曲数按界面实际展示的列表传入 */
 internal fun MusicServerState.isEmpty(songCount: Int): Boolean = when (category) {
@@ -132,6 +137,13 @@ class MusicServerViewModel(
         reloadAccounts()
         viewModelScope.launch {
             repository.browseCache.updates.collect { updateArtistArtwork() }
+        }
+        viewModelScope.launch {
+            repository.editor.changes.collect { change ->
+                val shown = state.value
+                // 其他分类进入时本来就会重新读取，只需更新正在显示的这一个
+                if (shown.album == null && change.profileId == shown.profileId && change.category == shown.category) load()
+            }
         }
     }
 

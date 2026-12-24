@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.PlaylistRemove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
@@ -25,7 +26,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
@@ -40,20 +40,18 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
@@ -72,6 +70,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
+import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerSongFavorites
 import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongs
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatTotalDuration
@@ -102,7 +101,9 @@ internal class RemoteSongCollection(
     /** 接在菜单最后的几项，点了以后先调用 `close` */
     val menu: @Composable (close: () -> Unit) -> Unit = {},
     /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
-    val subject: ModSubject.Collection? = null
+    val subject: ModSubject.Collection? = null,
+    /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */
+    val serverAlbum: ServerAlbum? = null
 )
 
 /** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面 */
@@ -116,7 +117,6 @@ internal fun RemoteSongCollectionScreen(
     offlineMode: Boolean
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberStorageSafeScope()
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()
@@ -148,11 +148,12 @@ internal fun RemoteSongCollectionScreen(
     val songs = rememberPlaylistSearchResults(query, allSongs, { it.playlistSearchValues(context) })
     val listState = rememberLazyListState()
     val snackbar = remember { SnackbarHostState() }
+    val server = collection.serverAlbum?.let { rememberServerCollectionTools(it, snackbar, onDeleted = onBack) }
+    val songFavorites = rememberServerSongFavorites(repository, snackbar)
     var selectionMode by remember(location) { mutableStateOf(false) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
     var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     var showDownloads by remember { mutableStateOf(false) }
-    var busyFavorites by remember { mutableStateOf(emptySet<String>()) }
     val downloadedKeys = remember(allSongs, presenceVersion) {
         allSongs.filter { it.isLocalSong() || hasCachedLocalDownload(it) }.map { it.stableKey() }.toSet()
     }
@@ -183,28 +184,6 @@ internal fun RemoteSongCollectionScreen(
         )
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
-    fun favorite(song: SongItem) {
-        val key = song.stableKey()
-        if (key in busyFavorites) return
-        busyFavorites = busyFavorites + key
-        scope.launchLocalPlaylistMutation(
-            operation = "toggleServerAlbumFavorite",
-            onResult = { result ->
-                busyFavorites = busyFavorites - key
-                scope.launch {
-                    snackbar.showNeriSnackbar(resources.getString(result.fold(
-                        onSuccess = { if (it) CoreCommonR.string.favorite_added else CoreCommonR.string.favorite_removed },
-                        onFailure = { CoreCommonR.string.server_action_failed }
-                    )))
-                }
-            }
-        ) {
-            val saved = FavoritesPlaylist.firstOrNull(repository.playlists.value, context)
-                ?.songs?.any { it.sameIdentityAs(song) } == true
-            if (saved) repository.removeFromFavorites(song) else repository.addToFavorites(song)
-            !saved
-        }
-    }
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun back() {
@@ -218,7 +197,7 @@ internal fun RemoteSongCollectionScreen(
     val albumSummary = songCollectionSummary(albumIndex.durationMs, songCount)
     PlaylistModernDetailFrame(
         header = PlaylistModernDetailHeader(
-            key = location, headerKey = "header:$location", title = collection.title,
+            key = location, headerKey = "header:$location", title = server?.title ?: collection.title,
             coverUrl = collection.coverUrl,
             subtitle = listOfNotNull(collection.subtitle.ifBlank { null }, albumSummary).joinToString(" · "),
             offlineMode = offlineMode, hasCustomBackground = background != null, subject = collection.subject,
@@ -239,7 +218,10 @@ internal fun RemoteSongCollectionScreen(
                 canUseSongs = allSongs.isNotEmpty(), refreshing = collection.loading,
                 onDownloadAll = { download(allSongs) }, onAddToPlaylist = { exportSongs = allSongs },
                 onRefresh = collection.onRefresh, onDownloads = { showDownloads = true },
-                more = collection.menu
+                more = { close ->
+                    server?.MenuItems(close)
+                    collection.menu(close)
+                }
             )
         },
         selectionActions = {
@@ -256,6 +238,9 @@ internal fun RemoteSongCollectionScreen(
                 },
                 canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }, selectedSongs = { selectedSongs }
             )
+            if (server?.canRemoveSongs == true) HapticIconButton(
+                onClick = { server.removeSongs(selectedSongs); exitSelection() }, enabled = selectedSongs.isNotEmpty()
+            ) { Icon(Icons.Outlined.PlaylistRemove, stringResource(CoreCommonR.string.server_playlist_remove_song)) }
         },
         beforeList = {
             if (collection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -285,21 +270,23 @@ internal fun RemoteSongCollectionScreen(
                 ) {
                     if (selectionMode) Spacer(Modifier.size(40.dp))
                     else ServerAlbumSongMenu(
-                        song, favorites.contains(song), key in busyFavorites, key in downloadedKeys,
-                        onFavorite = { favorite(song) }, onDownload = { download(listOf(song)) },
-                        onAddToPlaylist = { exportSongs = listOf(song) }
+                        song, favorites.contains(song), key in songFavorites.busyKeys, key in downloadedKeys,
+                        onFavorite = { songFavorites.toggle(song) }, onDownload = { download(listOf(song)) },
+                        onAddToPlaylist = { exportSongs = listOf(song) },
+                        onRemoveFromPlaylist = server?.takeIf { it.canRemoveSongs }?.let { { it.removeSongs(listOf(song)) } }
                     )
                 }
             }
             endItem(collection, empty = songs.isEmpty())
         },
         overlays = {
+            server?.Dialogs()
             if (showDownloads) {
                 val tasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
                 BatchDownloadManagerSheet(tasks, onDismiss = { showDownloads = false })
             }
             exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, onDismiss = { exportSongs = null })
+                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, server?.library) { exportSongs = null }
             }
         }
     )

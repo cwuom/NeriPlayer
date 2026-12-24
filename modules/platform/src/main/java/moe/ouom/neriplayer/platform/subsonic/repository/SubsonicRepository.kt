@@ -37,11 +37,20 @@ data class ServerArtist(val profileId: String, val id: String, val name: String,
 }
 
 private const val TAG = "NERI-SubsonicRepo"
+// Navidrome 0.65 起，移除时的行号只算读歌单时给出的歌。更早的版本和其他服务器会跳过文件缺失的歌，行号却可能把它们算在内
+private val VISIBLE_ROW_VERSIONS = Regex("""^(0\.(6[5-9]|[7-9]\d|\d{3,})|[1-9]\d*)\.""")
 
 /** Minimal album/search/playback adapter using the application's existing song and lyric models. */
 class SubsonicRepository(val accounts: SubsonicAccounts, private val client: SubsonicClient,
                         val browseCache: SubsonicBrowseCache = SubsonicBrowseCache()) {
     private val covers = SubsonicCoverProjection(accounts::portableCoverUrl)
+    private val playlistAccess = ConcurrentHashMap<Pair<String, String>, ServerPlaylistAccess>()
+
+    /** 改动服务器上的喜欢、歌单和评分 */
+    val editor by lazy { SubsonicLibraryEditor(this) }
+
+    /** 这次运行中读到的歌单权限；没联网读过就是空，界面据此不提供修改入口 */
+    fun playlistAccess(playlist: ServerAlbum): ServerPlaylistAccess? = playlistAccess[playlist.profileId to playlist.id]
 
     init {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
@@ -250,8 +259,34 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
 
     /** 保留服务器顺序；同一首歌重复出现时只留第一次，与其他平台歌单一致 */
     private suspend fun fetchPlaylistSongs(profileId: String, playlistId: String): List<SongItem> =
-        call(profileId, "getPlaylist", mapOf("id" to playlistId)).requiredEntity("playlist", playlistId)
-            .collectionRows("entry").distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
+        playlistEntity(profileId, playlistId).collectionRows("entry")
+            .distinctBy { it.getString("id") }.map { mapSong(profileId, it) }
+
+    /** 改歌单之前读的最新内容 */
+    internal suspend fun playlistRows(playlist: ServerAlbum): ServerPlaylistRows {
+        val root = call(playlist.profileId, "getPlaylist", mapOf("id" to playlist.id))
+        val ids = playlistEntity(playlist.profileId, playlist.id, root).collectionRows("entry").map { it.getString("id") }
+        return ServerPlaylistRows(ids, countsHidden = !(root.optString("type").equals("navidrome", ignoreCase = true) &&
+            VISIBLE_ROW_VERSIONS.containsMatchIn(root.optString("serverVersion"))))
+    }
+
+    /** 歌单目录里的总数，包含文件缺失、读歌单时不给出的歌 */
+    internal suspend fun listedSongCount(playlist: ServerAlbum): Int? =
+        call(playlist.profileId, "getPlaylists").requiredCollection("playlists").collectionRows("playlist")
+            .firstOrNull { it.getString("id") == playlist.id }?.takeIf { it.has("songCount") }?.optInt("songCount")
+
+    internal suspend fun playlistsNamed(profileId: String, name: String): List<ServerAlbum> =
+        call(profileId, "getPlaylists").requiredCollection("playlists").collectionRows("playlist")
+            .filter { it.optString("name") == name }.map { mapPlaylist(profileId, it) }
+
+    private suspend fun playlistEntity(profileId: String, playlistId: String, response: JSONObject? = null): JSONObject =
+        (response ?: call(profileId, "getPlaylist", mapOf("id" to playlistId))).requiredEntity("playlist", playlistId)
+            .also { rememberPlaylistAccess(profileId, it) }
+
+    private fun rememberPlaylistAccess(profileId: String, json: JSONObject) {
+        val username = accounts.profile(profileId)?.username ?: return
+        playlistAccess[profileId to json.getString("id")] = ServerPlaylistAccess.from(json, username)
+    }
 
     private suspend fun fetchFavorites(profileId: String): List<SongItem> =
         call(profileId, "getStarred2").requiredCollection("starred2").collectionRows("song")
@@ -283,7 +318,7 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             "artistCount" to size.toString(), "songCount" to "0", "albumCount" to "0"))
             .requiredCollection("searchResult3").collectionRows("artist").map { mapArtist(profileId, it) }
 
-    private suspend fun fetchSong(ref: ServerSongRef): JSONObject =
+    internal suspend fun fetchSong(ref: ServerSongRef): JSONObject =
         call(ref.profileId, "getSong", mapOf("id" to ref.songId)).requiredEntity("song", ref.songId)
 
     suspend fun song(ref: ServerSongRef): SongItem = mapSong(ref.profileId, fetchSong(ref))
@@ -444,15 +479,16 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
         return version
     }
 
-    private suspend fun call(profileId: String, method: String,
-                             parameters: Map<String, String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
+    internal suspend fun call(profileId: String, method: String,
+                              parameters: Map<String, String> = emptyMap(),
+                              lists: Map<String, List<String>> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
         val credentials = try { accounts.credentials(profileId) }
         catch (error: IllegalStateException) {
             NPLogger.w(TAG, "取不到服务器凭据: method=$method, profile=$profileId", error)
             throw SubsonicException.accountUnavailable()
         }
         val result = try {
-            withTimeout(15_000L) { client.call(credentials.profile, credentials.password, method, parameters) }
+            withTimeout(15_000L) { client.call(credentials.profile, credentials.password, method, parameters, lists) }
         } catch (timeout: TimeoutCancellationException) {
             // Preserve cancellation of the calling screen/song, but expose our own request timeout.
             currentCoroutineContext().ensureActive()
@@ -487,8 +523,9 @@ class SubsonicRepository(val accounts: SubsonicAccounts, private val client: Sub
             json.optString("artist"), cover(profileId, json), json.optInt("songCount"))
     }
 
-    private fun mapPlaylist(profileId: String, json: JSONObject): ServerAlbum {
+    internal fun mapPlaylist(profileId: String, json: JSONObject): ServerAlbum {
         val id = json.getString("id")
+        rememberPlaylistAccess(profileId, json)
         return ServerAlbum(profileId, id, json.optString("name", id), json.optString("owner"),
             cover(profileId, json), json.optInt("songCount"), playlist = true)
     }

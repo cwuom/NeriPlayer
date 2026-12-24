@@ -4,21 +4,33 @@ import kotlinx.coroutines.CancellationException
 import java.io.IOException
 import java.security.MessageDigest
 import java.security.SecureRandom
+import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
+import okhttp3.ConnectionPool
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import org.json.JSONObject
 
 /** Subsonic JSON transport. Server error messages and authenticated URLs are never exposed. */
 class SubsonicClient(private val client: OkHttpClient) {
+    // 重放一次会多加几首或按旧行号再删一首；不用空闲连接，就不会因为服务器早已断开它而失败
+    private val writer by lazy {
+        client.newBuilder().retryOnConnectionFailure(false).connectionPool(ConnectionPool(0, 1L, TimeUnit.SECONDS))
+            .addNetworkInterceptor { chain -> chain.proceed(chain.request()).withoutImmediateRetry() }.build()
+    }
+
+    /** [lists] 里的参数按同名重复传，例如一次收藏多首歌的 `id` */
     suspend fun call(profile: SubsonicProfile, password: String, method: String,
-                     parameters: Map<String, String> = emptyMap()): JSONObject {
-        val request = Request.Builder().url(requestUrl(profile, password, method, parameters)).build()
-        return try { client.newCall(request).awaitResponse { response ->
+                     parameters: Map<String, String> = emptyMap(),
+                     lists: Map<String, List<String>> = emptyMap()): JSONObject {
+        val request = Request.Builder().url(requestUrl(profile, password, method, parameters, lists)).build()
+        val sender = if (method in UNREPEATABLE_METHODS) writer else client
+        return try { sender.newCall(request).awaitResponse { response ->
             if (!response.isSuccessful) throw SubsonicException.http(response.code, response.header("Retry-After"))
             val body = response.body
             val source = body.source()
@@ -57,9 +69,11 @@ class SubsonicClient(private val client: OkHttpClient) {
         // 歌单和收藏没有分页参数，每首歌约 1 KB，几千首就会超过普通上限
         internal const val UNPAGED_RESPONSE_BYTES = 16L * 1024 * 1024
         private val UNPAGED_SONG_METHODS = setOf("getPlaylist", "getStarred2")
+        private val UNREPEATABLE_METHODS = setOf("createPlaylist", "updatePlaylist")
         private val random = SecureRandom()
         fun requestUrl(profile: SubsonicProfile, password: String, method: String,
-                       parameters: Map<String, String> = emptyMap()): HttpUrl {
+                       parameters: Map<String, String> = emptyMap(),
+                       lists: Map<String, List<String>> = emptyMap()): HttpUrl {
             require(method.matches(Regex("[A-Za-z][A-Za-z0-9]*"))) {
                 "Invalid Subsonic method name"
             }
@@ -71,8 +85,15 @@ class SubsonicClient(private val client: OkHttpClient) {
                 .addQueryParameter("u", profile.username).addQueryParameter("t", token)
                 .addQueryParameter("s", salt).addQueryParameter("v", "1.16.1")
                 .addQueryParameter("c", "NeriPlayer").addQueryParameter("f", "json")
-                .apply { parameters.forEach { (key, value) -> addQueryParameter(key, value) } }.build()
+                .apply {
+                    parameters.forEach { (key, value) -> addQueryParameter(key, value) }
+                    lists.forEach { (key, values) -> values.forEach { addQueryParameter(key, it) } }
+                }.build()
         }
+
+        /** OkHttp 收到 503 加 `Retry-After: 0` 会立刻自己重发，和 retryOnConnectionFailure 无关 */
+        private fun Response.withoutImmediateRetry(): Response =
+            if (code == 503 && header("Retry-After")?.toIntOrNull() == 0) newBuilder().removeHeader("Retry-After").build() else this
 
         private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it.toInt() and 255) }
 
