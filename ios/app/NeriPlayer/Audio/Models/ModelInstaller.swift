@@ -55,13 +55,14 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
 
     @ObservationIgnored private let folder: URL
     @ObservationIgnored private let package: Package
-    @ObservationIgnored private let transfer = ModelTransfer.shared
+    @ObservationIgnored private let transfer: ModelTransfer
     @ObservationIgnored private var received: [String: Int64] = [:]
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var round = 0
 
-    init(_ package: Package) {
+    init(_ package: Package, transfer: ModelTransfer = .shared) {
         self.package = package
+        self.transfer = transfer
         folder = URL.applicationSupportDirectory.appending(path: package.folder, directoryHint: .isDirectory)
         downloadBytes = package.files.reduce(0) { $0 + Int64($1.size) }
         transfer.watch(folder) { [weak self] event in self?.received(event) }
@@ -103,6 +104,7 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
         received = [:]
         countFinished()
         showProgress()
+        transfer.begin(in: folder)
         for file in missing { transfer.start(package.address.appending(path: file.name), to: place(file)) }
     }
 
@@ -134,7 +136,7 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
         guard model == nil, state != .preparing else { return }
         switch event {
         case .progress(let file, let count):
-            // 点了取消以后还会有一两次回调
+            // 刚启动、还没数清已经下好多少时先不显示
             guard case .downloading = state else { return }
             received[file] = count
             showProgress()
