@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.data.sync.merge.stats
 
-import com.google.gson.Gson
 import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
@@ -53,11 +52,5 @@ class SyncTrackMoodPolicyTest {
         val left = SyncTrackStat(identityKey = "a", id = 1, moods = listOf(local))
         val merged = SyncPlaybackStatsMergePolicy.mergeTrack(left, left.copy(moods = listOf(netease)), 0L)
         assertEquals(listOf(local, netease), merged?.moods)
-    }
-
-    @Test
-    fun `a backup written before moods existed reads as having none`() {
-        val old = Gson().fromJson("""{"identityKey":"a","id":1}""", SyncTrackStat::class.java)
-        assertEquals(emptyList<SyncTrackMood>(), SyncTrackMoodPolicy.normalize(old.moods))
     }
 }

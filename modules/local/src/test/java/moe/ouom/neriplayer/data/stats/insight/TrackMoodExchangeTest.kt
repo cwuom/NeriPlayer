@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.gson.Gson
 import com.google.gson.stream.JsonWriter
 import java.io.StringWriter
 import kotlinx.coroutines.test.TestScope
@@ -18,9 +19,11 @@ import moe.ouom.neriplayer.data.model.insight.MusicMood
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackMood
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsSyncCounterSnapshot
+import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
+import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -167,5 +170,10 @@ class TrackMoodExchangeTest {
         val restored = device("restored")
         restored.stats.applyMergedStats(phone.tracks(), 0)
         assertEquals(phone.tracks().single().moods, restored.tracks().single().moods)
+    }
+
+    @Test fun aBackupWrittenBeforeMoodsExistedReadsAsHavingNone() {
+        val old = Gson().fromJson("""{"identityKey":"a","id":1}""", SyncTrackStat::class.java)
+        assertEquals(emptyList<SyncTrackMood>(), SyncTrackMoodPolicy.normalize(old.moods))
     }
 }
