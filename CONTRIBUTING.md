@@ -857,6 +857,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 4. 日语歌词翻译间距区分假名和普通 CJK 文本。修改时同时检查 app 侧 `resolveLyricTranslationExtraGap` 与 `:accompanist-lyrics-ui` 子模块的 `resolveJapaneseLyricTranslationTopPadding`。
 5. 长按歌词打开分享面板。修改手势时，同时检查点击跳转、手动歌词偏移和高级歌词视口滚动。
 6. 歌词卡片通过 `FileProvider` 分享缓存文件。修改输出位置时，同步检查 `file_paths.xml` 和缓存清理。
+7. 简繁转换由 `lyric_chinese_conversion_enabled` 设置控制，只在显示时进行：播放页经 `LoadedLyricsState.inScript`，悬浮、蓝牙等外部歌词经 `ReaderLyricScript`。保存、下载、编辑、局域网共享和逐字对齐一律使用原文；歌词卡片和复制的文字与页面上显示的一致。
+8. 转换表 `modules/lyrics/src/main/resources/chinese-script/` 由 `python3 -B tools_pub/lyrics/chinese_script_tables.py` 从固定版本的 OpenCC 词典生成，不要手改。换字前后长度必须一致，否则逐字时间会错位。简转繁只保留逐字转换会转错的词，以及防止跨词误配的常用词（少了“思念”，“思念的”会变成“思唸的”）。
+9. 日文和韩文歌里也有只写汉字的句子，不能当成中文转换。出现日文不写的字（你、这、们等）的句子一定是中文，其余只有汉字的句子要看上下文。原文和译文的先后整首歌都一样，所以把同一时刻的第一行归为一份，后面的行归为另一份，分开判断。这一份夹着假名或谚文时，要出现过日文不写的字，并且只有汉字的行超过外文行的一半，才算中文。没有夹着时直接算中文；只有另一份是外文、这一份又从没出现过那些字时，才要求行数超过对方外文行的一半，避免误改同时唱的日文和声。
 
 #### 10. 修改存储占用与缓存清理
 

@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">번역 대신 둘째 줄에 표시</string>
     <string name="lyrics_translation_use_phonetic_unavailable">이 가사에는 발음이 없어 켤 수 없습니다</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">먼저 가사 번역을 켜세요</string>
+    <string name="settings_lyric_chinese_conversion">간체·번체 자동 변환</string>
+    <string name="settings_lyric_chinese_conversion_desc">중국어 가사를 시스템 언어에 맞는 글자로 표시. 저장된 가사는 그대로 유지</string>
     <string name="lyrics_translation_short">번역</string>
     <string name="lyrics_phonetic_short">발음</string>
     <string name="lyrics_secondary_mode_translation">번역 표시</string>

@@ -122,7 +122,7 @@ object LyricWordAlignment {
 }
 
 /** 蓝牙、悬浮歌词和词幕各自存着一份歌词 */
-private fun reloadExternalLyrics() {
+internal fun reloadExternalLyrics() {
     val song = PlayerManager.currentSongFlow.value ?: return
     PlayerManager.externalLyricOutput.syncLyriconSong(song)
     PlayerManager.externalLyricOutput.syncLyrics(song)

@@ -99,6 +99,9 @@ internal interface ExternalLyricOutputPort {
 
     /** 给逐行歌词补上逐字时间；没有开启或者对不上时返回 null，歌词没缓存完时会等 */
     suspend fun alignedLyrics(song: SongItem, lyrics: List<LyricEntry>, lyricOffsetMs: () -> Long): AlignedLyrics?
+
+    /** 对齐认的是原文，换字形要放在对齐以后 */
+    fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> = lyrics
 }
 
 /**
@@ -175,6 +178,7 @@ internal class ExternalLyricOutputOwner(
         lyricsLoadJob = port.ioScope.launch {
             val (loadedLyrics, preferredSource, fromPreferredResult) = loadLyrics(song)
             val sortedLyrics = loadedLyrics.sortedBy { it.startTimeMs }
+            val shownLyrics = port.inReaderScript(sortedLyrics)
             currentCoroutineContext().ensureActive()
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -186,7 +190,7 @@ internal class ExternalLyricOutputOwner(
                 if (!shouldProvideLyricLine() || !isStillShowing(song, request)) return@launch
 
                 lyricsSongKey = songKey
-                lyrics = sortedLyrics
+                lyrics = shownLyrics
                 preferredLyricSource = preferredSource
                 lyricsFromPreferredResult = fromPreferredResult
                 publishColorOsLyricTimeline(song)
@@ -210,11 +214,12 @@ internal class ExternalLyricOutputOwner(
             // 等待期间用户可能调过偏移
             lyricOffsetMs(port.currentSong()?.takeIf { it.sameIdentityAs(song) } ?: song)
         } ?: return
+        val shownLyrics = port.inReaderScript(aligned.lyrics)
         currentCoroutineContext().ensureActive()
         synchronized(monitor) {
             if (!isStillShowing(song, request)) return
             alignedLyrics = aligned
-            lyrics = aligned.lyrics
+            lyrics = shownLyrics
             showTranslations(loadedTranslations)
             publishColorOsLyricTimeline(song)
             updateLine(port.playbackPositionMs())
@@ -269,11 +274,9 @@ internal class ExternalLyricOutputOwner(
         val request = lyricRequest
         val skipPreferredSource = !lyricsFromPreferredResult
         translationLoadJob = port.ioScope.launch {
-            val translations = loadTranslatedLyrics(
-                song,
-                skipPreferredSource = skipPreferredSource
+            val translations = port.inReaderScript(
+                loadTranslatedLyrics(song, skipPreferredSource = skipPreferredSource).sortedBy { it.startTimeMs }
             )
-                .sortedBy { it.startTimeMs }
             currentCoroutineContext().ensureActive()
             NPLogger.d("NERI-PlayerManager", "external translated lyrics loaded: id=${song.id}, lines=${translations.size}")
 

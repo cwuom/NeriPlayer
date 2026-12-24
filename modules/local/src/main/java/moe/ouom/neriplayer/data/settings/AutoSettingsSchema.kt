@@ -1019,6 +1019,21 @@ object AutoSettingsSchema {
             descriptionRes = CoreCommonR.string.lyrics_translation_use_phonetic_desc,
             icon = AutoSettingIcon.RecordVoiceOver
         )
+
+        @AutoSetting(
+            key = "lyric_chinese_conversion_enabled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 150,
+            ui = SettingUiType.Switch
+        )
+        val lyricChineseConversionEnabled = autoSwitchSetting(
+            key = "lyric_chinese_conversion_enabled",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_lyric_chinese_conversion,
+            descriptionRes = CoreCommonR.string.settings_lyric_chinese_conversion_desc,
+            icon = AutoSettingIcon.Translate
+        )
     }
 
     /*

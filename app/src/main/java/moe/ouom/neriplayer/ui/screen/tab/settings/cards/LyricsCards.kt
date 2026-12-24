@@ -58,6 +58,7 @@ private fun AppearanceCard(context: SettingsCardContext) {
         context.scope,
         AutoSettingsKeys.SHOW_LYRIC_TRANSLATION,
         AutoSettingsKeys.LYRIC_TRANSLATION_USE_PHONETIC,
+        AutoSettingsKeys.LYRIC_CHINESE_CONVERSION_ENABLED,
         AutoSettingsKeys.ADVANCED_LYRICS_ENABLED
     )
     LyricBlurSettings(

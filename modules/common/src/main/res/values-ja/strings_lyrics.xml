@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">翻訳の代わりに2行目に表示します</string>
     <string name="lyrics_translation_use_phonetic_unavailable">この歌詞には読みがないため、オンにできません</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">先に歌詞の翻訳をオンにしてください</string>
+    <string name="settings_lyric_chinese_conversion">簡体字・繁体字の自動変換</string>
+    <string name="settings_lyric_chinese_conversion_desc">中国語の歌詞をシステムの言語に合わせた字体で表示します。保存された歌詞は変わりません</string>
     <string name="lyrics_translation_short">訳</string>
     <string name="lyrics_phonetic_short">音</string>
     <string name="lyrics_secondary_mode_translation">翻訳を表示</string>

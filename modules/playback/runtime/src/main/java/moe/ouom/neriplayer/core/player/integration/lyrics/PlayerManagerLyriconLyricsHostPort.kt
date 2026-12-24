@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.integration.lyrics
 
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lyrics.align.LyricWordAlignment
+import moe.ouom.neriplayer.core.player.lyrics.script.ReaderLyricScript
 import moe.ouom.neriplayer.core.player.metadata.PreferredLyricSourceResult
 import moe.ouom.neriplayer.core.player.service.lifecycle.ScreenInteractiveMonitor
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
@@ -38,4 +39,6 @@ internal object PlayerManagerLyriconLyricsHostPort : LyriconLyricsPlayerHost {
             isBiliCcSubtitleLyrics = PlayerManager.isBiliCcSubtitleLyricsActive(song)
         )
     }
+
+    override fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> = ReaderLyricScript.convert(lyrics)
 }

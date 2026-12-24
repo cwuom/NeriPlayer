@@ -100,6 +100,39 @@ class LyriconLyricsPlayerHostTest {
     }
 
     @Test
+    fun `lyricon gets the reader's script while the alignment still hears the original`() = runTest {
+        val song = SongItem(
+            id = 42, name = "song", artist = "artist", album = "album", albumId = 1,
+            durationMs = 60_000, coverUrl = null, channelId = "netease", audioId = "42"
+        )
+        val original = listOf(LyricEntry("original", 0, 1_000))
+        val alignment = LyricAlignment(
+            listOf(AlignedLyricLine(0, intArrayOf(8), intArrayOf(400), intArrayOf(900), trusted = true)), 0, true
+        )
+        val aligned = applyLyricAlignment(original, alignment, lyricOffsetMs = 0L)
+        val heard = mutableListOf<List<LyricEntry>>()
+        val host = object : LyriconLyricsPlayerHost {
+            override suspend fun awaitVisible() = Unit
+            override suspend fun loadPreferredLyrics(song: SongItem, preference: LyricSourcePreference) = null
+            override suspend fun loadOriginalLyrics(song: SongItem) = original
+            override suspend fun loadTranslatedLyrics(song: SongItem) = listOf(LyricEntry("translation", 0, 1_000))
+            override fun prefersWordTimedLyrics() = false
+            override suspend fun alignedLyrics(song: SongItem, lyrics: List<LyricEntry>, source: LyricSourcePreference?) =
+                aligned.also { heard += lyrics }
+
+            override fun inReaderScript(lyrics: List<LyricEntry>) = lyrics.map { it.copy(text = it.text.uppercase()) }
+        }
+
+        val published = mutableListOf<Pair<List<String>, List<String>>>()
+        PlayerLyriconLyricsLoader(host).load(song, LyricSourcePreference.Automatic) { lyrics, translated, _ ->
+            published += lyrics.map { it.text } to translated.map { it.text }
+        }
+
+        assertEquals(List(2) { listOf("ORIGINAL") to listOf("TRANSLATION") }, published)
+        assertEquals(listOf(original), heard)
+    }
+
+    @Test
     fun `lyrics adapter reads the active timing preference`() {
         assertEquals(PlayerManager.preferWordTimedLyrics, PlayerManagerLyriconLyricsHostPort.prefersWordTimedLyrics())
     }

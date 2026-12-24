@@ -25,6 +25,9 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 - [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0
   - 引用：[`modules/mod/src/main/cpp/third_party/quickjs/`](modules/mod/src/main/cpp/third_party/quickjs/) 中的引擎源码，用于在隔离进程里运行模组脚本，未作修改
   - 许可：MIT，保留[原始许可声明](modules/mod/src/main/cpp/third_party/quickjs/LICENSE)
+- [OpenCC](https://github.com/BYVoid/OpenCC) 1.4.2
+  - 引用：[`modules/lyrics/src/main/resources/chinese-script/`](modules/lyrics/src/main/resources/chinese-script/) 中的歌词简繁转换表，由[生成脚本](tools_pub/lyrics/chinese_script_tables.py)从它的词典精简得到，另外补充了少量歌词里常见的字；挑选常用词时参考了 [jieba](https://github.com/fxsjy/jieba)（MIT）的词频，词频本身不在安装包内
+  - 许可：Apache-2.0，保留[原始许可声明](modules/lyrics/src/main/resources/chinese-script/LICENSE)
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（经 `np-submodule/miuix` 示例中的移植版本改写）
   - 引用：简洁风格增强底栏透镜使用的圆角矩形折射与色散着色器，位于 [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - 许可：Apache-2.0
@@ -82,6 +85,9 @@ This document covers selected source code and models. Dependencies, submodules, 
 - [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0
   - Contribution: the engine sources in [`modules/mod/src/main/cpp/third_party/quickjs/`](modules/mod/src/main/cpp/third_party/quickjs/), used unmodified to run mod scripts in an isolated process
   - License: MIT, with the [original notice](modules/mod/src/main/cpp/third_party/quickjs/LICENSE) retained
+- [OpenCC](https://github.com/BYVoid/OpenCC) 1.4.2
+  - Contribution: the Simplified/Traditional lyric tables in [`modules/lyrics/src/main/resources/chinese-script/`](modules/lyrics/src/main/resources/chinese-script/), condensed from its dictionaries by a [generator script](tools_pub/lyrics/chinese_script_tables.py) with a few characters common in lyrics added; word frequencies from [jieba](https://github.com/fxsjy/jieba) (MIT) guide which common words are kept and are not shipped
+  - License: Apache-2.0, with the [original notice](modules/lyrics/src/main/resources/chinese-script/LICENSE) retained
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (adapted from the port in the `np-submodule/miuix` example)
   - Contribution: the rounded-rect refraction and dispersion shader used by the enhanced clean-style tab bar lens, in [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - License: Apache-2.0

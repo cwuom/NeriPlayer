@@ -33,25 +33,34 @@ internal data class AdvancedLyricsPreparationInput(
 internal class AdvancedLyricsPreparationCache(
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
     /** 同一首歌原来那份歌词的准备状态 */
-    private val replacing: AdvancedLyricsPreparationCache? = null,
+    replacing: AdvancedLyricsPreparationCache? = null,
     private val build: (AdvancedLyricsPreparationInput) -> SyncedLyrics = ::buildPreparedAdvancedLyrics
 ) {
     private val entries = mutableListOf<AdvancedLyricsPreparationEntry>()
+
+    /** 同一首歌的几份歌词（原文、换过字形的、换上逐词时间的）共用，最近显示的排在最后 */
+    private val recent: MutableList<AdvancedLyricsPreparationEntry> = replacing?.recent ?: mutableListOf()
 
     /** 还没准备好时先显示原来那份歌词的结果，换上逐词时间的瞬间不会闪成空白 */
     fun shown(entry: AdvancedLyricsPreparationEntry): SyncedLyrics =
         entry.ready ?: standInFor(entry.input) ?: EmptyAdvancedSyncedLyrics
 
-    private fun standInFor(input: AdvancedLyricsPreparationInput): SyncedLyrics? = replacing?.entries
-        ?.lastOrNull { it.input.showPhoneticAsTranslation == input.showPhoneticAsTranslation && it.ready != null }
+    private fun standInFor(input: AdvancedLyricsPreparationInput): SyncedLyrics? = recent
+        .lastOrNull { it !in entries && it.input.showPhoneticAsTranslation == input.showPhoneticAsTranslation && it.ready != null }
         ?.ready
 
     fun entryFor(input: AdvancedLyricsPreparationInput): AdvancedLyricsPreparationEntry {
-        entries.firstOrNull { it.input == input }?.let { return it }
-        return AdvancedLyricsPreparationEntry(input, dispatcher, build).also { entry ->
-            entries.add(entry)
-            if (entries.size > AdvancedLyricsPreparationCacheSize) entries.removeAt(0)
-        }
+        val entry = entries.firstOrNull { it.input == input } ?: newEntry(input)
+        recent.remove(entry)
+        // 先丢没排好的：逐词时间可能换得比排版还快，排好的那份要留着顶替
+        if (recent.size == AdvancedLyricsPreparationCacheSize) recent.remove(recent.firstOrNull { it.ready == null } ?: recent.first())
+        recent.add(entry)
+        return entry
+    }
+
+    private fun newEntry(input: AdvancedLyricsPreparationInput): AdvancedLyricsPreparationEntry {
+        if (entries.size == AdvancedLyricsPreparationCacheSize) recent.remove(entries.removeAt(0))
+        return AdvancedLyricsPreparationEntry(input, dispatcher, build).also(entries::add)
     }
 }
 
@@ -86,7 +95,7 @@ internal fun rememberAdvancedSyncedLyrics(
     return cache.shown(entry)
 }
 
-private fun buildPreparedAdvancedLyrics(input: AdvancedLyricsPreparationInput): SyncedLyrics =
+internal fun buildPreparedAdvancedLyrics(input: AdvancedLyricsPreparationInput): SyncedLyrics =
     buildAdvancedSyncedLyrics(
         rawLyrics = input.rawLyrics,
         rawTranslatedLyrics = input.rawTranslatedLyrics,

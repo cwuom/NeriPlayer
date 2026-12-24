@@ -246,6 +246,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "lyrics_page_translation_font_scale" -> g(Icons.Rounded.GTranslate, Blue)
     "show_lyric_translation" -> g(Icons.Rounded.Translate, Teal)
     "lyric_translation_use_phonetic" -> g(Icons.Rounded.RecordVoiceOver, Teal)
+    "lyric_chinese_conversion_enabled" -> g(Icons.Rounded.SwapHoriz, Teal)
     "advanced_lyrics_enabled" -> g(Icons.Rounded.AutoAwesome, Violet)
     "lyric_blur_enabled" -> g(Icons.Rounded.BlurOn, Violet)
     "lyric_blur_amount" -> g(Icons.Rounded.BlurLinear, Violet)
