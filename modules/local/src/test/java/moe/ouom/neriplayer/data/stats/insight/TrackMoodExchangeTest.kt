@@ -177,19 +177,22 @@ class TrackMoodExchangeTest {
     @Test
     fun `the mood of a cleared match does not come back`() = runTest {
         val phone = device("phone")
-        val tablet = device("tablet")
         phone.listen(7)
         val key = phone.tracks().single().identityKey
         val old = record(InsightSource.Netease, MusicMood.Sad, subject = "7")
-        for (device in listOf(phone, tablet)) device.insights.save(key, old)
-        tablet.insights.rematch(key, null, 2_000L)
+        phone.insights.save(key, old)
+        for (askedBefore in listOf(true, false)) {
+            val tablet = device("tablet")
+            if (askedBefore) tablet.insights.save(key, old)
+            tablet.insights.rematch(key, null, 2_000L)
 
-        phone.sendTo(tablet)
-        assertNull(tablet.insights.find(key, InsightSource.Netease)?.mood)
+            phone.sendTo(tablet)
+            assertNull(tablet.insights.find(key, InsightSource.Netease)?.mood)
 
-        tablet.insights.rematch(key, "7", 3_000L)
-        phone.sendTo(tablet)
-        assertEquals(old.mood, tablet.insights.find(key, InsightSource.Netease)?.mood)
+            tablet.insights.rematch(key, "7", 3_000L)
+            phone.sendTo(tablet)
+            assertEquals(old.mood, tablet.insights.find(key, InsightSource.Netease)?.mood)
+        }
     }
 
     @Test
