@@ -4,7 +4,8 @@
 The screenshots are real app screens with demo songs and demo covers, kept in
 https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are in shots/ here,
 including those of the desktop app: its browser preview (pnpm dev in NeriPlayer-Desktop) with the
-demo songs, version 26.12.31510.
+demo songs, version 26.12.31510. The home pages there are drawn by the app's own home screen in a test,
+with demo songs, a plain status bar and the Christmas look of the bundled Festivals mod.
 The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page),
 those of the mods from mods.py.
 
@@ -218,6 +219,7 @@ def main(source):
             shot(source, f"phone-np-cat-soda-{lang}-840", 380),
             shot(source, f"phone-th-clean-list-{lang}-dark-840", 330),
         ], 28, f"hero-{lang}")
+        row([shot(SHOTS, f"home-{part}-{lang}-840", 560) for part in ("top", "radar")], 40, f"home-{lang}")
         row([
             shot(SHOTS, f"folders-{lang}-840", 560, LIBRARY),
             shot(SHOTS, f"artists-{lang}-840", 560, LIBRARY),

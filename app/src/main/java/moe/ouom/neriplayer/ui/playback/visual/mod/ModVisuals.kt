@@ -20,10 +20,12 @@ import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.mod.ui.OwnedIcon
 import moe.ouom.neriplayer.ui.playback.gesture.LocalModGestures
 import moe.ouom.neriplayer.ui.playback.gesture.rememberModGestures
+import moe.ouom.neriplayer.ui.screen.mod.place.LocalModMenu
+import moe.ouom.neriplayer.ui.screen.mod.place.rememberModMenu
 
 /** 效果的试运行、通过与停用都汇报到这里 */
 internal interface ModEffectWatch {
-    /** 返回 false 时没能记下这次试运行，不要显示 */
+    /** 返回 false 时没能记下这次试运行，不要显示。返回 true 以后，不画了要 [finish] 一次，`passed` 为 false */
     suspend fun begin(effect: OwnedEffect): Boolean
     fun finish(effect: OwnedEffect, passed: Boolean)
     fun stop(effect: OwnedEffect, reason: String)
@@ -63,6 +65,7 @@ internal fun ModContentHost(mods: AppMods = AppContainer.mods, content: @Composa
         LocalModVisuals provides visuals,
         LocalSongMenuMods provides mods,
         LocalModGestures provides rememberModGestures(mods),
+        LocalModMenu provides rememberModMenu(mods),
         LocalModTextResources provides resources,
         // 弹窗会换掉平台 Context，与应用入口一样按读取时的值计算，替换后的文字在弹窗里也有效
         LocalResources providesComputed { LocalModTextResources.currentValue ?: original },

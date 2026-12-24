@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Sur la deuxième ligne, à la place de la traduction</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Pas de phonétique pour ces paroles, activation impossible</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Activez d’abord la traduction</string>
+    <string name="settings_lyric_chinese_conversion">Conversion chinois simplifié/traditionnel</string>
+    <string name="settings_lyric_chinese_conversion_desc">Affiche les paroles chinoises dans l’écriture de la langue du système. Les paroles enregistrées ne changent pas</string>
     <string name="lyrics_translation_short">Trad.</string>
     <string name="lyrics_phonetic_short">Phon.</string>
     <string name="lyrics_secondary_mode_translation">Afficher la traduction</string>

@@ -5,6 +5,7 @@ import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -15,10 +16,14 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.manifest.ModContributions
+import moe.ouom.neriplayer.mod.manifest.ModPageSpec
+import moe.ouom.neriplayer.mod.manifest.ModPageTab
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.page.InputBlock
 import moe.ouom.neriplayer.mod.page.ModPageAction
 import moe.ouom.neriplayer.mod.page.ModPageState
+import moe.ouom.neriplayer.mod.page.ModPageView
 import moe.ouom.neriplayer.mod.page.PageEdit
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.mod.page.waitingFor
@@ -61,13 +66,86 @@ class ModPageViewModelTest {
     fun aPageLoadsAgainWhenTheModChanges() = run { page ->
         verify(view).renew()
         assertEquals("听歌报告", page.owner)
-        fake.installed.value = listOf(fake.mod().copy(accountName = "me"))
+        fake.installed.value = listOf(fake.mod().copy(accountAt = 5L))
         runCurrent()
         verify(view).renew()
         fake.installed.value = listOf(fake.mod(sha256 = "2"))
         runCurrent()
         verify(view, times(2)).renew()
         assertTrue(page.available)
+    }
+
+    /** 在应用里改了歌单，只有代替音源的那一页要重新载入。看不见的时候也要记下，回来才不是旧的 */
+    @Test
+    fun aPageOfTheSourceFollowsThePlaylists() = run {
+        fun edit(id: String) = fake.edited.tryEmit(id).also { dispatcher.scheduler.runCurrent() }
+        edit("a.b")
+        verify(view).renew()
+        val mod = fake.mod()
+        val tab = ModPageTab("report", "explore", fake.link.target, source = true)
+        val pages = mod.contributions.pages + ModPageSpec("first", "占着标签的")
+        val source = mod.copy(grants = mod.grants + "source", manifest = mod.manifest.copy(permissions = mod.manifest.permissions + "source"))
+        fun place(vararg tabs: ModPageTab) {
+            fake.installed.value = listOf(source.copy(contributions = ModContributions(pages = pages, tabs = tabs.toList(), source = ModSourceSpec("Demo"))))
+            dispatcher.scheduler.runCurrent()
+        }
+        place(ModPageTab("first", "explore", ModPageTarget("first"), source = true), tab)
+        edit("a.b")
+        verify(view).renew()
+        place(tab)
+        edit("c.d")
+        verify(view).renew()
+        edit("a.b")
+        verify(view, times(2)).renew()
+    }
+
+    /** 上一个账号的标题、内容和没填完的输入不能留在页面上，它还没做完的事也不能写到新的页面上 */
+    @Test
+    fun anotherAccountGetsAPageOfItsOwn() = run { page ->
+        val mine = fake.mod().copy(accountName = "me", signedInAt = 1L)
+        val next = List(3) { index -> mock(ModPageView::class.java).also { `when`(it.state).thenReturn(MutableStateFlow(ModPageState("$index"))) } }
+        `when`(fake.pages.open(fake.link.modId, fake.link.target)).thenReturn(next[0], next[1], next[2])
+        fake.state.value = ModPageState("signed out")
+        fake.installed.value = listOf(mine)
+        runCurrent()
+        verify(view).close()
+        verify(next[0]).renew()
+        assertEquals(next[0].state, page.state)
+        for (same in listOf(mine.copy(accountAt = 9L), mine.copy(accountName = "new nickname"))) {
+            fake.installed.value = listOf(same)
+            runCurrent()
+        }
+        assertEquals("the sign-in was only renewed", next[0].state, page.state)
+
+        val hanging = CompletableDeferred<Unit>()
+        doAnswer(waitingFor(hanging)).`when`(next[0]).press(7L, null)
+        page.act(ModPageAction(run = 7L))
+        page.setShown("library", true)
+        page.setShown("library", false)
+        fake.installed.value = listOf(mine.copy(signedInAt = 2L))
+        runCurrent()
+        assertEquals(next[1].state, page.state)
+        verify(next[0], never()).close()
+        hanging.complete(Unit)
+        verify(next[0]).close()
+        inOrder(next[1]).run {
+            verify(next[1]).setShown(false)
+            verify(next[1]).renew()
+        }
+        fake.installed.value = listOf(fake.mod().copy(signedInAt = 2L))
+        runCurrent()
+        assertEquals("signed out", next[2].state, page.state)
+    }
+
+    /** 弹窗里的内容是脚本刚交上来的，登录以后没有办法再要一次 */
+    @Test
+    fun aDialogKeepsItsContentWhenTheUserSignsIn() = runTest(dispatcher) {
+        ModPageViewModel(fake.link, fake.mods, PageUse.Dialog)
+        runCurrent()
+        fake.installed.value = listOf(fake.mod().copy(accountName = "me", signedInAt = 1L))
+        runCurrent()
+        verify(view).renew()
+        verify(view, never()).close()
     }
 
     @Test
@@ -209,5 +287,34 @@ class ModPageViewModelTest {
             verify(view).setShown(false)
         }
         verify(view).dismissError()
+    }
+
+    @Test
+    fun homeShowsItsLastLookFirst() = runTest(dispatcher) {
+        ModPageViewModel(fake.link, fake.mods, PageUse.Home)
+        runCurrent()
+        inOrder(view).run {
+            verify(view).restore()
+            verify(view).renew()
+        }
+    }
+
+    @Test
+    fun aDialogNeedsThePermissionButNoRegisteredPage() = runTest(dispatcher) {
+        val none = ModContributions()
+        fake.installed.value = listOf(fake.mod(contributions = none))
+        val dialog = ModPageViewModel(fake.link, fake.mods, PageUse.Dialog)
+        advanceTimeBy(2_000)
+        assertTrue(dialog.available)
+        verify(view, never()).restore()
+        fake.installed.value = listOf(fake.mod(contributions = none, permissions = setOf("ui.dialog")))
+        advanceTimeBy(2_000)
+        assertFalse(dialog.available)
+    }
+
+    @Test
+    fun aLinkIsAskedAboutBeforeItOpens() = run { page ->
+        page.openLink("https://example.com/news")
+        verify(fake.mods).openLink("a.b", "https://example.com/news")
     }
 }

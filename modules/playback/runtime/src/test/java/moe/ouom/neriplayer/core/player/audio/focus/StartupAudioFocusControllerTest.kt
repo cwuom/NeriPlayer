@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.transport.PlaybackTransportOwner
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -184,6 +185,18 @@ class StartupAudioFocusControllerTest {
 
         listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
         verify(owner).pauseForUsbFocusLoss(AudioManager.AUDIOFOCUS_LOSS)
+    }
+
+    @Test
+    fun `USB focus counts as held only while the USB request owns it`() = withTransportOwner {
+        refreshForeground()
+        assertFalse(StartupAudioFocusController.holdsUsbExclusiveFocus())
+
+        refreshForeground(usbExclusiveNativeActive = true, transportActive = true)
+        assertTrue(StartupAudioFocusController.holdsUsbExclusiveFocus())
+
+        shadowAudioManager.lastAudioFocusRequest.listener.onAudioFocusChange(AudioManager.AUDIOFOCUS_LOSS)
+        assertFalse(StartupAudioFocusController.holdsUsbExclusiveFocus())
     }
 
     @Test

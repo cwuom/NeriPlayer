@@ -1,15 +1,19 @@
 package moe.ouom.neriplayer.mod.workshop
 
+import java.util.Base64
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.floatOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** [structured] 为空时只有文字，例如源码。[jpeg] 是一起交回去的图片 */
 class WorkshopAnswer(val text: String, val structured: JsonObject? = null, val failed: Boolean = false, val jpeg: ByteArray? = null)
@@ -89,10 +93,29 @@ internal class WorkshopInput(private val values: JsonObject) {
         WorkshopInput(it as? JsonObject ?: throw WorkshopArgumentException("$key must be a list of objects"))
     }
 
-    /** 这次操作的是哪个模组，只用来记给用户看 */
-    fun mod(): String = optional("id") ?: optional("source")?.let(HEADER_ID::find)?.groupValues?.get(1).orEmpty()
-
-    private companion object {
-        val HEADER_ID = Regex("""@id\s+(\S+)""")
+    /** 交上来的一个脚本或者几个文件，都没有写时为空 */
+    fun handedIn(): HandedIn? {
+        val source = optional("source")
+        val files = values["files"]
+        if (source != null && files != null) throw WorkshopArgumentException("Pass files or source, not both")
+        if (source != null) return HandedIn(optional("id"), mapOf(PackPaths.ENTRY to source.toByteArray()), single = true)
+        if (files == null) return null
+        val given = files as? JsonObject ?: throw WorkshopArgumentException("files must be an object with a path for each content")
+        return HandedIn(optional("id"), given.entries.associate { (path, content) -> PackPaths.clean(path) to if (content is JsonNull) null else bytes(path, content) })
     }
+
+    private fun bytes(path: String, content: JsonElement): ByteArray {
+        if (PackPaths.isClutter(path)) throw WorkshopArgumentException("$path is only for editors on a computer, leave it out")
+        if (content is JsonPrimitive && content.isString) return content.content.toByteArray()
+        val encoded = ((content as? JsonObject)?.get("base64") as? JsonPrimitive)?.contentOrNull
+            ?: throw WorkshopArgumentException("$path must be a text or {\"base64\": \"...\"}")
+        try {
+            return Base64.getMimeDecoder().decode(encoded.substringAfter("base64,"))
+        } catch (_: IllegalArgumentException) {
+            throw WorkshopArgumentException("$path is not valid base64")
+        }
+    }
+
+    /** 这次操作的是哪个模组，只用来记给用户看 */
+    fun mod(): String = optional("id") ?: (optional("source") ?: (fields("files")[PackPaths.ENTRY] as? JsonPrimitive)?.contentOrNull)?.let(HandedIn::idIn).orEmpty()
 }

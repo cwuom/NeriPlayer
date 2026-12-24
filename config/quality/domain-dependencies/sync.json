@@ -255,10 +255,14 @@
       "moe.ouom.neriplayer.data.model.sync.*",
       "moe.ouom.neriplayer.data.sync.merge.stats.SyncCounterShardPolicy",
       "moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic",
+      "moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy",
       "moe.ouom.neriplayer.data.sync.sanitize.SyncSanitizationHost",
       "moe.ouom.neriplayer.data.sync.policy.SyncCoverUrlPolicyKt"
     ],
-    "bridges": {}
+    "bridges": {},
+    "reasons": {
+      "moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy": "换算时就去掉空的情绪结论并按同一顺序排好，与合并用同一条规则，内容相同的统计才不会被当成改动"
+    }
   },
   {
     "name": "sync-conflict-retry",

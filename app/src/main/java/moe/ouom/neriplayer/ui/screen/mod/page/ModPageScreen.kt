@@ -31,7 +31,6 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -40,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -49,7 +49,6 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.page.ModPageState
-import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
@@ -67,12 +66,15 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.util.shouldAllowCollapsingTopAppBar
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
+import moe.ouom.neriplayer.ui.viewmodel.mod.PageUse
 import moe.ouom.neriplayer.ui.viewmodel.mod.modFailureText
 
 /** 看得见的时候才让脚本定时更新，切到别的标签或者退到后台就停下 */
 @Composable
-internal fun rememberModPage(link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods): ModPageViewModel {
-    val page = viewModel(key = "mod-page:${link.encode()}") { ModPageViewModel(link, mods) }
+internal fun rememberModPage(
+    link: ModPageLink, active: Boolean = true, mods: AppMods = AppContainer.mods, use: PageUse = PageUse.Page
+): ModPageViewModel {
+    val page = viewModel(key = "mod-${use.name.lowercase()}:${link.encode()}") { ModPageViewModel(link, mods, use) }
     val onScreen = LocalPageOnScreen.current && active
     val viewer = remember { Any() }
     LifecycleStartEffect(page, onScreen) {
@@ -82,12 +84,16 @@ internal fun rememberModPage(link: ModPageLink, active: Boolean = true, mods: Ap
     return page
 }
 
+/** 页面现在的样子。换了账号就是另一份，换过去的那一帧也不会先画上一个账号的 */
+@Composable
+internal fun ModPageViewModel.shown(): ModPageState = state.let { flow -> key(flow) { flow.collectAsStateWithLifecycle().value } }
+
 /** 单独打开的一个模组页面 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModPageScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: Boolean, mods: AppMods = AppContainer.mods) {
     val page = rememberModPage(link, mods = mods)
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     LaunchedEffect(state.finished) { if (state.finished) onBack() }
     val listState = rememberLazyListState()
     val barState = rememberTopAppBarState()
@@ -120,7 +126,7 @@ internal fun ModPageScreen(link: ModPageLink, onBack: () -> Unit, offlineMode: B
 /** 页面自己的动作。单独打开时在标题栏，当标签用时和刷新排在一起 */
 @Composable
 internal fun RowScope.PageActions(page: ModPageViewModel, shown: Int) {
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val buttons = state.actions.filter { it.action != null }
     ModIconActions(buttons.map { ModIconAction(it.title, it.icon, enabled = it.enabled) { it.action?.let(page::act) } }, shown)
 }
@@ -137,14 +143,14 @@ private fun phaseOf(available: Boolean, state: ModPageState): PagePhase = when {
 /** 页面的内容，不带标题。标签里的页面直接用它，[refreshing] 时在顶上画一条进度 */
 @Composable
 internal fun ModPagePane(
-    page: ModPageViewModel, listState: LazyListState, offlineMode: Boolean, modifier: Modifier = Modifier, refreshing: Boolean = false
+    page: ModPageViewModel, listState: LazyListState, offlineMode: Boolean, modifier: Modifier = Modifier, refreshing: Boolean = false, top: Dp = 4.dp
 ) {
-    val state by page.state.collectAsStateWithLifecycle()
+    val state = page.shown()
     val snackbar = remember { SnackbarHostState() }
     Box(modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            // 换到另一个标签的页面时从头画，正在输入的文字这些不能带过去
-            key(page.link.encode()) { PageContent(page, state, listState, snackbar, offlineMode) }
+            // 换到另一个标签的页面，或者换了账号时从头画，正在输入的文字这些不能带过去
+            key(page.link.encode(), page.state) { PageContent(page, state, listState, snackbar, offlineMode, top) }
         }
         ModRefreshLine(refreshing)
         NeriSnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter), bottomPadding = LocalMiniPlayerHeight.current)
@@ -153,7 +159,7 @@ internal fun ModPagePane(
 
 @Composable
 private fun PageContent(
-    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean
+    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean, top: Dp
 ) = Crossfade(phaseOf(page.available, state), animationSpec = tween(PHASE_MILLIS, easing = NeriMotion.Emphasized), label = "page") { phase ->
     when (phase) {
         PagePhase.Gone -> PageMessage(stringResource(CoreCommonR.string.mod_page_gone), "", Icons.Outlined.Extension, padding = 72.dp)
@@ -161,7 +167,7 @@ private fun PageContent(
             if (rememberSlow(busy = true)) CircularProgressIndicator()
         }
         PagePhase.Failed -> PageFailure(state, page)
-        PagePhase.Ready -> PageList(page, state, listState, snackbar, offlineMode)
+        PagePhase.Ready -> PageList(page, state, listState, snackbar, offlineMode, top)
     }
 }
 
@@ -176,27 +182,25 @@ private fun PageFailure(state: ModPageState, page: ModPageViewModel) {
 
 @Composable
 private fun PageList(
-    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean
-) = BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    page: ModPageViewModel, state: ModPageState, listState: LazyListState, snackbar: SnackbarHostState, offlineMode: Boolean, top: Dp
+) = BoxWithConstraints(Modifier.fillMaxSize().modContent(page.link.modId), contentAlignment = Alignment.TopCenter) {
+    val inset = page.inset ?: PageInset
     val slots = remember(state.blocks) { pageSlots(state.blocks) }
-    val songs = if (state.blocks.any { it is SongsBlock }) rememberPageSongs(page.link, snackbar, offlineMode) else null
-    val width = minOf(maxWidth, PageMaxWidth)
-    // 只有真的变了才换一个，不然脚本每更新一次进度，看得见的每一行都要重画
-    val scene = remember(page, state.running, offlineMode, width, songs) { PageScene(page, state.running, offlineMode, width, songs) }
-    LazyColumn(
+    val scene = rememberPageScene(page, state.blocks, minOf(maxWidth, PageMaxWidth), snackbar, offlineMode, listState, inset)
+    CompositionLocalProvider(LocalPageInset provides inset) { LazyColumn(
         Modifier.widthIn(max = PageMaxWidth).fillMaxSize(), listState,
-        contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
+        contentPadding = PaddingValues(top = top, bottom = LocalMiniPlayerHeight.current + 24.dp)
     ) {
         state.error?.let { error ->
             item(key = "error", contentType = "error") {
                 MiuixSettingsInlineMessage(
                     modFailureText(error, CoreCommonR.string.mod_browse_failed).asString(), isSuccess = false,
-                    modifier = Modifier.padding(horizontal = PageInset, vertical = 8.dp), onClose = page::dismissError
+                    modifier = Modifier.padding(horizontal = inset, vertical = 8.dp), onClose = page::dismissError
                 )
             }
         }
         pageBlocks(slots, scene)
-    }
+    } }
 }
 
 private const val PHASE_MILLIS = 180

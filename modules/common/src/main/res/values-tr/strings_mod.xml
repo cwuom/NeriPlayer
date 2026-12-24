@@ -14,7 +14,7 @@
     <string name="mod_install_file">Dosyadan</string>
     <string name="mod_install_url">Bağlantıdan</string>
     <string name="mod_status_halted">Tekrarlayan hatalar nedeniyle durduruldu</string>
-    <string name="mod_halted_message">Bu mod defalarca zaman aşımına uğradı veya çok fazla bellek kullandı ve durduruldu: %1$s</string>
+    <string name="mod_halted_message">Bu mod birkaç kez hata verdi ve kapatıldı: %1$s</string>
     <string name="mod_kind_lx">LX Music kaynağı</string>
     <string name="mod_not_installed">Bu mod artık yüklü değil</string>
     <string name="mod_settings_title">Mod ayarları</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Arama sonuçlarını düzenleme</string>
     <string name="mod_permission_search_desc">Ne aradığınızı görür; arama sözcüklerini değiştirebilir, sonuçları süzebilir veya yeniden sıralayabilir. İnternet erişimi olan bir mod bunları kendi sunucusuna gönderebilir</string>
     <string name="mod_permission_menu">Menü öğesi ekleme</string>
-    <string name="mod_permission_menu_desc">Şimdi Çalıyor\'daki Diğer menüsüne işlemler ekler</string>
     <string name="mod_permission_toast">İleti gösterme</string>
     <string name="mod_permission_toast_desc">Modun adını taşıyan kısa iletiler gösterir</string>
     <string name="mod_permission_background">Dinamik arka planı değiştirme</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">Güncelle</string>
     <string name="mod_installed">\"%1$s\" yüklendi</string>
     <string name="mod_installed_with_error">\"%1$s\" yüklendi ama çalıştırılamadı. Ayrıntılar için günlüğüne bakın</string>
-    <string name="mod_url_hint">Betik dosyasının https bağlantısını girin. Önce izinleri gösterilir, siz onaylayana kadar hiçbir şey çalıştırılmaz</string>
+    <string name="mod_url_hint">Bir modun https bağlantısını girin, ZIP veya .js dosyası olabilir. Önce izinleri gösterilir, siz onaylayana kadar hiçbir şey çalıştırılmaz</string>
     <string name="mod_url_load">Getir</string>
     <string name="mod_url_must_be_https">Yalnızca https bağlantıları desteklenir</string>
     <string name="mod_load_failed">Tamamlanamadı: %1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">Henüz kayıt yok</string>
     <string name="mod_logs_copy">Kopyala</string>
     <string name="mod_lx_always">LX Music kaynaklarına öncelik ver</string>
-    <string name="mod_lx_always_desc">Açıkken NetEase şarkıları önce içe aktarılan betiklerle denenir. Kapalıyken betikler yalnızca NetEase şarkıyı çalamazsa kullanılır</string>
+    <string name="mod_lx_always_desc">Açıkken şarkılar önce içe aktarılan betiklerle denenir. Kapalıyken betikler yalnızca bir şarkı çalınamazsa kullanılır</string>
     <string name="mod_login">Oturum aç</string>
     <string name="mod_login_busy">Oturum açılıyor</string>
     <string name="mod_logout">Oturumu kapat</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">Düzenlemeyi sürdür</string>
     <string name="mod_editor_unsuitable">Bu betik çok büyük veya sıkıştırılmış olduğu için telefonda düzenlenemez. Bilgisayarda değiştirip yeniden yükleyin</string>
     <string name="mod_scripts_title">Kaynak betikleri</string>
-    <string name="mod_scripts_empty">LX Music için yapılmış özel kaynak betiklerini içe aktarın. NetEase\'in çalamadığı şarkıları onlar çalar. Uygulamayla birlikte betik gelmez</string>
+    <string name="mod_scripts_empty">LX Music için yapılmış özel kaynak betiklerini içe aktarın. Başka türlü çalınamayan şarkıları onlar çalar. Uygulamayla birlikte betik gelmez</string>
     <string name="mod_scripts_file">Dosyadan içe aktar</string>
     <string name="mod_scripts_url">Bağlantıdan içe aktar</string>
     <string name="mod_script_remove">Betiği kaldır</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Sayfayı aç</string>
     <string name="mod_permission_page">Sayfa ekleme</string>
     <string name="mod_permission_page_desc">Kendi sayfaları olabilir. İçeriğe mod karar verir, sayfayı uygulama çizer. Başlıkları mod yazar, bu yüzden oraya asla başka bir uygulamanın şifresini girmeyin</string>
-    <string name="mod_permission_bar">Ana sayfa, Kitaplık ve Keşfet\'e öğe ekleme</string>
-    <string name="mod_permission_bar_desc">Bu sayfaların başlık çubuğuna düğme, Kitaplık ve Keşfet\'e sekme koyabilir. Fazlası bir menüye taşınır ve hiçbir zaman uygulamanın kendi düğmelerini dışarı itmez</string>
     <string name="mod_page_password_note">Yazdıklarınız %1$s moduna gider. Başka bir uygulamanın şifresini girmeyin</string>
 </resources>

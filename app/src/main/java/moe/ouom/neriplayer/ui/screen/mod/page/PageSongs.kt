@@ -10,8 +10,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.song.playOrExplain
 import moe.ouom.neriplayer.ui.navigation.modPageSourceRoute
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSongRows
+import moe.ouom.neriplayer.ui.screen.mod.source.SongPageTools
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreSongActionHandlers
 
@@ -36,9 +38,9 @@ internal fun rememberPageSongs(link: ModPageLink, snackbar: SnackbarHostState, o
     val favorites = rememberFavoriteSongLookup(playlists, context)
     val handlers = rememberExploreSongActionHandlers(repository, snackbar, ready)
     return remember(player, favorites, handlers, ready, offlineMode, link) {
-        ModSongRows(favorites::contains, ready, offlineMode) { song, songs, index ->
+        ModSongRows(favorites::contains, ready, offlineMode, SongPageTools(favorites, handlers::toggleFavorite, handlers::tell)) { song, songs, index ->
             handlers.rowActions(
-                song, { player?.play?.invoke(songs, index, modPageSourceRoute(link)) }, { player?.playNow?.invoke(it) },
+                song, { playOrExplain(songs, index) { list, at -> player?.play?.invoke(list, at, modPageSourceRoute(link)) } }, { player?.playNow?.invoke(it) },
                 { player?.playNext?.invoke(it) }, { player?.playLast?.invoke(it) }
             )
         }

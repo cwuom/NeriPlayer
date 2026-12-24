@@ -218,6 +218,15 @@ class ServerPortsTest {
     }
 
     @Test
+    fun portsThatTheSystemTookAwayAreOpenedAgain() = runBlocking {
+        show(mod("a", ModServerSpec(port, open = true)))
+        servers.reopen()
+        assertEquals("200", status(get()))
+        assertNull(servers.states.value.getValue("a").problem)
+        assertEquals("it was really opened a second time", 2, log.count { "is open" in it })
+    }
+
+    @Test
     fun aRequestFromBeforeTheKeyWasRenewedCannotKeepListening() = runBlocking {
         show(mod("a", ModServerSpec(port)))
         fun first(key: String?) = Socket("127.0.0.1", port).use { socket ->

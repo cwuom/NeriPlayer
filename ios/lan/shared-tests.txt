@@ -1,0 +1,10 @@
+# 安卓自己的局域网测试, 在苹果平台原样再跑一遍; 以 ! 开头的行表示不跑, 是只测安卓唤醒锁的
+modules/common/src/test/java/moe/ouom/neriplayer/common/concurrent/RequestGenerationTest.kt
+modules/model/src/test/java/moe/ouom/neriplayer/data/model/lan/*.kt
+modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/**/*.kt
+!modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/session/LanKeepAliveTest.kt
+modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/lan/queue/LanQueuePendingMovesTest.kt
+modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/lan/artwork/LanQueueArtworkProxyTest.kt
+modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/lan/LanMedia3ScheduleTest.kt
+app/src/test/java/moe/ouom/neriplayer/core/mcp/ListeningStatsHttpServerTest.kt
+modules/network/src/test/java/moe/ouom/neriplayer/network/server/BoundedHttpServerTest.kt

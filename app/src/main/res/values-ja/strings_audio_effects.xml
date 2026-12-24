@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">個人用プリセットはまだありません。「設定 → 音響効果と速度」で保存できます。</string>
+    <string name="audio_quick_speed_lan">ローカルネットワークで一緒に聴いている間は、ルームが再生速度を制御します。</string>
+    <string name="audio_quick_speed_hires">32 ビットのハイレゾ出力が有効な間は、再生速度を変更しても反映されません。</string>
+    <string name="audio_quick_cast">これらの設定はこの端末のみに適用され、キャスト先の音声には影響しません。</string>
     <string name="settings_audio_effects_title">音響効果と速度</string>
     <string name="settings_audio_effects_desc">プリセット、イコライザー、スピーカー、音場、速度</string>
     <string name="audio_effects_master">音響効果を有効にする</string>

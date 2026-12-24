@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Erscheint in Zeile zwei statt der Übersetzung</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Keine Lautschrift vorhanden, nicht aktivierbar</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Aktiviere zuerst die Übersetzung</string>
+    <string name="settings_lyric_chinese_conversion">Kurz-/Langzeichen umwandeln</string>
+    <string name="settings_lyric_chinese_conversion_desc">Chinesische Songtexte in der Schrift der Systemsprache anzeigen. Gespeicherte Texte bleiben unverändert</string>
     <string name="lyrics_translation_short">Übers.</string>
     <string name="lyrics_phonetic_short">Lautschr.</string>
     <string name="lyrics_secondary_mode_translation">Übersetzung anzeigen</string>

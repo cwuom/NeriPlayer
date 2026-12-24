@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.core.download.policy.commit.requiresFinalizedPublicat
 import moe.ouom.neriplayer.core.download.policy.publication.isFinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.policy.publication.isUnfinalizedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
+import moe.ouom.neriplayer.core.download.storage.recovery.tryDownloadStorageRecovery
 import moe.ouom.neriplayer.core.player.download.*
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -344,13 +345,14 @@ internal class DownloadArtifactRecovery(
                         forceRefresh = false
                     )
                 }.getOrElse { error ->
-                    NPLogger.w(TAG, "读取历史缺失封面失败，等待下次恢复: ${error.message}", error)
+                    if (error is CancellationException) throw error
+                    NPLogger.w(TAG, "读取下载快照失败，推迟封面修复: ${error.javaClass.simpleName}")
                     return@launch
                 }
                 val candidates = snapshot.audioEntries.mapNotNull { audio ->
-                    val metadata = metadataForAudioEntry(snapshot, audio)
-                        ?: downloadedAudioMetadataStore.read(appContext, audio)
-                        ?: return@mapNotNull null
+                    val metadata = metadataForAudioEntry(snapshot, audio) ?: tryDownloadStorageRecovery("读取封面元数据") {
+                        downloadedAudioMetadataStore.read(appContext, audio)
+                    } ?: return@mapNotNull null
                     if (!isFinalizedDownloadedMetadata(metadata)) {
                         return@mapNotNull null
                     }
@@ -387,8 +389,10 @@ internal class DownloadArtifactRecovery(
                                     context = appContext,
                                     admissionTicket = admissionTicket
                                 ) {
-                                    downloadRuntime.withSongExecutionLock(song.stableKey()) {
-                                        repairFinalizedDownloadedCoverLocked(appContext, song, audio, coverRepaired)
+                                    tryDownloadStorageRecovery("修复下载封面") {
+                                        downloadRuntime.withSongExecutionLock(song.stableKey()) {
+                                            repairFinalizedDownloadedCoverLocked(appContext, song, audio, coverRepaired)
+                                        }
                                     }
                                 }
                                 if (!mutationAdmitted) {

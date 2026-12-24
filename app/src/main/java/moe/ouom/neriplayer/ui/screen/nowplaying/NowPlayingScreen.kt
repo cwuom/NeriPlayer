@@ -24,10 +24,8 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
  */
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.currentNowPlayingCoverViewport
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberHiddenKaraokePanel
-import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.PlaybackToolbarActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.rememberPlaybackToolbarActions
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
-import moe.ouom.neriplayer.ui.screen.nowplaying.actions.rememberShareSongAction
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -108,7 +106,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
-import moe.ouom.neriplayer.platform.comments.resolveCommentSource
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -139,6 +136,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.comment.clampCommentTimestampPosition
+import moe.ouom.neriplayer.ui.component.comment.rememberCommentSource
 import moe.ouom.neriplayer.ui.component.playback.PlaybackControlIndicator
 import moe.ouom.neriplayer.ui.component.playback.scaleButtonSize
 import moe.ouom.neriplayer.ui.component.playback.scaleIconSize
@@ -198,6 +196,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.ShownLyrics
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberWordTimedLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.rememberReaderScriptLyrics
 import moe.ouom.neriplayer.ui.component.lyrics.LocalAdvancedLyricsPreparationCache
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
@@ -206,12 +205,14 @@ import moe.ouom.neriplayer.util.media.saveCoverToPictures
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.ui.screen.host.rememberHostPredictiveBackTransition
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.ui.component.insight.LocalTrackInsight
 import moe.ouom.neriplayer.ui.component.insight.rememberTrackInsight
 import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedQueue
 import moe.ouom.neriplayer.ui.playback.gesture.modGestures
 import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.screen.mod.place.hasRoomForModButton
 import moe.ouom.neriplayer.ui.screen.lyrics.rememberLyricsPageMenu
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
@@ -625,7 +626,7 @@ fun NowPlayingScreen(
     val addSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     // 评论来源只由「逻辑音源」决定 (平台 + 原始资源 id), 与最终播放地址无关 (§3/§49.2)
-    val commentSource = remember(currentSong) { resolveCommentSource(currentSong) }
+    val commentSource = rememberCommentSource(currentSong)
 
     // 歌曲切到不支持评论的音源时一并收起面板标记, 否则后续歌曲又能取到评论时,
     // 面板会在没有任何点击的情况下自己重新弹出来 (§8/§48)
@@ -725,7 +726,7 @@ fun NowPlayingScreen(
     val totalOffset = rememberNowPlayingLyricOffset(settingsRepo, currentSong, sourceLyrics.preferredSource,
         isBiliCcSubtitleLyrics = playbackSource.isBiliCcSubtitleLyricsActive(currentSong))
     val wordAlignment = rememberNowPlayingWordAlignment(currentSong, sourceLyrics.lyrics, totalOffset, RunningLyricAligner)
-    val loadedLyricsState = rememberWordTimedLyrics(sourceLyrics, wordAlignment)
+    val loadedLyricsState = rememberReaderScriptLyrics(rememberWordTimedLyrics(sourceLyrics, wordAlignment))
     val secondaryLyricsResolved = lyricsLoadOwner.secondaryResolved
     LaunchedEffect(lyricsLoadOwner, lyricsLoadOwner.errorMessage) {
         val message = lyricsLoadOwner.errorMessage ?: return@LaunchedEffect
@@ -879,6 +880,8 @@ fun NowPlayingScreen(
 
     val openCurrentArtist: () -> Unit = {
         when {
+            currentSong?.let { openModArtist(it) } == true -> Unit
+
             currentSong?.let(::isBiliUploaderNavigationSource) == true -> {
                 openCurrentBiliUploader()
             }
@@ -1368,7 +1371,7 @@ fun NowPlayingScreen(
                                     isPlaybackWaiting = isPlaybackWaiting,
                                     playbackSpeed = playbackSoundState.speed,
                                     progressInfoPresentation = progressInfoPresentation,
-                                    seekEnabled = playbackProgressSeekEnabled,
+                                    seekEnabled = playbackProgressSeekEnabled && currentSong?.isServerRadio() != true,
                                     activeContentColor = targetNowPlayingActiveIconColor,
                                     onPreviewPositionChange = { previewPositionOverrideMs = it },
                                     progressRowModifier = Modifier
@@ -1412,18 +1415,15 @@ fun NowPlayingScreen(
                             val onCoverComment: () -> Unit = secondaryAction(AppR.string.comment_entry) { showCommentSheet = true }
                             val onCoverMoreOptions: () -> Unit = secondaryAction(CoreCommonR.string.nowplaying_more_options) { showMoreOptions = true }
                             val dismissCoverMoreOptions: () -> Unit = { showMoreOptions = false }
-                            val coverToolbarActions = PlaybackToolbarActions(
+                            val coverToolbarActions = rememberPlaybackToolbarActions(
                                 items = toolbarItems,
                                 previewNotice = previewNotice,
-                                sleepTimerActive = { pagePlayback.sleepTimer.value.isActive },
+                                playback = pagePlayback,
+                                snackbar = snackbarHostState,
                                 onQueue = { showQueueSheet = true },
                                 onSleepTimer = { showSleepTimer = true },
                                 onVolume = { showVolumeSheet = true },
                                 onAddToPlaylist = { showAddSheet = true },
-                                onShare = rememberShareSongAction(
-                                    currentSong, { playbackSource.currentQueueFlow.value }, snackbarHostState
-                                ),
-                                onHiddenKaraokePanel = rememberHiddenKaraokePanel(),
                                 onLyrics = nowPlayingLyricsToggle(tabletLandscape, isLyricsMode, onShowLyricsScreenChange),
                                 lyricsShown = isLyricsMode
                             )
@@ -1478,7 +1478,8 @@ fun NowPlayingScreen(
                                         onFavorite = onFavoriteCover,
                                         onComment = onCoverComment,
                                         onMoreOptions = onCoverMoreOptions,
-                                        modifier = Modifier.align(Alignment.CenterEnd)
+                                        modifier = Modifier.align(Alignment.CenterEnd),
+                                        fitsModButton = hasRoomForModButton(maxWidth * 0.5f, actionButtonSize, if (coverCommentAvailable) 3 else 2)
                                     )
                                 }
                             }

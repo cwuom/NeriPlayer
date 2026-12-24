@@ -9,12 +9,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
@@ -32,6 +29,8 @@ import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.ModQuality
+import moe.ouom.neriplayer.mod.audio.stream.ModLevel
+import moe.ouom.neriplayer.mod.audio.stream.levelOf
 import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModSignal
 import moe.ouom.neriplayer.mod.hook.ModTimer
@@ -47,7 +46,7 @@ internal suspend fun followSignals(manager: ModManager, context: Context): Unit 
     val device = DeviceSignals(context)
     launch {
         manager.whileWanted(ModHook.PlayerError) {
-            PlayerModSignals.failures.collect { manager.report(ModSignal.Failed(it.song, it.reason)) }
+            PlayerModSignals.failures.collect { manager.report(ModSignal.Failed(it.song, it.reason, it.limit)) }
         }
     }
     launch {
@@ -56,7 +55,7 @@ internal suspend fun followSignals(manager: ModManager, context: Context): Unit 
         }
     }
     val states = mapOf(
-        ModHook.PlayerMode to ::modes, ModHook.PlayerQuality to ::qualities, ModHook.OutputChanged to ::outputs, ModHook.TimerChanged to ::timers,
+        ModHook.PlayerMode to ::modes, ModHook.PlayerQuality to { qualities(manager::levelOf) }, ModHook.OutputChanged to ::outputs, ModHook.TimerChanged to ::timers,
         ModHook.VolumeChanged to device::volumes, ModHook.NetworkChanged to device::networks, ModHook.PowerChanged to device::power,
         ModHook.AppVisible to device::visibility, ModHook.AppTheme to device::themes
     )
@@ -72,20 +71,6 @@ private suspend fun ModManager.reportState(hook: ModHook, states: () -> Flow<Mod
     statesFor(listenersOf(hook), ::awaitInUse, states)
         .collect(::report)
 
-/**
- * 先送一次现在的样子，之后有变化才送
- *
- * 换了一批模组就从头再来，刚装上的才知道现在是什么样，原来就有的会多收到一次。没有人听时不收集 [states]
- */
-@OptIn(ExperimentalCoroutinesApi::class)
-internal fun <T> statesFor(listeners: Flow<List<Any>>, ready: suspend () -> Unit, states: () -> Flow<T>): Flow<T> =
-    listeners.distinctUntilChanged().flatMapLatest { all ->
-        if (all.isEmpty()) emptyFlow() else flow {
-            ready()
-            emitAll(states().distinctUntilChanged())
-        }
-    }
-
 /** 跟着别人的操作一起动的不算 */
 internal fun seekOf(command: PlaybackCommand, song: SongItem?): ModSignal? {
     if (command.type != "SEEK" || command.source != PlaybackCommandSource.LOCAL || song == null) return null
@@ -98,17 +83,19 @@ private fun modes(): Flow<ModSignal> = combine(
 
 /** 换歌时上一首的音频信息还在，要等新的地址到了才说是这一首的 */
 @OptIn(FlowPreview::class)
-private fun qualities(): Flow<ModSignal> = combine(
+private fun qualities(levelOf: (SongItem, String?) -> ModLevel?): Flow<ModSignal> = combine(
     PlayerManager.currentMediaUrlFlow, PlayerManager.currentPlaybackAudioInfoFlow
 ) { url, info -> info.takeIf { url != null } }.debounce(QUALITY_QUIET_MILLIS).mapNotNull { info ->
     val song = PlayerManager.currentSongFlow.value
-    if (info == null || song == null) null else qualityOf(song, info)
+    if (info == null || song == null) null else qualityOf(song, info, levelOf(song, info.qualityKey))
 }
 
-internal fun qualityOf(song: SongItem, info: PlaybackAudioInfo): ModSignal.Quality {
+/** [level] 是模组自己的那一档，说给别的模组听时换成最接近的通用档位 */
+internal fun qualityOf(song: SongItem, info: PlaybackAudioInfo, level: ModLevel? = null): ModSignal.Quality {
     val key = info.qualityKey?.takeUnless { info.source.hasFixedQuality }
     return ModSignal.Quality(
-        song, key?.let { ModQuality.ofPreference(modQualityLevel(info.source, it)) }, info.codecLabel, info.bitrateKbps, info.sampleRateHz, info.bitDepth
+        song, level?.like ?: key?.let { ModQuality.ofPreference(modQualityLevel(info.source, it)) },
+        info.codecLabel, info.bitrateKbps, info.sampleRateHz, info.bitDepth, level?.id, info.limit
     )
 }
 

@@ -50,6 +50,15 @@ internal class SyncRecentPlayDeletionStore(encryptedPrefs: SharedPreferences, pr
         }
     }
 
+    /** 只清掉和 [deletions] 完全相同的记录，期间又有新的删除就留着 */
+    fun removeRecentPlayDeletions(deletions: Set<SyncRecentPlayDeletion>) {
+        synchronized(syncMutationLock) {
+            val current = getRecentPlayDeletions()
+            val remaining = current - deletions
+            persistRecentPlayDeletionsLocked(remaining, bumpVersion = true, changed = remaining != current)
+        }
+    }
+
     private fun persistRecentPlayDeletionsLocked(
         deletions: List<SyncRecentPlayDeletion>,
         bumpVersion: Boolean,

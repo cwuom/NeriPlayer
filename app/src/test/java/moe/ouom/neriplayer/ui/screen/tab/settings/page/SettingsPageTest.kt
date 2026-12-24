@@ -105,6 +105,7 @@ class SettingsPageTest {
         listOf(
             "show_lyric_translation",
             "lyric_translation_use_phonetic",
+            "lyric_chinese_conversion_enabled",
             "lyric_font_scale",
             "lyric_line_spacing_scale",
             "nowplaying_cover_lyric_font_scale",
@@ -194,11 +195,12 @@ class SettingsPageTest {
     }
 
     @Test
-    fun playHistorySyncSettingsOpenAccountsPage() {
+    fun platformSyncSettingsOpenAccountsPage() {
         listOf(
             "netease_play_history_sync_enabled",
             "bili_play_history_sync_enabled",
-            "server_play_history_sync_enabled"
+            "server_play_history_sync_enabled",
+            "server_favorite_sync_enabled"
         ).forEach { key ->
             val setting = AutoSettingsMetadata.settings.first { it.keyName == key }
 
@@ -355,6 +357,7 @@ class SettingsPageTest {
         listOf(
             "setting:show_lyric_translation",
             "setting:lyric_translation_use_phonetic",
+            "setting:lyric_chinese_conversion_enabled",
             "setting:lyric_line_spacing_scale",
             "setting:nowplaying_cover_lyric_font_scale",
             "setting:lyrics_page_lyric_font_scale",

@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackBucketTotalsPolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
+import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
 
 class SyncDatasetMerger(private val merger: SyncDataMerger, private val store: SyncPlaybackDatasetStore) {
     suspend fun merge(
@@ -30,9 +31,10 @@ class SyncDatasetMerger(private val merger: SyncDataMerger, private val store: S
         }
         val source = mergePlayback(local.playback, remote?.playback, clear)
         try {
-            val matches = matchesCaptured(local, clear, source)
+            var offersMoods = false
+            val matches = matchesCaptured(local, clear, source) { offersMoods = true }
             return SyncDatasetMergeResult(
-                SyncDataset(core.mergedData, source, local.capturedPlaybackRevision, matches), core.syncResult
+                SyncDataset(core.mergedData, source, local.capturedPlaybackRevision, matches, offersMoods || !matches), core.syncResult
             )
         } catch (error: Exception) {
             try { source.close() } catch (cleanup: Exception) { error.addSuppressed(cleanup) }
@@ -57,9 +59,14 @@ class SyncDatasetMerger(private val merger: SyncDataMerger, private val store: S
         }
     }
 
-    private suspend fun matchesCaptured(local: SyncDataset, clear: Long, source: SyncPlaybackSource): Boolean {
+    /** 情绪不算在统计里。有新的情绪时只调用 [onMoods]，不必为它重写一遍统计 */
+    private suspend fun matchesCaptured(local: SyncDataset, clear: Long, source: SyncPlaybackSource, onMoods: () -> Unit): Boolean {
         if (clear != local.data.playbackStatsClearedAt) return false
-        if (different({ local.playback.openTracks() }, { source.openTracks() }, SyncPlaybackStatMapping::sameMetadata)) return false
+        val changed = different({ local.playback.openTracks() }, { source.openTracks() }) { captured, merged ->
+            if (SyncTrackMoodPolicy.lessons(captured.moods, merged.moods).isNotEmpty()) onMoods()
+            SyncPlaybackStatMapping.sameStatistics(captured, merged)
+        }
+        if (changed) return false
         return !different({ local.playback.openBuckets() }, { source.openBuckets() }, SyncPlaybackStatMapping::sameMetadata)
     }
 

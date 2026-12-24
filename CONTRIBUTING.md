@@ -11,6 +11,7 @@
 - NeriPlayer 是原生 Android 音频播放器，不提供公共云端曲库。
 - 在线内容来自网易云音乐、Bilibili 与 YouTube Music。
 - **不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。欢迎改进现有平台。
+- 用户可以自己安装[模组](docs/mod/README.md)来增加音源、换外观和改行为。应用不内置、不推荐、也不审核任何音源。
 - 播放页元数据与歌词补全使用网易云和 QQ 音乐，并接入 LRCLIB、酷狗和 AMLL TTML 外部歌词来源。
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
@@ -68,7 +69,7 @@
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。
 - 运行完整测试或 `verifyModularization` 时，将 Gradle JDK / `JAVA_HOME` 设为 21，并保留可被 Gradle 发现的 JDK 17；生产字节码目标仍为 17。
 - 依赖版本由 `gradle/libs.versions.toml` 与各模块 `build.gradle.kts` 管理。
-- 应用只保留 `zh` 与 `en` 资源，见 `build-logic` 的 locale filter。
+- 应用保留 15 种语言的资源，见 `build-logic` 的 locale filter。`values/` 是英文，简体中文在 `values-zh/`。
 
 ---
 
@@ -87,6 +88,7 @@ NeriPlayer 功能面较宽，提交前优先保护以下链路。
 - **存储与缓存 UI**：`StorageUsageAnalyzer`、缓存清理选项、下载目录索引、SAF 快照。
 - **一起听**：Android 客户端、Worker 协议字段、角色权限、队列、版本门控更新、会话候选共享开关、房主离线恢复。
 - **诊断恢复**：安全模式、JVM / Native 崩溃日志、ANR 记录、Debug 探针。
+- **模组**：权限判断、隔离进程、联网代发、执行轨迹、洛雪脚本兼容、41 个示例和 11 个自带模组。对外的接口只增不改，动手前看[改动清单](docs/architecture/mod-system.md#7-改动时的检查清单)。
 - **本地持久化**：播放与流量统计的批量写入、生命周期 flush、原子文件替换、SAF / 本地歌单初始化就绪状态。
 
 测试位于 app 与各库模块的 `src/test/` 和 `src/androidTest/`。修改上述链路时，先搜索同名目录或相邻测试类，再补充覆盖。
@@ -855,6 +857,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 4. 日语歌词翻译间距区分假名和普通 CJK 文本。修改时同时检查 app 侧 `resolveLyricTranslationExtraGap` 与 `:accompanist-lyrics-ui` 子模块的 `resolveJapaneseLyricTranslationTopPadding`。
 5. 长按歌词打开分享面板。修改手势时，同时检查点击跳转、手动歌词偏移和高级歌词视口滚动。
 6. 歌词卡片通过 `FileProvider` 分享缓存文件。修改输出位置时，同步检查 `file_paths.xml` 和缓存清理。
+7. 简繁转换由 `lyric_chinese_conversion_enabled` 设置控制，只在显示时进行：播放页经 `LoadedLyricsState.inScript`，悬浮、蓝牙等外部歌词经 `ReaderLyricScript`。保存、下载、编辑、局域网共享和逐字对齐一律使用原文；歌词卡片和复制的文字与页面上显示的一致。
+8. 转换表 `modules/lyrics/src/main/resources/chinese-script/` 由 `python3 -B tools_pub/lyrics/chinese_script_tables.py` 从固定版本的 OpenCC 词典生成，不要手改。换字前后长度必须一致，否则逐字时间会错位。简转繁只保留逐字转换会转错的词，以及防止跨词误配的常用词（少了“思念”，“思念的”会变成“思唸的”）。
+9. 日文和韩文歌里也有只写汉字的句子，不能当成中文转换。出现日文不写的字（你、这、们等）的句子一定是中文，其余只有汉字的句子要看上下文。原文和译文的先后整首歌都一样，所以把同一时刻的第一行归为一份，后面的行归为另一份，分开判断。这一份夹着假名或谚文时，要出现过日文不写的字，并且只有汉字的行超过外文行的一半，才算中文。没有夹着时直接算中文；只有另一份是外文、这一份又从没出现过那些字时，才要求行数超过对方外文行的一半，避免误改同时唱的日文和声。
 
 #### 10. 修改存储占用与缓存清理
 

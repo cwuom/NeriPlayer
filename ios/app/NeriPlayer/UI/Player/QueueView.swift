@@ -1,0 +1,189 @@
+import NeriCore
+import SwiftUI
+
+/// 播放页里的队列：按住拖动排序，左滑移除，点一下跳过去；多选后可以成批处理
+struct QueueView: View {
+    let horizontalPadding: CGFloat
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @State private var isSelecting = false
+    @State private var selection: Set<String> = []
+    @State private var asksToClear = false
+    @State private var isAskingNumber = false
+    @State private var wantedNumber = ""
+
+    var body: some View {
+        let player = app.player
+        ScrollViewReader { scroller in
+            VStack(spacing: 6) {
+                Group {
+                    if isSelecting { selectionBar } else { header { locate(scroller, animated: true) } }
+                }
+                .frame(height: 34)
+                .padding(.horizontal, horizontalPadding)
+                .padding(.top, 12)
+                List {
+                    ForEach(Array(player.queue.enumerated()), id: \.element.key) { index, song in
+                        row(song, index: index, isCurrent: index == player.queueIndex)
+                    }
+                    .onMove(perform: isSelecting ? nil : { source, destination in
+                        guard let from = source.first else { return }
+                        app.core.player.moveItem(from: Int32(from), to: Int32(destination > from ? destination - 1 : destination))
+                    })
+                    .onDelete(perform: isSelecting ? nil : { offsets in
+                        app.core.player.removeItems(keys: offsets.map { player.queue[$0].key })
+                    })
+                }
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
+                .environment(\.defaultMinListRowHeight, 58)
+                .mask { EdgeFade() }
+                .onAppear { locate(scroller, animated: false) }
+            }
+        }
+        .animation(Motion.snappy, value: isSelecting)
+        .onChange(of: player.queue.isEmpty) { isSelecting = false }
+        .alert("清空播放列表？", isPresented: $asksToClear) {
+            Button("全部清空", role: .destructive) { app.core.player.clear() }
+            Button("取消", role: .cancel) {}
+        } message: { Text(app.isListeningTogether ? "一起听的时候会留下正在放的这一首。歌单里的歌不受影响。" : "正在放的也会停下。歌单里的歌不受影响。") }
+        .alert("跳到第几首", isPresented: $isAskingNumber) {
+            TextField("1–\(player.queue.count)", text: $wantedNumber).keyboardType(.numberPad)
+            Button("跳过去", action: jumpToNumber)
+            Button("取消", role: .cancel) {}
+        }
+    }
+
+    private func locate(_ scroller: ScrollViewProxy, animated: Bool) {
+        guard let key = app.player.song?.key else { return }
+        withAnimation(animated ? Motion.gentle : nil) { scroller.scrollTo(key, anchor: UnitPoint(x: 0, y: 0.15)) }
+    }
+
+    private func header(locate: @escaping () -> Void) -> some View {
+        HStack(spacing: 0) {
+            Text(app.player.isHeartbeat ? "心动模式" : "播放列表").font(.headline)
+                + Text(verbatim: "  \(app.player.queue.count)").font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+            Spacer(minLength: 0)
+            Button("回到正在播放", systemImage: "scope", action: locate)
+            Button("选择", systemImage: "checkmark.circle") {
+                selection = []
+                isSelecting = true
+            }
+            // 图标里有个勾，系统会误报成“已选中”
+            .accessibilityRemoveTraits(.isSelected)
+            Menu {
+                if let origin { Button("打开“\(origin.title)”", systemImage: "music.note.list") { router.open(origin.route) } }
+                Button("跳到第几首…", systemImage: "number") {
+                    wantedNumber = ""
+                    isAskingNumber = true
+                }
+                Button("存为歌单", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: app.player.queue) }
+                Button("清空后面的歌", systemImage: "text.badge.minus", action: clearUpcoming)
+                Button("全部清空", systemImage: "trash", role: .destructive) { asksToClear = true }
+            } label: { Label("更多操作", systemImage: "ellipsis") }
+        }
+        .labelStyle(QueueIconStyle())
+        .buttonStyle(.pressable)
+    }
+
+    /// 队列是从哪一页放起来的；歌单后来被删掉就不显示
+    private var origin: (title: String, route: Route)? {
+        let player = app.player
+        if let playlist = app.playlists.first(where: { $0.id == player.queuePlaylist }) {
+            return (playlist.displayName, playlist.isLocalFiles ? .localSongs : .playlist(id: playlist.id, name: playlist.displayName))
+        }
+        return player.queueSource.map { ($0.title, .collection($0)) }
+    }
+
+    private func clearUpcoming() {
+        let gone = Array(app.player.queue.dropFirst(app.player.queueIndex + 1))
+        guard !gone.isEmpty else { return app.show("后面没有歌了", symbol: "info.circle") }
+        app.core.player.clearUpcoming()
+        app.show("已清空后面的 \(gone.count) 首", action: .init(title: "撤销") { app.core.player.append(songs: gone) })
+    }
+
+    private func jumpToNumber() {
+        guard let number = Int(wantedNumber.trimmed), app.player.queue.indices.contains(number - 1) else {
+            return app.show("没有这一首，一共 \(app.player.queue.count) 首")
+        }
+        app.core.player.jumpTo(index: Int32(number - 1))
+    }
+
+    private var selectionBar: some View {
+        let queue = app.player.queue
+        let picked = queue.filter { selection.contains($0.key) }
+        return HStack(spacing: 16) {
+            Button(picked.count == queue.count ? "全不选" : "全选") { selection = picked.count == queue.count ? [] : Set(queue.map(\.key)) }
+                .font(.subheadline.weight(.medium))
+            Button("反选") { selection = Set(queue.map(\.key)).subtracting(selection) }.font(.subheadline.weight(.medium))
+            Text(picked.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.5))
+            Spacer(minLength: 0)
+            Group {
+                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") {
+                    app.core.player.playNextFromQueue(keys: picked.map(\.key))
+                    isSelecting = false
+                }
+                Button("添加到歌单", systemImage: "text.badge.plus") {
+                    router.addingToPlaylist = AddRequest(songs: picked)
+                    isSelecting = false
+                }
+                Button("移除", systemImage: "trash") {
+                    app.core.player.removeItems(keys: picked.map(\.key))
+                    isSelecting = false
+                }
+            }
+            .labelStyle(QueueIconStyle())
+            .disabled(picked.isEmpty)
+            .opacity(picked.isEmpty ? 0.4 : 1)
+            Button("完成") { isSelecting = false }.font(.subheadline.weight(.semibold))
+        }
+        .buttonStyle(.pressable)
+    }
+
+    private func row(_ song: Song, index: Int, isCurrent: Bool) -> some View {
+        let isPicked = selection.contains(song.key)
+        return Button {
+            if !isSelecting { app.core.player.jumpTo(index: Int32(index)) } else if isPicked { selection.remove(song.key) } else { selection.insert(song.key) }
+        } label: {
+            HStack(spacing: 12) {
+                if isSelecting {
+                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.title3).foregroundStyle(.white.opacity(isPicked ? 1 : 0.4))
+                        .contentTransition(.symbolEffect(.replace))
+                        .transition(.move(edge: .leading).combined(with: .opacity))
+                }
+                CoverImage(reference: song.coverUrl, size: 42, cornerRadius: 6, symbol: song.symbol)
+                    .overlay {
+                        if isCurrent {
+                            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.black.opacity(0.45))
+                            PlayingBars(isActive: app.player.isAdvancing, isInPlayer: true)
+                        }
+                    }
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(song.title).font(.body.weight(isCurrent ? .semibold : .regular))
+                    if !song.artist.isEmpty { Text(song.artist).font(.footnote).foregroundStyle(.white.opacity(0.55)) }
+                }
+                .lineLimit(1)
+                Spacer(minLength: 0)
+                if app.player.recommended.contains(song.key) {
+                    Image(systemName: "bolt.heart").font(.footnote).foregroundStyle(.white.opacity(0.45)).accessibilityLabel("心动模式推荐")
+                }
+                if !isSelecting { Image(systemName: "line.3.horizontal").font(.footnote).foregroundStyle(.white.opacity(0.3)).accessibilityHidden(true) }
+            }
+            .contentShape(.rect)
+            .opacity(index < app.player.queueIndex && !isSelecting ? 0.5 : 1)
+        }
+        .buttonStyle(.plain)
+        .listRowBackground(Color.clear)
+        .listRowSeparator(.hidden)
+        .listRowInsets(.init(top: 5, leading: horizontalPadding, bottom: 5, trailing: horizontalPadding))
+        .accessibilityAddTraits(isSelecting ? (isPicked ? .isSelected : []) : (isCurrent ? .isSelected : []))
+    }
+}
+
+private struct QueueIconStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        // 用系统的“只显示图标”，旁白才读得到按钮名
+        Label(configuration).labelStyle(.iconOnly).font(.system(size: 16, weight: .medium)).foregroundStyle(.white.opacity(0.75)).frame(width: 44, height: 44).contentShape(.rect)
+    }
+}

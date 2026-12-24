@@ -183,13 +183,13 @@ class SubsonicLyricsCompatibilityTest {
         }
     }
 
-    @Test fun knownVersionsKeepStructuredLyricsWithoutOptingIntoEnhancedPayloads() = runTest {
+    @Test fun onlyVersionTwoAsksForWordTimedLyrics() = runTest {
         for (versions in listOf(JSONArray().put(1), JSONArray().put(1).put(2), JSONArray().put(2))) {
             val fixture = fixture(backgroundScope) { method, url ->
                 if (method == "getOpenSubsonicExtensions") extensions(versions) else {
                     assertEquals("getLyricsBySongId", method)
                     assertEquals(ref.songId, url.queryParameter("id"))
-                    assertEquals(null, url.queryParameter("enhanced"))
+                    assertEquals("true".takeIf { versions.toString().contains("2") }, url.queryParameter("enhanced"))
                     structured()
                 }
             }

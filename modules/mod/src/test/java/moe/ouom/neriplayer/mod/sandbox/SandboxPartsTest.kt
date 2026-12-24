@@ -1,13 +1,10 @@
 package moe.ouom.neriplayer.mod.sandbox
 
 import java.security.GeneralSecurityException
-import java.security.KeyPairGenerator
-import java.util.Base64
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
-import javax.crypto.Cipher
 import moe.ouom.neriplayer.mod.engine.ScriptEngine
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import org.junit.Assert.assertArrayEquals
@@ -17,55 +14,35 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class SandboxPartsTest {
-    private class RecordingInbox : IsolateOutbox {
-        val messages = CopyOnWriteArrayList<Pair<String, String?>>()
-        val faults = CopyOnWriteArrayList<ScriptFailure>()
-        override fun message(method: String, payload: String?) { messages += method to payload }
-        override fun fault(failure: ScriptFailure, message: String) { faults += failure }
-    }
+/** 记下隔离单元说过的每一句话 */
+internal class RecordingInbox : IsolateOutbox {
+    val messages = CopyOnWriteArrayList<Pair<String, String?>>()
+    val faults = CopyOnWriteArrayList<ScriptFailure>()
+    override fun message(method: String, payload: String?) { messages += method to payload }
+    override fun fault(failure: ScriptFailure, message: String) { faults += failure }
+}
 
+/** 什么也不做的引擎 */
+internal val idleEngine: ScriptEngine = object : ScriptEngine {
+    override fun check(source: String, fileName: String, budgetMillis: Long, isModule: Boolean) = Unit
+    override fun evaluate(source: String, fileName: String, budgetMillis: Long, isModule: Boolean) = Unit
+    override fun dispatch(type: String, payload: String?, budgetMillis: Long): String? = null
+    override fun cancel() = Unit
+    override fun collectGarbage() = Unit
+    override fun memoryUsedBytes(): Long = 0
+    override fun close() = Unit
+}
+
+class SandboxPartsTest {
     private fun transform(operation: String, text: String? = null, vararg data: ByteArray?): ByteArray =
         ScriptTransforms.apply(operation, text, data.getOrNull(0), data.getOrNull(1), data.getOrNull(2))
-
-    @Test
-    fun largeMessagesAreReassembledAndOversizedOnesRejected() {
-        val inbox = RecordingInbox()
-        val host = InboundHost(inbox)
-        val text = "x".repeat(BinderOutbox.CHUNK_CHARS * 2 + 5)
-        BinderOutbox(host) {}.message("log", text)
-        BinderOutbox(host) {}.message("ready", null)
-        assertEquals(listOf("log" to text, "ready" to null), inbox.messages.toList())
-        repeat(200) { host.message("log", "y".repeat(BinderOutbox.CHUNK_CHARS), true) }
-        assertEquals(listOf(ScriptFailure.OutOfMemory), inbox.faults.toList())
-    }
-
-    @Test
-    fun closedHostIgnoresLateMessages() {
-        val inbox = RecordingInbox()
-        InboundHost(inbox).apply {
-            close()
-            message("request", "{}", false)
-            fault(0, "late")
-        }
-        assertTrue(inbox.messages.isEmpty() && inbox.faults.isEmpty())
-    }
 
     @Test
     fun watchdogReportsOnlyIsolatesStuckInsideNativeCode() {
         val clock = AtomicLong(0)
         val stuck = CountDownLatch(1)
         val watchdog = TurnWatchdog(20, clock::get) { stuck.countDown() }
-        val engine = object : ScriptEngine {
-            override fun check(source: String, fileName: String, budgetMillis: Long) = Unit
-            override fun evaluate(source: String, fileName: String, budgetMillis: Long) = Unit
-            override fun dispatch(type: String, payload: String?, budgetMillis: Long): String? = null
-            override fun cancel() = Unit
-            override fun collectGarbage() = Unit
-            override fun memoryUsedBytes(): Long = 0
-            override fun close() = Unit
-        }
-        val isolate = ModIsolate(IsolateBoot("{}", emptyList()), RecordingInbox(), watchdog, { engine })
+        val isolate = isolate(watchdog)
         watchdog.enter(isolate)
         watchdog.exit(isolate)
         clock.set(100)
@@ -76,6 +53,8 @@ class SandboxPartsTest {
         isolate.stop()
         isolate.stop()
     }
+
+    private fun isolate(watchdog: TurnWatchdog) = ModIsolate(IsolateBoot("{}", emptyList()), RecordingInbox(), watchdog, { idleEngine })
 
     @Test
     fun encodingsAndDigests() {
@@ -116,21 +95,6 @@ class SandboxPartsTest {
         val sealed = transform("cipher.encrypt", "aes-128-gcm", data, key, ByteArray(12))
         sealed[0] = (sealed[0] + 1).toByte()
         assertThrows(GeneralSecurityException::class.java) { transform("cipher.decrypt", "aes-128-gcm", sealed, key, ByteArray(12)) }
-    }
-
-    @Test
-    fun aPublicKeyEncryptsWithEveryPadding() {
-        val pair = KeyPairGenerator.getInstance("RSA").apply { initialize(1024) }.generateKeyPair()
-        val plain = Base64.getEncoder().encodeToString(pair.public.encoded)
-        val pem = "-----BEGIN PUBLIC KEY-----\n${plain.chunked(64).joinToString("\n")}\n-----END PUBLIC KEY-----\n"
-        val data = "secret".toByteArray()
-        for ((padding, name) in listOf("pkcs1" to "PKCS1Padding", "oaep" to "OAEPWithSHA-1AndMGF1Padding")) {
-            val sealed = transform("rsa.$padding", pem, data)
-            val opened = Cipher.getInstance("RSA/ECB/$name").apply { init(Cipher.DECRYPT_MODE, pair.private) }.doFinal(sealed)
-            assertArrayEquals(padding, data, opened)
-        }
-        assertArrayEquals("LX scripts use the old name", transform("rsa.none", pem, data), transform("rsa.encrypt", plain, data))
-        assertThrows(IllegalArgumentException::class.java) { transform("rsa.later", pem, data) }
     }
 
     @Test

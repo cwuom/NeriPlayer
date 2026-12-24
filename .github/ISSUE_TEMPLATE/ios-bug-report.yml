@@ -1,0 +1,142 @@
+name: iOS preview / iOS 预览版问题
+description: 反馈 iPhone 和 iPad 预览版的问题 / Report a problem in the iPhone and iPad preview
+title: "[iOS] "
+labels: ["bug", "ios", "status: needs-triage"]
+
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢试用 iOS 预览版！这个版本还没有经过充分测试，每一条反馈都很有用。
+        日志、截图和链接请先移除 Cookie、Token、密钥和个人信息。
+
+        Thank you for trying the iOS preview! It has not been tested thoroughly, so every report helps.
+        Remove cookies, tokens, keys, and personal data before uploading.
+
+  - type: textarea
+    id: problem-description
+    attributes:
+      label: 问题描述 / Problem description
+      placeholder: 发生了什么，本来应该怎样 / What happened, and what you expected instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction-steps
+    attributes:
+      label: 复现步骤 / Steps to reproduce
+      placeholder: |
+        1. 打开某个页面
+        2. 点了什么
+        3. 看到了什么
+    validations:
+      required: true
+
+  - type: dropdown
+    id: reproduction-frequency
+    attributes:
+      label: 复现频率 / Reproduction frequency
+      default: 0
+      options:
+        - 请选择 / Please select
+        - 每次 / Every time
+        - 经常 / Frequently
+        - 偶尔 / Occasionally
+        - 仅一次 / Only once
+        - 暂不确定 / Not sure yet
+    validations:
+      required: true
+
+  - type: dropdown
+    id: affected-area
+    attributes:
+      label: 涉及模块 / Affected area
+      description: 可多选，不确定时选择“其他或不确定” / Select all that apply, or choose unsure
+      multiple: true
+      options:
+        - 账号与登录 / Accounts and login
+        - 播放与音频 / Playback and audio
+        - 蓝牙连接与控制 / Bluetooth connectivity and controls
+        - 自动换源 / Automatic source switching
+        - 通知与锁屏控制 / Notifications and lock screen controls
+        - 音频焦点与中断 / Audio focus and interruptions
+        - 网络与代理 / Network and proxy
+        - 歌词 / Lyrics
+        - 下载与存储 / Downloads and storage
+        - 本地音乐与歌单 / Local music and playlists
+        - 云同步与备份 / Cloud sync and backup
+        - 一起听 / Listen Together
+        - 界面与交互 / UI and interaction
+        - 性能与资源占用 / Performance and resource usage
+        - 文档与翻译 / Documentation and translation
+        - 安装、启动与更新 / Installation and startup and update
+        - 其他或不确定 / Other or unsure
+    validations:
+      required: true
+
+  - type: input
+    id: device-model
+    attributes:
+      label: 设备型号 / Device model
+      placeholder: 例如 iPhone 18 Pro / e.g. iPhone 18 Pro
+    validations:
+      required: true
+
+  - type: input
+    id: ios-version
+    attributes:
+      label: 系统版本 / iOS or iPadOS version
+      placeholder: 例如 27.2 / e.g. 27.2
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: 应用版本 / App version
+      description: 在「设置 → 关于」里长按版本号可以拷贝，也可以写安装包的文件名 / Long-press the version in Settings → About to copy it, or give the IPA file name
+      placeholder: 例如 1.0.0（2a65d90ba.12240820）
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install-method
+    attributes:
+      label: 安装方式 / How you installed it
+      default: 0
+      options:
+        - 请选择 / Please select
+        - AltStore / SideStore
+        - Sideloadly
+        - Xcode
+        - 模拟器 / Simulator
+        - 其他 / Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: 日志 / Logs
+      description: 复现后先别关掉应用，在「设置 → 通用 → 运行日志」里导出；闪退过的话，那里也有异常退出记录 / Before closing the app, export the log in Settings → General → App log. Crash records are listed there too
+      placeholder: 将日志粘贴到此处，或把文件拖进来。 / Paste logs here or drop the file.
+    validations:
+      required: false
+
+  - type: textarea
+    id: extra-desc
+    attributes:
+      label: 补充说明（可选） / Additional information (optional)
+      description: 截图、录屏和其他有关的信息 / Screenshots, recordings, and anything else
+    validations:
+      required: false
+
+  - type: checkboxes
+    id: latest
+    attributes:
+      label: 提交前确认 / Confirmation
+      options:
+        - label: 我已搜索现有 Issue，未找到相同问题 / I searched existing issues and found no duplicate
+          required: true
+        - label: 我已从日志、截图和链接中移除 Cookie、Token、密钥和个人信息 / I removed cookies, tokens, keys, and personal data
+          required: true

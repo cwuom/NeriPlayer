@@ -67,10 +67,13 @@ internal interface RoamingPlayerPort {
 }
 
 /** [mode] 为 null 表示电台没在播；[starting] 只在开播取第一批歌期间为 true */
-data class NeteaseRoamingState(
-    val mode: NeteaseRoamingMode? = null,
+data class RoamingState<Mode : Any>(
+    val mode: Mode? = null,
     val starting: Boolean = false
 )
+
+typealias NeteaseRoamingState = RoamingState<NeteaseRoamingMode>
+internal typealias NeteaseRoamingStation = RoamingStation<NeteaseRoamingMode>
 
 internal enum class NeteaseRoamingFailure {
     START_FAILED,
@@ -81,25 +84,27 @@ internal enum class NeteaseRoamingFailure {
 }
 
 /**
- * 私人漫游电台：选定一个模式后持续播放，队列快见底时自动补歌。
+ * 电台：选定一个模式后持续播放，队列快见底时自动补歌。私人漫游和模组音源的电台都用它。
  *
  * 电台不接管播放器，只是往普通队列里放歌并盯着队列：用户换了别的歌单播放，
  * 队列里就不再以电台歌为主，电台随即自己停下，不会往别人的队列里塞歌。
  *
  * 取歌要走网络，回来时队列或账号可能已经换了。所以每次往播放器写之前都要核对：
  * 队列还是发请求时的那个、账号也没变，否则这批歌作废。
+ * [accountOf] 给出一个模式用的是哪个账号，平时就是播放器那边的
  */
-internal class NeteaseRoamingStation(
+internal class RoamingStation<Mode : Any>(
     private val scope: CoroutineScope,
     private val port: RoamingPlayerPort,
-    private val fetchBatch: suspend (NeteaseRoamingMode) -> List<SongItem>,
-    private val onFailure: (NeteaseRoamingFailure, Throwable?) -> Unit = { _, _ -> }
+    private val fetchBatch: suspend (Mode) -> List<SongItem>,
+    private val onFailure: (NeteaseRoamingFailure, Throwable?) -> Unit = { _, _ -> },
+    private val accountOf: (Mode) -> String? = { port.accountKey() }
 ) {
-    private val stateFlow = MutableStateFlow(NeteaseRoamingState())
-    val state: StateFlow<NeteaseRoamingState> = stateFlow.asStateFlow()
+    private val stateFlow = MutableStateFlow(RoamingState<Mode>())
+    val state: StateFlow<RoamingState<Mode>> = stateFlow.asStateFlow()
 
     /** 一次选定的场景，连同它放进队列的歌 */
-    private class Session(val mode: NeteaseRoamingMode, val account: String?) {
+    private class Session<Mode : Any>(val mode: Mode, val account: String?) {
         /** 用来判断队列是否还归这个场景、以及给新一批去重 */
         val songIds = LinkedHashSet<Long>()
     }
@@ -115,39 +120,49 @@ internal class NeteaseRoamingStation(
     private var job: Job? = null
 
     /** 歌已经进了队列、正在补歌的场景；新场景真正开播之前一直是旧的那个 */
-    private var playing: Session? = null
+    private var playing: Session<Mode>? = null
 
-    fun start(mode: NeteaseRoamingMode) {
+    fun start(mode: Mode) {
         job?.cancel()
-        val previous = playing
-        val next = Session(mode, port.accountKey())
-        stateFlow.value = NeteaseRoamingState(mode = mode, starting = true)
+        val next = Session(mode, accountOf(mode))
+        stateFlow.value = RoamingState(mode = mode, starting = true)
         job = scope.launch {
             val result = open(next)
             // 新场景没开起来时，旧场景的歌多半还在放，接着给它补歌，别让它放完就停
-            val current = if (result == OpenResult.Opened) next else previous?.takeIf(::isStillPlaying)
-            playing = current
-            stateFlow.value = NeteaseRoamingState(mode = current?.mode)
+            val current = if (result == OpenResult.Opened) next else playing?.takeIf(::isStillPlaying)
+            show(current)
             if (result is OpenResult.Failed) onFailure(result.failure, result.error)
-            if (current == null) return@launch
-            keepQueueFilled(current)
-            goIdle()
+            if (current != null) follow(current)
         }
     }
 
-    fun stop() {
+    fun stop() = stopExcept { false }
+
+    /** 新场景还没开播就停下时，歌还在放的旧场景只要 [keep] 认它就接着补歌 */
+    fun stopExcept(keep: (Mode) -> Boolean) {
         job?.cancel()
-        job = null
-        goIdle()
+        val kept = playing?.takeIf { keep(it.mode) && isStillPlaying(it) }
+        show(kept)
+        job = kept?.let { scope.launch { follow(it) } }
     }
 
-    private fun goIdle() {
-        playing = null
-        stateFlow.value = NeteaseRoamingState()
+    /** 别的场景正在开播时，[drop] 认的旧场景不再等着接回来 */
+    fun forget(drop: (Mode) -> Boolean) {
+        if (stateFlow.value.starting && playing?.let { drop(it.mode) } == true) playing = null
+    }
+
+    private suspend fun follow(session: Session<Mode>) {
+        keepQueueFilled(session)
+        show(null)
+    }
+
+    private fun show(session: Session<Mode>?) {
+        playing = session
+        stateFlow.value = RoamingState(mode = session?.mode)
     }
 
     /** 取第一批歌并交给播放器，等队列真的换成这批歌才算开播 */
-    private suspend fun open(session: Session): OpenResult {
+    private suspend fun open(session: Session<Mode>): OpenResult {
         val queueAtRequest = port.queue.value
         val songs = try {
             // 拿到第一批就开播，不等队列凑满：后面的歌由 keepQueueFilled 边放边补
@@ -159,7 +174,7 @@ internal class NeteaseRoamingStation(
         }
         if (songs.isEmpty()) return OpenResult.Failed(NeteaseRoamingFailure.EMPTY)
         // 取歌期间用户已经改播别的，或者退出、换了账号：不能再拿这批歌盖掉现在的队列
-        if (!sameSongs(port.queue.value, queueAtRequest) || port.accountKey() != session.account) {
+        if (!sameSongs(port.queue.value, queueAtRequest) || accountOf(session.mode) != session.account) {
             return OpenResult.Superseded
         }
         port.play(songs)
@@ -172,7 +187,7 @@ internal class NeteaseRoamingStation(
      * play() 之后队列要过一会儿才换成电台的歌，等到交接完成才算开播。
      * 播放器在等用户确认时不计超时：用户确认后这批歌照样会开播，电台得还在。
      */
-    private suspend fun awaitHandoff(session: Session): OpenResult {
+    private suspend fun awaitHandoff(session: Session<Mode>): OpenResult {
         var askedUser = false
         while (true) {
             val (handedOff, _) = withTimeoutOrNull(ROAMING_QUEUE_HANDOFF_TIMEOUT_MS) {
@@ -186,7 +201,7 @@ internal class NeteaseRoamingStation(
         }
     }
 
-    private suspend fun keepQueueFilled(session: Session) {
+    private suspend fun keepQueueFilled(session: Session<Mode>) {
         // 补歌失败后同一首歌上不再重试，等切到下一首再试，免得弱网下连续打接口
         var refillBlockedAtSongId: Long? = null
         combine(port.queue, port.currentSong, ::Pair).first { (queue, current) ->
@@ -198,7 +213,7 @@ internal class NeteaseRoamingStation(
                     .onFailure { if (it is CancellationException) throw it }
                     .getOrDefault(emptyList())
                 // 退出或换了账号：这批是上一个账号的推荐，电台到此为止
-                if (port.accountKey() != session.account) return@first true
+                if (accountOf(session.mode) != session.account) return@first true
                 when {
                     added.isEmpty() -> refillBlockedAtSongId = currentId
                     // 这批歌是给发请求时的队列取的。取歌期间队列变了就作废，
@@ -217,13 +232,13 @@ internal class NeteaseRoamingStation(
         return first.indices.all { first[it].id == second[it].id }
     }
 
-    private fun isStillPlaying(session: Session): Boolean = isStillPlaying(session, port.queue.value)
+    private fun isStillPlaying(session: Session<Mode>): Boolean = isStillPlaying(session, port.queue.value)
 
-    private fun isStillPlaying(session: Session, queue: List<SongItem>): Boolean =
-        ownsQueue(session, queue) && port.accountKey() == session.account
+    private fun isStillPlaying(session: Session<Mode>, queue: List<SongItem>): Boolean =
+        ownsQueue(session, queue) && accountOf(session.mode) == session.account
 
     /** 队列里电台的歌占多数才算还归电台；用户手动加减几首歌不会让电台停掉 */
-    private fun ownsQueue(session: Session, queue: List<SongItem>): Boolean {
+    private fun ownsQueue(session: Session<Mode>, queue: List<SongItem>): Boolean {
         if (queue.isEmpty()) return false
         return queue.count { it.id in session.songIds } * 2 > queue.size
     }
@@ -234,7 +249,7 @@ internal class NeteaseRoamingStation(
     }
 
     /** 取歌直到凑够 [target] 首没放过的；凑不够就把已有的返回 */
-    private suspend fun collectNewSongs(session: Session, target: Int): List<SongItem> {
+    private suspend fun collectNewSongs(session: Session<Mode>, target: Int): List<SongItem> {
         val collected = ArrayList<SongItem>()
         repeat(ROAMING_MAX_FETCH_ROUNDS) {
             if (collected.size >= target) return collected

@@ -8,5 +8,8 @@ package moe.ouom.neriplayer.data.model.comments
  */
 enum class CommentPlatform {
     NETEASE,
-    BILIBILI
+    BILIBILI,
+
+    /** 模组音源的平台，是哪一个看 [CommentSource.secondaryId] */
+    MOD
 }

@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +32,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.ModPlaylistKeeper
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -42,8 +44,9 @@ import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
 import moe.ouom.neriplayer.ui.component.overlay.rememberSheetContentMaxHeight
 import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 
-/** 把正在播放的歌加进某个本地歌单。「本地文件」由扫描结果生成，不能手动加歌，不列出来。 */
+/** 把正在播放的歌加进某个本机歌单，或者模组音源的歌单。「本地文件」由扫描结果生成，不能手动加歌，不列出来。 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AddToPlaylistSheet(
@@ -59,7 +62,7 @@ internal fun AddToPlaylistSheet(
         sheetGesturesEnabled = false,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        AddToPlaylistContent(song, playlists, onPlaylistClick)
+        AddToPlaylistContent(song, playlists, onDismissRequest, onPlaylistClick)
     }
 }
 
@@ -67,6 +70,7 @@ internal fun AddToPlaylistSheet(
 internal fun AddToPlaylistContent(
     song: SongItem?,
     playlists: List<LocalPlaylist>,
+    onDone: () -> Unit = {},
     onPlaylistClick: (LocalPlaylist) -> Unit
 ) {
     val context = LocalContext.current
@@ -74,12 +78,18 @@ internal fun AddToPlaylistContent(
         playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) }
     }
     val containing = rememberPlaylistsContaining(song, choices)
-    val listState = rememberLazyListState()
+    val owner = LocalSongMenuMods.current
+    val sources = if (song == null) emptyList() else rememberModPlaylistSources(owner)
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
+    val source = sources.firstOrNull { it.id == group }
+    val remote = if (owner == null || source == null) null else rememberModPlaylistChoices(owner, source.id)
+    val listState = remember(source?.id) { LazyListState() }
     Column(Modifier.heightIn(max = rememberSheetContentMaxHeight())) {
         SheetHeader(
             title = stringResource(CoreCommonR.string.playlist_add_to),
             subtitle = song?.let { listOf(it.displayName(), it.displayArtist()).filter(String::isNotBlank).joinToString(" · ") }
         )
+        if (sources.isNotEmpty()) PlaylistGroupTabs(sources, source) { group = it?.id }
         LazyColumn(
             state = listState,
             modifier = Modifier
@@ -92,7 +102,16 @@ internal fun AddToPlaylistContent(
                 .bottomSheetScrollGuard(),
             contentPadding = PaddingValues(bottom = 12.dp)
         ) {
-            items(choices, key = { it.id }, contentType = { "playlist" }) { playlist ->
+            if (remote != null && owner != null && source != null && song != null) {
+                fun edit(change: suspend ModPlaylistKeeper.() -> String?) {
+                    onDone()
+                    owner.editPlaylists(source.id, change)
+                }
+                modPlaylistChoices(
+                    remote, canCreate = owner.playlists.edits.canCreate(source),
+                    onCreate = { edit { addToNew(source.id, listOf(song)) } }
+                ) { playlist -> edit { add(playlist, listOf(song)) } }
+            } else items(choices, key = { it.id }, contentType = { "playlist" }) { playlist ->
                 PlaylistChoiceRow(
                     name = localPlaylistDisplayName(playlist),
                     summary = playlistSongCount(playlist.songs.size),

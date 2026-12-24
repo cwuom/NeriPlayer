@@ -14,7 +14,7 @@
     <string name="mod_install_file">Из файла</string>
     <string name="mod_install_url">По ссылке</string>
     <string name="mod_status_halted">Остановлен после повторных сбоев</string>
-    <string name="mod_halted_message">Мод несколько раз не ответил вовремя или занял слишком много памяти и был остановлен: %1$s</string>
+    <string name="mod_halted_message">Мод несколько раз дал сбой и был выключен: %1$s</string>
     <string name="mod_kind_lx">Источник LX Music</string>
     <string name="mod_not_installed">Этот мод больше не установлен</string>
     <string name="mod_settings_title">Настройки мода</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Изменение результатов поиска</string>
     <string name="mod_permission_search_desc">Видит, что вы ищете, может менять запрос, скрывать результаты и менять их порядок. Мод с доступом в сеть может отправлять это на свой сервер</string>
     <string name="mod_permission_menu">Добавление пунктов меню</string>
-    <string name="mod_permission_menu_desc">Добавляет действия в меню «Ещё» плеера</string>
     <string name="mod_permission_toast">Показ сообщений</string>
     <string name="mod_permission_toast_desc">Показывает короткие сообщения с названием мода</string>
     <string name="mod_permission_background">Изменение динамического фона</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">Обновить</string>
     <string name="mod_installed">Мод «%1$s» установлен</string>
     <string name="mod_installed_with_error">Мод «%1$s» установлен, но не запустился. Подробности в его журнале</string>
-    <string name="mod_url_hint">Введите https-ссылку на файл скрипта. Сначала вы увидите нужные ему разрешения, и ничего не запустится без вашего подтверждения</string>
+    <string name="mod_url_hint">Введите https-ссылку на мод: ZIP или файл .js. Сначала вы увидите нужные ему разрешения, и ничего не запустится без вашего подтверждения</string>
     <string name="mod_url_load">Загрузить</string>
     <string name="mod_url_must_be_https">Поддерживаются только ссылки https</string>
     <string name="mod_load_failed">Не удалось выполнить: %1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">Записей пока нет</string>
     <string name="mod_logs_copy">Копировать</string>
     <string name="mod_lx_always">Предпочитать источники LX Music</string>
-    <string name="mod_lx_always_desc">Если включено, для треков NetEase сначала пробуются импортированные скрипты. Если выключено, скрипты используются, только когда NetEase не может включить трек</string>
+    <string name="mod_lx_always_desc">Если включено, для треков сначала пробуются импортированные скрипты. Если выключено, скрипты используются, только когда трек не удаётся включить</string>
     <string name="mod_login">Войти</string>
     <string name="mod_login_busy">Выполняется вход</string>
     <string name="mod_logout">Выйти</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">Продолжить правку</string>
     <string name="mod_editor_unsuitable">Скрипт слишком большой или сжат, на телефоне его не изменить. Отредактируйте его на компьютере и установите снова</string>
     <string name="mod_scripts_title">Скрипты источников</string>
-    <string name="mod_scripts_empty">Импортируйте пользовательские скрипты источников для LX Music. Они включают треки, которые не может включить NetEase. В самом приложении скриптов нет</string>
+    <string name="mod_scripts_empty">Импортируйте пользовательские скрипты источников для LX Music. Они включают треки, которые иначе не воспроизводятся. В самом приложении скриптов нет</string>
     <string name="mod_scripts_file">Импорт из файла</string>
     <string name="mod_scripts_url">Импорт по ссылке</string>
     <string name="mod_script_remove">Удалить скрипт</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Открыть страницу</string>
     <string name="mod_permission_page">Добавление страниц</string>
     <string name="mod_permission_page_desc">Может иметь собственные страницы. Их содержимое определяет мод, а рисует приложение. Заголовки пишет мод, поэтому никогда не вводите там пароль от другого приложения</string>
-    <string name="mod_permission_bar">Добавление элементов на Главную, в медиатеку и «Обзор»</string>
-    <string name="mod_permission_bar_desc">Может добавлять кнопки в верхнюю панель этих страниц и вкладки в медиатеку и «Обзор». Лишние уходят в меню и никогда не вытесняют кнопки приложения</string>
     <string name="mod_page_password_note">Введённое получит «%1$s». Не вводите пароль от другого приложения</string>
 </resources>

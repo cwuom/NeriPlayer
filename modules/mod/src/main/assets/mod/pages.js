@@ -9,8 +9,10 @@
 ;(() => {
   const core = globalThis.__neri_core
   const { handlers } = core
-  const MAX_DEPTH = 12
-  const BUTTON_PLACES = ['home.top', 'library.top', 'explore.top']
+  const MAX_DEPTH = 40
+  const MIN_INSET = 8
+  const MAX_INSET = 64
+  const BUTTON_PLACES = ['home.top', 'library.top', 'explore.top', 'player.top', 'playlist.top', 'album.top', 'artist.top']
   const TAB_PLACES = ['library', 'explore']
 
   core.pages = ({ call, publish, iconOf, requireText, requireFunction }) => {
@@ -194,7 +196,8 @@
           await send()
         },
         open: openPage,
-        back: () => call('page.back', { view }),
+        /** 弹窗里的内容可以带着结果关掉 */
+        back: (answer) => call('page.back', { view, answer }),
         /** 页面看得见的时候每隔一段时间做一次，重新载入时从头来 */
         interval: (milliseconds, run) => {
           requireFunction(run, 'run')
@@ -228,7 +231,9 @@
       return {
         page,
         keeper,
-        load: async () => {
+        // 被盖住的时候脚本停了定时，回来时换了新内容，新登记的定时要照现在看不看得见来
+        load: async (seen) => {
+          shown = seen
           const next = await load()
           answered = next
           return next
@@ -247,10 +252,10 @@
     }
 
     // 应用打开、下拉刷新和重试时都走这里。脚本重新启动过的话，原来的页面已经不在了，重新建一个
-    handlers.set('page.load', ({ view, page, params, revision }) => {
+    handlers.set('page.load', ({ view, page, params, revision, shown = true }) => {
       if (!views.has(view)) views.set(view, createView(view, page, params, revision))
       views.get(view).keeper.seen(revision)
-      return views.get(view).load()
+      return views.get(view).load(shown)
     })
     // 应用手里的编号可能来自上一次运行，找不到时告诉它重新载入
     const actionOf = ({ view, run, revision }) => {
@@ -280,11 +285,17 @@
     })
 
     // ---------- 登记 ----------
-    const registerPage = ({ id, title, icon, description, load, refreshOnShow }) => {
+    const insetOf = (value) => {
+      const inset = Number(value)
+      if (!(inset >= MIN_INSET && inset <= MAX_INSET)) throw new RangeError(`the inset of a page is between ${MIN_INSET} and ${MAX_INSET}: ${value}`)
+      return inset
+    }
+    const registerPage = ({ id, title, icon, description, inset, load, refreshOnShow }) => {
       requireText(id, 'page id')
       pages.set(id, {
         spec: {
           id, title: requireText(title, 'page title'), icon: icon == null ? null : iconOf(icon), description: String(description ?? ''),
+          inset: inset == null ? null : insetOf(inset),
         },
         load: requireFunction(load, 'load'),
         refreshOnShow: refreshOnShow === true,
@@ -292,18 +303,35 @@
       publish()
     }
 
+    // 不进快照，别处看不到也打不开，只有弹窗拿着它的编号
+    let temporaries = 0
+    const temporary = (load) => {
+      const page = `dialog#${++temporaries}`
+      pages.set(page, { spec: null, load, refreshOnShow: false })
+      return { target: { page }, forget: () => pages.delete(page) }
+    }
+
     // 以后会有新的位置，旧版应用里只是不显示
     const placeOf = (place, places) => {
       if (!places.includes(place)) console.warn(`there is no place '${place}' in this version, use ${places.join(', ')}`)
       return requireText(place, 'place')
     }
-    const withdraw = (group, id) => () => {
-      if (group.delete(id)) publish()
+    /** 返回的函数只收回这一次放上去的，后来换上的留着 */
+    const put = (group, id, entry) => {
+      group.set(id, entry)
+      publish()
+      return () => {
+        if (group.get(id) !== entry) return
+        group.delete(id)
+        publish()
+      }
     }
     const registerButton = ({ id, place, title, icon, badge, page, params, onClick }) => {
       requireText(id, 'button id')
       if (page == null) requireFunction(onClick, 'onClick')
-      buttons.set(id, {
+      // 歌单、专辑、歌手和播放页上的按钮收到是在哪一个上面点的
+      if (page == null) handlers.set(`bar.${id}`, (on) => onClick(on?.[on.target]))
+      return put(buttons, id, {
         id,
         place: placeOf(place, BUTTON_PLACES),
         title: requireText(title, 'button title'),
@@ -311,27 +339,25 @@
         badge: badge === true ? '' : badge == null || badge === false ? null : String(badge),
         page: page == null ? null : linkOf(page, params),
       })
-      if (page == null) handlers.set(`bar.${id}`, () => onClick())
-      publish()
-      return withdraw(buttons, id)
     }
-    const registerTab = ({ id, place, title, icon, page, params }) => {
+    // source 为真时，它代替应用给音源画的那一页，标签的位置、登录提示和往歌单里加歌都还是音源的
+    const registerTab = ({ id, place, title, icon, page, params, source }) => {
       const link = linkOf(page, params)
       requireText(link.page, 'tab page')
-      const key = id ?? link.page
-      tabs.set(key, {
-        id: key, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
-        icon: icon == null ? null : iconOf(icon), page: link,
+      // 应用按位置分别认编号，一个位置上的一个编号算一个标签。同一页放在两个位置，后一个不会顶掉前一个
+      return put(tabs, `${id ?? link.page} ${place}`, {
+        id: id ?? link.page, place: placeOf(place, TAB_PLACES), title: title == null ? null : String(title),
+        icon: icon == null ? null : iconOf(icon), page: link, source: source === true,
       })
-      publish()
-      return withdraw(tabs, key)
     }
 
     return {
       snapshot: () => ({
-        pages: [...pages.values()].map(({ spec }) => spec), buttons: [...buttons.values()], tabs: [...tabs.values()],
+        pages: [...pages.values()].map(({ spec }) => spec).filter(Boolean), buttons: [...buttons.values()], tabs: [...tabs.values()],
       }),
       page: registerPage, openPage, button: registerButton, tab: registerTab,
+      // 下面这几个给 surfaces.js 用
+      linkOf, placeOf, put, temporary,
     }
   }
 })()

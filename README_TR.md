@@ -12,12 +12,14 @@
 Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri karakterinden esinlenmiştir.
 </p>
 
-<p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 17 MB</strong></p>
+<p><strong>Ücretsiz · Açık kaynak · Reklamsız · Yaklaşık 23 MB</strong></p>
 
 <p><strong>Bu proje ve bakımcısı hiçbir sponsorluk, bağış veya ticari fon kabul etmez.</strong></p>
 
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="284" alt="Android için indir" src="https://img.shields.io/badge/Android_i%C3%A7in_indir-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
+  &nbsp;
+  <a href="#iphone-ve-ipad-önizleme"><img width="213" alt="iOS önizleme" src="https://img.shields.io/badge/iOS_%C3%B6nizleme-6B7280?style=for-the-badge&logo=apple&logoColor=white" /></a>
   &nbsp;
   <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="144" alt="Masaüstü uygulamasını indir" src="https://img.shields.io/badge/Masa%C3%BCst%C3%BC-6B7280?style=for-the-badge" /></a>
   &nbsp;
@@ -28,6 +30,7 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Kararl%C4%B1" /></a>
   <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%C4%B0ndirme" /></a>
   <img alt="Android 9 ve üzeri" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="iOS 18 ve üzeri, önizleme" src="https://img.shields.io/badge/iOS-18%2B%20%C3%B6nizleme-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram kanalı" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
@@ -120,7 +123,7 @@ Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emot
 
 ## Kurulum
 
-1. [Son kararlı sürümü](https://github.com/cwuom/NeriPlayer/releases/latest) açın, **Assets** bölümüne inin ve adında **`arm64-v8a`** geçen, `.apk` ile biten dosyaya dokunun. Yaklaşık 17 MB'tır.
+1. [Son kararlı sürümü](https://github.com/cwuom/NeriPlayer/releases/latest) açın, **Assets** bölümüne inin ve adında **`arm64-v8a`** geçen, `.apk` ile biten dosyaya dokunun. Yaklaşık 23 MB'tır.
 2. İndirilen dosyayı açın. Android bu kaynaktan uygulama yüklemeye izin verilip verilmeyeceğini sorarsa izin verin.
 3. Uygulamayı başlatın ve kurulumu izleyin: dili ve görünümü seçin, kullandığınız platformları bağlayın ve dinlemeye başlayın. Platformları atlayıp daha sonra da bağlayabilirsiniz.
 
@@ -136,6 +139,33 @@ Güncellemeler için buraya dönmeniz gerekmez: uygulamada **Ayarlar → Hakkın
 
 **Bilgisayarda da çalışır.** Windows, macOS ve Linux sürümleri [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) sayfasındadır.
 
+### iPhone ve iPad (önizleme)
+
+> [!WARNING]
+> iOS sürümü bir önizlemedir ve **henüz yeterince test edilmemiştir**. Uygulama çökebilir, bazı özellikler düzgün çalışmayabilir; önemli çalma listelerinizi önce yedekleyin. Bir sorunla karşılaşırsanız cihaz modelini, sistem sürümünü ve uygulama sürümünü yazarak lütfen [bize bildirin](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml).
+
+Android'deki başlıca özelliklerin çoğu burada da var: tüm platformlardaki şarkılar, kelime kelime sözler, karaoke, ruh hâli tanıma, birlikte dinleme, senkronizasyon ve modlar. Android'den farkları [iOS notlarında](./ios/README.md#和安卓不一样的地方) (Çince) bulabilirsiniz.
+
+<p align="center"><img src="./docs/images/readme/ios-phone-en.webp" width="900" alt="iPhone üzerinde NeriPlayer: ana sayfa, oynatıcı, kelime kelime sözler ve ruh hâllerini gösteren dinleme istatistikleri"></p>
+
+**Katlanabilir iPhone Duo'da kapalı, açık ve yarı katlı hâlin her biri için ayrı bir düzen var:**
+
+<p align="center"><img src="./docs/images/readme/ios-duo-en.webp" width="900" alt="iPhone Duo üzerinde NeriPlayer: kapalıyken kapak ve düğmeler, açıkken solda kapak sağda sözler, masada yarı katlıyken üstte sözler altta düğmeler"></p>
+
+- **Kapalı**: her şey dış ekrandan yapılır, düğmeler sağda ve tek elle ulaşılacak yerdedir.
+- **Açık**: oynatıcı kat yerinden ikiye ayrılır; solda kapak ve düğmeler, sağda tam sayfa sözler bulunur. Çalma listeleri ve albümler iki sütundan dörde çıkar.
+- **Masada yarı katlı**: kapak veya sözler üst yarıda, düğmeler alt yarıdadır, kat yerine hiçbir şey gelmez. Şarkıya eşlik ederken ya da yemek yaparken sözleri okumak için uygundur.
+
+Telefonu açıp kapatmak müziği kesmez, bulunduğunuz sayfada kalırsınız.
+
+iOS 18 veya iPadOS 18 ve üzeri gerekir. Uygulama App Store'da olmadığı için yüklemeden önce kendi Apple kimliğinizle imzalamanız gerekir:
+
+1. [Sürümler sayfasını](https://github.com/cwuom/NeriPlayer/releases) açın, en yeni sürümün **Assets** bölümünden adında **`iOS-preview`** geçen ve `.ipa` ile biten dosyayı indirin.
+2. Dosyayı [AltStore](https://altstore.io), [SideStore](https://sidestore.io) veya [Sideloadly](https://sideloadly.io) ile cihazınıza yükleyin ve araç sorduğunda kendi Apple kimliğinizle giriş yapın.
+3. Uygulama açılmazsa önce Ayarlar → Genel → VPN ve Aygıt Yönetimi bölümünde Apple kimliğinize güvenin, ardından Ayarlar → Gizlilik ve Güvenlik bölümünde Geliştirici Modu'nu açın.
+
+Ücretsiz bir Apple kimliğiyle imza 7 gün geçerlidir. Süresi dolmadan aynı araçla yenilerseniz çalma listeleriniz ve ayarlarınız korunur. iOS sürümü kendini güncelleyemez; yeni sürümleri de aynı şekilde yükleyin.
+
 ## İlk adımlar
 
 Uygulamanın arayüzü Türkçe dahil 15 dildedir. Dili **Ayarlar → Dil ve içerik** bölümünden değiştirebilirsiniz.
@@ -150,6 +180,17 @@ Uygulamanın arayüzü Türkçe dahil 15 dildedir. Dili **Ayarlar → Dil ve iç
 | Yeni telefona geçmek veya birden fazla cihaz kullanmak | **Ayarlar → Yedekleme ve geri yükleme** altında yedek alın veya otomatik senkronizasyonu açın |
 
 ## Kullanırken nasıl
+
+### Ana sayfa: kaldığınız yerden devam edin ya da yeni bir şey bulun
+
+Uygulamayı açtığınızda en son dinlediğiniz çalma listeleri en üsttedir, bir dokunuşla devam edersiniz. Altında günlük öneriler, Özel Radyo, Kişisel Radar ve önerilen çalma listeleri yer alır.
+
+<p align="center"><img src="docs/images/readme/home-en.webp" width="640" alt="Noel simgeleriyle ana sayfadan iki görünüm: solda devam et, günlük öneriler ve Özel Radyo, sağda aşağı kaydırınca görünen Kişisel Radar ve radar listeleri" /></p>
+
+- **Seçmekle uğraşmayın**: **Günlük öneriler** kartında **Tümünü çal** düğmesine dokunun ya da bir ruh hâli veya ortam seçin, Özel Radyo çalmaya devam eder. Bu iki kart NetEase Cloud Music hesabınızla giriş yapınca görünür
+- **Çin anakarası dışında**: bölge uluslararası olarak ayarlıysa ana sayfada bunların yerine YouTube Music önerileri görünür
+- **Kendinize göre düzenleyin**: **Ayarlar → Ana sayfa ve kitaplık** bölümünde sırayı değiştirin, istemediklerinizi gizleyin
+- **Özel günlerde süslenir**: resimlerde Noel görünümü var. O günlerde başlık, selamlama ve alt çubuktaki simgeler kendiliğinden değişir. İstemezseniz **Ayarlar → Modlar** bölümünden kapatın
 
 ### Her yerdeki şarkılar yan yana
 
@@ -279,7 +320,7 @@ Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar v
 
 ### Hafif, akıcı ve güvenilir
 
-İndirme boyutu yaklaşık 17 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
+İndirme boyutu yaklaşık 23 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
 
 - **Farklı telefonlara uyar**: uygulama ilk açılışta telefonun donanımına bakar ve uygun hareket efektlerini önerir. Daha mütevazı telefonlarda **Hafif** akıcılığı ve pil ömrünü öne alır. Pil tasarrufunda veya telefon çok ısındığında ağır efektler kendiliğinden kapanır
 - **Büyük kütüphaneler bekletmez**: uygulama önce kütüphanenin son hâlini gösterir, ardından arka planda denetler. OnePlus 15'te 1.000 şarkılık bir indirme klasörünün denetimi 0,7 ile 1,9 saniye sürdü
@@ -298,14 +339,18 @@ Test koşulları ve diğer sonuçlar [ölçüm özetinde](./docs/benchmarks/READ
 
 ### Modlar: kendinizden bir şey ekleyin
 
-Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.js` dosyasıdır ve bir anahtarla açılır.
+Oynatıcı sayfasına kar yağdırın, gezinme çubuğuna bayram simgeleri koyun, ana sayfayı kendi sayfanızla değiştirin veya kendi yazdığınız bir müzik kaynağını bağlayın. Bunların hepsini modlar yapar. Mod, tek bir `.zip` veya `.js` dosyasıdır. Kurun ve bir anahtarla açın.
 
 <img src="docs/images/readme/mods-en.webp" width="100%" alt="Her birinde hazır gelen tek bir mod açık olan üç oynatıcı sayfası: kutup ışığı, dilek fenerleri ve yıldızlı gökyüzü" />
 
 - **On biri hazır gelir**: kar, kutup ışığı, yıldızlı gökyüzü, dökülen yapraklar, havai fişek, dilek fenerleri ve bayramlarda simgeleri değiştiren Festivals
 - **LX Music kaynak betikleri çalışır**: özel kaynakları dosyadan veya bağlantıdan içe aktarın. Uygulama hiçbir betik içermez ve önermez
-- **İzinlere siz karar verirsiniz**: her site ve her izin kurulumdan önce listelenir, istemediğinizi kapatırsınız. Modlar ağ ve dosya erişimi olmayan ayrı bir süreçte çalışır, oturum bilgilerinizi göremez
-- **Telefonda düzenlenir**: kodu açın, değiştirin, kaydedin, sonucu hemen görün
+- **Eklediğiniz kaynak, hazır gelenler gibi çalışır**: arama, sanatçı sayfaları, albümler, yorumlar ve kendi kalite seçenekleri olabilir; beğeniler ve listeler hesapla eşitlenir. Bir şarkı yalnızca önizlemeyse veya üyelik istiyorsa kaynak nedenini söyler
+- **Yalnızca görünüm değil**: kapağı sürükleyince sonraki şarkıya nasıl geçileceği, şarkı sözüne çift dokununca ne olacağı, telefonun nasıl titreşeceği, bas ve yankı miktarı, hatta kendi sayfanız modlarla eklenebilir. [41 örnek](./docs/mod/README_EN.md#examples) kurulmaya hazır (İngilizce)
+- **İzinlere siz karar verirsiniz**: her site ve her izin kurulumdan önce listelenir, istemediğinizi kapatırsınız. Modlar ağ ve dosya erişimi olmayan ayrı bir süreçte çalışır, oturum bilgilerinizi göremez. Kurulduktan sonra ne yaptıkları **Etkinlik** bölümünde yazar
+- **Telefonda yazılır**: yeni mod oluştururken uygulama adım adım yol gösterir, düzenleyici kodu tamamlar ve denetler, isterseniz yapay zekâ da yazabilir. Kaydedin, sonucu hemen görün. Büyük bir modu birkaç dosyaya bölebilir, resimleri ve çevirileriyle tek bir ZIP olarak paylaşabilirsiniz
+
+Başkasının yazdığı modu kurmak üç adımdır: **Ayarlar → Modlar** sayfasını açın, dosyadan veya bağlantıdan yüklemeyi seçin, istediği izinlere bakıp kurun.
 
 Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama görülmedi; kullanılmayan modlar süreç tutmaz. Kullanım için [kılavuza](./docs/user-guide_TR.md#modları-kullanma), kendi modunuzu yazmak için [geliştirici belgelerine](./docs/mod/README_EN.md) (İngilizce) bakın.
 
@@ -334,14 +379,20 @@ Hayır. Telefonunuzdaki şarkılar ve herkese açık YouTube Music içerikleri h
 **Hesabım ve dinleme geçmişim nereye gidiyor?**<br>
 Varsayılan olarak telefonunuzda kalır. Uygulamada reklam, analiz veya çökme bildirimi SDK'sı yoktur. Senkronizasyonu açarsanız çalma listeleri ve istatistikler yalnızca kendi GitHub deponuza veya WebDAV alanınıza yazılır, geliştiricinin sunucusundan geçmez. Uzaktaki dosya uçtan uca şifrelenmez, bu yüzden özel bir yerde saklayın. Ayrıntılar [Gizlilik](./docs/user-guide_TR.md#gizlilik) bölümündedir.
 
+**LX Music kaynağını nasıl içe aktarırım?**<br>
+**Ayarlar → Modlar → LX Music sources** sayfasını açıp dosyadan veya bağlantıdan içe aktarın. Keşfet sayfasına onun sekmesi eklenir. Uygulama hiçbir kaynak betiği içermez ve önermez.
+
+**Başkalarının yazdığı modlar güvenli mi?**<br>
+Modlar NetEase Cloud Music, Bilibili ve YouTube Music oturum bilgilerinizi göremez, telefonunuzdaki dosyaları okuyamaz ve her izin için onayınız gerekir. Yine de ağ izni olan bir mod, görmesine izin verdiğiniz bilgiyi dışarı gönderebilir. Yalnızca güvendiklerinizi kurun, gereksiz izinleri kapatın. [Nasıl karar verilir](./docs/user-guide_TR.md#modları-kullanma)
+
 **Uygulamadan çıkınca müzik duruyor, ne yapabilirim?**<br>
 Büyük olasılıkla sistem pil tasarrufu için uygulamayı kapatmıştır. Telefon ayarlarından NeriPlayer'ın arka planda çalışmasına izin verin ve pil kullanımını kısıtlamasız yapın.
 
 **iOS sürümü var mı?**<br>
-Hayır. Yalnızca Android uygulaması ve [masaüstü uygulaması](https://github.com/cwuom/NeriPlayer-Desktop) vardır.
+iPhone ve iPad için bir [önizleme sürümü](#iphone-ve-ipad-önizleme) var. Henüz yeterince test edilmedi, karşılaştığınız sorunları lütfen [bildirin](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml).
 
 **Nereden yardım alabilirim?**<br>
-Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) bölümünde sorun. Bir hata varsa telefon modeli, Android sürümü, uygulama sürümü ve öncesinde ne yaptığınızla birlikte bir [issue](https://github.com/cwuom/NeriPlayer/issues) açın. [Günlük eklemek](./docs/user-guide_TR.md#hata-bildirimi) nedeni daha çabuk bulmamıza yardımcı olur. Yanıt [bilinen sorunlar](./docs/user-guide_TR.md#bilinen-sorunlar) arasında olabilir.
+Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) bölümünde sorun. Bir hata varsa telefon modeli, Android sürümü, uygulama sürümü ve öncesinde ne yaptığınızla birlikte bir [issue](https://github.com/cwuom/NeriPlayer/issues) açın. [Günlük eklemek](./docs/user-guide_TR.md#hata-bildirimi) nedeni daha çabuk bulmamıza yardımcı olur. iOS önizlemesi için [bu formu](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml) kullanın. Yanıt [bilinen sorunlar](./docs/user-guide_TR.md#bilinen-sorunlar) arasında olabilir.
 
 > [!IMPORTANT]
 > Bu proje yalnızca öğrenme ve araştırma amaçlıdır. Yasa dışı amaçlarla kullanmayın. İçeriklere yalnızca hakkınız, yetkiniz veya platform izniniz olduğu durumlarda erişin, oynatın veya kaydedin.
@@ -351,10 +402,11 @@ Kullanımla ilgili soruları [Discussions](https://github.com/cwuom/NeriPlayer/d
 ## Geliştiriciler için
 
 - **Uygulamayı derlemek veya koda katkıda bulunmak**: [katkı kılavuzu](./CONTRIBUTING_EN.md), [uygulama notları](./docs/implementation_EN.md), [mimari özeti](./docs/architecture/README_EN.md) (İngilizce)
+- **iOS sürümünü derlemek**: [iOS notları](./ios/README.md) (Çince)
 - **Mod yazmak**: [geliştirici belgeleri](./docs/mod/README_EN.md) (İngilizce)
 - **Kendi Birlikte Dinle sunucunuzu kurmak**: [dağıtım](./docs/user-guide_TR.md#birlikte-dinle-dağıtımı)
 
-**Yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın.
+**Uygulamanın kendisine yeni platform desteği artık kabul edilmiyor.** Lütfen başka bir müzik platformu eklemek için pull request açmayın. Kendi kullanacağınız kaynağı mod olarak yazabilirsiniz, uygulamayı değiştirmek gerekmez.
 
 Sırada video oynatma ve mevcut platformlar için daha fazla hesap özelliği var. Mevcut özelliklerle ilgili issue'lar ve pull request'ler ile kullanım deneyimleriniz memnuniyetle karşılanır.
 

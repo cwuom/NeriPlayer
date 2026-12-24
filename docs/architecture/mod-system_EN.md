@@ -93,9 +93,21 @@ Which call caused a request is told by the call number the script sends. Without
 | Handling one message | 4 seconds | Same |
 | Stuck inside one built-in function | 12 seconds | The interrupt callback only fires between bytecodes, and a few built-ins can run for a long time without returning. `TurnWatchdog` then ends the whole isolated process |
 
-The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off, and its page shows why.
+The first four only affect the mod itself. The last one takes other running mods with it, and they start again the next time they are needed. A mod that fails three times within ten minutes is switched off. A dialog says so, and its page shows why.
 
-`eval`, `new Function` and dynamic `import()` are removed when the engine is created, so the script a user sees at installation is all the code that will ever run.
+When the isolated process itself crashes, because of a bug in the engine or a script that exploits one, it cannot say who did it. So the two processes share a small piece of memory with one byte per mod: 1 while it runs code, 0 when it stops (`TurnBoard`). The main process can still read it after the other one is gone, and records the failure when exactly one mod was running; with several, nobody is blamed this time. When the process is ended on purpose because a mod got stuck, that mod has already been reported, so the memory is cleared first. This costs two extra bytes written per turn.
+
+`eval` and `new Function` are removed when the engine is created, and `import` only finds files of the same package, so what a user sees at installation is all the code that will ever run.
+
+### Mods made of several files
+
+[Mods made of several files](../mod/packages_EN.md) describes how they are written, the code is in `pack`. The idea is that checks, memory and start time must not get worse because more can be installed:
+
+- **Nothing is unpacked to the disk.** The ZIP from the user is read once in memory. When all paths, kinds and sizes are fine, the app writes a new ZIP and keeps that one. A path is never more than a name, so nothing can be "unpacked somewhere else", and nothing odd about the original archive is kept.
+- **Digests come in two layers.** Every file has a SHA-256 in the `.index` of the package, and the digest of that table is in the installation record. A start only checks the table and the files it needs, without reading every picture. Names that begin with a dot are skipped at installation, so a mod cannot bring an `.index` of its own.
+- **Only code and short texts go to the isolated process.** They travel with the start message, and `import` takes them from memory there without asking back. Pictures and large data stay in the main process until `neri.assets` asks for them, within its limits.
+- **Pictures on screen do not pass through the script.** A page says `assets/cover.webp`, the app turns it into an address that only means something inside the app, and `ModMedia` reads the file from the package when the picture is loaded. The address holds the digest of the content, so an update never shows the old picture.
+- **The engine uses standard ES modules.** When a file is not found, the error says whether an extension is missing or the case is wrong. Single scripts still run as plain scripts and behave exactly as before.
 
 ### Trial runs for shaders
 
@@ -103,7 +115,29 @@ Shaders for backgrounds and effects can only be drawn in the main process, outsi
 
 Shaders are drawn on an off-screen canvas of reduced size and scaled up: at most 540 pixels on the long side for backgrounds and 900 for effects. The canvas size decides the work for the graphics chip, so a sharper screen does not make it slower. When frames keep dropping, the app lowers the detail, then the frame rate, and finally stops the effect.
 
-### Icons and texts
+### Finding the mod behind a crash
+
+A failing script cannot reach the app. Only three things of a mod live in the app's own process: shaders, the sound chain and the content of mod pages. `ModCrashWatch` remembers which mods are using them, and does nothing without mods.
+
+| What the crash looks like | Verdict |
+|---|---|
+| An exception while measuring or drawing the content of one mod | It is that mod. `Modifier.modContent` wraps every piece of content, notes the name when an exception passes and throws it on unchanged |
+| A native crash whose report says the sound chain was at work | It is that mod if only one has used sound effects since the app was opened. With several, all of them are suspects, because nothing here knows when a replaced chain really stops. The crash handler writes this line, based on the thread the chain runs on |
+| A native crash on the system's render thread while a shader is on trial | It is that mod if no other mod has a shader in use. Otherwise all of them are suspects |
+| A native crash on the threads that compile shaders | Only suspects. A lot of other work runs there |
+| Any other crash on the main thread while mod content is there | Only suspects. Running out of memory counts here too: whoever failed to get memory last is not necessarily the one using it |
+
+At the next launch, `ModCrashRecovery` reads these notes before the mod system starts. If the mod is known, it is marked `ModHalt.Crashed`, the app starts normally and a dialog explains it. If there are only suspects, the app opens in safe mode, names them and lets the user decide. A mod that only happened to be at work stays a suspect however often that happens, because mods must not answer for the app's own faults. Freezes (ANR) are not blamed on mods, because the notes of that moment do not show the cause.
+
+If the crash log could not be written, there is no report and no safe mode. The notes that `ModCrashWatch` wrote at the moment of the crash still name the mod. Once the mod is known, its name is saved before it is turned off, so safe mode can still list it when a full disk prevented that, even when the name could not be written either.
+
+The app only starts normally if at least one running mod was turned off. The number of mods is finite, so the app cannot crash and restart forever. If it still crashes afterwards, it opens in safe mode.
+
+All of this is inference. Safe mode, the dialog and the page of the mod say "most likely", and the user can turn the mod on again at any time.
+
+Notes about shaders and sound are written to disk while the app runs, because nothing can be written during a native crash. They only change when an effect is switched on or off. Records above 64 KB are not read, so a broken one cannot slow down the start. What is on screen changes with every scroll, so it stays in memory and the exception handler writes it at the moment of the crash.
+
+### Icons and text
 
 `neri.ui.icon` takes SVG paths, not images. Nothing has to be decoded, no image memory is used, scaling does not blur, and there is no image decoder to exploit. Places have fixed names such as `nav.home` that do not depend on how the interface is built.
 
@@ -113,13 +147,45 @@ Shaders are drawn on an off-screen canvas of reduced size and scaled up: at most
 
 If a festival mod decided the date itself, its script would have to run on every launch of the app. `neri.ui.schedule` lets a mod hand over all dates and their looks at once. The app stores them in its index and afterwards only compares dates. With the festival mod switched on, an ordinary launch does not start the isolated process.
 
+### Taking over Home
+
+Home is the first thing people see in the app. A mod may only replace it when the user can always come back, and a broken mod must not break Home:
+
+- **Who has Home depends on the list of mods alone.** `ModHomes.owner` works it out from the start every time. Once a mod is off, uninstalled, stopped or without the permission it no longer owns Home, and there is no state to undo. When the user goes back, that is stored as `homeTurn = -1`, and no further call of the mod gets it back in line.
+- **The app's own Home does not run behind it.** `HomeStage` only composes the one whose turn it is, and `HomeStageState.pause` stops the feeds of a `HomeViewModel` that is still in memory, as if there were no network.
+- **Draw first, wait later.** `openHome` keeps the last picture of the page next to the data of the mod. The next time the app opens it draws that first, the script and the network come after it. While the list of mods is not read yet, Home stays empty for at most 0.8 seconds instead of drawing one Home and then the other.
+- **No flash when a new version is saved.** Between saving new source and the script declaring itself again the snapshot is empty. Only in this case does `homeOwners` wait for a second. Turning a mod off or taking the permission away works at once.
+- **The app draws the way back.** The icon of the mod in the title bar, the buttons after a failed load and the text in Settings use the app's own words. A mod can neither change nor remove them.
+- **Arranging cannot empty Home either.** `ModHomes.arrange` picks from the parts that the user has turned on. When a mod would hide all of them, none is hidden.
+
 ### Handing songs out and taking them back
 
 A mod can read the queue and the playlists, and hand songs back to be played or put into a playlist. `ModSongBook` remembers every song it hands out, and gives only a digest for local files and the user's own servers. When a song comes back, the original is looked up by that ID. A mod therefore never sees a file path, and changing the fields of a returned song cannot make the app open another file. Songs known only by a platform ID are put together again by the app, and their cover is accepted only from the image servers of that platform or from hosts the mod may already reach. Otherwise the address of a cover would be enough to leak what is played.
 
+### Clips, refusals and retries
+
+Songs of a mod source rely on the same mechanisms as the built-in platforms. There is no second copy:
+
+- **Three kinds of failure**. When the mod gives a reason (`ModSongRefusedException`) nothing is tried again. A failed or dropped connection (`ModNetworkException`) gets as many tries as a built-in platform. A timeout or an error in the script gets one more try, so that no song hangs for long.
+- **The app knows nothing about memberships**. The reason is a word of the mod that is passed on as it is. Only `login` leads the user to the sign-in. The mod writes the text and the button, and the button only leads where the mod may go anyway.
+- **A clip is another file**. It has a cache key of its own, ending in `~preview`, so it is never cached, downloaded or shared on the local network as the song.
+- **Own quality levels have own keys**. They consist of `mod:` and the id the mod chose and never mix with the levels of a platform. Sources without names of their own follow the app's setting as before, and no choices are added to the interface.
+- **A bad address only goes back to the mod that gave it**. `GivenUrls` remembers the latest ones, so a mod never sees an address from elsewhere. When a server refuses an address, one playback asks for a new one only once, and the count starts again when sound has really come out.
+- **A mod is not closed for being idle while its song is playing or comes next**. Otherwise it would have to start again to renew an address.
+
 ### Dialogs wait for the user
 
 `ModAttention` keeps track of which mod the user has just tapped. Dialogs, writing to the clipboard, sharing and opening pages all ask it first and are refused without a tap. Done in the background, these are interruptions or tricks. After a tap on a menu item, they are ordinary features. Closing a dialog counts as not wanting to go on and ends it at once.
+
+### Inside the app's own pages
+
+Cards, buttons and menu items must not slow down the pages of the app, and people without mods must not pay for them:
+
+- **Without a mod that needs it there is nothing.** `LocalModMenu` is null then, every row of a list is a plain `clickable`, nothing listens to the list of mods and no layout is added.
+- **What to show comes from the snapshot alone**, no script starts. The script runs once a card is drawn. `ModCardDesk` keeps its page, so scrolling away and back does not ask again, and only 4 cards out of sight are kept.
+- **A card is 0 high until it is ready**, and also when it fails or has nothing to show. Its content is shortened and at most 480 dp high, the rest is on the whole page.
+- **The space of the player belongs to the app.** Cards are in the More menu, and `player.top` is drawn only when there is one more slot, worked out from the size of the buttons, not by clipping.
+- **`ModSubjects` alone writes which one it is about.** Albums and artists on the phone and everything on a music server become a digest. Cover addresses with sign-in data and the id of Bilibili's Watch Later are never handed out.
 
 ### Sign-ins of mods and their renewal
 
@@ -142,6 +208,13 @@ When the local favorites sync both ways with NetEase, removing a favorite takes 
 
 Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdits` first looks for the same song with the search of that source, and hands only sure matches to `add` of the script.
 
+What users do with the content of a mod platform, such as saving, comments, links, radio and reporting plays, lives in the package `mod.source`, and the interface reaches it through `AppMods.sources`. All of it goes through `SourceCalls`: without the source permission, the method or a sign-in, the script is not even woken up. `ModTarget` says which song, playlist, album or artist is meant.
+
+- `ModLikes` syncs liked songs in both directions. As with NetEase favorites, only a song that both sides have seen can be taken back. Until the user turns on the `ModSync` switch of a source, it neither reads the favorites nor follows playback.
+- Saving changes the app first, then `ModCollections` tells the platform. Nothing is lost when the platform refuses.
+- `ModLinks` hands a mod only links to the sites in `linkHosts`. Sites of built-in platforms, `*` and addresses with a password are out.
+- Methods that write to the account are called once. `ONCE` in `source.js` lists those that must not run again even after a renewal.
+
 ### Scheduled tasks
 
 `ModTasks` keeps time only while the app is open. It asks for no background permission and never wakes the device. When no mod registers a task, it does nothing. The time of the last run is kept in a file and written before a run starts, so closing the app halfway does not make the task start over on every launch. The tasks of one mod run one after another, so they never change the same data at once, and one that is still running or waiting when it is due again is not queued twice. Different mods do not wait for each other, and a slow one does not hold up the rest.
@@ -151,6 +224,10 @@ Adding songs to a playlist of a mod's source takes another path: `ModPlaylistEdi
 When a permission is off, `ModBroker` asks `ModQuestions` whether the user may be asked, and only then lets the call through or refuses it. The answer depends on `ModCaller`, a coroutine context element that exists only when the user tapped a menu item or button or opened a page of the source, and that follows the requests of that call. Hooks, events, scheduled tasks, stream addresses and runs started by AI tools have none. Playback therefore never waits for a dialog, and a mod left alone cannot make one appear. If the user agrees only after that call has timed out or was given up, the permission is turned on but the request itself is no longer carried out. How often the user was asked and whether they want no more questions is kept with the installation, so an update does not reset it.
 
 `ModDialogReader` checks every part of a dialog before the screen gets it. Counts, text lengths, icon paths and image addresses are limited, and anything it does not know is an error. The screen only draws what was checked, and the app always adds the mod's name and a button to close. Progress dialogs take the same way. `ProgressOperations` answers an update only after 80 milliseconds and the script merges what comes in between, so thousands of updates in a loop do not slow the app down. The dialog closes by itself when the tapped action ends, when the mod stops, or after a minute without an update.
+
+`ModAskDesk` decides whose turn it is: one question at a time, in the order they came. A dialog with blocks has buttons, and tapping one may lead to another question. It could never be asked if it had to wait for the dialog to close, so further questions of the same mod appear on top of it.
+
+The user has to recognise a permission question at a glance. A mod can copy its title, its buttons and its content, but three things only the app can draw. The line "from the mod" below the title of every dialog does not scroll with the content, and no name is long enough to push it away. The permission question says "NeriPlayer is asking you this, not the mod". And no snackbar is shown while it is open, so the words of the app never mix with those of a mod.
 
 ### How the editor stays smooth
 

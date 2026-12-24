@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">İkinci satırda çeviri yerine gösterilir</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Bu sözlerde okunuş yok, açılamaz</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Önce söz çevirisini açın</string>
+    <string name="settings_lyric_chinese_conversion">Basitleştirilmiş/Geleneksel Çince dönüşümü</string>
+    <string name="settings_lyric_chinese_conversion_desc">Çince sözleri sistem dilinin yazısıyla gösterir. Kayıtlı sözler değişmez</string>
     <string name="lyrics_translation_short">Çev</string>
     <string name="lyrics_phonetic_short">Okn</string>
     <string name="lyrics_secondary_mode_translation">Çeviriyi göster</string>

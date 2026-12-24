@@ -59,6 +59,7 @@ class ModServers internal constructor(
     private val ports: ModPorts,
     private val log: (modId: String, level: Char, message: String) -> Unit,
     private val limits: ServerLimits = ServerLimits(),
+    private val read: (modId: String, path: String) -> ByteArray? = { _, _ -> null },
     private val ask: suspend (modId: String, request: JsonObject) -> JsonElement
 ) {
     private class Plan(val modId: String, val spec: ModServerSpec, val lan: Boolean) {
@@ -100,6 +101,15 @@ class ModServers internal constructor(
 
     /** 端口刚才被占着，再试一次 */
     suspend fun retry() = withContext(Dispatchers.IO) { changes.withLock { settle() } }
+
+    /** 有的系统会在应用被挂起时收走端口，监听的一方却看不出来。回到前台时全部关掉重开 */
+    suspend fun reopen() = withContext(Dispatchers.IO) {
+        changes.withLock {
+            listening.values.forEach { it.server.stop() }
+            listening.clear()
+            settle()
+        }
+    }
 
     /** 现在开着的端口能从哪里打开，没有开着时为空 */
     suspend fun address(modId: String): ModServerAddress? = withContext(Dispatchers.IO) {
@@ -151,7 +161,9 @@ class ModServers internal constructor(
         if (spec.port in ports.reserved()) return ModServerProblem.Reserved
         // 一个只在本机、一个开给局域网时，有的系统会让两个都监听成功
         if (listening.values.any { it.port == spec.port }) return ModServerProblem.InUse
-        val server = ModHttpServer(spec, plan.lan, { keys.of(modId) }, ports, limits, { level, message -> log(modId, level, message) }) { ask(modId, it) }
+        val server = ModHttpServer(
+            spec, plan.lan, { keys.of(modId) }, ports, limits, { level, message -> log(modId, level, message) }, { read(modId, it) }
+        ) { ask(modId, it) }
         try {
             // 密钥存不下来就不开，不然每次重启都会变
             if (!spec.open) keys.of(modId)

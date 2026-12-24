@@ -3,13 +3,16 @@ package moe.ouom.neriplayer.data.identity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.sync.identity.stableRemoteIdentityId
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -42,6 +45,16 @@ class SongIdentityExtensionsTest {
             assertEquals(server.identity(), downloaded.remoteDownloadIdentityOrNull())
             assertEquals(server.stableKey(), downloaded.stableKey())
         }
+    }
+
+    @Test
+    fun `radio stations keep apart from each other whatever their name`() {
+        val first = ServerRadioRef("00000000-0000-0000-0000-000000000001", "one")
+        val others = listOf(first.copy(stationId = "two"), first.copy(profileId = "00000000-0000-0000-0000-000000000002"))
+        val station = first.toSong("Radio", "radio.test", null)
+        for (other in others) assertFalse(station.sameIdentityAs(other.toSong("Radio", "radio.test", null)))
+        assertTrue(station.sameIdentityAs(first.toSong("Renamed", "moved.test", "https://radio.test/cover.png")))
+        assertEquals("remote:${station.stableKey()}", station.playbackVisualKey())
     }
 
     @Test

@@ -177,6 +177,7 @@
     <string name="dlna_err_listen_together_active">Rời phòng Nghe cùng nhau trước khi truyền</string>
     <string name="dlna_err_login_required">Cần đăng nhập để truyền bài này</string>
     <string name="dlna_err_no_playable_url">Không lấy được URL phát được cho \"%1$s\"</string>
+    <string name="dlna_err_radio">Không thể truyền đài radio tới thiết bị khác</string>
     <string name="dlna_err_materialize_failed">Không đệm hoặc đọc được luồng âm thanh trên máy</string>
     <string name="dlna_err_no_lan_ip">Kết nối điện thoại và thiết bị vào cùng Wi-Fi</string>
     <string name="dlna_err_set_uri_failed">Không gửi được URI đến thiết bị: %1$s</string>

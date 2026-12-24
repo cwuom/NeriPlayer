@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.mod.authoring.icon.SvgProblem
 import moe.ouom.neriplayer.mod.authoring.manual.ApiGroup
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
+import moe.ouom.neriplayer.mod.authoring.manual.CodeBlocks
 
 /** 一份随时能读的资料，[read] 到真正要看时才去读 */
 class WorkshopDocument internal constructor(
@@ -26,7 +27,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
 
     fun example(key: String): String {
         if (key !in EXAMPLES) throw WorkshopRefusal("There is no example \"$key\". Available: ${EXAMPLES.joinToString()}.")
-        return authoring.starter(key).build(ModIdentity(EXAMPLE_ID, key))
+        return CodeBlocks.of(authoring.starter(key).build(ModIdentity(EXAMPLE_ID, key)))
     }
 
     // ---------- 接口 ----------
@@ -61,7 +62,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
 
     /** 例子换成能直接安装的整个文件，清单怎么写也就看到了 */
     private fun complete(manual: ApiManual, topic: ApiTopic): String =
-        manual.describe(topic, manual.build(topic, EXAMPLE_ID) ?: topic.code)
+        manual.describe(topic, manual.build(topic, EXAMPLE_ID)?.script ?: topic.code)
 
     private fun whole(manual: ApiManual, group: ApiGroup): String =
         "# ${group.title}\n${group.about}\n\n" + group.topics.joinToString("\n\n---\n\n", transform = manual::describe)
@@ -98,7 +99,7 @@ class WorkshopLibrary internal constructor(private val authoring: ModAuthoring) 
     ) + manual().groups.map { group ->
         WorkshopDocument("${ROOT}api/${group.name}", "API: ${group.title}", group.about, MARKDOWN) { api(group.name) }
     } + EXAMPLES.map { key ->
-        WorkshopDocument("${ROOT}examples/$key", "Example: $key", "A complete mod that runs", "text/javascript") { example(key) }
+        WorkshopDocument("${ROOT}examples/$key", "Example: $key", "A complete mod that runs, every file with its path", MARKDOWN) { example(key) }
     }
 
     fun document(uri: String): WorkshopDocument? = documents().firstOrNull { it.uri == uri }

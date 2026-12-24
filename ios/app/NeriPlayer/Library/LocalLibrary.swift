@@ -1,0 +1,362 @@
+import AVFoundation
+import CryptoKit
+import NeriCore
+import Observation
+import UIKit
+import UniformTypeIdentifiers
+
+/// 本地歌曲：用户导入或通过“文件”应用拷进来的音频，都在应用的文稿目录下
+@Observable
+final class LocalLibrary {
+    private(set) var isScanning = false
+    /// 导入进度，nil 表示没有在导入
+    private(set) var importing: (done: Int, total: Int)?
+
+    @ObservationIgnored private let core: MusicCore
+    @ObservationIgnored private var scanTask: Task<Int, any Error>?
+
+    nonisolated static let documents = URL.documentsDirectory
+    nonisolated static let covers = URL.applicationSupportDirectory.appending(path: "covers", directoryHint: .isDirectory)
+    nonisolated static let coverScheme = "local-cover:"
+    static let importTypes: [UTType] = [.audio, .folder]
+
+    init(core: MusicCore) { self.core = core }
+
+    /// 返回新增或更新的数量
+    @discardableResult
+    func scan() async throws -> Int {
+        if let scanTask { return try await scanTask.value }
+        isScanning = true
+        let task = Task {
+            let known = try await core.localFileStamps()
+            let found = await LocalScanner.scan(root: Self.documents, covers: Self.covers, known: known)
+            // 每次回到前台都会扫，没有变化就别惊动曲库
+            if found.changed.isEmpty, found.paths.isSuperset(of: known.keys) { return 0 }
+            try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths)
+            return found.changed.count
+        }
+        scanTask = task
+        defer {
+            scanTask = nil
+            isScanning = false
+        }
+        return try await task.value
+    }
+
+    /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌
+    func importFiles(_ urls: [URL]) async throws -> (added: Int, songs: [Song]) {
+        let target = Self.documents.appending(path: "Music", directoryHint: .isDirectory)
+        importing = (0, urls.count)
+        defer { importing = nil }
+        var paths: [String] = []
+        for (index, url) in urls.enumerated() {
+            paths += try await LocalScanner.copy(url, into: target)
+            importing = (index + 1, urls.count)
+        }
+        // 正在跑的扫描可能已经走过了这个文件夹，等它结束再扫一遍
+        _ = try? await scanTask?.value
+        let added = try await scan()
+        let songs = Dictionary(try await core.localSongs().map { ($0.relativePath ?? "", $0) }) { first, _ in first }
+        return (added, paths.compactMap { songs["Music/\($0)"] })
+    }
+
+    func delete(_ songs: [Song]) async throws {
+        for path in songs.compactMap(\.relativePath) {
+            try LocalScanner.remove(Self.documents.appending(path: path))
+        }
+        // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
+        _ = try? await scanTask?.value
+        try await scan()
+    }
+
+    nonisolated static func coverURL(_ reference: String) -> URL? {
+        guard reference.hasPrefix(coverScheme) else { return nil }
+        return covers.appending(path: String(reference.dropFirst(coverScheme.count)))
+    }
+
+    /// 自己给歌曲挑的封面，返回可以直接存进歌曲信息的引用
+    @concurrent
+    nonisolated static func storeCover(_ data: Data) async -> String? {
+        try? FileManager.default.createDirectory(at: covers, withIntermediateDirectories: true)
+        return await LocalScanner.saveCover(data, name: "edit-\(UUID().uuidString)", in: covers).map { coverScheme + $0 }
+    }
+
+    /// 换掉文件里的封面之前，把原来那张留一份，编辑歌曲信息时可以换回去
+    nonisolated static func originalCover(of key: String) -> String {
+        "original-\(SHA256.hash(data: Data(key.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined())"
+    }
+
+    /// 内嵌歌词或同名 .lrc 文件
+    static func lyrics(for song: Song) async -> String? {
+        guard let path = song.relativePath else { return nil }
+        return await LocalScanner.lyrics(at: documents.appending(path: path))
+    }
+}
+
+/// 扫描和读标签都在后台做，不占主线程
+nonisolated enum LocalScanner {
+    struct Result: Sendable {
+        var changed: [LocalFile] = []
+        var paths: Set<String> = []
+    }
+
+    private static let extensions: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "caf", "mp4", "opus", "ogg", "ac3", "eac3"]
+
+    @concurrent
+    static func scan(root: URL, covers: URL, known: [String: String]) async -> Result {
+        try? FileManager.default.createDirectory(at: covers, withIntermediateDirectories: true)
+        var result = Result()
+        var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
+        let base = root.standardizedFileURL.path + "/"
+        for url in audioFiles(under: root) {
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+            let path = url.standardizedFileURL.path
+            guard path.hasPrefix(base) else { continue }
+            let relative = String(path.dropFirst(base.count))
+            // 下载的歌有自己的记录
+            guard !relative.hasPrefix(DownloadManager.folderName + "/") else { continue }
+            let size = Int64(values?.fileSize ?? 0)
+            let modified = Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)
+            guard size > 0 else { continue }
+            result.paths.insert(relative)
+            if known[relative] != "\(size):\(modified)" { pending.append((url, relative, size, modified)) }
+        }
+        // 同时读四个文件，再多只会互相抢磁盘
+        await withTaskGroup(of: LocalFile?.self) { group in
+            var iterator = pending.makeIterator()
+            func addNext() {
+                guard let file = iterator.next() else { return }
+                group.addTask {
+                    guard let (song, tags) = await readSong(file.url, relativePath: file.path, covers: covers) else { return nil }
+                    return LocalFile(
+                        song: song, relativePath: file.path, sizeBytes: file.size, modifiedAt: file.modified,
+                        albumArtist: tags.albumArtist, year: Int32(clamping: tags.year)
+                    )
+                }
+            }
+            for _ in 0..<4 { addNext() }
+            for await file in group {
+                if let file { result.changed.append(file) }
+                addNext()
+            }
+        }
+        return result
+    }
+
+    private static func audioFiles(under root: URL) -> [URL] {
+        guard let walker = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
+            options: [.skipsHiddenFiles, .skipsPackageDescendants]
+        ) else { return [] }
+        return walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+    }
+
+    /// 删掉一首歌和旁边的歌词。歌词靠文件名认歌，留着会被以后同名的歌拿去用；还有别的同名音频时留给它。
+    /// 文件已经不在时不算出错，记录照样要清理
+    static func remove(_ url: URL) throws {
+        let manager = FileManager.default
+        if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
+        let name = url.deletingPathExtension(), lyric = name.appendingPathExtension("lrc")
+        guard manager.fileExists(atPath: lyric.path) else { return }
+        let rest = try manager.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
+        let isShared = rest.contains { extensions.contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == name.lastPathComponent }
+        if !isShared { try manager.removeItem(at: lyric) }
+    }
+
+    /// 返回拷进来的音频相对 folder 的路径
+    @concurrent
+    static func copy(_ url: URL, into folder: URL) async throws -> [String] {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let manager = FileManager.default
+        try manager.createDirectory(at: folder, withIntermediateDirectories: true)
+        var coordinationError: NSError?
+        var failure: (any Error)?
+        var placed: [String] = []
+        // iCloud 里没下载到本机的文件，协调读取会先把它拉下来
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { source in
+            do {
+                let isDirectory = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
+                let files = isDirectory ? audioFiles(under: source) : [source]
+                let parent = isDirectory ? folder.appending(path: source.lastPathComponent, directoryHint: .isDirectory) : folder
+                try manager.createDirectory(at: parent, withIntermediateDirectories: true)
+                for file in files {
+                    let lyric = file.deletingPathExtension().appendingPathExtension("lrc")
+                    let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent)
+                    placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
+                }
+            } catch { failure = error }
+        }
+        if let error = coordinationError ?? failure { throw error }
+        return placed
+    }
+
+    /// 同名同大小当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。
+    /// 歌词靠文件名认歌，要跟着歌曲的新名字走；那个名字下已经有别的歌词时也再换一个
+    private static func place(_ file: URL, lyric: URL?, in folder: URL) throws -> String {
+        let manager = FileManager.default
+        func size(_ url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
+        let name = file.deletingPathExtension().lastPathComponent
+        var target = folder.appending(path: file.lastPathComponent)
+        var suffix = 2
+        var sidecar: URL { target.deletingPathExtension().appendingPathExtension("lrc") }
+        func addLyric() {
+            if let lyric, !manager.fileExists(atPath: sidecar.path) { try? manager.copyItem(at: lyric, to: sidecar) }
+        }
+        while true {
+            if manager.fileExists(atPath: target.path) {
+                if size(target) == size(file) {
+                    addLyric()
+                    return target.lastPathComponent
+                }
+            } else if lyric.map({ !manager.fileExists(atPath: sidecar.path) || manager.contentsEqual(atPath: $0.path, andPath: sidecar.path) }) ?? true {
+                break
+            }
+            target = folder.appending(path: "\(name) \(suffix).\(file.pathExtension)")
+            suffix += 1
+        }
+        try manager.copyItem(at: file, to: target)
+        addLyric()
+        return target.lastPathComponent
+    }
+
+    private static func readSong(_ url: URL, relativePath: String, covers: URL) async -> (Song, AlbumTags)? {
+        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        guard let (duration, playable, metadata) = try? await asset.load(.duration, .isPlayable, .metadata), playable else { return nil }
+        let identifier = SHA256.hash(data: Data(relativePath.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        let fallback = url.deletingPathExtension().lastPathComponent
+        let guess = splitFileName(fallback)
+        let title = await text(.commonKeyTitle, in: metadata) ?? guess.title
+        let artist = await text(.commonKeyArtist, in: metadata) ?? guess.artist
+        let album = await text(.commonKeyAlbumName, in: metadata) ?? ""
+        let coverName = await saveCover(await artwork(in: metadata, of: url), name: identifier, in: covers)
+        let tags = await AlbumTags.read(from: metadata)
+        let song = Song(
+            platform: .local, id: identifier, title: title, artist: artist, album: album,
+            durationMs: duration.isNumeric ? Int64(duration.seconds * 1000) : 0,
+            coverUrl: coverName.map { "local-cover:\($0)" },
+            artists: [], albumId: nil, partId: 0, relativePath: relativePath, subtitle: nil, requiresMembership: false,
+            albumPosition: tags.position, badges: [], blockedReason: nil
+        )
+        return (song, tags)
+    }
+
+    private static func artwork(in metadata: [AVMetadataItem], of url: URL) async -> Data? {
+        for item in metadata where item.commonKey == .commonKeyArtwork {
+            if let data = try? await item.load(.dataValue) { return data }
+        }
+        return url.pathExtension.lowercased() == "flac" ? FlacPicture.read(from: url) : nil
+    }
+
+    /// 文件里带着的封面，原样取出来
+    @concurrent
+    static func artwork(at url: URL) async -> Data? {
+        guard let metadata = try? await AVURLAsset(url: url).load(.metadata) else { return nil }
+        return await artwork(in: metadata, of: url)
+    }
+
+    /// 歌曲旁边的 .lrc
+    static func sidecar(of url: URL) -> String? {
+        (try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("lrc"))).flatMap(decodeText)
+    }
+
+    private static func text(_ key: AVMetadataKey, in metadata: [AVMetadataItem]) async -> String? {
+        for item in metadata where item.commonKey == key {
+            let value = try? await item.load(.stringValue)?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let value, !value.isEmpty { return value }
+        }
+        return nil
+    }
+
+    /// 没有标签的文件大多叫“歌手 - 歌名”
+    static func splitFileName(_ name: String) -> (title: String, artist: String) {
+        let parts = name.components(separatedBy: " - ")
+        guard parts.count >= 2, !parts[0].isEmpty else { return (name, "") }
+        return (parts.dropFirst().joined(separator: " - "), parts[0])
+    }
+
+    /// 存成适合屏幕的尺寸，原图常有好几兆
+    static func saveCover(_ data: Data?, name: String, in folder: URL) async -> String? {
+        guard let data, let image = await ImagePipeline.decode(data, pixels: 1080), let jpeg = image.jpegData(compressionQuality: 0.88) else { return nil }
+        let file = "\(name).jpg"
+        do {
+            try jpeg.write(to: folder.appending(path: file), options: .atomic)
+            return file
+        } catch { return nil }
+    }
+
+    @concurrent
+    static func lyrics(at url: URL) async -> String? {
+        if let text = sidecar(of: url) { return text }
+        let asset = AVURLAsset(url: url)
+        if let text = try? await asset.load(.lyrics), !text.isEmpty { return text }
+        guard let metadata = try? await asset.load(.metadata) else { return nil }
+        for item in metadata {
+            let name = item.identifier?.rawValue.uppercased() ?? ""
+            guard name.hasSuffix("/LYRICS") || name.hasSuffix("/UNSYNCEDLYRICS") || name.hasSuffix("/USLT") else { continue }
+            if let text = try? await item.load(.stringValue), !text.isEmpty { return text }
+        }
+        return nil
+    }
+
+    /// 老歌词文件常见 GBK 编码
+    static func decodeText(_ data: Data) -> String? {
+        if let text = String(data: data, encoding: .utf8) { return text }
+        let gb18030 = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
+        return String(data: data, encoding: .init(rawValue: gb18030)) ?? String(data: data, encoding: .utf16)
+    }
+}
+
+/// 系统没有归进常用字段的专辑标签，各种格式的写法都不一样
+nonisolated struct AlbumTags: Equatable, Sendable {
+    var albumArtist = ""
+    var composer = ""
+    var genre = ""
+    /// 没写时都是 0
+    var year = 0
+    var track = 0
+    var disc = 0
+
+    /// 碟号乘一千加曲目号，和 Kotlin 那边一致；没写曲目号时为 0
+    var position: Int32 { track > 0 ? Int32(min(max(disc, 1), 99) * 1000 + min(track, 999)) : 0 }
+
+    var isEmpty: Bool { self == AlbumTags() }
+
+    static func read(from metadata: [AVMetadataItem]) async -> AlbumTags {
+        var tags = AlbumTags()
+        for item in metadata {
+            switch name(of: item) {
+            case "TRCK", "TRACKNUMBER", "TRKN", "TRACK": if tags.track == 0 { tags.track = await number(item) ?? 0 }
+            case "TPOS", "DISCNUMBER", "DISK", "DISC": if tags.disc == 0 { tags.disc = await number(item) ?? 0 }
+            case "TPE2", "ALBUMARTIST", "ALBUM ARTIST", "AART": if tags.albumArtist.isEmpty { tags.albumArtist = await text(item) }
+            case "TCOM", "COMPOSER", "©WRT": if tags.composer.isEmpty { tags.composer = await text(item) }
+            case "TCON", "GENRE", "©GEN": if tags.genre.isEmpty { tags.genre = await text(item) }
+            // 原始发行年份不算：重制版和原版要分得开
+            case "TDRC", "TYER", "DATE", "YEAR", "©DAY": if tags.year == 0 { tags.year = releaseYear(await text(item)) }
+            default: break
+            }
+        }
+        return tags
+    }
+
+    /// `2020`、`2020-03-01`、`01.03.2020` 里的年份
+    static func releaseYear(_ text: String) -> Int {
+        text.split { !$0.isASCII || !$0.isNumber }.lazy.compactMap { $0.count >= 4 ? Int($0.prefix(4)) : nil }.first { (1000...2999).contains($0) } ?? 0
+    }
+
+    private static func name(of item: AVMetadataItem) -> String {
+        let raw = item.key as? String ?? item.identifier.map { $0.rawValue.components(separatedBy: "/").last ?? "" } ?? ""
+        return (raw.removingPercentEncoding ?? raw).uppercased()
+    }
+
+    private static func text(_ item: AVMetadataItem) async -> String {
+        ((try? await item.load(.stringValue)) ?? nil)?.trimmingCharacters(in: .whitespacesAndNewlines.union(.controlCharacters)) ?? ""
+    }
+
+    /// `3`、`3/12`，或者 M4A 里两字节一段的 `[0, 序号, 总数]`
+    private static func number(_ item: AVMetadataItem) async -> Int? {
+        if let text = try? await item.load(.stringValue), let value = Int(text.prefix { $0.isNumber }) { return value }
+        guard let data = try? await item.load(.dataValue), data.count >= 4 else { return nil }
+        return Int(data[data.startIndex + 2]) << 8 | Int(data[data.startIndex + 3])
+    }
+}

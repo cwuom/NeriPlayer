@@ -1,6 +1,7 @@
 #include <jni.h>
 
 #include "native_crash_signal.h"
+#include "native_crash_work.h"
 
 #include <android/log.h>
 #include <cerrno>
@@ -724,6 +725,10 @@ void WriteCommonMetadata(int fd, pid_t tid) {
     WriteKeyText(fd, "Thread: ", thread_name);
     WriteKeySignedDecimal(fd, "PID: ", static_cast<int64_t>(getpid()));
     WriteKeySignedDecimal(fd, "TID: ", static_cast<int64_t>(tid));
+    // 下次启动时由 ModCrashReport 读这一行，两边要一起改
+    if (neri::crash::isModSoundThread(tid)) {
+        WriteText(fd, "Mod work: sound effects\n");
+    }
     WriteText(fd, "Unix Time: ");
     WriteSignedDecimal(fd, static_cast<int64_t>(current_time.tv_sec));
     WriteText(fd, ".");

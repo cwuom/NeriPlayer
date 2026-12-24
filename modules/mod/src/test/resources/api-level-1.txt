@@ -11,10 +11,18 @@ neri.has
 neri.on
 neri.hook
 neri.source
+neri.source.refused
 neri.menu
 neri.gesture
 neri.http
 neri.http.fetch
+neri.t
+neri.assets
+neri.assets.list
+neri.assets.has
+neri.assets.text
+neri.assets.json
+neri.assets.bytes
 neri.storage
 neri.storage.get
 neri.storage.set
@@ -35,6 +43,7 @@ neri.account.state
 neri.account.renew
 neri.account.use
 neri.account.expired
+neri.account.update
 neri.platform
 neri.platform.list
 neri.platform.playlists
@@ -75,6 +84,9 @@ neri.player.setSpeed
 neri.player.playSongs
 neri.player.enqueue
 neri.player.skipTo
+neri.player.startRadio
+neri.player.stopRadio
+neri.player.radio
 neri.audio
 neri.audio.chain
 neri.audio.set
@@ -116,6 +128,7 @@ neri.downloads.delete
 neri.collect
 neri.ui
 neri.ui.toast
+neri.ui.snackbar
 neri.ui.dialog
 neri.ui.progress
 neri.ui.copy
@@ -123,6 +136,7 @@ neri.ui.open
 neri.ui.share
 neri.ui.vibrate
 neri.ui.haptics
+neri.ui.sound
 neri.ui.show
 neri.ui.background
 neri.ui.effect
@@ -135,6 +149,9 @@ neri.ui.page
 neri.ui.openPage
 neri.ui.button
 neri.ui.tab
+neri.ui.home
+neri.ui.homeSections
+neri.ui.card
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
@@ -201,14 +218,39 @@ feature source.lyric
 feature source.playlists
 feature source.playlist
 feature source.explore
+feature source.suggest
+feature source.exploreMore
+feature source.home
+feature source.artist
+feature source.artistItems
+feature source.album
+feature source.searchKinds
+feature source.tags
+feature songs.badges
 feature source.create
 feature source.add
 feature source.remove
+feature source.rename
+feature source.delete
+feature source.like
+feature source.liked
+feature source.save
+feature source.savedAlbums
+feature source.savedArtists
+feature source.comments
+feature source.comment
+feature source.likeComment
+feature source.link
+feature source.open
+feature source.similar
+feature source.radio
+feature source.played
 feature source.login
 feature source.login.qr
 feature source.login.web
 feature source.login.refresh
 feature account.renew
+feature account.update
 feature platform
 feature songs.closest
 feature every
@@ -221,7 +263,9 @@ feature ui.theme
 feature ui.coverMotion
 feature ui.schedule
 feature ui.toast
+feature ui.snackbar
 feature ui.dialog
+feature ui.dialog.blocks
 feature ui.sheet
 feature ui.progress
 feature ui.share
@@ -243,6 +287,7 @@ feature platform.collections
 feature permissions
 feature settings.request
 feature ui.vibrate
+feature ui.sound
 feature player.volume
 feature crypto
 feature bytes
@@ -252,8 +297,13 @@ feature server
 feature gesture
 feature ui.show
 feature ui.page
+feature ui.blocks
 feature ui.button
 feature ui.tab
+feature ui.home
+feature ui.homeSections
+feature ui.card
+feature menu.targets
 feature audio.chain
 feature audio.gain
 feature audio.peak
@@ -275,6 +325,12 @@ feature audio.balance
 feature audio.pan
 feature audio.channels
 feature audio.crossfeed
+feature playback.limited
+feature source.refused
+feature source.qualities
+feature packages
+feature assets
+feature t
 
 permission network
 permission network.lan
@@ -310,15 +366,22 @@ permission history.read
 permission downloads.read
 permission downloads.write
 permission ui.vibrate
+permission ui.sound
 permission player.volume
 permission device.state
 permission history.modify
 permission ui.gesture
 permission ui.page
 permission ui.bar
+permission ui.home
 
 setting switch
 setting select
 setting slider
 setting text
 setting button
+feature player.radio
+feature ui.tab.source
+feature ui.page.look
+feature source.add.sheet
+feature source.about.sheet

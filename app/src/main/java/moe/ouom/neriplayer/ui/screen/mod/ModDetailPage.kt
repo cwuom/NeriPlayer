@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -43,9 +44,13 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
+import moe.ouom.neriplayer.ui.screen.mod.account.ModSyncRows
+import moe.ouom.neriplayer.ui.screen.mod.account.modSyncs
+import moe.ouom.neriplayer.ui.screen.mod.place.modWhereaboutsCard
 import moe.ouom.neriplayer.ui.screen.mod.server.ModServerCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
@@ -75,9 +80,11 @@ internal fun LazyListScope.modDetailPageItems(state: ModsPageState) {
             ) { ModChevron() }
         }
     }
+    modWhereaboutsCard(mod)
     if (mod.contributions.source?.login != null) modCard("account") {
         ModAccountRow(mod, { ModIconTile(Icons.Outlined.AccountCircle) }, onLogin = { state.dialog = ModDialog.Login })
     }
+    if (modSyncs(mod).isNotEmpty()) modCard("sync") { ModSyncRows(mod) }
     mod.contributions.server?.let { server -> modCard("server") { ModServerCard(mod, server) } }
     if (mod.contributions.audio.isNotEmpty() && mod.switchedOn) modCard("sound") { ModSoundRow(mod.id) }
     modCard("permissions") {
@@ -110,7 +117,8 @@ private fun ModIdentity(mod: InstalledMod, state: ModsPageState) = Column(Modifi
 @Composable
 internal fun ModHaltNotice(mod: InstalledMod, modifier: Modifier = Modifier) {
     if (mod.halt != null) MiuixSettingsInlineMessage(
-        stringResource(CoreCommonR.string.mod_halted_message, mod.haltMessage), isSuccess = false,
+        stringResource(if (mod.halt == ModHalt.Crashed) CoreCommonR.string.mod_crashed_message else CoreCommonR.string.mod_halted_message, mod.haltMessage),
+        isSuccess = false,
         modifier = modifier.padding(top = 12.dp)
     )
 }
@@ -177,6 +185,7 @@ private fun ModSourceRows(mod: InstalledMod, state: ModsPageState) {
         ),
         leading = { ModIconTile(Icons.Outlined.Code) }, onClick = { state.editor.open(mod) }
     ) { ModChevron() }
+    if (mod.files.isNotEmpty()) ModPackageRows(mod) { state.dialog = it }
     if (mod.manifest.kind == ModKind.Neri && mod.id != BundledMods.LX_HOST) ModAssistedRow(mod.assisted) { state.viewModel.setAssisted(mod.id, it) }
     if (mod.bundled && mod.edited) ModRow(
         stringResource(CoreCommonR.string.mod_restore), description = stringResource(CoreCommonR.string.mod_restore_desc),
@@ -190,18 +199,18 @@ private fun ModAssistedRow(assisted: Boolean, onChange: (Boolean) -> Unit) {
     val setting = AutoSettingsSchema.network.listeningMcpMods
     val allowed by remember { AppContainer.settingsRepo.settingFlow(setting) }.collectAsStateWithLifecycle(initialValue = false)
     if (allowed) ModSwitchRow(
-        stringResource(CoreCommonR.string.mod_assisted), stringResource(CoreCommonR.string.mod_assisted_desc), assisted, onChange
+        stringResource(CoreCommonR.string.mod_assisted), stringResource(CoreCommonR.string.mod_assisted_desc), assisted, onChange = onChange
     )
 }
 
 @Composable
-internal fun ModSwitchRow(title: String, description: String, checked: Boolean, onChange: (Boolean) -> Unit) = Row(
+internal fun ModSwitchRow(title: String, description: String, checked: Boolean, inset: Dp = 16.dp, onChange: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange)
-        .heightIn(min = 60.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        .heightIn(min = 60.dp).padding(horizontal = inset, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)
 ) {
     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.bodyLarge)
+        Text(title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
         if (description.isNotBlank()) Text(
             description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )

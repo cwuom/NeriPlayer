@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Hiện ở dòng thứ hai thay cho bản dịch</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Lời này không có phiên âm nên không bật được</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Hãy bật bản dịch lời trước</string>
+    <string name="settings_lyric_chinese_conversion">Chuyển đổi giản thể/phồn thể</string>
+    <string name="settings_lyric_chinese_conversion_desc">Hiện lời tiếng Trung theo kiểu chữ của ngôn ngữ hệ thống. Lời đã lưu không đổi</string>
     <string name="lyrics_translation_short">Dịch</string>
     <string name="lyrics_phonetic_short">Âm</string>
     <string name="lyrics_secondary_mode_translation">Hiện bản dịch</string>

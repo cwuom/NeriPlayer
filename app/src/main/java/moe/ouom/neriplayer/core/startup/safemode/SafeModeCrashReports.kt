@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.util.crash.AnrWatchdog
 import moe.ouom.neriplayer.util.crash.CrashReportStore
+import moe.ouom.neriplayer.mod.forgetModCrash
 import java.io.File
 
 internal class SafeModeCrashReports(
@@ -82,5 +83,6 @@ internal class SafeModeCrashReports(
 
     fun clearPendingReport() {
         CrashReportStore.clearPendingCrashReport(appContext)
+        forgetModCrash(appContext)
     }
 }

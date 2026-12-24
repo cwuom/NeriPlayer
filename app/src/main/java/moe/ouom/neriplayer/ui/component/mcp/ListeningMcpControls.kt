@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.common.R
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mcp.ListeningMcpService
 import moe.ouom.neriplayer.core.mcp.McpAccessToken
+import moe.ouom.neriplayer.core.mcp.mcpClientConfig
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
@@ -237,19 +238,6 @@ internal fun usbForwardCommand(address: String): String {
     return "adb forward tcp:$port tcp:$port"
 }
 
-/** 大多数支持 MCP 的客户端都认这一种写法 */
-internal fun mcpClientConfig(address: String, token: String): String = """
-    {
-      "mcpServers": {
-        "neriplayer": {
-          "type": "http",
-          "url": "$address",
-          "headers": { "Authorization": "Bearer $token" }
-        }
-      }
-    }
-""".trimIndent()
-
 internal fun listeningMcpPromptClip(resources: Resources, address: String, token: String, mods: Boolean = false): ClipData {
     val prompt = resources.getString(R.string.mcp_prompt, address, token)
     return sensitiveClip(resources, if (mods) prompt + "\n" + resources.getString(R.string.mcp_prompt_mods) else prompt)
@@ -278,5 +266,8 @@ internal val ACTION_TEXTS = mapOf(
     "mod_undo" to R.string.mcp_action_undo,
     "mod_preview" to R.string.mcp_action_preview,
     "mod_settings" to R.string.mcp_action_settings,
-    "mod_storage" to R.string.mcp_action_storage
+    "mod_storage" to R.string.mcp_action_storage,
+    "mod_files" to R.string.mod_mcp_files,
+    "mod_rename_file" to R.string.mod_mcp_rename_file,
+    "mod_delete_file" to R.string.mod_mcp_delete_file
 )

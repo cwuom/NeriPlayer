@@ -14,7 +14,7 @@
     <string name="mod_install_file">Từ tệp</string>
     <string name="mod_install_url">Từ liên kết</string>
     <string name="mod_status_halted">Đã dừng vì lỗi nhiều lần</string>
-    <string name="mod_halted_message">Mod này nhiều lần quá thời gian chờ hoặc dùng quá nhiều bộ nhớ nên đã bị dừng: %1$s</string>
+    <string name="mod_halted_message">Mod này lỗi nhiều lần nên đã bị tắt: %1$s</string>
     <string name="mod_kind_lx">Nguồn LX Music</string>
     <string name="mod_not_installed">Mod này không còn được cài đặt</string>
     <string name="mod_settings_title">Cài đặt mod</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Điều chỉnh kết quả tìm kiếm</string>
     <string name="mod_permission_search_desc">Thấy những gì bạn tìm, có thể đổi từ khóa và lọc hoặc sắp xếp lại kết quả. Mod có quyền truy cập mạng có thể gửi những thông tin này về máy chủ của nó</string>
     <string name="mod_permission_menu">Thêm mục menu</string>
-    <string name="mod_permission_menu_desc">Thêm thao tác vào menu \"Thêm\" của trình phát</string>
     <string name="mod_permission_toast">Hiện thông báo ngắn</string>
     <string name="mod_permission_toast_desc">Hiện thông báo ngắn có ghi tên mod</string>
     <string name="mod_permission_background">Thay đổi nền động</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">Cập nhật</string>
     <string name="mod_installed">Đã cài đặt \"%1$s\"</string>
     <string name="mod_installed_with_error">Đã cài đặt \"%1$s\" nhưng không chạy được. Xem chi tiết trong nhật ký của mod</string>
-    <string name="mod_url_hint">Nhập liên kết https tới tệp script. Các quyền sẽ hiện ra trước và không có gì chạy cho đến khi bạn xác nhận</string>
+    <string name="mod_url_hint">Nhập liên kết https tới một mod, là ZIP hoặc tệp .js. Các quyền sẽ hiện ra trước và không có gì chạy cho đến khi bạn xác nhận</string>
     <string name="mod_url_load">Tải</string>
     <string name="mod_url_must_be_https">Chỉ hỗ trợ liên kết https</string>
     <string name="mod_load_failed">Không hoàn tất được: %1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">Chưa có nhật ký nào</string>
     <string name="mod_logs_copy">Sao chép</string>
     <string name="mod_lx_always">Ưu tiên nguồn LX Music</string>
-    <string name="mod_lx_always_desc">Khi bật, bài NetEase sẽ thử các script đã nhập trước. Khi tắt, script chỉ được dùng nếu NetEase không phát được bài đó</string>
+    <string name="mod_lx_always_desc">Khi bật, bài hát sẽ thử các script đã nhập trước. Khi tắt, script chỉ được dùng nếu không phát được bài hát</string>
     <string name="mod_login">Đăng nhập</string>
     <string name="mod_login_busy">Đang đăng nhập</string>
     <string name="mod_logout">Đăng xuất</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">Tiếp tục sửa</string>
     <string name="mod_editor_unsuitable">Script này quá lớn hoặc đã bị nén nên không sửa được trên điện thoại. Hãy sửa trên máy tính rồi cài lại</string>
     <string name="mod_scripts_title">Script nguồn nhạc</string>
-    <string name="mod_scripts_empty">Nhập script nguồn tùy chỉnh dành cho LX Music. Chúng phát những bài NetEase không phát được. Ứng dụng không kèm sẵn script nào</string>
+    <string name="mod_scripts_empty">Nhập script nguồn tùy chỉnh dành cho LX Music. Chúng phát những bài bình thường không phát được. Ứng dụng không kèm sẵn script nào</string>
     <string name="mod_scripts_file">Nhập từ tệp</string>
     <string name="mod_scripts_url">Nhập từ liên kết</string>
     <string name="mod_script_remove">Xóa script</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Mở trang</string>
     <string name="mod_permission_page">Thêm trang</string>
     <string name="mod_permission_page_desc">Có thể có trang riêng. Mod quyết định nội dung trang còn ứng dụng vẽ ra. Tiêu đề do mod viết, vì vậy đừng bao giờ nhập mật khẩu của ứng dụng khác vào đó</string>
-    <string name="mod_permission_bar">Thêm mục vào Trang chủ, Thư viện và Khám phá</string>
-    <string name="mod_permission_bar_desc">Có thể đặt nút trên thanh tiêu đề của các trang này và tab trong Thư viện và Khám phá. Mục thừa được dồn vào menu và không bao giờ đẩy nút của ứng dụng ra</string>
     <string name="mod_page_password_note">Những gì bạn nhập được gửi cho \"%1$s\". Đừng nhập mật khẩu của ứng dụng khác</string>
 </resources>

@@ -1,10 +1,18 @@
 package moe.ouom.neriplayer.mod
 
+import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.content.Context
+import android.os.Build
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.crash.ModCrashFiles
+import moe.ouom.neriplayer.mod.crash.ModCrashOutcome
+import moe.ouom.neriplayer.mod.crash.ModCrashRecovery
+import moe.ouom.neriplayer.mod.crash.ModCrashReport
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.sandbox.AndroidSandboxConnector
 import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.store.ModDrafts
@@ -29,6 +37,44 @@ private fun modsDirectory(context: Context) = File(context.filesDir, "mods")
 
 /** 安全模式专用：应用其余部分都没有启动，直接改索引，不运行任何模组。读写磁盘，需在后台线程调用 */
 fun disableAllModsOffline(context: Context): Int = disableAllMods(modsDirectory(context))
+
+/**
+ * 上次崩溃是模组弄的就先停用它。[report] 为空表示上次没有留下崩溃报告，这时多半只删一个文件
+ *
+ * 要在模组系统启动之前调用
+ */
+fun settleModCrash(context: Context, report: ModCrashReport?): ModCrashOutcome =
+    ModCrashRecovery(modsDirectory(context)).settle(report) { since -> crashedAfter(context, since) }
+
+/** 系统自己也记着应用是怎么退出的，应用来不及写报告时靠它。只看主进程，脚本和登录页在别的进程里 */
+private fun crashedAfter(context: Context, since: Long): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+    val exits = context.getSystemService(ActivityManager::class.java).getHistoricalProcessExitReasons(context.packageName, 0, 0)
+    return exits.any { it.processName == context.packageName && it.timestamp >= since && it.reason in CRASHES }
+}
+
+private val CRASHES = setOf(ApplicationExitInfo.REASON_CRASH, ApplicationExitInfo.REASON_CRASH_NATIVE)
+
+/** 用户看过上次的崩溃，决定照常启动 */
+fun forgetModCrash(context: Context) {
+    val directory = modsDirectory(context)
+    ModCrashRecovery(directory).forgetSuspects()
+    ModCrashWatch.forgetLast(directory)
+}
+
+/** [report] 那次崩溃时正好在起作用、现在还开着的模组的名字。没有报告的那次用空的名字 */
+fun modsSuspectedIn(context: Context, report: String): List<String> = ModCrashRecovery(modsDirectory(context)).suspects(report)
+
+/** 返回停用了几个，一个也没停成时抛出 [java.io.IOException] */
+fun disableSuspectedMods(context: Context): Int = ModCrashRecovery(modsDirectory(context)).disableSuspects()
+
+/** 在任何模组开始起作用以前调用，不碰磁盘 */
+fun openModCrashClues(context: Context) {
+    ModCrashWatch.open(ModCrashFiles(modsDirectory(context)))
+}
+
+/** 模组系统运行期间一直不返回，见 [ModCrashWatch] */
+suspend fun keepModCrashClues(context: Context) = ModCrashWatch.keep(modsDirectory(context))
 
 internal fun disableAllMods(directory: File): Int {
     val store = ModStore(directory)

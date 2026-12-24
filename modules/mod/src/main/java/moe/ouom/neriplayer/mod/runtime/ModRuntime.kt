@@ -35,13 +35,15 @@ import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.networkCodeOf
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
-import moe.ouom.neriplayer.mod.sandbox.IsolateScript
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 import moe.ouom.neriplayer.mod.trace.ModTraces
@@ -53,11 +55,11 @@ class ModCallException(
     message: String,
     /** 脚本里 error.code 的值。应用自己给出的那几种由界面换成用户看得懂的话 */
     val code: String? = null,
-    /** 出错的是脚本的第几行，从 1 开始 */
-    val line: Int? = null
+    /** 出错的是哪个文件的第几行，从 1 开始 */
+    val at: ScriptPosition? = null
 ) : IOException(message) {
     /** 写进日志时跟在说明后面，编辑器认得这种写法 */
-    internal val place: String get() = line?.let { "\n    at mod.js:$it" }.orEmpty()
+    internal val place: String get() = at?.let { "\n    at $it" }.orEmpty()
 
     /** 缺的是哪项权限 */
     val missing: ModPermission? get() = after(DENIED)?.let(ModPermission::find)
@@ -75,6 +77,12 @@ class ModCallException(
         const val EXPIRED = "account-expired"
         const val RENEWED = "account-renewed"
         const val DECLINED = "declined"
+
+        /** 没有连上对方的服务器，过一会儿可能就好了 */
+        const val NETWORK = "network"
+
+        /** 对方太久没有回答。再试很可能还是要等这么久 */
+        const val TIMEOUT = "timeout"
 
         /** 模组没有写明原因时的说明，写了的话照它写的显示 */
         const val EXPIRED_MESSAGE = "the sign-in has expired, please sign in again"
@@ -124,8 +132,8 @@ internal class ModRuntime(
     @Volatile
     private var checkedAt = Long.MIN_VALUE
 
-    /** 检查 [source] 的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
-    suspend fun check(source: String): String? = checking.withLock {
+    /** 检查 [boot] 里代码的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
+    suspend fun check(boot: IsolateBoot): String? = checking.withLock {
         val answer = CompletableDeferred<String?>()
         val inbox = object : IsolateOutbox {
             override fun message(method: String, payload: String?) {
@@ -138,7 +146,7 @@ internal class ModRuntime(
         }
         lifecycle.withLock {
             checkedAt = now()
-            connected().start(CHECK_ID, IsolateBoot("", listOf(IsolateScript("mod.js", source))), inbox)
+            connected().start(CHECK_ID, boot, inbox)
             watchIdle()
         }
         withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
@@ -285,13 +293,17 @@ internal class ModRuntime(
         sandbox = null
     }
 
-    private fun onSandboxDied() {
+    private fun onSandboxDied(running: Set<String>) {
         scope.launch {
             lifecycle.withLock {
+                // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。几个同时在运行时说不清是谁，这次就都不记
+                val culprit = running.singleOrNull()?.takeIf(sessions::containsKey)
                 sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
                 sessions.clear()
                 sandbox?.close()
                 sandbox = null
+                // 收拾完再说：知道以后马上又调用它的，用的就已经是新的进程
+                culprit?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
             }
         }
     }
@@ -429,8 +441,9 @@ internal class ModRuntime(
             } else {
                 // 脚本没有处理的错误会原样传回来，界面据此告诉用户该打开哪一项、登录哪个平台
                 val code = message.primitive("code")?.contentOrNull?.takeIf(String::isNotEmpty)
-                val line = message.long("line")?.toInt()?.takeIf { it > 0 }
-                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", code, line))
+                val at = message.long("line")?.toInt()?.takeIf { it > 0 }
+                    ?.let { ScriptPosition(message.primitive("file")?.contentOrNull ?: PackPaths.ENTRY, it) }
+                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", code, at))
             }
         }
 
@@ -538,6 +551,7 @@ internal class ModRuntime(
             is ModDeniedException -> ModCallException.DENIED + error.permission.id
             is ModSignedOutException -> ModCallException.SIGNED_OUT + error.platform
             is ModRefusedException -> ModCallException.DECLINED.takeIf { error.byUser }
+            is IOException -> networkCodeOf(error)
             else -> null
         }
     }

@@ -1193,6 +1193,7 @@
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheRoomStore",
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState",
       "moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle",
@@ -1230,7 +1231,10 @@
     "excluded_packages": [
       "moe.ouom.neriplayer.platform.bilibili.api.",
       "moe.ouom.neriplayer.platform.bilibili.auth."
-    ]
+    ],
+    "reasons": {
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+    }
   },
   {
     "name": "platform-bilibili-auth",
@@ -1568,6 +1572,7 @@
       "moe.ouom.neriplayer.data.local.database.store.PlatformPlaylistCacheTrackRecord",
       "moe.ouom.neriplayer.data.model.NeteaseArtistSummary",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthHealth",
       "moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState",
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
@@ -1628,7 +1633,8 @@
       "kotlinx.coroutines.channels.BufferOverflow": "播客订阅变更通知使用有界缓冲避免慢消费者积压",
       "kotlinx.coroutines.flow.MutableSharedFlow": "播客订阅变更需要向多个 ViewModel 广播",
       "kotlinx.coroutines.flow.SharedFlow": "播客订阅变更以只读流暴露给界面层",
-      "kotlinx.coroutines.flow.SharedFlowKt": "构造有界 SharedFlow 所需的协程扩展"
+      "kotlinx.coroutines.flow.SharedFlowKt": "构造有界 SharedFlow 所需的协程扩展",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
     }
   },
   {
@@ -2404,6 +2410,7 @@
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient",
       "moe.ouom.neriplayer.common.logging.NPLogger",
       "moe.ouom.neriplayer.data.model.SongItem",
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo",
       "moe.ouom.neriplayer.data.model.bilibili.playback.ResolvedBiliSong",
       "moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo",
       "moe.ouom.neriplayer.data.model.comments.CommentEmote",
@@ -2425,7 +2432,10 @@
       "org.json.JSONObject"
     ],
     "bridges": {},
-    "descriptor_only": []
+    "descriptor_only": [],
+    "reasons": {
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+    }
   },
   {
     "name": "platform-lyrics-provider",

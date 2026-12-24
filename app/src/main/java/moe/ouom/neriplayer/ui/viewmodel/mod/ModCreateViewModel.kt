@@ -13,14 +13,17 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModIdentity
 import moe.ouom.neriplayer.mod.authoring.ModStarter
-import moe.ouom.neriplayer.mod.authoring.OutlineItem
-import moe.ouom.neriplayer.mod.authoring.OutlineKind
-import moe.ouom.neriplayer.mod.authoring.ScriptOutline
+import moe.ouom.neriplayer.mod.authoring.script.OutlineItem
+import moe.ouom.neriplayer.mod.authoring.script.OutlineKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptOutline
+import moe.ouom.neriplayer.mod.authoring.project.ScriptProject
 import moe.ouom.neriplayer.mod.authoring.icon.ModGlyph
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 新建模组时填的内容。[icon]、[color] 和 [icons] 为空时用起点自己的，[icon] 是空字符串时显示名字的第一个字 */
 internal data class ModCreateForm(
@@ -152,8 +155,8 @@ internal class ModCreateViewModel(
         open = false
     }
 
-    /** 名字和填好的源码。还没填完整时为空 */
-    fun build(): Pair<String, String>? {
+    /** 名字和填好的模组。还没填完整时为空 */
+    fun build(): Pair<String, ModPackage>? {
         val starter = chosen ?: return null
         if (!form.isReady) return null
         val identity = form.identity(starter)
@@ -161,5 +164,9 @@ internal class ModCreateViewModel(
     }
 
     /** 创建以后要改的几处，提前给人看 */
-    fun todos(): List<OutlineItem> = build()?.let { (_, source) -> ScriptOutline.of(source).filter { it.kind == OutlineKind.Todo } }.orEmpty()
+    fun todos(): List<OutlineItem> = build()?.let { (_, code) ->
+        // 清单所在的文件排在最前面
+        ScriptProject.of(code).texts.entries.sortedBy { it.key != PackPaths.ENTRY }
+            .flatMap { ScriptOutline.of(it.value) }.filter { it.kind == OutlineKind.Todo }
+    }.orEmpty()
 }

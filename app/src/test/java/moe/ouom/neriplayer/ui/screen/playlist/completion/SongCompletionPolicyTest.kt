@@ -190,16 +190,6 @@ class SongCompletionPolicyTest {
     }
 
     @Test
-    fun `an old cover steps aside when there is no new one`() {
-        val layers = CoverLayers().apply { show("old") }
-        assertFalse(layers.isLeaving(layers.shown.single()))
-        layers.show("new")
-        assertFalse("the new one covers it", layers.isLeaving(layers.shown.first()))
-        layers.show(null)
-        assertEquals(listOf(true, false), layers.shown.map(layers::isLeaving))
-    }
-
-    @Test
     fun `trying the failed songs again starts counting from zero`() {
         val saved = feed(SongCompletionPhase.SAVED, SongCompletionPhase.SAVED, SongCompletionPhase.SAVED)
         val again = found(null).copy(key = "again", phase = SongCompletionPhase.SAVING, selected = setOf(COVER))
@@ -219,14 +209,6 @@ class SongCompletionPolicyTest {
         )
         assertEquals(listOf("https://n.test/晴天.jpg", "https://b.test/1.jpg"), items.finishedCovers())
         assertEquals(5, List(8) { saved.copy(song = video(it.toLong())) }.finishedCovers().size)
-    }
-
-    @Test
-    fun `an opened row is pushed up only as far as its title`() {
-        assertEquals(0, rowOverflow(top = 100, height = 200, viewportEnd = 400))
-        assertEquals(50, rowOverflow(top = 250, height = 200, viewportEnd = 400))
-        assertEquals("taller than the list", 100, rowOverflow(top = 100, height = 900, viewportEnd = 400))
-        assertEquals("already above the edge", 0, rowOverflow(top = -20, height = 900, viewportEnd = 400))
     }
 
     private fun feed(vararg phases: SongCompletionPhase) =

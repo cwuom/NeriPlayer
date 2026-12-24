@@ -51,8 +51,8 @@ import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.mod.ModHapticPlayer
-import moe.ouom.neriplayer.mod.authoring.ApiEntry
-import moe.ouom.neriplayer.mod.authoring.ScriptScanner
+import moe.ouom.neriplayer.mod.authoring.script.ApiEntry
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.authoring.manual.ApiPart
 import moe.ouom.neriplayer.mod.authoring.manual.ApiRole

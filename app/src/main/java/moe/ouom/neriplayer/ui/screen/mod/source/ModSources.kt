@@ -1,35 +1,48 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.mod.audio.LxPlatform
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.manifest.ModSourceTag
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.common.saveTabOrder
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 
-/** 打开歌单详情。探索页和媒体库的外层各自提供，返回时回到原来的位置 */
-internal val LocalModPlaylistOpener = staticCompositionLocalOf<(ModPlaylist) -> Unit> { {} }
+/** 打开歌单详情。探索页和媒体库的外层各自提供，返回时回到原来的位置；别处为空，歌单就单独开一页 */
+internal val LocalModPlaylistOpener = staticCompositionLocalOf<((ModPlaylist) -> Unit)?> { null }
 
 /**
  * 一个能浏览的来源：模组自己的音源，洛雪脚本支持的某个平台，或者模组放在这里的一个页面
  *
- * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画
+ * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画。[owner] 变了说明模组换了一份或者换了账号，原来取到的内容要重新取。
+ * [places] 是音源用自己的页面代替的那几处，标签还是音源的，位置、登录提示和新建歌单都不变
  */
 internal data class ModSourceEntry(
     val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
-    val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null
+    val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null, val icon: ModIcon? = null,
+    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val owner: String = "",
+    private val places: Map<String, ModPageLink> = emptyMap()
 ) {
+    /** [place] 是媒体库还是探索页。返回 null 时由应用来画 */
+    fun pageAt(place: String): ModPageLink? = page ?: places[place]
+
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
 
@@ -49,16 +62,26 @@ internal class LxSourceNames(val family: String, val platforms: Map<LxPlatform, 
 internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<ModSourceEntry> {
     val usable = mods.filter { it.running && it.isGranted(ModPermission.Source) }
     return usable.mapNotNull { mod ->
-        mod.contributions.source?.let { ModSourceEntry(mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod)) }
+        mod.contributions.source?.let {
+            val places = placesOf(mod)
+            ModSourceEntry(
+                mod.id, it.name, it.methods.toSet() + places.keys.map(PLACE_METHODS::getValue), mod.accountName, login = loginOf(mod), icon = it.icon,
+                // 脚本把同一个写了两遍时只留一个，列表按编号认，重复了会出错
+                kinds = it.kinds.distinctBy(ModListKind::id), tags = it.tags.distinctBy(ModSourceTag::id), owner = mod.contentOwner, places = places
+            )
+        }
     } + lxSources(usable.filter { it.contributions.lxSources.isNotEmpty() }, names)
 }
 
-/** 模组放在媒体库或者探索页里的页面，与音源排在一起，一样能拖动换位置 */
-internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = tabsAt(mods, ModBars.LIBRARY_TAB, MOD_LIBRARY_METHOD) +
-    tabsAt(mods, ModBars.EXPLORE_TAB, EXPLORE_METHOD)
+private fun placesOf(mod: InstalledMod): Map<String, ModPageLink> = PLACE_METHODS.keys.mapNotNull { place ->
+    ModBars.tabs(listOf(mod), place).firstOrNull { it.forSource }?.let { place to ModPageLink(it.modId, it.target) }
+}.toMap()
 
-private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).map { tab ->
-    ModSourceEntry(tabId(tab.modId, place, tab.id), tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target))
+/** 模组放在媒体库或者探索页里的页面，与音源排在一起，一样能拖动换位置 */
+internal fun modPageTabs(mods: List<InstalledMod>): List<ModSourceEntry> = PLACE_METHODS.flatMap { (place, method) -> tabsAt(mods, place, method) }
+
+private fun tabsAt(mods: List<InstalledMod>, place: String, method: String) = ModBars.tabs(mods, place).filterNot { it.forSource }.map { tab ->
+    ModSourceEntry(tabId(tab.modId, place, tab.id), tab.title, setOf(method), page = ModPageLink(tab.modId, tab.target), icon = tab.icon)
 }
 
 private fun tabId(modId: String, place: String, id: String) = "$modId/$place/$id"
@@ -84,19 +107,33 @@ private fun lxSourceNames() = LxSourceNames(
     )
 )
 
+/** 平时就是应用的那一份，测试里可以换掉 */
+internal val shownMods: AppMods
+    @Composable @ReadOnlyComposable
+    get() = LocalSongMenuMods.current ?: AppContainer.mods
+
+/** 模组还没读出来时返回 null */
 @Composable
-internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
-    val mods by AppContainer.mods.manager.mods.collectAsStateWithLifecycle()
+internal fun rememberModSources(vararg methods: String): List<ModSourceEntry>? {
+    val installed by shownMods.manager.steadyMods.collectAsStateWithLifecycle()
     val names = lxSourceNames()
-    return remember(mods, names.family) { (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
+    return remember(installed, names.family) {
+        installed?.let { mods -> (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
+    }
 }
 
-/** 按用户排的顺序。顺序还没读出来时返回 null，免得先打开一个排在后面的来源 */
+/** 上次读到的顺序，再次进入页面时先用它，模组的标签从第一帧就在 */
+@Volatile
+private var lastModSourceOrder: List<String>? = null
+
+/** 按用户排的顺序。还没读出来时返回 null，免得先打开一个排在后面的来源 */
 @Composable
 internal fun rememberOrderedModSources(vararg methods: String): List<ModSourceEntry>? {
     val sources = rememberModSources(*methods)
-    val order by AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
-    return remember(sources, order) { order?.let { modSourcesInOrder(sources, it) } }
+    val saved = AppContainer.settingsRepo.sourceOrders
+    val order by remember(saved) { saved.modSourceOrderFlow.onEach { lastModSourceOrder = it } }
+        .collectAsStateWithLifecycle(initialValue = remember { lastModSourceOrder })
+    return remember(sources, order) { order?.let { saved -> sources?.let { modSourcesInOrder(it, saved) } } }
 }
 
 /** 用户排过的在前面，后来安装的接在末尾 */
@@ -115,12 +152,13 @@ internal suspend fun saveModSourceOrder(visible: List<String>): Boolean = saveTa
     AppContainer.settingsRepo.sourceOrders.setModSourceOrder(modSourceOrderAfterReorder(installed, order, visible))
 }
 
-/** 来源都出自同一个模组时，标签直接用它的名字；不止一个模组才合成一个标签 */
-@Composable
-internal fun modSourceTabLabel(sources: List<ModSourceEntry>): String =
-    sources.map { it.family }.distinct().singleOrNull() ?: stringResource(CoreCommonR.string.mod_source)
-
 private const val SEARCH_METHOD = "search"
 private const val EXPLORE_METHOD = "explore"
 internal val ModExploreMethods = arrayOf(SEARCH_METHOD, EXPLORE_METHOD)
-internal const val MOD_LIBRARY_METHOD = "playlists"
+private const val PLAYLISTS_METHOD = "playlists"
+
+/** 页面放在那里时，当成能做这件事的音源来对待 */
+private val PLACE_METHODS = mapOf(ModBars.LIBRARY_TAB to PLAYLISTS_METHOD, ModBars.EXPLORE_TAB to EXPLORE_METHOD)
+
+/** 有其中一个就在媒体库里占一个标签 */
+internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists", "radio")

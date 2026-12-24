@@ -7,6 +7,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import moe.ouom.neriplayer.core.player.service.notification.FlymeStatusBarLyricSupport
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.lyrics.script.ChineseScript
 import moe.ouom.neriplayer.util.platform.supportsTabletNavigationBarHiding
 
 /** `status_bar_lyrics_enabled`，定义见 AutoSettingsSchema.lyrics.statusBarLyrics。 */
@@ -30,9 +31,15 @@ internal val retiredSettingKeys: Set<String> = setOf("always_use_new_tab_style")
 private val staticUnavailableSettingKeys: Set<String> =
     resolveUnavailableSettingKeys(FlymeStatusBarLyricSupport.isSupported) + retiredSettingKeys
 
-internal fun unavailableSettingKeysForDevice(tabletNavigationBarHidingSupported: Boolean): Set<String> =
-    if (tabletNavigationBarHidingSupported) staticUnavailableSettingKeys
-    else staticUnavailableSettingKeys + AutoSettingsSchema.general.hideTabletNavigationBar.key
+internal fun unavailableSettingKeysForDevice(
+    tabletNavigationBarHidingSupported: Boolean,
+    readsChinese: Boolean = true
+): Set<String> = buildSet {
+    addAll(staticUnavailableSettingKeys)
+    if (!tabletNavigationBarHidingSupported) add(AutoSettingsSchema.general.hideTabletNavigationBar.key)
+    // 系统语言里没有中文时，不知道歌词该转成简体还是繁体
+    if (!readsChinese) add(AutoSettingsSchema.display.lyricChineseConversionEnabled.key)
+}
 
 @Composable
 internal fun rememberUnavailableSettingKeys(): Set<String> {
@@ -45,5 +52,6 @@ internal fun rememberUnavailableSettingKeys(): Set<String> {
     val supported = supportsTabletNavigationBarHiding(
         configuration.smallestScreenWidthDp, configuration.uiMode, isAutomotive
     )
-    return remember(supported) { unavailableSettingKeysForDevice(supported) }
+    val readsChinese = remember(context, configuration) { ChineseScript.forReader(context) != null }
+    return remember(supported, readsChinese) { unavailableSettingKeysForDevice(supported, readsChinese) }
 }

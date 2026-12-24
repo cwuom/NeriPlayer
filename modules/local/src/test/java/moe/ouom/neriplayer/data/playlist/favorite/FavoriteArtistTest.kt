@@ -13,6 +13,7 @@ class FavoriteArtistTest {
 
         assertEquals(listOf("neteaseArtist", "biliArtist", "youtubeMusicArtist"), sources.filter(::isArtistFavoriteSource))
         assertEquals(listOf("netease", "bilibili", "youtubeMusic"), sources.filterNot(::isArtistFavoriteSource))
+        assertEquals(listOf("mod-artist:a.b"), listOf("mod-artist:a.b", "mod-album:a.b", "mod-playlist:a.b").filter(::isArtistFavoriteSource))
     }
 
     @Test

@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.core.player.watchdog.PlaybackProgressTicker
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.lyrics.lyricon.LyriconManager
 
@@ -193,7 +194,7 @@ internal class PlaybackProgressUpdates(
         playbackStartupWatchdog.resetRecoveryAttempts()
         // 解析成功不代表能解码，只有真正出声才结束连续失败计数
         playbackAttempt.resetPlayFailures()
-        urlRefresh.resetBiliHttpErrorRefresh()
+        urlRefresh.resetHttpErrorRefresh()
         playbackStartupWatchdog.cancel(reason = "position_advanced")
         PlaybackTransitionWakeLock.release(playbackRequestToken, "position_advanced")
         playbackStatsOwner.onPlayingChanged(true, "progress_position_advanced", writesEnabled = initialized)
@@ -206,7 +207,7 @@ internal class PlaybackProgressUpdates(
     }
 
     private fun readProgressDuration(): Long {
-        val durationMs = readPlayerDurationOrFallback()
+        val durationMs = currentSongFlow.value.fixedTimeMs(readPlayerDurationOrFallback())
         if (durationMs > 0L) playbackProgressOwner.setDuration(durationMs)
         return durationMs
     }

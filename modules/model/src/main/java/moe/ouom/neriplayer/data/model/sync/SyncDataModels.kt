@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.protobuf.ProtoNumber
+import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.playlist.LEGACY_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.stableKey
@@ -267,8 +268,30 @@ data class SyncTrackStat(
     @ProtoNumber(13) val albumId: Long = 0L,
     @ProtoNumber(14) val counterBaseListenMs: Long = 0L,
     @ProtoNumber(15) val counterBasePlayCount: Int = 0,
-    @ProtoNumber(16) val counterShards: List<SyncPlaybackCounterShard> = emptyList()
+    @ProtoNumber(16) val counterShards: List<SyncPlaybackCounterShard> = emptyList(),
+    @ProtoNumber(17) val moods: List<SyncTrackMood> = emptyList()
 )
+
+/**
+ * 一首歌在某个来源下的情绪，跟着它的收听统计一起同步。
+ *
+ * 旧版本不认识这个字段，读到时直接跳过；它们改写这条统计会把它丢掉，下次由认识的设备补上。
+ */
+@Serializable
+data class SyncTrackMood(
+    @ProtoNumber(1) val source: String = "",
+    /** 情绪与占比，和本地记录用同一种紧凑文本 */
+    @ProtoNumber(2) val moods: String = "",
+    /** 换行分隔的原文标签 */
+    @ProtoNumber(3) val tags: String = "",
+    @ProtoNumber(4) val bpm: Int? = null,
+    /** 平台结论取自哪首曲目，本地分析为 null */
+    @ProtoNumber(5) val subject: String? = null,
+    @ProtoNumber(6) val revision: Int = 0
+) {
+    /** 这一版应用自己也会产出这样的结论。来源认不出来，或者出自更新的版本时，只带着它，留给升级后的版本处理 */
+    val isUnderstood: Boolean get() = InsightSource.fromStorageKey(source)?.let { revision <= it.revision } == true
+}
 
 @Serializable
 data class SyncPlaybackStatBucket(

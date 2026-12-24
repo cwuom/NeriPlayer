@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.persistence
 
+import moe.ouom.neriplayer.data.model.extension.ModBadge
+import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
 import org.junit.Assert.assertEquals
@@ -67,7 +69,8 @@ class PersistedSongItemChannelInferenceTest {
             originalLyric = "base", originalTranslatedLyric = "base translation", localFileName = "a.flac",
             localFilePath = "/music/a.flac", channelId = "netease", audioId = "audio", subAudioId = "sub",
             playlistContextId = "playlist", streamUrl = "https://stream", matchedRomanizedLyric = "romanized",
-            originalRomanizedLyric = "base romanized", lyricSyncRevision = 3, lyricSyncEdited = true
+            originalRomanizedLyric = "base romanized", lyricSyncRevision = 3, lyricSyncEdited = true,
+            modInfo = ModSongInfo(albumId = "9", badges = listOf(ModBadge("SQ")))
         )
 
         assertEquals(stored, stored.toSongItem().toPersistedSongItem())

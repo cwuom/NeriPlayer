@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.ui.component.overlay.drawHairline
 import moe.ouom.neriplayer.ui.component.overlay.sheetHairlineColor
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.ModSettingRows
+import moe.ouom.neriplayer.ui.screen.mod.page.modContent
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 private val RowIconSize = 22.dp
@@ -72,7 +73,12 @@ internal class ModAskCards(val inset: Dp, val color: Color, val corner: Dp) {
 
     companion object {
         val Box: ModAskCards
-            @Composable get() = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f).let { color -> remember(color) { ModAskCards(0.dp, color, 16.dp) } }
+            @Composable get() = box(0.dp)
+
+        /** 有内容块时正文两边放宽了，卡片跟着往里让 */
+        @Composable
+        fun box(inset: Dp): ModAskCards =
+            MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f).let { color -> remember(color, inset) { ModAskCards(inset, color, 16.dp) } }
 
         val Sheet: ModAskCards
             @Composable get() {
@@ -88,17 +94,28 @@ internal class ModAskCards(val inset: Dp, val color: Color, val corner: Dp) {
 internal fun ModAskContent(
     state: ModAskState, cards: ModAskCards, scroll: LazyListState, modifier: Modifier = Modifier, picture: ModDialogImage? = null,
     centered: Boolean = false, onPick: (ModDialogItem) -> Unit
-) = Column(modifier) {
+) = Column(modifier.then(state.dialog.owner?.let { Modifier.modContent(it.id) } ?: Modifier)) {
     if (state.searchable) NeriSearchField(
         state.query, { state.query = it }, stringResource(CoreCommonR.string.mod_dialog_search),
         Modifier.fillMaxWidth().padding(horizontal = cards.inset).padding(bottom = 10.dp)
     )
+    val page = state.page
+    if (page == null) ModAskList(state, null, cards, scroll, picture, centered, onPick)
+    else ModAskPageBox(state, page, scroll) { blocks -> ModAskList(state, blocks, cards, scroll, picture, centered, onPick) }
+}
+
+@Composable
+private fun ModAskList(
+    state: ModAskState, blocks: ModAskScene?, cards: ModAskCards, scroll: LazyListState, picture: ModDialogImage?, centered: Boolean,
+    onPick: (ModDialogItem) -> Unit
+) {
     val query = state.query
     val rows = remember(state, query) { state.rows(query) }
     LazyColumn(Modifier.fillMaxWidth(), scroll, contentPadding = PaddingValues(bottom = 4.dp)) {
         if (query.isBlank()) {
             if (picture != null) item(key = "picture") { ModAskListPicture(picture, cards) }
             if (state.dialog.message.isNotBlank()) item(key = "message") { ModAskMessage(state.dialog.message, cards, centered, spaced = !state.plain) }
+            if (blocks != null) askBlocks(blocks)
         }
         items(rows, key = ModAskRow::key, contentType = { it::class }) { row ->
             when (row) {

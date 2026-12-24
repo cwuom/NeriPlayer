@@ -13,6 +13,7 @@
 
 - 源码：`src/main/java/moe/ouom/neriplayer/mod`
 - `manifest`：读脚本开头的清单，定义权限和模组能登记的内容
+- `pack`：由几个文件组成的模组：读写 ZIP，核对路径、大小和摘要，取翻译
 - `engine`：QuickJS 的 JNI 封装；C 代码在 `src/main/cpp`，QuickJS-ng 在 `src/main/cpp/third_party`
 - `sandbox`：独立进程里运行脚本的一侧，不含任何权限判断
 - `runtime`：主进程这一侧的会话、超时、闲置关闭和日志
@@ -29,6 +30,7 @@
 - 第 1 级接口只增不改，公开的名字登记在 `src/test/resources/api-level-1.txt`，删掉任何一行测试都会失败
 - 新增能力时要同时改：`neri.js` 的 `FEATURES`、`neri-mod.d.ts`、补全用的 `api.json`、`docs/mod/guide.md`，并加一个示例
 - 新增权限时要在 `ModPermission` 里登记，并在 `:app` 的 `ModPermissionText` 写一句用户看得懂的说明
+- 新建模组的起点在 `src/main/assets/mod/starters`，每个一个文件夹。由几个文件组成的要在 `files.json` 里列出来，漏了测试会失败。`//zh `、`//en ` 开头的行和 `{{中文|English}}` 按界面语言留下一种
 - 自带模组以 `neri.` 开头，在 `BundledMods.IDS` 登记顺序
 
 ### 测试
@@ -50,6 +52,7 @@
 
 - Sources: `src/main/java/moe/ouom/neriplayer/mod`
 - `manifest`: reads the header of a script and defines permissions and everything a mod can register
+- `pack`: mods made of several files: reads and writes ZIPs, checks paths, sizes and digests, and finds translations
 - `engine`: the JNI wrapper around QuickJS. C code is in `src/main/cpp`, QuickJS-ng in `src/main/cpp/third_party`
 - `sandbox`: the side that runs scripts in a separate process. It makes no permission decisions
 - `runtime`: sessions, timeouts, idle shutdown and logs on the main-process side
@@ -66,6 +69,7 @@
 - API level 1 only grows. Public names are recorded in `src/test/resources/api-level-1.txt`, and removing a line fails the tests
 - A new capability needs `FEATURES` in `neri.js`, `neri-mod.d.ts`, `api.json` for completion, `docs/mod/guide.md` and an example
 - A new permission goes into `ModPermission`, with a sentence users can understand in `ModPermissionText` in `:app`
+- Starting points of the New mod page are folders in `src/main/assets/mod/starters`. Those with several files are listed in `files.json`, and a test fails when one is missing there. Of lines that begin with `//zh ` or `//en ` and of `{{中文|English}}` only one language is kept
 - Bundled mods start with `neri.` and are listed in `BundledMods.IDS`
 
 ### Tests

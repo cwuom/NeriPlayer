@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
+import moe.ouom.neriplayer.core.mod.source.SavedSource
 import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
@@ -71,6 +72,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modSourceName
 
 @Composable
 internal fun LocalArtistSearchAndSortRow(
@@ -317,7 +319,7 @@ internal fun favoriteSourceSearchAliases(source: String): List<String> {
         FAVORITE_SOURCE_NETEASE_ARTIST -> listOf("Netease", "网易云", "Artist", "歌手")
         FAVORITE_SOURCE_BILI_ARTIST -> listOf("Bilibili", "哔哩哔哩", "B站", "UP主", "歌手")
         FAVORITE_SOURCE_YOUTUBE_ARTIST -> listOf("YouTube", "YouTube Music", "Artist", "歌手", "频道")
-        else -> listOf(source)
+        else -> listOf(SavedSource.of(source)?.let { modSourceName(it.modId) } ?: source)
     }
 }
 

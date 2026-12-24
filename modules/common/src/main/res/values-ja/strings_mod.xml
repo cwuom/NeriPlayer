@@ -14,7 +14,7 @@
     <string name="mod_install_file">ファイルから</string>
     <string name="mod_install_url">リンクから</string>
     <string name="mod_status_halted">エラーが続いたため停止しました</string>
-    <string name="mod_halted_message">このModは何度もタイムアウトしたか、メモリを使いすぎたため停止しました：%1$s</string>
+    <string name="mod_halted_message">このModは何度もエラーを起こしたためオフにしました：%1$s</string>
     <string name="mod_kind_lx">LX Music音源</string>
     <string name="mod_not_installed">このModはもうインストールされていません</string>
     <string name="mod_settings_title">Modの設定</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">検索結果の調整</string>
     <string name="mod_permission_search_desc">検索した内容を見ることができ、検索語の変更や、結果の絞り込みと並べ替えもできます。インターネットに接続できるModは、これらをModのサーバーに送信できます</string>
     <string name="mod_permission_menu">メニュー項目の追加</string>
-    <string name="mod_permission_menu_desc">再生画面の「その他」メニューに操作を追加します</string>
     <string name="mod_permission_toast">メッセージの表示</string>
     <string name="mod_permission_toast_desc">Modの名前付きで短いメッセージを表示します</string>
     <string name="mod_permission_background">動く背景の変更</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">更新</string>
     <string name="mod_installed">「%1$s」をインストールしました</string>
     <string name="mod_installed_with_error">「%1$s」をインストールしましたが、実行に失敗しました。詳しくはログを確認してください</string>
-    <string name="mod_url_hint">スクリプトファイルのhttpsリンクを入力してください。先に権限を表示し、確認するまで何も実行しません</string>
+    <string name="mod_url_hint">Modのhttpsリンクを入力してください。ZIPでも.jsファイルでも使えます。先に権限を表示し、確認するまで何も実行しません</string>
     <string name="mod_url_load">読み込む</string>
     <string name="mod_url_must_be_https">httpsのリンクのみ対応しています</string>
     <string name="mod_load_failed">完了できませんでした：%1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">ログはまだありません</string>
     <string name="mod_logs_copy">コピー</string>
     <string name="mod_lx_always">LX Music音源を優先</string>
-    <string name="mod_lx_always_desc">オンにすると、NetEaseの曲は取り込んだスクリプトを先に試します。オフの場合は、NetEaseで再生できないときのみ使います</string>
+    <string name="mod_lx_always_desc">オンにすると、取り込んだスクリプトを先に試します。オフの場合は、曲を再生できないときのみ使います</string>
     <string name="mod_login">ログイン</string>
     <string name="mod_login_busy">ログイン中</string>
     <string name="mod_logout">ログアウト</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">編集を続ける</string>
     <string name="mod_editor_unsuitable">このスクリプトは大きすぎるか圧縮されているため、スマホでは編集できません。パソコンで変更してから、もう一度インストールしてください</string>
     <string name="mod_scripts_title">音源スクリプト</string>
-    <string name="mod_scripts_empty">LX Music用のカスタム音源スクリプトを取り込めます。NetEaseで再生できない曲を再生します。アプリにスクリプトは付属しません</string>
+    <string name="mod_scripts_empty">LX Music用のカスタム音源スクリプトを取り込めます。通常は再生できない曲を再生します。アプリにスクリプトは付属しません</string>
     <string name="mod_scripts_file">ファイルから取り込む</string>
     <string name="mod_scripts_url">リンクから取り込む</string>
     <string name="mod_script_remove">スクリプトを削除</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">ページを開く</string>
     <string name="mod_permission_page">ページの追加</string>
     <string name="mod_permission_page_desc">独自のページを持てます。内容はModが決め、表示はアプリが行います。タイトルはModが書いたものなので、他のアプリのパスワードは絶対に入力しないでください</string>
-    <string name="mod_permission_bar">ホーム、ライブラリ、「探索」への項目の追加</string>
-    <string name="mod_permission_bar_desc">これらの画面のタイトルバーにボタンを、ライブラリと「探索」にタブを追加できます。多すぎる分はメニューにまとめられ、アプリ自体のボタンが押し出されることはありません</string>
     <string name="mod_page_password_note">入力した内容は%1$sに渡されます。他のアプリのパスワードは入力しないでください</string>
 </resources>

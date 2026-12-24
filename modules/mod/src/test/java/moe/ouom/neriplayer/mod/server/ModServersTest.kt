@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -86,6 +87,19 @@ class ModServersTest {
         assertEquals("200 \"quoted\"", answer("/text"))
         assertEquals("204 ", answer("/quiet") { delete() })
         assertEquals("404 there is nothing here", answer("/quiet"))
+    }
+
+    /** 整个网站放在包里时，脚本只说在哪个文件夹 */
+    @Test
+    fun aWebsiteComesStraightFromThePackage() = runBlocking {
+        val code = ModPackage.ofScript(neri("neri.server.listen({ port: $port, onRequest: ({ path }) => ({ file: 'www' + (path === '/' ? '/index.html' : path) }) })", "permission server"))
+        harness.keepServers()
+        harness.install(code.asPackage().with("www/index.html", "<h1>你好</h1>").with("www/app.js", "'use strict'"))
+        opened()
+        send("/").use { assertEquals("text/html; charset=utf-8" to "<h1>你好</h1>", it.header("Content-Type") to it.body.string()) }
+        send("/app.js").use { assertEquals("text/javascript; charset=utf-8", it.header("Content-Type")) }
+        assertEquals("404 there is no file 'www/none.css'", answer("/none.css"))
+        assertEquals("the rest of the package can be reached only as the script says", 404, send("/%2e%2e/mod.js").use { it.code })
     }
 
     @Test

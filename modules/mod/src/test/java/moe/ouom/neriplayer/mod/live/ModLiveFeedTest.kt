@@ -17,6 +17,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
@@ -123,7 +124,7 @@ class ModLiveFeedTest {
 
     @Test
     fun aListenerThatKeepsFailingIsLeftAloneUntilTheScriptChanges() = runTest {
-        answer = { throw ModCallException("frame.bans is undefined", line = 7) }
+        answer = { throw ModCallException("frame.bans is undefined", at = ScriptPosition("mod.js", 7)) }
         follow()
         mods.value = listOf(mod("a", ModLiveSpec()))
         advanceTimeBy(5_000)

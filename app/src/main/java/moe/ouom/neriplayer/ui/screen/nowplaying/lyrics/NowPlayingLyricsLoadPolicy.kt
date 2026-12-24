@@ -11,11 +11,14 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsPreparationCache
+import moe.ouom.neriplayer.ui.component.lyrics.buildPreparedAdvancedLyrics
+import moe.ouom.neriplayer.ui.component.lyrics.inScript
 import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
+import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 internal fun resolvePreferredNeteaseLyricSongId(song: SongItem?): Long? {
@@ -45,6 +48,25 @@ internal data class LoadedLyricsState(
     var advancedLyricsPreparation = AdvancedLyricsPreparationCache()
         private set
 
+    // 跟着快照一起留下，重开播放页不用再转一遍，高级歌词也能接着用排好的版
+    private var converted: ConvertedLyrics? = null
+
+    fun inScript(converter: ChineseScriptConverter): LoadedLyricsState =
+        converted?.takeIf { it.converter === converter }?.state
+            ?: convertedBy(converter).also { converted = ConvertedLyrics(converter, it) }
+
+    // rawLyrics 留着原文：高级歌词要先解析它，解析完才换字形
+    private fun convertedBy(converter: ChineseScriptConverter): LoadedLyricsState = copy(
+        lyrics = converter.convert(lyrics),
+        translatedLyrics = converter.convert(translatedLyrics),
+        plainLyrics = converter.convert(plainLyrics),
+        plainTranslatedLyrics = converter.convert(plainTranslatedLyrics)
+    ).also {
+        it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) { input ->
+            buildPreparedAdvancedLyrics(input).inScript(converter)
+        }
+    }
+
     /** 换上逐词时间。新歌词排好版之前继续显示原来的，同一份歌词不能闪成空白 */
     fun withWordTimes(aligned: AlignedLyrics): LoadedLyricsState {
         // 单独给了翻译或者清空过翻译时，原文里自带的那份一直不显示
@@ -60,9 +82,13 @@ internal data class LoadedLyricsState(
             plainLyrics = timed.flattenWordTimedEntries(),
             plainTranslatedLyrics = aligned.follow(plainTranslatedLyrics),
             embeddedPhoneticLyrics = aligned.follow(embeddedPhoneticLyrics)
-        ).also { it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) }
+        ).also {
+            it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation)
+        }
     }
 }
+
+private class ConvertedLyrics(val converter: ChineseScriptConverter, val state: LoadedLyricsState)
 
 internal fun LoadedLyricsState.effectivePhoneticLyrics(): List<LyricEntry> =
     resolveEffectivePhoneticLyrics(rawPhoneticLyrics, phoneticLyrics, embeddedPhoneticLyrics)

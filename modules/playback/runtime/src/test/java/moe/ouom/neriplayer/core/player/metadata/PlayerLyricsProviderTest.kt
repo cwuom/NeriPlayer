@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.network.http.isTransientHttp2StreamReset
@@ -207,6 +208,8 @@ class PlayerLyricsProviderTest {
 
         assertTrue(shouldTryPreferredLyricSource(remoteSong, LyricSourcePreference.Kugou))
         assertFalse(shouldTryPreferredLyricSource(remoteSong, LyricSourcePreference.Automatic))
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "one").toSong("Night", "radio.test", null)
+        assertFalse(shouldTryPreferredLyricSource(station, LyricSourcePreference.Kugou))
         assertFalse(
             shouldTryPreferredLyricSource(
                 remoteSong.copy(matchedLyric = ""),

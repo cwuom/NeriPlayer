@@ -758,6 +758,16 @@ object AutoSettingsSchema {
             ui = SettingUiType.None
         )
         val modSourceOrder = autoSetting(titleRes = CoreCommonR.string.mod_source)
+
+        // 开关在首页设置里，和内置的分区排在一起
+        @AutoSetting(
+            key = "mod_home_hidden",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 84,
+            ui = SettingUiType.None
+        )
+        val modHomeHidden = autoSetting(titleRes = CoreCommonR.string.mod_source)
     }
 
     /*
@@ -1042,6 +1052,21 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.lyrics_translation_use_phonetic,
             descriptionRes = CoreCommonR.string.lyrics_translation_use_phonetic_desc,
             icon = AutoSettingIcon.RecordVoiceOver
+        )
+
+        @AutoSetting(
+            key = "lyric_chinese_conversion_enabled",
+            type = SettingValueType.Boolean,
+            defaultBoolean = false,
+            order = 150,
+            ui = SettingUiType.Switch
+        )
+        val lyricChineseConversionEnabled = autoSwitchSetting(
+            key = "lyric_chinese_conversion_enabled",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_lyric_chinese_conversion,
+            descriptionRes = CoreCommonR.string.settings_lyric_chinese_conversion_desc,
+            icon = AutoSettingIcon.Translate
         )
     }
 

@@ -196,6 +196,29 @@ class ExternalLyricOutputOwnerTest {
     }
 
     @Test
+    fun `every surface shows the reader's script while the alignment still hears the original`() {
+        port.song = song
+        port.positionMs = 2_500L
+        port.externalBluetoothLyricsEnabled = true
+        port.externalBluetoothTranslationEnabled = true
+        port.lyricsResult = lyrics
+        port.translationsResult = listOf(LyricEntry(text = "second in Chinese", startTimeMs = 2_000L, endTimeMs = 4_000L))
+        port.aligned = CompletableDeferred()
+        port.readerScript = String::uppercase
+
+        owner.syncLyrics(song)
+        scheduler.advanceUntilIdle()
+        assertEquals("SECOND", owner.lyricLine.value)
+        assertEquals("SECOND IN CHINESE", owner.translatedLyricLine.value)
+
+        port.aligned.complete(alignedLyrics)
+        scheduler.advanceUntilIdle()
+        assertEquals(alignedLyrics.lyrics.map { it.copy(text = it.text.uppercase()) }, owner.lyrics)
+        assertEquals("FIRST", owner.lyricLine.value)
+        assertEquals(listOf(lyrics.sortedBy { it.startTimeMs }), port.alignmentRequests)
+    }
+
+    @Test
     fun `translations that arrive after the alignment follow the new times`() {
         port.song = song
         port.positionMs = 2_500L
@@ -844,11 +867,20 @@ class ExternalLyricOutputOwnerTest {
 
         var aligned: CompletableDeferred<AlignedLyrics?> = CompletableDeferred(value = null)
         val alignmentOffsets = mutableListOf<Long>()
+        val alignmentRequests = mutableListOf<List<LyricEntry>>()
+        var readerScript: (String) -> String = { it }
+
+        override fun inReaderScript(lyrics: List<LyricEntry>): List<LyricEntry> =
+            lyrics.map { it.copy(text = readerScript(it.text)) }
+
         override suspend fun alignedLyrics(
             song: SongItem,
             lyrics: List<LyricEntry>,
             lyricOffsetMs: () -> Long
-        ): AlignedLyrics? = aligned.await().also { alignmentOffsets += lyricOffsetMs() }
+        ): AlignedLyrics? {
+            alignmentRequests += lyrics
+            return aligned.await().also { alignmentOffsets += lyricOffsetMs() }
+        }
     }
 
     private val lyrics = listOf(

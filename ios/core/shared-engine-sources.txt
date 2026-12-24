@@ -1,0 +1,21 @@
+# 与安卓共用、又要用到引擎或 JDK 的源码。编进这个模块才看得到里面的 internal, 路径相对仓库根目录
+app/src/main/java/moe/ouom/neriplayer/core/mod/AppModLive.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/ModReporting.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/SongCorrections.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/signal/ModStates.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/source/SavedTargets.kt
+app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/mod/ModLiveStrips.kt
+app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/mod/ModSearchWords.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/local/playlist/favorites/ServerFavorite*.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/playlist/favorite/FavoriteArtist.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/SongUrlResult.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/playlist/FavoritePlaylist.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/subsonic/api/SubsonicClient.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/subsonic/api/SubsonicCoverReference.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/subsonic/api/SubsonicException.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/subsonic/repository/*.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/output/ModLyricLineFeed.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/LyricLineIndex.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/ModLyricChanges.kt
+modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/mods/ModFailureGate.kt
+!modules/platform/src/main/java/moe/ouom/neriplayer/platform/subsonic/repository/SubsonicBrowseRoomStore.kt

@@ -526,13 +526,14 @@ internal class DownloadTaskStore(
         songKey: String,
         status: DownloadStatus,
         expectedAttemptId: Long? = null,
-        failureReason: DownloadFailureReason? = null
+        failureReason: DownloadFailureReason? = null,
+        failureMessage: String? = null
     ): Boolean {
         if (status != DownloadStatus.WAITING_NETWORK) {
             clearProgressPublishState(songKey)
         }
         return updateTask(songKey, expectedAttemptId) { task ->
-            task.withStatus(status, failureReason)
+            task.withStatus(status, failureReason, failureMessage)
         }.also { applied ->
             NPLogger.d(
                 "DownloadTaskStore",
@@ -824,9 +825,11 @@ internal class DownloadTaskStore(
 /** 只有等待网络保留进度，只有失败保留原因 */
 internal fun DownloadTask.withStatus(
     status: DownloadStatus,
-    failureReason: DownloadFailureReason?
+    failureReason: DownloadFailureReason?,
+    failureMessage: String? = null
 ): DownloadTask = copy(
     status = status,
     progress = progress.takeIf { status == DownloadStatus.WAITING_NETWORK },
-    failureReason = failureReason.takeIf { status == DownloadStatus.FAILED }
+    failureReason = failureReason.takeIf { status == DownloadStatus.FAILED },
+    failureMessage = failureMessage.takeIf { status == DownloadStatus.FAILED }
 )

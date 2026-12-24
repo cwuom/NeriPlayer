@@ -72,6 +72,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeScreen
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeStage
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeStageState
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomePlaylistListScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomeSongListScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomePodcastListScreen
@@ -243,6 +245,9 @@ class HomeHostRuntimeState {
     val playlistSectionGridStates = mutableMapOf<NeteaseHomePlaylistSource, LazyGridState>()
     /** 播客栏目页离开 Composition 后继续保留各栏目的滚动位置。 */
     val podcastSectionListStates = mutableMapOf<NeteaseHomePodcastSource, LazyListState>()
+
+    /** 模组换掉首页时用到的状态 */
+    internal val stage = HomeStageState()
 }
 
 /**
@@ -365,7 +370,7 @@ internal fun HomeHostScreen(
             // 直接回首页而不是逐级返回，首页滚动位置仍按原逻辑恢复
             skipDetailCloseAnimation = false
             selected = null
-        } else {
+        } else if (!runtimeState.stage.scrollToTop()) {
             clearPendingHomeScrollRestore()
             scrollMainTabToTop(runtimeState.topAppBarState) {
                 gridState.scrollToTopForReselect()
@@ -479,14 +484,11 @@ internal fun HomeHostScreen(
             }
             renderScene(sceneMotion, current.navigationDepth) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    if (current == null) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clipMainTabDetailCloseRoot(
-                                    detailCloseRootRevealFraction
-                                )
-                        ) {
+                    if (current == null) HomeStage(
+                        runtimeState.stage, offlineMode, onOpenSettings = { onOpenHomeSettings(SettingsPage.Personalization) },
+                        pageModifier = Modifier.clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
+                    ) {
+                        Box(Modifier.fillMaxSize().clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)) {
                             HomeScreen(
                                 onOpenLanguageSettings = { onOpenHomeSettings(SettingsPage.Language) },
                                 onOpenGeneralSettings = { onOpenHomeSettings(SettingsPage.General) },

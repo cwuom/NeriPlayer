@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.mod
 
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModIcon
@@ -11,7 +12,9 @@ import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.mod.manifest.ModSetting
 import moe.ouom.neriplayer.mod.manifest.ModSettingType
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.mod.manifest.ModWebLogin
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginWay
@@ -35,7 +38,11 @@ class ModManagementRulesTest {
         InstalledMod(manifest(*permissions), sha256 = "", enabled = true, grants = grants, contributions = contributions)
 
     private fun preview(vararg permissions: String, installed: InstalledMod? = null) =
-        ModInstallPreview(manifest(*permissions), script = "", sha256 = "new", installed = installed)
+        ModInstallPreview(manifest(*permissions), ModPackage.ofScript(""), installed)
+
+    private fun songOf(channel: String) = ModSubject.Song(SongItem(1, "晴天", "", "", 0, 1, null, channelId = channel, audioId = "1"))
+
+    private val localSong = ModSubject.Song(SongItem(1, "晴天", "", "", 0, 1, null, mediaUri = "file:///music/a.mp3", localFilePath = "/music/a.mp3"))
 
     @Test
     fun highRiskPermissionsAreNeverTickedForTheUser() {
@@ -57,7 +64,7 @@ class ModManagementRulesTest {
         val lx = ModManifestParser.parse("/*!\n * @name demo\n */")
         assertEquals(ModPermissionRisk.High, modPermissionRisk(lx, ModPermission.Network))
         assertEquals(ModPermissionRisk.Medium, modPermissionRisk(manifest("network a.com"), ModPermission.Network))
-        assertEquals(lx.requestedPermissions, defaultModGrants(ModInstallPreview(lx, "", "", null)))
+        assertEquals(lx.requestedPermissions, defaultModGrants(ModInstallPreview(lx, ModPackage.ofScript(""), null)))
     }
 
     @Test
@@ -72,17 +79,17 @@ class ModManagementRulesTest {
         val all = arrayOf("source", "account", "network a.com", "ui.menu")
         val granted = installed(*all, grants = setOf("source", "account", "ui.menu"), contributions = contributions)
         assertEquals(1, modLoginSources(listOf(granted)).size)
-        val entry = modMenuEntries(listOf(granted), "netease").single()
+        val entry = modMenuEntries(listOf(granted), songOf("netease")).single()
         assertEquals("Menu", entry.title)
         assertNotNull(entry.icon)
         assertEquals("a broken icon falls back to the usual one", listOf("Menu" to true, "Broken" to false),
-            modMenuEntries(listOf(granted), "local").map { it.title to (it.icon != null) })
+            modMenuEntries(listOf(granted), localSong).map { it.title to (it.icon != null) })
         val source = modSources(listOf(granted), names).single()
         assertTrue(source.supports("search", "explore"))
         assertFalse(source.supports("playlists"))
         for (closed in listOf(granted.copy(grants = emptySet()), granted.copy(enabled = false), granted.copy(halt = ModHalt.Faulty))) {
             assertTrue(modLoginSources(listOf(closed)).isEmpty())
-            assertTrue(modMenuEntries(listOf(closed), "netease").isEmpty())
+            assertTrue(modMenuEntries(listOf(closed), songOf("netease")).isEmpty())
             assertTrue(modSources(listOf(closed), names).isEmpty())
         }
     }

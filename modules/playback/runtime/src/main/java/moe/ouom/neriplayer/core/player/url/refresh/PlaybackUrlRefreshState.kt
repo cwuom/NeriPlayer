@@ -21,7 +21,7 @@ internal data class UrlRefreshOperation(
 )
 
 /**
- * 当前曲目的地址刷新状态：在途刷新、同键冷却、B 站 HTTP 错误的单次刷新令牌和服务端曲目的重试位置。
+ * 当前曲目的地址刷新状态：在途刷新、同键冷却、HTTP 错误的单次刷新令牌和服务端曲目的重试位置。
  * 字段沿用原先的线程约定，不额外加锁；在途刷新由 [RefreshInFlightController] 自身同步
  */
 internal class PlaybackUrlRefreshState(
@@ -34,7 +34,7 @@ internal class PlaybackUrlRefreshState(
         private set
     var lastRefreshAtMs: Long = 0L
         private set
-    var biliHttpErrorRefreshRequestToken: Long? = null
+    var httpErrorRefreshRequestToken: Long? = null
         private set
 
     // 服务端曲目的一次性重试位置，与续播偏好无关
@@ -118,15 +118,15 @@ internal class PlaybackUrlRefreshState(
         lastRefreshAtMs = nowMs
     }
 
-    /** 同一播放请求只放行一次 B 站 HTTP 错误刷新 */
-    fun tryClaimBiliHttpErrorRefresh(requestToken: Long): Boolean {
-        if (biliHttpErrorRefreshRequestToken == requestToken) return false
-        biliHttpErrorRefreshRequestToken = requestToken
+    /** 同一播放请求只放行一次 HTTP 错误刷新，真的放出声音以后重新算 */
+    fun tryClaimHttpErrorRefresh(requestToken: Long): Boolean {
+        if (httpErrorRefreshRequestToken == requestToken) return false
+        httpErrorRefreshRequestToken = requestToken
         return true
     }
 
-    fun resetBiliHttpErrorRefresh() {
-        biliHttpErrorRefreshRequestToken = null
+    fun resetHttpErrorRefresh() {
+        httpErrorRefreshRequestToken = null
     }
 
     fun rememberServerRecoveryPosition(songKey: String, positionMs: Long) {

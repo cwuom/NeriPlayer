@@ -855,7 +855,7 @@ class NowPlayingScreenTest {
 
     @Test
     fun `toolbar uses actual count before reducing touch targets`() {
-        for (count in listOf(1, 3, 5, 6)) {
+        for (count in listOf(1, 3, 5, 6, 8, 9)) {
             val width = (count * 48 + 32).dp
             val layout = resolvePlaybackActionToolbarLayout(width, 16.dp, 20.dp, itemCount = count)
             assertEquals(16.dp, layout.horizontalPadding)

@@ -117,10 +117,6 @@ private fun AnimatedContentTransitionScope<SongCompletionStage?>.completionStep(
         .using(SizeTransform(clip = false) { _, _ -> NeriMotion.smooth() })
 }
 
-/** 歌单里没有 B 站歌曲时，只剩全部在线歌曲可选 */
-internal fun SongCompletionOptions.fitting(songs: List<SongItem>): SongCompletionOptions =
-    if (songs.none(SongItem::isVideoSong)) copy(scope = SongCompletionScope.ALL_ONLINE) else this
-
 @Composable
 private fun SongCompletionStageContent(stage: SongCompletionStage, session: SongCompletionSession, coordinator: SongCompletionCoordinator) {
     when (stage) {

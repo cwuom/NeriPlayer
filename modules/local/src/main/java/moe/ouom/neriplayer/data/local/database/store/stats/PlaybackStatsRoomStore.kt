@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.data.model.stats.PlaybackStatsSyncCounterSnapshot
 import moe.ouom.neriplayer.data.model.stats.TrackStat
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackCounterShard
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackHours
+import moe.ouom.neriplayer.data.stats.insight.TrackMoodRevision
 
 internal data class PlaybackStatsRoomSnapshot(
     val stats: List<TrackStat>,
@@ -50,7 +51,8 @@ internal data class PlaybackStatsRoomSnapshot(
 internal data class PlaybackStatsCaptureStamp(
     val state: PlaybackStatsRoomState,
     val journalSequence: Long,
-    val databaseInstance: String
+    val databaseInstance: String,
+    val moodRevision: Long = 0L
 )
 
 internal class PlaybackStatsRoomStore(
@@ -353,7 +355,7 @@ internal class PlaybackStatsRoomStore(
         if (runCatching { UUID.fromString(instance).toString() }.getOrNull() != instance) {
             throw IOException("Invalid playback capture database instance")
         }
-        PlaybackStatsCaptureStamp(state, readLong(JOURNAL_SEQUENCE_METADATA_KEY), instance)
+        PlaybackStatsCaptureStamp(state, readLong(JOURNAL_SEQUENCE_METADATA_KEY), instance, TrackMoodRevision.read(database))
     }
 
     private suspend fun readState(): PlaybackStatsRoomState {

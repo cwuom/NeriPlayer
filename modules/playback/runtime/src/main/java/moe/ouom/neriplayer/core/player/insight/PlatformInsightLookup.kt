@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightParts
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.stats.insight.InsightAnswer
@@ -16,11 +17,22 @@ import moe.ouom.neriplayer.platform.netease.insight.NeteaseMoodTags
  * 两项各自成败：一项失败不影响另一项落库，失败的那项不留记录，下次播放再问。
  */
 internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
-    /** 用户更换或清除匹配后，旧曲目的结论不再属于这首歌。 */
-    suspend fun discardRematched(key: String, song: SongItem) {
-        val stored = port.find(key, InsightSource.Netease) ?: return
-        if (stored.subject != port.platformSubject(song)) port.forget(key, InsightSource.Netease)
+    /**
+     * 用户更换或清除匹配后，旧曲目的结论不再属于这首歌。
+     *
+     * [matchChanged] 表示刚才对应着另一首曲目。光看记录分不出“清除了匹配”和“从来没有匹配过”；
+     * 还没问过平台、没有记录时也要记一笔，不然旧匹配的情绪会从其他设备同步回来。
+     */
+    suspend fun discardRematched(key: String, song: SongItem, matchChanged: Boolean = false) {
+        val stored = port.find(key, InsightSource.Netease)
+        val subject = port.platformSubject(song)
+        val outdated = if (stored == null) matchChanged else stored.subject != subject
+        val neverMatched = subject == null && !matchChanged && stored?.isBorrowed == true
+        if (outdated && !neverMatched) port.rematch(key, subject)
     }
+
+    /** 其他设备匹配过、同步来的情绪。这台设备没有匹配这首歌，也就谈不上换了匹配 */
+    private val TrackInsightRecord.isBorrowed get() = mood != null && chorus == null && audioMs == null
 
     /** 补问缺少的部分；没有对应曲目时什么也不做。 */
     suspend fun refresh(key: String, song: SongItem, wanted: InsightParts) {
@@ -78,7 +90,7 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     }
 
     internal companion object {
-        const val REVISION = 2
+        const val REVISION = InsightRevision.NETEASE
         const val EMPTY_ANSWER_TTL_MS = TrackInsightRecord.EMPTY_ANSWER_TTL_MS
     }
 }

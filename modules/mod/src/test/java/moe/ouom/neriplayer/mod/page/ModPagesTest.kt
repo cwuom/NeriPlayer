@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
@@ -282,6 +283,26 @@ class ModPagesTest {
         harness.waitFor("the last cleanup") { harness.log(ID).split("cleaned").size == 3 }
     }
 
+    /** 看不见的时候内容过期了，回来重新载入，新登记的定时也要动起来 */
+    @Test
+    fun timersGoOnAfterThePageWasRenewedWhileHidden() = run(
+        """
+        let loads = 0
+        neri.ui.page({ id: 'a', title: 'A', load: (params, page) => {
+          let ticks = 0
+          const load = ++loads
+          page.interval(1, () => page.update('n', { text: `load ${"$"}{load} tick ${"$"}{++ticks}` }))
+          return [{ type: 'text', id: 'n', text: 'start' }]
+        } })
+        """
+    ) { harness ->
+        val view = harness.open("a")
+        view.setShown(false)
+        view.renew()
+        view.setShown(true)
+        harness.waitFor("the timers of the second load") { view.first<TextBlock>().text.startsWith("load 2 tick") }
+    }
+
     /** 慢的一次还没载入完就换成了新的一次，它后来登记的定时、收尾和改动都不能混进新的页面 */
     @Test
     fun aLoadThatWasReplacedLeavesNothingBehind() = run(
@@ -404,6 +425,25 @@ class ModPagesTest {
     }
 
     @Test
+    fun albumsAndArtistsOpenTheirOwnPages() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'A', load: () => [
+          { type: 'button', title: 'Album', open: { album: { id: '1', title: 'T', secret: 'x' } } },
+          { type: 'button', title: 'Artist', onClick: () => neri.ui.openPage({ artist: { id: '2', name: 'N' } }) },
+          { type: 'button', title: 'Nothing', open: { params: {} } },
+        ] })
+        """
+    ) { harness ->
+        val view = harness.open("a")
+        val buttons = view.state.value.blocks.filterIsInstance<ButtonsBlock>().flatMap { it.items }
+        assertEquals(setOf("id", "title"), buttons[0].action?.open?.album?.keys)
+        assertNull(buttons[2].action?.open)
+        view.tap("Artist")
+        assertEquals(listOf("""page:$ID::{"id":"2","name":"N"}"""), harness.services.calls)
+        assertEquals("""{"album":{"id":"1","title":"T"}}""", PageOutline.describe(checkNotNull(buttons[0].action?.open)).toString())
+    }
+
+    @Test
     fun otherPagesOpenOnlyAfterATap() = run(
         """
         neri.ui.page({ id: 'a', title: 'A', load: async (params, page) => {
@@ -433,6 +473,61 @@ class ModPagesTest {
         assertTrue("a page has to return blocks", "array of blocks" in wrong.state.value.error?.message.orEmpty())
         val unknown = harness.open("nothing")
         assertTrue("there is no page nothing" in unknown.state.value.error?.message.orEmpty())
+    }
+
+    /** 自己画音源的那个标签，和应用的歌单对齐 */
+    @Test
+    fun aPageCanStandInForTheTabOfItsOwnSource() = run(
+        """
+        neri.source({ name: 'S', search: () => [], playlists: () => [] })
+        neri.ui.page({ id: 'a', title: 'Page A', inset: 32, load: () => [] })
+        neri.ui.page({ id: 'b', title: 'Page B', load: () => [] })
+        for (const inset of ['wide', 500, 7]) {
+          try { neri.ui.page({ id: 'c', title: 'Page C', inset, load: () => [] }) } catch (error) { console.log(error.message) }
+        }
+        neri.ui.tab({ place: 'library', page: 'nowhere', source: true })
+        neri.ui.tab({ place: 'library', page: 'a', source: true })
+        neri.ui.tab({ place: 'library', page: 'b', title: 'Second', source: true })
+        neri.ui.tab({ place: 'explore', page: 'b' })
+        """,
+        "permission ui.bar", "permission source"
+    ) { harness ->
+        fun mods() = harness.manager.mods.value
+        fun placed() = (ModBars.tabs(mods(), ModBars.LIBRARY_TAB) + ModBars.tabs(mods(), ModBars.EXPLORE_TAB)).map { it.title to it.forSource }
+        assertEquals(listOf(32f, null), mods().single().contributions.pages.map { it.inset })
+        assertEquals(3, harness.log(ID).lines().count { "the inset of a page is between 8 and 64" in it })
+        assertEquals("one page stands in, the other keeps its own tab", listOf("Page A" to true, "Second" to false, "Page B" to false), placed())
+        harness.manager.setGranted(ID, ModPermission.Source, false)
+        assertEquals("without the source it is a tab like any other", listOf("Page A" to false, "Second" to false, "Page B" to false), placed())
+    }
+
+    @Test
+    fun aPageCanBeInBothPlacesWithoutNamingItsTabs() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'Page A', load: () => [] })
+        neri.ui.tab({ place: 'library', page: 'a' })
+        const remove = neri.ui.tab({ place: 'explore', page: 'a', title: 'There' })
+        neri.ui.tab({ place: 'library', page: 'a', title: 'Here' })
+        neri.menu({ id: 'less', title: 'Less', onClick: () => remove() })
+        """,
+        "permission ui.bar", "permission ui.menu"
+    ) { harness ->
+        fun placed() = listOf(ModBars.LIBRARY_TAB, ModBars.EXPLORE_TAB).map { place -> ModBars.tabs(harness.manager.mods.value, place).map(PlacedTab::title) }
+        assertEquals(listOf(listOf("Here"), listOf("There")), placed())
+        assertEquals("one id each, whatever came first", listOf("a"), harness.manager.mods.value.single().contributions.tabs.map { it.id }.distinct())
+        harness.manager.runMenuItem(ID, "less", harness.services.song)
+        assertEquals("only its own tab goes away", listOf(listOf("Here"), emptyList()), placed())
+    }
+
+    /** 分页的歌曲只有前面几页点得到，AI 工具说的要和屏幕上一样 */
+    @Test
+    fun theOutlineOnlyOffersWhatCanBeReached() {
+        val songs = (1..30L).map { SongItem(it, "Song $it", "", "", 1, 1_000, null) }
+        val pages = SongsBlock("l", songs, action = ModPageAction(run = 1), paging = ModPaging(1), paged = true)
+        fun has(block: SongsBlock, name: String) = PageOutline.find(ModPageState("t", listOf(block), ready = true), name) != null
+        assertEquals(listOf(true, false, true), listOf(has(pages, "Song 28"), has(pages, "Song 29"), has(pages.copy(paged = false), "Song 29")))
+        val told = PageOutline.describe(ModPageState("t", listOf(pages), ready = true)).toString()
+        assertFalse(told, "more" in told)
     }
 
     @Test
@@ -467,6 +562,31 @@ class ModPagesTest {
         assertEquals(1, ModBars.buttons(mods(), ModBars.LIBRARY).size)
         harness.manager.setGranted(ID, ModPermission.Bar, false)
         assertTrue(ModBars.buttons(mods(), ModBars.LIBRARY).isEmpty())
+    }
+
+    /** 同一页放在两个位置是两个标签。换上新的以后，旧的那个收回函数不能把新的也收走 */
+    @Test
+    fun aTabIsKnownByItsPlaceAndId() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'Page A', load: () => [] })
+        const removeOld = neri.ui.tab({ id: 'weekly', place: 'library', page: 'a', title: 'Old' })
+        neri.ui.tab({ id: 'weekly', place: 'explore', page: 'a', title: 'Found' })
+        neri.ui.tab({ place: 'explore', page: 'a', title: 'By page' })
+        const removeNew = neri.ui.tab({ id: 'weekly', place: 'library', page: 'a', title: 'New' })
+        neri.menu({ id: 'old', title: 'Old', onClick: () => { removeOld(); neri.ui.toast('done') } })
+        neri.menu({ id: 'new', title: 'New', onClick: () => removeNew() })
+        """,
+        "permission ui.bar", "permission ui.menu", "permission ui.toast"
+    ) { harness ->
+        fun titles(place: String) = ModBars.tabs(harness.manager.mods.value, place).map(PlacedTab::title)
+        assertEquals(listOf("New"), titles(ModBars.LIBRARY_TAB))
+        assertEquals(listOf("Found", "By page"), titles(ModBars.EXPLORE_TAB))
+        harness.manager.runMenuItem(ID, "old", harness.services.song)
+        harness.waitFor("the old button to finish") { "toast:Test:done" in harness.services.calls }
+        assertEquals(listOf("New"), titles(ModBars.LIBRARY_TAB))
+        harness.manager.runMenuItem(ID, "new", harness.services.song)
+        harness.waitFor("the tab to go") { titles(ModBars.LIBRARY_TAB).isEmpty() }
+        assertEquals(listOf("Found", "By page"), titles(ModBars.EXPLORE_TAB))
     }
 
     @Test

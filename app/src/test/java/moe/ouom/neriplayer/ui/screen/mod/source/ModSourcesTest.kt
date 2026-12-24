@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -52,6 +53,27 @@ class ModSourcesTest {
         assertTrue(modSources(listOf(script("d", "tx").copy(enabled = false), script("e", "tx").copy(grants = emptySet())), names).isEmpty())
     }
 
+    /** 模组自己画媒体库的那一页，仍然是音源的那一个标签，顺序和登录都跟着音源走 */
+    @Test
+    fun aPageForTheSourceTakesItsPlace() {
+        val mine = ModPageTarget("mine")
+        val grants = setOf("source", "ui.page", "ui.bar")
+        val owner = mod.copy(
+            manifest = mod.manifest.copy(permissions = grants.toList()), grants = grants,
+            contributions = mod.contributions.copy(
+                pages = listOf(ModPageSpec("mine", "Mine")),
+                tabs = listOf(ModPageTab("mine", "library", mine, source = true), ModPageTab("more", "library", mine, "More"))
+            )
+        )
+        val source = modSources(listOf(owner), names).single()
+        assertEquals(ModPageLink("a.b", mine), source.pageAt("library"))
+        assertNull(source.pageAt("explore"))
+        assertTrue("the source itself has no playlists() to show", source.supports(*ModLibraryMethods))
+        assertEquals("the other one is a tab of its own", listOf("a.b/library/more"), modPageTabs(listOf(owner)).map { it.id })
+        val withoutPages = owner.copy(grants = setOf("source"))
+        assertNull(modSources(listOf(withoutPages), names).single().pageAt("library"))
+    }
+
     @Test
     fun pagesOfModsLineUpWithTheSources() {
         val notes = ModPageTarget("notes")
@@ -67,7 +89,7 @@ class ModSourcesTest {
         val tabs = modPageTabs(listOf(owner))
         assertEquals(listOf("a.b/library/notes" to "Notes", "a.b/explore/new" to "New"), tabs.map { it.id to it.name })
         assertEquals(ModPageLink("a.b", notes), tabs.first().page)
-        assertTrue(tabs.first().supports(MOD_LIBRARY_METHOD) && !tabs.first().supports(*ModExploreMethods))
+        assertTrue(tabs.first().supports(*ModLibraryMethods) && !tabs.first().supports(*ModExploreMethods))
         assertTrue(tabs.last().supports(*ModExploreMethods))
         val off = listOf(owner.copy(grants = setOf("ui.page")), owner.copy(enabled = false))
         assertTrue(modPageTabs(off).isEmpty())

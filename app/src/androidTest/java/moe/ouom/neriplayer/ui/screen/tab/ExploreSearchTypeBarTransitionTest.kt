@@ -64,7 +64,7 @@ class ExploreSearchTypeBarTransitionTest {
         composeRule.mainClock.autoAdvance = false
         try {
             composeRule.setContent {
-                source = remember { mutableStateOf(SearchSource.NETEASE) }
+                source = remember { mutableStateOf<SearchSource?>(SearchSource.NETEASE) }
                 MaterialTheme {
                     Box(Modifier.width(600.dp)) {
                         ExploreSearchTypeBar(
@@ -215,7 +215,7 @@ class ExploreSearchTypeBarTransitionTest {
 
     @Test
     fun restoringAnInternationalSearchKeepsItsSourceUntilTheUserChangesPage() {
-        val selected = mutableStateOf(SearchSource.BILIBILI)
+        val selected = mutableStateOf<SearchSource>(SearchSource.BILIBILI)
         val changes = mutableListOf<SearchSource>()
         lateinit var international: MutableState<Boolean>
         lateinit var showPager: MutableState<Boolean>
@@ -237,7 +237,7 @@ class ExploreSearchTypeBarTransitionTest {
                         scope.launch { pager.animateScrollToPage(sources.indexOf(SearchSource.YOUTUBE_MUSIC)) }
                     })
                     HorizontalPager(pager, Modifier.size(240.dp).testTag("source_pager")) { page ->
-                        Text(sources[page].name)
+                        Text(sources[page].storageKey)
                     }
                 }
             }

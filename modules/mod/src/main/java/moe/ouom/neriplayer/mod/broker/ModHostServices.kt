@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.mod.broker
 
+import java.io.IOException
 import kotlinx.serialization.json.JsonElement
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
@@ -14,12 +16,13 @@ import moe.ouom.neriplayer.mod.dialog.ModDialog
 import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.live.ModLive
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 
 /** 应用为模组提供的能力，由宿主实现；方法被调用时权限已经核对过 */
 class ModHostServices(
     val player: ModPlayer, val library: ModLibrary, val screen: ModScreen, val platforms: ModPlatforms, val data: ModUserData,
     val device: ModDevice, val live: ModLive = ModLive.None,
-    val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }
+    val sound: ModSoundOutput = ModSoundOutput { AudioChainStatus(AudioChainReason.UNAVAILABLE) }, val radio: ModRadioPlayer = ModRadioPlayer.None
 ) {
     /** 队列和歌单里的全部歌曲。要读完所有歌单，只在认不出模组交回来的歌时才用 */
     internal suspend fun everySong(): List<SongItem> =
@@ -29,6 +32,25 @@ class ModHostServices(
 /** 播放器里真正处理声音的那一段，模组只能问它现在怎么样 */
 fun interface ModSoundOutput {
     fun status(): AudioChainStatus
+}
+
+/** [id] 是交给模组的名字 */
+enum class ModRadioPhase(val id: String) { Off("off"), Starting("starting"), Playing("playing") }
+
+/** 模组自己音源的无限漫游，放完了应用接着去要。[modId] 总是正在调用的那个模组，管不到别人的 */
+interface ModRadioPlayer {
+    /** [song] 不为空时从它开始放相近的。音源不会挑歌，或者还没登录时抛出 [IOException] */
+    suspend fun start(modId: String, song: SongItem?)
+
+    /** 正在放的不是它的漫游时什么也不做 */
+    suspend fun stop(modId: String)
+    suspend fun phase(modId: String): ModRadioPhase
+
+    object None : ModRadioPlayer {
+        override suspend fun start(modId: String, song: SongItem?) = throw IOException("there is no radio here")
+        override suspend fun stop(modId: String) = Unit
+        override suspend fun phase(modId: String) = ModRadioPhase.Off
+    }
 }
 
 /** [id] 是交给模组的名字 */
@@ -47,7 +69,9 @@ class ModPlayerState(
     val durationMs: Long = song?.durationMs ?: 0L,
     val repeat: ModRepeat = ModRepeat.Off,
     val shuffle: Boolean = false,
-    val speed: Float = 1f
+    val speed: Float = 1f,
+    /** 放的只是一段试听时才有 */
+    val limit: PlaybackLimit? = null
 )
 
 /** [index] 是正在播放的那一首，空队列时是 -1 */
@@ -57,6 +81,8 @@ class ModQueue(val songs: List<SongItem>, val index: Int)
 class ModLyrics(val lyric: String?, val translated: String?, val romanized: String?)
 
 interface ModPlayer {
+    /** 正在放的和接着要放的歌，没有在放时是空的。只读内存，会从后台线程调用 */
+    fun upcoming(): List<SongItem> = emptyList()
     suspend fun state(): ModPlayerState
     suspend fun queue(): ModQueue
     suspend fun lyrics(): ModLyrics?
@@ -115,6 +141,12 @@ interface ModScreen {
     suspend fun consent(question: ModConsent): ModConsentAnswer
     fun toast(modName: String, message: String)
 
+    /** 屏幕底部的一条提示，等它没了才返回。没有开在用户眼前时不显示 */
+    suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd = ModSnackbarEnd.Dismissed
+
+    /** 首页现在有哪些部分，按用户排的先后 */
+    suspend fun homeSections(): List<ModHomeSection> = emptyList()
+
     /** 打开应用自己的一页 */
     fun show(page: AppPage) = Unit
 
@@ -141,6 +173,9 @@ interface ModDevice {
     /** 返回有没有震。用户在应用里关掉了震动，或者手机不会震时是 false */
     fun vibrate(vibration: ModVibration): Boolean
     fun haptics(): ModHaptics
+
+    /** 响一下提示音，返回有没有响，手机静音时是 false。放不了或者太长时抛出 IOException */
+    fun sound(sound: ByteArray, volume: Float): Boolean
 
     /** 媒体音量。声音正在别的设备上播放时抛出 IOException */
     fun volume(): ModVolume

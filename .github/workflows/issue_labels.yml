@@ -2,14 +2,21 @@ name: Issue labels
 
 on:
   issues:
-    types: [opened]
+    types: [opened, closed]
 
 permissions:
   contents: read
   issues: write
+  pull-requests: read
+
+# 同一 Issue 的打开和关闭任务依次执行，避免待分诊在已合并之后才写入
+concurrency:
+  group: issue-labels-${{ github.event.issue.number }}
+  cancel-in-progress: false
 
 jobs:
   label:
+    if: github.event.action == 'opened'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -21,3 +28,17 @@ jobs:
           script: |
             const { applyIssueLabels } = require('./.github/scripts/issue_labels.cjs');
             await applyIssueLabels({ github, context, core });
+
+  merged:
+    if: github.event.action == 'closed'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/github-script@v8
+        with:
+          script: |
+            const { applyMergedLabel } = require('./.github/scripts/issue_labels_on_merge.cjs');
+            await applyMergedLabel({ github, context, core });

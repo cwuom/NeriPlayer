@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_sync_likes">Синхронизировать любимые песни</string>
+    <string name="mod_sync_likes_about">Избранное здесь отмечается и в вашем аккаунте, и наоборот</string>
+    <string name="mod_sync_plays">Отправлять прослушивания</string>
+    <string name="mod_sync_plays_about">Прослушанные песни попадают в историю вашего аккаунта</string>
+    <string name="mod_like_failed">%1$s: отметка не дошла до аккаунта. Избранное здесь не изменилось</string>
+    <string name="mod_save_failed">%1$s: изменено здесь, но не в вашем аккаунте</string>
+    <string name="mod_playlist_delete">Удалить «%1$s»?</string>
+    <string name="mod_playlist_deleted">«%1$s» удалён</string>
+    <string name="mod_playlist_about">Описание</string>
+    <string name="mod_play_similar">Включить похожие песни</string>
+    <string name="mod_play_similar_about">Играет, пока вы не остановите</string>
+    <string name="mod_radio_empty">%1$s: сейчас больше нечего включить</string>
+    <string name="mod_account_until">До %1$s</string>
+</resources>

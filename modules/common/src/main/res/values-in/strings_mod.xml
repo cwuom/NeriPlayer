@@ -14,7 +14,7 @@
     <string name="mod_install_file">Dari file</string>
     <string name="mod_install_url">Dari link</string>
     <string name="mod_status_halted">Dihentikan karena gagal berulang kali</string>
-    <string name="mod_halted_message">Mod ini berulang kali habis waktu atau memakai terlalu banyak memori, jadi dihentikan: %1$s</string>
+    <string name="mod_halted_message">Mod ini gagal beberapa kali dan dinonaktifkan: %1$s</string>
     <string name="mod_kind_lx">Sumber LX Music</string>
     <string name="mod_not_installed">Mod ini sudah tidak terpasang</string>
     <string name="mod_settings_title">Setelan mod</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Sesuaikan hasil pencarian</string>
     <string name="mod_permission_search_desc">Melihat apa yang Anda cari, dan bisa mengubah kata kuncinya serta menyaring atau mengurutkan ulang hasilnya. Mod dengan akses jaringan bisa mengirimkannya ke servernya</string>
     <string name="mod_permission_menu">Tambah item menu</string>
-    <string name="mod_permission_menu_desc">Menambahkan aksi ke menu Lainnya di Sedang Diputar</string>
     <string name="mod_permission_toast">Tampilkan pesan</string>
     <string name="mod_permission_toast_desc">Menampilkan pesan singkat berlabel nama mod</string>
     <string name="mod_permission_background">Ubah latar dinamis</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">Perbarui</string>
     <string name="mod_installed">\"%1$s\" terpasang</string>
     <string name="mod_installed_with_error">\"%1$s\" terpasang, tetapi gagal berjalan. Lihat detailnya di log</string>
-    <string name="mod_url_hint">Masukkan link https ke file skrip. Izinnya ditampilkan dulu dan tidak ada yang berjalan sebelum Anda mengonfirmasi</string>
+    <string name="mod_url_hint">Masukkan link https ke mod, berupa ZIP atau file .js. Izinnya ditampilkan dulu dan tidak ada yang berjalan sebelum Anda mengonfirmasi</string>
     <string name="mod_url_load">Muat</string>
     <string name="mod_url_must_be_https">Hanya link https yang didukung</string>
     <string name="mod_load_failed">Tidak bisa diselesaikan: %1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">Belum ada log</string>
     <string name="mod_logs_copy">Salin</string>
     <string name="mod_lx_always">Utamakan sumber LX Music</string>
-    <string name="mod_lx_always_desc">Jika aktif, lagu NetEase mencoba skrip yang diimpor lebih dulu. Jika nonaktif, skrip hanya dipakai saat NetEase tidak bisa memutar lagunya</string>
+    <string name="mod_lx_always_desc">Jika aktif, lagu mencoba skrip yang diimpor lebih dulu. Jika nonaktif, skrip hanya dipakai saat lagu tidak bisa diputar</string>
     <string name="mod_login">Login</string>
     <string name="mod_login_busy">Sedang login</string>
     <string name="mod_logout">Keluar</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">Lanjut mengedit</string>
     <string name="mod_editor_unsuitable">Skrip ini terlalu besar atau di-minify, jadi tidak bisa diedit di ponsel. Ubah di komputer lalu pasang lagi</string>
     <string name="mod_scripts_title">Skrip sumber</string>
-    <string name="mod_scripts_empty">Impor skrip sumber kustom yang dibuat untuk LX Music. Skrip ini memutar lagu yang tidak bisa diputar NetEase. Aplikasi tidak menyertakan skrip apa pun</string>
+    <string name="mod_scripts_empty">Impor skrip sumber kustom yang dibuat untuk LX Music. Skrip ini memutar lagu yang tidak bisa diputar dengan cara biasa. Aplikasi tidak menyertakan skrip apa pun</string>
     <string name="mod_scripts_file">Impor dari file</string>
     <string name="mod_scripts_url">Impor dari link</string>
     <string name="mod_script_remove">Hapus skrip</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Buka halaman</string>
     <string name="mod_permission_page">Tambah halaman</string>
     <string name="mod_permission_page_desc">Bisa punya halaman sendiri. Mod menentukan isinya dan aplikasi yang menggambarnya. Judulnya ditulis oleh mod, jadi jangan pernah memasukkan sandi aplikasi lain di sana</string>
-    <string name="mod_permission_bar">Tambah entri ke Beranda, Koleksi, dan Jelajahi</string>
-    <string name="mod_permission_bar_desc">Bisa menaruh tombol di bilah judul halaman-halaman ini dan tab di Koleksi dan Jelajahi. Kelebihannya dipindahkan ke menu dan tidak pernah menggeser tombol bawaan aplikasi</string>
     <string name="mod_page_password_note">Yang Anda ketik dikirim ke %1$s. Jangan masukkan sandi aplikasi lain</string>
 </resources>

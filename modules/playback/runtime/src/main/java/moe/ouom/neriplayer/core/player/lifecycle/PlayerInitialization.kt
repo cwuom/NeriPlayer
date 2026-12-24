@@ -171,6 +171,7 @@ internal class PlayerInitialization(
         rollbackInitializationStep("unregistered audio device callback", "unregister audio callback") {
             runtimeSession.audioDeviceRouteOwner.release()
             runtimeSession.stopAudioOutputRouteMonitor()
+            runtimeSession.stopSystemMixedPlaybackGuard()
         }
         rollbackInitializationStep("closed conditional http factory", "close conditional factory") {
             engine.closeConditionalHttpFactory()

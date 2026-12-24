@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
@@ -39,8 +40,8 @@ class ServerLibraryTabsTest {
         for (next in UiStyle.entries) {
             style = next
             compose.waitForIdle()
-            listOf("专辑", "单曲", "歌手", "歌单", "喜欢").zip(ServerLibraryCategory.entries).forEach { (label, category) ->
-                compose.onNodeWithText(label).assertIsDisplayed().performClick()
+            listOf("专辑", "单曲", "歌手", "歌单", "喜欢", "流派").zip(ServerLibraryCategory.tabs).forEach { (label, category) ->
+                compose.onNodeWithText(label).performScrollTo().assertIsDisplayed().performClick()
                 compose.waitForIdle()
                 assertEquals(category, selected)
             }
@@ -48,9 +49,17 @@ class ServerLibraryTabsTest {
     }
 
     @Test fun `each category has its own label and search hint`() {
-        assertEquals(ServerLibraryCategory.entries.size,
-            ServerLibraryCategory.entries.map(::serverLibraryCategoryLabel).distinct().size)
+        assertEquals(ServerLibraryCategory.tabs.size,
+            ServerLibraryCategory.tabs.map(::serverLibraryCategoryLabel).distinct().size)
         assertEquals(serverLibrarySearchHint(ServerLibraryCategory.SONGS), serverLibrarySearchHint(ServerLibraryCategory.FAVORITES))
-        assertEquals(4, ServerLibraryCategory.entries.map(::serverLibrarySearchHint).distinct().size)
+        assertEquals(6, ServerLibraryCategory.entries.map(::serverLibrarySearchHint).distinct().size)
+    }
+
+    @Test fun `favorite albums and artists stay on the favorites tab`() {
+        ServerLibraryCategory.favorites.forEach { type ->
+            assertEquals(ServerLibraryCategory.FAVORITES, type.tab)
+            assertEquals(serverLibraryCategoryLabel(ServerLibraryCategory.FAVORITES), serverLibraryCategoryLabel(type))
+        }
+        assertEquals(ServerLibraryCategory.entries.toSet(), (ServerLibraryCategory.tabs + ServerLibraryCategory.favorites).toSet())
     }
 }

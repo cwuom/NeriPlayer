@@ -30,7 +30,6 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -100,6 +99,15 @@ import androidx.compose.runtime.key
 import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.common.ReorderableTabSlot
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+
+@Composable
+private fun LibraryTabText(tab: LibraryTab) = Row(verticalAlignment = Alignment.CenterVertically) {
+    libraryTabIcon(tab)?.let { Icon(it, contentDescription = null, Modifier.padding(end = 6.dp).size(18.dp)) }
+    Text(libraryTabLabel(tab))
+}
 
 /**
  * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 保存新顺序，
@@ -138,7 +146,8 @@ internal fun LibraryMainTabs(
                 onSelected = selectShownTab,
                 modifier = Modifier.weight(1f),
                 badgeCount = { index -> if (shownTabs.getOrNull(index) == LibraryTab.PODCAST) podcastUnreadCount else 0 },
-                reorder = reorder
+                reorder = reorder,
+                icons = shownTabs.map { libraryTabIcon(it) }
             )
         } else AdvancedGlassSurface(
             role = AdvancedGlassRole.ScreenTopTab,
@@ -180,25 +189,7 @@ internal fun LibraryMainTabs(
                                 modifier = accessibilityModifier,
                                 selectedContentColor = MaterialTheme.colorScheme.primary,
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = {
-                                    val label = libraryTabLabel(tab)
-                                    if (tab == LibraryTab.PODCAST && podcastUnreadCount > 0) {
-                                        BadgedBox(
-                                            badge = {
-                                                Badge(
-                                                    containerColor = MaterialTheme.colorScheme.error,
-                                                    contentColor = MaterialTheme.colorScheme.onError
-                                                ) {
-                                                    Text(if (podcastUnreadCount > 99) "99+" else podcastUnreadCount.toString())
-                                                }
-                                            }
-                                        ) {
-                                            Text(label)
-                                        }
-                                    } else {
-                                        Text(label)
-                                    }
-                                }
+                                text = { LibraryTabText(tab) }
                             )
                         }
                     }
@@ -412,10 +403,7 @@ internal fun YouTubeMusicPlaylistList(
                                         songs = emptyList()
                                     )
                                 }
-                                AppFeedback.show(
-                                    context = context,
-                                    message = toastMessage
-                                )
+                                AppFeedback.show(context = context, message = toastMessage)
                             }
                         }
                     )
@@ -435,6 +423,7 @@ internal fun YouTubeMusicPlaylistList(
                             }
                         )
                     }
+                    ModMenuItems(playlist.modSubject()) { menuPlaylist = null }
                 }
             }
         }
@@ -588,7 +577,7 @@ internal fun BiliPlaylistList(
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .animateItem()
                     .clip(cardShape)
-                    .clickable { onClick(pl) }
+                    .modClickable({ pl.modSubject() }) { onClick(pl) }
             ) {
                 ListItem(
                     headlineContent = { Text(pl.title) },

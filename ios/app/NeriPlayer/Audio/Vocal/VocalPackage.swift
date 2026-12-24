@@ -1,0 +1,65 @@
+import CoreML
+import Foundation
+import OSLog
+
+/// 人声分离的权重怎么下载、怎么拼成模型，再试出用哪种芯片跑
+extension ModelInstaller where Model == VocalWorker.Model {
+    static func vocal() -> ModelInstaller {
+        let network = try? VocalNetwork()
+        return ModelInstaller(Package(
+            folder: "vocal", address: URL(string: "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4")!,
+            files: network.map { [$0.source] } ?? [], load: { folder in network.flatMap { VocalPackage.load($0, folder) } }
+        ) { folder in
+            guard let network else { throw ModelRecipe.Trouble.damaged }
+            return try await VocalPackage.build(network, in: folder)
+        })
+    }
+}
+
+private nonisolated enum VocalPackage {
+    /// 应用怎么拼模型变了就加一，旧的自动重装
+    private static let build = 1
+    private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "vocal")
+
+    private static func revision(_ network: VocalNetwork) -> String { "\(network.source.sha256.prefix(12))-\(build)" }
+    private static func compiled(_ folder: URL) -> URL { folder.appending(path: "network.mlmodelc", directoryHint: .isDirectory) }
+    private static func note(_ folder: URL) -> URL { folder.appending(path: "model.json") }
+
+    static func load(_ network: VocalNetwork, _ folder: URL) -> VocalWorker.Model? {
+        guard let data = try? Data(contentsOf: note(folder)), FileManager.default.fileExists(atPath: compiled(folder).path),
+              let files = try? JSONDecoder().decode(VocalModelFiles.self, from: data), files.revision == revision(network) else { return nil }
+        return .init(url: compiled(folder), files: files)
+    }
+
+    static func build(_ network: VocalNetwork, in folder: URL) async throws -> VocalWorker.Model {
+        let began = ContinuousClock.now, weights = folder.appending(path: network.source.name)
+        try network.source.verify(weights)
+        let gammas = try network.readGammas(from: weights)
+        let target = compiled(folder)
+        try await network.recipe.compile(from: weights, to: target)
+        var best: VocalModelFiles?, failure: (any Error)?
+        for chip in [VocalModelFiles.Chip.neural, .graphics] {
+            try Task.checkCancellation()
+            var files = VocalModelFiles(gammas: gammas, bands: network.bands, chip: chip, cost: 0, revision: revision(network))
+            let cost: Double
+            do { cost = try VocalSeparator(model: target, files: files).measure() } catch {
+                log.error("\(chip.rawValue, privacy: .public) failed: \(errorTrail(error), privacy: .public)")
+                failure = error
+                continue
+            }
+            log.notice("\(chip.rawValue, privacy: .public): \(String(format: "%.1f", 1 / cost), privacy: .public)x")
+            files.cost = cost
+            if cost < best?.cost ?? .infinity { best = files }
+            // 神经网络芯片最省电，锁屏后也能用，够快就不看别的
+            if chip == .neural, cost < 0.4 { break }
+        }
+        guard let best, best.cost < 0.7 else {
+            try? FileManager.default.removeItem(at: target)
+            // 有一种芯片没跑起来就不能说太慢，下载好的留着，还能再试
+            throw failure ?? ModelRecipe.Trouble.tooSlow
+        }
+        try JSONEncoder().encode(best).write(to: note(folder), options: .atomic)
+        log.notice("model is ready after \(began.duration(to: .now).description, privacy: .public)")
+        return .init(url: target, files: best)
+    }
+}

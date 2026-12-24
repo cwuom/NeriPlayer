@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Aparece na segunda linha no lugar da tradução</string>
     <string name="lyrics_translation_use_phonetic_unavailable">Esta letra não tem fonética, então não dá para ativar</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Ative primeiro a tradução da letra</string>
+    <string name="settings_lyric_chinese_conversion">Converter chinês simplificado/tradicional</string>
+    <string name="settings_lyric_chinese_conversion_desc">Mostra letras em chinês na escrita do idioma do sistema. As letras salvas não mudam</string>
     <string name="lyrics_translation_short">Trad</string>
     <string name="lyrics_phonetic_short">Fon</string>
     <string name="lyrics_secondary_mode_translation">Mostrar tradução</string>

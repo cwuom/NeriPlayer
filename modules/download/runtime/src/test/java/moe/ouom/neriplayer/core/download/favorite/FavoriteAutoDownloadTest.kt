@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -51,6 +52,12 @@ class FavoriteAutoDownloadTest {
     private fun TestScope.settle() {
         runCurrent()
         advanceTimeBy(ADDITION_DEBOUNCE + 100.milliseconds)
+    }
+
+    @Test
+    fun `a radio station cannot be saved to a file`() {
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "one").toSong("Night", "radio.test", null)
+        assertEquals(emptyList<SongItem>(), listOf(station).notDownloaded())
     }
 
     @Test

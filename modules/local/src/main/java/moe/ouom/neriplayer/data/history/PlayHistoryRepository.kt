@@ -52,7 +52,6 @@ import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
 import moe.ouom.neriplayer.data.model.SongIdentity
-import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import moe.ouom.neriplayer.data.sync.store.preferences.SyncPreferences
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncWorker
@@ -103,7 +102,8 @@ internal fun SongItem.toPlayedEntry(now: Long): PlayedEntry {
         subAudioId = subAudioId,
         sourceStableKey = sourceStableKey,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(this),
-        playedAt = now
+        playedAt = now,
+        modInfo = modInfo
     )
 }
 
@@ -142,7 +142,8 @@ fun PlayedEntry.toSongItem(): SongItem {
         sourceStableKey = sourceStableKey,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
-        )
+        ),
+        modInfo = modInfo
     )
 }
 
@@ -504,13 +505,15 @@ class PlayHistoryRepository private constructor(
 
                 val songIdentityKey = song.identityKey()
                 val existingIndex = current.indexOfFirst { it.identityKey() == songIdentityKey }
+                // 模组放行得晚，那次播放算在开始放的时候，不能顶到后来放的歌前面
+                val playedAt = song.timeOutlivingDeletion(if (withheldPlay == null) current.timeForNewPlay(now) else now)
                 val latestEntry = if (existingIndex >= 0) {
                     NPLogger.d("PlayHistoryRepo", "Updating existing entry at index $existingIndex")
                     val before = current[existingIndex]
-                    before.mergeSongMetadata(song, playedAt = if (withheldPlay == null) now else maxOf(before.playedAt, now))
+                    before.mergeSongMetadata(song, playedAt = if (withheldPlay == null) playedAt else maxOf(before.playedAt, playedAt))
                 } else {
                     NPLogger.d("PlayHistoryRepo", "Creating new entry")
-                    song.toPlayedEntry(now).copy(resumePositionMs = reachedMs)
+                    song.toPlayedEntry(playedAt).copy(resumePositionMs = reachedMs)
                 }
 
                 val updated = buildList {
@@ -590,8 +593,9 @@ class PlayHistoryRepository private constructor(
         val listed = checkpointedEntry ?: _history.value.firstOrNull() ?: return false
         // 排在最前且歌曲资料没变，这一轮才只有位置和时间不同，列表顺序也不会变
         if (listed.identityKey() != song.identityKey() || listed.mergeSongMetadata(song) != listed) return false
-        if (listed.playedAt >= now || listed.resumePositionMs == positionMs) return false
-        val updated = listed.copy(resumePositionMs = positionMs, playedAt = now)
+        val playedAt = listOf(listed).timeForNewPlay(now)
+        if (listed.playedAt >= playedAt || listed.resumePositionMs == positionMs) return false
+        val updated = listed.copy(resumePositionMs = positionMs, playedAt = playedAt)
         if (!saveCheckpointRow(store, updated)) return false
         checkpointedEntry = updated
         if (snapshotTaken) {
@@ -623,7 +627,8 @@ class PlayHistoryRepository private constructor(
         val songIdentityKey = song.identityKey()
         val existingIndex = current.indexOfFirst { it.identityKey() == songIdentityKey }
         val existingEntry = current.getOrNull(existingIndex)
-        if (existingEntry != null && existingEntry.playedAt > now) {
+        // 来晚了的旧进度不要；那一条的时间比现在还晚时分不出先后，照样记下
+        if (existingEntry != null && existingEntry.playedAt > now && !existingEntry.playedAt.isAheadOfClock()) {
             return
         }
         val isWithheld = songIdentityKey in withheld
@@ -635,7 +640,9 @@ class PlayHistoryRepository private constructor(
             return
         }
 
-        val playedAt = existingEntry?.playedAt?.takeIf { isWithheld } ?: now
+        // 时间也要往后走，和已经同步的那条一样的话，合并会留下位置更大的，往回拖的进度就丢了
+        val playedAt = existingEntry?.playedAt?.takeIf { isWithheld }
+            ?: song.timeOutlivingDeletion(current.timeForNewPlay(now))
         val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
             ?: song.toPlayedEntry(playedAt)).copy(
             resumePositionMs = normalizedPositionMs,
@@ -703,7 +710,7 @@ class PlayHistoryRepository private constructor(
                     return@withLock
                 }
 
-                val deletedAt = System.currentTimeMillis()
+                val deletedAt = current.timeToDelete(System.currentTimeMillis())
                 val deviceId = storage.getOrCreateDeviceId()
                 val deletions = current
                     .filterNot { LocalSongSupport.isLocalSong(it.album, it.mediaUri, it.albumId, app) }
@@ -736,7 +743,7 @@ class PlayHistoryRepository private constructor(
                     return@withLock
                 }
 
-                val deletedAt = System.currentTimeMillis()
+                val deletedAt = removedEntries.timeToDelete(System.currentTimeMillis())
                 val deviceId = storage.getOrCreateDeviceId()
                 val deletions = removedEntries
                     .filterNot { LocalSongSupport.isLocalSong(it.album, it.mediaUri, it.albumId, app) }
@@ -771,14 +778,23 @@ class PlayHistoryRepository private constructor(
     internal suspend fun mergeRestoredHistory(entries: List<PlayedEntry>) = withContext(Dispatchers.IO) {
         historyMutex.withLock {
             if (!ensureInitializedLocked()) throw IOException("Cannot restore unknown play history", initialLoadFailure)
-            val merged = (entries + _history.value)
-                .sortedByDescending { it.playedAt }
-                .distinctBy { it.identityKey().stableKey() }
+            val restored = entries.restoreInto(_history.value, storage.getRecentPlayDeletions())
             // 备份恢复必须确认主存提交，不能沿用播放记账的暂存容错
-            persistSnapshotChecked(merged)
+            persistSnapshotChecked(restored.history)
             currentCoroutineContext().ensureActive()
-            _history.value = merged
+            _history.value = restored.history
             pendingUiChanges = false
+            forgetOutlivedDeletions(restored.outlived)
+        }
+    }
+
+    /** 历史存好了再清。清不掉也不要紧，留下的记录比恢复后的时间旧，下次同步会丢掉，不用让整次恢复失败 */
+    private fun forgetOutlivedDeletions(outlived: Set<SyncRecentPlayDeletion>) {
+        if (outlived.isEmpty()) return
+        try {
+            storage.removeRecentPlayDeletions(outlived)
+        } catch (error: Exception) {
+            NPLogger.w("PlayHistoryRepo", "Outlived history deletions remain until the next sync", error)
         }
     }
 
@@ -802,8 +818,12 @@ class PlayHistoryRepository private constructor(
         }
     }
 
-    private fun PlayedEntry.identityKey(): SongIdentity {
-        return SongIdentity(id, album, localFilePath ?: mediaUri)
+    /** 删除记录读不出来也照样记下这次播放，时间就不调了 */
+    private fun SongItem.timeOutlivingDeletion(playedAt: Long): Long = try {
+        toPlayedEntry(playedAt).timeOutliving(storage.getRecentPlayDeletions())
+    } catch (error: Exception) {
+        NPLogger.w("PlayHistoryRepo", "History deletions unreadable, keeping the play time", error)
+        playedAt
     }
 
     private fun SongItem.identityKey(): SongIdentity {
@@ -848,7 +868,8 @@ class PlayHistoryRepository private constructor(
             subAudioId = song.subAudioId,
             sourceStableKey = song.sourceStableKey,
             explicitLocalSourceReference = selectedReference,
-            playedAt = playedAt
+            playedAt = playedAt,
+            modInfo = song.modInfo ?: modInfo
         )
     }
 

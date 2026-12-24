@@ -26,12 +26,8 @@ class NeteaseThrottledException(
     serverMessage: String?
 ) : NeteaseApiException(code, serverMessage)
 
-// 官方客户端 u42.a.B1() 按风控处理的业务码
-private val NETEASE_RISK_CONTROL_CODES = setOf(-462, -461, -460, -449, -448, -447, -446, -445, -444)
 private val NETEASE_THROTTLED_CODES = setOf(405, 406, 408, 415, 416)
 private const val NETEASE_SUCCESS_CODE = 200
-
-fun isNeteaseRiskControlCode(code: Int): Boolean = code in NETEASE_RISK_CONTROL_CODES
 
 /** 缺少 code 字段时沿用旧逻辑按成功处理，由调用方按结果结构判断 */
 fun neteaseApiFailureOrNull(root: JSONObject): NeteaseApiException? {

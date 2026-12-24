@@ -12,12 +12,14 @@ English | [中文](./README.md) | [Türkçe](./README_TR.md)
 The project name and icon are inspired by Kazamata Neri from 星空鉄道とシロの旅.
 </p>
 
-<p><strong>Free · Open source · No ads · About 17 MB</strong></p>
+<p><strong>Free · Open source · No ads · About 23 MB</strong></p>
 
 <p><strong>This project and its maintainer do not accept any sponsorship, donation, or commercial funding.</strong></p>
 
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="330" alt="Download for Android" src="https://img.shields.io/badge/Download_for_Android-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
+  &nbsp;
+  <a href="#iphone-and-ipad-preview"><img width="202" alt="iOS preview" src="https://img.shields.io/badge/iOS_preview-6B7280?style=for-the-badge&logo=apple&logoColor=white" /></a>
   &nbsp;
   <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="174" alt="Get the desktop app" src="https://img.shields.io/badge/Desktop_app-6B7280?style=for-the-badge" /></a>
   &nbsp;
@@ -28,6 +30,7 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Stable" /></a>
   <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=Downloads" /></a>
   <img alt="Android 9 and newer" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="iOS 18 and newer, preview" src="https://img.shields.io/badge/iOS-18%2B%20preview-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
@@ -133,7 +136,7 @@ The research-relevant parts of NeriPlayer have their own technical documents in 
 
 ## Install
 
-1. Open the [latest stable release](https://github.com/cwuom/NeriPlayer/releases/latest), scroll to **Assets**, and tap the file with **`arm64-v8a`** in its name that ends in `.apk`. It is about 17 MB.
+1. Open the [latest stable release](https://github.com/cwuom/NeriPlayer/releases/latest), scroll to **Assets**, and tap the file with **`arm64-v8a`** in its name that ends in `.apk`. It is about 23 MB.
 2. Open the downloaded file. If Android asks whether to allow apps from this source, choose Allow.
 3. Start the app and follow the setup: pick a language and a look, connect the platforms you use, and play something. You can skip the platforms and connect them later.
 
@@ -149,6 +152,33 @@ You do not have to come back here for updates: open Settings → About → App u
 
 **It runs on computers too.** Get the Windows, macOS, or Linux version from [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop).
 
+### iPhone and iPad (preview)
+
+> [!WARNING]
+> The iOS version is a preview and **has not been tested thoroughly**. It may crash, and some features may not work properly, so back up playlists you care about first. If something goes wrong, please [tell us](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml) and include your device model, system version, and app version.
+
+Most of the main Android features are there: songs from every platform, word-by-word lyrics, karaoke, mood recognition, listening together, sync, and mods. The differences from Android are listed in the [iOS notes](./ios/README.md#和安卓不一样的地方) (in Chinese).
+
+<p align="center"><img src="./docs/images/readme/ios-phone-en.webp" width="900" alt="NeriPlayer on iPhone: home, player, word-by-word lyrics, and listening statistics with moods"></p>
+
+**The folding iPhone Duo has its own layouts for closed, open, and half-folded:**
+
+<p align="center"><img src="./docs/images/readme/ios-duo-en.webp" width="900" alt="NeriPlayer on iPhone Duo: cover and controls when closed, cover on the left and lyrics on the right when open, lyrics above and controls below when half-folded on a table"></p>
+
+- **Closed**: everything works on the outer screen, with the buttons on the right within reach of one hand.
+- **Open**: the player splits along the fold, with the cover and controls on the left and a full page of lyrics on the right. Playlists and albums go from two columns to four.
+- **Half-folded on a table**: the cover or the lyrics are on the upper half and the controls on the lower half, with nothing on the crease. Good for singing along or reading lyrics while you cook.
+
+Folding and unfolding never interrupts the music, and you stay on the page you were on.
+
+You need iOS 18 or iPadOS 18 or newer. The app is not on the App Store, so you sign it with your own Apple ID to install it:
+
+1. Open the [releases page](https://github.com/cwuom/NeriPlayer/releases) and, under **Assets** of the most recent version, download the file with **`iOS-preview`** in its name that ends in `.ipa`.
+2. Install it with [AltStore](https://altstore.io), [SideStore](https://sidestore.io), or [Sideloadly](https://sideloadly.io), and sign in with your own Apple ID when the tool asks.
+3. If it will not open, trust your Apple ID in Settings → General → VPN & Device Management, then turn on Developer Mode in Settings → Privacy & Security.
+
+With a free Apple ID, a signature lasts 7 days. Renew it in the same tool before it runs out, and your playlists and settings stay in place. The iOS version cannot update itself, so install new versions the same way.
+
 ## First steps
 
 The app speaks 15 languages. Change the language under Settings → Language and content.
@@ -163,6 +193,17 @@ The app speaks 15 languages. Change the language under Settings → Language and
 | Move to a new phone or use several devices | Export a backup or turn on automatic sync under Settings → Backup and restore |
 
 ## What it is like to use
+
+### Home: pick up where you left off, or find something new
+
+Open the app and the playlists you played last are at the top, one tap away. Below them come Daily Picks, Private Radio, Personal Radar, and recommended playlists for when you want something new.
+
+<p align="center"><img src="docs/images/readme/home-en.webp" width="640" alt="Two views of Home with Christmas icons: Continue, Daily Picks and Private Radio on the left, Personal Radar and radar playlists further down on the right" /></p>
+
+- **No need to choose**: tap **Play all** in Daily Picks, or pick a mood or a scene and Private Radio keeps going. Both cards appear once you sign in to NetEase Cloud Music
+- **Outside mainland China**: with the region set to International, Home shows YouTube Music recommendations instead
+- **Arrange it**: change the order of the sections, or hide some, under **Settings → Home and library**
+- **Dressed for the season**: the pictures show Christmas. On festival days the title, the greeting, and the navigation icons change by themselves. Turn off **Festivals** under **Settings → Mods** if you prefer the plain look
 
 ### Songs from everywhere, side by side
 
@@ -292,7 +333,7 @@ Turn it on under Settings → Backup and restore, and update every device to the
 
 ### Light, smooth, and reliable
 
-The download is about 17 MB. The models for karaoke and word timing are fetched only when you use them. There are no ads, and no analytics or crash-reporting SDKs.
+The download is about 23 MB. The models for karaoke and word timing are fetched only when you use them. There are no ads, and no analytics or crash-reporting SDKs.
 
 - **Suits different phones**: on first launch the app looks at your phone's hardware and recommends a level of motion effects. On a modest phone, Light puts smoothness and battery first. In battery saver, or when the phone gets very hot, the expensive effects switch off by themselves
 - **Big libraries open quickly**: the app shows your library as it was last time and checks it in the background. On a OnePlus 15, checking a download folder with 1,000 songs took 0.7 to 1.9 seconds
@@ -311,14 +352,18 @@ Clean has a translucent liquid-glass bottom bar. Material You takes its colours 
 
 ### Mods: add something of your own
 
-Let snow fall on the player page, put festival icons in the navigation bar, or plug in a music source you wrote yourself. Mods do all of this. A mod is a single `.js` file, and one switch turns it on.
+Let snow fall on the player page, put festival icons in the navigation bar, or fill Home with a page of your own, or plug in a music source you wrote yourself. Mods do all of this. A mod is one `.zip` or `.js` file. Install it, and one switch turns it on.
 
 <img src="docs/images/readme/mods-en.webp" width="100%" alt="Three player pages, each with one built-in mod switched on: aurora, sky lanterns, and starfield" />
 
 - **Eleven are built in**: snowfall, aurora, starry sky, falling petals, fireworks, sky lanterns, and Festivals, which changes the icons on festival days. Amount and colour are adjustable
 - **LX Music source scripts work**: import custom sources written for LX Music from a file or a link. The app ships and recommends none
-- **You decide what they may do**: every website and every permission is listed before installation, and you can turn off what you do not want to give. Mods run in a separate process that has no network or file access of its own, and they never see your sign-in details
-- **Edit them on the phone**: open the source, change it, save, and see the result right away
+- **Your source works like the built-in ones**: it can have search, artist pages, albums, comments and quality levels of its own, and likes and playlists sync with the account. When a song is only a clip or needs a membership, the source tells you why
+- **More than looks**: how the cover follows your finger to the next song, what a double tap on the lyrics does, how the phone vibrates, how much bass and reverb you hear, even a page of your own. [41 examples](./docs/mod/README_EN.md#examples) are ready to install
+- **You decide what they may do**: every website and every permission is listed before installation, and you can turn off what you do not want to give. Mods run in a separate process that has no network or file access of its own, and they never see your sign-in details. What a mod has done since is listed under Activity
+- **Write them on the phone**: a guide takes you through a new mod step by step, the editor completes and checks your code, and an AI can write it for you. Save, and see the result right away. A larger mod can be split into several files and exported with its pictures and translations as one ZIP to share
+
+Installing a mod someone else wrote takes three steps: open Settings → Mods, choose From a file or From a link, look through the permissions it asks for, and tap Install.
 
 With eight mods on, starting the app takes no measurably longer than with none, and mods that are not in use occupy no process. See the [user guide](./docs/user-guide_EN.md#using-mods) for how to use them, and the [developer docs](./docs/mod/README_EN.md) to write one.
 
@@ -347,14 +392,20 @@ No. Songs on your phone and public YouTube Music content play without an account
 **Where do my account and listening history go?**<br>
 By default they stay on your phone, and the app contains no advertising, analytics, or crash-reporting SDKs. If you turn on sync, playlists and stats are written only to your own GitHub repository or WebDAV and never pass through the developer's server. The synced file is not end-to-end encrypted, so keep it somewhere private. The full details are under [Privacy](./docs/user-guide_EN.md#privacy).
 
+**How do I import an LX Music source?**<br>
+Open Settings → Mods → LX Music sources and import it from a file or a link. Explore then gets a tab for it. The app ships no source scripts and recommends none.
+
+**Are mods from other people safe?**<br>
+A mod never sees your sign-in details for NetEase Cloud Music, Bilibili or YouTube Music, cannot read the files on your phone, and needs your consent for every permission. A mod with network access can still send away what you let it see, so install only those you trust and turn off permissions it does not need. [How to judge a mod](./docs/user-guide_EN.md#using-mods)
+
 **Music stops when I leave the app. What can I do?**<br>
 The system has most likely closed the app to save power. In your phone's settings, allow NeriPlayer to run in the background and set its battery use to unrestricted.
 
 **Is there an iOS version?**<br>
-No. There is only the Android app and the [desktop app](https://github.com/cwuom/NeriPlayer-Desktop).
+There is a [preview](#iphone-and-ipad-preview) for iPhone and iPad. It has not been tested thoroughly, so please [report any problems](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml).
 
 **Where do I get help?**<br>
-For questions about using the app, ask in [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a). If something is broken, open an [issue](https://github.com/cwuom/NeriPlayer/issues) with your phone model, Android version, app version, and what you did before it happened. [Adding a log](./docs/user-guide_EN.md#reporting-a-problem) helps us find the cause sooner. The answer may already be in the [known issues](./docs/user-guide_EN.md#known-issues).
+For questions about using the app, ask in [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a). If something is broken, open an [issue](https://github.com/cwuom/NeriPlayer/issues) with your phone model, Android version, app version, and what you did before it happened. [Adding a log](./docs/user-guide_EN.md#reporting-a-problem) helps us find the cause sooner. For the iOS preview, use [this form](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml). The answer may already be in the [known issues](./docs/user-guide_EN.md#known-issues).
 
 > [!IMPORTANT]
 > This project is for learning and research only. Do not use it for illegal purposes. Access, play, or save content only where you have the rights, authorization, or platform permission to do so.
@@ -364,10 +415,11 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 ## For developers
 
 - **Building the app or contributing code**: [contributing guide](./CONTRIBUTING_EN.md), [implementation overview](./docs/implementation_EN.md), [architecture quick reference](./docs/architecture/README_EN.md)
+- **Building the iOS version**: [iOS notes](./ios/README.md) (in Chinese)
 - **Writing mods**: [developer docs](./docs/mod/README_EN.md), from the smallest example to permissions, publishing and compatibility
 - **Hosting your own Listen Together server**: [deployment](./docs/user-guide_EN.md#listen-together-deployment)
 
-**Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform.
+**The app itself no longer accepts support for new platforms.** Please do not open pull requests that add another music platform. A source for your own use can be a mod, which needs no change to the app.
 
 Next on the list are video playback and more account features for the current platforms. Issues and pull requests about existing features are welcome, and so are stories about how you use the app.
 

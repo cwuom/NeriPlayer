@@ -27,9 +27,6 @@ import moe.ouom.neriplayer.mod.hook.ModOutput
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import moe.ouom.neriplayer.mod.manifest.ModHook
 
-/** 比「下一首放什么」晚一点问，那边可能刚好排进了一首 */
-private const val ENDING_SETTLE_MILLIS = 2_000L
-
 /** 播放时要问模组的两件事：队列放完了接着放什么，通知和锁屏上写什么。没有模组要管时什么也不跟 */
 internal suspend fun askWhilePlaying(manager: ModManager, playback: ModPlayback): Unit = coroutineScope {
     launch { manager.whileWanted(ModHook.QueueEnding) { extendQueue(playback) } }
@@ -54,12 +51,6 @@ private fun isEnding(queue: List<SongItem>): Boolean {
     return PlayerScriptPort.queueIndex == queue.lastIndex && PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_OFF &&
         !PlayerScriptPort.queueIsShared && !PlayerScriptPort.queueIsRemote &&
         !(timer.isActive && timer.mode == SleepTimerMode.FINISH_PLAYLIST)
-}
-
-/** 队列里已经有的不再加，同一首也只加一次 */
-internal fun newSongs(queue: List<SongItem>, more: List<SongItem>): List<SongItem> {
-    val known = queue.mapTo(HashSet(), SongItem::stableKey)
-    return more.filter { known.add(it.stableKey()) }
 }
 
 private suspend fun writeNowPlayingText(playback: ModPlayback) {

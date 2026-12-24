@@ -7,6 +7,8 @@ package moe.ouom.neriplayer.core.player.lifecycle.engine
 import android.app.Application
 import androidx.media3.common.Player
 import androidx.media3.database.StandaloneDatabaseProvider
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -18,6 +20,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.core.player.audio.focus.PlayerManagerSystemMixedPlaybackPort
+import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
 import moe.ouom.neriplayer.core.player.audio.output.OffloadTrackSelector
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
@@ -58,6 +62,7 @@ internal class PlaybackEngineFactory(
         engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory, routeMonitor, selector))
         engine.player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(neteaseInputFormat))
         attachPlaybackAudioOutput(routeMonitor)
+        attachSystemMixedPlaybackGuard(app)
         nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
         nowPlaying.publishPlayerPlaybackState(engine.player.playbackState)
         audioOffload.observeAudioOffloadPreferences()
@@ -92,9 +97,13 @@ internal class PlaybackEngineFactory(
 
         val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
             .setConstantBitrateSeekingEnabled(true)
-        return OwnedMediaSourceFactory(finalDataSourceFactory) { dataSources ->
+        fun mediaSources(data: DataSource.Factory) = OwnedMediaSourceFactory(data) { dataSources ->
             DefaultMediaSourceFactory(dataSources, extractorsFactory).setLoadErrorHandlingPolicy(ServerMediaLoadErrorPolicy())
         }
+        return RadioMediaSourceFactory(
+            cached = mediaSources(finalDataSourceFactory),
+            live = mediaSources(DefaultDataSource.Factory(app, conditionalFactory))
+        )
     }
 
     private fun buildPlaybackPlayer(
@@ -142,11 +151,17 @@ internal class PlaybackEngineFactory(
         runtimeSession.usbPlaybackRouteOwner.applyPolicy()
     }
 
+    private fun attachSystemMixedPlaybackGuard(app: Application) {
+        val guard = SystemMixedPlaybackGuard(app, PlayerManagerSystemMixedPlaybackPort)
+        engine.player.addListener(guard)
+        runtimeSession.startSystemMixedPlaybackGuard(guard)
+    }
+
     private fun createCachedPlaybackDataSourceFactory(
         app: Application,
         maxCacheSize: Long?,
         upstream: ConditionalHttpDataSourceFactory
-    ): androidx.media3.datasource.DataSource.Factory {
+    ): DataSource.Factory {
         val storage = PlaybackMediaCacheStorage(app.filesDir, app.cacheDir)
         val owner = engine.installPlaybackMediaCacheOwner(storage, StandaloneDatabaseProvider(app), maxCacheSize, runtimeSession.ioScope)
         val cacheDsFactory = owner.createDataSourceFactory(
@@ -154,7 +169,7 @@ internal class PlaybackEngineFactory(
             CacheReadTrafficDataSource.Factory(repositories().trafficStatsRepo),
             PlaybackCacheKeyFactory
         )
-        return androidx.media3.datasource.DefaultDataSource.Factory(app, cacheDsFactory)
+        return DefaultDataSource.Factory(app, cacheDsFactory)
     }
 }
 

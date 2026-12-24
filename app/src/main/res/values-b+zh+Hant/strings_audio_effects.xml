@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">尚無個人預設。可在「設定 → 音效與倍速」中儲存自己的音效。</string>
+    <string name="audio_quick_speed_lan">區域網路一起聽期間，播放速度由房間統一控制。</string>
+    <string name="audio_quick_speed_hires">啟用 32-bit 高解析輸出時，調整播放速度不會生效。</string>
+    <string name="audio_quick_cast">這些設定只影響本機播放，不會改變投放裝置的聲音。</string>
     <string name="settings_audio_effects_title">音效與倍速</string>
     <string name="settings_audio_effects_desc">預設音效、等化器、喇叭最佳化、聲場與倍速</string>
     <string name="audio_effects_master">啟用音效</string>

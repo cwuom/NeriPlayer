@@ -43,6 +43,17 @@ class ModSongBook(private val rebuild: (ListenTogetherTrack) -> SongItem) {
         return wanted.indices.mapNotNull { found[it] ?: others[key(wanted[it])] }
     }
 
+    /**
+     * 只认 [mod] 自己拿得出全部内容的歌。[known] 里也有交给别的模组的，只凭编号就给，等于告诉它别人看到了什么。
+     * 内容对不上的内置平台歌曲照它写的还原
+     */
+    internal fun given(mod: InstalledMod, value: JsonObject): SongItem? {
+        val source = value.text("source")
+        if (source == null || source == mod.id) return ModSongs.read(mod, value)
+        return known[key(value)]?.takeIf { song -> ModSongs.describe(song).all { (name, content) -> value[name] == content } }
+            ?: ModSongs.platformTrack(mod, value)?.let(rebuild)?.also { scripted[it] = Unit }
+    }
+
     private fun direct(mod: InstalledMod, value: JsonObject): SongItem? {
         val source = value.text("source")
         // 自己音源的歌以这次给的内容为准，没写来源的也算自己的

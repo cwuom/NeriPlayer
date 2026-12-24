@@ -1,6 +1,6 @@
 package moe.ouom.neriplayer.mod.authoring.icon
 
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue

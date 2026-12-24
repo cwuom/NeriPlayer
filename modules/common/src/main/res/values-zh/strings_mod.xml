@@ -14,7 +14,7 @@
     <string name="mod_install_file">从文件安装</string>
     <string name="mod_install_url">从链接安装</string>
     <string name="mod_status_halted">多次出错，已自动停用</string>
-    <string name="mod_halted_message">这个模组多次超时或占用过多内存，已自动停用：%1$s</string>
+    <string name="mod_halted_message">这个模组多次出错，已自动停用：%1$s</string>
     <string name="mod_kind_lx">洛雪音源</string>
     <string name="mod_not_installed">这个模组已经卸载</string>
     <string name="mod_settings_title">模组设置</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">调整搜索结果</string>
     <string name="mod_permission_search_desc">能看到你搜索的内容，可以改写关键词、过滤和重新排序结果。能联网的模组可以把这些发给它的服务器</string>
     <string name="mod_permission_menu">添加菜单项</string>
-    <string name="mod_permission_menu_desc">在播放页的更多菜单里添加操作</string>
     <string name="mod_permission_toast">显示提示</string>
     <string name="mod_permission_toast_desc">弹出带有模组名字的短提示</string>
     <string name="mod_permission_background">调整动态背景</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">更新</string>
     <string name="mod_installed">「%1$s」已安装</string>
     <string name="mod_installed_with_error">「%1$s」已安装，但运行时出错，可以在日志里查看原因</string>
-    <string name="mod_url_hint">填写脚本文件的 https 链接。加载后会先显示它需要的权限，不会直接运行</string>
+    <string name="mod_url_hint">填写模组的 https 链接，ZIP 或 .js 文件都可以。加载后会先显示它需要的权限，不会直接运行</string>
     <string name="mod_url_load">加载</string>
     <string name="mod_url_must_be_https">只支持 https 开头的链接</string>
     <string name="mod_load_failed">没能完成：%1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">还没有日志</string>
     <string name="mod_logs_copy">复制</string>
     <string name="mod_lx_always">优先使用洛雪音源</string>
-    <string name="mod_lx_always_desc">打开后网易云的歌先用导入的脚本播放，关闭时只在原平台放不了的时候用</string>
+    <string name="mod_lx_always_desc">打开后先用导入的脚本播放，关闭时只在歌放不了的时候用</string>
     <string name="mod_login">登录</string>
     <string name="mod_login_busy">正在登录</string>
     <string name="mod_logout">退出登录</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">继续编辑</string>
     <string name="mod_editor_unsuitable">这个脚本太大或经过压缩，手机上没法编辑。请在电脑上改好后重新安装</string>
     <string name="mod_scripts_title">音源脚本</string>
-    <string name="mod_scripts_empty">导入洛雪音乐的自定义源脚本后，网易云放不了的歌会交给它们播放。应用不附带任何脚本</string>
+    <string name="mod_scripts_empty">导入洛雪音乐的自定义源脚本后，放不了的歌会交给它们播放。应用不附带任何脚本</string>
     <string name="mod_scripts_file">从文件导入</string>
     <string name="mod_scripts_url">从链接导入</string>
     <string name="mod_script_remove">移除脚本</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">打开页面</string>
     <string name="mod_permission_page">添加页面</string>
     <string name="mod_permission_page_desc">能有自己的页面，内容由模组决定，样子由应用来画。页面标题是模组写的，请不要在里面输入其他应用的密码</string>
-    <string name="mod_permission_bar">在首页、媒体库和探索页添加入口</string>
-    <string name="mod_permission_bar_desc">能在这几页的顶栏放按钮，在媒体库和探索页里放标签。放多了会收进菜单，不会挤走应用自己的按钮</string>
     <string name="mod_page_password_note">填写的内容会交给「%1$s」，不要填其他应用的密码</string>
 </resources>

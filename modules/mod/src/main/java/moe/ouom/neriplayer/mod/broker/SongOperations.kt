@@ -5,12 +5,15 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModPreview
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.mod.audio.ModSongBook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
@@ -22,7 +25,7 @@ internal class SongOperations(
     private val player = services.player
     private val library = services.library
 
-    val all: Map<String, Operation> = reading() + controls() + queueing() + libraryReading() + libraryWriting()
+    val all: Map<String, Operation> = reading() + controls() + queueing() + roaming() + libraryReading() + libraryWriting()
 
     private fun reading() = mapOf(
         "player.current" to read { player.state().describe(book) },
@@ -76,6 +79,12 @@ internal class SongOperations(
             if (index !in player.queue().songs.indices) throw IOException("the queue has no song $index")
             player.skipTo(index.toInt())
         }
+    )
+
+    private fun roaming() = mapOf(
+        "player.startRadio" to Operation(ModPermission.PlayerControl) { mod, input -> done { services.radio.start(mod.id, seed(mod, input)) } },
+        "player.stopRadio" to Operation(ModPermission.PlayerControl) { mod, _ -> done { services.radio.stop(mod.id) } },
+        "player.radio" to Operation(ModPermission.PlayerControl) { mod, _ -> JsonPrimitive(services.radio.phase(mod.id).id) }
     )
 
     private fun libraryReading() = mapOf(
@@ -134,7 +143,17 @@ internal class SongOperations(
         input.text("id").toLongOrNull() ?: throw IOException("there is no such playlist")
 
     private suspend fun song(mod: InstalledMod, input: JsonElement): SongItem =
-        find(mod, listOfNotNull((input as? JsonObject)?.get("song"))).firstOrNull() ?: throw IOException(UNKNOWN_SONG)
+        find(mod, listOfNotNull(written(input))).firstOrNull() ?: throw IOException(UNKNOWN_SONG)
+
+    private fun written(input: JsonElement): JsonElement? = (input as? JsonObject)?.get("song")
+
+    /** 从哪首开始放相近的，没写时为空 */
+    private suspend fun seed(mod: InstalledMod, input: JsonElement): SongItem? =
+        if (input.primitive("song") == JsonNull) null else if (mod.isGranted(ModPermission.LibraryRead)) song(mod, input) else given(mod, input)
+
+    /** 种子会原样交给模组自己的音源，没有读取媒体库的权限时不能拿编号来试，不然就知道用户的歌单里有什么 */
+    private fun given(mod: InstalledMod, input: JsonElement): SongItem =
+        written(input).let { if (it is JsonObject) book.given(mod, it) else null } ?: throw IOException(UNKNOWN_SONG)
 
     private suspend fun songs(mod: InstalledMod, input: JsonElement): List<SongItem> {
         val values = input.list("songs")
@@ -177,4 +196,17 @@ internal fun ModPlayerState.describe(book: ModSongBook): JsonObject = buildJsonO
     put("shuffle", shuffle)
     // 单精度直接写出来会带一长串小数
     put("speed", speed.toString().toDouble())
+    describe(limit)
+}
+
+/** 只有试听或者放不了的时候才有内容，平时三项都是 null。试听的 preview 总是一个对象，不知道是哪一段时里面是 null */
+internal fun JsonObjectBuilder.describe(limit: PlaybackLimit?) {
+    put("preview", if (limit?.kind == PlaybackLimit.Kind.Preview) describe(limit.preview ?: ModPreview()) else JsonNull)
+    put("reason", limit?.reason)
+    put("message", limit?.message)
+}
+
+private fun describe(preview: ModPreview): JsonObject = buildJsonObject {
+    put("startMs", preview.startMs)
+    put("endMs", preview.endMs)
 }

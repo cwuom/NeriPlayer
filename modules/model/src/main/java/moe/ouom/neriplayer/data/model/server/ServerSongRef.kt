@@ -7,7 +7,7 @@ import java.util.Base64
 import java.util.UUID
 import moe.ouom.neriplayer.data.model.SongItem
 
-private const val SERVER_MEDIA_PREFIX = "neri-server://"
+internal const val SERVER_MEDIA_PREFIX = "neri-server://"
 
 /** Reversible, account-scoped identity. No credentials or server addresses are stored here. */
 data class ServerSongRef(val profileId: String, val songId: String) {

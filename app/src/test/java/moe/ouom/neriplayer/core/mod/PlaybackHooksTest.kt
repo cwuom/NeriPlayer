@@ -58,7 +58,7 @@ class PlaybackHooksTest {
         val lists = listOf(LocalPlaylist(id = 1L, name = "a", songs = mutableListOf()))
         val playlists = MutableStateFlow(PlaylistSnapshot(emptyList(), emptyList()))
         val reported = mutableListOf<Pair<String, Boolean>>()
-        backgroundScope.launch { reportFavoriteChanges(playlists) { song, favorite -> reported += song.name to favorite } }
+        backgroundScope.launch { reportFavoriteChanges(playlists.favorites()) { song, favorite -> reported += song.name to favorite } }
         runCurrent()
         playlists.value = PlaylistSnapshot(lists, listOf(song))
         runCurrent()

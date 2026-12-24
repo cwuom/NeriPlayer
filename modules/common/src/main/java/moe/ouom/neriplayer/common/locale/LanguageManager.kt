@@ -271,11 +271,6 @@ object LanguageManager {
 fun LanguageManager.Language.getDisplayName(context: Context): String =
     nativeName.ifEmpty { context.getString(CoreCommonR.string.language_display_system) }
 
-private val TRADITIONAL_CHINESE_REGIONS = setOf("TW", "HK", "MO")
-
-internal val Locale.usesTraditionalChinese: Boolean
-    get() = language == "zh" && (script == "Hant" || (script.isEmpty() && country in TRADITIONAL_CHINESE_REGIONS))
-
 private fun Activity.applyNoAnimationTransition() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         overrideActivityTransition(Activity.OVERRIDE_TRANSITION_CLOSE, 0, 0)

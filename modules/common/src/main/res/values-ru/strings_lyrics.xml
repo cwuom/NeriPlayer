@@ -14,6 +14,8 @@
     <string name="lyrics_translation_use_phonetic_desc">Во второй строке вместо перевода</string>
     <string name="lyrics_translation_use_phonetic_unavailable">В тексте нет транскрипции, включить нельзя</string>
     <string name="lyrics_translation_use_phonetic_requires_translation">Сначала включите перевод текста</string>
+    <string name="settings_lyric_chinese_conversion">Упрощённые/традиционные иероглифы</string>
+    <string name="settings_lyric_chinese_conversion_desc">Показывать китайские тексты иероглифами языка системы. Сохранённые тексты не меняются</string>
     <string name="lyrics_translation_short">Пер.</string>
     <string name="lyrics_phonetic_short">Тр.</string>
     <string name="lyrics_secondary_mode_translation">Показывать перевод</string>

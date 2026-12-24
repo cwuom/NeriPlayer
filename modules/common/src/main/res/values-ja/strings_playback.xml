@@ -177,6 +177,7 @@
     <string name="dlna_err_listen_together_active">キャストするには「一緒に聴く」のルームを退出してください</string>
     <string name="dlna_err_login_required">この曲のキャストにはログインが必要です</string>
     <string name="dlna_err_no_playable_url">「%1$s」の再生URLを取得できません</string>
+    <string name="dlna_err_radio">ラジオ局はほかのデバイスにキャストできません</string>
     <string name="dlna_err_materialize_failed">音声をローカルに読み込めません</string>
     <string name="dlna_err_no_lan_ip">スマホと機器を同じWi-Fiに接続してください</string>
     <string name="dlna_err_set_uri_failed">機器にメディアURIを送れません：%1$s</string>

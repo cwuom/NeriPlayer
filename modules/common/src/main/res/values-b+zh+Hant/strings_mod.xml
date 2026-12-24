@@ -14,7 +14,7 @@
     <string name="mod_install_file">從檔案安裝</string>
     <string name="mod_install_url">從連結安裝</string>
     <string name="mod_status_halted">多次失敗，已停止</string>
-    <string name="mod_halted_message">這個模組多次逾時或佔用過多記憶體，已停止執行：%1$s</string>
+    <string name="mod_halted_message">這個模組多次出錯，已自動停用：%1$s</string>
     <string name="mod_kind_lx">LX Music 音源</string>
     <string name="mod_not_installed">這個模組已解除安裝</string>
     <string name="mod_settings_title">模組設定</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">調整搜尋結果</string>
     <string name="mod_permission_search_desc">看得到你搜尋的內容，可以改寫關鍵字，也可以篩選結果或重新排序。有網路存取權限的模組可以把這些資訊傳送到它的伺服器</string>
     <string name="mod_permission_menu">加入選單項目</string>
-    <string name="mod_permission_menu_desc">在播放頁的「更多選項」選單中加入操作</string>
     <string name="mod_permission_toast">顯示訊息</string>
     <string name="mod_permission_toast_desc">顯示標有模組名稱的簡短訊息</string>
     <string name="mod_permission_background">修改動態背景</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">更新</string>
     <string name="mod_installed">「%1$s」已安裝</string>
     <string name="mod_installed_with_error">「%1$s」已安裝，但執行失敗，詳情請見它的日誌</string>
-    <string name="mod_url_hint">輸入指令碼檔案的 https 連結。會先顯示它需要的權限，在你確認之前不會執行任何內容</string>
+    <string name="mod_url_hint">輸入模組的 https 連結，ZIP 或 .js 檔案都可以。會先顯示它需要的權限，在你確認之前不會執行任何內容</string>
     <string name="mod_url_load">載入</string>
     <string name="mod_url_must_be_https">只支援 https 連結</string>
     <string name="mod_load_failed">無法完成：%1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">尚無日誌</string>
     <string name="mod_logs_copy">複製</string>
     <string name="mod_lx_always">優先使用 LX Music 音源</string>
-    <string name="mod_lx_always_desc">開啟後，網易雲歌曲會先嘗試用匯入的指令碼播放；關閉時，只在網易雲無法播放歌曲時才使用</string>
+    <string name="mod_lx_always_desc">開啟後，會先嘗試用匯入的指令碼播放；關閉時，只在歌曲無法播放時才使用</string>
     <string name="mod_login">登入</string>
     <string name="mod_login_busy">正在登入</string>
     <string name="mod_logout">登出</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">繼續編輯</string>
     <string name="mod_editor_unsuitable">這個指令碼太大或經過壓縮，無法在手機上編輯。請在電腦上修改後重新安裝</string>
     <string name="mod_scripts_title">音源指令碼</string>
-    <string name="mod_scripts_empty">匯入為 LX Music 編寫的自訂音源指令碼後，可以播放網易雲無法播放的歌曲。應用程式不附帶任何指令碼</string>
+    <string name="mod_scripts_empty">匯入為 LX Music 編寫的自訂音源指令碼後，無法播放的歌曲會交給它們播放。應用程式不附帶任何指令碼</string>
     <string name="mod_scripts_file">從檔案匯入</string>
     <string name="mod_scripts_url">從連結匯入</string>
     <string name="mod_script_remove">移除指令碼</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">開啟頁面</string>
     <string name="mod_permission_page">加入頁面</string>
     <string name="mod_permission_page_desc">可以擁有自己的頁面，內容由模組決定，畫面由應用程式繪製。標題是模組寫的，所以絕對不要在這些頁面輸入其他應用程式的密碼</string>
-    <string name="mod_permission_bar">在首頁、媒體庫和探索加入入口</string>
-    <string name="mod_permission_bar_desc">可以在這些頁面的標題列加入按鈕，並在媒體庫和探索中加入標籤。放不下的會收進選單，不會擠掉應用程式自己的按鈕</string>
     <string name="mod_page_password_note">你輸入的內容會傳給「%1$s」，請勿輸入其他應用程式的密碼</string>
 </resources>

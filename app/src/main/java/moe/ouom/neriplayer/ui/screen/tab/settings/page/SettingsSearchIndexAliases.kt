@@ -278,6 +278,9 @@ private val SettingSearchAliases = mapOf(
     "background_image_alpha" to listOf("opacity", "transparent", "touming"),
     "show_lyric_translation" to listOf("translation", "fanyi", "yiyu"),
     "lyric_translation_use_phonetic" to listOf("phonetic", "romaji", "kana", "zhuyin"),
+    "lyric_chinese_conversion_enabled" to listOf(
+        "simplified", "traditional", "simplified chinese", "traditional chinese", "jianti", "fanti", "jianfan"
+    ),
     "advanced_lyrics_enabled" to listOf("lyrics animation", "amll", "dongci"),
     "coherent_feedback_enabled" to listOf("transition", "handoff", "drawer", "fankui"),
     "advanced_blur_enabled" to listOf("glass", "haze", "blur", "gaoji mohu"),
@@ -369,6 +372,9 @@ private val SettingSearchAliases = mapOf(
     ),
     "server_play_history_sync_enabled" to listOf(
         "音乐服务器", "自建服务器", "navidrome", "subsonic", "opensubsonic", "scrobble", "播放记录", "听歌记录", "fuwuqi", "jilu"
+    ),
+    "server_favorite_sync_enabled" to listOf(
+        "音乐服务器", "自建服务器", "navidrome", "subsonic", "opensubsonic", "star", "红心", "喜欢", "收藏", "fuwuqi", "shoucang"
     ),
     "track_chorus_enabled" to listOf("高潮", "副歌", "高潮点", "chorus", "climax", "hook", "highlight"),
     "track_mood_enabled" to listOf("情绪", "心情", "标签", "曲风", "mood", "emotion", "tag"),

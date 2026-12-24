@@ -58,10 +58,21 @@ class PlaybackToolbarEditorTest {
         rule.onNodeWithText(title(output)).assertExists()
         rule.onNodeWithText(title(share)).performClick()
         assertEquals(PlaybackToolbarItem.defaults + PlaybackToolbarItem.TIMER + share, changes.single())
+        val speed = PlaybackToolbarItem.SPEED
+        val effects = PlaybackToolbarItem.AUDIO_EFFECTS
+        rule.onNodeWithText(title(effects)).performScrollTo().performClick()
+        rule.onNodeWithText(title(speed)).performScrollTo().performClick()
+        assertEquals(PlaybackToolbarItem.entries.size, changes.last().size)
         rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_available)).assertDoesNotExist()
-        remove(output).performClick()
-        rule.onNodeWithText(title(output)).performClick()
-        assertEquals(listOf("queue", "karaoke", "lyrics", "add", "timer", "share", "volume"), changes.last().map { it.id })
+        remove(output).performScrollTo().performClick()
+        rule.onNodeWithText(title(output)).performScrollTo().performClick()
+        assertEquals(
+            listOf("queue", "karaoke", "lyrics", "add", "timer", "share", "audio_effects", "speed", "volume"),
+            changes.last().map { it.id }
+        )
+        remove(speed).performScrollTo().performClick()
+        assertEquals(PlaybackToolbarItem.AUDIO_EFFECTS, changes.last()[6])
+        rule.onNodeWithText(title(speed)).performScrollTo().assertExists()
         rule.onNodeWithText(context.getString(CoreCommonR.string.toolbar_reset)).performClick()
         assertEquals(PlaybackToolbarItem.defaults, changes.last())
     }

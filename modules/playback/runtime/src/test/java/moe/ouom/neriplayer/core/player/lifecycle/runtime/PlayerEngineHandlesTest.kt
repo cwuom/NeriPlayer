@@ -168,6 +168,17 @@ class PlayerEngineHandlesTest {
     }
 
     @Test
+    fun `audio focus handling reports only changes until another player is attached`() {
+        assertTrue(engine.recordAudioFocusHandling(true))
+        assertFalse(engine.recordAudioFocusHandling(true))
+        assertTrue(engine.recordAudioFocusHandling(false))
+        assertFalse(engine.recordAudioFocusHandling(false))
+
+        engine.attachPlayer(mock(ExoPlayer::class.java))
+        assertTrue(engine.recordAudioFocusHandling(false))
+    }
+
+    @Test
     fun `offload stall fallback and now playing visibility are recorded`() {
         assertFalse(engine.audioOffloadStallFallbackActive)
         engine.activateAudioOffloadStallFallback()

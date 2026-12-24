@@ -14,7 +14,7 @@
     <string name="mod_install_file">Desde un archivo</string>
     <string name="mod_install_url">Desde un enlace</string>
     <string name="mod_status_halted">Detenido tras fallos repetidos</string>
-    <string name="mod_halted_message">Este mod agotó el tiempo o usó demasiada memoria varias veces y se detuvo: %1$s</string>
+    <string name="mod_halted_message">Este mod falló varias veces y se desactivó: %1$s</string>
     <string name="mod_kind_lx">Fuente de LX Music</string>
     <string name="mod_not_installed">Este mod ya no está instalado</string>
     <string name="mod_settings_title">Ajustes del mod</string>
@@ -45,7 +45,6 @@
     <string name="mod_permission_search">Ajustar los resultados de búsqueda</string>
     <string name="mod_permission_search_desc">Ve lo que buscas y puede cambiar las palabras y filtrar o reordenar los resultados. Un mod con acceso a la red puede enviar todo esto a su servidor</string>
     <string name="mod_permission_menu">Añadir elementos de menú</string>
-    <string name="mod_permission_menu_desc">Añade acciones al menú Más del reproductor</string>
     <string name="mod_permission_toast">Mostrar mensajes</string>
     <string name="mod_permission_toast_desc">Muestra mensajes breves con el nombre del mod</string>
     <string name="mod_permission_background">Cambiar el fondo dinámico</string>
@@ -63,7 +62,7 @@
     <string name="mod_action_update">Actualizar</string>
     <string name="mod_installed">\"%1$s\" instalado</string>
     <string name="mod_installed_with_error">\"%1$s\" se instaló, pero no se pudo ejecutar. Consulta su registro para más detalles</string>
-    <string name="mod_url_hint">Escribe un enlace https al archivo del script. Primero se muestran sus permisos y no se ejecuta nada hasta que confirmes</string>
+    <string name="mod_url_hint">Escribe un enlace https a un mod, en ZIP o en un archivo .js. Primero se muestran sus permisos y no se ejecuta nada hasta que confirmes</string>
     <string name="mod_url_load">Cargar</string>
     <string name="mod_url_must_be_https">Solo se admiten enlaces https</string>
     <string name="mod_load_failed">No se pudo completar: %1$s</string>
@@ -77,7 +76,7 @@
     <string name="mod_logs_empty">El registro aún está vacío</string>
     <string name="mod_logs_copy">Copiar</string>
     <string name="mod_lx_always">Priorizar fuentes de LX Music</string>
-    <string name="mod_lx_always_desc">Si está activado, las canciones de NetEase prueban primero los scripts importados. Si está desactivado, los scripts solo se usan cuando NetEase no puede reproducir la canción</string>
+    <string name="mod_lx_always_desc">Si está activado, las canciones prueban primero los scripts importados. Si está desactivado, los scripts solo se usan cuando una canción no se puede reproducir</string>
     <string name="mod_login">Iniciar sesión</string>
     <string name="mod_login_busy">Iniciando sesión</string>
     <string name="mod_logout">Cerrar sesión</string>
@@ -135,7 +134,7 @@
     <string name="mod_editor_keep">Seguir editando</string>
     <string name="mod_editor_unsuitable">Este script es demasiado grande o está minificado, y no se puede editar en un teléfono. Cámbialo en una PC e instálalo de nuevo</string>
     <string name="mod_scripts_title">Scripts de fuentes</string>
-    <string name="mod_scripts_empty">Importa scripts de fuentes personalizadas hechos para LX Music. Reproducen las canciones que NetEase no puede. La app no incluye ningún script</string>
+    <string name="mod_scripts_empty">Importa scripts de fuentes personalizadas hechos para LX Music. Reproducen las canciones que de otro modo no se pueden reproducir. La app no incluye ningún script</string>
     <string name="mod_scripts_file">Importar de un archivo</string>
     <string name="mod_scripts_url">Importar de un enlace</string>
     <string name="mod_script_remove">Quitar script</string>
@@ -593,7 +592,5 @@
     <string name="mod_page_preview">Abrir página</string>
     <string name="mod_permission_page">Añadir páginas</string>
     <string name="mod_permission_page_desc">Puede tener páginas propias. El mod decide qué hay en ellas y la app las dibuja. Los títulos los escribe el mod, así que nunca introduzcas ahí la contraseña de otra app</string>
-    <string name="mod_permission_bar">Añadir accesos en Inicio, Biblioteca y Explorar</string>
-    <string name="mod_permission_bar_desc">Puede poner botones en la barra de título de estas páginas y pestañas en Biblioteca y Explorar. Los que no caben pasan a un menú y nunca desplazan los botones de la app</string>
     <string name="mod_page_password_note">Lo que escribas se entrega a %1$s. No introduzcas la contraseña de otra app</string>
 </resources>

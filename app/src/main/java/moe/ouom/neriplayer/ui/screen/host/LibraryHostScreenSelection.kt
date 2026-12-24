@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
@@ -232,13 +233,17 @@ private fun restoreNeteasePodcastItem(saved: Map<String, Any?>): LibrarySelected
     )
 }
 
+/** 认不出的类型按专辑处理 */
+private fun savedServerCollectionKind(saved: Map<String, Any?>): ServerCollectionKind =
+    ServerCollectionKind.entries.firstOrNull { it.name == saved["kind"] } ?: ServerCollectionKind.ALBUM
+
 private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedItem? {
     val profileId = saved.savedNonBlankString("profileId") ?: return null
     val albumId = saved.savedNonBlankString("albumId") ?: return null
     return LibrarySelectedItem.ServerAlbum(
         profileId, albumId, saved.savedString("name").orEmpty(), saved.savedString("artist").orEmpty(),
         saved.savedString("coverUrl"), saved.savedNumber("songCount")?.toInt()?.coerceAtLeast(0) ?: 0,
-        saved["playlist"] == true
+        savedServerCollectionKind(saved)
     )
 }
 

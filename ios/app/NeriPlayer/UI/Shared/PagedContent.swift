@@ -1,0 +1,156 @@
+import NeriCore
+import SwiftUI
+
+/// 一页一页取回来的歌和歌单，去掉重复的接在一起
+struct PagedResults {
+    var songs: [Song] = []
+    var collections: [CollectionRef] = []
+    /// 已经取到第几页
+    var page: Int32 = 0
+    var cursor: String?
+    var hasMore = false
+    var isLoadingMore = false
+    var hasFailed = false
+
+    /// 连着几页都没有新内容。模组可能把一整页都过滤掉了
+    private var barrenPages = 0
+
+    var isEmpty: Bool { songs.isEmpty && collections.isEmpty }
+    /// 屏幕上没有新的行出现，就不会有人滑到底，要自己接着取。几页都这样就算了
+    var goesOn: Bool { hasMore && !hasFailed && (1...4).contains(barrenPages) }
+
+    init() {}
+
+    init(_ first: SearchPage) {
+        songs = first.songs
+        collections = first.collections
+        cursor = first.cursor
+        hasMore = first.hasMore
+        barrenPages = isEmpty ? 1 : 0
+    }
+
+    /// 翻页期间平台的排序会变，同一首可能出现两次
+    mutating func append(_ next: SearchPage) {
+        let known = Set(songs.map(\.key)), knownCollections = Set(collections.map(\.key)), count = songs.count + collections.count
+        songs += next.songs.filter { !known.contains($0.key) }
+        collections += next.collections.filter { !knownCollections.contains($0.key) }
+        page += 1
+        cursor = next.cursor
+        hasMore = next.hasMore
+        isLoadingMore = false
+        barrenPages = songs.count + collections.count > count ? 0 : barrenPages + 1
+    }
+
+    mutating func fail() {
+        isLoadingMore = false
+        hasFailed = true
+    }
+
+    /// 轮到取下一页时返回要取的页码和游标
+    mutating func startNext() -> (page: Int32, cursor: String?)? {
+        guard hasMore, !isLoadingMore else { return nil }
+        isLoadingMore = true
+        hasFailed = false
+        return (page + 1, cursor)
+    }
+}
+
+/// 铺满整行的封面网格，左右和标题对齐
+struct CollectionGrid: View {
+    let collections: [CollectionRef]
+    let zoom: Namespace.ID
+    var nearEnd: () -> Void = {}
+    @State private var width: CGFloat = 0
+
+    static func layout(in width: CGFloat) -> (columns: Int, size: CGFloat) {
+        let room = max(0, width - 40)
+        let columns = max(2, Int((room + 16) / 200))
+        return (columns, max(0, (room - CGFloat(columns - 1) * 16) / CGFloat(columns)))
+    }
+
+    var body: some View {
+        let layout = Self.layout(in: width)
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: layout.columns), spacing: 20) {
+            ForEach(Array(collections.enumerated()), id: \.element.key) { index, item in
+                CollectionCard(collection: item, size: layout.size, zoom: zoom).onAppear { if index >= collections.count - 6 { nearEnd() } }
+            }
+        }
+        .padding(.horizontal, 20)
+        .frame(maxWidth: .infinity)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
+/// 封面网格或歌曲列表，放在 ScrollView 里，滑到底接着载入
+struct PagedContent: View {
+    /// 换了就从头载入
+    let id: String
+    let zoom: Namespace.ID
+    var emptyText: LocalizedStringKey = "这里还没有内容"
+    let load: (Int32, String?) async throws -> SearchPage
+
+    @Environment(AppModel.self) private var app
+    @State private var results = Loadable<PagedResults>.loading
+    @State private var attempt = 0
+    @State private var loaded: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            switch results {
+            case .loading:
+                ProgressView().padding(.top, 140).frame(maxWidth: .infinity)
+            case .failed(let kind):
+                FailureView(kind: kind) { attempt += 1 }.padding(.top, 80)
+            case .ready(let value) where value.isEmpty:
+                ContentUnavailableView(emptyText, systemImage: "music.note.list").padding(.top, 80)
+            case .ready(let value):
+                if !value.collections.isEmpty { CollectionGrid(collections: value.collections, zoom: zoom, nearEnd: loadMore).padding(.vertical, 20) }
+                if !value.songs.isEmpty { list(value) }
+                if value.hasFailed {
+                    Button("后面的没有载入，点这里重试") { loadMore() }.font(.subheadline).padding(.vertical, 16)
+                } else if value.isLoadingMore {
+                    ProgressView().padding(.vertical, 20)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: "\(id)-\(attempt)") { await start() }
+    }
+
+    private func list(_ value: PagedResults) -> some View {
+        LazyVStack(spacing: 14) {
+            ForEach(Array(value.songs.enumerated()), id: \.element.key) { index, song in
+                SongRow(song: song, showsDuration: true) { app.player.play(value.songs, at: index) }
+                    .onAppear { if index >= value.songs.count - 8 { loadMore() } }
+            }
+        }
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .padding(.vertical, 12)
+    }
+
+    private func start() async {
+        // 从下一页返回时视图会重新出现，已经载入的不能清掉
+        guard loaded != id || results.value == nil else { return }
+        results = .loading
+        do {
+            let first = try await load(0, nil)
+            guard !Task.isCancelled else { return }
+            loaded = id
+            withAnimation(Motion.gentle) { results = .ready(PagedResults(first)) }
+        } catch { if !Task.isCancelled, !error.isCancellation { results = .failed(error.kind) } }
+    }
+
+    private func loadMore() {
+        guard case .ready(var value) = results, let next = value.startNext() else { return }
+        results = .ready(value)
+        let asked = id
+        Task {
+            let page = try? await load(next.page, next.cursor)
+            // 等的时候可能已经换了排法
+            guard asked == loaded, asked == id, case .ready(var value) = results else { return }
+            if let page { value.append(page) } else { value.fail() }
+            results = .ready(value)
+        }
+    }
+}

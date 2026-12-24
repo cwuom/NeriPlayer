@@ -12,12 +12,14 @@
 项目名称与图标的灵感来自《星空鉄道とシロの旅》中的角色「风又音理」。
 </p>
 
-<p><strong>免费 · 开源 · 没有广告 · 安装包约 17 MB</strong></p>
+<p><strong>免费 · 开源 · 没有广告 · 安装包约 23 MB</strong></p>
 
 <p><strong>本项目及维护者不接受任何形式的赞助、捐赠或商业资助。</strong></p>
 
 <p>
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img width="150" alt="下载安卓版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E5%AE%89%E5%8D%93%E7%89%88-4F5B92?style=for-the-badge&logo=android&logoColor=white" /></a>
+  &nbsp;
+  <a href="#iphone-和-ipad预览版"><img width="160" alt="iOS 预览版" src="https://img.shields.io/badge/iOS_%E9%A2%84%E8%A7%88%E7%89%88-6B7280?style=for-the-badge&logo=apple&logoColor=white" /></a>
   &nbsp;
   <a href="https://github.com/cwuom/NeriPlayer-Desktop/releases/latest"><img width="120" alt="下载电脑版" src="https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD%E7%94%B5%E8%84%91%E7%89%88-6B7280?style=for-the-badge" /></a>
   &nbsp;
@@ -28,6 +30,7 @@
   <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="最新稳定版" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=%E7%A8%B3%E5%AE%9A%E7%89%88" /></a>
   <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="下载次数" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%E4%B8%8B%E8%BD%BD" /></a>
   <img alt="支持 Android 9 及以上" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
+  <img alt="iOS 18 及以上，预览版" src="https://img.shields.io/badge/iOS-18%2B%20%E9%A2%84%E8%A7%88%E7%89%88-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram 频道" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
 </p>
 
@@ -92,7 +95,7 @@
 <td width="46%"><a href="#模组给播放器加点自己的东西"><img src="docs/images/readme/highlight-mods-zh.webp" width="100%" alt="播放页的进度条，身后几盏孔明灯正慢慢升起" /></a></td>
 <td width="54%">
 <h3>模组</h3>
-<p>让播放页下雪，过节换图标，再接一个自己的音源。它能碰什么由你定。</p>
+<p>让播放页下雪，过节换图标，再接一个自己的音源，用起来和自带的一样。它能碰什么由你定。</p>
 </td>
 </tr>
 </table>
@@ -133,7 +136,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 
 ## 下载安装
 
-1. 打开[最新稳定版](https://github.com/cwuom/NeriPlayer/releases/latest)页面，在下方的 **Assets** 里找到文件名带 **`arm64-v8a`**、以 `.apk` 结尾的那个，点一下下载，大约 17 MB。
+1. 打开[最新稳定版](https://github.com/cwuom/NeriPlayer/releases/latest)页面，在下方的 **Assets** 里找到文件名带 **`arm64-v8a`**、以 `.apk` 结尾的那个，点一下下载，大约 23 MB。
 2. 点开下载好的文件安装。系统问要不要允许安装未知来源的应用时，选允许。
 3. 打开应用，跟着引导选好语言和界面，连上常用的平台，就可以听歌了。平台可以先跳过，以后再连。
 
@@ -149,6 +152,33 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 
 **电脑上也能用。** Windows、macOS 和 Linux 请到 [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 下载。
 
+### iPhone 和 iPad（预览版）
+
+> [!WARNING]
+> iOS 版是预览版，**还没有经过充分测试**，可能会闪退，也可能有功能不正常，重要的歌单请先备份。遇到问题请[及时反馈](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)，写上设备型号、系统版本和应用版本。
+
+安卓上的主要功能基本都有：各平台的歌、逐字歌词、卡拉 OK、情绪识别、一起听、同步和模组。哪些地方和安卓不一样，列在 [iOS 说明](./ios/README.md#和安卓不一样的地方)里。
+
+<p align="center"><img src="./docs/images/readme/ios-phone-zh.webp" width="900" alt="iPhone 上的 NeriPlayer：首页、播放页、逐字歌词，以及带情绪分析的听歌统计"></p>
+
+**折叠屏 iPhone Duo 是专门适配过的，合上、展开、半折各有各的排版：**
+
+<p align="center"><img src="./docs/images/readme/ios-duo-zh.webp" width="900" alt="iPhone Duo 上的 NeriPlayer：合上时看封面和按键，展开时左边封面、右边歌词，半折立在桌上时上半屏歌词、下半屏按键"></p>
+
+- **合上**：外屏上什么都能做，按键收在右侧，单手够得着。
+- **展开**：播放页沿折痕分成两边，左边封面和按键，右边整屏歌词；歌单和专辑从两列变成四列。
+- **半折立在桌上**：上半屏看封面或歌词，下半屏放按键，折痕上不放东西，跟着唱、做饭时看歌词都方便。
+
+开合的时候歌不会断，还停在刚才那一页。
+
+需要 iOS 18 或 iPadOS 18 以上。它没有上架 App Store，要用自己的 Apple ID 签名后才能装：
+
+1. 打开[发布页](https://github.com/cwuom/NeriPlayer/releases)，在最近一个版本的 **Assets** 里，下载文件名带 **`iOS-preview`**、以 `.ipa` 结尾的那个。
+2. 用 [AltStore](https://altstore.io)、[SideStore](https://sidestore.io) 或 [Sideloadly](https://sideloadly.io) 把它装到设备上，按工具的提示登录自己的 Apple ID。
+3. 打不开的话，先到系统的「设置 → 通用 → VPN 与设备管理」里信任自己的 Apple ID，再到「设置 → 隐私与安全性」里打开「开发者模式」。
+
+免费的 Apple ID 签一次能用 7 天，到期前在同一个工具里续签，歌单和设置都会留着。iOS 版不能在应用里更新，有新版本时用同样的办法再装一次。
+
 ## 第一次用，从这里开始
 
 | 你想做什么 | 怎么做 |
@@ -161,6 +191,16 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 | 换手机，或者几台设备一起用 | 在「设置 → 备份与恢复」里导出备份，或者打开自动同步 |
 
 ## 用起来是什么样
+
+### 首页：接着上次听，或者换点新的
+
+打开应用，最近听过的歌单排在最上面，点一下就接着听。往下是每日推荐、私人漫游、私人雷达和推荐歌单，想听点新的就从这里挑。
+
+<p align="center"><img src="docs/images/readme/home-zh.webp" width="640" alt="两张首页的图，都换上了圣诞图标：左边是继续播放、每日推荐和私人漫游，右边是往下滑看到的私人雷达和雷达歌单" /></p>
+
+- **懒得挑歌**：每日推荐点「播放全部」就开始，私人漫游选个心情或场景就会一直放下去。登录网易云音乐后，这两张卡片才会出现
+- **栏目自己排**：在「设置 → 首页与媒体库」里调整顺序，不想看的可以隐藏
+- **过节会换装**：图里是圣诞的样子。到了节日，标题、问候语和底栏图标会自动换上，不喜欢就在「设置 → 模组」里关掉「节日」
 
 ### 各处的歌，排在一起听
 
@@ -290,7 +330,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 
 ### 轻量、流畅、可靠
 
-安装包约 17 MB。卡拉 OK 和逐字识别的模型用到时才下载，不用就不占地方。应用里没有广告，也没有统计和崩溃分析的 SDK。
+安装包约 23 MB。卡拉 OK 和逐字识别的模型用到时才下载，不用就不占地方。应用里没有广告，也没有统计和崩溃分析的 SDK。
 
 - **照顾到不同的手机**：第一次打开时会看一下手机配置，推荐合适的动效。配置低一些的手机选「轻盈」，优先保证流畅和续航。开了省电模式，或者手机烫得厉害时，耗电的特效会自动关掉
 - **歌多也不用等**：打开应用先显示上次的曲库，再在后台核对。在一加 15 上，核对一个下载了 1,000 首歌的目录用了 0.7 到 1.9 秒
@@ -309,14 +349,18 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 
 ### 模组：给播放器加点自己的东西
 
-播放页可以下雪，底栏可以换上节日图标，也可以接入一个自己写的音源。这些都由模组来做，一个模组就是一个 `.js` 文件，打开开关就生效。
+播放页可以下雪，底栏可以换上节日图标，首页可以整个换成自己的，也可以接入一个自己写的音源。这些都由模组来做。一个模组就是一个 `.zip` 或者 `.js` 文件，装好打开开关就生效。
 
 <img src="docs/images/readme/mods-zh.webp" width="100%" alt="三张播放页，各开了一个自带的模组：极光、孔明灯、星空" />
 
 - **自带 11 个**：飘雪、极光、星空、落樱、烟花、孔明灯，还有到了节日自动换图标的「节日」。雪量、颜色这些都能调
 - **兼容洛雪音源脚本**：已经有洛雪音乐助手的自定义源，从文件或链接导入就能用。应用不附带也不推荐具体的脚本
-- **权限由你定**：能访问哪些网站、能不能改歌词，安装前一项项列出来，不想给的可以关掉。模组单独运行在一个没有联网和文件权限的进程里，拿不到你的登录信息
-- **手机上就能改**：点开源码直接编辑，保存后马上看到变化
+- **接进来的音源，和自带的一样用**：搜索、歌手页、专辑、评论和自己的音质档位都能有，红心和歌单跟着账号同步。只能试听、要会员的歌，它会直接告诉你原因
+- **不只是换外观**：拖动封面怎么切歌，双击歌词做什么，手机怎么震，低音和混响调多少，要不要加一个自己的页面，都可以交给模组。[41 个示例](./docs/mod/README.md#示例)拿来就能装
+- **权限由你定**：能访问哪些网站、能不能改歌词，安装前一项项列出来，不想给的可以关掉。模组单独运行在一个没有联网和文件权限的进程里，拿不到你的登录信息。装好以后做过什么，「执行轨迹」里都看得到
+- **手机上就能写**：新建模组时一步步带着你走，写的时候有补全和检查，也可以让 AI 来写。改完保存，马上看到变化。内容多了可以分成几个文件，连图片和翻译一起导出成一个 ZIP 发给别人
+
+装别人写的模组只要三步：打开「设置 → 模组」，点「从文件安装」或「从链接安装」，看过它要的权限，再点安装。
 
 开着 8 个模组和一个都不开，打开应用的时间测不出差别；没用到的时候，它们不占进程。怎么用看[使用手册](./docs/user-guide.md#使用模组)，想自己写看[模组开发文档](./docs/mod/README.md)。
 
@@ -345,14 +389,20 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 **我的账号和听歌记录会传到哪里？**<br>
 默认都只存在你的手机里，应用里没有广告、统计和崩溃分析 SDK。打开同步后，歌单和统计只会写进你自己的 GitHub 仓库或 WebDAV，不经过开发者的服务器，不过远端文件没有加密，请放在私有的地方。完整说明见[隐私与数据](./docs/user-guide.md#隐私与数据)。
 
+**洛雪的音源怎么导入？**<br>
+打开「设置 → 模组 → 洛雪音源」，从文件或链接导入，「探索」里就会多出它的标签。应用不附带音源脚本，也不推荐具体的脚本。
+
+**别人写的模组安全吗？**<br>
+模组拿不到你在网易云音乐、哔哩哔哩这些平台的登录信息，也读不到手机里的文件，要用的每一项权限都得你同意。不过能联网的模组，可以把你让它看到的内容发出去，所以只装信得过的，用不上的权限就关掉。[怎么判断](./docs/user-guide.md#使用模组)
+
 **切到后台，音乐停了怎么办？**<br>
 多半是系统为了省电把应用停掉了。请在系统设置里允许 NeriPlayer 后台运行，并把电池优化改成不限制。
 
 **有 iOS 版吗？**<br>
-没有，目前只有安卓版和[电脑版](https://github.com/cwuom/NeriPlayer-Desktop)。
+有[预览版](#iphone-和-ipad预览版)，iPhone 和 iPad 都能装。它还没有经过充分测试，遇到问题请[及时反馈](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。
 
 **遇到问题找谁？**<br>
-怎么用、怎么设置，到 [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) 提问。确定是出错了，就提交 [Issue](https://github.com/cwuom/NeriPlayer/issues)，写上手机型号、系统版本、应用版本和出错前做了什么，[附上日志](./docs/user-guide.md#问题反馈)会更快找到原因。提问前也可以先翻翻[已知问题](./docs/user-guide.md#已知问题与能力边界)。
+怎么用、怎么设置，到 [Discussions](https://github.com/cwuom/NeriPlayer/discussions/categories/q-a) 提问。确定是出错了，就提交 [Issue](https://github.com/cwuom/NeriPlayer/issues)，写上手机型号、系统版本、应用版本和出错前做了什么，[附上日志](./docs/user-guide.md#问题反馈)会更快找到原因。iOS 预览版的问题请用[这个表单](https://github.com/cwuom/NeriPlayer/issues/new?template=ios-bug-report.yml)。提问前也可以先翻翻[已知问题](./docs/user-guide.md#已知问题与能力边界)。
 
 > [!IMPORTANT]
 > 本项目仅供学习与研究使用，请勿用于非法用途。请只在你拥有权利、授权或平台规则允许的范围内访问、播放或保存内容。
@@ -362,10 +412,11 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 ## 给开发者
 
 - **自己编译、提交代码**：[贡献指南](./CONTRIBUTING.md)、[实现概览](./docs/implementation.md)、[架构速查](./docs/architecture/README.md)
+- **编译 iOS 版**：[iOS 说明](./ios/README.md)
 - **写模组**：[模组开发文档](./docs/mod/README.md)，从最小的例子到权限、发布和兼容性约定
 - **自建一起听服务端**：[部署说明](./docs/user-guide.md#一起听服务端部署)
 
-**不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。
+**应用本身不再接受新平台的适配**，请不要为接入新的音乐平台提交 PR。自己要用的音源可以写成模组，不用改应用。
 
 接下来想做的有视频播放，以及现有平台的更多账号功能。欢迎围绕现有功能提 Issue 和 PR，也欢迎把用起来的感受告诉我们。
 

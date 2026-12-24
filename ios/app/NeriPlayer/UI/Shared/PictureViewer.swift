@@ -1,0 +1,124 @@
+import Photos
+import SwiftUI
+
+struct PictureRequest: Identifiable {
+    let id = UUID()
+    let references: [String]
+    var index = 0
+}
+
+/// 全屏看图：双指缩放、双击放大、下滑关闭、存到相册
+struct PictureViewer: View {
+    let request: PictureRequest
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var index: Int
+    @State private var drag: CGFloat = 0
+    @State private var isZoomed = false
+
+    init(request: PictureRequest) {
+        self.request = request
+        _index = State(initialValue: request.index)
+    }
+
+    var body: some View {
+        let progress = min(1, abs(drag) / 300)
+        TabView(selection: $index) {
+            ForEach(Array(request.references.enumerated()), id: \.offset) { item in ZoomablePicture(reference: item.element, isZoomed: $isZoomed).tag(item.offset) }
+        }
+        .tabViewStyle(.page(indexDisplayMode: request.references.count > 1 ? .automatic : .never))
+        .offset(y: drag)
+        .background { Color.black.opacity(1 - progress * 0.7).ignoresSafeArea() }
+        .ignoresSafeArea()
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 24)
+                .onChanged { value in if abs(value.translation.height) > abs(value.translation.width) * 1.4 { drag = value.translation.height } }
+                .onEnded { value in
+                    if abs(drag) > 120 { dismiss() } else { withAnimation(Motion.snappy) { drag = 0 } }
+                },
+            // 放大以后上下拖是在看细节，不是要关掉
+            isEnabled: !isZoomed
+        )
+        .onChange(of: index) { isZoomed = false }
+        .overlay(alignment: .topTrailing) {
+            HStack(spacing: 10) {
+                button("square.and.arrow.down", "存到相册") { save() }
+                button("xmark", "关闭") { dismiss() }
+            }
+            .padding(16)
+            .opacity(1 - progress)
+        }
+        .presentationBackground(.clear)
+        .statusBarHidden()
+    }
+
+    private func button(_ symbol: String, _ label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(.white).frame(width: 42, height: 42)
+        }
+        .glassSurface(in: Circle())
+        .buttonStyle(.pressable)
+        .accessibilityLabel(label)
+    }
+
+    private func save() {
+        let reference = request.references[index]
+        Task {
+            guard let image = await ImagePipeline.shared.original(reference) else { return app.show("图片没有下载下来", symbol: "photo") }
+            do {
+                try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.creationRequestForAsset(from: image) }
+                app.show("已存到相册", symbol: "photo")
+            } catch {
+                app.show("没有存到相册的权限，可以在系统设置里打开", symbol: "photo")
+            }
+        }
+    }
+}
+
+private struct ZoomablePicture: View {
+    let reference: String
+    @Binding var isZoomed: Bool
+    @State private var picture = Fetched<UIImage>()
+    @State private var scale: CGFloat = 1
+    @State private var settled: CGFloat = 1
+    @State private var offset = CGSize.zero
+    @State private var settledOffset = CGSize.zero
+
+    var body: some View {
+        GeometryReader { proxy in
+            Group {
+                if let image = picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: 1080) }, fetch: { await ImagePipeline.shared.original($0) }) {
+                    Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
+                } else {
+                    ProgressView().tint(.white)
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .scaleEffect(scale)
+            .offset(offset)
+            .gesture(
+                MagnifyGesture()
+                    .onChanged { scale = min(5, max(0.8, settled * $0.magnification)) }
+                    .onEnded { _ in settle(scale < 1.05 ? 1 : scale) }
+            )
+            .simultaneousGesture(
+                DragGesture().onChanged { value in
+                    guard scale > 1 else { return }
+                    offset = CGSize(width: settledOffset.width + value.translation.width, height: settledOffset.height + value.translation.height)
+                }.onEnded { _ in settledOffset = offset },
+                isEnabled: scale > 1
+            )
+            .onTapGesture(count: 2) { settle(scale > 1 ? 1 : 2.4) }
+        }
+    }
+
+    private func settle(_ value: CGFloat) {
+        withAnimation(Motion.snappy) {
+            scale = value
+            if value == 1 { offset = .zero }
+        }
+        settled = value
+        settledOffset = offset
+        isZoomed = value > 1
+    }
+}

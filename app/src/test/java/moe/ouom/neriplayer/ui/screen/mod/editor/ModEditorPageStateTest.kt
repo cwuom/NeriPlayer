@@ -22,13 +22,14 @@ import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModSessionVault
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.authoring.ModTrials
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptProblemKind
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptProblemKind
 import moe.ouom.neriplayer.mod.authoring.icon.IconShape
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.sandbox.ModSandboxService
 import moe.ouom.neriplayer.mod.store.ModDrafts
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
@@ -113,7 +114,7 @@ class ModEditorPageStateTest {
     private fun press(code: Int, meta: Int = 0) = page.onKey(KeyEvent(0, 0, KeyEvent.ACTION_DOWN, code, 0, meta))
 
     private fun install() {
-        editor.create("Words", source)
+        editor.create("Words", ModPackage.ofScript(source))
         showCode()
         page.save()
         await("the question") { editor.consent.value != null }
@@ -123,7 +124,7 @@ class ModEditorPageStateTest {
 
     @Test
     fun aNewModIsKeptAsADraftUntilItIsInstalled() {
-        editor.create("Words", source)
+        editor.create("Words", ModPackage.ofScript(source))
         showCode()
         assertEquals(CoreCommonR.string.mod_editor_not_installed, editorStatus(editor.session.value!!, dirty = false))
         view.insert("// ")
@@ -212,7 +213,7 @@ class ModEditorPageStateTest {
 
     @Test
     fun theKeyboardDoesWhatEditorsDo() {
-        editor.create("Words", source)
+        editor.create("Words", ModPackage.ofScript(source))
         showCode()
         input.requestFocus()
         input.setSelection(source.indexOf("neri.ui"))
@@ -248,7 +249,7 @@ class ModEditorPageStateTest {
 
     @Test
     fun suggestionsAndHintsFollowTheCaret() {
-        editor.create("Words", source)
+        editor.create("Words", ModPackage.ofScript(source))
         showCode()
         input.requestFocus()
         page.popup = true
@@ -290,7 +291,7 @@ class ModEditorPageStateTest {
 
     @Test
     fun problemsAreFixedAndIconsArePutInPlace() {
-        editor.create("Words", source.replace(" * @permission ui.toast\n", ""))
+        editor.create("Words", ModPackage.ofScript(source.replace(" * @permission ui.toast\n", "")))
         showCode()
         await("the problem") { editor.code.problems.isNotEmpty() }
         val problem = editor.code.problems.first { it.kind == ScriptProblemKind.MissingPermission }
@@ -312,7 +313,7 @@ class ModEditorPageStateTest {
 
     @Test
     fun thePanelsToggle() {
-        editor.create("Words", source)
+        editor.create("Words", ModPackage.ofScript(source))
         showCode()
         page.toggle(ModPanel.Run)
         page.toggle(ModPanel.Guide)
@@ -323,8 +324,8 @@ class ModEditorPageStateTest {
         await("line 3") { page.place.first == 3 }
         input.setSelection(5)
         page.detach(view)
-        assertEquals(5, editor.kept!!.caret)
-        assertEquals(source, editor.kept!!.source)
+        assertEquals(5, editor.files.place("mod.js")!!.caret)
+        assertEquals(source, editor.files.content.script)
         page.back()
         assertNull("nothing was changed", editor.session.value)
     }

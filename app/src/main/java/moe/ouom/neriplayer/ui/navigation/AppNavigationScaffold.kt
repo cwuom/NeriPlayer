@@ -81,6 +81,7 @@ import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdrops
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
+import moe.ouom.neriplayer.ui.feedback.SnackbarChrome
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.BottomBarLayoutInsets
@@ -213,6 +214,11 @@ internal fun AppNavigationScaffold(
                 ),
                 bottomBarInset = innerPadding.calculateBottomPadding().coerceAtLeast(0.dp),
                 reservedMiniPlayerHeight = pageReservedMiniPlayerHeight
+            )
+            SnackbarChrome(
+                bottom = layoutInsets.navContentBottomPadding + layoutInsets.screenBottomInset,
+                start = appSnackbarStartInset(useNavigationRail, playbackOverlayVisible = false),
+                covered = bottomBar.showNowPlaying
             )
             // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
             val hasSong by rememberUpdatedState(miniPlayer.hasSong)

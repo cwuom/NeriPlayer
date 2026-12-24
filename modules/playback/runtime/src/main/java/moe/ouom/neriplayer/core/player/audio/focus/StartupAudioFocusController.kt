@@ -277,6 +277,8 @@ object StartupAudioFocusController {
 
     private fun isFocused(): Boolean = synchronized(lock) { hasFocus }
 
+    internal fun holdsUsbExclusiveFocus(): Boolean = synchronized(lock) { usbExclusiveGuardEnabled && hasFocus }
+
     private fun isUsbExclusiveGuardEnabled(): Boolean = synchronized(lock) {
         usbExclusiveGuardEnabled
     }

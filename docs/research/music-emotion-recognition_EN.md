@@ -792,7 +792,7 @@ Results are stored in the table `track_insight` of the on-device database, with 
 | `subject`, `audio_ms` | Platform track number; duration of the recording to which the result belongs |
 | `revision`, `updated_at` | Algorithm or parser revision; time written |
 
-NULL in `chorus` or `moods` means that the item has not been queried, and an empty string means that it was queried without a result. The distinction is necessary; otherwise a song for which no mood can be determined would be analysed again at every playback. Unknown mood names are skipped individually, so an older version reading newly added moods does not discard the whole row. The table is not part of cloud sync, and the desktop edition performs its own recognition.
+NULL in `chorus` or `moods` means that the item has not been queried, and an empty string means that it was queried without a result. The distinction is necessary; otherwise a song for which no mood can be determined would be analysed again at every playback. Unknown mood names are skipped individually, so an older version reading newly added moods does not discard the whole row. Moods, tags and tempo take part in cloud sync together with the listening statistics (`SyncTrackStat.moods`); chorus positions stay on the device. A merge keeps one entry per source, prefers the newer analysis revision and breaks ties in a fixed order, so every device arrives at the same result. Older versions skip the field, and the desktop edition does not read it yet and performs its own recognition.
 
 | Existing record | Handling in revision 6 |
 |---|---|

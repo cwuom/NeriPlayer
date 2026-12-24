@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
@@ -70,7 +71,8 @@ internal class DownloadUserRequests(
         manualRetry: Boolean = false
     ) {
         val appContext = context.applicationContext
-        if (LocalSongSupport.isLocalSong(song, appContext)) return
+        // 电台没有结尾，存不成文件
+        if (song.isServerRadio() || LocalSongSupport.isLocalSong(song, appContext)) return
         // 请求创建时记录代次，清空开始后旧协程只能退出不能重新登记任务
         val songKey = song.stableKey()
         val capturedAdmissionTicket = requestedAdmissionTicket

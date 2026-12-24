@@ -1,0 +1,155 @@
+import AVFoundation
+import Testing
+@testable import NeriPlayer
+
+/// 人声已经算好之后，混出来的声音对不对
+struct VocalMixTests {
+    private static let rate = 44_100, seconds = 12.0
+    private static let frames = Int(Double(rate) * seconds)
+
+    /// 人声是一段慢慢变调的正弦，伴奏是另外两个频率。左右声道不一样，混反了能看出来
+    private static func vocal(_ frame: Int, _ channel: Int) -> Float {
+        let time = Double(frame) / Double(rate)
+        return Float(0.2 * sin(2 * .pi * (300 + 20 * time) * time + Double(channel)))
+    }
+
+    private static func music(_ frame: Int, _ channel: Int) -> Float {
+        let time = Double(frame) / Double(rate)
+        return Float(0.15 * sin(2 * .pi * 97 * time) + 0.1 * sin(2 * .pi * 1_501 * time + 2 * Double(channel)))
+    }
+
+    private func store(in folder: URL, through last: Int? = nil) throws -> VocalStore {
+        let layout = try #require(VocalStore.Layout(rate: Self.rate, seconds: Self.seconds))
+        let store = try VocalStore(url: folder.appending(path: "vocals"), layout: layout, keeps: false)
+        for index in 0..<layout.count where index <= last ?? .max {
+            var samples = [Int16](repeating: 0, count: layout.window * 2)
+            for frame in 0..<layout.window {
+                for channel in 0..<2 { samples[frame * 2 + channel] = Int16((Self.vocal(index * layout.hop + frame, channel) * 32_767).rounded()) }
+            }
+            try store.write(index, samples)
+        }
+        return store
+    }
+
+    /// 像播放时那样经过系统的解码和处理节点，从 `start` 秒起读到底
+    private func render(_ gains: NeriVocalGains, from start: Double = 0, vocals: VocalStore, song: URL) async throws -> [[Float]] {
+        let asset = AVURLAsset(url: song, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
+        let target = VocalTarget()
+        target.set(gains)
+        let feed = VocalFeed(target: target)
+        feed.attach(vocals)
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: Int32(Self.rate)), duration: .positiveInfinity)
+        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true, AVLinearPCMIsNonInterleaved: false,
+            AVLinearPCMIsBigEndianKey: false, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2
+        ])
+        output.audioMix = SoundTap.makeMix(for: track, target: SoundTarget(), origin: .other, vocals: feed, pulse: SoundPulse(), ear: SoundEar(), shiftsPitch: false, prior: NeriLoudness()) { _ in }
+        reader.add(output)
+        #expect(reader.startReading())
+        var channels: [[Float]] = [[], []]
+        while let buffer = output.copyNextSampleBuffer() {
+            guard let block = buffer.dataBuffer else { continue }
+            var samples = [Float](repeating: 0, count: block.dataLength / 4)
+            samples.withUnsafeMutableBytes { _ = CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: $0.count, destination: $0.baseAddress!) }
+            for index in stride(from: 0, to: samples.count, by: 2) {
+                channels[0].append(samples[index])
+                channels[1].append(samples[index + 1])
+            }
+        }
+        #expect(reader.status == .completed)
+        return channels
+    }
+
+    private func song(in folder: URL) throws -> URL {
+        let url = folder.appending(path: "song.wav")
+        let format = try #require(AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(Self.rate), channels: 2, interleaved: false))
+        let file = try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Self.rate, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 32, AVLinearPCMIsFloatKey: true
+        ])
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(Self.frames)))
+        buffer.frameLength = buffer.frameCapacity
+        for channel in 0..<2 { for frame in 0..<Self.frames { buffer.floatChannelData![channel][frame] = Self.vocal(frame, channel) + Self.music(frame, channel) } }
+        try file.write(from: buffer)
+        return url
+    }
+
+    /// 和理想结果差的能量，相对理想结果的分贝。越小越准
+    private func error(_ got: [[Float]], from start: Double = 0, _ wanted: (Int, Int) -> Float) -> Double {
+        let first = Int((start * Double(Self.rate)).rounded())
+        var noise = 0.0, power = 0.0
+        for channel in 0..<2 {
+            for (index, value) in got[channel].enumerated() where first + index < Self.frames {
+                let ideal = wanted(first + index, channel)
+                noise += Double((value - ideal) * (value - ideal))
+                power += Double(ideal * ideal)
+            }
+        }
+        return 10 * log10(max(noise, 1e-12) / max(power, 1e-12))
+    }
+
+    @Test func fullVolumeOnBothGivesTheOriginal() async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let out = try await render(.init(enabled: true, vocal: 1, accompaniment: 1), vocals: store(in: folder), song: song(in: folder))
+        #expect(abs(out[0].count - Self.frames) < 32)
+        #expect(error(out) { Self.vocal($0, $1) + Self.music($0, $1) } < -80)
+    }
+
+    @Test(arguments: [0, 1.234, 7.5]) func mutingTheVocalsLeavesOnlyTheMusic(start: Double) async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let (vocals, song) = (try store(in: folder), try song(in: folder))
+        let out = try await render(.init(enabled: true, vocal: 0, accompaniment: 1), from: start, vocals: vocals, song: song)
+        #expect(error(out, from: start) { Self.music($0, $1) } < -60)
+        let voice = try await render(.init(enabled: true, vocal: 1.5, accompaniment: 0), from: start, vocals: vocals, song: song)
+        #expect(error(voice, from: start) { 1.5 * Self.vocal($0, $1) } < -60)
+    }
+
+    @Test func songsStillBeingSeparatedKeepPlaying() async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        // 只算好了第一段，后面的照原样放
+        let vocals = try store(in: folder, through: 0)
+        let out = try await render(.init(enabled: true, vocal: 0, accompaniment: 1), vocals: vocals, song: song(in: folder))
+        let solo = 2 * Self.rate
+        #expect(error([Array(out[0].prefix(solo)), Array(out[1].prefix(solo))]) { Self.music($0, $1) } < -60)
+        let late = 10 * Self.rate
+        #expect(error([Array(out[0].dropFirst(late)), Array(out[1].dropFirst(late))], from: 10) { Self.vocal($0, $1) + Self.music($0, $1) } < -80)
+    }
+
+    /// 换了采样率要另起一份，旧的那份可能还在音频线程上读着
+    @Test func replacingAStoreLeavesTheOldOneReadable() throws {
+        let scratch = Scratch(), url = scratch.folder.appending(path: "vocals")
+        let old = try VocalStore(url: url, layout: #require(.init(rate: 44_100, seconds: 30)), keeps: true)
+        try old.write(3, [Int16](repeating: 7, count: old.layout.window * 2))
+        let new = try VocalStore(url: url, layout: #require(.init(rate: 48_000, seconds: 5)), keeps: true)
+        #expect(!new.isDone(3))
+        let track = old.track
+        #expect(old.isDone(3))
+        #expect(track.samples?[3 * old.layout.window * 2 + 100] == 7)
+        try new.write(0, [Int16](repeating: 9, count: new.layout.window * 2))
+        let same = try VocalStore(url: url, layout: new.layout, keeps: true)
+        #expect(same.isDone(0))
+        #expect(same.track.samples?[50] == 9)
+    }
+
+    /// 解码用的采样率和文件写的不一样时，跳着读和从头读要落在同一个地方
+    @Test func seekingWorksAtADifferentRate() throws {
+        let scratch = Scratch(), url = scratch.folder.appending(path: "low.wav")
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 22_050, channels: 1))
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 22_050 * 6))
+        buffer.frameLength = buffer.frameCapacity
+        // 频率一直在升，错开一点就对不上
+        for index in 0..<Int(buffer.frameLength) { buffer.floatChannelData![0][index] = 0.5 * sinf(Float(Double(index) * (0.02 + Double(index) * 1e-6))) }
+        try AVAudioFile(forWriting: url, settings: format.settings).write(from: buffer)
+
+        let start = 120_000, count = 4096
+        var whole = [Float](repeating: 0, count: (start + count) * 2), part = [Float](repeating: 0, count: count * 2)
+        _ = try whole.withUnsafeMutableBufferPointer { try SongDecoder(.file(url), rate: 44_100) { false }.read(from: 0, count: start + count, into: $0.baseAddress!) }
+        #expect(try part.withUnsafeMutableBufferPointer { try SongDecoder(.file(url), rate: 44_100) { false }.read(from: Int64(start), count: count, into: $0.baseAddress!) } == count)
+        let worst = part.indices.map { abs(part[$0] - whole[start * 2 + $0]) }.max() ?? 1
+        #expect(worst < 0.02)
+    }
+}
