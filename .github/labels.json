@@ -37,5 +37,6 @@
   { "name": "ios", "color": "bfd4f2", "description": "iPhone 和 iPad 预览版" },
   { "name": "status: confirmed", "color": "0e8a16", "description": "Reproduced or otherwise confirmed" },
   { "name": "status: needs-info", "color": "d4c5f9", "description": "More reporter information is needed" },
-  { "name": "status: needs-triage", "color": "fbca04", "description": "Needs initial maintainer triage" }
+  { "name": "status: needs-triage", "color": "fbca04", "description": "Needs initial maintainer triage" },
+  { "name": "status: merged", "color": "8250df", "description": "Resolved by a merged pull request" }
 ]
