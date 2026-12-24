@@ -19,9 +19,24 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private var head = Head()
     private var hasMadeRoom = false
     private let networkFailure = OSAllocatedUnfairLock(initialState: false)
-    /// 播放器没要、人声分离要用的那一段
-    private var filler: URLSessionDataTask?
+    /// 播放器没要、听整首歌的那几处要用的一段。失败以后留着歇一会儿，这时 `task` 是空的
+    private var filler: Filler?
     private var fillFailures = 0
+    /// 播放器正好也要这一段，跟着一起收，不重复下载
+    private var joined: [Job] = []
+
+    /// 分段的 MP4 怎么说给播放器听。文件头到齐后决定一次，之后不变
+    private var guise = Guise.undecided
+    /// 最近用到的几段里每一帧在哪里。当前在放的和正要跳去的可能各看一段
+    private var opened: [(index: Int, fragment: Mp4Fragment)] = []
+    /// 磁盘写不下时正在放的一小段留在内存里
+    private var spill = (start: Int64(0), data: Data())
+
+    private enum Guise {
+        case undecided
+        case original
+        case indexed(FragmentedAudio)
+    }
 
     /// 从网上收的和从缓存里给播放器的字节数，两者之差就是省下来的流量
     private var servedFromDisk: Int64 = 0
@@ -53,7 +68,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     deinit {
         // 播放条目释放时一起收尾，此时已经没有别的引用，可以把剩余状态交给队列
         let cache = cache
-        let tasks = jobs.values.compactMap(\.task) + [head.task, filler].compactMap(\.self)
+        let tasks = jobs.values.compactMap(\.task) + [head.task, filler?.task].compactMap(\.self)
         nonisolated(unsafe) let entry = entry
         let saved = source.isFromRoom ? 0 : servedFromDisk - headBytes
         cache.queue.async {
@@ -73,7 +88,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         return asset
     }
 
-    // MARK: 人声分离
+    // MARK: 给听整首歌的用
 
     var key: String { source.key }
     var fileExtension: String { source.fileExtension }
@@ -81,26 +96,39 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// 文件有多长。还没开始下载时不知道
     var availableLength: Int64? { cache.queue.sync { entry?.info.isHeadReady == true ? entry?.info.contentLength : nil } }
 
-    /// 读已经下载的部分，不齐就返回空。`asks` 为真时顺手把缺的那段要过来
+    /// 读已经下载的部分，不齐就返回空。`asks` 为真时顺手把缺的那段要过来；播放器正在往这里下就等它。
+    ///
+    /// 播放器缓冲够了会停下不下，剩下的全靠这里要，一次要少了整首歌会拖很久
     func read(at offset: Int64, count: Int, asks: Bool) -> Data? {
         cache.queue.sync {
             guard let entry, entry.info.isHeadReady, let length = entry.info.contentLength else { return nil }
             let end = min(length, offset + Int64(count))
             if entry.info.ranges.covers(offset..<end) { return try? entry.read(at: offset, count: Int(end - offset)) }
-            guard asks, filler == nil, !head.isWholeFile else { return nil }
             let from = entry.info.ranges.contiguousEnd(from: offset)
-            fill(entry, from: from, to: min(length, max(end, from + 256 << 10)))
+            guard asks, filler == nil, !head.isWholeFile, !isPlayerFetching(from) else { return nil }
+            fill(entry, from: from, to: min(length, max(end, from + 2 << 20)))
             return nil
         }
     }
 
+    private func isPlayerFetching(_ offset: Int64) -> Bool { jobs.values.contains { $0.task != nil && $0.writeOffset == offset } }
+
     private func fill(_ entry: CacheEntry, from: Int64, to: Int64) {
-        filler = network.start(request(from: from, to: min(to, entry.info.ranges.nextStart(after: from) ?? to)), handler: Filler(loader: self, offset: from))
+        let next = Filler(loader: self, offset: from)
+        next.task = network.start(request(from: from, to: min(to, entry.info.ranges.nextStart(after: from) ?? to)), handler: next)
+        filler = next
+    }
+
+    private func releaseJoined() {
+        let waiting = joined
+        joined = []
+        waiting.forEach(advance)
     }
 
     private final class Filler: StreamTransferHandler {
         private weak var loader: StreamLoader?
-        private var offset: Int64
+        private(set) var offset: Int64
+        var task: URLSessionDataTask?
         init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset) = (loader, offset) }
 
         func received(_ response: HTTPURLResponse) -> Bool {
@@ -113,13 +141,23 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             loader.fillFailures = 0
             try? loader.write(data, to: entry, at: offset)
             offset += Int64(data.count)
+            loader.releaseJoined()
         }
 
         func finished(_ error: (any Error)?) {
             guard let loader else { return }
-            loader.fillFailures += error == nil ? 0 : 1
-            // 失败了歇一会儿再让人来要，不连着敲服务器
-            loader.cache.queue.asyncAfter(deadline: .now() + (error == nil ? 0 : 2)) { [weak loader] in loader?.filler = nil }
+            task = nil
+            if error == nil {
+                loader.filler = nil
+            } else {
+                loader.fillFailures += 1
+                // 失败了歇一会儿再让人来要，不连着敲服务器
+                loader.cache.queue.asyncAfter(deadline: .now() + 2) { [weak loader] in
+                    loader?.filler = nil
+                    loader?.releaseJoined()
+                }
+            }
+            loader.releaseJoined()
         }
     }
 
@@ -148,7 +186,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             guard ready <= 0 else { return ready }
             if fillFailures >= 5 { return -1 }
             // 自己的播放器正在往这里下，等它就好
-            guard filler == nil, !head.isWholeFile, !jobs.values.contains(where: { $0.task != nil && ($0.writeOffset == offset || $0.position == offset) }) else { return 0 }
+            guard filler == nil, !head.isWholeFile, !isPlayerFetching(offset) else { return 0 }
             fill(entry, from: offset, to: min(length, offset + 512 << 10))
             return 0
         }
@@ -170,6 +208,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         guard let job = jobs.removeValue(forKey: ObjectIdentifier(request)) else { return }
         job.task?.cancel()
         head.waiting.removeAll { $0 === job }
+        joined.removeAll { $0 === job }
         entry?.save()
     }
 
@@ -178,10 +217,16 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// 只在 `cache.queue` 上读写
     fileprivate final class Job: @unchecked Sendable {
         let request: AVAssetResourceLoadingRequest
+        /// 播放器要到哪里了。翻译过的文件里，这不是原文件的位置
         var position: Int64
         var task: URLSessionDataTask?
+        weak var transfer: Transfer?
+        /// 正在下载的这一趟从原文件哪里开始，接下来写到哪里
+        var start: Int64 = 0
         var writeOffset: Int64 = 0
         var attempts = 0
+        /// 已经排好队接着喂，不用再排一次
+        var isQueued = false
 
         init(_ request: AVAssetResourceLoadingRequest) {
             self.request = request
@@ -206,14 +251,17 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         guard jobs[ObjectIdentifier(job.request)] === job, !job.request.isCancelled else { return }
         let entry = openEntry()
         guard entry.info.isHeadReady, let length = entry.info.contentLength else { return waitForHead(job) }
+        switch guise {
+        case .undecided: return decideGuise(for: job, entry, length: length)
+        case .indexed(let audio): return advance(job, in: audio, entry)
+        case .original: break
+        }
         describe(job, length: length)
         let jobEnd = job.end(length: length)
         if job.position >= jobEnd { return finish(job, error: nil) }
         let cachedEnd = entry.info.ranges.contiguousEnd(from: job.position)
         guard cachedEnd > job.position else {
-            // 整个文件正在从头发过来，再开一个请求也只会重头来
-            if head.isWholeFile { head.waiting.append(job) } else { fetch(job, entry, end: jobEnd) }
-            return
+            return obtain(job, entry, from: job.position, to: jobEnd)
         }
         let end = min(cachedEnd, jobEnd)
         let count = Int(min(end - job.position, 256 << 10))
@@ -225,6 +273,129 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         servedFromDisk += Int64(data.count)
         // 每次只喂一小块再排队，播放器随时能取消，内存里也不会堆整首歌
         cache.queue.async { [weak self] in self?.advance(job) }
+    }
+
+    private func obtain(_ job: Job, _ entry: CacheEntry, from: Int64, to end: Int64) {
+        // 整个文件正在从头发过来，再开一个请求也只会重头来
+        if head.isWholeFile {
+            head.waiting.append(job)
+        } else if let filler, filler.task != nil, filler.offset == from {
+            joined.append(job)
+        } else {
+            fetch(job, entry, from: from, end: end)
+        }
+    }
+
+    // MARK: 分段的 MP4
+
+    /// 系统要把每一段的开头都读一遍才肯播，等于先下完，见 `FragmentedAudio`
+    private func decideGuise(for job: Job, _ entry: CacheEntry, length: Int64) {
+        let ready = entry.info.ranges.contiguousEnd(from: 0)
+        var wanted = Head.bytes
+        while case .undecided = guise {
+            guard let start = try? entry.read(at: 0, count: Int(min(ready, wanted))) else {
+                guise = .original
+                break
+            }
+            switch FragmentedAudio.read(start, fileLength: length) {
+            case .ready(let audio): guise = .indexed(audio)
+            case .unsupported: guise = .original
+            case .needs(let end) where end <= wanted || end > 8 << 20 || fillFailures >= 3: guise = .original
+            case .needs(let end) where end <= ready: wanted = end
+            case .needs(let end):
+                joined.append(job)
+                if filler == nil { fill(entry, from: ready, to: min(length, end + 32 << 10)) }
+                return
+            }
+        }
+        advance(job)
+    }
+
+    private func advance(_ job: Job, in audio: FragmentedAudio, _ entry: CacheEntry) {
+        describe(job, length: audio.length)
+        let end = job.end(length: audio.length), first = Int64(audio.index.count)
+        guard job.position < end else { return finish(job, error: nil) }
+        if job.position < first { return hand(job, audio.index[Int(job.position)..<Int(min(first, end))]) }
+        let (number, skipped) = Int(job.position - first).quotientAndRemainder(dividingBy: audio.frameBytes)
+        let index = audio.fragment(holding: number), fragment = audio.fragments[index]
+        let ready = readyEnd(entry, from: fragment.offset), known = frames(of: index, in: audio, entry, upTo: Int(min(ready, fragment.end) - fragment.offset))
+        let row = number - fragment.firstFrame, available = Int(ready - fragment.offset)
+        var last = row
+        // 一次只喂一小块，随时能取消，内存里也不会堆整首歌
+        while last < known.frames.count, last - row < 128, known.frames[last].upperBound <= available { last += 1 }
+        if last > row {
+            let from = known.frames[row].lowerBound, to = known.frames[last - 1].upperBound
+            servedFromDisk += Int64(to - from)
+            guard let data = bytes(entry, at: fragment.offset + Int64(from), count: to - from) else { return finish(job, error: URLError(.cannotOpenFile)) }
+            var filled = Data(capacity: (last - row) * audio.frameBytes)
+            for frame in known.frames[row..<last] {
+                let size = min(frame.count, audio.frameBytes), start = data.startIndex + frame.lowerBound - from
+                filled.append(data[start..<start + size])
+                filled.append(Data(count: audio.frameBytes - size))
+            }
+            return hand(job, filled.dropFirst(skipped).prefix(Int(min(Int64(filled.count), end - job.position))))
+        }
+        if ready >= fragment.end {
+            // 目录说有、段里却没有的帧，拿前一帧补上，时间才对得上
+            guard let previous = known.frames.last, previous.count <= audio.frameBytes, let data = bytes(entry, at: fragment.offset + Int64(previous.lowerBound), count: previous.count) else {
+                return finish(job, error: StreamError.damaged)
+            }
+            return hand(job, (data + Data(count: audio.frameBytes - data.count)).dropFirst(skipped).prefix(Int(min(Int64(audio.frameBytes), end - job.position))))
+        }
+        // 正在往这里下，来一点喂一点
+        guard job.task == nil || job.writeOffset != ready else { return }
+        job.task?.cancel()
+        obtain(job, entry, from: ready, to: audio.fileEnd(for: end))
+    }
+
+    private func hand(_ job: Job, _ data: Data) {
+        job.request.dataRequest?.respond(with: data)
+        job.position += Int64(data.count)
+        guard !job.isQueued else { return }
+        job.isQueued = true
+        cache.queue.async { [weak self] in
+            job.isQueued = false
+            self?.advance(job)
+        }
+    }
+
+    private func frames(of index: Int, in audio: FragmentedAudio, _ entry: CacheEntry, upTo available: Int) -> Mp4Fragment {
+        let place = opened.firstIndex { $0.index == index }
+        var fragment = place.map { opened.remove(at: $0).fragment } ?? Mp4Fragment()
+        let offset = audio.fragments[index].offset
+        fragment.scan(upTo: available, offset: offset) { bytes(entry, at: offset + Int64($0), count: $1) }
+        opened.append((index, fragment))
+        if opened.count > 4 { opened.removeFirst() }
+        return fragment
+    }
+
+    /// 从 `offset` 起连着有多少，写不进磁盘的那一小段也算
+    private func readyEnd(_ entry: CacheEntry, from offset: Int64) -> Int64 {
+        let end = entry.info.ranges.contiguousEnd(from: offset), kept = spill.start + Int64(spill.data.count)
+        return spill.start <= end && end < kept ? entry.info.ranges.contiguousEnd(from: kept) : end
+    }
+
+    private func bytes(_ entry: CacheEntry, at offset: Int64, count: Int) -> Data? {
+        let end = offset + Int64(count)
+        var result = Data(capacity: count), at = offset
+        while at < end {
+            let stored = min(end, entry.info.ranges.contiguousEnd(from: at)), start = at - spill.start
+            let part = stored > at ? try? entry.read(at: at, count: Int(stored - at))
+                : start >= 0 ? Data(spill.data.dropFirst(Int(start)).prefix(Int(end - at))) : nil
+            guard let part, !part.isEmpty else { return nil }
+            result.append(part)
+            at += Int64(part.count)
+        }
+        return result
+    }
+
+    private func keep(_ data: Data, at offset: Int64, for job: Job, in audio: FragmentedAudio) {
+        if spill.start + Int64(spill.data.count) != offset { spill = (offset, Data()) }
+        spill.data.append(data)
+        // 放过去的就不留了
+        let playing = audio.fragments[audio.fragment(holding: max(0, Int(job.position - Int64(audio.index.count))) / audio.frameBytes)].offset
+        let passed = Int(min(Int64(spill.data.count), max(0, playing - spill.start)))
+        if passed > 0 { spill = (spill.start + Int64(passed), Data(spill.data.dropFirst(passed))) }
     }
 
     private func describe(_ job: Job, length: Int64) {
@@ -251,9 +422,12 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         return request
     }
 
-    private func fetch(_ job: Job, _ entry: CacheEntry, end: Int64) {
-        let stop = min(end, entry.info.ranges.nextStart(after: job.position) ?? end)
-        job.task = network.start(request(from: job.position, to: stop), handler: Transfer(loader: self, job: job))
+    private func fetch(_ job: Job, _ entry: CacheEntry, from: Int64, end: Int64) {
+        let stop = min(end, entry.info.ranges.nextStart(after: from) ?? end)
+        (job.start, job.writeOffset) = (from, from)
+        let transfer = Transfer(loader: self, job: job)
+        job.transfer = transfer
+        job.task = network.start(request(from: from, to: stop), handler: transfer)
     }
 
     // MARK: 文件头
@@ -396,7 +570,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         if let error { job.request.finishLoading(with: error) } else { job.request.finishLoading() }
     }
 
-    private final class Transfer: StreamTransferHandler {
+    fileprivate final class Transfer: StreamTransferHandler {
         private weak var loader: StreamLoader?
         private let job: Job
 
@@ -405,9 +579,12 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             self.job = job
         }
 
-        func received(_ response: HTTPURLResponse) -> Bool { loader?.accept(response, job) ?? false }
-        func received(_ data: Data) { loader?.store(data, job) }
-        func finished(_ error: Error?) { loader?.transferEnded(error, job) }
+        /// 中途换了一趟的，旧的那趟说什么都不算
+        private var isCurrent: Bool { job.transfer === self }
+
+        func received(_ response: HTTPURLResponse) -> Bool { isCurrent && loader?.accept(response, job) == true }
+        func received(_ data: Data) { if isCurrent { loader?.store(data, job) } }
+        func finished(_ error: Error?) { if isCurrent { loader?.transferEnded(error, job) } }
     }
 
     private func isBusy(_ response: HTTPURLResponse) -> Bool { source.isFromRoom && response.statusCode == 503 }
@@ -428,7 +605,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let isPart = response.statusCode == 206
         let length = isPart ? Self.totalLength(response) : response.expectedContentLength > 0 ? response.expectedContentLength : entry.info.contentLength
         guard length == entry.info.contentLength else { return refuse(job, entry) }
-        job.writeOffset = isPart ? job.position : 0
+        job.writeOffset = isPart ? job.start : 0
         return true
     }
 
@@ -456,8 +633,15 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let entry = openEntry()
         let offset = job.writeOffset
         // 实在写不下时不缓存，也要能接着听
-        try? write(data, to: entry, at: offset)
+        var isStored = true
+        do { try write(data, to: entry, at: offset) } catch { isStored = false }
         job.writeOffset += Int64(data.count)
+        if case .indexed(let audio) = guise {
+            // 刚下载的也经过缓存再给出去，不能算成省下来的
+            servedFromDisk -= Int64(data.count)
+            if !isStored { keep(data, at: offset, for: job, in: audio) }
+            return advance(job)
+        }
         guard job.position >= offset, job.position < job.writeOffset else { return }
         let end = job.end(length: entry.info.contentLength ?? .max)
         let from = data.startIndex + Int(job.position - offset)
@@ -498,12 +682,14 @@ nonisolated enum StreamError: Error, CustomStringConvertible {
     /// 返回的是网页或报错内容
     case notMedia
     case replaced
+    case damaged
 
     var description: String {
         switch self {
         case .status(let code): "HTTP \(code)"
         case .notMedia: "not media"
         case .replaced: "file was replaced"
+        case .damaged: "file is damaged"
         }
     }
 }

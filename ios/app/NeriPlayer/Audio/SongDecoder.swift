@@ -167,10 +167,8 @@ nonisolated final class SongDecoder {
                 guard got > 0 else { return kAudioFileInvalidFileError }
                 actual.pointee = UInt32(got)
             case .stream(let loader):
-                var rounds = 0
                 while true {
-                    // 播放器正在下的先等它，等不到才自己去要
-                    if let data = loader.read(at: at, count: wanted, asks: rounds > 6), data.count == wanted {
+                    if let data = loader.read(at: at, count: wanted, asks: true), data.count == wanted {
                         data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: wanted)
                         break
                     }
@@ -178,8 +176,7 @@ nonisolated final class SongDecoder {
                         wasInterrupted = true
                         return kAudioFileOperationNotSupportedError
                     }
-                    rounds += 1
-                    Thread.sleep(forTimeInterval: 0.08)
+                    Thread.sleep(forTimeInterval: 0.04)
                 }
                 actual.pointee = UInt32(wanted)
             }
