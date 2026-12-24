@@ -102,6 +102,22 @@ class LocalPlaylistScannedIdentityPersistenceTest : LocalPlaylistRepositoryTestS
     }
 
     @Test
+    fun `importing again corrects a song saved with title and artist swapped`() = runTest {
+        val scanned = scannedSongs().first()
+        val saved = scanned.copy(name = "许嵩", artist = "散场电影", originalName = "许嵩", originalArtist = "散场电影")
+        val storage = initialStorage(localFiles = listOf(saved))
+        val repository = repository(storage)
+
+        val result = repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(scanned))
+
+        assertEquals(0, result.addedCount)
+        val corrected = repository(storage).playlists.value.single { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs.single()
+        assertEquals("散场电影", corrected.name)
+        assertEquals("许嵩", corrected.artist)
+        assertEquals("寻宝游戏", corrected.album)
+    }
+
+    @Test
     fun `prepared playlist insertions keep precomputed identity without another raw probe`() = runTest {
         val prepared = scannedSongs()
         val storage = initialStorage()
@@ -118,7 +134,7 @@ class LocalPlaylistScannedIdentityPersistenceTest : LocalPlaylistRepositoryTestS
     }
 
     @Test
-    fun `scanned persistence does not probe container metadata for untagged placeholder identities`() = runTest {
+    fun `scanned persistence does not run the full inspection for untagged placeholder identities`() = runTest {
         val reference = "content://scanned.identity/audio/9"
         audioFiles[reference] = tempFolder.newFile("untagged.mp3").apply { writeBytes(ByteArray(32)) }
         val scanned = SongItem(
@@ -180,9 +196,9 @@ class LocalPlaylistScannedIdentityPersistenceTest : LocalPlaylistRepositoryTestS
         }
     }
 
-    private fun initialStorage() = RecordingStorage(primary = Gson().toJson(listOf(
+    private fun initialStorage(localFiles: List<SongItem> = emptyList()) = RecordingStorage(primary = Gson().toJson(listOf(
         LocalPlaylist(1L, "Existing", mutableListOf(), 1_000L, songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION),
-        LocalPlaylist(LocalFilesPlaylist.SYSTEM_ID, "Local Files", mutableListOf(), 1_000L,
+        LocalPlaylist(LocalFilesPlaylist.SYSTEM_ID, "Local Files", localFiles.toMutableList(), 1_000L,
             songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION)
     )))
 

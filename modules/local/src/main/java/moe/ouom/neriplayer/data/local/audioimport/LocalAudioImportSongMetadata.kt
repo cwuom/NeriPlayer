@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.data.local.audioimport
 
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.inspection.inspectQuickImpl
+import moe.ouom.neriplayer.data.local.media.inspection.inspectTagLibMetadata
 import moe.ouom.neriplayer.data.local.media.sidecar.parseLocalMetadataSidecarImpl
+import moe.ouom.neriplayer.data.local.media.tags.ContainerMetadata
 import moe.ouom.neriplayer.data.local.media.tags.readTextContentImpl
 import moe.ouom.neriplayer.data.local.media.inspection.resolveDurationFastImpl
 import moe.ouom.neriplayer.data.local.media.inspection.toSongItemImpl
@@ -458,8 +460,29 @@ internal fun toImportedSongItem(context: Context, details: LocalMediaDetails): S
     )
 }
 
-internal fun hydrateScannedSongRawIdentity(context: Context, song: SongItem): SongItem {
-    return hydrateLocalSongRawId3Identity(song, readRawId3Identity(context, song), originalSnapshot = song)
+/** 先核对 MP3 原始标签；身份仍然只是文件名猜测时再读一次容器标签，其他格式只能靠这一步 */
+internal fun hydrateScannedSongRawIdentity(
+    context: Context,
+    song: SongItem,
+    readTags: (Context, SongItem) -> ContainerMetadata? = ::readTagLibIdentity
+): SongItem {
+    val rawHydrated = hydrateLocalSongRawId3Identity(song, readRawId3Identity(context, song), originalSnapshot = song)
+    if (!isIdentityGuessedFromFileName(rawHydrated)) return rawHydrated
+    return hydrateLocalSongRawId3Identity(rawHydrated, readTags(context, rawHydrated), originalSnapshot = rawHydrated)
+}
+
+/** 只读歌名、歌手和专辑，不碰封面、歌词和音频参数，批量导入时也够快 */
+private fun readTagLibIdentity(context: Context, song: SongItem): ContainerMetadata? {
+    val uri = song.localMediaUri() ?: return null
+    val file = song.localFilePath?.takeUnless { it.startsWith("content://", ignoreCase = true) }?.let(::File)
+    val tags = inspectTagLibMetadata(
+        context = context,
+        uri = uri,
+        file = file,
+        includeEmbeddedAssets = false,
+        includeAudioProperties = false
+    ) ?: return null
+    return ContainerMetadata(title = tags.title, artist = tags.artist, album = tags.album)
 }
 
 internal fun hydrateLocalSongFromIndexedMetadataSidecar(

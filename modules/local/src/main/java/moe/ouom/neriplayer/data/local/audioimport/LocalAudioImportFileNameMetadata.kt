@@ -95,6 +95,31 @@ internal fun repairQuickIdentityFromFileName(song: SongItem): SongItem {
     )
 }
 
+/** 歌名、歌手和专辑都只来自文件名；「歌名 - 歌手」会被拆反，读到标签之前不能当真 */
+internal fun isIdentityGuessedFromFileName(song: SongItem): Boolean {
+    val displayName = quickIdentityDisplayName(song) ?: return false
+    val parsed = parseFileNameMetadata(displayName)
+    val guessedTitle = parsed?.title ?: displayName.substringBeforeLast('.', displayName)
+    return isMissingOrGuessed(song.name, guessedTitle) &&
+        isMissingOrGuessed(song.artist, parsed?.artist) &&
+        (song.album == LocalSongSupport.LOCAL_ALBUM_IDENTITY || isMissingOrGuessed(song.album, parsed?.album))
+}
+
+private fun isMissingOrGuessed(value: String, guess: String?): Boolean =
+    isMissingQuickMetadata(value) || normalizeParsedMetadataValue(value) == normalizeParsedMetadataValue(guess)
+
+/** 目录扫描还没读标签时，不让文件名猜测盖掉系统媒体库 [indexed] 已经读到的标签 */
+internal fun SongItem.withIndexedIdentityOverGuess(indexed: SongItem): SongItem {
+    if (!isIdentityGuessedFromFileName(this)) return this
+    return copy(
+        name = indexed.name,
+        artist = indexed.artist,
+        album = indexed.album,
+        originalName = indexed.originalName,
+        originalArtist = indexed.originalArtist
+    )
+}
+
 private fun quickIdentityDisplayName(song: SongItem): String? {
     return listOfNotNull(
         song.localFileName,
