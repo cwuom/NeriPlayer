@@ -1792,7 +1792,7 @@ declare namespace Neri {
       /** 0.25 到 4 */
       setSpeed(speed: number): Promise<void>
       /** 自己音源的无限漫游，放完了接着挑。给一首歌就从它开始放相近的。没登录或者音源没有 radio、similar 时报错。
-       * 没有读取媒体库的权限时，只能给应用刚交给过模组的歌、内置平台的歌和自己音源的歌 */
+       * 没有读取媒体库的权限时，只能给应用交给过模组的歌（整首原样交回）、内置平台的歌和自己音源的歌 */
       startRadio(song?: Song | SongInput | null): Promise<void>
       /** 结束自己音源的漫游，用户在菜单里打开的也算，正在放的歌不停。放的是别的漫游时什么也不做 */
       stopRadio(): Promise<void>

@@ -103,7 +103,7 @@ internal class ModPageViewModel(val link: ModPageLink, private val mods: AppMods
     }
 
     private fun standsForSource(): Boolean =
-        mods.manager.find(link.modId)?.contributions?.tabs.orEmpty().any { it.source && it.page == link.target }
+        mods.manager.find(link.modId)?.let { ModBars.standsForSource(it, link.target) } == true
 
     private fun opened(): ModPageView =
         with(mods.manager.pages) { if (use == PageUse.Home) openHome(link.modId, link.target) else open(link.modId, link.target) }

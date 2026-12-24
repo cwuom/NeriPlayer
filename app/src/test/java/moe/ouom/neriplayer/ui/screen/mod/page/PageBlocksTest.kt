@@ -7,12 +7,14 @@ import android.graphics.Color as AndroidColor
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -456,6 +458,15 @@ class PageBlocksTest {
         val widths = shown.map { it.size.width }
         assertEquals("$widths", 2, widths.size)
         assertEquals("$widths", widths[0].toFloat(), widths[1].toFloat(), 1f)
+    }
+
+    /** 弹窗和卡片里每一块都占满一行，写了一半的图还是一半 */
+    @Test
+    fun aPictureWithACaptionStaysNarrowWhereBlocksFillTheLine() {
+        val picture = ImageBlock("p", null, ratio = 1f, caption = "说明", action = tap(1), box = ViewStyle(width = ViewSize(part = 0.5f)))
+        show { ModBlockColumn(listOf(picture), rememberModPage(fake.link, mods = fake.mods), offlineMode = false, Modifier.width(300.dp)) }
+        val shown = rule.onAllNodes(hasClickAction() and SemanticsMatcher.keyNotDefined(SemanticsProperties.Role)).fetchSemanticsNodes().single()
+        assertEquals(150f, shown.size.width / rule.density.density, 1f)
     }
 
     @Test
