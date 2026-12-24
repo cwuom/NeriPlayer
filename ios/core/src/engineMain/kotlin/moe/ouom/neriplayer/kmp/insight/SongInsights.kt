@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.local.database.dao.TrackMoodListeningRow
 import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.InsightFusion
 import moe.ouom.neriplayer.data.model.insight.InsightParts
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackInsight
@@ -86,7 +87,7 @@ class SongInsights internal constructor(
         val asksChorus = showsChorus && (known?.chorus == null || (expired && known.chorus.isEmpty()))
         val asksMood = showsMood && (known?.moods == null || (expired && known.moods.isEmpty()))
         if (!asksChorus && !asksMood) return
-        var next = known ?: Row(song.key, InsightSource.Netease, revision = PLATFORM_REVISION)
+        var next = known ?: Row(song.key, InsightSource.Netease, revision = InsightRevision.NETEASE)
         // 两项分开存：一项请求失败时，另一项的答案不必再问一遍
         var failure: NeriException? = null
         suspend fun ask(block: suspend () -> Unit) = try {
@@ -116,7 +117,8 @@ class SongInsights internal constructor(
         if (!showsChorus && !showsMood) return@guarded false
         if (durationMs !in MIN_LENGTH_MS..TrackInsightAnalyzer.MAX_SECONDS * 1000L) return@guarded false
         val known = row(song.key, InsightSource.Local) ?: return@guarded true
-        known.revision < TrackInsights.LOCAL_REVISION || !InsightSource.Local.coversAudio(known.audioMs, durationMs)
+        // 从其他设备同步来的只有情绪，没有高潮
+        known.revision < InsightRevision.LOCAL || (showsChorus && known.chorus == null) || !InsightSource.Local.coversAudio(known.audioMs, durationMs)
     }
 
     /** 整首都送进 [analysis] 之后调用。解出来的时长和正在播放的对不上时不保存，那是另一版录音 */
@@ -132,7 +134,7 @@ class SongInsights internal constructor(
                     Row(
                         key = song.key, source = InsightSource.Local, chorus = TrackInsights.encodeChorus(found?.chorus),
                         moods = TrackInsights.encodeMoods(found?.mood?.moods.orEmpty()), bpm = found?.mood?.bpm ?: 0,
-                        audioMs = audioMs, revision = TrackInsights.LOCAL_REVISION, updatedAt = context.now()
+                        audioMs = audioMs, revision = InsightRevision.LOCAL, updatedAt = context.now()
                     )
                 )
             }
@@ -247,7 +249,6 @@ class SongInsights internal constructor(
 
     private companion object {
         const val COLUMNS = "song_key, source, chorus, moods, tags, bpm, audio_ms, revision, updated_at"
-        const val PLATFORM_REVISION = 2
         const val EMPTY_ANSWER_TTL_MS = 14L * 24 * 60 * 60 * 1000
         /** 更短的多半是试听片段或提示音 */
         const val MIN_LENGTH_MS = 30_000L

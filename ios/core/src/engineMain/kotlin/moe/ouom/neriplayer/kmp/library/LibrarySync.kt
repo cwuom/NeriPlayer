@@ -128,9 +128,9 @@ internal class LibrarySync(
         var identity = ""
         while (true) {
             val page = database.use {
-                query("SELECT payload FROM track_stats WHERE identity > ? AND identity NOT LIKE 'local:%' ORDER BY identity LIMIT $PAGE", identity) {
-                    SyncTrackStat.serializer().unpack(it.getBlob(0)) ?: error("unreadable statistics row")
-                }
+                withOwnMoods(query("SELECT song_key, payload FROM track_stats WHERE identity > ? AND identity NOT LIKE 'local:%' ORDER BY identity LIMIT $PAGE", identity) {
+                    it.getText(0) to (SyncTrackStat.serializer().unpack(it.getBlob(1)) ?: error("unreadable statistics row"))
+                })
             }
             if (page.isEmpty()) break
             sink.appendTracks(page)
@@ -319,6 +319,7 @@ internal class LibrarySync(
             val merged = SyncPlaybackStatsMergePolicy.mergeTrack(current, incoming, clearedAt) ?: continue
             if (merged != current) putTrackStat(songKeyOf(merged.identityKey) { SongMapping.toSong(merged) }, merged)
         }
+        learnMoods(page.map { it.identityKey }, context.now())
     }
 
     private fun Database.Session.mergeDays(page: List<SyncPlaybackStatBucket>, clearedAt: Long = statsClearedAt()) {
