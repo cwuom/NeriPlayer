@@ -212,13 +212,19 @@ private fun PlacedImage(block: ImageBlock, scene: PageScene, modifier: Modifier)
         else -> Modifier.aspectRatio(block.ratio, matchHeightConstraintsFirst = box.width == null)
     }
     if (block.caption.isEmpty()) return PagePhoto(block, scene, size, modifier)
-    // 百分比的宽度由图和说明一起占，图在里面占满。两层都写就乘了两遍
-    val part = box.width?.part
-    Column(if (part == null) modifier else modifier.fillMaxWidth(part), horizontalAlignment = Alignment.CenterHorizontally) {
-        PagePhoto(if (part == null) block else block.copy(box = box.copy(width = ViewSize(part = 1f))), scene, size)
-        PageCaption(block.caption)
+    val part = box.width?.part ?: return Captioned(block, scene, size, modifier)
+    // 百分比的宽度由图和说明一起占，图在里面占满，两层都写就乘了两遍。外面可能要求占满一行，隔一层才缩得下来
+    Box(modifier, Alignment.TopCenter) {
+        Captioned(block.copy(box = box.copy(width = ViewSize(part = 1f))), scene, size, Modifier.fillMaxWidth(part))
     }
 }
+
+@Composable
+private fun Captioned(block: ImageBlock, scene: PageScene, size: Modifier, modifier: Modifier) =
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        PagePhoto(block, scene, size)
+        PageCaption(block.caption)
+    }
 
 @Composable
 private fun PagePhoto(block: ImageBlock, scene: PageScene, size: Modifier, outer: Modifier = Modifier) = PagePicture(

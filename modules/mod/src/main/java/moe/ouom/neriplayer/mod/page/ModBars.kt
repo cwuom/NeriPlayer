@@ -54,6 +54,10 @@ object ModBars {
         }
     }
 
+    /** [target] 这一页是不是占着自己音源的标签。同一处写了几个时，只有真的占着的那个算 */
+    fun standsForSource(mod: InstalledMod, target: ModPageTarget): Boolean =
+        listOf(LIBRARY_TAB, EXPLORE_TAB).any { place -> tabs(listOf(mod), place).any { it.forSource && it.target == target } }
+
     /** 详情页顶栏的位置，[kind] 是歌单、专辑还是歌手 */
     fun topOf(kind: String): String = "$kind.top"
 

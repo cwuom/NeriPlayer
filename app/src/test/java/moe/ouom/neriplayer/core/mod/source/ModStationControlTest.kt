@@ -9,7 +9,9 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRadioPhase
+import moe.ouom.neriplayer.mod.manifest.ModPermission
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -22,12 +24,13 @@ import org.mockito.stubbing.Answer
 class ModStationControlTest {
     private val state = MutableStateFlow(ModRadioState())
     private var able = true
+    private var allowed = true
     private var stops = 0
     private val station = mock(ModRadioStation::class.java, Answer { call ->
         when (call.method.name) {
             "getState" -> state
             "canStart" -> able
-            "start" -> null.also { state.value = ModRadioState(call.arguments[0] as ModRadioMode, starting = true) }
+            "start" -> allowed.also { if (it) state.value = ModRadioState(call.arguments[0] as ModRadioMode, starting = true) }
             "stopOf" -> null.also { if (state.value.mode?.modId == call.arguments[0]) { stops++; state.value = ModRadioState() } }
             else -> null
         }
@@ -57,6 +60,14 @@ class ModStationControlTest {
         assertEquals(ModRadioPhase.Playing, control.phase("a.b"))
         control.stop("a.b")
         assertEquals("the one the user started in the menu is the same radio", 2, stops)
+    }
+
+    /** 刚好在这时收回了权限，不能告诉脚本已经开始了 */
+    @Test
+    fun aRadioThatMayNotStartIsReported() {
+        allowed = false
+        val error = assertThrows(ModDeniedException::class.java) { runTest { control.start("a.b", null) } }
+        assertEquals(ModPermission.PlayerControl, error.permission)
     }
 
     @Test
