@@ -171,6 +171,23 @@ class ModPackageEditingTest {
         assertSame(second, view)
     }
 
+    /** 改了系统的字号或显示大小，界面会整个重建，ViewModel 还是原来那个 */
+    @Test
+    fun wordsTypedBeforeTheScreenWasRebuiltAreStillThere() {
+        create()
+        view.insert("// first\n")
+        page.openFile("lib/api.js")
+        view.insert("// second\n")
+        val written = files.content
+        checkNotNull(page.stack).release()
+        show()
+        assertEquals("// second\n$library", view.source)
+        page.openFile("mod.js")
+        assertEquals("// first\n$entry", view.source)
+        assertTrue("nothing was written back", written.isSame(files.content))
+        assertEquals(setOf("mod.js", "lib/api.js"), files.changed)
+    }
+
     @Test
     fun manyOpenFilesDoNotPileUp() {
         create(*Array(12) { "lib/f$it.js" to "export const f$it = $it\n" })

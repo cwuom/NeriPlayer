@@ -14,7 +14,7 @@ import moe.ouom.neriplayer.mod.manifest.modLanguages
  * 里面可以分组，`{"login": {"title": "登录"}}` 的键是 `login.title`。缺哪一句，就从排在后面的语言里补哪一句
  */
 object ModWords {
-    fun isWords(path: String): Boolean = path.startsWith(PackPaths.WORDS) && path.endsWith(".json")
+    fun isWords(path: String): Boolean = path.startsWith(PackPaths.WORDS) && PackPaths.extension(path) == "json"
 
     fun read(code: ModCode, language: String): Map<String, String> = read(code.sizes.keys, language) { code.text(it).orEmpty() }
 
@@ -27,7 +27,7 @@ object ModWords {
         return files.sortedByDescending(::rank).fold(LinkedHashMap()) { words, path -> words.apply { putAll(parse(path, text(path))) } }
     }
 
-    fun languageOf(path: String): String = path.substringAfterLast('/').removeSuffix(".json")
+    fun languageOf(path: String): String = path.substringAfterLast('/').substringBeforeLast('.')
 
     internal fun parse(path: String, text: String): Map<String, String> {
         val root = try {

@@ -118,6 +118,21 @@ class ScriptProjectTest {
     }
 
     @Test
+    fun everyNameOfATakenApartValueIsExported() {
+        val taken = mapOf(
+            "export const [first, second] = [1, 2]" to setOf("first", "second"),
+            "export const [a, , [b = [other, 1], ...c]] = list, d = 1" to setOf("a", "b", "c", "d"),
+            "export const { a, b: c, d = other(1, x), 'e-f': g, ...h } = value\nneri.log(z)" to setOf("a", "c", "d", "g", "h"),
+            "export let { a: { b }, c: [d], e } = value; const f = 1" to setOf("b", "d", "e"),
+            "export const a = [x, y], { b } = z" to setOf("a", "b"),
+            "export const [half" to setOf("half"), "export const {" to emptySet()
+        )
+        for ((text, names) in taken) assertEquals(text, names, links(text).exports)
+        val problems = review(entry("import { first, third } from './a.js'\nconsole.log(first, third)"), "a.js" to "export const [first, second] = [1, 2]")
+        assertEquals(listOf("MissingExport mod.js:6 third"), found(problems))
+    }
+
+    @Test
     fun wrongImportsAreExplainedAndRepaired() {
         val project = project(
             entry("import { a, bee } from './lib/x'\nimport nothing from './lib/x.js'\nimport list from './data.json'\nimport image from './a.png'\nimport y from './y.js'\nimport { deep } from './lib/x.js'\nconsole.log(a, bee, nothing, list, image, y, deep)"),

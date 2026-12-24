@@ -307,6 +307,11 @@ class Script:
             if re.match(r'\s*[,)]', self.code[end + 1:end + 40]):
                 yield self.source[quote + 1:end], self.line(found.start())
 
+    def assets(self):
+        """直接写明路径去读的素材：写法、哪个文件、第几行"""
+        for written, line in self.calls(r'(?<![\w$.])neri\s*\.\s*assets\s*\.\s*(?:text|json|bytes)'):
+            yield written, re.sub(r'^(\.?/)+', '', written), line
+
 
 # ---- 检查 ----
 
@@ -504,9 +509,9 @@ def check(files: dict[str, bytes]) -> list[Problem]:
         for key, line in script.calls(r'(?<![\w$.])neri\s*\.\s*t'):
             if key not in keys:
                 problems.append(Problem(script.path, line, say(f'i18n 里没有 {key}', f'{key} is not in i18n'), fatal=False))
-        for path, line in script.calls(r'(?<![\w$.])neri\s*\.\s*assets\s*\.\s*(?:text|json|bytes)'):
-            if re.sub(r'^(\.?/)+', '', path) not in files:
-                problems.append(Problem(script.path, line, say(f'包里没有 {path}', f'there is no {path} in the package'), fatal=False))
+        for written, path, line in script.assets():
+            if path not in files:
+                problems.append(Problem(script.path, line, say(f'包里没有 {written}', f'there is no {written} in the package'), fatal=False))
     return sorted(problems, key=lambda problem: (not problem.fatal, problem.file, problem.line))
 
 
@@ -560,7 +565,8 @@ def push(output: Path, serial: str) -> str:
 
 class Live:
     """通过应用的 MCP 服务直接更新。和 AI 工具走同一条路：新模组、新权限和新网站仍然要在手机上同意"""
-    BATCH_BYTES = 1_200_000
+    # 手机一次最多收 2 MB，这里算的是编码以后的大小，留一点给其余的字段
+    BATCH_BYTES = 1_900_000
 
     def __init__(self, address: str, token: str):
         self.address, self.token, self.sent = address, token, {}
@@ -588,13 +594,16 @@ class Live:
         identity = found[1] if found else ''
         changed = {path: content for path, content in files.items() if self.sent.get(path) != content}
         result = {'status': say('没有变化', 'nothing changed')}
-        for batch in self.batches(changed):
+        batches = self.batches(changed)
+        for batch in batches:
             # 带着 mod.js 时应用自己认得出是哪个模组，新模组也能这样装
             target = {} if ENTRY in batch else {'id': identity}
             result = self.call('mod_write', {**target, 'files': {path: self.encoded(path, files[path]) for path in batch}})
             if result.get('status') not in ('installed', 'unchanged'):
                 self.sent = {}
-                return self.explain(result)
+                late = sorted(self.needed(changed) - set(batches[0]))
+                hint = say(f'\n  {", ".join(late)} 太大，不能和代码一起发。请先用 ZIP 安装一次', f'\n  {", ".join(late)} cannot be sent together with the code, too large. Install a ZIP first')
+                return self.explain(result) + (hint if late and result.get('status') == 'rejected' else '')
             self.sent.update({path: files[path] for path in batch})
         for path in [path for path in self.sent if path not in files]:
             result = self.call('mod_delete_file', {'id': identity, 'file': path})
@@ -602,16 +611,28 @@ class Live:
         return self.explain(result)
 
     def batches(self, files: dict[str, bytes]) -> list[list[str]]:
-        """代码和文字先一起走，它们互相引用；图片和声音随后"""
-        batches = [[path for path in files if extension(path) in IMPORTABLE]]
-        room = 0
-        for path in (path for path in files if extension(path) not in IMPORTABLE):
-            if len(files[path]) > room or len(batches) == 1:
+        """代码和文字先一起走，它们互相引用。代码里写明要读的素材也跟着，不然手机会说少了文件。其余的图片和声音随后"""
+        weights = {path: len(json.dumps(self.encoded(path, content))) for path, content in files.items()}
+        first = [path for path in files if extension(path) in IMPORTABLE]
+        room = self.BATCH_BYTES - sum(weights[path] for path in first)
+        for path in sorted(self.needed(files), key=weights.get):
+            if weights[path] <= room:
+                first.append(path)
+                room -= weights[path]
+        batches, room = [first], 0
+        for path in (path for path in files if path not in first):
+            if weights[path] > room or len(batches) == 1:
                 batches.append([])
                 room = self.BATCH_BYTES
             batches[-1].append(path)
-            room -= len(files[path])
+            room -= weights[path]
         return [batch for batch in batches if batch]
+
+    @staticmethod
+    def needed(files: dict[str, bytes]) -> set[str]:
+        """这几个脚本写明要读、又不能算作代码的文件"""
+        scripts = (Script(path, content.decode('utf-8-sig')) for path, content in files.items() if extension(path) == 'js')
+        return {path for script in scripts for _, path, _ in script.assets() if path in files and extension(path) not in IMPORTABLE}
 
     @staticmethod
     def encoded(path: str, content: bytes):
