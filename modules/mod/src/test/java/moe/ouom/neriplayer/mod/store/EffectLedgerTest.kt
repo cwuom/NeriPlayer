@@ -52,10 +52,10 @@ class EffectLedgerTest {
     fun passedOrAbandonedTrialsLeaveNoSuspicion() {
         val (ledger, _) = reopen()
         ledger.begin("a.a/snow/1")
-        ledger.finish("a.a/snow/1", passed = true)
+        ledger.pass("a.a/snow/1")
         ledger.begin("a.a/snow/1")
         ledger.begin("a.a/rain/2")
-        ledger.finish("a.a/rain/2", passed = false)
+        ledger.end("a.a/rain/2")
         val (next, interrupted) = reopen()
         assertTrue(interrupted.isEmpty())
         assertTrue(next.stopped.value.isEmpty())
@@ -89,7 +89,7 @@ class EffectLedgerTest {
         assertTrue(ledger.begin("a.a/snow/1"))
         full = true
         writes = 0
-        repeat(20) { ledger.finish("a.a/snow/1", passed = true) }
+        repeat(20) { ledger.pass("a.a/snow/1") }
         assertEquals("not written again and again while the disk is full", 1, writes)
         assertEquals("still on trial as far as the disk knows", setOf("a.a/snow/1"), onDisk())
         assertTrue("a crash from now on is not its fault", trying.isEmpty())
@@ -106,7 +106,7 @@ class EffectLedgerTest {
         val (ledger, _) = reopen()
         assertTrue(ledger.begin("a.a/snow/1"))
         full = true
-        ledger.finish("a.a/snow/1", passed = true)
+        ledger.pass("a.a/snow/1")
         full = false
         assertFalse(file.exists())
         assertTrue(reopen().second.isEmpty())
@@ -118,10 +118,10 @@ class EffectLedgerTest {
         val (ledger, _) = reopen()
         assertTrue(ledger.begin("a.a/snow/1") && ledger.begin("a.b/rain/1"))
         full = true
-        ledger.finish("a.a/snow/1", passed = true)
+        ledger.pass("a.a/snow/1")
         assertTrue("a.b/rain/1" in onDisk())
         assertEquals(setOf("a.b"), trying)
-        ledger.finish("a.b/rain/1", passed = true)
+        ledger.pass("a.b/rain/1")
         assertFalse("nobody needs it any more", file.exists())
     }
 
@@ -135,13 +135,29 @@ class EffectLedgerTest {
         assertEquals(setOf("a.a/snow/1"), reopen().first.stopped.value)
     }
 
+    /** 页面重新来过时，新的一处已经在画了，旧的那处才来收尾 */
+    @Test
+    fun theTrialLastsUntilTheLastPlaceIsDone() {
+        val (ledger, _) = reopen()
+        repeat(2) { assertTrue(ledger.begin("a.a/snow/1")) }
+        ledger.end("a.a/snow/1")
+        assertEquals("still drawn somewhere", setOf("a.a") to setOf("a.a/snow/1"), trying to onDisk())
+        ledger.end("a.a/snow/1")
+        assertEquals(emptySet<String>() to emptySet<String>(), trying to onDisk())
+        ledger.end("a.a/snow/1")
+        assertTrue(ledger.begin("a.a/snow/1"))
+        assertEquals("one too many does not count against the next", setOf("a.a"), trying)
+        ledger.end("a.a/snow/1")
+        assertTrue(trying.isEmpty())
+    }
+
     @Test
     fun whoIsOnTrialIsToldRightAway() {
         val (ledger, _) = reopen()
         ledger.begin("a.a/snow/1")
         ledger.begin("a.a/rain/1")
         assertEquals(setOf("a.a"), trying)
-        ledger.finish("a.a/snow/1", passed = true)
+        ledger.pass("a.a/snow/1")
         assertEquals("the other one is still on trial", setOf("a.a"), trying)
         ledger.stop("a.a/rain/1")
         assertTrue(trying.isEmpty())
@@ -158,7 +174,7 @@ class EffectLedgerTest {
         assertTrue(ledger.begin("a.a/snow/1"))
         full = true
         assertFalse(ledger.begin("a.a/rain/1"))
-        ledger.finish("a.a/snow/1", passed = true)
+        ledger.pass("a.a/snow/1")
         full = false
         assertTrue("a.a/crashes/1" in reopen().first.stopped.value)
     }

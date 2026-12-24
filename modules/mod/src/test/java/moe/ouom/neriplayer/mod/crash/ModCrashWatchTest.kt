@@ -167,6 +167,17 @@ class ModCrashWatchTest {
         return isCompleted
     }
 
+    /** 记不下来的时候要说一声，音效就先不用了 */
+    @Test
+    fun aRecordThatCannotBeWrittenIsReported() = runTest {
+        ModCrashWatch.open(files)
+        val occupied = File(directory, "running.json/occupied").apply { mkdirs() }
+        assertFalse(ModCrashWatch.join(ModWork.Sound, setOf("a.b")))
+        occupied.parentFile?.deleteRecursively()
+        assertTrue(ModCrashWatch.join(ModWork.Sound, setOf("a.b")))
+        assertEquals(mapOf(ModWork.Sound to setOf("a.b")), files.clues?.active)
+    }
+
     @Test
     fun whatIsOnTrialIsWrittenDownUntilItIsOver() = watching {
         ModCrashWatch.trying(setOf("a.b", "c.d"))

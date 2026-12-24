@@ -95,16 +95,17 @@ object ModCrashWatch {
     /** 正在试运行着色器的换成 [modIds] 这些。通过没有由记账的那边说了算，所以每次都是整份换掉 */
     internal fun trying(modIds: Set<String>) = active.update { it.with(ModWork.Trial) { modIds.toList() } }
 
-    /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上。返回时已经写进磁盘，之后才能真的开始 */
-    suspend fun join(work: ModWork, modIds: Collection<String>) {
+    /** 从现在起一直算到应用关掉。用在说不准什么时候真的停下来的事情上。返回 true 时已经写进磁盘，之后才能真的开始 */
+    suspend fun join(work: ModWork, modIds: Collection<String>): Boolean {
         active.update { it.with(work) { mods -> (mods + modIds).distinct() } }
-        settle()
+        return settle()
     }
 
-    /** 等到现在用着的都写进磁盘。之后才真的开始画，这样第一帧就出错也查得到 */
-    suspend fun settle() = withContext(Dispatchers.IO) {
+    /** 等到现在用着的都写进磁盘。之后才真的开始画，这样第一帧就出错也查得到。返回 false 时没有写成 */
+    suspend fun settle(): Boolean = withContext(Dispatchers.IO) {
         // 写没写过要等别人写完才看得准：正在写的可能是更早的样子，写完就把现在的盖掉了
         catchUp(retry = true)
+        behind != true
     }
 
     /** 让磁盘上的跟上现在的样子。崩溃时写下的更完整，那以后 [files] 是空的，不会再被盖掉 */

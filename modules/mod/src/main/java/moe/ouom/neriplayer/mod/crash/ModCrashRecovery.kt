@@ -57,7 +57,7 @@ internal class ModCrashRecovery(directory: File, private val store: ModStore = M
         if (report.kind == ModCrashKind.Other) return false
         // 还是同一份报告，已经查过了：要么停在安全模式里又重新打开，要么停用以后没来得及清掉报告应用就没了
         val before = known()?.takeIf { report.name.isNotEmpty() && it.report == report.name }
-        if (before != null) return store.readAll().any { it.id == before.guilty && it.halt == ModHalt.Crashed }
+        if (before != null) return before.guilty != null && store.readAll().any { it.id == before.guilty && it.halt == ModHalt.Crashed }
         val verdict = ModCrashVerdict.of(report, clues)
         val guilty = verdict.guilty?.takeIf { id -> store.readAll().any { it.id == id && it.switchedOn } }
         // 先记下来再停用。空间满了停用不成时，安全模式里还说得出是谁
