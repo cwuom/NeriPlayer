@@ -34,7 +34,15 @@ class ServerAlbumDetailViewModel(
     private var version = 0L
     private var accountsReady = false
 
-    init { loadAccounts() }
+    init {
+        loadAccounts()
+        viewModelScope.launch {
+            repository.editor.changes.collect { change ->
+                val shown = state.value.album ?: return@collect
+                if (shown.playlist && change.profileId == shown.profileId && change.playlistId == shown.id) load(force = false)
+            }
+        }
+    }
 
     fun start(album: ServerAlbum) {
         val current = state.value.album
@@ -134,6 +142,6 @@ class ServerAlbumDetailViewModel(
             repository.accounts.profile(album.profileId)?.revision == revision
 }
 
-/** 专辑和歌单的 ID 由服务器分别分配，比较时要连同类型一起看 */
+/** 各类集合的 ID 互不相干，比较时要连同类型一起看 */
 internal fun ServerAlbum.isSameCollection(other: ServerAlbum): Boolean =
-    profileId == other.profileId && id == other.id && playlist == other.playlist
+    profileId == other.profileId && id == other.id && kind == other.kind

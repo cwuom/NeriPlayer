@@ -34,7 +34,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab.BILI
@@ -110,7 +109,7 @@ class LibraryPagerTabSyncTest {
         composeRule.waitForIdle()
 
         assertShows(FAVORITE)
-        assertEquals(listOf(FAVORITE), reported)
+        assertEquals("only the two tapped tabs", listOf(MY_MUSIC, FAVORITE), reported)
     }
 
     @Test
@@ -120,8 +119,8 @@ class LibraryPagerTabSyncTest {
 
         composeRule.mainClock.autoAdvance = false
         tab(MY_MUSIC).performClick()
-        composeRule.mainClock.advanceTimeUntil { MY_MUSIC in reported }
-        // 宿主刚存下回报、还没重组，这时点下一个标签；直接触发点击，不推进时钟
+        composeRule.mainClock.advanceTimeUntil { pager.currentPage == shownOrder.indexOf(MY_MUSIC) && !pager.isScrollInProgress }
+        // 分页刚停下、还没重组，这时点下一个标签；直接触发点击，不推进时钟
         tab(LOCAL).performSemanticsAction(SemanticsActions.OnClick)
         composeRule.mainClock.autoAdvance = true
         composeRule.waitForIdle()
@@ -183,6 +182,57 @@ class LibraryPagerTabSyncTest {
     }
 
     @Test
+    fun `an order that changes during the animation keeps the tapped tab`() {
+        composeRule.setContent { Library(savedTab = LOCAL) }
+        composeRule.waitForIdle()
+
+        tapAndStopHalfway(MY_MUSIC)
+        savedOrder.value = customOrder
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertShows(MY_MUSIC)
+        assertEquals("the tab passed at that moment is not a choice", listOf(MY_MUSIC), reported)
+    }
+
+    @Test
+    fun `a first tap before the order is known is kept`() {
+        savedOrder.value = null
+        composeRule.setContent { Library(savedTab = null) }
+        composeRule.waitForIdle()
+
+        tab(MY_MUSIC).performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { savedOrder.value = customOrder }
+        composeRule.waitForIdle()
+
+        assertShows(MY_MUSIC)
+        assertEquals(listOf(MY_MUSIC), reported)
+    }
+
+    @Test
+    fun `dragging back during the animation gives up the tapped tab`() {
+        composeRule.setContent { Library(savedTab = LOCAL) }
+        composeRule.waitForIdle()
+
+        composeRule.mainClock.autoAdvance = false
+        tab(FAVORITE).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue(pager.isScrollInProgress)
+        pagerNode().performTouchInput {
+            down(centerLeft + Offset(20f, 0f))
+            repeat(10) { moveBy(Offset(width * 0.08f, 0f)) }
+            up()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+
+        assertShows(LOCAL)
+        assertEquals("the page ends where it started", listOf(FAVORITE, LOCAL), reported)
+    }
+
+    @Test
     fun `the saved tab stays open when the order loads later`() {
         savedOrder.value = null
         composeRule.setContent { Library(savedTab = MY_MUSIC) }
@@ -237,12 +287,12 @@ class LibraryPagerTabSyncTest {
 
     private fun pagerNode() = composeRule.onNodeWithTag(PAGER_TAG)
 
-    private fun pageText(tab: LibraryTab) = "page ${tab.name}"
+    private fun pageText(tab: LibraryTab) = "page ${tab.storageKey}"
 
     /** 和媒体库页面一样接线，页面内容换成文字；选中的标签由宿主保存 */
     @Composable
     private fun Library(savedTab: LibraryTab?) {
-        var selectedTab by rememberSaveable { mutableStateOf(savedTab) }
+        var selectedTab by rememberSaveable(stateSaver = LibraryTab.Saver) { mutableStateOf(savedTab) }
         val loadedOrder by remember { savedOrder.map { it } }.collectAsState(initial = null)
         val tabs = loadedOrder ?: defaultOrder
         shownOrder = tabs
@@ -250,10 +300,12 @@ class LibraryPagerTabSyncTest {
         pager = pagerState
         val shownTab = keepPagerOnTabAcrossReorder(pagerState, tabs, holdTab = selectedTab != null)
         val scope = rememberCoroutineScope()
-        LibraryPagerTabSync(pagerState, LibraryTabOrder(tabs, loaded = loadedOrder != null) { true }, selectedTab) { tab ->
-            reported += tab
+        val tabOrder = LibraryTabOrder(tabs, loaded = loadedOrder != null, customized = false, save = { true }, reset = { true })
+        val report = { tab: LibraryTab ->
+            if (tab != selectedTab) reported += tab
             selectedTab = tab
         }
+        LibraryPagerTabSync(pagerState, tabOrder, selectedTab, report)
         NeriTheme(
             followSystemDark = false,
             forceDark = false,
@@ -266,7 +318,7 @@ class LibraryPagerTabSyncTest {
                 LibraryMainTabs(
                     tabs = tabs,
                     selectedTabIndex = tabs.indexOf(shownTab),
-                    onTabSelected = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
+                    onTabSelected = { index -> tabOrder.open(index, pagerState, scope, report) }
                 )
                 HorizontalPager(pagerState, Modifier.fillMaxSize().testTag(PAGER_TAG)) { page ->
                     Text(pageText(tabs[page]), Modifier.fillMaxSize())

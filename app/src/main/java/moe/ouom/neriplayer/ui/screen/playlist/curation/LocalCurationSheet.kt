@@ -15,7 +15,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
@@ -28,6 +27,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal enum class LocalCurationScreen {
     CONFIGURE,
@@ -58,7 +58,7 @@ internal fun LocalCurationSheet(
 ) {
     val session by coordinator.session.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var options by remember { mutableStateOf(coordinator.lastOptions()) }
 
     fun dismissAnimated() {

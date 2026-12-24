@@ -20,6 +20,7 @@ import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.Colorize
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Error
+import androidx.compose.material.icons.outlined.FormatLineSpacing
 import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Info
@@ -51,7 +52,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.ksp.annotations.AutoSettingIcon
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun rememberAutoSettingSpecRepository(): AutoSettingSpecRepository {
@@ -136,7 +137,7 @@ internal fun AutoSettingSpecSwitchItem(
     supportingContent: (@Composable () -> Unit)? = null,
     afterCheckedChange: ((Boolean) -> Unit)? = null
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val flow = remember(repository, setting) { repository.flow(setting) }
     val checked by flow.collectAsState(initial = setting.defaultValue)
 
@@ -209,6 +210,7 @@ private fun autoSettingSpecIconVector(icon: AutoSettingIcon): ImageVector? {
         AutoSettingIcon.Colorize -> Icons.Outlined.Colorize
         AutoSettingIcon.Download -> Icons.Outlined.Download
         AutoSettingIcon.Error -> Icons.Outlined.Error
+        AutoSettingIcon.FormatLineSpacing -> Icons.Outlined.FormatLineSpacing
         AutoSettingIcon.FormatSize -> Icons.Outlined.FormatSize
         AutoSettingIcon.Home -> Icons.Outlined.Home
         AutoSettingIcon.Info -> Icons.Outlined.Info

@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -24,8 +26,10 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
+import moe.ouom.neriplayer.mod.broker.AppPage
 import moe.ouom.neriplayer.mod.broker.ModClosest
-import moe.ouom.neriplayer.mod.broker.ModDialog
+import moe.ouom.neriplayer.mod.broker.ModDevice
 import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModLibrary
 import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
@@ -40,10 +44,24 @@ import moe.ouom.neriplayer.mod.broker.ModRemoval
 import moe.ouom.neriplayer.mod.broker.ModRepeat
 import moe.ouom.neriplayer.mod.broker.ModScreen
 import moe.ouom.neriplayer.mod.broker.ModSignedOutException
+import moe.ouom.neriplayer.mod.broker.ModSnackbar
+import moe.ouom.neriplayer.mod.broker.ModSnackbarEnd
 import moe.ouom.neriplayer.mod.broker.ModSongFacts
 import moe.ouom.neriplayer.mod.broker.ModSongMatch
+import moe.ouom.neriplayer.mod.broker.ModVolume
+import moe.ouom.neriplayer.mod.consent.ModConsent
+import moe.ouom.neriplayer.mod.consent.ModConsentAnswer
+import moe.ouom.neriplayer.mod.dialog.ModDialog
+import moe.ouom.neriplayer.mod.dialog.ModProgress
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
+import moe.ouom.neriplayer.mod.haptic.HapticFeel
+import moe.ouom.neriplayer.mod.haptic.ModHaptics
+import moe.ouom.neriplayer.mod.haptic.ModVibration
+import moe.ouom.neriplayer.mod.live.SteadySound
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.page.ModHomeSection
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.ModIsolate
@@ -94,7 +112,17 @@ internal class FakeServices {
     val answers = ArrayDeque<JsonElement?>()
     val dialogs = CopyOnWriteArrayList<ModDialog>()
 
+    /** 正在显示的进度弹窗，[cancel] 相当于用户点了取消 */
+    val progress = MutableStateFlow<ModProgress?>(null)
+    private val cancelled = MutableStateFlow(0)
+    fun cancel() { cancelled.value++ }
+
+    /** 正在放的和接着要放的 */
+    @Volatile
+    var upcoming = emptyList<SongItem>()
+
     val player = object : ModPlayer {
+        override fun upcoming() = this@FakeServices.upcoming
         override suspend fun state() = this@FakeServices.state
         override suspend fun queue() = this@FakeServices.queue
         override suspend fun lyrics() = this@FakeServices.lyrics
@@ -141,22 +169,77 @@ internal class FakeServices {
         override suspend fun isSynced(playlistId: Long?) = synced && (playlistId ?: 1L) == 1L
     }
 
+    /** 用户对权限询问的回答 */
+    var consent: (ModConsent) -> ModConsentAnswer = { ModConsentAnswer.Deny }
+    val consents = CopyOnWriteArrayList<ModConsent>()
+
+    @Volatile
+    var onScreen = true
+
+    /** 屏幕底部的提示条，和它们各自是怎么没的 */
+    val snackbars = CopyOnWriteArrayList<ModSnackbar>()
+    var snackbarEnd: suspend (ModSnackbar) -> ModSnackbarEnd = { ModSnackbarEnd.Timeout }
+    var sections = listOf(ModHomeSection("continue", "继续播放", true), ModHomeSection("radar", "私人雷达", false))
+
     val screen = object : ModScreen {
+        override val visible: Boolean get() = onScreen
+        override suspend fun consent(question: ModConsent): ModConsentAnswer {
+            consents += question
+            return consent.invoke(question)
+        }
         override fun toast(modName: String, message: String) { calls += "toast:$modName:$message" }
+        override suspend fun snackbar(modName: String, snackbar: ModSnackbar): ModSnackbarEnd {
+            snackbars += snackbar
+            return snackbarEnd(snackbar)
+        }
+        override suspend fun homeSections() = sections
         override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? {
             dialogs += dialog
             if (nobodyAnswers) try { awaitCancellation() } finally { calls += "closed:${dialog.title}" }
             return if (answers.isEmpty()) answer else answers.removeFirst()
         }
+        override suspend fun progress(modName: String, progress: ModProgress) {
+            val before = cancelled.value
+            this@FakeServices.progress.value = progress
+            try {
+                cancelled.first { it > before }
+            } finally {
+                this@FakeServices.progress.compareAndSet(progress, null)
+            }
+        }
         override suspend fun copy(modName: String, text: String) { calls += "copy:$modName:$text" }
         override suspend fun open(modName: String, url: String): Boolean = (answer != null).also { calls += "open:$url" }
         override suspend fun share(text: String) { calls += "share:$text" }
+        override fun show(page: AppPage) { calls += "show:${page.id}" }
+        override fun openPage(modId: String, target: ModPageTarget) { calls += "page:$modId:${target.page}:${target.playlist ?: target.album ?: target.artist ?: target.params}" }
         override suspend fun confirmRemoval(modName: String, removal: ModRemoval): Boolean =
             (answer != null).also { calls += "confirm:${removal.platform}:${removal.playlist}:${removal.songs.joinToString(",")}" }
     }
 
     val platforms = FakePlatforms(calls)
-    val all = ModHostServices(player, library, screen, platforms)
+    /** 播放器说效果链现在怎么样，[installed] 是它已经装上了哪些模组的 */
+    var sound = AudioChainStatus(null, cpuPercent = 0.5f, reductionDb = 1f)
+    var installed: () -> Set<String> = { emptySet() }
+    val live = SteadySound()
+    val data = FakeUserData(calls) { answer != null }
+
+    @Volatile
+    var volume = 9
+    val device = object : ModDevice {
+        override fun vibrate(vibration: ModVibration): Boolean {
+            calls += "vibrate:" + when (vibration) {
+                is ModVibration.Pattern -> vibration.millis.joinToString("-")
+                is ModVibration.Touches -> vibration.touches.joinToString("+") { it.feel.id }
+                is ModVibration.Curve -> "curve"
+            }
+            return true
+        }
+        override fun haptics() = ModHaptics(on = true, strength = true, curve = false, tuned = setOf(HapticFeel.Click, HapticFeel.Thud))
+        override fun sound(sound: ByteArray, volume: Float) = calls.add("sound:${sound.size}@$volume")
+        override fun volume() = ModVolume(volume, 15)
+        override fun setVolume(level: Int) { volume = level }
+    }
+    val all = ModHostServices(player, library, screen, platforms, data.all, device, live) { sound.copy(heard = installed()) }
 
     private fun names(songs: List<SongItem>) = songs.joinToString(",") { it.name }
 }
@@ -238,9 +321,10 @@ internal class ModTestHarness(
     @Volatile
     var today: LocalDate = LocalDate.of(2026, 3, 20)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val manager = create()
+    val manager = create().also { mods -> services.installed = { mods.sound.plan.value.chain?.owners.orEmpty() } }
 
-    fun create() = ModManager(
+    /** [load] 为 false 时像刚打开的应用，安装列表还没读 */
+    fun create(load: Boolean = true) = ModManager(
         ModEnvironment(
             directory = directory,
             scope = scope,
@@ -257,13 +341,15 @@ internal class ModTestHarness(
             tunnelled = { tunnelled },
             ports = ports
         )
-    ).apply { load() }
+    ).apply { if (load) load() }
 
     /** 和应用里一样让端口跟着模组走，不调用它就不会真的监听 */
     fun keepServers(manager: ModManager = this.manager) = scope.launch { manager.keepServers() }
 
-    suspend fun install(script: String, grants: Set<ModPermission>? = null): InstalledMod {
-        val preview = manager.inspect(script)
+    suspend fun install(script: String, grants: Set<ModPermission>? = null): InstalledMod = install(ModPackage.ofScript(script), grants)
+
+    suspend fun install(code: ModPackage, grants: Set<ModPermission>? = null): InstalledMod {
+        val preview = manager.inspect(code)
         return manager.install(preview, grants ?: preview.manifest.requestedPermissions)
     }
 

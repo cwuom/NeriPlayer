@@ -362,6 +362,29 @@ class LyricAlignerTest {
     }
 
     @Test
+    fun `a song that cannot be aligned is listened to again only when something changed`() = alignerTest { aligner ->
+        engine.alignable = false
+        assertNull(aligner.await(song, entries) { 0L })
+        assertEquals(1, engine.listened)
+
+        // 听过的内容早就放掉了，再放一次也不重新听；没有缓存时也不下载
+        advanceTimeBy(LyricAligner.KEEP_HEARD_MS + 1)
+        engine.alignable = true
+        port.playing = PlayingAudio("a", ready = null)
+        assertEquals(LyricAlignUpdate.NoMatch, aligner.align(song, entries) { 0L }.toListUntilDone().single())
+        assertEquals(LyricAlignUpdate.NoMatch, aligner.measureOffset(song, entries) { 0L }.first())
+        assertEquals(1, engine.listened)
+        assertEquals(0, port.fetches)
+
+        port.playing = cached("another recording")
+        assertTrue(aligner.await(song, entries) { 0L } != null)
+        port.playing = cached("a")
+        assertTrue(aligner.await(song, entries.map { it.copy(startTimeMs = it.startTimeMs + 500L) }) { 0L } != null)
+        port.assets.value = assets("m2")
+        assertTrue(aligner.await(song, entries) { 0L } != null)
+    }
+
+    @Test
     fun `the lyric offset is read when the result is ready and kept with it`() = alignerTest { aligner ->
         var offset = 0L
         engine.gate = CompletableDeferred()

@@ -29,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.robolectric.annotation.Config
 
@@ -62,7 +63,7 @@ class ModPlaylistKeeperTest {
         runTest(UnconfinedTestDispatcher()) {
             val result = async { keeper.run() }
             for (answer in answers) screen.ask.value!!.let { ask ->
-                shown += listOf(ask.dialog.title) + ask.dialog.items.map { "${it.title}|${it.detail}" } + ask.dialog.fields.map { it.title }
+                shown += listOf(ask.dialog.title) + ask.dialog.items.map { "${it.title}|${it.detail}" } + ask.dialog.settings.map { it.title }
                 ask.reply(answer)
             }
             message = result.await()
@@ -126,6 +127,36 @@ class ModPlaylistKeeperTest {
         `when`(catalog.playlists("a.b")).thenReturn(emptyList())
         assertTrue(runCatching { keeper.add("a.b", songs) }.exceptionOrNull() is IOException)
         assertTrue(runCatching { keeper.create("gone") }.exceptionOrNull() is IOException)
+    }
+
+    private fun fields(title: String, about: String) = JsonObject(mapOf("title" to JsonPrimitive(title), "description" to JsonPrimitive(about)))
+
+    @Test
+    fun aPlaylistGetsANewNameAndDescription() {
+        val renamed = mine.copy(title = "新的", description = "简单说说")
+        val (title, shown) = answering(fields(" 新的 ", "简单说说")) { rename(mine)?.also { assertEquals(renamed, it) }?.title }
+        assertEquals("新的", title)
+        assertEquals(listOf(listOf("重命名歌单", "歌单名称", "简介")), shown)
+        runBlocking { verify(edits).rename(mine, "新的", "简单说说") }
+    }
+
+    @Test
+    fun anEmptyNameKeepsTheOldOne() {
+        assertEquals("我的", answering(fields("  ", "说明")) { rename(mine)?.title }.first)
+        runBlocking { verify(edits).rename(mine, "我的", "说明") }
+    }
+
+    @Test
+    fun nothingIsSentWhenNothingChanged() {
+        assertNull(answering(fields("我的", "")) { rename(mine)?.title }.first)
+        assertNull(answering(null) { rename(mine)?.title }.first)
+        verifyNoInteractions(edits)
+    }
+
+    @Test
+    fun aDeletedPlaylistIsNamed() = runBlocking {
+        assertEquals("已删除「我的」", keeper.delete(mine))
+        verify(edits).delete(mine)
     }
 
     @Test

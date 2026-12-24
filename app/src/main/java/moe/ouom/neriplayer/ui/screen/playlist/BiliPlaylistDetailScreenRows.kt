@@ -72,6 +72,7 @@ import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.copyMessageRes
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -96,7 +97,7 @@ internal fun VideoRow(
     val context = LocalContext.current
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val title = songItem.displayName()
     val artist = songItem.displayArtist()
     val coverUrl = songItem.customCoverUrl ?: video.coverUrl

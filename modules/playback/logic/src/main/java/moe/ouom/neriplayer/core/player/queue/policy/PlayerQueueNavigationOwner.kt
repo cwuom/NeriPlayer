@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueNavigationStep
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.data.model.playback.queue.RemotePlaybackModeUpdate
 import moe.ouom.neriplayer.data.model.SongItem
+import kotlin.math.abs
 
 object PlayerQueueNavigationOwner {
     fun hasSelectedTrack(queueSize: Int, currentIndex: Int): Boolean =
@@ -74,9 +75,32 @@ object PlayerQueueNavigationOwner {
         shuffleEnabled: Boolean,
     ): Int? {
         if (repeatMode == QueueRepeatMode.ONE) return null
-        val step = nextStep(queueSize, currentIndex, repeatMode, force = false) ?: return null
-        if (step.reshuffleAtWrap && shuffleEnabled) return null
-        return step.index.takeIf { it != currentIndex }
+        return knownNextIndex(queueSize, currentIndex, repeatMode, shuffleEnabled)?.takeIf { it != currentIndex }
+    }
+
+    /** 自动播下去的下一首。随机播放回到开头时会重新洗牌，还不知道是哪一首 */
+    private fun knownNextIndex(queueSize: Int, index: Int, repeatMode: Int, shuffleEnabled: Boolean): Int? =
+        nextStep(queueSize, index, repeatMode, force = false)?.takeUnless { it.reshuffleAtWrap && shuffleEnabled }?.index
+
+    /**
+     * 离 [currentIndex] 有 [distance] 首的位置，正数往后，负数往前
+     *
+     * 到头了是 null；随机播放回到开头时会重新洗牌，还不知道是哪一首，也是 null
+     */
+    fun indexBeside(
+        queueSize: Int,
+        currentIndex: Int,
+        distance: Int,
+        repeatMode: Int,
+        shuffleEnabled: Boolean,
+    ): Int? {
+        if (queueSize <= 1) return null
+        var index = currentIndex
+        repeat(abs(distance)) {
+            val step = if (distance > 0) knownNextIndex(queueSize, index, repeatMode, shuffleEnabled) else previousIndex(queueSize, index, repeatMode)
+            index = step ?: return null
+        }
+        return index
     }
 
     private fun wrappedNextStep(repeatMode: Int, force: Boolean): QueueNavigationStep? = when {

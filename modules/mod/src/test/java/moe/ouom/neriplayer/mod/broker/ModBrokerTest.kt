@@ -3,7 +3,11 @@ package moe.ouom.neriplayer.mod.broker
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,11 +19,17 @@ import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.mod.FakeServices
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.audio.ModSongBook
+import moe.ouom.neriplayer.mod.broker.data.ModConsent
+import moe.ouom.neriplayer.mod.broker.data.ModConsentAction
+import moe.ouom.neriplayer.mod.broker.data.ModConsentRequest
+import moe.ouom.neriplayer.mod.broker.data.agree
+import moe.ouom.neriplayer.mod.dialog.ModDialogReader
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,7 +55,7 @@ class ModBrokerTest {
     private val broker = ModBroker(
         { id -> mod?.takeIf { it.id == id } }, ModHttp(OkHttpClient(), LocalConnections { false }), data,
         listOf(
-            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention).all,
+            SongOperations(services.all, book, attention).all, ScreenOperations(services.screen, attention, ModDialogReader { emptyList() }).all,
             PlatformOperations(services.all, book, attention, now::get) { _, message -> services.calls += "log:$message" }.all
         )
     )
@@ -99,7 +109,9 @@ class ModBrokerTest {
     @Test
     fun thePlayerIsReadAsAWhole() {
         val state = send("player.current") as JsonObject
-        assertEquals(setOf("song", "playing", "positionMs", "durationMs", "repeat", "shuffle", "speed"), state.keys)
+        assertEquals(
+            setOf("song", "playing", "positionMs", "durationMs", "repeat", "shuffle", "speed", "preview", "reason", "message"), state.keys
+        )
         assertEquals(json("1.1"), state["speed"])
         assertEquals(json("269000"), state["durationMs"])
         val queue = send("player.queue") as JsonObject
@@ -193,7 +205,7 @@ class ModBrokerTest {
 
     @Test
     fun aModMayOnlyInterruptRightAfterItWasUsed() {
-        val late = "this only works right after the user tapped a menu item or a button of this mod"
+        val late = "this only works right after the user tapped a menu item or a button of this mod, or made a gesture it took over"
         val question = json("""{"title":"确定吗"}""")
         assertEquals(late, refusal("ui.dialog", question))
         assertEquals(late, refusal("ui.copy", json("""{"text":"a"}""")))
@@ -250,6 +262,17 @@ class ModBrokerTest {
         Unit
     }
 
+    /** 点过以后的那一分钟是留给用户的，AI 工具的试运行不能借来打开页面 */
+    @Test
+    fun aTrialDoesNotBorrowAnEarlierTap() = runBlocking {
+        attention.during(manifest.id, ModTrigger.Tap) { assertTrue(attention.isTapped(manifest.id)) }
+        assertTrue("the user may still be waiting for it", attention.isTapped(manifest.id))
+        attention.during(manifest.id, ModTrigger.Trial) {
+            assertFalse(attention.isTapped(manifest.id))
+            attention.during(manifest.id, ModTrigger.Tap) { assertTrue(attention.isTapped(manifest.id)) }
+        }
+    }
+
     /** 关掉弹窗只是不想再被问，不等于有人替这次试运行点了头 */
     @Test
     fun closingADialogOfATrialDoesNotOpenTheAccount() = runBlocking {
@@ -278,6 +301,27 @@ class ModBrokerTest {
         assertEquals("关掉以后，这一次动作结束也不再算用户刚用过", 1, services.dialogs.size)
         assertThrows(IOException::class.java) { send("ui.dialog", json("""{"title":"再来一次"}""")) }
         Unit
+    }
+
+    /** 一次点击里同时要做两件事，拒绝了第一件，排在后面的不能再跳出来 */
+    @Test
+    fun refusingOneQuestionEndsTheOnesThatAreWaiting() = runBlocking {
+        val asked = mutableListOf<String>()
+        val answer = CompletableDeferred<Boolean>()
+        val consent = ModConsent { name, _ ->
+            asked += name
+            answer.await()
+        }
+        val request = ModConsentRequest(ModConsentAction.StartDownloads, listOf(services.song))
+        attention.during(manifest.id, ModTrigger.Tap) {
+            supervisorScope {
+                val both = List(2) { async(start = CoroutineStart.UNDISPATCHED) { attention.agree(checkNotNull(mod), consent, request) } }
+                answer.complete(false)
+                val errors = both.map { runCatching { it.await() }.exceptionOrNull() }
+                assertTrue("$errors", errors[0] is ModDeclinedException && errors[1] is ModRefusedException)
+            }
+        }
+        assertEquals(listOf("Test"), asked)
     }
 
     @Test

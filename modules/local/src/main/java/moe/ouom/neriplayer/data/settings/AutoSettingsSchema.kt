@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_BILI_CC_SUBTITLE_L
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_CLOUD_MUSIC_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_KUGOU_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LRCLIB_LYRIC_OFFSET_MS
+import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_LINE_SPACING_SCALE
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_LYRIC_SOURCE
 import moe.ouom.neriplayer.data.model.settings.lyrics.DEFAULT_QQ_MUSIC_LYRIC_OFFSET_MS
 import moe.ouom.neriplayer.data.settings.lyrics.FloatingLyricsSettingsSection
@@ -723,6 +724,16 @@ object AutoSettingsSchema {
             ui = SettingUiType.None
         )
         val modSourceOrder = autoSetting(titleRes = CoreCommonR.string.mod_source)
+
+        // 开关在首页设置里，和内置的分区排在一起
+        @AutoSetting(
+            key = "mod_home_hidden",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 84,
+            ui = SettingUiType.None
+        )
+        val modHomeHidden = autoSetting(titleRes = CoreCommonR.string.mod_source)
     }
 
     /*
@@ -933,6 +944,20 @@ object AutoSettingsSchema {
         val lyricsPageTranslationFontScale = autoSetting(
             titleRes = CoreCommonR.string.settings_lyrics_page_translation_font_size,
             icon = AutoSettingIcon.Translate
+        )
+
+        @AutoSetting(
+            key = "lyric_line_spacing_scale",
+            type = SettingValueType.Float,
+            defaultFloat = DEFAULT_LYRIC_LINE_SPACING_SCALE,
+            order = 85,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.KeyOnly
+        )
+        val lyricLineSpacingScale = autoSetting(
+            titleRes = CoreCommonR.string.settings_lyrics_line_spacing,
+            descriptionRes = CoreCommonR.string.settings_lyrics_line_spacing_desc,
+            icon = AutoSettingIcon.FormatLineSpacing
         )
 
         @AutoSetting(

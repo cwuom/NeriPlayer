@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Controlli di In riproduzione</string>
     <string name="settings_personalization_playback_controls_section_desc">Schermo acceso, stile dock e schede.</string>
     <string name="settings_lyrics_appearance_section">Testi e font</string>
-    <string name="settings_lyrics_appearance_section_desc">Traduzione del testo e dimensioni dei caratteri.</string>
+    <string name="settings_lyrics_appearance_section_desc">Traduzione del testo, dimensioni dei caratteri e interlinea.</string>
     <string name="settings_personalization_background_section">Immagine di sfondo</string>
     <string name="settings_personalization_background_section_desc">Scegli uno sfondo e la sua intensità.</string>
     <string name="settings_display">Impostazioni schermo</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Traduzione sulla copertina</string>
     <string name="settings_lyrics_page_lyric_font_size">Testo nella pagina testo</string>
     <string name="settings_lyrics_page_translation_font_size">Traduzione nella pagina testo</string>
+    <string name="settings_lyrics_line_spacing">Interlinea del testo</string>
+    <string name="settings_lyrics_line_spacing_desc">Per pagina copertina, testo a schermo intero e testi mobili</string>
     <string name="settings_lyrics_font_scale_value">Attuale: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Testo %1$d%% · Traduzione %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Imposta la dimensione per ogni pagina</string>

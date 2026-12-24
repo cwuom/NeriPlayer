@@ -217,6 +217,7 @@ internal class FakeYouTubePrefetchPort(private val scope: CoroutineScope) : YouT
     var enabled = true
     var applicationInitialized = true
     var quality = "high"
+    var otherPlayableQualities = emptyList<String>()
     var resolve: suspend (String) -> YouTubePlayableAudio? = { null }
     var youTubeTrack: (SongItem) -> Boolean = { extractYouTubeMusicVideoId(it.mediaUri) != null }
     val bootstrapWarmups = mutableListOf<Unit>()
@@ -230,6 +231,8 @@ internal class FakeYouTubePrefetchPort(private val scope: CoroutineScope) : YouT
     override fun preferredQuality(): String = quality
     override fun isYouTubeTrack(song: SongItem): Boolean = youTubeTrack(song)
     override fun cacheKey(videoId: String, preferredQuality: String): String = "yt-$videoId-$preferredQuality"
+    override fun playableCacheKeys(videoId: String, preferredQuality: String): List<String> =
+        (listOf(preferredQuality) + otherPlayableQualities).map { cacheKey(videoId, it) }
 
     override fun warmBootstrap() {
         bootstrapWarmups += Unit

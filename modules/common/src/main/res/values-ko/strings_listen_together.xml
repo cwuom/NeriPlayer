@@ -68,6 +68,7 @@
     <string name="listen_together_error_reconnecting">연결이 끊겼습니다. 다시 연결 중…</string>
     <string name="listen_together_error_rejoining">세션이 만료되었습니다. 다시 참여 중…</string>
     <string name="listen_together_error_reconnect_exhausted">서버에 연결할 수 없어 방에서 나갔습니다</string>
+    <string name="listen_together_error_server_unconfirmed">함께 듣기 서버 주소가 사라졌습니다. 설정에서 확인한 뒤 적용을 누르세요. 비워 두면 기본 서버를 사용합니다.</string>
     <string name="listen_together_status_joining">함께 듣기에 참여하는 중</string>
     <string name="listen_together_status_syncing">함께 듣기 상태 동기화 중</string>
     <string name="listen_together_status_active">함께 듣기 중</string>

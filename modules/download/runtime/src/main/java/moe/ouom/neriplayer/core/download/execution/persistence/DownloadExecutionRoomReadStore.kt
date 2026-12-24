@@ -673,69 +673,6 @@ internal class DownloadExecutionRoomReadStore(
         }
     }
 
-    /**
-     * 分页读取重启后可恢复的进度，避免为每首歌重新查询一次 Room
-     */
-    suspend fun listProgressEntries(
-        context: Context,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<ProgressEntry> {
-        val libraryId = access.currentLibraryId(context)
-        val dao = database.downloadOperationDao()
-        val entries = mutableListOf<ProgressEntry>()
-        val malformedHeaders = mutableListOf<DownloadOperationHeaderRow>()
-        val batchCache = mutableMapOf<Pair<String, Long>, DownloadBatchEntity?>()
-        var afterOperationId = ""
-        while (true) {
-            val page = dao.findByStatesInLibraryAfterOperationIdHeaders(
-                libraryId = libraryId,
-                states = progressRestoreStates,
-                afterOperationId = afterOperationId,
-                limit = access.OPERATION_QUERY_PAGE_SIZE,
-            )
-            if (page.isEmpty()) break
-            page.forEach { header ->
-                val decoded = access.readRequestFromHeader(dao, header)
-                val request = decoded.request
-                if (request == null) {
-                    if (decoded.payloadWasRead) malformedHeaders += header
-                } else {
-                    val batchStateBits = progressBatchStateBits(
-                        database = database,
-                        request = request,
-                        cache = batchCache,
-                        allowCompleted = header.state in failedProgressStates
-                    ) ?: if (request.batchId != null) return@forEach else null
-                    entries += ProgressEntry(
-                        request = request,
-                        state = header.state,
-                        bytesWritten = header.bytesWritten.coerceAtLeast(0L),
-                        totalBytes = header.totalBytes?.takeIf { it > 0L },
-                        stopRequestedByUser = header.stopRequestedByUser,
-                        updatedAtMs = header.updatedAtMs,
-                        queueOrder = header.queueOrder,
-                        nextRetryAtMs = header.nextRetryAtMs,
-                        lastErrorCode = header.lastErrorCode,
-                        batchStateBits = batchStateBits
-                    )
-                }
-            }
-            val nextOperationId = page.last().operationId
-            if (nextOperationId <= afterOperationId) {
-                break
-            }
-            afterOperationId = nextOperationId
-            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) break
-        }
-        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
-        entries.sortWith(
-            compareBy<ProgressEntry> { it.queueOrder }
-                .thenBy { it.updatedAtMs }
-                .thenBy { it.request.operationId }
-        )
-        return entries
-    }
-
     /** 跨存储根读取进度检查点，避免刚完成迁移就把任务卡片隐藏 */
     suspend fun listProgressEntriesAnyLibrary(
         context: Context,

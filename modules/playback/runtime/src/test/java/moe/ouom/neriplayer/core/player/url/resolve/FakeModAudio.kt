@@ -5,7 +5,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModAudioProvider
 import moe.ouom.neriplayer.data.model.extension.ModLyricKind
 import moe.ouom.neriplayer.data.model.extension.ModLyrics
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.data.model.extension.ModStream
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 
 internal class FakeModAudio : ModAudioProvider {
     var beforePlatform: ModStream? = null
@@ -21,7 +23,26 @@ internal class FakeModAudio : ModAudioProvider {
 
     override val revision = 0
     override var changesLyrics = false
-    override suspend fun resolve(song: SongItem, quality: String) = own()
+    val requests = mutableListOf<ModUrlRequest>()
+    var offline = false
+
+    override suspend fun resolve(song: SongItem, quality: String, request: ModUrlRequest): ModStream {
+        requests += request
+        return own()
+    }
+
+    /** 用户给模组单独选过的音质 */
+    var picked: String? = null
+
+    override fun qualityFor(song: SongItem, general: String, use: ModQualityUse) = picked ?: general
+    override fun chooseQuality(song: SongItem, key: String, use: ModQualityUse) {
+        picked = key
+    }
+
+    var otherKeys = emptyList<String>()
+
+    override fun otherCacheKeys(song: SongItem, quality: String) = otherKeys
+    override fun worksOffline(song: SongItem) = offline
     override fun canReplace(song: SongItem, unavailable: Boolean) =
         if (unavailable) afterFailure != null else beforePlatform != null
 

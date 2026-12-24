@@ -41,7 +41,8 @@ class NeriAppNavigationIsolationPolicyTest {
             Destinations.Recent.route,
             Destinations.PlaybackStats.route,
             Destinations.DownloadManager.route,
-            Destinations.DownloadProgress.route
+            Destinations.DownloadProgress.route,
+            Destinations.ModPage.route
         )
 
         detailRoutes.forEach { detailRoute ->

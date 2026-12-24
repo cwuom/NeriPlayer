@@ -100,7 +100,7 @@ internal class AndroidSyncLocalApplyHost(
 
         if (shouldApplyRemoteHistory) {
             val playHistory = SyncLocalRestoreMapping(localizedContext, storage::retainLegacyLyricCandidates)
-                .history(data, playHistoryRepo.historyFlow.value)
+                .history(data, playHistoryRepo.historyWithLatestPosition())
             val historyApplied = playHistoryRepo.updateHistoryIfUnchanged(
                 entries = playHistory,
                 expectedMutationVersion = expectedMutationVersion

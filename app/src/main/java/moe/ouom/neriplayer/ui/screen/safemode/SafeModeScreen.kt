@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.safemode
 
 import android.content.ClipboardManager
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import java.io.IOException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -59,6 +61,7 @@ import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
+import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 
 @Composable
 fun SafeModeScreen(
@@ -74,6 +77,7 @@ fun SafeModeScreen(
     var showResetSettingsDialog by remember { mutableStateOf(false) }
     var exportReport by remember { mutableStateOf<CrashReportStore.PendingCrashReport?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
+    val databaseProblem = remember(context) { SafeModeManager.databaseProblem(context) }
 
     fun showMessage(
         message: String,
@@ -98,7 +102,7 @@ fun SafeModeScreen(
             runCatching {
                 SafeModeManager.exportCrashReport(
                     context = context,
-                    reportFile = currentReport.file,
+                    report = currentReport,
                     destination = uri
                 )
             }.onSuccess {
@@ -122,7 +126,7 @@ fun SafeModeScreen(
         AlertDialog(
             onDismissRequest = { if (!busy) showResetLoginDialog = false },
             title = { Text(stringResource(AppR.string.safe_mode_reset_login_confirm_title)) },
-            text = { Text(stringResource(AppR.string.safe_mode_reset_login_confirm_message)) },
+            text = { DialogMessage(stringResource(AppR.string.safe_mode_reset_login_confirm_message)) },
             confirmButton = {
                 DialogActionTextButton(
                     enabled = !busy,
@@ -165,7 +169,7 @@ fun SafeModeScreen(
         AlertDialog(
             onDismissRequest = { if (!busy) showResetSettingsDialog = false },
             title = { Text(stringResource(AppR.string.safe_mode_reset_settings_confirm_title)) },
-            text = { Text(stringResource(AppR.string.safe_mode_reset_settings_confirm_message)) },
+            text = { DialogMessage(stringResource(AppR.string.safe_mode_reset_settings_confirm_message)) },
             confirmButton = {
                 DialogActionTextButton(
                     enabled = !busy,
@@ -219,7 +223,7 @@ fun SafeModeScreen(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                SafeModeHeader()
+                SafeModeHeader(databaseProblem)
 
                 if (loading) {
                     Box(
@@ -267,6 +271,7 @@ fun SafeModeScreen(
 
                 SafeModeExportCard(
                     busy = busy,
+                    playlistsReadable = databaseProblem == null,
                     onShowMessage = ::showMessage
                 )
 
@@ -285,7 +290,7 @@ fun SafeModeScreen(
 }
 
 @Composable
-private fun SafeModeHeader() {
+private fun SafeModeHeader(databaseProblem: DatabaseVersionState?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             text = stringResource(AppR.string.safe_mode_title),
@@ -293,7 +298,7 @@ private fun SafeModeHeader() {
             fontWeight = FontWeight.SemiBold
         )
         Text(
-            text = stringResource(AppR.string.safe_mode_subtitle),
+            text = stringResource(safeModeReason(databaseProblem)),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -303,6 +308,13 @@ private fun SafeModeHeader() {
             color = MaterialTheme.colorScheme.error
         )
     }
+}
+
+@StringRes
+internal fun safeModeReason(databaseProblem: DatabaseVersionState?): Int = when (databaseProblem) {
+    is DatabaseVersionState.NewerThanApp -> AppR.string.safe_mode_database_newer
+    is DatabaseVersionState.Unreadable -> AppR.string.safe_mode_database_unreadable
+    else -> AppR.string.safe_mode_subtitle
 }
 
 @Composable

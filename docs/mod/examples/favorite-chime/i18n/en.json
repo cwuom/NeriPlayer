@@ -1,0 +1,10 @@
+{
+  "name": "Favorite chime",
+  "description": "A soft sound whenever you add a song to your favorites, with three to choose from",
+  "sound": "Sound",
+  "bell": "Bell",
+  "wood": "Wood block",
+  "drop": "Water drop",
+  "volume": "Volume",
+  "try": "Listen"
+}

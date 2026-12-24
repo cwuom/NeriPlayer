@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.api.ltw.http.LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON
 import moe.ouom.neriplayer.api.ltw.reconnect.LISTEN_TOGETHER_RECONNECT_EXHAUSTED_REASON
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
@@ -52,6 +53,10 @@ class ListenTogetherNoticeTextTest {
         assertEquals(
             context.getString(CoreCommonR.string.listen_together_error_reconnect_exhausted),
             context.listenTogetherDisplayMessage(LISTEN_TOGETHER_RECONNECT_EXHAUSTED_REASON)
+        )
+        assertEquals(
+            context.getString(CoreCommonR.string.listen_together_error_server_unconfirmed),
+            context.listenTogetherDisplayMessage(LISTEN_TOGETHER_SERVER_UNCONFIRMED_REASON)
         )
         assertEquals(
             context.getString(CoreCommonR.string.listen_together_notice_controller_left),

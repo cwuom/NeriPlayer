@@ -24,6 +24,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import androidx.core.graphics.toColorInt
 import androidx.core.net.toUri
+import androidx.core.view.children
 import androidx.core.view.isVisible
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
@@ -521,20 +522,32 @@ internal class FloatingLyricsOverlayController {
         }
         configurePreviewStyle(nextLyricTextView, textColor, outlineColor, alignmentFactor)
         configurePreviewStyle(secondNextLyricTextView, textColor, outlineColor, alignmentFactor)
+        updateOverlayLineSpacing()
         updateOverlayMinimumHeight()
         scheduleLayoutUpdate()
         appliedStylePreferences = preferences
     }
 
+    private fun updateOverlayLineSpacing() {
+        val root = rootView ?: return
+        root.children.forEachIndexed { index, child ->
+            val view = child as AnimatedOutlinedLyricTextView
+            view.setLineSpacingScale(preferences.lineSpacingScale)
+            val params = view.layoutParams as LinearLayout.LayoutParams
+            val topMargin = if (index == 0) 0 else view.lineSpacingAdjustmentPx.roundToInt()
+            if (params.topMargin != topMargin) {
+                params.topMargin = topMargin
+                view.layoutParams = params
+            }
+        }
+    }
+
     private fun updateOverlayMinimumHeight() {
-        val lyricHeight = lyricTextView?.preferredMeasuredHeightPx() ?: 0
-        val translationHeight = translationTextView?.takeIf { it.isVisible }
-            ?.preferredMeasuredHeightPx() ?: 0
-        val nextHeight = nextLyricTextView?.takeIf { it.isVisible }
-            ?.preferredMeasuredHeightPx() ?: 0
-        val secondNextHeight = secondNextLyricTextView?.takeIf { it.isVisible }
-            ?.preferredMeasuredHeightPx() ?: 0
-        rootView?.minimumHeight = lyricHeight + translationHeight + nextHeight + secondNextHeight
+        val root = rootView ?: return
+        root.minimumHeight = root.children.filter { it.isVisible }.sumOf { child ->
+            val view = child as AnimatedOutlinedLyricTextView
+            view.preferredMeasuredHeightPx() + (view.layoutParams as LinearLayout.LayoutParams).topMargin
+        }
     }
 
     private fun configurePreviewStyle(

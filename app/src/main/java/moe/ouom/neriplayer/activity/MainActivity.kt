@@ -173,9 +173,11 @@ import moe.ouom.neriplayer.ui.dialog.StoragePermissionStartupAudit
 import moe.ouom.neriplayer.ui.dialog.offerFromEvent
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
+import moe.ouom.neriplayer.ui.util.ProvideLaidOutWindowInfo
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.onboarding.StartupOnboardingScreen
 import moe.ouom.neriplayer.ui.screen.safemode.SafeModeScreen
+import moe.ouom.neriplayer.ui.screen.safemode.safeModeReason
 import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.util.crash.CrashReportStore
@@ -197,6 +199,8 @@ import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMenuOverlay
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val STARTUP_SETTINGS_READ_TIMEOUT_MS = 3_000L
 private const val STATE_NOW_PLAYING_OPEN = "nowPlayingOpen"
@@ -413,9 +417,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 LocalActivity provides this@MainActivity,
                 LocalActivityResultRegistryOwner provides this@MainActivity,
                 LocalOverscrollFactory provides AdvancedGlassOverscrollFactory,
-                LocalOverlayNavigationBarHidden provides navigationBarHidden,
-                content = content
-            )
+                LocalOverlayNavigationBarHidden provides navigationBarHidden
+            ) {
+                ProvideLaidOutWindowInfo(content)
+            }
         }
     }
 
@@ -593,7 +598,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         nowPlayingVisibleState: MutableState<Boolean>,
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
-        val startupScope = rememberCoroutineScope()
+        val startupScope = rememberStorageSafeScope()
         val clipboardManager = remember {
             getSystemService(ClipboardManager::class.java)
         }
@@ -956,7 +961,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         var errorTitle by remember { mutableStateOf("") }
         var errorMessage by remember { mutableStateOf("") }
         val lifecycleOwner = LocalLifecycleOwner.current
-        val scope = rememberCoroutineScope()
+        val scope = rememberStorageSafeScope()
         val loudPlaybackConfirmation by PlayerManager
             .usbExclusiveLoudPlaybackConfirmationFlow
             .collectAsStateWithLifecycle()
@@ -1014,9 +1019,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
 
                         is PlayerEventPresentation.UsbExclusiveBlocked ->
                             usbExclusiveBlockedMessage = presentation.message
-
-                        is PlayerEventPresentation.Notice ->
-                            AppFeedback.show(this@MainActivity, presentation.message)
+                        is PlayerEventPresentation.ModDialog -> presentation.show(AppContainer.mods)
+                        is PlayerEventPresentation.Notice -> presentation.show(this@MainActivity, AppContainer.mods)
 
                         is PlayerEventPresentation.StoragePermission ->
                             storagePermissionPromptState.offerFromEvent(
@@ -1173,6 +1177,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 StartupAppUpdatePrompt(canShowDialog = appUpdatePromptAllowed)
                 ModProposalHost()
                 ModAskHost()
+                ModMenuOverlay()
             }
         ) }
         val startupDialogsAvailable = externalStartupDialogsAvailable &&
@@ -1274,6 +1279,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             preferences.workerBaseUrlInputFlow.first()
         val savedBaseUrl =
             preferences.workerBaseUrlFlow.first()
+        preferences.requireConfirmedServer(invite.baseUrl, savedBaseUrlInput, savedBaseUrl)
         val baseUrl =
             resolveListenTogetherInviteJoinBaseUrl(
                 invite = invite,
@@ -1386,6 +1392,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     }
 
     private fun restoreFromSafeMode() {
+        SafeModeManager.databaseProblem(this, recheck = true)?.let { problem ->
+            AppFeedback.show(context = this, message = getString(safeModeReason(problem)), duration = SnackbarDuration.Long)
+            return
+        }
         runCatching {
             SafeModeRecoveryCoordinator(
                 initializeNormalComponents = {
@@ -1429,6 +1439,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         }
         AppContainer.listenTogetherSessionManager.onApplicationForegrounded()
         lifecycleScope.launch { AppContainer.neteaseFavoriteSync.refresh() }
+        lifecycleScope.launch { AppContainer.serverFavoriteSync.refresh() }
         startPendingExternalAudioServiceIfNeeded()
     }
 

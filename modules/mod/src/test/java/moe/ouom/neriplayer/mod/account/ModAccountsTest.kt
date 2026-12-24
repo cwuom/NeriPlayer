@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.mod.runtime.ModCallException
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -77,6 +78,7 @@ class ModAccountsTest {
         install("$submit, refresh: async ({ token }) => { renewals++; return { session: { token: token + '-new' } } }", refuseOld)
         signIn()
         val before = manager.find(ID)?.accountAt
+        val content = manager.find(ID)?.contentOwner
         val answers = List(4) { async { search() } }.awaitAll()
         assertEquals("requests that arrive together share one renewal", setOf("""["old-new1"]"""), answers.toSet())
         assertEquals("""{"token":"old-new"}""", harness.vault.sessions[ID])
@@ -84,6 +86,9 @@ class ModAccountsTest {
         assertEquals("a", mod.accountName)
         assertTrue(mod.accountAt > before!!)
         assertFalse(mod.accountExpired)
+        assertEquals("the same account keeps its lists", content, mod.contentOwner)
+        signIn()
+        assertNotEquals("the same name may be somebody else on another server", content, manager.find(ID)!!.contentOwner)
     }
 
     @Test
@@ -227,6 +232,27 @@ class ModAccountsTest {
         harness.waitFor("the retry") { "trying again" in harness.log(ID) }
         accounts.login(ID, mapOf("user" to "b"), emptyList())
         assertTrue(searching.await().isFailure)
+        assertEquals("b" to false, manager.find(ID)!!.let { it.accountName to it.accountExpired })
+    }
+
+    /** 上一个账号发出去的请求很晚才说登录失效，换上来的账号不能替它重做，也不能被当成失效 */
+    @Test
+    fun aRequestOfTheLastAccountIsNotDoneAgainForTheNextOne() = runBlocking {
+        install(
+            "submit: async ({ user }) => ({ name: user, session: { token: user } }), refresh: async () => { console.log('renewed'); return { session: { token: 'renewed' } } }",
+            """
+            console.log('asked as ' + session.token)
+            while ((await neri.account.state()).name !== 'b') await new Promise((next) => setTimeout(next, 5))
+            throw neri.account.expired()
+            """.trimIndent()
+        )
+        signIn()
+        val searching = async(Dispatchers.Default) { runCatching { search() } }
+        harness.waitFor("the first try") { "asked as" in harness.log(ID) }
+        accounts.login(ID, mapOf("user" to "b"), emptyList())
+        assertTrue(searching.await().isFailure)
+        val log = harness.log(ID)
+        assertEquals("asked once, nothing was renewed", 1 to false, log.split("asked as").size - 1 to ("renewed" in log))
         assertEquals("b" to false, manager.find(ID)!!.let { it.accountName to it.accountExpired })
     }
 

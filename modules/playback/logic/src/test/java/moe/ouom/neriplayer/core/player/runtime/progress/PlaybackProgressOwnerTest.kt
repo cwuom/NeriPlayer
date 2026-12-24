@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.runtime.progress
 
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -31,7 +32,37 @@ class PlaybackProgressOwnerTest {
         now = 15_000L
         owner.persistPeriodicLongFormProgress(90_000L, 15_000L)
         owner.persistPeriodicLongFormProgress(91_000L, 15_000L)
-        assertEquals(listOf(80_000L, 90_000L), port.persisted.map { it.second })
+        assertEquals(listOf(first.id to 80_000L), port.persisted)
+        assertEquals(listOf(first.id to 90_000L), port.checkpoints)
+    }
+
+    @Test
+    fun `playing ticks only checkpoint while pause and track change still save in full`() {
+        var now = 0L
+        val first = song(1L, 1_800_000L)
+        val port = RecordingPort().apply { current = first }
+        val owner = PlaybackProgressOwner(port, { a, b -> a.id == b?.id }) { now }
+        repeat(3) { round ->
+            now += 15_000L
+            owner.persistPeriodicLongFormProgress(60_000L + now, 15_000L)
+            assertEquals(round + 1, port.checkpoints.size)
+        }
+        assertTrue(port.persisted.isEmpty())
+
+        owner.persistLongFormProgress(first, 106_000L, 0L)
+        port.reportedPosition = 107_000L
+        owner.persistPreviousSongProgress(first, song(2L, 1_800_000L))
+
+        assertEquals(listOf(106_000L, 107_000L), port.persisted.map { it.second })
+        assertEquals(3, port.checkpoints.size)
+    }
+
+    @Test
+    fun `a station joins the live sound instead of an old position`() {
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "a").toSong("Night", "night.test", null)
+        val owner = PlaybackProgressOwner(RecordingPort(), { first, second -> first.id == second?.id }) { 0L }
+        assertEquals(0L, owner.resolveRememberedStartPosition(station, 24_000L, true))
+        assertEquals(24_000L, owner.resolveRememberedStartPosition(song(1L, 200_000L), 24_000L, false))
     }
 
     @Test
@@ -151,17 +182,18 @@ class PlaybackProgressOwnerTest {
         val port = RecordingPort().apply { current = song(1L, 30_000L) }
         val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { now }
         owner.persistPeriodicLongFormProgress(10_000L, 5_000L)
-        assertTrue(port.persisted.isEmpty())
+        assertTrue(port.checkpoints.isEmpty())
         port.current = song(2L, 1_800_000L)
         port.rememberEnabled = false
         owner.persistPeriodicLongFormProgress(10_000L, 5_000L)
-        assertTrue(port.persisted.isEmpty())
+        assertTrue(port.checkpoints.isEmpty())
         port.rememberEnabled = true
         owner.persistPeriodicLongFormProgress(10_000L, 5_000L)
-        assertEquals(1, port.persisted.size)
+        assertEquals(1, port.checkpoints.size)
         now += 4_999L
         owner.persistPeriodicLongFormProgress(11_000L, 5_000L)
-        assertEquals(1, port.persisted.size)
+        assertEquals(1, port.checkpoints.size)
+        assertTrue(port.persisted.isEmpty())
     }
 
     private fun song(id: Long, durationMs: Long) = SongItem(
@@ -186,10 +218,14 @@ class PlaybackProgressOwnerTest {
         var queueUpdates = 0
         var immediatePersists = 0
         val persisted = mutableListOf<Pair<Long, Long>>()
+        val checkpoints = mutableListOf<Pair<Long, Long>>()
         override fun rememberLongFormEnabled(): Boolean = rememberEnabled
         override fun rememberedPosition(song: SongItem): Long = remembered
         override fun writeRememberedPosition(song: SongItem, positionMs: Long) {
             persisted += song.id to positionMs
+        }
+        override fun checkpointRememberedPosition(song: SongItem, positionMs: Long) {
+            checkpoints += song.id to positionMs
         }
         override fun currentSong(): SongItem? = current
         override fun reportedPositionMs(): Long = reportedPosition

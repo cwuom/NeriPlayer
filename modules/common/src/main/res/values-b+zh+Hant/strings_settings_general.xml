@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">播放頁控制</string>
     <string name="settings_personalization_playback_controls_section_desc">調整螢幕常亮、Dock 和分頁樣式</string>
     <string name="settings_lyrics_appearance_section">歌詞與字型</string>
-    <string name="settings_lyrics_appearance_section_desc">調整歌詞翻譯和字級</string>
+    <string name="settings_lyrics_appearance_section_desc">調整歌詞翻譯、字級和行距</string>
     <string name="settings_personalization_background_section">背景圖</string>
     <string name="settings_personalization_background_section_desc">選擇自訂背景和顯示強度</string>
     <string name="settings_display">顯示設定</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">封面頁翻譯字型</string>
     <string name="settings_lyrics_page_lyric_font_size">歌詞頁歌詞字型</string>
     <string name="settings_lyrics_page_translation_font_size">歌詞頁翻譯字型</string>
+    <string name="settings_lyrics_line_spacing">歌詞行距</string>
+    <string name="settings_lyrics_line_spacing_desc">同時調整封面頁、全螢幕歌詞和懸浮歌詞的行距</string>
     <string name="settings_lyrics_font_scale_value">目前：%1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">歌詞 %1$d%% · 翻譯 %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">分別調整封面頁和歌詞頁的歌詞、翻譯字級</string>

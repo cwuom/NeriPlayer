@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.actions
 
+import moe.ouom.neriplayer.core.mod.source.songShareUrl
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.HiddenPlaybackToolbar
 import moe.ouom.neriplayer.ui.screen.nowplaying.previewNoticeBottomPadding
@@ -63,7 +65,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,6 +75,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -108,7 +110,9 @@ import moe.ouom.neriplayer.ui.component.download.downloadStageLabelResource
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.screen.mod.ModLinkActions
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
+import moe.ouom.neriplayer.ui.screen.mod.source.ModRadioAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
@@ -120,11 +124,15 @@ import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
 import moe.ouom.neriplayer.ui.viewmodel.album.resolveNeteaseAlbum
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.util.format.formatDateTime
-import moe.ouom.neriplayer.util.media.buildRemoteSongShareUrl
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.component.insight.SongMoodSummary
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCards
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 播放页更多菜单。可用的歌曲操作取决于当前音源。 */
 @Composable
@@ -196,6 +204,7 @@ internal fun MoreOptionsMainContent(
                 onEnterAlbum = onEnterAlbum,
                 snackbarHostState = snackbarHostState
             )
+            ModLinkActions(originalSong, onDismissSheet)
             if (neteaseExclusiveFeatureAvailable) {
                 MoreOptionsItem(
                     title = stringResource(AppR.string.encyclopedia_title),
@@ -230,12 +239,14 @@ internal fun MoreOptionsMainContent(
         }
         MoreOptionsGroup {
             NeteaseRoamingAction(offlineMode)
+            ModRadioAction(originalSong, offlineMode)
             if (neteaseExclusiveFeatureAvailable) {
                 DislikeSongAction(originalSong)
                 DislikeArtistAction(originalSong)
             }
         }
         ModMenuActions(originalSong, onDismissSheet)
+        ModCards(ModCardPlaces.PLAYER, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), ModSubject.Song(originalSong), offlineMode)
     }
 }
 
@@ -323,7 +334,9 @@ private fun rememberMoreOptionsDownload(song: SongItem): MoreOptionsDownload {
             .distinctUntilChanged()
     }
     val task by currentTaskFlow.collectAsStateWithLifecycle(initialValue = null)
-    return MoreOptionsDownload(songKey, task, shouldHideDownloadActionForSong(hasLocalDownload, task))
+    // 电台没有结尾，存不成文件
+    val endless = song.isServerRadio()
+    return MoreOptionsDownload(songKey, task, endless || shouldHideDownloadActionForSong(hasLocalDownload, task))
 }
 
 @Composable
@@ -475,9 +488,8 @@ internal fun DownloadProgressContent(task: DownloadTask?) {
             }
         }
         task?.status == DownloadStatus.FAILED -> Text(
-            stringResource(
-                task?.let(::downloadFailureReasonMessageRes) ?: CoreCommonR.string.download_failed
-            )
+            task?.failureMessage
+                ?: stringResource(task?.let(::downloadFailureReasonMessageRes) ?: CoreCommonR.string.download_failed)
         )
     }
 }
@@ -588,7 +600,8 @@ internal fun rememberShareSongAction(
 ): () -> Unit {
     val context = LocalContext.current
     val composeResources = LocalResources.current
-    val coroutineScope = rememberCoroutineScope()
+    val coroutineScope = rememberStorageSafeScope()
+    val mods = LocalSongMenuMods.current
     return share@{
         if (song == null) return@share
         if (song.isLocalSong()) {
@@ -607,23 +620,26 @@ internal fun rememberShareSongAction(
             return@share
         }
 
-        val shareUrl = buildRemoteSongShareUrl(song, queue())
-        val shareText = if (shareUrl.isNullOrBlank()) {
-            "${song.displayName()} - ${song.displayArtist()}"
-        } else {
-            composeResources.getString(
-                CoreCommonR.string.nowplaying_share_song,
-                song.displayName(),
-                song.displayArtist(),
-                shareUrl,
-            )
+        // 不用问模组时不会挂起，点下去当场就打开
+        coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val shareUrl = songShareUrl(song, queue(), mods)
+            val shareText = if (shareUrl.isNullOrBlank()) {
+                "${song.displayName()} - ${song.displayArtist()}"
+            } else {
+                composeResources.getString(
+                    CoreCommonR.string.nowplaying_share_song,
+                    song.displayName(),
+                    song.displayArtist(),
+                    shareUrl,
+                )
+            }
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                putExtra(Intent.EXTRA_TEXT, mods?.playback?.sharedText(song, shareText, shareUrl) ?: shareText)
+                type = "text/plain"
+            }
+            val shareIntent = Intent.createChooser(sendIntent, null)
+            onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
         }
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            putExtra(Intent.EXTRA_TEXT, shareText)
-            type = "text/plain"
-        }
-        val shareIntent = Intent.createChooser(sendIntent, null)
-        onDismissSheet { context.startActivityOrShowUnavailable(shareIntent) }
     }
 }
 
@@ -698,7 +714,7 @@ private fun DislikeSongAction(song: SongItem) {
     val dislikedKeys by AppContainer.dislikedSongRepo.dislikedKeysFlow
         .collectAsStateWithLifecycle(initialValue = emptySet())
     val isDisliked = songKey in dislikedKeys
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     MoreOptionsItem(
         title = stringResource(
             if (isDisliked) {
@@ -765,7 +781,7 @@ private fun DislikeArtistAction(song: SongItem) {
     if (choices.isEmpty()) return
     val artistKeys by rememberDislikedArtistKeys()
     val disliked = choices.filter { it.isMarked(artistKeys) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var showPicker by remember { mutableStateOf(false) }
     val toggle: (DislikeArtistChoice) -> Unit = { choice -> scope.launch { toggleArtistDislike(choice, artistKeys) } }
     MoreOptionsItem(

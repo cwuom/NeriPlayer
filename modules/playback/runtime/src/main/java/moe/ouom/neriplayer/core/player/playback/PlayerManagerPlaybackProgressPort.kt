@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.currentPositionMsOrZero
 import moe.ouom.neriplayer.core.player.durationMsOrZero
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 
 internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
     override fun rememberLongFormEnabled(): Boolean =
@@ -17,6 +18,10 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
 
     override fun writeRememberedPosition(song: SongItem, positionMs: Long) {
         PlayerDependencies.repositories.playHistoryRepo.updateRememberedPlaybackPosition(song, positionMs)
+    }
+
+    override fun checkpointRememberedPosition(song: SongItem, positionMs: Long) {
+        PlayerDependencies.repositories.playHistoryRepo.checkpointRememberedPlaybackPosition(song, positionMs)
     }
 
     override fun currentSong(): SongItem? = PlayerManager.currentSongFlow.value
@@ -30,7 +35,7 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
 
     override fun playerDurationMs(): Long? {
         if (!PlayerManager.isPlayerInitialized()) return null
-        return PlayerManager.player.durationMsOrZero
+        return currentSong().fixedTimeMs(PlayerManager.player.durationMsOrZero)
     }
 
     override fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean =

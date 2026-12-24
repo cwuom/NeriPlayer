@@ -1,0 +1,6 @@
+[
+  { "key": "bright", "picture": "assets/bright.webp" },
+  { "key": "calm", "picture": "assets/calm.webp" },
+  { "key": "rain", "picture": "assets/rain.webp" },
+  { "key": "night", "picture": "assets/night.webp" }
+]

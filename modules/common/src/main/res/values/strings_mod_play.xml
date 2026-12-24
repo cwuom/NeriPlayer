@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_play_sign_in">Sign in to play this song</string>
+    <string name="mod_play_refused">This song can\'t be played right now</string>
+    <string name="mod_cast_no_file">This song\'s source can\'t be cast</string>
+    <string name="mod_quality_follow">Same as the app</string>
+</resources>

@@ -79,7 +79,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -133,6 +132,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.neteaseCollectionSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
@@ -145,6 +146,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.search.playlistSearchValues
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 专辑和歌单各编各的号，前面加上种类才不会混在一起 */
 internal fun shownNeteaseCollection(id: Long, playlistSource: String, title: String?): ShownPlaylist =
@@ -343,7 +345,7 @@ fun DetailScreen(
     val listState = rememberSaveable(playlistId, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
     var searchQuery by searchUiState.query
@@ -413,6 +415,9 @@ fun DetailScreen(
             playlistId = playlistId,
             playlistSource = playlistSource
         )
+    }
+    val subject = with(routeHeader) {
+        neteaseCollectionSubject(playlistId, playlistSource == "neteaseAlbum", this?.name.orEmpty(), this?.coverUrl ?: initialCoverUrl, this?.trackCount)
     }
     val displayCoverUrl = resolvePlaylistDetailCoverUrl(
         headerCoverUrl = routeHeader?.coverUrl,
@@ -517,8 +522,8 @@ fun DetailScreen(
                                         )
                                     }
                                 }
-
                                 PlaylistToolActions(tracks, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                                ModSubjectActions(subject)
                             },
                             windowInsets = WindowInsets.statusBars,
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -563,8 +568,8 @@ fun DetailScreen(
                                     onToggleSelectAll = {
                                         if (allSelected) clearSelection() else selectAll()
                                     },
-                                    canExport = selectedIds.isNotEmpty(),
-                                    onExport = { showExportSheet = true }
+                                    canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
+                                    selectedSongs = { ui.tracks.filter { it.id in selectedIds } }
                                 )
                             },
                             windowInsets = WindowInsets.statusBars,
@@ -691,7 +696,7 @@ fun DetailScreen(
                             val actionsBlock: @Composable () -> Unit = {
                                 PlaylistModernActionSheet(
                                     coverUrl = displayCoverUrl,
-                                    offlineMode = offlineMode,
+                                    offlineMode = offlineMode, subject = subject,
                                     hasCustomBackground = chrome.hasCustomBackground
                                 ) {
                                         PlaylistModernPlaybackActions(

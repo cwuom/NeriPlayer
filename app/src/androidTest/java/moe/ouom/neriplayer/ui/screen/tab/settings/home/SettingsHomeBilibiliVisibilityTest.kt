@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -19,6 +20,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.HomeModSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
 import moe.ouom.neriplayer.ui.settings.route.AppHomeSettingsActions
 import moe.ouom.neriplayer.ui.settings.route.AppHomeCardsSettingsState
@@ -68,23 +70,26 @@ class SettingsHomeBilibiliVisibilityTest {
                             internationalEnabled = false,
                             homeStartAvailable = isSettingsHomeStartAvailable(false, false, false, false, false, enabled),
                             state = AppHomeCardsSettingsState(false, false, false, false, enabled),
-                            actions = actions
+                            actions = actions,
+                            mods = HomeModSettings()
                         )
                     }
                 }
             }
             composeRule.onNodeWithText(hiddenNotice).assertDoesNotExist()
             composeRule.onNodeWithText(label).performScrollTo().performClick()
-            composeRule.waitUntil(5000) { !runBlocking { repository.homeCardBilibiliFlow.first() } }
+            // 设置存好后界面才刷新，要等提示出现，不能只等存好
+            composeRule.waitUntil(5000) { isShown(hiddenNotice) }
             composeRule.onNodeWithText(hiddenNotice).performScrollTo().assertExists()
             assertFalse(runBlocking { SettingsRepository(context).homeCardBilibiliFlow.first() })
 
             composeRule.onNodeWithText(label).performScrollTo().performClick()
-            composeRule.waitUntil(5000) { runBlocking { repository.homeCardBilibiliFlow.first() } }
-            composeRule.onNodeWithText(hiddenNotice).assertDoesNotExist()
+            composeRule.waitUntil(5000) { !isShown(hiddenNotice) }
             assertTrue(runBlocking { repository.homeCardBilibiliFlow.first() })
         } finally {
             runBlocking { repository.setHomeCardBilibili(original) }
         }
     }
+
+    private fun isShown(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 }

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.metadata
 
 import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 
 /*
  * NeriPlayer - A unified Android player for streaming music and videos from multiple online platforms.
@@ -27,7 +28,6 @@ import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
 
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.settings.playback.sanitized
-import moe.ouom.neriplayer.platform.lyrics.repository.AmllLyricsResolver
 import moe.ouom.neriplayer.lyrics.parser.convertPlainLyricsToEntries
 import moe.ouom.neriplayer.lyrics.parser.normalizeLegacyLrcTimestamps
 import android.app.Application
@@ -238,6 +238,8 @@ fun shouldTryPreferredLyricSource(
     preference: LyricSourcePreference
 ): Boolean = preference != LyricSourcePreference.Automatic &&
     !song.isLocalSong() &&
+    // 电台没有歌词，也不拿它的名称和网址去问其他平台
+    !song.isServerRadio() &&
     hasPreferredSourceFallback(song)
 
 private fun hasPreferredSourceFallback(song: SongItem): Boolean {
@@ -308,7 +310,7 @@ object PlayerLyricsProvider {
         }
     }
 
-    private val amllLyricsCache = androidx.collection.LruCache<String, PreferredLyricSourceResult>(40)
+    private val amllLyricsCache = AmllLyricsCache()
     private val preferredLyricSourceCache = LruCache<String, PreferredLyricSourceResult>(40)
     // CC 字幕本身随视频固定，只缓存解析后的歌词行，避免重复拉取字幕文件
     private val biliSubtitleLyricsCache = androidx.collection.LruCache<String, BiliSubtitleLyrics>(24)
@@ -321,6 +323,7 @@ object PlayerLyricsProvider {
 
     private val neteaseRefreshInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val neteaseColdLoadLocks = ConcurrentHashMap<Long, Mutex>()
+    private val neteaseLyricFiles = NeteaseLyricFiles()
     private val lyricsCacheGeneration = AtomicLong(0L)
     private val lyricsCacheStateLock = ReentrantReadWriteLock()
 
@@ -329,7 +332,7 @@ object PlayerLyricsProvider {
     }
 
     internal fun clearAmllLyricsCache() {
-        amllLyricsCache.evictAll()
+        amllLyricsCache.clear()
     }
 
     internal fun clearLyricsCaches() {
@@ -337,7 +340,7 @@ object PlayerLyricsProvider {
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             lyricsCacheGeneration.incrementAndGet()
-            amllLyricsCache.evictAll()
+            amllLyricsCache.clear()
             preferredLyricSourceCache.evictAll()
             clearServerLyricsCache()
             biliSubtitleLyricsCache.evictAll()
@@ -354,7 +357,7 @@ object PlayerLyricsProvider {
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             lyricsCacheGeneration.incrementAndGet()
-            amllLyricsCache.evictAll()
+            amllLyricsCache.clear()
             preferredLyricSourceCache.evictAll()
             clearServerLyricsCache()
             biliSubtitleLyricsCache.evictAll()
@@ -441,49 +444,6 @@ object PlayerLyricsProvider {
         ytMusicLyricsCache.put(cacheKey, sanitized)
         NPLogger.w("NERI-PlayerManager", "Discarded cached collapsed YouTube lyric translation")
         return sanitized
-    }
-
-    private fun buildAmllLyricsCacheKey(
-        song: SongItem,
-        requireDurationMatch: Boolean
-    ): String {
-        return buildString {
-            append(song.stableKey())
-            append('|')
-            append(song.name)
-            append('|')
-            append(song.artist)
-            append('|')
-            append(song.durationMs)
-            append("|durationMatch=")
-            append(requireDurationMatch)
-        }
-    }
-
-    private suspend fun loadAmllLyricsWithCache(
-        song: SongItem,
-        amllTtmlClient: AmllLyricsRepository,
-        requireDurationMatch: Boolean
-    ): List<LyricEntry> {
-        val cacheKey = buildAmllLyricsCacheKey(song, requireDurationMatch)
-        amllLyricsCache.get(cacheKey)?.let { cached ->
-            NPLogger.d("NERI-PlayerManager", "Using cached AMLL lyrics for '${song.name}'")
-            return cached.lyrics
-        }
-        val resolved = AmllLyricsResolver.loadRawByMetadata(
-            trackName = song.name,
-            artistName = song.artist,
-            durationMs = song.durationMs,
-            amllTtmlClient = amllTtmlClient,
-            requireDurationMatch = requireDurationMatch
-        )
-        val result = PreferredLyricSourceResult(
-            lyrics = resolved?.entries.orEmpty(),
-            romanizedLyrics = parseEmbeddedPhoneticLyrics(resolved?.rawLyrics.orEmpty()),
-            source = LyricSourcePreference.AmllTtml
-        )
-        amllLyricsCache.put(cacheKey, result)
-        return result.lyrics
     }
 
     private fun parseRemoteLyricEntriesOrEmpty(
@@ -656,7 +616,7 @@ object PlayerLyricsProvider {
     }
 
     private fun persistedNeteaseLyricsFile(songId: Long): File {
-        return File(lyricsCacheDirectory(PlayerDependencies.applicationContext), "netease_$songId.json")
+        return neteaseLyricFiles.file(lyricsCacheDirectory(PlayerDependencies.applicationContext), songId)
     }
 
     private fun writeNeteaseLyricsEntryIfCurrent(
@@ -665,6 +625,7 @@ object PlayerLyricsProvider {
         entry: NeteaseLyricsCacheEntry,
         expectedGeneration: Long
     ): Boolean {
+        if (!isNeteaseLyricReply(entry.rawResponse)) return false
         return withLyricsCacheWriteLock {
             if (lyricsCacheGeneration.get() != expectedGeneration) {
                 false
@@ -701,13 +662,11 @@ object PlayerLyricsProvider {
             return
         }
         runCatching {
-            val target = persistedNeteaseLyricsFile(songId)
-            target.parentFile?.mkdirs()
-            val temporary = File(target.parentFile, ".${target.name}.tmp")
-            temporary.writeText(entry.rawResponse, Charsets.UTF_8)
-            if (!temporary.renameTo(target)) {
-                target.writeText(entry.rawResponse, Charsets.UTF_8)
-                temporary.delete()
+            val directory = lyricsCacheDirectory(PlayerDependencies.applicationContext)
+            neteaseLyricFiles.write(directory, songId, entry.rawResponse)
+            if (neteaseLyricFiles.trimDue()) {
+                // 整个清理都占着写锁，正在读的歌词不会读到一半被删
+                PlayerDependencies.launchBackgroundIo { withLyricsCacheWriteLock { neteaseLyricFiles.trim(directory) } }
             }
         }.onFailure {
             NPLogger.w("NERI-PlayerManager", "写入持久化歌词缓存失败: songId=$songId", it)
@@ -1112,8 +1071,8 @@ object PlayerLyricsProvider {
             if (amllLyricsEnabled && preferWordTimedLyrics &&
                 resolveStoredLyricText(song.matchedLyric, song.originalLyric) == null
             ) {
-                val cachedAmll = amllLyricsCache.get(buildAmllLyricsCacheKey(song, requireDurationMatch = false))
-                cachedAmll?.romanizedLyrics?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+                val cachedAmll = amllLyricsCache.cached(song, requireDurationMatch = false)
+                cachedAmll?.romanized?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
             }
             loadNeteaseRomanizedFallback(song, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
         }
@@ -1276,12 +1235,12 @@ object PlayerLyricsProvider {
                 platformLyrics.hasWordTimedEntries() ||
                 !amllLyricsEnabled
             ) {
-                amllLyricsCache.remove(buildAmllLyricsCacheKey(song, requireDurationMatch = false))
+                amllLyricsCache.forget(song, requireDurationMatch = false)
                 platformLyrics
             } else {
-                loadAmllLyricsWithCache(
+                amllLyricsCache.load(
                     song = song,
-                    amllTtmlClient = amllTtmlClient,
+                    repository = amllTtmlClient,
                     requireDurationMatch = false
                 ).ifEmpty { platformLyrics }
             }

@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 import android.content.Context
 import androidx.room.withTransaction
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.execution.recovery.CLEARED_ARTIFACT_RECOVERY_STOP_STATES
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -12,6 +14,9 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
+
+/** 一个批次可能有几千首歌，每次只清几个，不长时间占着数据库 */
+private const val FINISHED_BATCH_PRUNE_LIMIT = 4
 
 /**
  * 固化下载取消快照和终态清理的 Room 边界
@@ -35,48 +40,6 @@ internal class DownloadExecutionRoomCancellationStore(
         )
     }
 
-    suspend fun listAllOperationIds(
-        context: Context,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<String> {
-        return listAllOperationIdentities(context, database)
-            .map(OperationIdentity::operationId)
-            .distinct()
-    }
-
-    suspend fun listAllOperationIdentities(
-        context: Context,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<OperationIdentity> {
-        val dao = database.downloadOperationDao()
-        val identities = mutableListOf<OperationIdentity>()
-        var afterOperationId = ""
-        while (true) {
-            val page = dao.findAllOperationIdentitiesAfterOperationId(
-                afterOperationId = afterOperationId,
-                limit = access.OPERATION_QUERY_PAGE_SIZE,
-            )
-            if (page.isEmpty()) {
-                break
-            }
-            identities += page.map { row ->
-                OperationIdentity(
-                    operationId = row.operationId,
-                    stableKey = row.stableKey
-                )
-            }
-            val nextOperationId = page.last().operationId
-            if (nextOperationId <= afterOperationId) {
-                break
-            }
-            afterOperationId = nextOperationId
-            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) {
-                break
-            }
-        }
-        return identities
-    }
-
     /** 清空恢复需要跨 library 捕获所有仍可能持有 staging lease 的 operation */
     suspend fun listCancellationCandidatesAnyLibrary(
         context: Context,
@@ -87,33 +50,6 @@ internal class DownloadExecutionRoomCancellationStore(
             states = access.CANCELLATION_CANDIDATE_OPERATION_STATES,
             database = database
         )
-    }
-
-    /** 只返回带用户取消凭据的 operation，避免新请求被旧 stableKey 误取消 */
-    suspend fun findUserCancellationOperationIdsForSong(
-        context: Context,
-        songKey: String,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
-        createdAtMsAtMost: Long? = null
-    ): List<String> {
-        val normalizedKey = songKey.trim().takeIf(String::isNotBlank) ?: return emptyList()
-        return database.downloadOperationDao()
-            .findAllHeadersByStableKeyAnyLibrary(
-                stableKey = normalizedKey,
-                states = access.CANCELLATION_CANDIDATE_OPERATION_STATES
-            )
-            .asSequence()
-            .filter { header ->
-                createdAtMsAtMost == null || header.createdAtMs <= createdAtMsAtMost
-            }
-            .filter { header ->
-                header.state in setOf("CANCEL_REQUESTED", "CANCELLED", "STOPPED") ||
-                    header.stopRequestedByUser ||
-                    header.lastErrorCode == "USER_CANCELLED"
-            }
-            .map(DownloadOperationHeaderRow::operationId)
-            .distinct()
-            .toList()
     }
 
     /** 清空也捕获失败历史，让重启恢复能读取到保留音频的用户停止凭据 */
@@ -479,7 +415,30 @@ internal class DownloadExecutionRoomCancellationStore(
             cutoffMs = cutoffMs,
             limit = limit
         )
-        return access.deleteOperationsWithAdmissions(database, ids)
+        val deleted = access.deleteOperationsWithAdmissions(database, ids)
+        pruneFinishedBatches(database, cutoffMs)
+        return deleted
+    }
+
+    /**
+     * 批次要等它的任务记录都清掉以后才轮到，所以排在任务之后。
+     * 只是顺手清理旧记录：失败了下次再清，不能让刚下完的歌被当成失败重下
+     */
+    private suspend fun pruneFinishedBatches(database: NeriUserDataDatabase, cutoffMs: Long) {
+        try {
+            database.withTransaction {
+                val batches = database.downloadBatchDao()
+                val finished = batches.findFinishedBatchIdsBefore(cutoffMs, FINISHED_BATCH_PRUNE_LIMIT)
+                if (finished.isNotEmpty()) {
+                    batches.deleteMembers(finished)
+                    batches.deleteBatches(finished)
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            NPLogger.w("NERI-Downloader", "old download batches could not be pruned; retrying after the next download", error)
+        }
     }
 
     suspend fun findOperationIdForSong(
@@ -664,25 +623,6 @@ internal class DownloadExecutionRoomCancellationStore(
     /**
      * 只有调用方提供同一稳定键的新歌曲载荷时，才恢复可复用的日志记录
      */
-    suspend fun rehydrateMalformedReusableOperation(
-        context: Context,
-        song: SongItem,
-        userInitiated: Boolean,
-        requiresWifiNetwork: Boolean,
-        updatedAtMs: Long,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): Boolean {
-        val stableKey = song.stableKey().trim().takeIf(String::isNotBlank) ?: return false
-        return stableKey in rehydrateMalformedReusableOperations(
-            context = context,
-            songs = listOf(song),
-            userInitiated = userInitiated,
-            requiresWifiNetwork = requiresWifiNetwork,
-            updatedAtMs = updatedAtMs,
-            database = database
-        )
-    }
-
     suspend fun rehydrateMalformedReusableOperations(
         context: Context,
         songs: Collection<SongItem>,

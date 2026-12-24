@@ -30,7 +30,7 @@ import moe.ouom.neriplayer.mod.ui.TextOverrides
 internal class AppModStage(private val context: Context, private val manager: ModManager) : ModStage {
     override suspend fun problems(mod: InstalledMod): List<LookProblem> = withContext(Dispatchers.Default) {
         val ui = mod.contributions.ui
-        val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme)
+        val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme, ui.coverMotion)
         val looks = listOf(always) + ui.schedule
         val shaders = looks.flatMap { look ->
             look.effects.toList() + listOfNotNull(
@@ -53,7 +53,11 @@ internal class AppModStage(private val context: Context, private val manager: Mo
         }
         val declared = ShaderUniforms(effect.shader)
         val usable = declared.values(effect.uniforms)
-        return effect.uniforms.orEmpty().keys.filterNot(usable::containsKey).map { name ->
+        val offered = setOfNotNull(ModLiveTextures.SPECTRUM, ModLiveTextures.WAVEFORM, "image".takeIf { effect.slot == ModEffect.SLOT_COVER })
+        val unknown = (declared.inputs - offered).map { name ->
+            LookProblem("effect $id: the app has no input called $name, use one of ${offered.joinToString()}", effect.shader)
+        }
+        return unknown + effect.uniforms.orEmpty().keys.filterNot(usable::containsKey).map { name ->
             val reason = if (declared.declares(name)) "does not have the type or size that the shader declares" else "is not declared in the shader"
             LookProblem("effect $id: the uniform $name $reason, so it is ignored", effect.shader)
         }

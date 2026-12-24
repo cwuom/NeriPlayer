@@ -22,6 +22,18 @@ class ServerAnswerTest {
     }
 
     @Test
+    fun filesOfThePackageAreSentAsTheyAre() {
+        val files = mapOf("www/index.html" to "<p>", "data.bin" to "0")
+        fun open(json: String) = ServerAnswer.read(Json.parseToJsonElement(json)) { files[it]?.toByteArray() }
+        val page = open("""{"file":"/www/index.html","headers":{"X-A":"b"}}""")
+        assertEquals(listOf(200, "text/html; charset=utf-8", "<p>"), listOf(page.status, page.type, page.body.decodeToString()))
+        assertEquals(mapOf("X-A" to "b"), page.headers)
+        assertEquals("application/octet-stream", open("""{"file":"data.bin"}""").type)
+        assertEquals("text/csv", open("""{"file":"data.bin","type":"text/csv","status":203}""").type)
+        for (path in listOf("www/none.js", "../data.bin", "/etc/hosts")) assertEquals(path, 404, open("""{"file":"$path"}""").status)
+    }
+
+    @Test
     fun whatTheAppDecidesCannotBeChanged() {
         for (name in listOf("Set-Cookie", "Referrer-Policy", "Connection", "content-length", "Access-Control-Allow-Origin")) {
             assertEquals("the header $name is set by the app", refusal("""{"headers":{"$name":"x"}}"""))

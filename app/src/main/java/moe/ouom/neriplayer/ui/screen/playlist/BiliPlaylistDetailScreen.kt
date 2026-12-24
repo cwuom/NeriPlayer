@@ -103,6 +103,8 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
@@ -111,6 +113,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
@@ -225,7 +228,7 @@ fun BiliPlaylistDetailScreen(
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavoriteSong: Boolean) {
@@ -370,12 +373,8 @@ fun BiliPlaylistDetailScreen(
                             }) { Icon(Icons.Filled.Search, contentDescription = stringResource(CoreCommonR.string.search_video)) }
 
                             HapticIconButton(onClick = { vm.refresh() }) {
-                                Icon(
-                                    Icons.Filled.Refresh,
-                                    contentDescription = stringResource(CoreCommonR.string.action_refresh)
-                                )
+                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(CoreCommonR.string.action_refresh))
                             }
-
                             // 收藏按钮
                             if (!accountEntry) HapticIconButton(onClick = {
                                 scope.launch {
@@ -408,6 +407,7 @@ fun BiliPlaylistDetailScreen(
                             }
 
                             PlaylistToolActions(remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
+                            ModSubjectActions((ui.header ?: playlist).modSubject())
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -451,8 +451,8 @@ fun BiliPlaylistDetailScreen(
                                 onToggleSelectAll = {
                                     if (allSelected) clearSelection() else selectAll()
                                 },
-                                canExport = selectedIds.isNotEmpty(),
-                                onExport = { showExportSheet = true }
+                                canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
+                                selectedSongs = { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } }
                             )
                         },
                         windowInsets = WindowInsets.statusBars,
@@ -534,7 +534,7 @@ fun BiliPlaylistDetailScreen(
                         val actionsBlock: @Composable () -> Unit = {
                             PlaylistModernActionSheet(
                                 coverUrl = displayHeaderCoverUrl,
-                                offlineMode = offlineMode,
+                                offlineMode = offlineMode, subject = (ui.header ?: playlist).modSubject(),
                                 hasCustomBackground = chrome.hasCustomBackground
                             ) {
                                     PlaylistModernPlaybackActions(

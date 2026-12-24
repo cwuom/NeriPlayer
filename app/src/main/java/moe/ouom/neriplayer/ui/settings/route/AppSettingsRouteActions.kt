@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
+import moe.ouom.neriplayer.data.model.settings.home.isModHomeKey
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
@@ -200,6 +201,10 @@ internal class AppLyricSettingsActions(
     val onLyricFontScaleChange: (LyricFontScaleTarget, Float) -> Unit = { target: LyricFontScaleTarget, scale ->
             scope.launch { repo.setLyricFontScale(target, scale) }
         }
+
+    val onLyricLineSpacingScaleChange: (Float) -> Unit = { scale ->
+            scope.launch { repo.setLyricLineSpacingScale(scale) }
+        }
 }
 
 internal class AppAudioQualitySettingsActions(
@@ -369,7 +374,7 @@ internal class AppHomeSettingsActions(
     )
 
     override fun setMajorVisible(id: String, visible: Boolean) {
-        scope.launch { majorVisibility.getValue(id)(visible) }
+        scope.launch { if (isModHomeKey(id)) repo.sourceOrders.setModHomeVisible(id, visible) else majorVisibility.getValue(id)(visible) }
     }
 
     override fun reorderMajor(order: List<String>) {
@@ -377,7 +382,7 @@ internal class AppHomeSettingsActions(
     }
 
     override fun setInternationalVisible(id: String, visible: Boolean) {
-        scope.launch { repo.setInternationalHomeSectionVisible(id, visible) }
+        if (isModHomeKey(id)) setMajorVisible(id, visible) else scope.launch { repo.setInternationalHomeSectionVisible(id, visible) }
     }
 
     override fun reorderInternational(order: List<String>) {

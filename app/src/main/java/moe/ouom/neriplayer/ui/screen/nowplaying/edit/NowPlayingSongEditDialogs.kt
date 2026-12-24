@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.music.SongSearchInfo
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -47,7 +48,7 @@ internal fun EditSongLocalMetadataWriteBackConfirmDialog(
     AlertDialog(
         onDismissRequest = onCancel,
         title = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_title)) },
-        text = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_message)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_message)) },
         confirmButton = {
             HapticTextButton(
                 enabled = !isSaving,
@@ -80,7 +81,7 @@ internal fun EditSongLyricsSourceChoiceDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.local_lyrics_source_choice_title)) },
-        text = { Text(stringResource(CoreCommonR.string.local_lyrics_source_choice_message)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.local_lyrics_source_choice_message)) },
         confirmButton = {
             HapticTextButton(enabled = enabled, onClick = onChooseSidecar) {
                 Text(stringResource(CoreCommonR.string.local_lyrics_source_sidecar))
@@ -122,7 +123,7 @@ internal fun EditSongFillLyricsWriteBackDialog(
     AlertDialog(
         onDismissRequest = onSaveInAppOnly,
         title = { Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_title)) },
-        text = { Text(stringResource(CoreCommonR.string.local_lyrics_fill_write_confirm_message)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.local_lyrics_fill_write_confirm_message)) },
         confirmButton = {
             HapticTextButton(enabled = enabled, onClick = onWriteToLocal) {
                 Text(stringResource(CoreCommonR.string.local_song_metadata_write_confirm_write))

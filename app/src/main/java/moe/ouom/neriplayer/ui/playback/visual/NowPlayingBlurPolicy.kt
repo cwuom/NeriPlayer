@@ -27,8 +27,12 @@ internal data class NowPlayingCoverAssetRefresh(
     val foregroundToken: Int,
     val rootGeneration: Long
 ) {
-    fun key(songRevision: Long): Int {
-        var result = foregroundToken
+    /**
+     * 本地封面可能在切到别的应用时被改掉，回到前台要重新读；
+     * 网络封面同一个地址内容不变，跟着前台次数换键只会让每次切回来都重新解码、模糊
+     */
+    fun key(coverUrl: String?, songRevision: Long): Int {
+        var result = if (isRemoteImageSource(coverUrl)) 0 else foregroundToken
         result = 31 * result + rootGeneration.hashCode()
         return 31 * result + songRevision.hashCode()
     }
@@ -58,7 +62,7 @@ internal fun nowPlayingBlurNeighborCover(
     url = coverUrl,
     songKey = song.playbackVisualKey(),
     song = song,
-    assetRefreshKey = currentCover.assetRefresh?.key(songRevision) ?: currentCover.assetRefreshKey,
+    assetRefreshKey = currentCover.assetRefresh?.key(coverUrl, songRevision) ?: currentCover.assetRefreshKey,
     assetRefresh = currentCover.assetRefresh
 )
 

@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">Phát hiện ANR trước đó</string>
     <string name="startup_crash_report_desc">Lần trước ứng dụng bị sự cố hoặc treo. Đây là một phần nhật ký.\nTệp: %1$s</string>
     <string name="startup_crash_report_truncated">Đang hiện 64 KB đầu. Sao chép hoặc xuất để xem đầy đủ.</string>
+    <string name="storage_full_not_saved">Bộ nhớ đầy. Thay đổi gần nhất của bạn chưa được lưu.</string>
     <string name="safe_mode_title">Chế độ an toàn</string>
     <string name="safe_mode_subtitle">Lần trước ứng dụng bị sự cố hoặc treo nên đã mở ở chế độ an toàn.</string>
+    <string name="safe_mode_database_newer">Dữ liệu của bạn được lưu bởi phiên bản ứng dụng mới hơn. Không mất gì cả: hãy cài phiên bản mới nhất để mở.</string>
+    <string name="safe_mode_database_unreadable">Hiện không đọc được dữ liệu trên máy. Không có gì bị xóa. Hãy khởi động lại điện thoại, hoặc xuất nhật ký và báo lỗi.</string>
     <string name="safe_mode_component_lock">Chỉ dùng được nhật ký, xuất dữ liệu, đặt lại đăng nhập và cài đặt, khởi động thường.</string>
     <string name="safe_mode_log_preview">Xem trước nhật ký thoát bất thường</string>
     <string name="safe_mode_log_file">Tệp nhật ký: %1$s</string>

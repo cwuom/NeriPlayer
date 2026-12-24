@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Conta músicas após 30 segundos ou ao terminarem</string>
     <string name="settings_play_history_sync_sign_in_required">Entre nesta plataforma para ativar</string>
     <string name="settings_play_history_sync_server_required">Adicione e ative um servidor de música para ativar</string>
+    <string name="settings_server_favorite_sync">Sincronizar favoritos do servidor</string>
+    <string name="settings_server_favorite_sync_desc">Mantém iguais Minhas músicas favoritas e as músicas marcadas no servidor: uma mudança em um lado também muda o outro. As músicas de outras fontes não mudam</string>
+    <string name="settings_server_favorite_sync_running">Sincronizando favoritos…</string>
+    <string name="settings_server_favorite_sync_failed">A última sincronização falhou. Ela tentará de novo ao reabrir o app ou mudar um favorito.</string>
+    <string name="settings_server_favorite_sync_held">Muitas músicas perderam a estrela no servidor de uma só vez, então todas foram mantidas aqui. Para marcá-las de novo, desative e ative esta opção. Se não as quer mais, remova-as dos favoritos aqui.</string>
     <string name="settings_netease_playlist_sync">Sincronizar playlists da NetEase</string>
     <string name="settings_netease_playlist_sync_desc">Também adiciona ou remove playlists nos favoritos da NetEase</string>
     <string name="netease_playlist_sync_failed">Salvo aqui, mas a NetEase não confirmou a alteração</string>

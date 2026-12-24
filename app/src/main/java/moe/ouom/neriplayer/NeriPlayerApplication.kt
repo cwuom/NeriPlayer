@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.util.crash.AnrWatchdog
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.common.locale.LanguageManager
+import moe.ouom.neriplayer.core.player.service.lyrics.XiaomiPushRecovery
 import moe.ouom.neriplayer.core.startup.logging.DiagnosticLogCoordinator
 import moe.ouom.neriplayer.util.crash.NativeCrashHandler
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
@@ -125,6 +126,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
         if (runningInMainProcess) DiagnosticLogCoordinator.start(this)
 
         if (!startupPlan.shouldInitializeNormalComponents) {
+            if (runningInMainProcess) XiaomiPushRecovery.restoreInBackground(this)
             return
         }
         initializeNormalComponents()
@@ -229,6 +231,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                 AppContainer.localLibraryAutoRefresh.start()
             }
             AppContainer.launchBackgroundIo {
+                AppStartupWorkGate.awaitInteractiveContentOrTimeout()
                 AppContainer.settingsRepo.usbDeviceAttachHandlingEnabledFlow.collect { enabled ->
                     UsbDeviceAttachHandling.applyComponentState(
                         this@NeriPlayerApplication,
@@ -236,7 +239,10 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                     )
                 }
             }
-            AppContainer.launchBackgroundIo { AppIconSync.follow(this@NeriPlayerApplication) }
+            AppContainer.launchBackgroundIo {
+                AppStartupWorkGate.awaitInteractiveContentOrTimeout()
+                AppIconSync.follow(this@NeriPlayerApplication)
+            }
 
             // 提前注册前后台回调, 避免等播放器初始化后才开始统计 Activity 状态
             FloatingLyricsOverlayManager.initialize(this)

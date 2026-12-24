@@ -1,10 +1,13 @@
 package moe.ouom.neriplayer.mod.authoring
 
 import moe.ouom.neriplayer.mod.authoring.icon.ModIconChoice
+import moe.ouom.neriplayer.mod.authoring.script.headerEnd
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 新建页里按想做的事分组 */
 enum class ModStarterGroup { Music, Behaviour, Looks, Empty }
@@ -26,12 +29,19 @@ data class ModIdentity(
     val icons: Map<String, ModIconChoice>? = null
 )
 
-/** 一个能直接运行的起点。名字和说明写在它自己的清单里，两种语言的注释写在同一个文件里 */
-class ModStarter internal constructor(val key: String, private val source: String, private val chinese: Boolean) {
+/**
+ * 一个能直接运行的起点。名字和说明写在它自己的清单里，两种语言的注释写在同一个文件里
+ *
+ * [files] 是 `starters/<key>/` 里的文字文件，[readme] 是说明文件里标题下面的部分，只有一个文件的起点没有说明
+ */
+class ModStarter internal constructor(
+    val key: String, private val files: Map<String, String>, private val readme: String?, private val chinese: Boolean
+) {
+    private val source = files.getValue(PackPaths.ENTRY)
     val manifest: ModManifest = ModManifestParser.parse(source, if (chinese) "zh" else "en")
 
     /** 要连接一个事先知道的网站，新建时需要问是哪个 */
-    val asksForHosts: Boolean get() = EXAMPLE_HOST in source && manifest.kind == ModKind.Neri
+    val asksForHosts: Boolean get() = files.values.any { EXAMPLE_HOST in it } && manifest.kind == ModKind.Neri
 
     val permissions: Set<ModPermission> get() = manifest.requestedPermissions
 
@@ -55,12 +65,23 @@ class ModStarter internal constructor(val key: String, private val source: Strin
         return source.substring(0, headerEnd(source)).lines().filter { it.startsWith(prefix) }.map { it.removePrefix(prefix) }
     }
 
-    fun build(identity: ModIdentity): String {
+    /** 新模组默认就是一个包，随时能往里加文件。洛雪脚本只能是单个文件 */
+    fun build(identity: ModIdentity): ModPackage {
         val end = headerEnd(source)
         val hosts = identity.hosts.map { it.substringAfter("://").substringBefore('/').trim() }.filter(String::isNotEmpty)
-        val body = localize(withIcons(source.substring(end), identity.icons))
-        val header = if (manifest.kind == ModKind.Lx) lxHeader(identity) else neriHeader(source.substring(0, end), identity, hosts)
-        return header + if (hosts.isEmpty()) body else body.replace(EXAMPLE_HOST, hosts.first())
+        fun finished(path: String, text: String) = localize(path, text).let { if (hosts.isEmpty()) it else it.replace(EXAMPLE_HOST, hosts.first()) }
+        val body = finished(PackPaths.ENTRY, withIcons(source.substring(end), identity.icons))
+        if (manifest.kind == ModKind.Lx) return ModPackage.ofScript(lxHeader(identity) + body)
+        val texts = files.mapValues { (path, text) -> finished(path, text) } +
+            (PackPaths.ENTRY to neriHeader(source.substring(0, end), identity, hosts) + body) + described(identity)
+        return ModPackage.of(texts.mapValues { it.value.toByteArray() })
+    }
+
+    /** 说明文件的标题是新模组的名字 */
+    private fun described(identity: ModIdentity): Map<String, String> {
+        val text = readme ?: return emptyMap()
+        val about = clean(identity.description).ifEmpty { manifest.description }
+        return mapOf(README to "# ${clean(identity.name)}\n\n$about\n\n$text")
     }
 
     /** 保留权限、设置和图标，换掉名字和标识 */
@@ -70,7 +91,7 @@ class ModStarter internal constructor(val key: String, private val source: Strin
             .filterNot { line -> own.any { (tag, value) -> value != null && line.startsWith(" * @$tag ") } }
             .map { if (hosts.isEmpty()) it else it.replace(EXAMPLE_HOST, hosts.joinToString(" ")) }
         val looks = own.filterValues { !it.isNullOrEmpty() }.map { (tag, value) -> "$tag $value" }
-        val first = listOf("neri ${ModManifestParser.API_LEVEL}", "id ${identity.id}") + described(identity) + looks
+        val first = listOf("neri ${ModManifestParser.API_LEVEL}", "id ${identity.id}") + named(identity) + looks
         return (listOf("/**") + first.map { " * @$it" } + kept + " */").joinToString("\n")
     }
 
@@ -85,28 +106,29 @@ class ModStarter internal constructor(val key: String, private val source: Strin
     }
 
     private fun lxHeader(identity: ModIdentity): String =
-        (listOf("/**") + described(identity).map { " * @$it" } + " */").joinToString("\n")
+        (listOf("/**") + named(identity).map { " * @$it" } + " */").joinToString("\n")
 
-    private fun described(identity: ModIdentity) = listOf(
+    private fun named(identity: ModIdentity) = listOf(
         "name ${clean(identity.name)}", "version 1.0.0", "author ${clean(identity.author)}", "description ${clean(identity.description)}"
     ).filterNot { it.endsWith(' ') }
 
     /** 填写的内容要放进注释里，不能让它提前结束注释或者多出一行 */
     private fun clean(value: String): String = value.replace("*/", "").replace(Regex("\\s+"), " ").trim()
 
-    private fun localize(body: String): String {
+    private fun localize(path: String, text: String): String {
         val wanted = if (chinese) "//zh " else "//en "
         val other = if (chinese) "//en " else "//zh "
-        return body.lineSequence().filterNot { it.trimStart().startsWith(other) }
-            .joinToString("\n") { it.replaceFirst(wanted, "// ") }
+        val comment = if (PackPaths.extension(path) in MARKUP) "" else "// "
+        return text.lineSequence().filterNot { it.trimStart().startsWith(other) }
+            .joinToString("\n") { it.replaceFirst(wanted, comment) }
             .replace(BILINGUAL) { match -> match.groupValues[if (chinese) 1 else 2] }
     }
 
     companion object {
         private val GROUPS = mapOf(
-            ModStarterGroup.Music to listOf("source", "login", "lx"),
-            ModStarterGroup.Behaviour to listOf("menu", "playlist", "lyrics", "search", "resolve", "events", "server"),
-            ModStarterGroup.Looks to listOf("theme", "background", "effect", "icons", "holiday"),
+            ModStarterGroup.Music to listOf("source", "login", "platform", "lx"),
+            ModStarterGroup.Behaviour to listOf("menu", "page", "home", "playlist", "lyrics", "search", "resolve", "events", "server", "sound"),
+            ModStarterGroup.Looks to listOf("theme", "background", "effect", "spectrum", "icons", "holiday"),
             ModStarterGroup.Empty to listOf("blank")
         )
 
@@ -115,6 +137,10 @@ class ModStarter internal constructor(val key: String, private val source: Strin
         private const val EXAMPLE_HOST = "api.example.com"
         private const val ICONS_START = "//icons\n"
         private const val ICONS_END = "//end\n"
+        private const val README = "README.md"
+
+        /** 注释不是用两个斜杠写的，标记后面自己带着注释的写法 */
+        private val MARKUP = setOf("html", "svg", "css")
         private val KEPT_TAGS = listOf("permission", "setting", "icon", "color")
         private val BILINGUAL = Regex("""\{\{(.*?)\|(.*?)\}\}""")
 

@@ -67,7 +67,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -117,6 +116,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCloudViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.canQueueNeteaseCloudTracks
 import moe.ouom.neriplayer.util.search.playlistSearchValues
@@ -189,14 +189,14 @@ fun NeteaseCloudScreen(
     val repeatMode by PlayerManager.repeatModeFlow.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repo.playlists.collectAsState()
     val favoriteSongs = remember(playlists, context) {
         FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty()
     }
     val favoriteLookup by remember(favoriteSongs) {
-        lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup(favoriteSongs) }
+        lazy(LazyThreadSafetyMode.NONE) { FavoriteSongLookup.shared(favoriteSongs) }
     }
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
@@ -481,7 +481,8 @@ fun NeteaseCloudScreen(
                             onExport = {
                                 exportSelectedSongs = selectedSongs
                                 showExportSheet = true
-                            }
+                            },
+                            selectedSongs = { selectedSongs }
                         )
                     },
                     beforeList = { _ ->

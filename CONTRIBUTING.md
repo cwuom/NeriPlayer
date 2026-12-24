@@ -305,7 +305,6 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `LyricShareSheet.kt` 负责歌词行选择、复制、歌曲分享和歌词卡片生成。
 - LRC / YRC / TTML 解析和翻译对齐位于 `modules/lyrics` 的 `lyrics.parser` 包。
 - 共享歌词数据位于 `:model` 的 `lyrics` 包。
-- 旧 `AppleMusicLyric` 名称只存在于 `ui/component/LyricsCompatibility.kt` 的 `@Deprecated` 包装，新代码使用 `SyncedLyricsView`。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
 
@@ -318,7 +317,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `NeriMiniPlayer.kt` 负责底部迷你播放器、播放暂停和横向滑动切歌。
 - 睡眠定时器面板在同一目录。
 - 音效与倍速设置页位于 `ui/screen/tab/settings/audio/`。
-- `ui/component/` 根目录的同名文件是旧包兼容入口，新增实现放入 `lyrics/`、`playback/`、`download/`、`navigation/` 等职责子包。
+- 新增界面组件放进 `ui/component/` 下 `lyrics/`、`playback/`、`download/`、`navigation/` 等职责子包，不放在根目录。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/`**
 
@@ -326,7 +325,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   - 本地内容可在歌单 / 歌手之间切换。
   - 收藏页展示歌单、已关注艺术家和热点歌单。
   - 提供自建音乐服务器入口（预览版）。
-- `LocalArtistLibraryGrid.kt` 展示本地艺术家网格、空状态和艺术家卡片。
+- `LocalArtistLibrarySection.kt` 展示本地艺术家分区，`LocalArtistGridCard.kt` 是艺术家卡片。
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/`**
 

@@ -186,6 +186,7 @@
     <string name="dlna_err_listen_together_active">正在一起听，请先退出房间再投送到 DLNA 设备</string>
     <string name="dlna_err_login_required">需要登录对应平台账号后才可投送此曲目</string>
     <string name="dlna_err_no_playable_url">无法获取「%1$s」的有效播放地址</string>
+    <string name="dlna_err_radio">电台不能投放到其他设备</string>
     <string name="dlna_err_materialize_failed">无法缓存或读取音频流，请检查网络或文件权限</string>
     <string name="dlna_err_no_lan_ip">未检测到可用的局域网 IPv4 接口，请确认手机与设备在同一 Wi-Fi 下</string>
     <string name="dlna_err_set_uri_failed">推送媒体地址到设备失败：%1$s</string>

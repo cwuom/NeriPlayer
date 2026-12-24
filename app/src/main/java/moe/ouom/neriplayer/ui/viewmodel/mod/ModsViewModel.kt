@@ -19,9 +19,11 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.ModScriptLoader
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -51,6 +53,17 @@ internal class ModsViewModel(
 
     private val messageQueue = Channel<UiText>(Channel.BUFFERED)
     val messages = messageQueue.receiveAsFlow()
+
+    init {
+        viewModelScope.launch {
+            manager.agreedOptions.collect { modId ->
+                val before = mutableSettings.value
+                val saved = manager.settings(modId)
+                // 读的工夫里用户又拨动了别的，以刚拨的为准
+                if (modId == settingsOwner) mutableSettings.update { now -> now + saved.filterKeys { now[it] == before[it] } }
+            }
+        }
+    }
 
     fun openFile(uri: Uri) = load { manager.inspect(loader.fromFile(uri)) }
 
@@ -86,6 +99,9 @@ internal class ModsViewModel(
     fun setGranted(modId: String, permission: ModPermission, granted: Boolean) {
         viewModelScope.launch { manager.setGranted(modId, permission, granted) }
     }
+
+    /** 撤销“不再提示” */
+    fun askAgain(modId: String, wish: ModWish) = manager.askAgain(modId, wish)
 
     fun setLxMode(modId: String, mode: LxMode) = manager.setLxMode(modId, mode)
 
@@ -145,6 +161,8 @@ internal class ModsViewModel(
     }
 }
 
+private const val BYTES_PER_MEGABYTE = 1024 * 1024
+
 private fun modInstallFailureText(error: IOException): UiText =
     if (error is ModScriptLoader.InsecureAddressException) feedbackText(CoreCommonR.string.mod_url_must_be_https)
     else modFailureText(error, CoreCommonR.string.mod_load_failed)
@@ -159,4 +177,10 @@ internal fun modManifestText(error: ManifestException): UiText = when (error.pro
     ManifestProblem.InvalidSetting -> feedbackText(CoreCommonR.string.mod_problem_setting, error.detail)
     ManifestProblem.InvalidUpdateUrl -> feedbackText(CoreCommonR.string.mod_problem_update, error.detail)
     ManifestProblem.TooLarge -> feedbackText(CoreCommonR.string.mod_problem_size)
+    ManifestProblem.PackageTooLarge ->
+        feedbackText(CoreCommonR.string.mod_problem_pack_size, ModPackage.MAX_FILES, ModPackage.MAX_TOTAL_BYTES / BYTES_PER_MEGABYTE)
+    ManifestProblem.InvalidArchive -> feedbackText(CoreCommonR.string.mod_problem_archive)
+    ManifestProblem.MissingEntry -> feedbackText(CoreCommonR.string.mod_problem_entry)
+    ManifestProblem.InvalidPath -> feedbackText(CoreCommonR.string.mod_problem_path, error.detail)
+    ManifestProblem.InvalidWords -> feedbackText(CoreCommonR.string.mod_problem_words, error.detail)
 }

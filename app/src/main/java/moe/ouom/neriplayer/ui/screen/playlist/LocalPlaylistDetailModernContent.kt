@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
  */
 
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
@@ -142,6 +143,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 
 @Composable
@@ -287,7 +289,8 @@ internal fun LocalPlaylistDetailModernContent(
                 ),
                 offlineMode = offlineMode,
                 hasCustomBackground = hasCustomBackground,
-                metaItems = localPlaylistHeroMeta(totalDurationText, tabSongs.size, playCountText)
+                metaItems = localPlaylistHeroMeta(totalDurationText, tabSongs.size, playCountText),
+                subject = playlist.modSubject(headerDisplayName)
             ),
             search = PlaylistModernDetailSearch(
                 visible = showSearch,
@@ -364,7 +367,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
             },
             selectionActions = {
-                val displayedSongKeys = displayedSongs.map { it.stableKey() }.toSet()
+                val displayedSongKeys = remember(displayedSongs) { displayedSongs.mapTo(HashSet()) { it.stableKey() } }
                 val allSelected = areDisplayedSongKeysSelected(
                     selectedKeys = selectedKeysState.value,
                     displayedKeys = displayedSongKeys
@@ -409,8 +412,8 @@ internal fun LocalPlaylistDetailModernContent(
                             displayedKeys = displayedSongKeys
                         )
                     },
-                    canExport = selectedKeysState.value.isNotEmpty(),
-                    onExport = { showExportSheet = true },
+                    canExport = selectedKeysState.value.isNotEmpty(), onExport = { showExportSheet = true },
+                    selectedSongs = { selectedSongsForAction },
                     canSync = selectedKeysState.value.isNotEmpty() && !syncInProgress,
                     onSync = { openNeteaseRemotePlaylistPicker() },
                     canInsert = canReorderCurrentSongs &&
@@ -769,7 +772,7 @@ internal fun LocalPlaylistDetailModernContent(
                     AlertDialog(
                         onDismissRequest = { showDeletePlaylistConfirm = false },
                         title = { Text(stringResource(CoreCommonR.string.local_playlist_delete)) },
-                        text = { Text(stringResource(CoreCommonR.string.local_playlist_delete_confirm)) },
+                        text = { DialogMessage(stringResource(CoreCommonR.string.local_playlist_delete_confirm)) },
                         confirmButton = {
                             HapticTextButton(onClick = {
                                 showDeletePlaylistConfirm = false
@@ -887,7 +890,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     val removeAll = localSongs.isNotEmpty() &&
                                             selectedKeys.size == localSongs.size &&
                                             localSongs.all { it.stableKey() in selectedKeys }
-                                    var songsToRemove = emptyList<SongItem>()
+                                    // 全选时也只删看到的这些，后台刚加进来的歌不能跟着删掉
+                                    var songsToRemove = previousSongs
                                     val expectedSongs = if (removeAll) {
                                         emptyList()
                                     } else {
@@ -906,14 +910,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     showDeleteMultiConfirm = false
                                     exitSelectionMode()
 
-                                    if (removeAll) {
-                                        vm.clearSongs { result ->
-                                            handleLocalSongDeleteResult(previousSongs, result)
-                                        }
-                                    } else {
-                                        vm.removeSongs(songsToRemove) { result ->
-                                            handleLocalSongDeleteResult(previousSongs, result)
-                                        }
+                                    vm.removeSongs(songsToRemove) { result ->
+                                        handleLocalSongDeleteResult(previousSongs, result)
                                     }
                                 }) {
                                 Text(
@@ -1153,7 +1151,7 @@ internal fun LocalPlaylistDetailModernContent(
                     AlertDialog(
                         onDismissRequest = { showNeteaseSyncConfirm = false },
                         title = { Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_confirm_title)) },
-                        text = { Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_confirm_message)) },
+                        text = { DialogMessage(stringResource(CoreCommonR.string.local_playlist_sync_netease_confirm_message)) },
                         confirmButton = {
                             HapticTextButton(
                                 onClick = {

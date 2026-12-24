@@ -178,6 +178,7 @@
     <string name="dlna_err_listen_together_active">Quittez le salon Écoute ensemble avant de diffuser</string>
     <string name="dlna_err_login_required">Connexion requise pour diffuser ce titre</string>
     <string name="dlna_err_no_playable_url">URL lisible introuvable pour « %1$s »</string>
+    <string name="dlna_err_radio">Les stations de radio ne peuvent pas être diffusées sur d\'autres appareils</string>
     <string name="dlna_err_materialize_failed">Impossible de mettre en tampon ou lire le flux</string>
     <string name="dlna_err_no_lan_ip">Connectez téléphone et appareil au même Wi-Fi</string>
     <string name="dlna_err_set_uri_failed">Impossible d’envoyer l’URI au lecteur : %1$s</string>

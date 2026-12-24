@@ -23,6 +23,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
@@ -50,6 +52,7 @@ internal class ModShader(effect: ModEffect) {
     private var level = 0f
     private var beat = 0f
     val shader = RuntimeShader(effect.shader)
+    private val sound = ModLiveTextures.of(shader, declared)
     val brush = ShaderBrush(shader)
 
     /** 相对于正常画布的比例，掉帧时先降它，比降帧率更不容易看出来 */
@@ -96,14 +99,21 @@ internal class ModShader(effect: ModEffect) {
         this.seconds.floatValue = seconds
         this.level = level
         this.beat = beat
+        sound?.freeze(seconds, level, beat)
     }
 
     private fun setScalar(name: String, value: Float) {
         if (declared.sizeOf(name) == 1) shader.setFloatUniform(name, value)
     }
 
-    /** 一直运行到掉帧保护要求停下为止；离开页面时由协程取消 */
-    suspend fun animate(patience: Int, onSmooth: () -> Unit) {
+    /** 一直运行到掉帧保护要求停下为止；离开页面时由协程取消。只有着色器真的用到声音时才去听 */
+    suspend fun animate(patience: Int, onSmooth: () -> Unit) = coroutineScope {
+        val listening = sound?.let { launch { it.listen() } }
+        run(patience, onSmooth)
+        listening?.cancel()
+    }
+
+    private suspend fun run(patience: Int, onSmooth: () -> Unit) {
         val guard = ModFrameGuard(patience)
         var interval = AMBIENT_ANIMATION_FRAME_INTERVAL_NANOS
         var renderedNanos = 0L
@@ -126,6 +136,7 @@ internal class ModShader(effect: ModEffect) {
 
     private fun advance(now: Long) {
         if (startNanos == 0L) startNanos = now
+        sound?.advance(now)
         level += (AudioReactive.level.value.coerceIn(0f, 1f) - level) * LEVEL_SMOOTHING
         // 节拍立刻起、慢慢落，和内置背景的观感一致
         beat = maxOf(AudioReactive.beat.value.coerceIn(0f, 1f), beat * BEAT_DECAY)

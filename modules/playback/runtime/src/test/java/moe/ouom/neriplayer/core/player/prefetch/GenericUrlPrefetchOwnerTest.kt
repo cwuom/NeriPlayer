@@ -318,6 +318,21 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `an address is kept only while its source says it works`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { SongUrlResult.Success(url = "https://cdn.test/2.mp3", expiresAtMs = NOW_MS + 60_000) }
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertTrue(cache.containsFresh("key-2", NOW_MS + 59_999))
+        assertFalse(cache.containsFresh("key-2", NOW_MS + 60_000))
+
+        port.resolve = { SongUrlResult.Success(url = "https://cdn.test/2.mp3", expiresAtMs = NOW_MS - 1) }
+        owner.prefetchNextTrack()
+        runCurrent()
+        assertFalse(cache.containsFresh("key-2", NOW_MS + 1))
+    }
+
+    @Test
     fun `a fresh cached url or the same in flight key is not resolved again`() = runTest {
         val (owner, port) = fixture()
         val gate = CompletableDeferred<SongUrlResult>()
@@ -549,6 +564,19 @@ class GenericUrlPrefetchOwnerTest {
 
         assertEquals(listOf("key-2", "key-2"), cachePort.preparedKeys)
         assertEquals(0, cachePort.cacheSizeReads)
+    }
+
+    @Test
+    fun `a song that is already cached whole keeps its copy when a better stream is found`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { directResult() }
+        cachePort.completeKeys += "key-2"
+
+        owner.prefetchNextTrack()
+        requireNotNull(owner.inFlightJob).join()
+
+        assertTrue("synchronizing would delete the old copy", cachePort.synchronizedKeys.isEmpty())
+        assertEquals("https://cdn.test/2.mp3", owner.consumedUrl("key-2", QUEUE[1]))
     }
 
     @Test

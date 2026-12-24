@@ -1,6 +1,10 @@
 package moe.ouom.neriplayer.mod.broker
 
+import java.io.IOException
+import java.net.ConnectException
 import java.net.InetAddress
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -15,6 +19,7 @@ import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.NetworkRule
+import moe.ouom.neriplayer.mod.runtime.ModTimeoutException
 import moe.ouom.neriplayer.mod.text
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -88,6 +93,18 @@ class ModNetworkTest {
             assertEquals(ModPermission.LocalNetwork, error.permission)
         }
         assertEquals(0, server.requestCount)
+    }
+
+    /** 播放器靠它分得出该马上再试还是别再等 */
+    @Test
+    fun aBrokenConnectionAndASlowServerAreToldApart() {
+        assertEquals("network", networkCodeOf(UnknownHostException("a")))
+        assertEquals("network", networkCodeOf(IOException("wrapped", ConnectException("refused"))))
+        assertEquals("network", networkCodeOf(SSLHandshakeException("bad")))
+        assertEquals("timeout", networkCodeOf(SocketTimeoutException()))
+        assertEquals("timeout", networkCodeOf(IOException(ModTimeoutException("slow"))))
+        assertNull(networkCodeOf(IOException("too many redirects")))
+        assertNull(networkCodeOf(ModDeniedException(ModPermission.Network, "not in the list")))
     }
 
     @Test

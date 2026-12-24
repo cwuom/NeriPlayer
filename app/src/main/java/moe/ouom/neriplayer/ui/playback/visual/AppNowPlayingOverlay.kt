@@ -60,6 +60,9 @@ internal data class NowPlayingOverlayCover(
     val assetRefresh: NowPlayingCoverAssetRefresh? = null
 ) {
     val clearCover: Boolean get() = song.hasKnownEmptyLocalCover()
+
+    /** 每次回到前台都变：上次没取到颜色的封面借它再试，取到过的直接用缓存 */
+    val retryKey: Int get() = assetRefresh?.foregroundToken ?: 0
 }
 
 internal data class NowPlayingOverlayTheme(

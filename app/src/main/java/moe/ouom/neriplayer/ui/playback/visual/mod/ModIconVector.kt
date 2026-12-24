@@ -23,6 +23,9 @@ internal fun modIconVector(icon: ModIcon): ImageVector? = try {
     null
 }
 
+/** 清单里 `@icon` 写的，没写或者写错时返回空 */
+internal fun manifestIconVector(path: String): ImageVector? = if (path.isEmpty()) null else modIconVector(ModIcon.ofManifest(path))
+
 private fun ImageVector.Builder.layer(layer: ModIconLayer) {
     val nodes = PathParser().parsePathString(layer.path).toNodes()
     val brush = SolidColor(layer.color?.let { requireNotNull(ModColors.parse(it)) }?.let(::Color) ?: Color.Black)

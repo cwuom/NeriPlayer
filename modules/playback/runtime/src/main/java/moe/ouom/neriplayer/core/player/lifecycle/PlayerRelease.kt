@@ -8,6 +8,7 @@ import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.player.audio.focus.StartupAudioFocusController
+import moe.ouom.neriplayer.core.player.audio.live.LiveSound
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
@@ -163,6 +164,7 @@ internal class PlayerRelease(
         engine.markUninitialized()
         localPlaylists.markNotReady()
         AudioReactive.setEnabledChangeListener(null)
+        LiveSound.tap.setDemandListener(null)
         engine.resetPcmAudioProcessingRequirement()
         runCatching { engine.closeConditionalHttpFactory() }
             .onFailure { NPLogger.w("NERI-PlayerManager", "release(): final conditional factory close failed", it) }

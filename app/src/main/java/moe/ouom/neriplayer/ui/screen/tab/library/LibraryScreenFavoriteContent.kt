@@ -33,12 +33,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -48,7 +46,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Album
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.outlined.Bolt
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
@@ -70,12 +67,12 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -86,6 +83,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.source.SavedSource
+import moe.ouom.neriplayer.core.mod.source.toModTarget
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_NETEASE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_BILI_ARTIST
@@ -93,6 +92,9 @@ import moe.ouom.neriplayer.data.playlist.favorite.FAVORITE_SOURCE_YOUTUBE_ARTIST
 import moe.ouom.neriplayer.data.playlist.favorite.isArtistFavoriteSource
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.mod.source.ModTargetKind
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTargetOpener
+import moe.ouom.neriplayer.ui.screen.mod.source.saved.modSourceLabel
 import moe.ouom.neriplayer.ui.viewmodel.tab.toBiliPlaylist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -105,7 +107,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -117,6 +118,9 @@ import org.burnoutcrew.reorderable.reorderable
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.screen.mod.place.ModMoreButton
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun FavoritePlaylistList(
@@ -148,7 +152,7 @@ internal fun FavoritePlaylistList(
         }
     }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val importState by importViewModel.uiState.collectAsStateWithLifecycle()
     val importFeedback = when (importState.error) {
         FollowedArtistImportError.LOGIN_REQUIRED -> stringResource(CoreCommonR.string.library_artist_import_login)
@@ -178,8 +182,10 @@ internal fun FavoritePlaylistList(
         favorites.filterNot { isArtistFavoriteSource(it.source) }
     }
     val artistFavorites = remember(favorites, selectedArtistPlatform) {
-        favorites.filter { it.source == selectedArtistPlatform.source }
+        favorites.filter { selectedArtistPlatform.holds(it.source) }
     }
+    val artistPlatforms = remember(favorites, selectedArtistPlatform) { FavoriteArtistPlatform.shown(favorites, selectedArtistPlatform) }
+    val openModTarget = rememberModTargetOpener()
     val isHotCategory = selectedFavoriteCategory == FAVORITE_CATEGORY_HOT
     val visibleFavorites = remember(playlistFavorites, artistFavorites, selectedFavoriteCategory) {
         when (selectedFavoriteCategory) {
@@ -285,7 +291,8 @@ internal fun FavoritePlaylistList(
                     importState = importState,
                     onImport = { importViewModel.importArtists(selectedArtistPlatform.source) },
                     offlineMode = offlineMode,
-                    editMode = sortMode
+                    editMode = sortMode,
+                    platforms = artistPlatforms
                 )
             }
         }
@@ -300,62 +307,14 @@ internal fun FavoritePlaylistList(
         }
         if (sortMode && !isHotCategory) {
             item(key = "favorite_sort_mode_header") {
-                Card(
-                    shape = cardShape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.25f)
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-                    modifier = Modifier
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                        .clip(cardShape)
-                ) {
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                pluralStringResource(
-                                    AppR.plurals.common_selected_count,
-                                    selection.keys.size,
-                                    selection.keys.size
-                                )
-                            )
-                        },
-                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                        leadingContent = {
-                            HapticIconButton(onClick = { exitEditMode() }) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(CoreCommonR.string.action_exit_multi_select)
-                                )
-                            }
-                        },
-                        trailingContent = {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                HapticTextButton(
-                                    enabled = !selection.pending,
-                                    onClick = { selectedKeys = selection.toggleAll() }
-                                ) {
-                                    Text(
-                                        if (selection.allSelected) {
-                                            stringResource(CoreCommonR.string.action_deselect_all)
-                                        } else {
-                                            stringResource(CoreCommonR.string.action_select_all)
-                                        }
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                HapticTextButton(
-                                    enabled = selection.keys.isNotEmpty(),
-                                    onClick = { showDeleteSelectedConfirm = true }
-                                ) {
-                                    Text(stringResource(CoreCommonR.string.common_delete_selected))
-                                }
-                            }
-                        }
-                    )
-                }
+                LibrarySelectionHeader(
+                    selectedCount = selection.keys.size,
+                    allSelected = selection.allSelected,
+                    toggleEnabled = !selection.pending,
+                    onExit = { exitEditMode() },
+                    onToggleAll = { selectedKeys = selection.toggleAll() },
+                    onDeleteSelected = { showDeleteSelectedConfirm = true }
+                )
             }
         }
         if (isHotCategory) {
@@ -576,6 +535,7 @@ internal fun FavoritePlaylistList(
                                         "bili" -> {
                                             onBiliPlaylistClick(favorite.toBiliPlaylist())
                                         }
+                                        else -> favorite.toModTarget()?.let(openModTarget)
                                     }
                                 },
                                 onLongClick = {
@@ -628,13 +588,7 @@ internal fun FavoritePlaylistList(
                                     )
                                 } else {
                                     Icon(
-                                        imageVector = when (favorite.source) {
-                                            FAVORITE_SOURCE_NETEASE_ARTIST,
-                                            FAVORITE_SOURCE_BILI_ARTIST,
-                                            FAVORITE_SOURCE_YOUTUBE_ARTIST -> Icons.Filled.AccountCircle
-                                            "neteaseAlbum" -> Icons.Filled.Album
-                                            else -> Icons.AutoMirrored.Filled.QueueMusic
-                                        },
+                                        imageVector = favoriteSourceIcon(favorite.source),
                                         contentDescription = null,
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(56.dp)
@@ -661,7 +615,7 @@ internal fun FavoritePlaylistList(
                                             )
                                         }
                                     }
-                                }
+                                } else ModMoreButton { favorite.modSubject() }
                             }
                         )
                     }
@@ -706,6 +660,12 @@ internal fun FavoritePlaylistList(
     }
 }
 
+private fun favoriteSourceIcon(source: String): ImageVector = when {
+    isArtistFavoriteSource(source) -> Icons.Filled.AccountCircle
+    source == "neteaseAlbum" || SavedSource.of(source)?.kind == ModTargetKind.Album -> Icons.Filled.Album
+    else -> Icons.AutoMirrored.Filled.QueueMusic
+}
+
 @Composable
 internal fun favoriteSourceLabel(source: String): String {
     return when (source) {
@@ -716,7 +676,7 @@ internal fun favoriteSourceLabel(source: String): String {
         FAVORITE_SOURCE_NETEASE_ARTIST -> stringResource(CoreCommonR.string.library_favorite_source_artist)
         FAVORITE_SOURCE_BILI_ARTIST -> stringResource(CoreCommonR.string.library_artist_platform_bili)
         FAVORITE_SOURCE_YOUTUBE_ARTIST -> "YouTube"
-        else -> source
+        else -> SavedSource.of(source)?.let { modSourceLabel(it) } ?: source
     }
 }
 

@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<style>
+  body { margin: 0; min-height: 100vh; display: grid; place-content: center; gap: 24px; text-align: center; font: 18px system-ui }
+  button { padding: 14px 28px; border: 0; border-radius: 14px; background: #5b7fd6; color: #fff; font: inherit }
+</style>
+//zh <!-- TODO: 换成你要的网页。不用写密钥，应用认得出请求是哪个网页发来的 -->
+//en <!-- TODO: change the page. It needs no key, the app can tell which page a request came from -->
+<h1 id="title"></h1>
+<button onclick="fetch('/next', { method: 'POST' })">{next}</button>
+<script>
+  new EventSource('/events').onmessage = (event) => { title.textContent = JSON.parse(event.data).title }
+</script>

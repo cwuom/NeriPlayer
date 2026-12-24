@@ -31,7 +31,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.authoring.ModTrial
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModUiContributions
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -87,24 +90,27 @@ private fun ModTrialRow(trial: ModTrial, mod: InstalledMod, page: ModEditorPageS
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text(trial.label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
+        if (trial.kind == ModTrial.Kind.Page) MiuixSettingsTextButton({
+            page.preview = ModPageLink(mod.id, ModPageTarget(trial.key.removePrefix("page.")))
+        }, enabled = mod.running) { Text(stringResource(CoreCommonR.string.mod_page_preview)) }
         if (desk.running == trial.key) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         else Text(stringResource(CoreCommonR.string.mod_run_try), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
     }
-    desk.outcome?.takeIf { it.key == trial.key }?.let { ModTrialOutcomeCard(it) { line -> page.showLine(line, isProblem = true) } }
+    desk.outcome?.takeIf { it.key == trial.key }?.let { ModTrialOutcomeCard(it) { at -> page.showAt(at, isProblem = true) } }
 }
 
 @Composable
-private fun ModTrialOutcomeCard(outcome: ModTrialOutcome, onShowLine: (Int) -> Unit) {
+private fun ModTrialOutcomeCard(outcome: ModTrialOutcome, onShow: (ScriptPosition) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val line = outcome.line
+    val at = outcome.at
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).background(colors.onSurface.copy(alpha = 0.06f), RoundedCornerShape(12.dp))
-            .then(if (line == null) Modifier else Modifier.clickable { onShowLine(line) }).padding(12.dp),
+            .then(if (at == null) Modifier else Modifier.clickable { onShow(at) }).padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Text(
             stringResource(if (outcome.failed) CoreCommonR.string.mod_run_failed else CoreCommonR.string.mod_run_done, outcome.millis.toInt()) +
-                line?.let { "  :$it" }.orEmpty(),
+                at?.let { "  ${placeText(it)}" }.orEmpty(),
             style = MaterialTheme.typography.labelMedium, color = if (outcome.failed) colors.error else colors.primary
         )
         SelectionContainer(Modifier.horizontalScroll(rememberScrollState())) {

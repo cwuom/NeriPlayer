@@ -7,6 +7,7 @@ import java.io.IOException
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliHttpStatusException
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.model.playlist.PlaylistLoadFailure
@@ -40,7 +41,7 @@ internal fun PlaylistLoadErrorDialog(message: PlaylistLoadFailure, onRetry: () -
     DensityScaledAlertDialog(
         onDismissRequest = onBack,
         title = { Text(stringResource(AppR.string.playlist_error_title)) },
-        text = { Text(playlistLoadErrorText(message).asString()) },
+        text = { DialogMessage(playlistLoadErrorText(message).asString()) },
         confirmButton = {
             HapticTextButton(onClick = onRetry) { Text(stringResource(CoreCommonR.string.action_retry)) }
         },

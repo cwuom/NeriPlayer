@@ -65,7 +65,6 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -96,6 +95,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.collections.IdentityMemo
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -113,6 +113,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
@@ -147,6 +148,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberLocalPlaylistSortStats
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortAlbumOf
 import moe.ouom.neriplayer.ui.screen.playlist.sort.rememberSortedLocalPlaylistSongs
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialogContent
@@ -177,6 +179,9 @@ internal class PlaylistRenameUiState(
     val text: MutableState<TextFieldValue>,
     val error: MutableState<PlaylistNameError?>
 )
+
+// 批量下载时每完成一首都会刷新一次，已有的几千首沿用上次的键
+private val downloadedSongKeys = IdentityMemo<DownloadedSong, String> { it.toPlaybackSongItem().stableKey() }
 
 @Composable
 internal fun rememberPlaylistRenameUiState(name: String, maxLength: Int): PlaylistRenameUiState {
@@ -427,13 +432,8 @@ fun LocalPlaylistDetailScreen(
 
             val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
             val allPlaylists by repo.playlists.collectAsState()
-            val favoriteSongs = remember(allPlaylists, context) {
-                FavoritesPlaylist.firstOrNull(allPlaylists, context)?.songs.orEmpty()
-            }
-            val favoriteSongLookup = remember(favoriteSongs) {
-                FavoriteSongLookup(favoriteSongs)
-            }
-            val scope = rememberCoroutineScope()
+            val favoriteSongLookup = rememberFavoriteSongLookup(allPlaylists, context)
+            val scope = rememberStorageSafeScope()
             var syncInProgress by remember { mutableStateOf(false) }
             var showNeteaseSyncConfirm by remember { mutableStateOf(false) }
             var showNeteaseSyncPreview by remember { mutableStateOf(false) }
@@ -512,17 +512,18 @@ fun LocalPlaylistDetailScreen(
             // 阻断 VM->UI 同步; 同时用 pendingOrderIdentities 兼容重排和批删
             var blockSync by remember(playlistId) { mutableStateOf(false) }
             var pendingOrderIdentities by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
-            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities) {
-                val wanted = pendingOrderIdentities
+            var removedIdentities by remember(playlistId) { mutableStateOf<Set<SongIdentity>>(emptySet()) }
+            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities, removedIdentities) {
                 if (!blockSync) {
                     if (localSongs.toList() != playlist.songs) {
                         localSongs.clear()
                         localSongs.addAll(playlist.songs)
                     }
-                } else if (wanted != null && wanted == playlist.songs.map { it.identity() }) {
+                } else if (isLocalPlaylistChangeShown(playlist.songs.map { it.identity() }, pendingOrderIdentities, removedIdentities)) {
                     localSongs.clear()
                     localSongs.addAll(playlist.songs)
                     pendingOrderIdentities = null
+                    removedIdentities = emptySet()
                     blockSync = false
                 }
             }
@@ -537,7 +538,7 @@ fun LocalPlaylistDetailScreen(
                     localSongs.addAll(previousSongs)
                     pendingOrderIdentities = null
                     blockSync = false
-                }
+                } else if (blockSync) removedIdentities = deleteResults.map { it.song.identity() }.toSet()
                 scope.showPlaylistSongDeleteResult(
                     context = context,
                     snackbarHostState = snackbarHostState,
@@ -827,7 +828,7 @@ fun LocalPlaylistDetailScreen(
                 isScrollInProgress = isListScrolling
             )
             val downloadedSongsBySongKey = remember(downloadedSongs) {
-                downloadedSongs.associateBy { it.toPlaybackSongItem().stableKey() }
+                downloadedSongs.zip(downloadedSongKeys.mapEach(downloadedSongs)) { song, key -> key to song }.toMap()
             }
             val sortAlbumOf = rememberSortAlbumOf()
             val sortStatsSnapshot = rememberLocalPlaylistSortStats(

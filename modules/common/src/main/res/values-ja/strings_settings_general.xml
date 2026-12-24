@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">再生画面の操作</string>
     <string name="settings_personalization_playback_controls_section_desc">画面の常時点灯、Dock風、タブ配置を調整します。</string>
     <string name="settings_lyrics_appearance_section">歌詞とフォント</string>
-    <string name="settings_lyrics_appearance_section_desc">歌詞の翻訳と文字サイズを調整します。</string>
+    <string name="settings_lyrics_appearance_section_desc">歌詞の翻訳、文字サイズ、行間を調整します。</string>
     <string name="settings_personalization_background_section">背景画像</string>
     <string name="settings_personalization_background_section_desc">カスタム背景と表示の強さを設定します。</string>
     <string name="settings_display">表示設定</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">アートワーク画面の翻訳フォント</string>
     <string name="settings_lyrics_page_lyric_font_size">歌詞画面のフォント</string>
     <string name="settings_lyrics_page_translation_font_size">歌詞画面の翻訳フォント</string>
+    <string name="settings_lyrics_line_spacing">歌詞の行間</string>
+    <string name="settings_lyrics_line_spacing_desc">アートワーク画面、全画面歌詞、フローティング歌詞の行間をまとめて調整します</string>
     <string name="settings_lyrics_font_scale_value">現在：%1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">歌詞 %1$d%%・翻訳 %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">画面ごとにサイズを設定します</string>

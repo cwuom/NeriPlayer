@@ -80,7 +80,7 @@ class SyncLyricOverrideStorageTest {
         available = true
         val writer = SecureTokenStorage(preferences, directory)
         prefs.failNextCommit = true
-        assertThrows(IllegalStateException::class.java) { writer.recordLyricOverride(edited()) }
+        assertThrows(SyncStorageUnavailableException::class.java) { writer.recordLyricOverride(edited()) }
         runCurrent()
         assertTrue(observed.isEmpty())
 

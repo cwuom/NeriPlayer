@@ -95,12 +95,23 @@ class ExploreDetailBackTargetTest {
         assertNull(resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.Server.Artist(serverArtist)))
         assertEquals(
             ExploreSelectedItem.Server.Artist(serverArtist),
-            resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.Server.ArtistAlbum(serverArtist, serverAlbum))
+            resolveExploreSelectedDetailBackTarget(ExploreSelectedItem.Server.ArtistAlbum(ExploreSelectedItem.Server.Artist(serverArtist), serverAlbum))
         )
         // 同一张专辑从两个入口打开时动画内容键不同，返回歌手页不会复用专辑页
         assertNotEquals(
             ExploreSelectedItem.Server.Album(serverAlbum).contentKey,
-            ExploreSelectedItem.Server.ArtistAlbum(serverArtist, serverAlbum).contentKey
+            ExploreSelectedItem.Server.ArtistAlbum(ExploreSelectedItem.Server.Artist(serverArtist), serverAlbum).contentKey
         )
+    }
+
+    @Test
+    fun `similar server artists are left one by one`() {
+        val first = ExploreSelectedItem.Server.Artist(ServerArtist("profile", "a", "A", null, 2))
+        val second = ExploreSelectedItem.Server.Artist(ServerArtist("profile", "b", "B", null, 1), parent = first)
+        val album = ExploreSelectedItem.Server.ArtistAlbum(second, ServerAlbum("profile", "album", "Album", "B", null, 10))
+
+        assertEquals(second, resolveExploreSelectedDetailBackTarget(album))
+        assertEquals(first, resolveExploreSelectedDetailBackTarget(second))
+        assertNull(resolveExploreSelectedDetailBackTarget(first))
     }
 }

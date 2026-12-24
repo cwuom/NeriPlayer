@@ -72,7 +72,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -97,9 +96,12 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import kotlin.math.ceil
@@ -212,12 +214,7 @@ private fun SongRowMini(
                 .weight(1f)
                 .padding(end = 4.dp)
         ) {
-            Text(
-                text = song.displayName(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleSmall
-            )
+            SongTitle(song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleSmall)
             Text(
                 text = subtitle,
                 maxLines = 1,
@@ -267,7 +264,7 @@ internal fun SongRowMiniMenu(
 ) {
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss
@@ -359,7 +356,7 @@ private fun NeteasePlaylistFavoriteMenu(
     onShowSnackbar: (String) -> Unit
 ) {
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     DropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismiss
@@ -404,6 +401,7 @@ private fun NeteasePlaylistFavoriteMenu(
                 }
             }
         )
+        ModMenuItems(playlist.modSubject(), onDismiss)
     }
 }
 

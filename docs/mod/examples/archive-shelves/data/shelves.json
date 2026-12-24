@@ -1,0 +1,6 @@
+[
+  { "key": "netlabels", "query": "collection:netlabels" },
+  { "key": "etree", "query": "collection:etree" },
+  { "key": "georgeblood", "query": "collection:georgeblood" },
+  { "key": "librivoxaudio", "query": "collection:librivoxaudio" }
+]

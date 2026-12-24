@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -50,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.material3.LocalTextStyle
@@ -69,10 +69,10 @@ internal fun HomeTitleBar(
     gridSpec: HomeGridSpec,
     scrollBehavior: TopAppBarScrollBehavior,
     actions: @Composable RowScope.() -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inset: Dp = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
 ) {
     val state = scrollBehavior.state
-    val inset = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
     NeriLargeTopAppBar(
         title = { HomeTitle(title, Modifier.padding(start = (inset - TopAppBarTitleInset).coerceAtLeast(0.dp))) },
         modifier = modifier,
@@ -80,13 +80,25 @@ internal fun HomeTitleBar(
         scrollBehavior = scrollBehavior,
         windowInsets = WindowInsets(0)
     )
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        HomeGreetingLine(
-            text = rememberHomeGreeting(),
-            collapsedFraction = { state.collapsedFraction },
-            modifier = Modifier.widthIn(max = 1240.dp).padding(horizontal = inset)
-        )
-    }
+    // 大标题始终靠左，问候跟着它，超宽窗口里也不单独居中
+    HomeGreetingLine(
+        text = rememberHomeGreeting(),
+        collapsedFraction = { state.collapsedFraction },
+        modifier = Modifier.padding(horizontal = inset)
+    )
+}
+
+/** 每次打开应用随机选一句，转屏时不换 */
+@Composable
+internal fun rememberHomeTitle(): String {
+    val options = listOf(
+        stringResource(CoreCommonR.string.app_name),
+        stringResource(CoreCommonR.string.home_title_brand_loud),
+        stringResource(CoreCommonR.string.home_title_brand_wave),
+        stringResource(CoreCommonR.string.home_title_brand_call)
+    ).distinct()
+    val seed = rememberSaveable { (0..Int.MAX_VALUE).random() }
+    return options[seed % options.size]
 }
 
 /** 装饰的大小跟着标题字号走，标题栏收起时一起变小 */

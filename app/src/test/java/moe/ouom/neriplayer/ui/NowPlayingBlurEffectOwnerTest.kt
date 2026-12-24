@@ -110,13 +110,13 @@ class NowPlayingBlurEffectOwnerTest {
         )
         val request = nowPlayingBlurPreloadRequest(currentFrame, listOf(neighborCover))
         val visibleNeighbor = nowPlayingBackdropFrame(
-            NowPlayingOverlayCover(neighbor.coverUrl, neighbor.playbackVisualKey(), neighbor, 3_049, refresh),
+            NowPlayingOverlayCover(neighbor.coverUrl, neighbor.playbackVisualKey(), neighbor, 166, refresh),
             background, NowPlayingBlurState(), true
         )
 
-        assertEquals(3_049, neighborCover.assetRefreshKey)
+        assertEquals(166, neighborCover.assetRefreshKey)
         assertEquals(
-            "3049:${neighborCover.songKey}:https://example.com/next",
+            "166:${neighborCover.songKey}:https://example.com/next",
             request.covers.single().assetVersion
         )
         assertEquals(visibleNeighbor.assetVersion, request.covers.single().assetVersion)
@@ -135,16 +135,15 @@ class NowPlayingBlurEffectOwnerTest {
                 listOf(nowPlayingBlurNeighborCover(currentCover, neighbor, neighbor.coverUrl, 12))
             )
         )
-        for (changedRefresh in listOf(refresh.copy(foregroundToken = 4), refresh.copy(rootGeneration = 6))) {
-            val changedCover = currentCover.copy(assetRefresh = changedRefresh)
-            assertNotEquals(
-                request,
-                nowPlayingBlurPreloadRequest(
-                    currentFrame,
-                    listOf(nowPlayingBlurNeighborCover(changedCover, neighbor, neighbor.coverUrl, 11))
-                )
-            )
-        }
+        fun neighborKey(changed: NowPlayingCoverAssetRefresh, coverUrl: String?) = nowPlayingBlurNeighborCover(
+            currentCover.copy(assetRefresh = changed), neighbor, coverUrl, 11
+        ).assetRefreshKey
+        val resumed = refresh.copy(foregroundToken = 4)
+        assertEquals("returning to the app must not blur an online cover again", 166, neighborKey(resumed, neighbor.coverUrl))
+        assertNotEquals(neighborKey(refresh, "content://cover/2"), neighborKey(resumed, "content://cover/2"))
+        assertNotEquals(166, neighborKey(refresh.copy(rootGeneration = 6), neighbor.coverUrl))
+        assertEquals(4, currentCover.copy(assetRefresh = resumed).retryKey)
+        assertEquals(0, currentCover.copy(assetRefresh = null).retryKey)
     }
 
     @Test

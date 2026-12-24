@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.platform.youtube.api.auth.YouTubeCookieSupport
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.platform.youtube.api.auth.parseCookieHeader
 import moe.ouom.neriplayer.network.security.matchesRootDomain
+import okhttp3.HttpUrl
 
 const val YOUTUBE_MUSIC_MEDIA_URI_SCHEME: String = "ytmusic"
 private const val YOUTUBE_MUSIC_MEDIA_URI_HOST: String = "video"
@@ -108,13 +109,13 @@ fun isTrustedYouTubeHost(host: String?): Boolean {
 }
 
 /**
- * 共享 OkHttp 拦截器要不要按 YouTube 页面请求改写 Cookie 等请求头
+ * 共享 OkHttp 拦截器要不要按 YouTube 页面请求改写 Cookie 等请求头; 明文请求一律不带
  *
  * accounts.youtube.com 只接会话轮换, 轮换请求自己挑好了要带的 cookie;
  * 被改写成整份存档后, 响应里的新 *PSIDTS 还会先被拦截器落盘, 轮换方的快照随之作废
  */
-fun shouldApplyYouTubeRequestAuth(host: String?): Boolean {
-    return isTrustedYouTubeHost(host) && normalizeYouTubeHost(host) != YOUTUBE_ACCOUNTS_HOST
+fun shouldApplyYouTubeRequestAuth(url: HttpUrl): Boolean {
+    return url.isHttps && isTrustedYouTubeHost(url.host) && normalizeYouTubeHost(url.host) != YOUTUBE_ACCOUNTS_HOST
 }
 
 /**

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Prendre en charge l’accueil</string>
+    <string name="mod_permission_home_desc">Peut afficher sa propre page à la place de l’accueil, ou changer l’ordre des sections de l’accueil et en masquer certaines. Vous pouvez revenir à l’accueil de l’appli à tout moment</string>
+    <string name="mod_home_title">Accueil fourni par un mod</string>
+    <string name="mod_home_replaced">%1$s affiche sa propre page comme accueil. Les réglages ci-dessous sont conservés et serviront de nouveau dès que vous reviendrez à l’accueil de l’appli</string>
+    <string name="mod_home_arranged">%1$s décide de l’ordre des sections de l’accueil et peut en masquer. Celles que vous désactivez ci-dessous restent désactivées</string>
+    <string name="mod_home_free">L’accueil est actuellement celui de l’appli. Choisissez un mod pour lui confier l’accueil</string>
+    <string name="mod_home_own">Utiliser l’accueil de l’appli</string>
+    <string name="mod_home_returned">L’accueil de l’appli est de retour. Vous pouvez choisir à nouveau le mod dans les paramètres, sous « %1$s »</string>
+    <string name="mod_home_failed">%1$s n’a pas pu charger l’accueil</string>
+    <string name="mod_home_from">Accueil fourni par %1$s</string>
+    <string name="mod_home_settings">Paramètres de l’accueil</string>
+    <string name="mod_home_settings_of">Paramètres de %1$s</string>
+    <string name="mod_trace_home_sections">Consultation des sections de l’accueil</string>
+</resources>

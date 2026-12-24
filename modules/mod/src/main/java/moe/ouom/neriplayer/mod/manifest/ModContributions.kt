@@ -18,8 +18,66 @@ data class ModContributions(
     val menu: List<ModMenuItem> = emptyList(),
     val tasks: List<ModTask> = emptyList(),
     val server: ModServerSpec? = null,
-    val ui: ModUiContributions = ModUiContributions()
+    val audio: List<ModSoundNode> = emptyList(),
+    val live: ModLiveSpec? = null,
+    val ui: ModUiContributions = ModUiContributions(),
+    val gestures: List<ModGesture> = emptyList(),
+    val pages: List<ModPageSpec> = emptyList(),
+    val buttons: List<ModBarButton> = emptyList(),
+    val tabs: List<ModPageTab> = emptyList(),
+    val cards: List<ModCard> = emptyList(),
+    val home: ModHomeSpec? = null
 )
+
+/** 模组自己的一个页面。内容要打开以后才由脚本给出 */
+@Serializable
+data class ModPageSpec(val id: String, val title: String, val icon: ModIcon? = null, val description: String = "")
+
+/**
+ * 要打开的页面和交给它的参数。[playlist]、[album] 和 [artist] 不为空时打开的是自己音源里的那一个，
+ * [section] 是探索页或首页的一个分区完整的内容，只有应用自己会用
+ */
+@Serializable
+data class ModPageTarget(
+    val page: String = "",
+    val params: JsonObject = JsonObject(emptyMap()),
+    val playlist: JsonObject? = null,
+    val album: JsonObject? = null,
+    val artist: JsonObject? = null,
+    val section: JsonObject? = null
+) {
+    /** 应用自己画的页面，不需要模组有这一页 */
+    val isNative: Boolean get() = playlist != null || album != null || artist != null || section != null
+}
+
+/** 顶栏上的按钮。[page] 为空时由脚本处理点击；[badge] 是空文字时只显示一个小圆点 */
+@Serializable
+data class ModBarButton(
+    val id: String,
+    val place: String,
+    val title: String,
+    val icon: ModIcon? = null,
+    val badge: String? = null,
+    val page: ModPageTarget? = null
+)
+
+/** 直接显示一个页面的标签，[title] 省略时用页面的标题 */
+@Serializable
+data class ModPageTab(
+    val id: String, val place: String, val page: ModPageTarget, val title: String? = null, val icon: ModIcon? = null
+)
+
+/** 放在应用自己的页面里的一块，内容是 [page] 那一页的前面几块。[title] 为空时不写标题 */
+@Serializable
+data class ModCard(val id: String, val place: String, val page: ModPageTarget, val title: String? = null)
+
+/**
+ * 模组想要的首页。[page] 不为空时整页换成它，否则只是按 [order] 排一排应用自己的那些部分，再藏起 [hidden] 里的
+ *
+ * 部分的标识是普通文字，应用自己的和音源模组加的写在一起，不认识的不管
+ */
+@Serializable
+data class ModHomeSpec(val page: ModPageTarget? = null, val order: List<String> = emptyList(), val hidden: List<String> = emptyList())
 
 /** 应用开着的时候每隔 [hours] 小时做一次的事 */
 @Serializable
@@ -40,15 +98,50 @@ data class ModServerSpec(
     val routes: List<String> = emptyList()
 )
 
+/** 效果链里的一环。[values] 是脚本写了的参数，`mix` 和 `enabled` 也在里面，没写的用默认值 */
+@Serializable
+data class ModSoundNode(val id: String, val type: String, val values: Map<String, Float> = emptyMap())
+
+/**
+ * 想怎么听正在播放的声音。[waveform] 是波形要几个点，0 表示不要；[background] 为真时退到后台也听；
+ * [listener] 是脚本这次运行里第几次开始听，停了又用同样的选项听也是新的一次
+ */
+@Serializable
+data class ModLiveSpec(
+    val bands: Int = 32, val fps: Int = 20, val waveform: Int = 0, val background: Boolean = false, val listener: Int = 0
+) {
+    fun checked() = copy(bands = bands.coerceIn(1, 128), fps = fps.coerceIn(1, 30), waveform = waveform.coerceIn(0, 256))
+}
+
 @Serializable
 data class ModSourceSpec(
     val name: String,
     val qualities: List<String> = emptyList(),
     val methods: List<String> = emptyList(),
-    val login: ModLoginSpec? = null
+    val login: ModLoginSpec? = null,
+    val icon: ModIcon? = null,
+    /** [qualities] 里由模组自己命名的那些，四个通用的档位不在里面 */
+    val levels: List<ModQualityLevel> = emptyList(),
+    /** 能搜哪几类，空的就是只能搜歌 */
+    val kinds: List<ModListKind> = emptyList(),
+    /** 探索页的分类 */
+    val tags: List<ModSourceTag> = emptyList(),
+    /** 哪些网站的链接归这个模组认 */
+    val linkHosts: List<String> = emptyList()
 ) {
     fun supports(method: String): Boolean = method in methods
 }
+
+/** 模组自己的音质档位，排在前面的低。[like] 是四个通用档位里最接近的一个 */
+@Serializable
+data class ModQualityLevel(val id: String, val title: String, val detail: String? = null, val like: String? = null)
+
+/** 一类内容。[type] 是 songs、albums、artists 或 playlists，[title] 为空时用应用自己的叫法 */
+@Serializable
+data class ModListKind(val id: String, val title: String? = null, val type: String = id)
+
+@Serializable
+data class ModSourceTag(val id: String, val title: String)
 
 /** 填表、扫码和网页三种登录方式可以只提供一种，也可以都有，由用户挑 */
 @Serializable
@@ -83,12 +176,17 @@ data class ModLoginField(
 @Serializable
 data class LxSourceSpec(val name: String = "", val qualities: List<String> = emptyList())
 
-/** [sources] 为空时每首歌的菜单里都有，否则只出现在来自这些平台或模组的歌上 */
+/** [sources] 为空时每首歌的菜单里都有，否则只出现在来自这些平台或模组的歌上。[targets] 是在哪几种东西的菜单里 */
 @Serializable
 data class ModMenuItem(
-    val id: String, val title: String, val icon: ModIcon? = null, val sources: List<String> = emptyList()
+    val id: String, val title: String, val icon: ModIcon? = null, val sources: List<String> = emptyList(),
+    val targets: List<String> = listOf(ModSubject.SONG)
 ) {
     fun appliesTo(source: String): Boolean = sources.isEmpty() || source in sources
+
+    /** 一次选了很多首时来源可能不止一个，只要有一首对得上就算 */
+    fun appliesTo(subject: ModSubject): Boolean =
+        subject.kind in targets && (sources.isEmpty() || subject.sources.any(sources::contains))
 }
 
 @Serializable
@@ -98,6 +196,7 @@ data class ModUiContributions(
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
     val theme: ModTheme? = null,
+    val coverMotion: ModCoverMotion? = null,
     val schedule: List<ModScheduledLayer> = emptyList()
 )
 
@@ -113,7 +212,8 @@ data class ModScheduledLayer(
     val effects: Map<String, ModEffect> = emptyMap(),
     val texts: Map<String, Map<String, String>> = emptyMap(),
     val icons: Map<String, ModIcon> = emptyMap(),
-    val theme: ModTheme? = null
+    val theme: ModTheme? = null,
+    val coverMotion: ModCoverMotion? = null
 ) {
     /** [today] 的格式是 `yyyy-MM-dd` */
     fun isActive(today: String): Boolean = dates.any { today in it }
@@ -139,6 +239,36 @@ data class ModTheme(val color: String, val followCover: Boolean = false) {
         val HEX = Regex("[0-9A-F]{6}")
     }
 }
+
+/**
+ * 换歌时播放页的封面怎样过渡
+ *
+ * [poses] 有内容时按它画，否则用 [style] 说的那一套。[always] 为假时只管手指拖动，为真时按按钮和自动切歌也这样过渡
+ */
+@Serializable
+data class ModCoverMotion(
+    val style: String? = null,
+    val always: Boolean = false,
+    val stiffness: Float? = null,
+    val damping: Float? = null,
+    val top: String? = null,
+    val poses: List<ModCoverPose> = emptyList()
+)
+
+/** 封面离中间 [at] 张远时的样子，1 是后一首，-1 是前一首。[x]、[y] 以封面的边长为单位 */
+@Serializable
+data class ModCoverPose(
+    val at: Float,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val scale: Float = 1f,
+    val rotate: Float = 0f,
+    val rotateX: Float = 0f,
+    val rotateY: Float = 0f,
+    val alpha: Float = 1f,
+    val pivotX: Float = 0.5f,
+    val pivotY: Float = 0.5f
+)
 
 /** 省略的字段保持应用默认值。[shader] 为空时只调整内置背景的参数 */
 @Serializable

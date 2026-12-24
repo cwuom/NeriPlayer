@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">ANR terdeteksi sebelumnya</string>
     <string name="startup_crash_report_desc">Aplikasi mogok atau macet terakhir kali. Berikut sebagian log.\nFile: %1$s</string>
     <string name="startup_crash_report_truncated">Menampilkan 64 KB pertama. Salin atau ekspor untuk log lengkap.</string>
+    <string name="storage_full_not_saved">Perubahan tidak disimpan: penyimpanan penuh.</string>
     <string name="safe_mode_title">Mode aman</string>
     <string name="safe_mode_subtitle">Aplikasi mogok atau macet terakhir kali, jadi dibuka dalam mode aman.</string>
+    <string name="safe_mode_database_newer">Data Anda disimpan oleh versi aplikasi yang lebih baru. Tidak ada yang hilang: pasang versi terbaru untuk membukanya.</string>
+    <string name="safe_mode_database_unreadable">Data lokal belum bisa dibaca. Tidak ada yang dihapus. Mulai ulang ponsel, atau ekspor log dan laporkan masalahnya.</string>
     <string name="safe_mode_component_lock">Hanya log, ekspor, reset login dan setelan, serta buka normal yang tersedia.</string>
     <string name="safe_mode_log_preview">Pratinjau log keluar tidak normal</string>
     <string name="safe_mode_log_file">File log: %1$s</string>

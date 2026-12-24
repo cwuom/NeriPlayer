@@ -20,8 +20,11 @@
     <string name="startup_crash_report_title_anr">ตรวจพบ ANR ครั้งก่อน</string>
     <string name="startup_crash_report_desc">ครั้งก่อนแอปขัดข้องหรือค้าง นี่คือบันทึกบางส่วน\nไฟล์: %1$s</string>
     <string name="startup_crash_report_truncated">แสดง 64 KB แรก คัดลอกหรือส่งออกเพื่อดูบันทึกเต็ม</string>
+    <string name="storage_full_not_saved">พื้นที่จัดเก็บเต็ม การเปลี่ยนแปลงล่าสุดไม่ได้บันทึก</string>
     <string name="safe_mode_title">เซฟโหมด</string>
     <string name="safe_mode_subtitle">ครั้งก่อนแอปขัดข้องหรือค้าง จึงเริ่มในเซฟโหมด</string>
+    <string name="safe_mode_database_newer">ข้อมูลของคุณบันทึกด้วยแอปเวอร์ชันใหม่กว่า ไม่มีอะไรหาย ติดตั้งเวอร์ชันล่าสุดเพื่อเปิดข้อมูล</string>
+    <string name="safe_mode_database_unreadable">ตอนนี้อ่านข้อมูลในเครื่องไม่ได้ ไม่มีอะไรถูกลบ รีสตาร์ทโทรศัพท์ หรือส่งออกบันทึกแล้วรายงานปัญหา</string>
     <string name="safe_mode_component_lock">ใช้ได้เฉพาะบันทึก การส่งออก การรีเซ็ตการเข้าสู่ระบบและการตั้งค่า และการเริ่มแบบปกติ</string>
     <string name="safe_mode_log_preview">ตัวอย่างบันทึกการปิดผิดปกติ</string>
     <string name="safe_mode_log_file">ไฟล์บันทึก: %1$s</string>

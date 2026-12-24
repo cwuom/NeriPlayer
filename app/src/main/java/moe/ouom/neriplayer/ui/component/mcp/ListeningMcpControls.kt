@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () -> Unit) {
@@ -68,7 +69,7 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
         .collectAsStateWithLifecycle(initialValue = false)
     val status by ListeningMcpService.status.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val address = status.address
     var port by rememberSaveable(stored) { mutableStateOf(stored?.toString().orEmpty()) }
     val validPort = port.toIntOrNull()?.takeIf { it in 1..65535 }
@@ -126,7 +127,7 @@ private class McpTokenActions(val busy: Boolean, val message: Int, val run: (res
 @Composable
 private fun rememberTokenActions(): McpTokenActions {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableIntStateOf(0) }
     return McpTokenActions(busy, message) { reset, onToken ->
@@ -270,11 +271,15 @@ internal val ACTION_TEXTS = mapOf(
     "mod_edit" to R.string.mcp_action_edit,
     "mod_run" to R.string.mcp_action_run,
     "mod_logs" to R.string.mcp_action_logs,
+    "mod_trace" to R.string.mcp_action_trace,
     "mod_api" to R.string.mcp_action_api,
     "mod_icon" to R.string.mcp_action_icon,
     "mod_texts" to R.string.mcp_action_texts,
     "mod_undo" to R.string.mcp_action_undo,
     "mod_preview" to R.string.mcp_action_preview,
     "mod_settings" to R.string.mcp_action_settings,
-    "mod_storage" to R.string.mcp_action_storage
+    "mod_storage" to R.string.mcp_action_storage,
+    "mod_files" to R.string.mod_mcp_files,
+    "mod_rename_file" to R.string.mod_mcp_rename_file,
+    "mod_delete_file" to R.string.mod_mcp_delete_file
 )

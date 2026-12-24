@@ -1,0 +1,20 @@
+//zh 频谱有 64 个点，从左到右是低音到高音：.r 是现在有多响，.g 是最近的最高点，都是 0 到 1
+//en The spectrum has 64 points from bass on the left to treble on the right: .r is how loud it is now, .g the recent peak, both 0 to 1
+uniform float2 resolution;
+uniform half4 accent;
+uniform shader spectrum;
+
+const float BARS = 32.0;
+
+half4 main(float2 position) {
+    float cell = resolution.x / BARS;
+    float column = floor(position.x / cell) + 0.5;
+    float heard = spectrum.eval(float2(column / BARS * 64.0, 0.5)).r;
+    //zh TODO: 换成你的样子，0.2 是最高的柱子占多少，0.25 是柱子的粗细
+    //en TODO: make it your own, 0.2 is how high the tallest bar gets, 0.25 how thick the bars are
+    float top = heard * 0.2 * resolution.y;
+    float up = resolution.y - position.y;
+    float away = length(float2(position.x - column * cell, max(up - top, 0.0)));
+    float a = clamp(cell * 0.25 - away + 0.5, 0.0, 1.0);
+    return half4(accent.rgb, 1.0) * half(a);
+}

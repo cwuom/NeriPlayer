@@ -5,7 +5,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.common.io.writeUtf8Atomically
-import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 
 /** Compatibility adapter for code that still names the old Room store. */
@@ -47,7 +47,10 @@ internal class ManagedDownloadSnapshotRoomStore(
                 ManagedDownloadSnapshotJsonCodec.write(writer, cacheKey, snapshot)
             }
             true
-        } catch (error: IOException) {
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 数据库写满抛的是运行时异常，索引可以重建，不能让它带走进程
             NPLogger.w(TAG, "写入下载索引缓存失败: ${error.message}", error)
             false
         }

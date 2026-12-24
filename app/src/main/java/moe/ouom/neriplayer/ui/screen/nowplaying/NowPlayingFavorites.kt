@@ -7,7 +7,6 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -21,6 +20,7 @@ import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal val LocalNowPlayingFavorite = compositionLocalOf<NowPlayingFavoriteState?> { null }
 
@@ -100,7 +100,7 @@ private fun rememberNowPlayingNeteaseFavorite(
     val sync = remember { AppContainer.neteaseFavoriteSync }
     val target by AppContainer.settingsRepo.favoriteTargetFlow.collectAsStateWithLifecycle(FavoriteTarget.LOCAL)
     val favorites by sync.favorites.collectAsStateWithLifecycle(null)
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var updating by remember { mutableStateOf(false) }
     val id = remember(song) { song?.let(FavoritesPlaylist::originalNeteaseSongId) }
     if (!available || song == null || id == null || target == FavoriteTarget.LOCAL) return null
