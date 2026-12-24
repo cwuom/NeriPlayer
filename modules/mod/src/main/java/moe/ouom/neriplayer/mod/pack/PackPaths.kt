@@ -68,6 +68,9 @@ object PackPaths {
         return "../".repeat(here.size - shared).ifEmpty { "./" } + there.drop(shared).joinToString("/")
     }
 
+    /** 把 [path] 写进代码时用哪种引号。路径里可能有单引号和反引号，但没有双引号和反斜杠，所以 [wanted] 包不住时换成双引号 */
+    fun quoteFor(path: String, wanted: Char = '\''): Char = if (wanted in path || wanted == '`' && "\${" in path) '"' else wanted
+
     /** 路径哪里不对，没有问题时为空。文字写给开发者看 */
     fun problemOf(path: String): String? {
         val segments = path.split('/')
