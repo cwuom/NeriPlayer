@@ -106,6 +106,88 @@ class SystemMixedPlaybackGuardTest {
     }
 
     @Test
+    fun `an app that starts in the first second is noticed`() {
+        port.playing = true
+        guard.beforePlaybackStart(playWhenReady = false)
+        playWhenReady()
+        idle(200)
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `an app that starts while the first song is still loading is noticed`() {
+        sounds(OTHER)
+        guard.beforePlaybackStart(playWhenReady = false)
+        playWhenReady()
+        sounds()
+        idle(3_000)
+        sounds(OTHER)
+        settle()
+        assertEquals(0, port.pauses)
+
+        port.playing = true
+        sounds(OWN, OTHER)
+        guard.onIsPlayingChanged(true)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `mixed playback turned off while playing takes effect at once`() {
+        port.mixed = true
+        startMusic()
+        port.mixed = false
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `turning mixed playback off asks an app that already plays along to stop`() {
+        port.mixed = true
+        startMusic()
+        guard.beforePlayerTakesFocus()
+        sounds(OWN, OTHER)
+        settle()
+        guard.beforePlayerTakesFocus()
+        assertNull(audio.lastAudioFocusRequest)
+
+        port.mixed = false
+        guard.beforePlayerTakesFocus()
+        assertEquals(AudioAttributes.USAGE_UNKNOWN, audio.lastAudioFocusRequest.audioFocusRequest.audioAttributes.usage)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
+    fun `nobody is asked to stop when the music plays alone`() {
+        startMusic()
+        guard.beforePlayerTakesFocus()
+        assertNull(audio.lastAudioFocusRequest)
+    }
+
+    @Test
+    fun `the system switch turned on while playing takes effect at once`() {
+        systemMultiSound(false)
+        startMusic()
+        systemMultiSound(true)
+        sounds(OWN, OTHER)
+        settle()
+        assertEquals(1, port.pauses)
+    }
+
+    @Test
+    fun `our own silent sound is not taken for another app`() {
+        startMusic()
+        port.anchors = 1
+        sounds(OWN, OWN)
+        settle()
+        assertEquals(0, port.pauses)
+    }
+
+    @Test
     fun `an app that starts while the song is buffering pauses it once it sounds`() {
         startMusic()
         port.playing = false
@@ -188,16 +270,20 @@ class SystemMixedPlaybackGuardTest {
             val real = PlayerManagerSystemMixedPlaybackPort
             assertFalse(real.allowsMixedPlayback())
             assertTrue(real.isPlaying())
-            assertEquals(1 + BackgroundAudioAnchor.playingCount, real.ownMediaPlaybackCount())
+            assertEquals(1, real.playerSoundCount())
+            assertEquals(BackgroundAudioAnchor.playingCount, real.silentAnchorCount())
         }
     }
 
     private fun startMusic(vararg usages: Int = intArrayOf(OWN)) {
         port.playing = true
-        guard.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+        playWhenReady()
         sounds(*usages)
         settle()
     }
+
+    private fun playWhenReady() =
+        guard.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
 
     private fun stopMusic() {
         port.playing = false
@@ -218,12 +304,14 @@ class SystemMixedPlaybackGuardTest {
 
     private inner class FakePort : SystemMixedPlaybackPort {
         var mixed = false
+        var anchors = 0
         var playing = false
         var pauses = 0
 
         override fun allowsMixedPlayback() = mixed
         override fun isPlaying() = playing
-        override fun ownMediaPlaybackCount() = 1
+        override fun playerSoundCount() = 1
+        override fun silentAnchorCount() = anchors
         override fun pauseForOtherApp() {
             pauses++
             stopMusic()

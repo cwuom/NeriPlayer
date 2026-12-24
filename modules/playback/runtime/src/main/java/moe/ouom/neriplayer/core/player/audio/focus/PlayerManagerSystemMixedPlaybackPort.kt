@@ -11,10 +11,10 @@ internal object PlayerManagerSystemMixedPlaybackPort : SystemMixedPlaybackPort {
 
     override fun isPlaying(): Boolean = PlayerManager.isPlayerInitialized() && PlayerManager.player.isPlaying
 
-    override fun ownMediaPlaybackCount(): Int = playerTrackCount() + BackgroundAudioAnchor.playingCount
+    override fun silentAnchorCount(): Int = BackgroundAudioAnchor.playingCount
 
     // USB 独占直接写设备，不占用系统的播放列表
-    private fun playerTrackCount(): Int {
+    override fun playerSoundCount(): Int {
         val path = UsbExclusiveAudioPathTracker.state.value.effectivePath
         return if (path == UsbExclusiveAudioPathState.EFFECTIVE_NATIVE_USB) 0 else 1
     }

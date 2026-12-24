@@ -3,9 +3,11 @@
 package moe.ouom.neriplayer.core.player.audio.focus
 
 import android.app.Application
+import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.NoSampleRenderer
@@ -94,6 +96,33 @@ class SystemOutputAudioFocusTest {
             player.settle()
             assertEquals(Player.PLAYBACK_SUPPRESSION_REASON_NONE, player.playbackSuppressionReason)
             assertTrue(player.playWhenReady)
+        }
+    }
+
+    @Test
+    fun `turning mixed playback off stops other apps before the player takes focus`() = withPlayingPlayer { player ->
+        Settings.System.putInt(application.contentResolver, "multi_sounds_play", 1)
+        val guard = SystemMixedPlaybackGuard(application, PlayerManagerSystemMixedPlaybackPort)
+        PlayerManager.runtimeSession.startSystemMixedPlaybackGuard(guard)
+        try {
+            withMixedPlayback {
+                PlayerManager.applyAudioFocusPolicyOnMainThread()
+                player.settle()
+                guard.onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
+            }
+            val media = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            audioManager.setActivePlaybackConfigurationsFor(listOf(media, media))
+
+            PlayerManager.applyAudioFocusPolicyOnMainThread()
+            player.settle()
+
+            val asked = audioManager.lastAbandonedAudioFocusRequest
+            assertEquals(AudioAttributes.USAGE_UNKNOWN, asked.audioAttributes.usage)
+            val held = audioManager.lastAudioFocusRequest.audioFocusRequest
+            assertEquals(AudioAttributes.USAGE_MEDIA, held.audioAttributes.usage)
+            assertTrue(player.playWhenReady)
+        } finally {
+            PlayerManager.runtimeSession.stopSystemMixedPlaybackGuard()
         }
     }
 

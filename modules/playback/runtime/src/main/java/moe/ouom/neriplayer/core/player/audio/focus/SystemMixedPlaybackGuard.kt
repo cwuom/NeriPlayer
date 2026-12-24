@@ -15,8 +15,10 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 internal interface SystemMixedPlaybackPort {
     fun allowsMixedPlayback(): Boolean
     fun isPlaying(): Boolean
-    /** 本应用此刻占用的媒体声音数，系统给出的播放列表不带应用信息，只能按数量扣掉自己 */
-    fun ownMediaPlaybackCount(): Int
+    /** 播放器出声时占用的媒体声音数；系统给出的播放列表不带应用信息，只能按数量扣掉自己 */
+    fun playerSoundCount(): Int
+    /** 后台保活用的静音，播放器没出声时也在列表里 */
+    fun silentAnchorCount(): Int
     fun pauseForOtherApp()
 }
 
@@ -40,15 +42,29 @@ internal class SystemMixedPlaybackGuard(
 
     private var watching = false
     private var lastMediaCount = 0
-    /** 播放稳定后别的应用已有的媒体声音数；这些应用不肯让出声音，不能因为它们反复暂停 */
-    private var toleratedOthers: Int? = null
+    /** 开始播放时别的应用已有的媒体声音数，之后只随它们停下而减少；不肯让出声音的应用不能让音乐反复暂停 */
+    private var toleratedOthers = 0
+    private var othersBeforeStart: Int? = null
     private var stoppedAtMs: Long? = null
     private var yielding = false
 
     /** 播放器申请焦点之前调用；播放器已经持有焦点时再申请，会让它自己停下来 */
     fun beforePlaybackStart(playWhenReady: Boolean) {
-        if (playWhenReady || stoppedJustNow() || !shouldGuard()) return
-        if (activeMediaCount() == 0) return
+        if (playWhenReady || !systemCanHideFocusLoss()) return
+        // 播放器还没出声，此刻的声音都来自别的应用
+        val others = othersWhileSilent(activeMediaCount())
+        othersBeforeStart = others
+        if (others > 0 && !stoppedJustNow() && shouldGuard()) askOtherAppsToStop()
+    }
+
+    /** 播放途中关掉混音，播放器即将第一次申请焦点时调用 */
+    fun beforePlayerTakesFocus() {
+        if (!watching || !shouldGuard()) return
+        val own = if (port.isPlaying()) port.playerSoundCount() else 0
+        if (othersWhileSilent(activeMediaCount()) > own) askOtherAppsToStop()
+    }
+
+    private fun askOtherAppsToStop() {
         // 系统只对媒体用途的申请不发通知，不写明用途的申请仍会让别的应用停下
         val attributes = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_UNKNOWN)
@@ -60,7 +76,7 @@ internal class SystemMixedPlaybackGuard(
             .build()
         val result = audioManager.requestAudioFocus(request)
         audioManager.abandonAudioFocusRequest(request)
-        NPLogger.i(TAG, "asked other apps to stop before playback, result=$result")
+        NPLogger.i(TAG, "asked other apps to stop, result=$result")
     }
 
     override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
@@ -74,11 +90,14 @@ internal class SystemMixedPlaybackGuard(
     fun stop() = stopWatching()
 
     private fun startWatching() {
-        if (watching || !shouldGuard()) return
-        // 切歌时会短暂停一下，这期间冒出来的声音仍要算作别的应用新开始的
-        if (!stoppedJustNow()) toleratedOthers = null
-        watching = true
+        // 播放途中也可能打开系统开关或关掉混音，所以先一直记着数量，要暂停时再看开关
+        if (watching || !systemCanHideFocusLoss()) return
         lastMediaCount = activeMediaCount()
+        // 切歌时会短暂停一下，这期间冒出来的声音仍要算作别的应用新开始的
+        if (!stoppedJustNow()) toleratedOthers = othersBeforeStart ?: Int.MAX_VALUE
+        lowerTolerated(othersWhileSilent(lastMediaCount))
+        othersBeforeStart = null
+        watching = true
         audioManager.registerAudioPlaybackCallback(callback, handler)
         scheduleCheck()
     }
@@ -95,6 +114,7 @@ internal class SystemMixedPlaybackGuard(
     private fun onMediaCountChanged(count: Int) {
         if (count == lastMediaCount) return
         lastMediaCount = count
+        lowerTolerated(othersWhileSilent(count))
         scheduleCheck()
     }
 
@@ -106,20 +126,30 @@ internal class SystemMixedPlaybackGuard(
     private fun checkOtherApps() {
         // 缓冲时自己的声音也停着，数量对不上，等真正出声后再看
         if (!watching || !port.isPlaying()) return
-        val others = (activeMediaCount() - port.ownMediaPlaybackCount()).coerceAtLeast(0)
+        val others = (othersWhileSilent(activeMediaCount()) - port.playerSoundCount()).coerceAtLeast(0)
         val tolerated = toleratedOthers
         toleratedOthers = others
-        if (tolerated == null || others <= tolerated || !shouldGuard()) return
+        if (others <= tolerated || !shouldGuard()) return
         NPLogger.i(TAG, "pause because another app started playing, others=$others before=$tolerated")
         yielding = true
         port.pauseForOtherApp()
     }
 
-    private fun shouldGuard(): Boolean = !port.allowsMixedPlayback() && systemHidesFocusLoss()
+    private fun lowerTolerated(others: Int) {
+        toleratedOthers = minOf(toleratedOthers, others)
+    }
 
-    private fun systemHidesFocusLoss(): Boolean = runCatching {
-        Settings.System.getInt(context.contentResolver, MULTI_SOUNDS_PLAY, 0) == 1
-    }.getOrDefault(false)
+    private fun othersWhileSilent(mediaCount: Int): Int =
+        (mediaCount - port.silentAnchorCount()).coerceAtLeast(0)
+
+    private fun shouldGuard(): Boolean = !port.allowsMixedPlayback() && systemSwitch() == "1"
+
+    /** 没有这个开关的系统会照常通知失去焦点，用不着盯着播放列表 */
+    private fun systemCanHideFocusLoss(): Boolean = systemSwitch() != null
+
+    private fun systemSwitch(): String? = runCatching {
+        Settings.System.getString(context.contentResolver, MULTI_SOUNDS_PLAY)
+    }.getOrNull()
 
     private fun stoppedJustNow(): Boolean =
         stoppedAtMs?.let { SystemClock.elapsedRealtime() - it < SETTLE_MS } == true
