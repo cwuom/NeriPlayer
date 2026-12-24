@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">暂无个人预设。可在「设置 → 音效与倍速」中保存自己的音效。</string>
+    <string name="audio_quick_speed_lan">局域网一起听期间，倍速由房间统一控制。</string>
+    <string name="audio_quick_speed_hires">32-bit 高解析输出生效时，倍速调节不起作用。</string>
+    <string name="audio_quick_cast">这些设置仅影响本机播放，不会改变投送设备的声音。</string>
     <!-- Page -->
     <string name="settings_audio_effects_title">音效与倍速</string>
     <string name="settings_audio_effects_desc">预设音效、均衡器、扬声器优化、声场与倍速</string>

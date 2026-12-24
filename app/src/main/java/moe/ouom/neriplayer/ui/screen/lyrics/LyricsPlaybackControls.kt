@@ -182,6 +182,7 @@ internal fun LyricsActionToolbar(
             .windowInsetsPadding(WindowInsets.navigationBars)
             .testTag("lyricsScreenActionToolbar")
     ) {
+        actions.FitToWidth(maxWidth)
         val toolbarLayout = resolvePlaybackActionToolbarLayout(
             availableWidth = maxWidth,
             preferredHorizontalPadding = if (layout.tabletLandscape) 18.dp else 16.dp,

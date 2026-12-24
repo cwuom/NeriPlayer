@@ -5,8 +5,11 @@ import android.media.AudioManager
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -50,6 +53,7 @@ class PlaybackToolbarButtonsTest {
         onAddToPlaylist = { calls += "add" },
         onShare = { calls += "share" },
         onHiddenKaraokePanel = { calls += "karaoke" },
+        onAudioPanel = { calls += it.name },
         onLyrics = if (lyricsAvailable) ({ calls += "lyrics" }) else null
     )
 
@@ -77,6 +81,36 @@ class PlaybackToolbarButtonsTest {
         assertEquals(listOf("queue", "lyrics", "volume", "share"), calls)
         standaloneListenTogether().assertDoesNotExist()
         rule.onNodeWithTag("nowPlayingLyricsAction").assertDoesNotExist()
+    }
+
+    @Test
+    fun audioButtonsOpenTheirOwnPanelAndOnlyUnpinnedActionsAppearInMore() {
+        val speed = PlaybackToolbarItem.SPEED
+        val effects = PlaybackToolbarItem.AUDIO_EFFECTS
+        val toolbar = actions(PlaybackToolbarItem.entries)
+        val width = mutableStateOf(256.dp)
+        rule.setContent {
+            MaterialTheme {
+                Column {
+                    toolbar.FitToWidth(width.value)
+                    Row(Modifier.width(width.value)) {
+                        PlaybackToolbarButtons(toolbar, 18.dp, Color.Red, Color.Black, equalWidth = true)
+                    }
+                    HiddenPlaybackToolbar(toolbar) { after -> calls += "dismiss"; after() }
+                }
+            }
+        }
+        button(speed).performClick()
+        button(effects).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(speed.titleRes)).assertDoesNotExist()
+        rule.onNodeWithText(context.getString(effects.titleRes)).performClick()
+        width.value = 320.dp
+        button(effects).performClick()
+        rule.onNodeWithText(context.getString(effects.titleRes)).assertDoesNotExist()
+        rule.runOnIdle {
+            toolbar.withoutItems().action(speed)()
+            assertEquals(listOf("SPEED", "dismiss", "EFFECTS", "EFFECTS", "SPEED"), calls)
+        }
     }
 
     @Test
@@ -153,7 +187,11 @@ class PlaybackToolbarButtonsTest {
         val items = PlaybackToolbarItem.entries - PlaybackToolbarItem.LYRICS
         val explained = mutableListOf<Int>()
         val toolbar = actions(items, previewNotice = { explained += it }, sleepTimerActive = { false })
-        rule.setContent { Row { PlaybackToolbarButtons(toolbar, 20.dp, Color.Red, Color.Black) } }
+        rule.setContent {
+            Row(Modifier.fillMaxWidth()) {
+                PlaybackToolbarButtons(toolbar, 20.dp, Color.Red, Color.Black, equalWidth = true)
+            }
+        }
         items.forEach { item ->
             val target = if (item == PlaybackToolbarItem.TIMER) {
                 rule.onNodeWithContentDescription(context.getString(CoreCommonR.string.sleep_timer_short))

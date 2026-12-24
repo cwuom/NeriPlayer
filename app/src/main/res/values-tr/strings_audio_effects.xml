@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Henüz kişisel ön ayar yok. Ayarlar → Ses efektleri ve hız bölümünde bir ön ayar kaydedebilirsiniz.</string>
+    <string name="audio_quick_speed_lan">Yerel ağda birlikte dinlerken oynatma hızını oda belirler.</string>
+    <string name="audio_quick_speed_hires">32 bit yüksek çözünürlüklü çıkış etkinken oynatma hızındaki değişiklikler uygulanmaz.</string>
+    <string name="audio_quick_cast">Bu ayarlar yalnızca bu cihaz için geçerlidir ve yayını alan cihazın sesini değiştirmez.</string>
     <string name="settings_audio_effects_title">Ses efektleri ve hız</string>
     <string name="settings_audio_effects_desc">Hazır ayarlar, ekolayzer, hoparlör ayarı, ses sahnesi ve hız</string>
     <string name="audio_effects_master">Ses efektlerini aç</string>

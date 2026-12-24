@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Nessun preset personale. Puoi salvarne uno in Impostazioni → Effetti audio e velocità.</string>
+    <string name="audio_quick_speed_lan">Durante l’ascolto condiviso in rete locale, la stanza controlla la velocità di riproduzione.</string>
+    <string name="audio_quick_speed_hires">Le modifiche alla velocità di riproduzione non hanno effetto quando è attiva l’uscita ad alta risoluzione a 32 bit.</string>
+    <string name="audio_quick_cast">Queste impostazioni si applicano solo a questo dispositivo e non modificano il suono sul dispositivo ricevente.</string>
     <string name="settings_audio_effects_title">Effetti audio e velocità</string>
     <string name="settings_audio_effects_desc">Preset, equalizzatore, altoparlante, scena sonora e velocità</string>
     <string name="audio_effects_master">Attiva effetti sonori</string>

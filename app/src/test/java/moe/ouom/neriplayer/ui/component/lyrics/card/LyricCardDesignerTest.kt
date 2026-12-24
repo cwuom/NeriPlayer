@@ -2,16 +2,17 @@ package moe.ouom.neriplayer.ui.component.lyrics.card
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.view.View
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -39,18 +40,17 @@ import org.robolectric.shadows.ShadowLooper
 @Config(qualifiers = "w411dp-h900dp-mdpi")
 class LyricCardDesignerTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private var stored by mutableStateOf(LyricCardStyle())
     private val shared = mutableListOf<Bitmap>()
     private var backs = 0
-    private var open by mutableStateOf(true)
 
     private fun content(lines: Int) = LyricCardContent("Song", "Artist", List(lines) { LyricCardLine("A line", "一句") })
 
     private fun show(twoPane: Boolean = false, failShare: Boolean = false, lines: Int = 1) = composeRule.setContent {
-        if (open) LyricCardDesigner(
+        LyricCardDesigner(
             content = content(lines),
             coverUrl = null,
             initialStyle = stored,
@@ -83,22 +83,18 @@ class LyricCardDesignerTest {
     @Test
     fun `a change made right before leaving is kept`() {
         show()
-        val letter = composeRule.onNodeWithText(text(CoreCommonR.string.lyric_card_theme_letter)).performScrollTo()
-        composeRule.waitForIdle()
-        // 停住时钟，延时保存就不会先发生；滚动要在这之前做完，它靠时钟推进
+        val id = CoreCommonR.string.lyric_card_theme_letter
+        composeRule.onNodeWithText(text(id)).performScrollTo()
+        val selectLetter = click(id)
+        val host = composeRule.activity
         composeRule.mainClock.autoAdvance = false
-        letter.performClick()
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals(LyricCardStyle(), stored)
-
-        // 时钟停着时没人替它通知界面，不自己发的话这几帧里页面可能还没关
         composeRule.runOnUiThread {
-            open = false
-            Snapshot.sendApplyNotifications()
+            selectLetter()
+            assertEquals(LyricCardStyle(), stored)
+            // 同一帧移除设计器的宿主，让 onDispose 保存；不等重组，也不给延时保存机会。
+            host.setContentView(View(host))
+            assertEquals(LyricCardTheme.LETTER, stored.theme)
         }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals(LyricCardTheme.LETTER, stored.theme)
     }
 
     @Test

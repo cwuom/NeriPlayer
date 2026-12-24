@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">No personal presets yet. Save one in Settings → Audio effects and speed.</string>
+    <string name="audio_quick_speed_lan">The local listening room controls playback speed.</string>
+    <string name="audio_quick_speed_hires">When 32-bit high-resolution output is active, playback speed changes have no effect.</string>
+    <string name="audio_quick_cast">These settings apply to this device only and do not change the sound on the cast device.</string>
     <!-- Page -->
     <string name="settings_audio_effects_title">Audio effects and speed</string>
     <string name="settings_audio_effects_desc">Presets, equalizer, speaker tuning, soundstage and speed</string>

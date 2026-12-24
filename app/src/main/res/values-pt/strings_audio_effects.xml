@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="audio_quick_presets_empty">Ainda não há predefinições pessoais. Salve uma em Configurações → Efeitos de áudio e velocidade.</string>
+    <string name="audio_quick_speed_lan">Ao ouvir em grupo na rede local, a sala controla a velocidade de reprodução.</string>
+    <string name="audio_quick_speed_hires">As mudanças de velocidade não têm efeito quando a saída de alta resolução de 32 bits está ativa.</string>
+    <string name="audio_quick_cast">Estas configurações valem apenas para este dispositivo e não alteram o som do dispositivo que recebe a transmissão.</string>
     <string name="settings_audio_effects_title">Efeitos de áudio e velocidade</string>
     <string name="settings_audio_effects_desc">Predefinições, equalizador, alto-falante, palco sonoro e velocidade</string>
     <string name="audio_effects_master">Ativar efeitos sonoros</string>
