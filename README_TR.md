@@ -185,7 +185,7 @@ Uygulamanın arayüzü Türkçe dahil 15 dildedir. Dili **Ayarlar → Dil ve iç
 
 Uygulamayı açtığınızda en son dinlediğiniz çalma listeleri en üsttedir, bir dokunuşla devam edersiniz. Altında günlük öneriler, Özel Radyo, Kişisel Radar ve önerilen çalma listeleri yer alır.
 
-<img src="docs/images/readme/home-en.webp" width="100%" alt="Noel simgeleriyle ana sayfadan üç ekran: devam et, günlük öneriler ve Özel Radyo, ardından Kişisel Radar ve radar listeleri, son olarak koyu temada önerilen çalma listeleri" />
+<p align="center"><img src="docs/images/readme/home-en.webp" width="640" alt="Noel simgeleriyle ana sayfadan iki görünüm: solda devam et, günlük öneriler ve Özel Radyo, sağda aşağı kaydırınca görünen Kişisel Radar ve radar listeleri" /></p>
 
 - **Seçmekle uğraşmayın**: **Günlük öneriler** kartında **Tümünü çal** düğmesine dokunun ya da bir ruh hâli veya ortam seçin, Özel Radyo çalmaya devam eder. Bu iki kart NetEase Cloud Music hesabınızla giriş yapınca görünür
 - **Çin anakarası dışında**: bölge uluslararası olarak ayarlıysa ana sayfada bunların yerine YouTube Music önerileri görünür

@@ -198,7 +198,7 @@ The app speaks 15 languages. Change the language under Settings → Language and
 
 Open the app and the playlists you played last are at the top, one tap away. Below them come Daily Picks, Private Radio, Personal Radar, and recommended playlists for when you want something new.
 
-<img src="docs/images/readme/home-en.webp" width="100%" alt="Three screenshots of Home with Christmas icons: Continue, Daily Picks and Private Radio, then Personal Radar and radar playlists, then recommended playlists in the dark theme" />
+<p align="center"><img src="docs/images/readme/home-en.webp" width="640" alt="Two views of Home with Christmas icons: Continue, Daily Picks and Private Radio on the left, Personal Radar and radar playlists further down on the right" /></p>
 
 - **No need to choose**: tap **Play all** in Daily Picks, or pick a mood or a scene and Private Radio keeps going. Both cards appear once you sign in to NetEase Cloud Music
 - **Outside mainland China**: with the region set to International, Home shows YouTube Music recommendations instead

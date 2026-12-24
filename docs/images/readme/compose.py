@@ -219,7 +219,7 @@ def main(source):
             shot(source, f"phone-np-cat-soda-{lang}-840", 380),
             shot(source, f"phone-th-clean-list-{lang}-dark-840", 330),
         ], 28, f"hero-{lang}")
-        row([shot(SHOTS, f"home-{part}-{lang}-840", 560) for part in ("top", "radar", "playlists")], 40, f"home-{lang}")
+        row([shot(SHOTS, f"home-{part}-{lang}-840", 560) for part in ("top", "radar")], 40, f"home-{lang}")
         row([
             shot(SHOTS, f"folders-{lang}-840", 560, LIBRARY),
             shot(SHOTS, f"artists-{lang}-840", 560, LIBRARY),
