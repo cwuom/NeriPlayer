@@ -57,9 +57,12 @@ class ModLikes(
             .eachWhilePresent { follow(it, playing, visible) }
     }
 
-    /** 两台服务器上可能有同名的账号。认错了的话，那边没有的歌会从应用的收藏里拿掉，所以用户填的服务器也算在名字里 */
+    /**
+     * 昵称、服务器都可能和另一个账号一样。认错了的话，那边没有的歌会从应用的收藏里拿掉，所以每次重新登录都从头对起：
+     * 从头对只会往两边添，不会删
+     */
     private fun accountOf(mod: InstalledMod): Account? = if (!mod.syncs(ModSync.Likes)) null else
-        Account(mod.id, (listOf(mod.accountName.orEmpty()) + mod.serverHosts).joinToString("\n"), mod.offers("liked"))
+        Account(mod.id, (listOf("${mod.signIn}", mod.accountName.orEmpty()) + mod.serverHosts).joinToString("\n"), mod.offers("liked"))
 
     private suspend fun follow(account: Account, playing: Flow<SongItem?>, visible: Flow<Boolean>) = coroutineScope {
         val sync = LikeSync(Platform(account.modId), favorites, Book(account)) { tell(account.modId, it) }

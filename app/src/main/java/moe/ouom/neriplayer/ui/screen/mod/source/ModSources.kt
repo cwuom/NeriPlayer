@@ -7,6 +7,7 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.ModPageLink
@@ -28,12 +29,12 @@ internal val LocalModPlaylistOpener = staticCompositionLocalOf<((ModPlaylist) ->
 /**
  * 一个能浏览的来源：模组自己的音源，洛雪脚本支持的某个平台，或者模组放在这里的一个页面
  *
- * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画
+ * [family] 是几个平台共同的名字，[page] 不为空时内容由那个页面来画。[owner] 变了说明模组换了一份或者换了账号，原来取到的内容要重新取
  */
 internal data class ModSourceEntry(
     val id: String, val name: String, private val methods: Set<String>, val account: String? = null, val family: String = name,
     val login: ModSourceLogin = ModSourceLogin.NotNeeded, val page: ModPageLink? = null, val icon: ModIcon? = null,
-    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList()
+    val kinds: List<ModListKind> = emptyList(), val tags: List<ModSourceTag> = emptyList(), val owner: String = ""
 ) {
     fun supports(vararg any: String): Boolean = any.any(methods::contains)
 }
@@ -56,7 +57,7 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
     return usable.mapNotNull { mod ->
         mod.contributions.source?.let {
             ModSourceEntry(
-                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon,
+                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon, owner = mod.contentOwner,
                 // 脚本把同一个写了两遍时只留一个，列表按编号认，重复了会出错
                 kinds = it.kinds.distinctBy(ModListKind::id), tags = it.tags.distinctBy(ModSourceTag::id)
             )
@@ -95,19 +96,28 @@ private fun lxSourceNames() = LxSourceNames(
     )
 )
 
+/** 模组还没读出来时返回 null */
 @Composable
-internal fun rememberModSources(vararg methods: String): List<ModSourceEntry> {
-    val mods by (LocalSongMenuMods.current ?: AppContainer.mods).manager.mods.collectAsStateWithLifecycle()
+internal fun rememberModSources(vararg methods: String): List<ModSourceEntry>? {
+    val installed by (LocalSongMenuMods.current ?: AppContainer.mods).manager.steadyMods.collectAsStateWithLifecycle()
     val names = lxSourceNames()
-    return remember(mods, names.family) { (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
+    return remember(installed, names.family) {
+        installed?.let { mods -> (modSources(mods, names) + modPageTabs(mods)).filter { it.supports(*methods) } }
+    }
 }
 
-/** 按用户排的顺序。顺序还没读出来时返回 null，免得先打开一个排在后面的来源 */
+/** 上次读到的顺序，再次进入页面时先用它，模组的标签从第一帧就在 */
+@Volatile
+private var lastModSourceOrder: List<String>? = null
+
+/** 按用户排的顺序。还没读出来时返回 null，免得先打开一个排在后面的来源 */
 @Composable
 internal fun rememberOrderedModSources(vararg methods: String): List<ModSourceEntry>? {
     val sources = rememberModSources(*methods)
-    val order by AppContainer.settingsRepo.sourceOrders.modSourceOrderFlow.collectAsStateWithLifecycle(initialValue = null)
-    return remember(sources, order) { order?.let { modSourcesInOrder(sources, it) } }
+    val saved = AppContainer.settingsRepo.sourceOrders
+    val order by remember(saved) { saved.modSourceOrderFlow.onEach { lastModSourceOrder = it } }
+        .collectAsStateWithLifecycle(initialValue = remember { lastModSourceOrder })
+    return remember(sources, order) { order?.let { saved -> sources?.let { modSourcesInOrder(it, saved) } } }
 }
 
 /** 用户排过的在前面，后来安装的接在末尾 */
@@ -132,4 +142,4 @@ internal val ModExploreMethods = arrayOf(SEARCH_METHOD, EXPLORE_METHOD)
 private const val PLAYLISTS_METHOD = "playlists"
 
 /** 有其中一个就在媒体库里占一个标签 */
-internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists")
+internal val ModLibraryMethods = arrayOf(PLAYLISTS_METHOD, "savedAlbums", "savedArtists", "radio")

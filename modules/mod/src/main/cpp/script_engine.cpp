@@ -1,5 +1,7 @@
 #include "script_engine.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -19,6 +21,9 @@ constexpr size_t kMaxErrorBytes = 4096;
 constexpr size_t kMaxTrackedRejections = 64;
 constexpr const char* kBudgetExceeded = "script exceeded its time budget";
 constexpr const char* kOutOfMemoryMessage = "script ran out of memory";
+constexpr const char* kWaitingModule =
+    "a file is still waiting for something at its top level. Move that await into a function, "
+    "all files have to be loaded in one go";
 
 int64_t monotonicNanos() {
     timespec now{};
@@ -42,6 +47,35 @@ JSValue newString(JSContext* context, const std::u16string& value) {
 
 bool isAbsent(JSValueConst value) {
     return JS_IsUndefined(value) || JS_IsNull(value);
+}
+
+/** 扩展名不分大小写，和 PackPaths 一样。[suffix] 用小写 */
+bool endsWith(const std::string& text, const char* suffix) {
+    const size_t length = std::strlen(suffix);
+    if (text.size() < length) return false;
+    return std::equal(suffix, suffix + length, text.end() - static_cast<std::ptrdiff_t>(length), [](char wanted, char written) {
+        return wanted == (written >= 'A' && written <= 'Z' ? static_cast<char>(written - 'A' + 'a') : written);
+    });
+}
+
+/** 把 [path] 里的 . 和 .. 走完，走出包外时返回 false */
+bool walk(std::vector<std::string>& folders, const std::string& path) {
+    size_t start = 0;
+    while (start <= path.size()) {
+        size_t end = path.find('/', start);
+        if (end == std::string::npos) end = path.size();
+        const std::string segment = path.substr(start, end - start);
+        start = end + 1;
+        if (segment.empty() || segment == ".") continue;
+        if (segment != "..") {
+            folders.push_back(segment);
+        } else if (folders.empty()) {
+            return false;
+        } else {
+            folders.pop_back();
+        }
+    }
+    return true;
 }
 
 size_t blockSize(const void* block) {
@@ -135,6 +169,7 @@ Engine* Engine::create(HostBridge* bridge, size_t memoryLimit, size_t stackLimit
     JS_SetRuntimeOpaque(runtime, engine);
     JS_SetInterruptHandler(runtime, &Engine::onInterrupt, engine);
     JS_SetHostPromiseRejectionTracker(runtime, &Engine::onPromiseRejection, engine);
+    JS_SetModuleLoaderFunc(runtime, &Engine::resolveModule, &Engine::loadModule, engine);
     if (!engine->installGlobals()) {
         delete engine;
         return nullptr;
@@ -249,23 +284,118 @@ JSValue Engine::setDispatcher(JSContext* context, JSValueConst, int argc, JSValu
     return JS_UNDEFINED;
 }
 
-Result Engine::evaluate(
-    const std::u16string& source, const std::string& fileName, int64_t budgetMillis,
-    bool compileOnly) {
-    beginTurn(budgetMillis);
+/** './a.js' 和 '../a.js' 从引用它的文件算起，'/a.js' 从包的根目录算起。别的写法指不到包里的文件 */
+char* Engine::resolveModule(JSContext* context, const char* importer, const char* name, void*) {
+    const std::string wanted(name);
+    const bool fromRoot = wanted.rfind('/', 0) == 0;
+    if (!fromRoot && wanted.rfind("./", 0) != 0 && wanted.rfind("../", 0) != 0) {
+        JS_ThrowReferenceError(context,
+            "cannot import '%s': only files of this mod can be imported, write it as './%s'", name, name);
+        return nullptr;
+    }
+    std::vector<std::string> folders;
+    if (!fromRoot) {
+        walk(folders, importer);
+        if (!folders.empty()) folders.pop_back();
+    }
+    if (!walk(folders, wanted)) {
+        JS_ThrowReferenceError(context, "cannot import '%s': it is outside of this mod", name);
+        return nullptr;
+    }
+    std::string path;
+    for (const auto& folder : folders) path.append(path.empty() ? "" : "/").append(folder);
+    return js_strndup(context, path.data(), path.size());
+}
+
+JSModuleDef* Engine::loadModule(JSContext* context, const char* path, void* opaque) {
+    auto* engine = static_cast<Engine*>(opaque);
+    std::u16string wanted;
+    JSValue text = JS_NewString(context, path);
+    const bool readable = !JS_IsException(text) && readString(context, text, wanted);
+    JS_FreeValue(context, text);
+    if (!readable) return nullptr;
+    std::u16string source;
+    std::string error;
+    bool found = false;
+    if (!engine->bridge_->call(u"module", &wanted, source, found, error) || !found) {
+        JS_ThrowReferenceError(context, "%s", error.empty() ? "this mod has no other files" : error.c_str());
+        return nullptr;
+    }
+    const std::string name(path);
+    if (endsWith(name, ".js")) {
+        JSValue compiled = engine->compile(source, path, JS_EVAL_TYPE_MODULE | JS_EVAL_FLAG_COMPILE_ONLY);
+        if (JS_IsException(compiled)) return nullptr;
+        auto* module = static_cast<JSModuleDef*>(JS_VALUE_GET_PTR(compiled));
+        // 模块由上下文持有，这里只还掉返回值带的那一次引用
+        JS_FreeValue(context, compiled);
+        return module;
+    }
+    JSValue value = newString(context, source);
+    if (endsWith(name, ".json") && !JS_IsException(value)) {
+        size_t length = 0;
+        const char* utf8 = JS_ToCStringLen(context, &length, value);
+        JS_FreeValue(context, value);
+        value = utf8 == nullptr ? JS_EXCEPTION : JS_ParseJSON(context, utf8, length, path);
+        JS_FreeCString(context, utf8);
+    }
+    return JS_IsException(value) ? nullptr : defaultExport(context, path, value);
+}
+
+/** 数据和文字没有代码，引用它得到的就是内容本身 */
+JSModuleDef* Engine::defaultExport(JSContext* context, const char* path, JSValue value) {
+    JSModuleDef* module = JS_NewCModule(context, path, [](JSContext* owner, JSModuleDef* created) {
+        return JS_SetModuleExport(owner, created, "default", JS_GetModulePrivateValue(owner, created));
+    });
+    if (module == nullptr) {
+        JS_FreeValue(context, value);
+        return nullptr;
+    }
+    JS_SetModulePrivateValue(context, module, value);
+    return JS_AddModuleExport(context, module, "default") < 0 ? nullptr : module;
+}
+
+JSValue Engine::compile(const std::u16string& source, const char* fileName, int flags) {
     JSValue text = newString(context_, source);
-    if (JS_IsException(text)) return takeException();
+    if (JS_IsException(text)) return text;
     size_t length = 0;
     const char* utf8 = JS_ToCStringLen(context_, &length, text);
     JS_FreeValue(context_, text);
-    if (utf8 == nullptr) return takeException();
-    const int flags = JS_EVAL_TYPE_GLOBAL | (compileOnly ? JS_EVAL_FLAG_COMPILE_ONLY : 0);
-    JSValue value = JS_Eval(context_, utf8, length, fileName.c_str(), flags);
+    if (utf8 == nullptr) return JS_EXCEPTION;
+    JSValue value = JS_Eval(context_, utf8, length, fileName, flags);
     JS_FreeCString(context_, utf8);
+    return value;
+}
+
+Result Engine::evaluate(
+    const std::u16string& source, const std::string& fileName, int64_t budgetMillis,
+    bool compileOnly, Grammar grammar) {
+    beginTurn(budgetMillis);
+    const bool isModule = grammar == Grammar::kModule;
+    const int flags = (isModule ? JS_EVAL_TYPE_MODULE : JS_EVAL_TYPE_GLOBAL) |
+        (compileOnly ? JS_EVAL_FLAG_COMPILE_ONLY : 0);
+    JSValue value = compile(source, fileName.c_str(), flags);
     if (JS_IsException(value)) return takeException();
+    if (isModule && !compileOnly) return finishModule(value);
     // 顶层表达式的值没有调用方会用，直接丢弃，避免把整个对象转成字符串
     JS_FreeValue(context_, value);
     return finishTurn(JS_UNDEFINED);
+}
+
+/** 模块的结果是一个 Promise。应用接着就要读它登记了什么，所以这一轮结束时必须已经全部加载完 */
+Result Engine::finishModule(JSValue promise) {
+    // 出的错在下面直接交出去，不再当成没人接住的错误报一次
+    JS_PromiseMarkAsHandled(context_, promise);
+    Result result = finishTurn(JS_UNDEFINED);
+    const JSPromiseStateEnum state = JS_PromiseState(context_, promise);
+    if (result.outcome == Outcome::kOk && state == JS_PROMISE_REJECTED) {
+        JS_Throw(context_, JS_PromiseResult(context_, promise));
+        result = takeException();
+    } else if (result.outcome == Outcome::kOk && state == JS_PROMISE_PENDING) {
+        result.outcome = Outcome::kScriptError;
+        result.error = kWaitingModule;
+    }
+    JS_FreeValue(context_, promise);
+    return result;
 }
 
 Result Engine::dispatch(

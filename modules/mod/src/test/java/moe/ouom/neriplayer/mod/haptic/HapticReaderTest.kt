@@ -3,8 +3,8 @@ package moe.ouom.neriplayer.mod.haptic
 import java.io.File
 import java.io.IOException
 import kotlinx.serialization.json.Json
-import moe.ouom.neriplayer.mod.authoring.ApiEntry
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ApiEntry
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue

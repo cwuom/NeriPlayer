@@ -62,7 +62,7 @@
     <string name="mod_action_update">Atualizar</string>
     <string name="mod_installed">\"%1$s\" instalado</string>
     <string name="mod_installed_with_error">\"%1$s\" foi instalado, mas não conseguiu rodar. Veja os detalhes no log dele</string>
-    <string name="mod_url_hint">Digite um link https para o arquivo do script. As permissões são mostradas primeiro e nada roda até você confirmar</string>
+    <string name="mod_url_hint">Digite um link https para um mod, em ZIP ou arquivo .js. As permissões são mostradas primeiro e nada roda até você confirmar</string>
     <string name="mod_url_load">Carregar</string>
     <string name="mod_url_must_be_https">Só links https são aceitos</string>
     <string name="mod_load_failed">Não foi possível concluir: %1$s</string>

@@ -109,6 +109,7 @@ You can return:
 | `{ html: '…' }` | A page |
 | `{ text: '…' }` or a string | Plain text |
 | `{ bytes, type: 'image/png' }` | Binary content |
+| `{ file: 'www/index.html' }` | A file of a ZIP mod, read by the app. The type follows the extension, and a missing file gives 404 |
 | `{ stream: 'channel' }` | A connection that stays open, see the next section |
 | Nothing | 204 |
 

@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.mod.audio
 
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.mod.HostEngine
+import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
@@ -20,7 +23,9 @@ class ModHomeTest {
 
     private lateinit var harness: ModTestHarness
     private val home get() = harness.manager.home
-    private val shown get() = home.sections.value[ID]?.map { it.title }
+    private val shown get() = titles(harness.manager)
+
+    private fun titles(manager: ModManager) = manager.home.sections.value[ID]?.of(manager.find(ID)!!)?.map { it.title }
 
     @Before
     fun setUp() {
@@ -50,8 +55,48 @@ class ModHomeTest {
         val again = harness.create()
         assertTrue(again.home.sections.value.isEmpty())
         again.home.open()
-        assertEquals("Daily 1", again.home.sections.value[ID]!!.single().title)
-        assertEquals("S", again.home.sections.value[ID]!!.single().songs.single().name)
+        assertEquals(listOf("Daily 1"), titles(again))
+        assertEquals("S", again.home.sections.value[ID]!!.of(again.find(ID)!!).single().songs.single().name)
+    }
+
+    /** 首页只剩模组放的内容时，标签和首页自己会同时来要 */
+    @Test
+    fun askingTwiceAtOnceIsOneRequest() = runBlocking {
+        install("home: async () => { asked++; await new Promise((next) => setTimeout(next, 200)); return [{ title: 'Daily ' + asked, items: [{ id: 1, title: 'S' }] }] }")
+        listOf(false, false, true).map { force -> launch { home.refresh(force) } }.joinAll()
+        assertEquals(listOf("Daily 1"), shown)
+        home.refresh(force = true)
+        assertEquals("asked for later is asked again", listOf("Daily 2"), shown)
+    }
+
+    /** 换了账号以后没取到新的，也不能还是上一个账号的推荐。只是续期的话留着 */
+    @Test
+    fun anotherAccountNeverSeesTheOldSections() = runBlocking {
+        harness.install(
+            neri(
+                """
+                let visits = 0
+                neri.source({ name: 'Demo', search: async () => [], login: { submit: async () => ({ name: 'a', session: ++visits }), logout: async () => {} },
+                  home: async () => { if (visits === 2) throw new Error('down'); return [{ title: 'For ' + visits, items: [{ id: 1, title: 'P' }] }] } })
+                """.trimIndent(), "permission source", "permission account"
+            )
+        )
+        harness.manager.accounts.login(ID, emptyMap(), emptyList())
+        home.refresh(force = false)
+        assertEquals(listOf("For 1"), shown)
+        val before = harness.manager.find(ID)!!
+        assertEquals("renewed", 1, home.sections.value[ID]!!.of(before.copy(accountAt = 9L, accountName = "b")).size)
+        harness.manager.accounts.login(ID, emptyMap(), emptyList())
+        assertEquals(emptyList<String>(), shown)
+        home.refresh(force = false)
+        assertEquals("the new list could not be fetched", emptyList<String>(), shown)
+        harness.waitFor("the list of mods on disk") { ModStore(folder.root).loadAll().any { it.signedInAt == harness.manager.find(ID)!!.signedInAt } }
+        val again = harness.create()
+        again.home.open()
+        assertEquals("nor does it come back from the disk", emptyList<String>(), titles(again))
+        harness.manager.accounts.login(ID, emptyMap(), emptyList())
+        home.refresh(force = false)
+        assertEquals(listOf("For 3"), shown)
     }
 
     @Test
@@ -91,8 +136,23 @@ class ModHomeTest {
     @Test
     fun aBrokenCopyIsJustEmpty() = runBlocking {
         install(counting)
-        folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json").writeText("""{"answer":"junk"}""")
+        folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json").writeText("""{"answer":"junk","signIn":null}""")
         home.open()
         assertEquals(emptyList<String>(), shown)
+    }
+
+    /** 早先存的没有写是哪个账号的，退出登录以后不能再拿出来 */
+    @Test
+    fun aCopyThatNamesNobodyIsNotShown() = runBlocking {
+        install(counting)
+        home.refresh(force = false)
+        harness.waitFor("the list of mods on disk") { ModStore(folder.root).loadAll().any(ModHome::hasHome) }
+        val copy = folder.root.walk().first { it.isDirectory && it.name == ID }.resolve("home-sections.json")
+        val nameless = copy.readText().replace(Regex(""","signIn":\w+"""), "")
+        assertTrue(nameless, "signIn" !in nameless && "Daily 1" in nameless)
+        copy.writeText(nameless)
+        val again = harness.create()
+        again.home.open()
+        assertEquals(emptyList<String>(), titles(again))
     }
 }

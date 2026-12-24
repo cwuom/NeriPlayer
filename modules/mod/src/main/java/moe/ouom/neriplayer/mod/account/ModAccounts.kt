@@ -115,7 +115,7 @@ class ModAccounts internal constructor(
         val account = answer as? JsonObject
         val name = account.content("name")?.take(MAX_NAME_CHARS) ?: throw IOException("login returned no account")
         writes.withLock {
-            store(modId, name, account?.get("session") ?: JsonNull, serverHosts) { mod -> draw(ModAccountCard(), account.orEmpty(), mod) }
+            store(modId, name, account?.get("session") ?: JsonNull, serverHosts, byUser = true) { mod -> draw(ModAccountCard(), account.orEmpty(), mod) }
         }
         traces.note(modId, ModTraces.SIGNED_IN)
         return name
@@ -124,7 +124,7 @@ class ModAccounts internal constructor(
     internal suspend fun keep(modId: String, name: String, session: JsonElement) = writes.withLock { store(modId, name, session) }
 
     private suspend fun store(
-        modId: String, name: String, session: JsonElement, serverHosts: List<String>? = null,
+        modId: String, name: String, session: JsonElement, serverHosts: List<String>? = null, byUser: Boolean = false,
         card: (InstalledMod) -> ModAccountCard = InstalledMod::accountCard
     ) {
         val text = session.toString()
@@ -133,8 +133,9 @@ class ModAccounts internal constructor(
         val drawn = card(registry.find(modId) ?: throw ModStoppedException("mod is not installed"))
         withContext(Dispatchers.IO) { vault.write(modId, text) }
         registry.change(modId) {
+            val at = maxOf(now(), it.accountAt + 1)
             it.copy(
-                accountName = name, accountAt = maxOf(now(), it.accountAt + 1), accountExpired = false, accountCard = drawn,
+                accountName = name, accountAt = at, signedInAt = if (byUser) at else it.signedInAt, accountExpired = false, accountCard = drawn,
                 serverHosts = serverHosts ?: it.serverHosts
             )
         }

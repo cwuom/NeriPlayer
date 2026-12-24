@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.manifest.ManifestException
 import moe.ouom.neriplayer.mod.manifest.ManifestProblem
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -160,6 +161,8 @@ internal class ModsViewModel(
     }
 }
 
+private const val BYTES_PER_MEGABYTE = 1024 * 1024
+
 private fun modInstallFailureText(error: IOException): UiText =
     if (error is ModScriptLoader.InsecureAddressException) feedbackText(CoreCommonR.string.mod_url_must_be_https)
     else modFailureText(error, CoreCommonR.string.mod_load_failed)
@@ -174,4 +177,10 @@ internal fun modManifestText(error: ManifestException): UiText = when (error.pro
     ManifestProblem.InvalidSetting -> feedbackText(CoreCommonR.string.mod_problem_setting, error.detail)
     ManifestProblem.InvalidUpdateUrl -> feedbackText(CoreCommonR.string.mod_problem_update, error.detail)
     ManifestProblem.TooLarge -> feedbackText(CoreCommonR.string.mod_problem_size)
+    ManifestProblem.PackageTooLarge ->
+        feedbackText(CoreCommonR.string.mod_problem_pack_size, ModPackage.MAX_FILES, ModPackage.MAX_TOTAL_BYTES / BYTES_PER_MEGABYTE)
+    ManifestProblem.InvalidArchive -> feedbackText(CoreCommonR.string.mod_problem_archive)
+    ManifestProblem.MissingEntry -> feedbackText(CoreCommonR.string.mod_problem_entry)
+    ManifestProblem.InvalidPath -> feedbackText(CoreCommonR.string.mod_problem_path, error.detail)
+    ManifestProblem.InvalidWords -> feedbackText(CoreCommonR.string.mod_problem_words, error.detail)
 }

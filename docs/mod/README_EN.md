@@ -2,14 +2,15 @@
 
 # Writing mods for NeriPlayer
 
-A mod is a single `.js` file. The user installs it on the phone and checks the permissions it asks for. It can then add music sources, settings, menu actions, dynamic backgrounds and visual effects to NeriPlayer, or change lyrics, search results and interface text.
+A mod is a ZIP package with code, translations and pictures. One that does a small thing can also be a single `.js` file. The user installs it on the phone and checks the permissions it asks for. It can then add music sources, settings, menu actions, dynamic backgrounds and visual effects to NeriPlayer, or change lyrics, search results and interface text.
 
-You need no computer and nothing to compile. **Settings → Mods → New mod** on the phone takes you from an empty page to a finished mod, with completion, checks and trial runs, and an AI can write it for you too. If you prefer a computer, write the file in any text editor, copy it to the phone and install it.
+You need no computer and nothing to compile. **Settings → Mods → New mod** on the phone takes you from an empty page to a finished mod, with completion, checks and trial runs, and an AI can write it for you too. If you prefer a computer, write it in any text editor, copy it to the phone and install it.
 
 | Document | Contents |
 |---|---|
 | This page | Your first mod in five minutes, a list of examples, how to publish |
 | [Writing mods on the phone, or with an AI](./editor_EN.md) | The New mod pages, the editor, the prompt for an AI, connecting an AI tool on your computer with MCP |
+| [Mods made of several files](./packages_EN.md) | **The recommended way**: where files go, how they use each other, translations, pictures, and how to write, pack and publish on a computer |
 | [Developer guide](./guide_EN.md) | How to use every part of the API, with parameters, limits and examples |
 | [Inside the app's own pages](./places_EN.md) | Cards and buttons on Home, playlists and the player, menus of playlists, albums, artists and several songs |
 | [A platform that feels built in](./native-platform_EN.md) | Where every method shows up, how to explain previews, memberships, regions and limits, how to make it reliable, a checklist before publishing |
@@ -22,6 +23,8 @@ You need no computer and nothing to compile. **Settings → Mods → New mod** o
 | [neri-mod.d.ts](./neri-mod.d.ts) | Type declarations for editor completion |
 
 ## Your first mod
+
+Try it with one file first. Once it grows, or needs translations or pictures, split it as described in [Mods made of several files](./packages_EN.md).
 
 Create `hello.js` with this content:
 
@@ -59,6 +62,18 @@ The comment at the top is the manifest. The app reads it to learn the mod's name
 All of these files can be installed as they are. Each one also runs in the automated tests, so an app change that would break any of them cannot be merged. The easiest way to write a new mod is to start from the closest example.
 
 The mods that come with the app are written with the same API, and [their source](../../modules/mod/src/main/assets/mod/bundled) can serve as more advanced examples: Snowfall, Falling petals, Drizzle, Fireflies, Fireworks, Sky lanterns, Aurora, Starry sky, Cover ripple and Festivals. Open **Source code** for any of them on the phone to read it. If you break one while editing, you can restore the original.
+
+**Made of several files.** We recommend these as a start for sources, pages and shaders. Download the folder and compress it to a ZIP, and it is ready to install:
+
+| Folder | What it shows | Permissions |
+|---|---|---|
+| [archive-shelves](./examples/archive-shelves) | A complete source you can use as it is, with requests, items and formats in files of their own. No sign-in needed | Provide music, Internet access |
+| [mood-diary](./examples/mood-diary) | Two pages with pictures in the package, in three languages | Pages, title bars and tabs, playback info, storage |
+| [wave-background](./examples/wave-background) | A shader in its own `.agsl` file, with the colors in JSON | Change the dynamic background |
+| [share-words](./examples/share-words) | Four languages. One more takes only a copied file | Copy, share and open pages |
+| [favorite-chime](./examples/favorite-chime) | Rings when a song becomes a favorite, with three small sounds in the package | See your playlists, Play short sounds, Add menu items |
+
+**Made of one file:**
 
 | File | What it shows | Permissions |
 |---|---|---|
@@ -157,6 +172,7 @@ The mods that come with the app are written with the same API, and [their source
 | Put a block of your own on Home, in Library, on a playlist or in the player, and buttons in the title bars of detail pages and the player | `neri.ui.card`, `neri.ui.button`, see [Inside the app's own pages](./places_EN.md) | `ui.bar`, cards also `ui.page` |
 | Copy, share, open a web page | `neri.ui.copy`, `neri.ui.share`, `neri.ui.open` | `ui.share` |
 | Make the phone vibrate: clicks, a heartbeat, a build-up, your own sequence or a curve | `neri.ui.vibrate`, see the [guide](./guide_EN.md#vibration) | `ui.vibrate` |
+| Play a short sound of the package | `neri.ui.sound`, see the [guide](./guide_EN.md#sounds) | `ui.sound` |
 | Ask the user for a permission or an option | `neri.permissions.request`, `neri.settings.request` | None |
 | Adjust or replace the dynamic background | `neri.ui.background` | `ui.background` |
 | Add visual effects or animate the cover | `neri.ui.effect` | `ui.effect` |
@@ -172,7 +188,7 @@ A mod **cannot** do the following, and there is no permission to ask for: read t
 
 ## Publishing
 
-- Put the `.js` file anywhere that can be reached directly over https. Users can then install it with **From a link**. A GitHub Raw address works.
+- Put the ZIP (or the `.js` file) anywhere that can be reached directly over https. Users can then install it with **From a link**. GitHub repositories, releases and Raw addresses all work, see [Publish and update](./packages_EN.md#8-publish-and-update).
 - Add `@update https://…` to the manifest. When the user taps **Check for updates**, the new version is fetched from there. If the new version asks for more permissions or hosts, the app marks them, and they take effect only after the user confirms again.
 - Go through the [checklist](./security_EN.md#pre-release-checklist) before you publish.
 - Please provide only content that you have the right to provide. NeriPlayer does not include, recommend or review any music source.
@@ -185,4 +201,4 @@ A mod **cannot** do the following, and there is no permission to ask for: read t
 
 **Values in my variables disappear after a while.** A script is shut down after 2 minutes of inactivity (10 minutes if it subscribes to events) and runs again the next time it is needed. Put anything you want to keep in `neri.storage`.
 
-**Can I use npm packages?** Yes. Bundle them into one file with a tool such as esbuild, and make sure the manifest comment stays at the very top. The runtime is QuickJS. It has no browser DOM and none of the built-in Node.js modules.
+**Can I use npm packages?** Yes. Bundle them into one ES module with a tool such as esbuild, put it into the `lib` folder of your mod and `import` it. The runtime is QuickJS. It has no browser DOM and none of the built-in Node.js modules.

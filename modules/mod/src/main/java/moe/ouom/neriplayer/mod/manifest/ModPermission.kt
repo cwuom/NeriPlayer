@@ -43,6 +43,7 @@ enum class ModPermission(val id: String, val risk: ModPermissionRisk) {
     DownloadsRead("downloads.read", ModPermissionRisk.Medium),
     DownloadsWrite("downloads.write", ModPermissionRisk.High),
     Vibrate("ui.vibrate", ModPermissionRisk.Low),
+    Sound("ui.sound", ModPermissionRisk.Low),
     Volume("player.volume", ModPermissionRisk.Medium),
     Device("device.state", ModPermissionRisk.Low),
     HistoryModify("history.modify", ModPermissionRisk.Low),

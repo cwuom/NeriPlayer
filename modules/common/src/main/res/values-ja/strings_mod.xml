@@ -62,7 +62,7 @@
     <string name="mod_action_update">更新</string>
     <string name="mod_installed">「%1$s」をインストールしました</string>
     <string name="mod_installed_with_error">「%1$s」をインストールしましたが、実行に失敗しました。詳しくはログを確認してください</string>
-    <string name="mod_url_hint">スクリプトファイルのhttpsリンクを入力してください。先に権限を表示し、確認するまで何も実行しません</string>
+    <string name="mod_url_hint">Modのhttpsリンクを入力してください。ZIPでも.jsファイルでも使えます。先に権限を表示し、確認するまで何も実行しません</string>
     <string name="mod_url_load">読み込む</string>
     <string name="mod_url_must_be_https">httpsのリンクのみ対応しています</string>
     <string name="mod_load_failed">完了できませんでした：%1$s</string>

@@ -91,7 +91,10 @@ internal class ModArtistActions(
 internal fun ModArtistScreen(artist: ModArtist, actions: ModArtistActions, mods: AppMods = AppContainer.mods) {
     val key = "mod-artist:${artist.modId}:${artist.id}"
     val vm = viewModel(key = key) { ModArtistViewModel(artist, mods.catalog) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val owner = rememberModContentOwner(artist.modId, mods)
+    LaunchedEffect(vm, owner) { vm.show(owner) }
+    val now by vm.state.collectAsStateWithLifecycle()
+    val state = vm.shownTo(owner, now)
     val tabs = state.page.tabs
     var selectedId by rememberSaveable(key) { mutableStateOf<String?>(null) }
     val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
@@ -133,9 +136,9 @@ private class ArtistWorks(val vm: ModBrowseViewModel, val state: ModBrowseState)
 @Composable
 private fun rememberArtistWorks(key: String, artist: ModArtist, tab: ModListKind, mods: AppMods): ArtistWorks {
     val vm = rememberModBrowse("$key:${tab.id}", mods)
-    LaunchedEffect(vm) { vm.show(ModBrowseRequest.ArtistTab(artist, tab)) }
-    val state by vm.state.collectAsStateWithLifecycle()
-    return ArtistWorks(vm, state)
+    val owner = rememberModContentOwner(artist.modId, mods)
+    LaunchedEffect(vm, owner) { vm.show(ModBrowseRequest.ArtistTab(artist, tab), owner) }
+    return ArtistWorks(vm, vm.shownTo(owner))
 }
 
 /** 放的是第一个歌曲标签里的歌，没有这样的标签时不显示播放按钮。标签还没点开过也先取好，不然按钮一直是灰的 */

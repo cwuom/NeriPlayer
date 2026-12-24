@@ -52,8 +52,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
-import moe.ouom.neriplayer.mod.authoring.ScriptHint
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptHint
 
 /** 键盘上方的一排键：移动光标、选中和缩进，然后是手机键盘上要切换两三次才能找到的符号 */
 @Composable

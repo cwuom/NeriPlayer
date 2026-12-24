@@ -1,0 +1,14 @@
+{
+  "login": {
+    "hint": "填写服务器的完整地址",
+    "server": "地址",
+    "user": "用户名",
+    "password": "密码",
+    "insecure": "地址要以 https:// 开头",
+    "wrong": "用户名或密码不正确"
+  },
+  "error": {
+    "signin": "请先登录",
+    "status": "服务器返回 {status}"
+  }
+}

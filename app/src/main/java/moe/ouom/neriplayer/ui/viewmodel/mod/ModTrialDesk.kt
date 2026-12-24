@@ -17,9 +17,10 @@ import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.authoring.ModTrial
 import moe.ouom.neriplayer.mod.authoring.ModTrials
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 
 /** 一次试运行的结果，[text] 已经排好版 */
-internal class ModTrialOutcome(val key: String, val text: String, val failed: Boolean, val millis: Long, val line: Int?)
+internal class ModTrialOutcome(val key: String, val text: String, val failed: Boolean, val millis: Long, val at: ScriptPosition?)
 
 /** 编辑器里的“试运行”。一次只跑一项 */
 @Stable
@@ -45,7 +46,7 @@ internal class ModTrialDesk(
         work = scope.launch {
             val result = trials.run(modId, trial, text, playing())
             val shown = withContext(Dispatchers.Default) { result.error ?: readable(result.value) }
-            outcome = ModTrialOutcome(trial.key, shown, result.error != null, result.millis, result.line)
+            outcome = ModTrialOutcome(trial.key, shown, result.error != null, result.millis, result.at)
             if (result.error == null) succeeded = true
             running = null
         }

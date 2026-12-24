@@ -66,13 +66,26 @@ class ModCreateViewModelTest {
     @Test
     fun nothingHasToBeFilledIn() {
         open("menu")
-        val (name, source) = checkNotNull(create.build())
+        val (name, code) = checkNotNull(create.build())
+        val source = code.script
         assertEquals(authoring.starter("menu").manifest.name, name)
         assertEquals("my.mod-tro8w0", ModManifestParser.parse(source).id)
         assertTrue(create.todos().isNotEmpty())
         create.form = create.form.copy(hosts = "not a site!")
         assertNull(create.build())
         assertEquals(emptyList<Any>(), create.todos())
+    }
+
+    @Test
+    fun whatIsLeftToDoIsFoundInEveryFile() {
+        val starter = open("source")
+        create.form = create.form.copy(hosts = "music.example.org")
+        val (_, code) = checkNotNull(create.build())
+        assertTrue(code.isPackage)
+        assertEquals("the address of the API and the field names", 2, create.todos().size)
+        assertTrue(starter.asksForHosts)
+        assertEquals("a web page has its own way of writing comments", 2, open("server").let { create.todos().size })
+        assertTrue(create.todos().none { "-->" in it.name })
     }
 
     @Test

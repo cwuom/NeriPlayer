@@ -169,7 +169,7 @@
    "topics": [
     {
      "name": "neri.server.listen",
-     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。请求最多 2 MB，回答最多 5 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. A request may have 2 MB, an answer 5 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
+     "more": "{{默认只有这台手机上的程序能访问，而且要带上密钥，用户在模组的详情页拿到带密钥的地址。lan: true 还需要 server.lan 权限；open: true 不用密钥，任何人都能访问，只适合放公开的内容。返回 { json }、{ html }、{ text }、{ bytes, type } 或一段文字，什么都不返回也可以。网页写在包里时返回 { file: 'www/index.html' }，应用自己去读，没有这个文件时回答 404。请求最多 2 MB，回答最多 5 MB，20 秒内要有回答。会改动东西的操作用 POST，不要用 GET。应用关掉以后端口就没有了，下次打开应用会自动开上，不用等脚本运行。|By default only programs on this phone can use it, and they need the key. The user finds the address with the key on the page of the mod. lan: true also needs the permission server.lan. open: true works without a key for everyone, so only use it for public content. Return { json }, { html }, { text }, { bytes, type } or a text, or nothing at all. When the page is in your package, return { file: 'www/index.html' }: the app reads it by itself and answers 404 when there is no such file. A request may have 2 MB, an answer 5 MB, and the answer has to come within 20 seconds. Use POST for anything that changes something, never GET. The port is gone when the app is closed. It opens again with the app, without waiting for the script.}}",
      "code": "const page = `<!doctype html><meta name=\"viewport\" content=\"width=device-width\">\n<h1 id=\"title\"></h1><button onclick=\"fetch('/next', { method: 'POST' })\">{{下一首|Next}}</button>\n<script>\n  fetch('/now').then((it) => it.json()).then((it) => { title.textContent = it.title })\n</script>`\n\nneri.server.listen({\n  port: 8790,\n  routes: {\n    'GET /': () => ({ html: page }),\n    'GET /now': async () => ({ json: { title: (await neri.player.current()).song?.title ?? '' } }),\n    'POST /next': () => neri.player.next(),\n  },\n})"
     },
     {
@@ -507,6 +507,11 @@
      "header": [
       "permission player.control"
      ]
+    },
+    {
+     "name": "neri.ui.sound",
+     "more": "{{声音放在包里，ogg 最小，也可以用 mp3、m4a、wav。一个最长 10 秒、最大 1 MB，10 秒里最多响 10 次，同时只响一个。{ volume } 从 0 到 1，默认 1。返回有没有响：手机静音，或者响得太多时是 false。|The sound is a file of the package. ogg is the smallest, mp3, m4a and wav work too. One sound may take 10 seconds and 1 MB, at most 10 within 10 seconds and one at a time. { volume } goes from 0 to 1, 1 by default. The result tells whether it played: false when the phone is silent or there were too many.}}",
+     "code": "neri.on('library.favorite', ({ favorite }) => {\n  if (favorite) neri.ui.sound('assets/bell.ogg', { volume: 0.6 })\n})"
     },
     {
      "name": "neri.ui.show",
@@ -1005,6 +1010,50 @@
     {
      "name": "decodeURIComponent",
      "code": "console.log(decodeURIComponent('%E6%99%B4%E5%A4%A9'))"
+    }
+   ]
+  },
+  {
+   "name": "package",
+   "title": "{{分文件和素材|Files and assets}}",
+   "about": "{{把代码分成几个文件，用 import 互相引用；随包带上图片、声音、数据和各种语言的文字|Split the code into files that import each other, and ship pictures, sounds, data and texts in several languages}}",
+   "topics": [
+    {
+     "name": "neri.t",
+     "more": "{{文字写在 i18n/zh.json、i18n/en.json 这样的文件里，可以一层套一层，用点连起来。当前语言没有的键从英语或第一个文件里补。{name} 会换成 values 里的内容。清单里的 @name、@description 和设置项标题写 %键% 也从这里取。|Texts live in files such as i18n/zh.json and i18n/en.json. They may be nested, join the levels with a dot. A key the language lacks comes from English or the first file. {name} becomes the value of that name. @name, @description and setting titles in the header take a text from here with %key%.}}",
+     "code": "console.log(neri.t('hello', { name: neri.mod.name }))",
+     "files": { "i18n/zh.json": "{ \"hello\": \"你好，{name}\" }", "i18n/en.json": "{ \"hello\": \"Hello, {name}\" }" }
+    },
+    {
+     "name": "neri.assets.list",
+     "more": "{{路径从包的根目录算起，文件夹之间用 /。只能看到自己包里的文件。|Paths start at the root of the package with / between folders. A mod only sees its own files.}}",
+     "code": "console.log(neri.assets.list('data/').join(', '))",
+     "files": { "data/stations.json": "[]" }
+    },
+    {
+     "name": "neri.assets.has",
+     "code": "if (neri.assets.has('data/stations.json')) console.log('{{有电台列表|there is a list of stations}}')",
+     "files": { "data/stations.json": "[]" }
+    },
+    {
+     "name": "neri.assets.text",
+     "more": "{{用到时才读，每次最多 4 MB。js、json、agsl、glsl、svg、html、css 和 txt 也能直接 import，得到的就是内容；经常用的小文件用 import，大的或者不一定用到的用这个。|Files are read only when asked for, up to 4 MB each. js, json, agsl, glsl, svg, html, css and txt can also be imported, which gives their content. Import small files you always need, and read large or rarely used ones with this.}}",
+     "code": "const notes = await neri.assets.text('notes.txt')\nconsole.log(notes)",
+     "run": true,
+     "files": { "notes.txt": "{{随模组带的说明|Notes shipped with the mod}}" }
+    },
+    {
+     "name": "neri.assets.json",
+     "code": "const stations = await neri.assets.json('data/stations.json')\nconsole.log(stations.length)",
+     "run": true,
+     "files": { "data/stations.json": "[{ \"id\": \"demo\", \"title\": \"{{示例电台|Sample station}}\" }]" }
+    },
+    {
+     "name": "neri.assets.bytes",
+     "more": "{{得到的是 Uint8Array，可以交给 neri.bytes、neri.crypto 和 neri.http.fetch 的 body。|Gives a Uint8Array for neri.bytes, neri.crypto and the body of neri.http.fetch.}}",
+     "code": "const data = await neri.assets.bytes('data/key.bin')\nconsole.log(neri.bytes.toString(data, 'hex'))",
+     "run": true,
+     "files": { "data/key.bin": "neri" }
     }
    ]
   },
@@ -1560,6 +1609,9 @@
     },
     {
      "name": "@permission ui.vibrate"
+    },
+    {
+     "name": "@permission ui.sound"
     },
     {
      "name": "@permission player.volume"

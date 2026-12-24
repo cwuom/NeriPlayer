@@ -2,10 +2,8 @@ package moe.ouom.neriplayer.mod
 
 import java.io.File
 import java.io.IOException
-import java.time.Clock
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -16,6 +14,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -30,7 +30,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModQualityUse
@@ -46,7 +45,6 @@ import moe.ouom.neriplayer.mod.broker.LocalConnections
 import moe.ouom.neriplayer.mod.broker.ModAttention
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
-import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.broker.ModHttp
 import moe.ouom.neriplayer.mod.broker.ModPlatforms
 import moe.ouom.neriplayer.mod.broker.ModPlayerState
@@ -76,6 +74,7 @@ import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModIconLayer
 import moe.ouom.neriplayer.mod.manifest.ModKind
+import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
@@ -94,11 +93,16 @@ import moe.ouom.neriplayer.mod.runtime.ModRuntime
 import moe.ouom.neriplayer.mod.runtime.ModRuntimeEvents
 import moe.ouom.neriplayer.mod.runtime.ModStoppedException
 import moe.ouom.neriplayer.mod.runtime.ModTasks
+import moe.ouom.neriplayer.mod.runtime.boot
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
+import moe.ouom.neriplayer.mod.pack.AssetOperations
+import moe.ouom.neriplayer.mod.pack.ModCode
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.SoundOperations as PackSoundOperations
+import moe.ouom.neriplayer.mod.pack.ModWords
+import moe.ouom.neriplayer.mod.pack.PackPaths
+import moe.ouom.neriplayer.mod.pack.StoredCode
 import moe.ouom.neriplayer.mod.sandbox.IsolateScript
-import moe.ouom.neriplayer.mod.sandbox.ModIsolate
-import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
-import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.server.ModServers
 import moe.ouom.neriplayer.mod.sound.ModSound
 import moe.ouom.neriplayer.mod.sound.SoundOperations
@@ -113,36 +117,11 @@ import moe.ouom.neriplayer.mod.store.ModQualityPicks
 import moe.ouom.neriplayer.mod.store.ModRegistry
 import moe.ouom.neriplayer.mod.store.ModStore
 import moe.ouom.neriplayer.mod.store.ModUpdateNotice
+import moe.ouom.neriplayer.mod.store.withoutGaps
 import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
-import okhttp3.OkHttpClient
-
-/** 模组登录会话的加密存储，由宿主提供 */
-interface ModSessionVault {
-    fun read(modId: String): String?
-
-    /** 没能写进磁盘时抛出 IOException。退出登录要等它确认，不能只是界面上看起来退出了 */
-    fun write(modId: String, session: String?)
-}
-
-class ModEnvironment internal constructor(
-    val directory: File,
-    val scope: CoroutineScope,
-    val httpClient: OkHttpClient,
-    val services: ModHostServices,
-    val vault: ModSessionVault,
-    val appVersion: String,
-    val language: () -> String,
-    val readRuntimeScript: (String) -> String,
-    val bundle: BundledMods,
-    internal val connector: SandboxConnector,
-    val now: () -> Long,
-    val clock: () -> Clock = Clock::systemDefaultZone,
-    val tunnelled: () -> Boolean = { false },
-    val ports: ModPorts = ModPorts.Local
-)
 
 /** 模组系统对应用其余部分的唯一门面 */
 class ModManager internal constructor(private val environment: ModEnvironment) {
@@ -157,7 +136,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val dialogs = ModDialogReader { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")) }
 
     /** 页面上每个图标都可能是名字，不能每次都读一遍 */
-    private val glyphs by lazy { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")).associate { it.key to ModIcon(listOf(ModIconLayer(it.outline))) } }
+    private val glyphs = lazy { ModGlyph.parse(environment.readRuntimeScript("glyphs.json")).associate { it.key to ModIcon(listOf(ModIconLayer(it.outline))) } }
     private val tasks = ModTasks(File(environment.directory, "tasks.json"), environment.now)
     private val live = ModLiveFeed(environment.services.live, { id, message -> logs.append(id, 'e', message) }) { id, frame -> deliverLive(id, frame, Long.MAX_VALUE) }
 
@@ -181,7 +160,9 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     val agreedOptions: SharedFlow<String> = agreed.asSharedFlow()
 
     /** 模组开放的端口。请求在这里再核对一次授权，端口还没来得及关上时也进不去 */
-    val servers: ModServers = ModServers(environment.vault, environment.ports, logs::append) { modId, request ->
+    val servers: ModServers = ModServers(
+        environment.vault, environment.ports, logs::append, read = { modId, path -> registry.find(modId)?.let { code(it).read(path) } }
+    ) { modId, request ->
         call(modId, SERVER_REQUEST, request, ModPermission.Server)
     }
 
@@ -214,6 +195,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
                 }.all,
                 DeviceOperations(environment.services.device, environment.now) { id, message -> logs.append(id, 'i', message) }.all,
                 ConsentOperations(questions).all,
+                AssetOperations { mod, path -> code(mod).read(path) }.all,
+                PackSoundOperations(environment.services.device, environment.now) { mod, path -> code(mod).read(path) }.all,
                 pages.operations,
                 homeDesk.operations
             ),
@@ -238,10 +221,19 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private val effects = EffectLedger(File(environment.directory, "effects.json"))
     private val settingWrites = Mutex()
     private val loaded = CompletableDeferred<Unit>()
+
+    /** 标签栏用的模组列表，还没读出来时是 null。更新模组时它的标签不会消失一下，见 [withoutGaps] */
+    val steadyMods: StateFlow<List<InstalledMod>?> = flow {
+        awaitLoaded()
+        emitAll(registry.mods.withoutGaps())
+    }.stateIn(scope, SharingStarted.Eagerly, null)
     private val today = MutableStateFlow("")
 
     @Volatile
     private var syncedStamp: String? = null
+
+    /** 同步没做完时，开始以前是什么样 */
+    private var unsynced: List<InstalledMod>? = null
 
     /** 背景、动效和文字的合成结果，模组开关或授权变化后立即更新 */
     val appearance: StateFlow<ModAppearance> = combine(registry.mods, effects.stopped, today, ModAppearance::of)
@@ -264,16 +256,17 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         }
         registry.load()
         refreshToday()
-        syncedStamp = store.bundleStamp
-        val changed = syncScripts()
+        val changed = syncOrKeep { syncedStamp = store.bundleStamp }
         loaded.complete(Unit)
-        changed.forEach { id -> scope.launch { activate(id) } }
+        // 更新写好了、新脚本还没说自己有什么，应用就关了。不再启动一次的话，它的标签和页面就一直不在
+        val undeclared = registry.mods.value.filter(InstalledMod::awaitsStart).map(InstalledMod::id)
+        (changed + undeclared).distinct().forEach { id -> scope.launch { activate(id) } }
     }
 
     /** 名称、说明和设置项的文字跟着界面语言走。语言没变时只比较一次字符串 */
     suspend fun refreshLanguage() {
         awaitLoaded()
-        withContext(Dispatchers.IO) { syncScripts() }.forEach {
+        withContext(Dispatchers.IO) { syncOrKeep() }.forEach {
             // 语言只在启动时交给脚本，已经在运行的要重来一次，菜单标题才会跟着换
             runtime.stop(it, "language changed")
             activate(it)
@@ -285,26 +278,40 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         today.value = LocalDate.now(environment.clock()).toString()
     }
 
+    /** 写不进去多半是空间满了。自带模组下次再同步，已经装好的照样能用 */
+    private fun syncOrKeep(prepare: () -> Unit = {}): List<String> = try {
+        prepare()
+        syncScripts()
+    } catch (error: IOException) {
+        NPLogger.e("ModManager", "the bundled mods could not be synced", error)
+        emptyList()
+    }
+
     /** 应用更新或界面语言变化后，重新读取自带模组和清单里的文字。返回需要重新运行的模组 */
     @Synchronized
     private fun syncScripts(): List<String> {
         val language = environment.language()
         val stamp = "${environment.bundle.stamp}/$language"
         if (syncedStamp == stamp) return emptyList()
-        val before = registry.mods.value
+        store.requireIndex()
+        // 上次没做完的话，那时已经换掉的也还没有重新运行
+        val before = unsynced ?: registry.mods.value.also { unsynced = it }
         // 菜单标题这类内容由脚本自己按语言给出，清单没变也要重新运行
         val relocalized = syncedStamp?.substringAfterLast('/') != language
-        for (mod in before) {
+        for (mod in registry.mods.value) {
             if (mod.bundled && !mod.edited) {
                 if (mod.id !in environment.bundle.ids) registry.remove(mod.id)
                 continue
             }
-            val manifest = readManifest(mod.id, language, mod.manifest.name) { readScript(mod) } ?: continue
+            val manifest = readManifest(mod.id, language, mod.manifest.name) { code(mod) } ?: continue
             registry.change(mod.id) { it.copy(manifest = manifest) }
         }
         environment.bundle.ids.forEach { syncBundled(it, language) }
+        // 先确定列表写好了。只有标记写了进去的话，以后就不会再同步，旧的列表和新的脚本对不上
+        registry.save()
         store.bundleStamp = stamp
         syncedStamp = stamp
+        unsynced = null
         val known = before.associateBy(InstalledMod::id)
         return registry.mods.value.filter { mod ->
             val old = known[mod.id]
@@ -315,12 +322,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     private fun syncBundled(id: String, language: String) {
         val previous = registry.find(id)
         if (previous?.edited == true) return
-        val manifest = readManifest(id, language) { environment.bundle.read(id) } ?: return
+        val code = ModPackage.ofScript(environment.bundle.read(id))
+        val manifest = readManifest(id, language) { code } ?: return
         val turnOn = id == BundledMods.FESTIVAL && previous?.defaulted != true
         registry.put(
             (previous ?: InstalledMod(manifest, "", bundled = true)).copy(
                 manifest = manifest,
-                sha256 = ModManifestParser.sha256Hex(environment.bundle.read(id)),
+                sha256 = code.sha256,
                 enabled = turnOn || (previous?.enabled ?: (id == BundledMods.LX_HOST)),
                 defaulted = turnOn || previous?.defaulted == true,
                 // 自带模组新增的权限不需要再问，用户自己关掉的保持关着
@@ -329,8 +337,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         )
     }
 
-    private fun readManifest(id: String, language: String, knownName: String = "", read: () -> String) = try {
-        ModManifestParser.parse(read(), language, knownName)
+    private fun readManifest(id: String, language: String, knownName: String = "", read: () -> ModCode) = try {
+        manifestOf(read(), language, knownName)
     } catch (error: IOException) {
         logs.append(id, 'e', "script could not be read: ${error.message}")
         null
@@ -418,8 +426,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     fun find(modId: String): InstalledMod? = registry.find(modId)
 
-    fun inspect(script: String): ModInstallPreview {
-        val preview = preview(script)
+    fun inspect(script: String): ModInstallPreview = inspect(ModPackage.ofScript(script))
+
+    fun inspect(code: ModPackage): ModInstallPreview {
+        val preview = preview(code)
         // 自带模组有应用给的权限，不能让外来的文件顶替它
         if (preview.manifest.id.startsWith(BundledMods.RESERVED_PREFIX)) {
             throw ManifestException(ManifestProblem.InvalidId, preview.manifest.id)
@@ -428,33 +438,52 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 在应用里改源码。标识不能变，变了就成了另一个模组，原来的数据和权限都对不上 */
-    fun inspectEdit(modId: String, script: String): ModInstallPreview {
-        val preview = preview(script, registry.find(modId)?.manifest?.name.orEmpty())
+    fun inspectEdit(modId: String, code: ModPackage): ModInstallPreview {
+        val preview = preview(code, registry.find(modId)?.manifest?.name.orEmpty())
         if (preview.manifest.id != modId) throw ManifestException(ManifestProblem.InvalidId, preview.manifest.id)
         return preview
     }
 
-    private fun preview(script: String, knownName: String = ""): ModInstallPreview {
-        val manifest = ModManifestParser.parse(script, environment.language(), knownName)
-        return ModInstallPreview(manifest, script, ModManifestParser.sha256Hex(script), registry.find(manifest.id))
+    /** 只改入口脚本，包里别的文件不动。读盘，需在后台线程调用 */
+    fun inspectEdit(modId: String, script: String): ModInstallPreview {
+        val whole = registry.find(modId)?.takeIf(InstalledMod::isPackage)?.let(::whole)
+        return inspectEdit(modId, whole?.with(PackPaths.ENTRY, script) ?: ModPackage.ofScript(script))
     }
 
-    /** 不执行代码，只看语法。返回引擎给出的说明，里面带着 `mod.js:行号` */
-    suspend fun checkSyntax(script: String): String? = try {
-        runtime.check(script)
+    private fun preview(code: ModPackage, knownName: String = ""): ModInstallPreview {
+        val manifest = manifestOf(code, environment.language(), knownName)
+        return ModInstallPreview(manifest, code, registry.find(manifest.id))
+    }
+
+    private fun manifestOf(code: ModCode, language: String, knownName: String): ModManifest =
+        ModManifestParser.parse(code.script, language, knownName, ModWords.read(code, language))
+
+    /** 不执行代码，只看语法。返回引擎给出的说明，里面带着 `文件:行号`，例如 `lib/api.js:12` */
+    suspend fun checkSyntax(script: String): String? = checkSyntax(ModPackage.ofScript(script))
+
+    suspend fun checkSyntax(code: ModCode): String? = try {
+        runtime.check(withContext(Dispatchers.IO) { IsolateBoot("", listOf(IsolateScript(PackPaths.ENTRY, code.script)), code.importable()) })
     } catch (error: IOException) {
         NPLogger.w("ModManager", "syntax could not be checked", error)
         null
     }
 
-    suspend fun source(modId: String): String = withContext(Dispatchers.IO) {
-        readScript(registry.find(modId) ?: throw ModStoppedException("mod is not installed"))
-    }
+    /** 入口脚本 */
+    suspend fun source(modId: String): String = withContext(Dispatchers.IO) { code(installed(modId)).script }
+
+    /** 全部内容，编辑和导出时用 */
+    suspend fun code(modId: String): ModPackage = withContext(Dispatchers.IO) { whole(installed(modId)) }
+
+    /** 包里的一个文件，应用自己显示模组的图片时用。没有时为空 */
+    suspend fun file(modId: String, path: String): ByteArray? = withContext(Dispatchers.IO) { code(installed(modId)).read(path) }
+
+    private fun installed(modId: String): InstalledMod = registry.find(modId) ?: throw ModStoppedException("mod is not installed")
 
     /** 上一次更新之前的源码，没有更新过时为空 */
-    suspend fun previousSource(modId: String): String? = withContext(Dispatchers.IO) {
-        val current = registry.find(modId)?.sha256
-        store.readEarlierScripts(modId).firstOrNull { ModManifestParser.sha256Hex(it) != current }
+    suspend fun previousSource(modId: String): String? = previousCode(modId)?.script
+
+    suspend fun previousCode(modId: String): ModPackage? = withContext(Dispatchers.IO) {
+        store.earlierCode(modId, registry.find(modId)?.sha256)?.whole()
     }
 
     /** 放弃对自带模组源码的修改，设置和数据保留 */
@@ -462,26 +491,23 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val mod = registry.find(modId)?.takeIf { it.bundled && it.edited } ?: return
         runtime.stop(modId, "restoring")
         withContext(Dispatchers.IO) {
-            store.deleteScript(modId)
+            store.deleteCode(modId)
             effects.forget(modId)
-            registry.put(mod.copy(edited = false, halt = null, haltMessage = "", contributions = ModContributions()))
+            registry.put(mod.copy(edited = false, halt = null, haltMessage = "", contributions = ModContributions(), declaredBy = ""))
             syncBundled(modId, environment.language())
         }
         if (mod.enabled) activate(modId)
     }
 
-    /** 磁盘上的脚本与安装时核对过的不一致就拒绝运行 */
-    private fun readScript(mod: InstalledMod): String {
-        fun matches(script: String) = ModManifestParser.sha256Hex(script) == mod.sha256
-        if (mod.bundled && !mod.edited) return environment.bundle.read(mod.id).takeIf(::matches) ?: throw mismatch()
-        return store.readScripts(mod.id).firstOrNull(::matches) ?: throw mismatch()
-    }
+    /** 磁盘上的内容与安装时核对过的不一致就拒绝运行 */
+    private fun code(mod: InstalledMod): ModCode =
+        (if (isOriginal(mod)) ModPackage.ofScript(environment.bundle.read(mod.id)).takeIf { it.sha256 == mod.sha256 } else store.findCode(mod.id, mod.sha256))
+            ?: throw IOException("the code does not match its installed digest")
 
-    /** 更新时要换下来的脚本。没改过的自带模组不用留，放弃修改就能回到安装包里的那一份 */
-    private fun replacedScript(mod: InstalledMod?): String? =
-        if (mod == null || (mod.bundled && !mod.edited)) null else store.readScripts(mod.id).firstOrNull { ModManifestParser.sha256Hex(it) == mod.sha256 }
+    private fun whole(mod: InstalledMod): ModPackage = code(mod).let { it as? ModPackage ?: (it as StoredCode).whole() }
 
-    private fun mismatch() = IOException("script does not match its installed digest")
+    /** 没改过的自带模组不在磁盘上，用的是安装包里的那一份 */
+    private fun isOriginal(mod: InstalledMod): Boolean = mod.bundled && !mod.edited
 
     /**
      * 写入脚本并试运行一次，拿到它声明的接入点。[grants] 是用户在确认页勾选的权限
@@ -512,11 +538,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
         val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
         val granted = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id)
-        val replaced = store.writeScript(preview.manifest.id, preview.script, replacedScript(previous))
+        val replaced = store.writeCode(preview.manifest.id, preview.code, previous?.takeUnless(::isOriginal)?.let { store.findCode(it.id, it.sha256) })
         effects.forget(preview.manifest.id)
         val mod = InstalledMod(
             manifest = preview.manifest,
             sha256 = preview.sha256,
+            files = if (preview.code.isPackage) preview.code.sizes.keys.toList() else emptyList(),
+            sizeBytes = preview.code.sizes.values.sum(),
             // 更新一个关着的模组不应该顺手把它打开
             enabled = previous?.enabled ?: true,
             grants = granted,
@@ -525,6 +553,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             serverHosts = previous?.serverHosts.orEmpty(),
             accountName = previous?.accountName,
             accountAt = previous?.accountAt ?: 0L,
+            signedInAt = previous?.signedInAt ?: 0L,
             accountExpired = previous?.accountExpired == true,
             accountCard = previous?.accountCard ?: ModAccountCard(),
             synced = previous?.synced.orEmpty(),
@@ -816,36 +845,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     private suspend fun loadBoot(modId: String): IsolateBoot = withContext(Dispatchers.IO) {
         val mod = registry.find(modId) ?: throw ModStoppedException("mod is not installed")
-        val script = readScript(mod)
-        val runtimeScripts = if (mod.manifest.kind == ModKind.Lx) LX_RUNTIME else MOD_RUNTIME
-        IsolateBoot(
-            bootJson = bootJson(mod, script).toString(),
-            scripts = runtimeScripts.map { IsolateScript("neri:$it", environment.readRuntimeScript(it)) } +
-                IsolateScript("mod.js", script)
-        )
-    }
-
-    private fun bootJson(mod: InstalledMod, script: String): JsonObject = buildJsonObject {
-        val manifest = mod.manifest
-        put("hostApi", ModManifestParser.API_LEVEL)
-        put("api", manifest.api)
-        put("appVersion", environment.appVersion)
-        put("language", environment.language())
-        put("minimumInterval", ModIsolate.MINIMUM_INTERVAL_MILLIS)
-        putJsonObject("mod") {
-            put("id", manifest.id)
-            put("name", manifest.name)
-            put("version", manifest.version)
-        }
-        put("settings", JsonObject(settingValues(mod.id)))
-        if (manifest.kind == ModKind.Lx) putJsonObject("script") {
-            put("name", manifest.name)
-            put("description", manifest.description)
-            put("version", manifest.version)
-            put("author", manifest.author)
-            put("homepage", manifest.homepage)
-            put("rawScript", script)
-        }
+        environment.boot(mod, code(mod), settingValues(modId))
     }
 
     private fun settingValues(modId: String): Map<String, JsonPrimitive> {
@@ -899,7 +899,7 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             // 每次声明都会送来全部内容，只写这次才有的
             val known = registry.find(modId)?.contributions?.let(ModBars::problems).orEmpty()
             (ModBars.problems(contributions) - known.toSet()).forEach { logs.append(modId, 'w', it) }
-            registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions)) }
+            registry.change(modId) { homeDesk.seat(it.copy(contributions = contributions, declaredBy = it.sha256)) }
         }
 
         override fun onUpdateNotice(modId: String, notice: JsonElement) =
@@ -927,9 +927,22 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         override suspend fun during(modId: String, trigger: ModTrigger, action: suspend () -> JsonElement) = attention.during(modId, trigger, action)
         override fun log(modId: String, message: String) = logs.append(modId, 'w', message)
         override fun open(modId: String, target: ModPageTarget) = environment.services.screen.openPage(modId, target)
-        override fun glyph(name: String) = glyphs[name]
+
+        // 名单有几百 KB，页面在主线程上，不能让它来读
+        override suspend fun glyphs() = if (glyphs.isInitialized()) glyphs.value else withContext(Dispatchers.IO) { readGlyphs() }
+
+        /** 少几个图标不要紧，页面照样能用 */
+        private fun readGlyphs(): Map<String, ModIcon> = try {
+            glyphs.value
+        } catch (error: IOException) {
+            NPLogger.e("ModManager", "the named icons could not be read", error)
+            emptyMap()
+        }
+
         override fun frames(modId: String, target: ModPageTarget) =
-            PageFrames(store, modId, "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}", scope)
+            PageFrames(store, modId, { "${registry.find(modId)?.signIn}" }, scope) {
+                "${registry.find(modId)?.sha256}/${environment.language()}/${target.page}/${target.params}"
+            }
     }
 
     private inner class PrivateData : ModPrivateData {
@@ -949,8 +962,6 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
         /** 闲置后第一帧要先把脚本启动起来 */
         private const val LIVE_TRIAL_TIMEOUT_MILLIS = 5_000L
-        private val MOD_RUNTIME = listOf("core.js", "web.js", "pages.js", "surfaces.js", "source.js", "neri.js")
-        private val LX_RUNTIME = listOf("core.js", "web.js", "lx.js")
         private const val SETTINGS_CHANGED = "settings.changed"
         private const val IDLE_MILLIS = 2L * 60 * 1000
         private const val BUSY_IDLE_MILLIS = 10L * 60 * 1000
