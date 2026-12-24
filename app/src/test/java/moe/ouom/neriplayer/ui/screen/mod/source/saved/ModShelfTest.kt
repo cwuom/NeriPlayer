@@ -57,6 +57,9 @@ class ModShelfTest {
         assertEquals(shelf.requestOf(albums), ModShelf.firstOf(albums))
         shelf.select(ModTargetKind.Artist)
         assertEquals(ModBrowseRequest.Saved("e.f", ModTargetKind.Album), ModShelf.firstOf(albums))
+        val radio = ModSourceEntry("g.h", "Radio", setOf("radio"))
+        assertNull("nothing is asked of a source that only has a radio", shelf.requestOf(radio))
+        assertNull(ModShelf.firstOf(radio))
     }
 
     @Test

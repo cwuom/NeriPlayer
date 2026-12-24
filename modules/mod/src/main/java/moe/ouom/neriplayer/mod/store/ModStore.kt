@@ -15,11 +15,14 @@ import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import moe.ouom.neriplayer.common.io.writeBytesAtomically
 import moe.ouom.neriplayer.common.io.writeTextAtomically
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.mod.pack.ModPackage
+import moe.ouom.neriplayer.mod.pack.StoredCode
 
 /**
- * 模组目录：`index.json` 记录全部模组的状态，每个模组一个子目录存脚本、设置和私有数据
+ * 模组目录：`index.json` 记录全部模组的状态，每个模组一个子目录存内容、设置和私有数据
  *
  * 所有方法都会读写磁盘，只能在 IO 线程调用
  */
@@ -31,6 +34,10 @@ internal class ModStore(private val root: File) {
     @Volatile
     private var foreign: List<JsonObject> = emptyList()
 
+    /** 索引就在那里，却没读出来。这时写回去会把所有模组都弄丢 */
+    @Volatile
+    private var unread = false
+
     fun loadAll(): List<InstalledMod> = try {
         readAll()
     } catch (error: IOException) {
@@ -41,6 +48,7 @@ internal class ModStore(private val root: File) {
     /** 读不出来时抛出，不能当成“一个模组都没有”。一条一条地读，看不懂其中一个不影响其余的 */
     fun readAll(): List<InstalledMod> {
         if (!index.exists()) return emptyList()
+        unread = true
         val unknown = ArrayList<JsonObject>()
         val mods = try {
             json.parseToJsonElement(index.readText()).jsonArray.map(JsonElement::jsonObject).mapNotNull { record ->
@@ -52,11 +60,12 @@ internal class ModStore(private val root: File) {
             emptyList()
         }
         foreign = unknown
+        unread = false
         return mods
     }
 
     private fun read(record: JsonObject): InstalledMod? = try {
-        json.decodeFromJsonElement<InstalledMod>(record)
+        json.decodeFromJsonElement<InstalledMod>(record).withDeclarer()
     } catch (error: SerializationException) {
         NPLogger.e(TAG, "a mod was written by a newer version, keeping its record", error)
         null
@@ -68,8 +77,15 @@ internal class ModStore(private val root: File) {
         writeIndex(mods, foreign)
     }
 
+    /** 索引没读出来时，不知道已经装着什么，什么都不能改。下次打开应用会重新读 */
+    @Throws(IOException::class)
+    fun requireIndex() {
+        if (unread && index.exists()) throw IOException("the mod index could not be read, so it is left alone")
+    }
+
     /** 写成功了才换掉记着的那一份，写不进去时下次还能照原样再来 */
     private fun writeIndex(mods: List<InstalledMod>, others: List<JsonObject>) {
+        requireIndex()
         val known = mods.mapTo(HashSet(), InstalledMod::id)
         val kept = others.filterNot { idOf(it) in known }
         index.writeTextAtomically(JsonArray(mods.map(json::encodeToJsonElement) + kept).toString())
@@ -88,49 +104,62 @@ internal class ModStore(private val root: File) {
         ((record["manifest"] as? JsonObject)?.get("id") as? JsonPrimitive)?.contentOrNull
 
     /**
-     * 换上新脚本。[installed] 是现在装着的那一份，没有时为空
+     * 换上新内容。[installed] 是现在装着的那一份，没有时为空
      *
-     * 脚本和索引是两个文件，两次写入之间断电时，索引里记的还是原来那份，所以它要留到索引写好以后。
-     * 写好了调用 [ReplacedScript.keep]，没写成调用 [ReplacedScript.restore]
+     * 内容和索引是两个文件，两次写入之间断电时，索引里记的还是原来那份，所以它要留到索引写好以后。
+     * 写好了调用 [ReplacedCode.keep]，没写成调用 [ReplacedCode.restore]
      */
-    fun writeScript(id: String, script: String, installed: String?): ReplacedScript {
+    fun writeCode(id: String, code: ModPackage, installed: StoredCode?): ReplacedCode {
+        requireIndex()
         val folder = directory(id).apply { mkdirs() }
-        val replaced = ReplacedScript(folder, installed)
-        if (installed != null) File(folder, REPLACED_SCRIPT).writeTextAtomically(installed)
-        File(folder, SCRIPT).writeTextAtomically(script)
-        return replaced
+        val waiting = installed?.let { File(folder, "$REPLACED.${it.file.extension}").apply { writeBytesAtomically(it.file.readBytes()) } }
+        val current = File(folder, "$CURRENT.${StoredCode.extensionOf(code)}")
+        current.writeBytesAtomically(StoredCode.bytesOf(code))
+        return ReplacedCode(folder, current, waiting)
     }
 
-    class ReplacedScript internal constructor(private val folder: File, private val installed: String?) {
-        private val waiting = File(folder, REPLACED_SCRIPT)
-
+    class ReplacedCode internal constructor(private val folder: File, private val current: File, private val waiting: File?) {
         /** 更新成功了，换下来的那份从这时起才算“上一版”。挪不动也不要紧，找上一版时会先看它 */
         fun keep() {
-            if (!waiting.exists()) return
+            // 从单个脚本换成包以后，原来那种写法的文件就没有用了
+            stages(folder, CURRENT).filter { it != current }.forEach(File::delete)
+            if (waiting == null) return
             try {
-                Files.move(waiting.toPath(), File(folder, EARLIER_SCRIPT).toPath(), StandardCopyOption.REPLACE_EXISTING)
+                val earlier = File(folder, "$EARLIER.${waiting.extension}")
+                Files.move(waiting.toPath(), earlier.toPath(), StandardCopyOption.REPLACE_EXISTING)
+                stages(folder, EARLIER).filter { it != earlier }.forEach(File::delete)
             } catch (error: IOException) {
-                NPLogger.w(TAG, "cannot rename the previous script", error)
+                NPLogger.w(TAG, "cannot rename the previous code", error)
             }
         }
 
         fun restore() {
-            val script = File(folder, SCRIPT)
-            if (installed == null) script.delete() else script.writeTextAtomically(installed)
-            waiting.delete()
+            if (waiting == null || waiting.extension != current.extension) current.delete()
+            waiting?.let {
+                File(folder, "$CURRENT.${it.extension}").writeBytesAtomically(it.readBytes())
+                it.delete()
+            }
         }
     }
 
-    /** 可能是装着的那一份的，要用索引里的摘要去认 */
-    fun readScripts(id: String): Sequence<String> = read(id, SCRIPT, REPLACED_SCRIPT, EARLIER_SCRIPT)
+    /** 索引里记着摘要 [sha256] 的那一份。更新到一半断过电时，装着的可能是刚换下来的那个文件 */
+    fun findCode(id: String, sha256: String): StoredCode? = codes(id, CURRENT, REPLACED, EARLIER).firstOrNull { it.isIntact(sha256) }
 
-    /** 可能是上一版的，新的在前面。更新到一半断过电时，第一份就是装着的 */
-    fun readEarlierScripts(id: String): Sequence<String> = read(id, REPLACED_SCRIPT, EARLIER_SCRIPT)
+    /** 装着 [current] 时的上一版 */
+    fun earlierCode(id: String, current: String?): StoredCode? = codes(id, REPLACED, EARLIER).firstOrNull { !it.isIntact(current.orEmpty()) }
 
-    private fun read(id: String, vararg names: String): Sequence<String> =
-        names.asSequence().map { File(directory(id), it) }.filter(File::exists).map(File::readText)
+    /** 坏掉的文件读不出摘要，当作不是它 */
+    private fun StoredCode.isIntact(expected: String): Boolean = try {
+        sha256 == expected
+    } catch (error: IOException) {
+        NPLogger.e(TAG, "${file.name} is unreadable", error)
+        false
+    }
 
-    fun deleteScript(id: String) = listOf(SCRIPT, REPLACED_SCRIPT, EARLIER_SCRIPT).forEach { File(directory(id), it).delete() }
+    private fun codes(id: String, vararg stages: String): Sequence<StoredCode> =
+        stages.asSequence().flatMap { stages(directory(id), it) }.map(::StoredCode)
+
+    fun deleteCode(id: String) = listOf(CURRENT, REPLACED, EARLIER).flatMap { stages(directory(id), it) }.forEach(File::delete)
 
     /** 上次同步自带模组时的安装包和语言，没变就不用再读一遍 */
     var bundleStamp: String
@@ -168,13 +197,17 @@ internal class ModStore(private val root: File) {
 
     private companion object {
         const val TAG = "ModStore"
-        const val SCRIPT = "mod.js"
+        const val CURRENT = "mod"
 
         /** 更新到一半时，换下来的那一份 */
-        const val REPLACED_SCRIPT = "mod.replaced.js"
+        const val REPLACED = "mod.replaced"
 
         /** 上一次更新之前的那一份，撤销时用 */
-        const val EARLIER_SCRIPT = "mod.previous.js"
+        const val EARLIER = "mod.previous"
+
+        fun stages(folder: File, stage: String): List<File> =
+            listOf(StoredCode.SCRIPT, StoredCode.ARCHIVE).map { File(folder, "$stage.$it") }.filter(File::exists)
+
         const val STAMP = "bundle.txt"
         val safeName = Regex("[a-z0-9][a-z0-9_-]*(\\.[a-z0-9_-]+)+")
     }

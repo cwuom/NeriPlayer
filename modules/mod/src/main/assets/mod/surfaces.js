@@ -59,9 +59,7 @@
       const link = screens.linkOf(page, params)
       requireText(link.page, 'card page')
       const key = id ?? `${place}/${link.page}`
-      cards.set(key, { id: key, place: screens.placeOf(place, CARD_PLACES), page: link, title: title == null ? null : String(title) })
-      publish()
-      return screens.withdraw(cards, key)
+      return screens.put(cards, key, { id: key, place: screens.placeOf(place, CARD_PLACES), page: link, title: title == null ? null : String(title) })
     }
 
     // ---------- 弹窗里的内容块 ----------

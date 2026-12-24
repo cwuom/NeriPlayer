@@ -1,0 +1,19 @@
+{
+  "name": "Archive shelves",
+  "description": "Live recordings, net labels, old records and audiobooks that are public on archive.org. No sign-in needed",
+  "search": {
+    "where": "Shelf to search",
+    "why": "Explore always shows all shelves"
+  },
+  "shelves": {
+    "netlabels": "Net labels",
+    "etree": "Live recordings",
+    "georgeblood": "78 rpm records",
+    "librivoxaudio": "Audiobooks"
+  },
+  "error": {
+    "status": "archive.org answered {status}",
+    "gone": "This item no longer exists",
+    "silent": "There is nothing to play in this item"
+  }
+}

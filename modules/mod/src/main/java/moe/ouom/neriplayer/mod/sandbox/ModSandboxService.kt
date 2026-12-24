@@ -7,6 +7,7 @@ import android.os.Process
 import android.os.RemoteException
 import android.os.SystemClock
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.mod.engine.NativeScriptEngine
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 
@@ -27,9 +28,9 @@ class ModSandboxService : Service() {
     }
 
     private val binder = object : IModSandbox.Stub() {
-        override fun start(modId: String, boot: ParcelText, scripts: List<ParcelText>, host: IModHost) {
+        override fun start(modId: String, boot: ParcelText, scripts: List<ParcelText>, files: ParcelText?, host: IModHost) {
             val isolate = ModIsolate(
-                boot = IsolateBoot(boot.text, scripts.map { IsolateScript(it.name, it.text) }),
+                boot = IsolateBoot(boot.text, scripts.map { IsolateScript(it.name, it.text) }, files?.let { Json.decodeFromString<Map<String, String>>(it.text) }),
                 outbox = BinderOutbox(host) { stop(modId) },
                 watchdog = watchdog,
                 createEngine = { NativeScriptEngine(it) }

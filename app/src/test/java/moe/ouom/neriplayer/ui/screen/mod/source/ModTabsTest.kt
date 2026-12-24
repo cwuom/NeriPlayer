@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
 import android.app.Application
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -11,23 +15,37 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.mod.audio.ModCatalog
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.manifest.ModSourceTag
+import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryMainTabs
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTabOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -97,16 +115,80 @@ class ModTabsTest {
     }
 
     @Test
-    fun aSourceWithOnlySavedAlbumsOrArtistsHasATabToo() {
+    fun aSourceWithOnlySavedAlbumsArtistsOrARadioHasATabToo() {
         val fake = FakeModPages()
         fun source(id: String, vararg methods: String) = fake.mod(
             contributions = ModContributions(source = ModSourceSpec(id, methods = methods.toList())), permissions = setOf("source")
         ).let { it.copy(manifest = it.manifest.copy(id = id)) }
-        fake.installed.value = listOf(source("a.b", "savedAlbums"), source("c.d", "search", "savedArtists"), source("e.f", "search"))
+        fake.installed.value = listOf(source("a.b", "savedAlbums"), source("c.d", "search", "savedArtists"), source("e.f", "search"), source("g.h", "radio"))
         var tabs: List<ModTab>? = null
         rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { tabs = rememberModTabs(*ModLibraryMethods) } }
         rule.waitUntil(5_000) { tabs != null }
-        assertEquals("searching is not a reason to be in Library", setOf("a.b", "c.d"), tabs!!.map { it.id }.toSet())
+        assertEquals("searching is not a reason to be in Library", setOf("a.b", "c.d", "g.h"), tabs!!.map { it.id }.toSet())
+    }
+
+    /** 从歌单返回时媒体库重新搭一遍，标签不能先少一个再补上，也不能先换个位置 */
+    @Test
+    fun theTabsOfModsAreThereAtOnceWhenLibraryIsBuiltAgain() {
+        val fake = FakeModPages()
+        val source = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
+        fake.installed.value = listOf(fake.mod(contributions = source, permissions = setOf("source")))
+        runBlocking { AppContainer.settingsRepo.setLibraryTabOrder(listOf("mod:a.b", "local", "favorite")) }
+        var open by mutableStateOf(true)
+        val seen = mutableListOf<LibraryTabOrder>()
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { if (open) seen += rememberLibraryTabOrder(international = false) }
+        }
+        rule.waitUntil(5_000) { seen.lastOrNull()?.run { loaded && tabs.first() == LibraryTab.Mod("a.b") } == true }
+        rule.runOnIdle { open = false }
+        rule.runOnIdle {
+            seen.clear()
+            open = true
+        }
+        rule.waitForIdle()
+        assertEquals("every frame starts with it", listOf(LibraryTab.Mod("a.b")), seen.map { it.tabs.first() }.distinct())
+    }
+
+    /** 更新期间标签留在原处，里面还是旧版本取到的内容，所以要自己重新取一次 */
+    @Test
+    fun anUpdatedModLoadsItsListsAgain() {
+        val fake = FakeModPages()
+        val source = ModContributions(source = ModSourceSpec("A", methods = listOf("playlists")))
+        fun version(sha256: String) = fake.mod(sha256, source, setOf("source"))
+        fake.installed.value = listOf(version("1"))
+        val asked = AtomicInteger()
+        val catalog = mock(ModCatalog::class.java) { call -> if (call.method.name == "playlists") emptyList<ModPlaylist>().also { asked.incrementAndGet() } else null }
+        val vm = ModBrowseViewModel(catalog, mock(ModLists::class.java), emptyFlow(), mock(ModCollections::class.java))
+        rule.setContent {
+            CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
+                MaterialTheme { ModLibraryTab("a.b", rememberLazyListState(), offlineMode = false, canPull = false, vm = vm) }
+            }
+        }
+        rule.waitUntil(5_000) { asked.get() == 1 }
+        fake.installed.value = listOf(version("1").copy(settingsRevision = 1))
+        rule.waitForIdle()
+        assertEquals("the same version keeps what it loaded", 1, asked.get())
+        fake.installed.value = listOf(version("2"))
+        rule.waitUntil(5_000) { asked.get() == 2 }
+    }
+
+    @Test
+    fun nothingCountsAsReadBeforeTheModsAndTheRegionAreKnown() {
+        val fake = FakeModPages()
+        val known = MutableStateFlow<List<InstalledMod>?>(null)
+        `when`(fake.manager.steadyMods).thenReturn(known)
+        var region by mutableStateOf<Boolean?>(false)
+        lateinit var order: LibraryTabOrder
+        rule.setContent { CompositionLocalProvider(LocalSongMenuMods provides fake.mods) { order = rememberLibraryTabOrder(region) } }
+        rule.waitForIdle()
+        assertFalse(order.loaded)
+
+        known.value = emptyList()
+        rule.waitUntil(5_000) { order.loaded }
+        region = null
+        rule.waitForIdle()
+        assertFalse(order.loaded)
+        assertTrue("built-in tabs are shown anyway", LibraryTab.LOCAL in order.tabs)
     }
 
     /** 旧版本里所有模组共用一个标签，更新以后它原地变成每个模组一个 */
@@ -124,7 +206,7 @@ class ModTabsTest {
         rule.setContent {
             CompositionLocalProvider(LocalSongMenuMods provides fake.mods) {
                 MaterialTheme {
-                    val order = rememberLibraryTabOrder(isInternational = false)
+                    val order = rememberLibraryTabOrder(international = false)
                     shown = order.tabs
                     LibraryMainTabs(order.tabs, 0, {})
                 }

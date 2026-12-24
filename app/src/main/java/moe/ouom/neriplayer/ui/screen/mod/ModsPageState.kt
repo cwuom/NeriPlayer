@@ -27,7 +27,7 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModCreateViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModsViewModel
 
-internal enum class ModDialog { Url, Uninstall, Logs, Trace, Login }
+internal enum class ModDialog { Url, Uninstall, Logs, Trace, Login, Files, Export }
 
 /** 应用被系统回收以后回来，还停在原来的页面和弹窗上。网页登录的结果要交给开着的登录窗口，它不能就这样没了 */
 internal class ModsPagePlace(

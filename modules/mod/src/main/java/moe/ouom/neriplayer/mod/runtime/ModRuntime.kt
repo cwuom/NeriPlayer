@@ -39,10 +39,11 @@ import moe.ouom.neriplayer.mod.broker.networkCodeOf
 import moe.ouom.neriplayer.mod.broker.data.ModRehearsal
 import moe.ouom.neriplayer.mod.consent.ModCaller
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.PackPaths
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
-import moe.ouom.neriplayer.mod.sandbox.IsolateScript
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
 import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 import moe.ouom.neriplayer.mod.trace.ModTraces
@@ -54,11 +55,11 @@ class ModCallException(
     message: String,
     /** 脚本里 error.code 的值。应用自己给出的那几种由界面换成用户看得懂的话 */
     val code: String? = null,
-    /** 出错的是脚本的第几行，从 1 开始 */
-    val line: Int? = null
+    /** 出错的是哪个文件的第几行，从 1 开始 */
+    val at: ScriptPosition? = null
 ) : IOException(message) {
     /** 写进日志时跟在说明后面，编辑器认得这种写法 */
-    internal val place: String get() = line?.let { "\n    at mod.js:$it" }.orEmpty()
+    internal val place: String get() = at?.let { "\n    at $it" }.orEmpty()
 
     /** 缺的是哪项权限 */
     val missing: ModPermission? get() = after(DENIED)?.let(ModPermission::find)
@@ -131,8 +132,8 @@ internal class ModRuntime(
     @Volatile
     private var checkedAt = Long.MIN_VALUE
 
-    /** 检查 [source] 的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
-    suspend fun check(source: String): String? = checking.withLock {
+    /** 检查 [boot] 里代码的语法，返回错误说明，没有错误或者没查成时为空。写代码时会反复调用，沙箱留一会儿再关 */
+    suspend fun check(boot: IsolateBoot): String? = checking.withLock {
         val answer = CompletableDeferred<String?>()
         val inbox = object : IsolateOutbox {
             override fun message(method: String, payload: String?) {
@@ -145,7 +146,7 @@ internal class ModRuntime(
         }
         lifecycle.withLock {
             checkedAt = now()
-            connected().start(CHECK_ID, IsolateBoot("", listOf(IsolateScript("mod.js", source))), inbox)
+            connected().start(CHECK_ID, boot, inbox)
             watchIdle()
         }
         withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
@@ -436,8 +437,9 @@ internal class ModRuntime(
             } else {
                 // 脚本没有处理的错误会原样传回来，界面据此告诉用户该打开哪一项、登录哪个平台
                 val code = message.primitive("code")?.contentOrNull?.takeIf(String::isNotEmpty)
-                val line = message.long("line")?.toInt()?.takeIf { it > 0 }
-                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", code, line))
+                val at = message.long("line")?.toInt()?.takeIf { it > 0 }
+                    ?.let { ScriptPosition(message.primitive("file")?.contentOrNull ?: PackPaths.ENTRY, it) }
+                answer.completeExceptionally(ModCallException(message.primitive("error")?.contentOrNull ?: "failed", code, at))
             }
         }
 

@@ -26,7 +26,7 @@ internal class FakeListMods(private val arrange: (List<SongItem>, revision: Int)
     val titles = CopyOnWriteArrayList<String>()
     private val manager = mock(ModManager::class.java, Answer { call ->
         when (call.method.name) {
-            "getMods" -> installed
+            "getMods", "getSteadyMods" -> installed
             "answering" -> installed.value.map { ModAnswerer(it.id, it.sha256, listOf(ModHook.LoadPlaylist), it.grants, it.accountName, it.settingsRevision) }
             else -> RETURNS_DEFAULTS.answer(call)
         }

@@ -12,10 +12,10 @@ import androidx.activity.ComponentActivity
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.time.Duration
-import moe.ouom.neriplayer.mod.authoring.ScriptApi
-import moe.ouom.neriplayer.mod.authoring.ScriptChange
-import moe.ouom.neriplayer.mod.authoring.ScriptDesk
-import moe.ouom.neriplayer.mod.authoring.ScriptEdits
+import moe.ouom.neriplayer.mod.authoring.script.ScriptApi
+import moe.ouom.neriplayer.mod.authoring.script.ScriptChange
+import moe.ouom.neriplayer.mod.authoring.script.ScriptDesk
+import moe.ouom.neriplayer.mod.authoring.script.ScriptEdits
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -209,6 +209,15 @@ class ModCodeViewTest {
         events.takesKeys = true
         assertTrue(input.onKeyDown(KeyEvent.KEYCODE_TAB, down))
         assertEquals("abc", view.source)
+    }
+
+    @Test
+    fun theCaretHasAPlaceBeforeTheFirstLayout() {
+        val fresh = ModCodeView(controller.get(), events)
+        fresh.load("a\nbc")
+        assertEquals(1 to 1, fresh.caretPlace())
+        fresh.moveCaret(3)
+        assertEquals(2 to 2, fresh.caretPlace())
     }
 
     @Test

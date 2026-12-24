@@ -43,12 +43,13 @@
     ...EVENTS, ...HOOKS, ...core.sources.METHODS.map((name) => `source.${name}`),
     'source.login', 'source.login.qr', 'source.login.web', 'source.login.refresh', 'account.renew', 'account.update', 'platform', 'songs.closest', 'every', 'menu', 'ui.background', 'ui.effect', 'ui.text', 'ui.icon', 'ui.theme', 'ui.coverMotion', 'ui.schedule',
     'ui.toast', 'ui.dialog', 'ui.sheet', 'ui.progress', 'ui.share', 'http', 'storage', 'settings', 'settings.button', 'player.control', 'player.queue', 'audio.listen',
-    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
+    'player.lyrics', 'library', 'crypto', 'bytes', 'zlib', 'url', 'server', 'permissions', 'settings.request', 'ui.vibrate', 'ui.sound', 'player.volume', 'gesture', 'ui.show', 'ui.page', 'ui.button', 'ui.tab',
     'audio.chain', ...Object.keys(AUDIO_NODES).map((type) => `audio.${type}`),
     'history', 'downloads', 'collect', 'library.edit', 'library.saved', 'platform.collections',
     'source.searchKinds', 'source.tags', 'songs.badges',
     'source.refused', 'source.qualities',
     'ui.snackbar', 'ui.home', 'ui.homeSections', 'ui.card', 'ui.blocks', 'ui.dialog.blocks', 'menu.targets',
+    'packages', 'assets', 't',
   ])
 
   const listeners = new Map()
@@ -215,6 +216,8 @@
     text: (value) => ({ type: 'text/plain; charset=utf-8', body: String(value) }),
     html: (value) => ({ type: 'text/html; charset=utf-8', body: String(value) }),
     bytes: (value) => ({ type: 'application/octet-stream', bodyBase64: bytes.toString(value, 'base64') }),
+    // 应用直接从包里读，不经过脚本，类型看扩展名。没有这个文件时回答 404
+    file: (value) => ({ file: String(value) }),
   }
   const answerOf = (value) => {
     if (value == null) return { status: 204 }
@@ -224,7 +227,7 @@
     const kind = Object.keys(CONTENT).find((name) => value[name] !== undefined)
     if (kind) return { ...answer, ...CONTENT[kind](value[kind]), ...(value.type && { type: String(value.type) }) }
     if (value.status !== undefined) return answer
-    throw new TypeError('a route returns text, { json }, { html }, { text }, { bytes, type }, { stream }, { status } or nothing')
+    throw new TypeError('a route returns text, { json }, { html }, { text }, { file }, { bytes, type }, { stream }, { status } or nothing')
   }
   const listen = ({ port, lan, open, origins, routes, onRequest }) => {
     if (!Number.isInteger(Number(port)) || port < 1024 || port > 65535) throw new TypeError('port must be a whole number from 1024 to 65535')
@@ -616,6 +619,18 @@
     }
   }
   const history = (operation) => (query = {}) => call(operation, { ...query })
+
+  // ---------- 包里的文件和文字 ----------
+  const files = Object.freeze([...(boot.files ?? [])])
+  const words = boot.words ?? {}
+  const pathOf = (path) => {
+    const wanted = requireText(path, 'path').replace(/^(\.?\/)+/, '')
+    if (!files.includes(wanted)) throw new Error(`there is no file '${wanted}' in this mod`)
+    return wanted
+  }
+  /** 键没有写过时原样还回去，一眼就看得出漏了哪一句 */
+  const translate = (key, values = {}) =>
+    (words[key] ?? String(key)).replace(/\{(\w+)\}/g, (whole, name) => (name in values ? String(values[name]) : whole))
   /** 歌单、专辑或歌手，只留下应用要的几项 */
   const collectionOf = ({ platform, kind, id, title, creator, songCount, coverUrl }) =>
     ({ platform: String(platform), kind: String(kind), id: String(id), title, creator, songCount, coverUrl })
@@ -650,6 +665,16 @@
       push: (channel, data) => call('server.push', { channel: String(channel), data: textOf(data) }),
     },
     http: { fetch },
+    /** 包里 i18n 的文字，按界面语言取。{name} 换成 values.name */
+    t: translate,
+    assets: {
+      /** 包里全部文件的路径，folder 只看这个文件夹下面的 */
+      list: (folder = '') => files.filter((path) => path.startsWith(String(folder).replace(/^(\.?\/)+/, ''))),
+      has: (path) => files.includes(String(path).replace(/^(\.?\/)+/, '')),
+      text: async (path) => call('assets.text', { path: pathOf(path) }),
+      json: async (path) => JSON.parse(await call('assets.text', { path: pathOf(path) })),
+      bytes: async (path) => bytes.from(await call('assets.bytes', { path: pathOf(path) }), 'base64'),
+    },
     storage: {
       get: (key) => call('storage.get', { key: String(key) }),
       set: (key, value) => call('storage.set', { key: String(key), value: value ?? null }),
@@ -790,6 +815,8 @@
       /** 触感的名字、[{ feel, strength, after }]、{ curve } 或者毫秒数 */
       vibrate: (pattern = 'click') => call('ui.vibrate', { pattern }),
       haptics: () => call('ui.haptics'),
+      /** 包里的短提示音 */
+      sound: async (path, { volume = 1 } = {}) => call('ui.sound', { path: pathOf(path), volume }),
       /** 打开应用自己的一页：player、cover、lyrics 或 queue */
       show: (page) => call('ui.show', { page: String(page) }),
       background: (definition) => {

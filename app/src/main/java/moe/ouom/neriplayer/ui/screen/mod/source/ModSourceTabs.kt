@@ -126,7 +126,10 @@ internal fun ModLibraryTab(
 private class ModPaneLook(
     val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true, val tags: ModTabState? = null,
     val shelf: ModShelf? = null
-)
+) {
+    /** 媒体库里只能漫游的音源没有别的可列，也就不用说没有内容 */
+    fun lists(request: ModBrowseRequest?): Boolean = request != null || !library
+}
 
 @Composable
 private fun ModSourcePane(
@@ -164,21 +167,20 @@ private fun ColumnScope.ModSourceContent(
     request: (ModSourceEntry) -> ModBrowseRequest?
 ) {
     val wanted = request(selected)
-    LaunchedEffect(wanted) {
+    // 登录或退出后，原来的歌单和推荐都不再属于这个账号，更新模组后也要重新取
+    LaunchedEffect(wanted, selected.owner) {
         val changed = vm.state.value.request != null && vm.state.value.request != wanted
-        vm.show(wanted)
+        vm.show(wanted, selected.owner)
         if (changed) listState.scrollToItem(0)
     }
-    var shownAccount by rememberSaveable(selected.id) { mutableStateOf(selected.account) }
     var wasExpired by rememberSaveable(selected.id) { mutableStateOf(false) }
-    LaunchedEffect(selected.id, selected.account, selected.login) {
-        // 登录或退出后，原来的歌单和推荐都不再属于这个账号。重新登录好了，刚才没取到的也再取一次
+    LaunchedEffect(selected.id, selected.login) {
+        // 重新登录好了，刚才没取到的再取一次
         val expired = selected.login == ModSourceLogin.Expired
-        if (shownAccount != selected.account || wasExpired && !expired) vm.refresh()
-        shownAccount = selected.account
+        if (wasExpired && !expired) vm.refresh()
         wasExpired = expired
     }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val state = vm.shownTo(selected.owner)
     val opener = rememberModOpener()
     ModSourceLoginNotice(selected, look.library)
     look.shelf?.let { ModShelfTabs(selected, it) }
@@ -196,7 +198,7 @@ private fun ColumnScope.ModSourceContent(
             modItems(only.items, rows, opener)
         }
         if (look.library) modShelfItems(selected, state, rows.offlineMode, opener) else modItems(state.items, rows, opener)
-        modFooter(state, vm, modEmptyMessage(wanted))
+        if (look.lists(wanted)) modFooter(state, vm, modEmptyMessage(wanted))
     }
 }
 
@@ -206,7 +208,7 @@ private fun LazyListScope.modShelfItems(source: ModSourceEntry, state: ModBrowse
         ModRadioRow(AppContainer.mods, source.id, offlineMode)
     }
     playlistGroups(state.playlists).forEachIndexed { index, (group, playlists) ->
-        modGroupTitle(group, first = index == 0)
+        modGroupTitle(group, playlists.size, first = index == 0)
         modPlaylists(group, playlists, offlineMode, opener)
     }
     modTargets(state.targets, offlineMode, opener::target)
