@@ -64,6 +64,12 @@
     <string name="server_search_artists_hint">아티스트 검색</string>
     <string name="server_tab_playlists">재생목록</string>
     <string name="server_tab_favorites">즐겨찾기</string>
+    <string name="server_tab_genres">장르</string>
+    <string name="server_search_genres_hint">장르 검색</string>
+    <string name="server_similar_play">비슷한 곡 재생</string>
+    <string name="server_similar_empty">서버에 비슷한 곡 정보가 없습니다</string>
+    <string name="server_artist_top_songs">인기곡</string>
+    <string name="server_artist_similar">비슷한 아티스트</string>
     <string name="server_search_playlists_hint">재생목록 검색</string>
     <string name="server_playlist_section">%1$s의 재생목록</string>
     <string name="server_playlist_local_section">이 앱의 재생목록</string>
@@ -86,6 +92,7 @@
     <string name="server_explore_newest">최근 추가</string>
     <string name="server_explore_recent">최근 재생</string>
     <string name="server_explore_frequent">자주 재생</string>
+    <string name="server_explore_highest">높은 평점</string>
     <string name="server_explore_random">랜덤 탐색</string>
     <string name="server_explore_shuffle">다시 섞기</string>
     <string name="server_explore_random_desc">이 서버에서 무작위로 고른 %1$d곡</string>

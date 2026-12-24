@@ -64,6 +64,12 @@
     <string name="server_search_artists_hint">Cari artis</string>
     <string name="server_tab_playlists">Playlist</string>
     <string name="server_tab_favorites">Favorit</string>
+    <string name="server_tab_genres">Genre</string>
+    <string name="server_search_genres_hint">Cari genre</string>
+    <string name="server_similar_play">Putar lagu serupa</string>
+    <string name="server_similar_empty">Server tidak punya lagu serupa untuk ini</string>
+    <string name="server_artist_top_songs">Lagu populer</string>
+    <string name="server_artist_similar">Artis serupa</string>
     <string name="server_search_playlists_hint">Cari playlist</string>
     <string name="server_playlist_section">Playlist di %1$s</string>
     <string name="server_playlist_local_section">Playlist di aplikasi ini</string>
@@ -86,6 +92,7 @@
     <string name="server_explore_newest">Baru ditambahkan</string>
     <string name="server_explore_recent">Baru diputar</string>
     <string name="server_explore_frequent">Sering diputar</string>
+    <string name="server_explore_highest">Peringkat tertinggi</string>
     <string name="server_explore_random">Penemuan acak</string>
     <string name="server_explore_shuffle">Acak lagi</string>
     <string name="server_explore_random_desc">%1$d lagu acak dari server ini</string>

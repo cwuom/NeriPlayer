@@ -41,4 +41,4 @@ fun ServerAlbumDetailScreen(
 }
 
 internal fun serverAlbumDetailKey(album: ServerAlbum): String =
-    "server-${if (album.playlist) "playlist" else "album"}:${album.profileId.length}:${album.profileId}${album.id}"
+    "server-${album.kind.name.lowercase()}:${album.profileId.length}:${album.profileId}${album.id}"

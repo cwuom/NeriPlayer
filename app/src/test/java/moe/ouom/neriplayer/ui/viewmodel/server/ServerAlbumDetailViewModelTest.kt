@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseKey
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowsePage
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerBrowseStore
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryChange
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicBrowseCache
@@ -74,7 +75,7 @@ class ServerAlbumDetailViewModelTest {
     @After fun tearDown() { Dispatchers.resetMain() }
 
     @Test fun `an open playlist follows its own song changes only`() = runTest(dispatcher) {
-        val playlist = album.copy(playlist = true)
+        val playlist = album.copy(kind = ServerCollectionKind.PLAYLIST)
         val playlistKey = key.copy(kind = "playlist")
         `when`(repository.playlistKey(profile.id, album.id)).thenReturn(playlistKey)
         doReturn(ServerBrowsePage(songs = songs)).`when`(repository).browse(playlistKey, false)
@@ -125,7 +126,7 @@ class ServerAlbumDetailViewModelTest {
     }
 
     @Test fun `opening a playlist after an album with the same id loads the playlist songs`() = runTest(dispatcher) {
-        val playlist = album.copy(playlist = true)
+        val playlist = album.copy(kind = ServerCollectionKind.PLAYLIST)
         val playlistKey = key.copy(kind = "playlist")
         `when`(repository.playlistKey(profile.id, album.id)).thenReturn(playlistKey)
         doReturn(ServerBrowsePage(songs = songs)).`when`(repository).browse(key, false)

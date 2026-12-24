@@ -17,9 +17,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
@@ -30,6 +32,7 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.platform.subsonic.api.SubsonicException
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerPlaylistAccess
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicLibraryEditor
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
@@ -57,7 +60,7 @@ class ServerPlaylistEditingTest {
     @get:Rule val rule = createComposeRule()
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val profileId = "9e8a8fc4-1e35-4b5a-884d-8bb2423cc791"
-    private val playlist = ServerAlbum(profileId, "pl-1", "Commute", "me", null, 2, playlist = true)
+    private val playlist = ServerAlbum(profileId, "pl-1", "Commute", "me", null, 2, kind = ServerCollectionKind.PLAYLIST)
     private val editor = mock(SubsonicLibraryEditor::class.java)
     private val messages = mutableListOf<String>()
 
@@ -148,6 +151,82 @@ class ServerPlaylistEditingTest {
     }
 
     @Test
+    fun `a star changes only after it was read and the server accepted it`() = runTest(UnconfinedTestDispatcher()) {
+        val album = playlist.copy(kind = ServerCollectionKind.ALBUM)
+        var reachable = false
+        val star = ServerStarState(
+            read = { if (reachable) false else throw SubsonicException.protocol(0) },
+            write = { starred, onDone -> actions().star(album, starred, onDone) }
+        )
+        star.load()
+        star.toggle()
+        testScheduler.advanceUntilIdle()
+        assertNull(star.starred)
+        assertEquals(emptyList<String>(), messages)
+
+        reachable = true
+        star.load()
+        doAnswer { throw SubsonicException.protocol(50) }.`when`(editor).setStarred(album, true)
+        star.toggle()
+        testScheduler.advanceUntilIdle()
+        assertEquals(false, star.starred)
+        doReturn(Unit).`when`(editor).setStarred(album, true)
+        star.toggle()
+        testScheduler.advanceUntilIdle()
+        assertEquals(true, star.starred)
+        assertEquals(listOf(text(CoreCommonR.string.server_error_forbidden), text(CoreCommonR.string.favorite_added)), messages)
+    }
+
+    @Test
+    fun `a star takes no further tap until the server has answered`() = runTest(UnconfinedTestDispatcher()) {
+        val sent = mutableListOf<Pair<Boolean, (Boolean) -> Unit>>()
+        val star = ServerStarState(read = { false }, write = { starred, onResult -> sent += starred to onResult })
+        star.load()
+        star.toggle()
+        star.toggle()
+        assertEquals(listOf(true), sent.map { it.first })
+        assertFalse(star.canToggle)
+        sent.last().second(false)
+        assertEquals(false to true, star.starred to star.canToggle)
+        star.toggle()
+        sent.last().second(true)
+        star.toggle()
+        assertEquals(listOf(true, true, false), sent.map { it.first })
+    }
+
+    @Test
+    fun `a star read while it was being changed does not undo the change`() = runTest(UnconfinedTestDispatcher()) {
+        val answers = ArrayDeque(listOf(CompletableDeferred(false), CompletableDeferred<Boolean>()))
+        val slow = answers.last()
+        lateinit var answered: (Boolean) -> Unit
+        val star = ServerStarState(read = { answers.removeFirst().await() }, write = { _, onResult -> answered = onResult })
+        star.load()
+        star.toggle()
+        val reading = launch { star.load() }
+        answered(true)
+        slow.complete(false)
+        reading.join()
+        assertEquals(true, star.starred)
+    }
+
+    @Test
+    fun `a star is read again with the page but a tap in between wins`() = runTest(UnconfinedTestDispatcher()) {
+        val answers = ArrayDeque(listOf(CompletableDeferred(false), CompletableDeferred(true), CompletableDeferred(true)))
+        val star = ServerStarState(read = { answers.removeFirst().await() }, write = { _, onResult -> onResult(true) })
+        star.load()
+        assertEquals(false, star.starred)
+        star.load()
+        assertEquals(true, star.starred)
+
+        val late = CompletableDeferred<Boolean>().also { answers[0] = it }
+        val loading = launch { star.load() }
+        star.toggle()
+        late.complete(true)
+        loading.join()
+        assertEquals(false, star.starred)
+    }
+
+    @Test
     fun `albums and playlists of others are not editable`() = runTest {
         fun editable(collection: ServerAlbum, access: ServerPlaylistAccess?) =
             ServerPlaylistEditState(collection, { access }, actions()) {}.editable
@@ -155,7 +234,7 @@ class ServerPlaylistEditingTest {
         assertTrue(editable(playlist, allowed))
         assertFalse(editable(playlist, allowed.copy(editable = false)))
         assertFalse(editable(playlist, null))
-        assertFalse(editable(playlist.copy(playlist = false), allowed))
+        assertFalse(editable(playlist.copy(kind = ServerCollectionKind.ALBUM), allowed))
     }
 
     @Test

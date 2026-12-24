@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.artist.toCreatorSummary
 import moe.ouom.neriplayer.ui.viewmodel.playlist.isYouTubeMusicAlbum
@@ -101,8 +102,11 @@ internal fun LocalArtistSummary.modSubject() = localArtistSubject(name, songs.si
 internal fun localArtistSubject(name: String, songCount: Int) =
     ModSubject.Collection(ModSubject.ARTIST, ModSongs.SOURCE_LOCAL, hashed("artist", name), name, songCount = songCount)
 
-internal fun ServerAlbum.modSubject() =
-    ModSubject.Collection(ModSubject.ALBUM, ModSongs.SOURCE_SERVER, hashed("album", profileId, id), name, creator = artist, songCount = songCount)
+/** 流派和歌手的热门歌曲也是一组歌，和歌单一样看待；类型写进编号，免得和同 ID 的专辑认成一个 */
+internal fun ServerAlbum.modSubject() = ModSubject.Collection(
+    if (kind == ServerCollectionKind.ALBUM) ModSubject.ALBUM else ModSubject.PLAYLIST, ModSongs.SOURCE_SERVER,
+    hashed(kind.name.lowercase(), profileId, id), name, creator = artist, songCount = songCount
+)
 
 internal fun ServerArtist.modSubject() =
     ModSubject.Collection(ModSubject.ARTIST, ModSongs.SOURCE_SERVER, hashed("artist", profileId, id), name)

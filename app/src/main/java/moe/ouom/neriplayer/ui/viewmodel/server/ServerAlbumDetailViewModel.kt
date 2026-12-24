@@ -142,6 +142,6 @@ class ServerAlbumDetailViewModel(
             repository.accounts.profile(album.profileId)?.revision == revision
 }
 
-/** 专辑和歌单的 ID 由服务器分别分配，比较时要连同类型一起看 */
+/** 各类集合的 ID 互不相干，比较时要连同类型一起看 */
 internal fun ServerAlbum.isSameCollection(other: ServerAlbum): Boolean =
-    profileId == other.profileId && id == other.id && playlist == other.playlist
+    profileId == other.profileId && id == other.id && kind == other.kind

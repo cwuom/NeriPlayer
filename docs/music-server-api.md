@@ -170,7 +170,7 @@
 | --- | --- | --- | --- |
 | ping | 无 | 响应根 | 连接检查 |
 | getOpenSubsonicExtensions | 无 | openSubsonicExtensions[] | name、versions[] |
-| getAlbumList2 | type、size、offset | albumList2.album[] | 专辑分页与探索发现（`alphabeticalByName`、`newest`、`recent`、`frequent`） |
+| getAlbumList2 | type、size、offset | albumList2.album[] | 专辑分页与探索发现（`alphabeticalByName`、`newest`、`recent`、`frequent`、`highest`） |
 | getRandomSongs | size | randomSongs.song[] | 探索页随机单曲歌单（`discover-random`） |
 | getAlbum | id | album，album.song[] | 专辑和完整曲目列表 |
 | getArtists | 无 | artists.index[].artist[] | 按 ID3 歌手分类，保留原始歌手 ID |
@@ -178,11 +178,17 @@
 | search3 | query；专辑：albumCount/albumOffset；单曲：songCount/songOffset；歌手：artistCount/artistOffset；其余两类 count=0 | searchResult3.album[]、song[] 或 artist[] | 提供分页仓库入口，页面的单曲目录使用空 query |
 | getPlaylists | 无 | playlists.playlist[] | 当前账号可见的歌单，包括其他用户公开的歌单；`owner` 显示为所有者 |
 | getPlaylist | id | playlist，playlist.entry[] | 歌单完整曲目，保留服务器顺序，重复歌曲只显示一次 |
-| getStarred2 | 无 | starred2.song[] | 当前账号在服务器上收藏的歌曲，保留服务器顺序；收藏的专辑和歌手暂不展示 |
+| getStarred2 | 无 | starred2.song[]、album[]、artist[] | 当前账号在服务器上收藏的歌曲、专辑和歌手，保留服务器顺序，三类各存一份快照 |
+| getGenres | 无 | genres.genre[] | 流派没有 ID，后续请求用名称 `value`；没有歌曲的流派不列出 |
+| getSongsByGenre | genre、count、offset | songsByGenre.song[] | 流派下的全部歌曲，每页 500 条遍历到底 |
+| getSimilarSongs / getSimilarSongs2 | id、count | similarSongs.song[] / similarSongs2.song[] | “播放相似歌曲”，歌曲用前者，专辑以其中第一首歌查询，歌手用后者，最多 50 首；不缓存，每次都由服务器给出 |
+| getArtistInfo2 | id、count | artistInfo2.biography、similarArtist[] | 歌手简介和曲库里已有的相似歌手 |
+| getTopSongs | artist、id、count | topSongs.song[] | 歌手热门歌曲，接口按歌手名查询；另带歌手 ID，支持它的服务器能分清同名歌手 |
 | createPlaylist | name、songId（可重复） | playlist | 新建歌单，前 100 首随请求一起提交，其余用 updatePlaylist 追加 |
 | updatePlaylist | playlistId；name、public、songIdToAdd（可重复）、songIndexToRemove（可重复） | 无 | 改名、公开状态、加歌和移除；每次最多 100 首 |
 | deletePlaylist | id | 无 | 删除歌单，不影响歌曲文件 |
 | setRating | id、rating（0–5） | 无 | 当前账号的评分，0 为清除；原评分取自 getSong 的 `userRating` |
+| star / unstar | albumId、artistId | 无 | 在专辑页或歌手页点收藏时写入 |
 | getSong | id | song | 读取服务器声明的音频元数据，forceRefresh 绕过进程缓存 |
 | stream | id、format=raw | 二进制音频 | Media3 在线播放 |
 | download | id、format=raw | 二进制音频 | 原文件下载，遵循服务器下载权限 |
@@ -206,7 +212,8 @@
 | 歌手目录 | getArtists | 保存完整 ID3 歌手列表，同名不同 ID 不合并 |
 | 歌手专辑 | getArtist，id 为原始歌手 ID | 按需加载专辑元数据，点击专辑后使用共享歌单详情 |
 | 歌单目录 | getPlaylists | 一次返回全部歌单，点击后用 getPlaylist 读取曲目，使用共享歌单详情 |
-| 喜欢 | getStarred2 | 一次返回全部收藏歌曲，操作与单曲目录相同 |
+| 喜欢 | getStarred2 | 页面顶部切换单曲、专辑、歌手；单曲的操作与单曲目录相同，专辑和歌手打开各自的详情 |
+| 流派目录 | getGenres，getSongsByGenre | 流派列表带歌曲数，点击后读取该流派全部歌曲，使用共享歌单详情 |
 | 分类内搜索 | 无额外搜索请求 | 对完整目录按名称、歌手或专辑文本筛选，歌手分类按名称筛选，歌单分类按名称或所有者筛选 |
 | 专辑详情筛选 | 无新增网络请求 | 对当前专辑已取得的曲目按名称/歌手/专辑文本即时筛选 |
 
@@ -223,7 +230,9 @@
 - 各服务器、分类、关键词分别保存状态。
 - 切分类保留已提交关键词，进入专辑清空详情筛选，返回时恢复父列表和位置。
 - 本地筛选保留目录顺序，不做相关性重排。
-- 探索页在至少启用 1 个服务器时展示“音乐服务器”标签页：空关键词按 `ServerAlbumDiscovery`（`newest` / `recent` / `frequent` 专辑网格，以及 `random` 调用 `getRandomSongs` 生成可连播的随机单曲歌单）发现内容，输入关键词按服务器并发搜索单曲、专辑或歌手；各服务器独立分页、刷新与重试。
+- 相似歌曲、歌手简介、相似歌手和热门歌曲由服务器向外部服务（如 Last.fm）查询。歌手页先显示专辑，这些内容单独加载，没有或失败时对应位置不出现；相似歌曲为空时保持当前播放并提示。
+- 简介按纯文本展示：去掉 HTML 标记和末尾的外部链接，不加载其中的网页或图片。
+- 探索页在至少启用 1 个服务器时展示“音乐服务器”标签页：空关键词按 `ServerAlbumDiscovery`（`newest` / `recent` / `frequent` / `highest` 专辑网格，以及 `random` 调用 `getRandomSongs` 生成可连播的随机单曲歌单）发现内容，输入关键词按服务器并发搜索单曲、专辑或歌手；各服务器独立分页、刷新与重试。
 - 服务器不提供可靠的全库变更校验标记，客户端不用文件系统索引的修改时间推断 ID3 元数据未变化。
 
 ### 4.2 歌曲映射
@@ -491,7 +500,7 @@ offset 和结构依据：[structuredLyrics](https://opensubsonic.netlify.app/doc
 - 只有选中的歌都来自同一台服务器时，才会列出该服务器的歌单作为添加目标。
 - 写入成功后重新读取对应目录；重读失败只影响显示的新旧，不会报成修改失败。
 - 歌单内排序未接入：接口只能整张覆盖，会丢掉其他客户端同时做的改动。
-- 在音理里收藏只修改本地数据，不调用服务端 star 接口。
+- 在音理里收藏歌曲只修改本地数据，不调用服务端 star 接口；专辑和歌手的收藏直接写到服务器。
 - GitHub/WebDAV 同步携带无凭据歌曲引用，不携带服务器配置和密码。
 - 另一设备缺少相同配置 ID 时不可播放，不按同名服务器自动重绑定。
 - 本地下载复用持久队列、工作文件、受管目录和 SAF 提交流程。

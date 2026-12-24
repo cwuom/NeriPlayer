@@ -64,6 +64,12 @@
     <string name="server_search_artists_hint">搜尋藝人</string>
     <string name="server_tab_playlists">播放清單</string>
     <string name="server_tab_favorites">喜歡</string>
+    <string name="server_tab_genres">流派</string>
+    <string name="server_search_genres_hint">搜尋流派</string>
+    <string name="server_similar_play">播放相似歌曲</string>
+    <string name="server_similar_empty">伺服器沒有提供相似歌曲</string>
+    <string name="server_artist_top_songs">熱門歌曲</string>
+    <string name="server_artist_similar">相似歌手</string>
     <string name="server_search_playlists_hint">搜尋播放清單</string>
     <string name="server_playlist_section">%1$s 上的播放清單</string>
     <string name="server_playlist_local_section">本機播放清單</string>
@@ -86,6 +92,7 @@
     <string name="server_explore_newest">最近新增</string>
     <string name="server_explore_recent">最近播放</string>
     <string name="server_explore_frequent">常聽專輯</string>
+    <string name="server_explore_highest">評分最高</string>
     <string name="server_explore_random">隨機發現</string>
     <string name="server_explore_shuffle">換一批</string>
     <string name="server_explore_random_desc">從伺服器音樂庫隨機抽取 %1$d 首單曲</string>
