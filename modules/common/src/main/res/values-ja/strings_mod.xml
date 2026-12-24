@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">ログはまだありません</string>
     <string name="mod_logs_copy">コピー</string>
     <string name="mod_lx_always">LX Music音源を優先</string>
-    <string name="mod_lx_always_desc">オンにすると、NetEaseの曲は取り込んだスクリプトを先に試します。オフの場合は、NetEaseで再生できないときのみ使います</string>
+    <string name="mod_lx_always_desc">オンにすると、取り込んだスクリプトを先に試します。オフの場合は、曲を再生できないときのみ使います</string>
     <string name="mod_login">ログイン</string>
     <string name="mod_login_busy">ログイン中</string>
     <string name="mod_logout">ログアウト</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">編集を続ける</string>
     <string name="mod_editor_unsuitable">このスクリプトは大きすぎるか圧縮されているため、スマホでは編集できません。パソコンで変更してから、もう一度インストールしてください</string>
     <string name="mod_scripts_title">音源スクリプト</string>
-    <string name="mod_scripts_empty">LX Music用のカスタム音源スクリプトを取り込めます。NetEaseで再生できない曲を再生します。アプリにスクリプトは付属しません</string>
+    <string name="mod_scripts_empty">LX Music用のカスタム音源スクリプトを取り込めます。通常は再生できない曲を再生します。アプリにスクリプトは付属しません</string>
     <string name="mod_scripts_file">ファイルから取り込む</string>
     <string name="mod_scripts_url">リンクから取り込む</string>
     <string name="mod_script_remove">スクリプトを削除</string>

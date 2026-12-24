@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Belum ada log</string>
     <string name="mod_logs_copy">Salin</string>
     <string name="mod_lx_always">Utamakan sumber LX Music</string>
-    <string name="mod_lx_always_desc">Jika aktif, lagu NetEase mencoba skrip yang diimpor lebih dulu. Jika nonaktif, skrip hanya dipakai saat NetEase tidak bisa memutar lagunya</string>
+    <string name="mod_lx_always_desc">Jika aktif, lagu mencoba skrip yang diimpor lebih dulu. Jika nonaktif, skrip hanya dipakai saat lagu tidak bisa diputar</string>
     <string name="mod_login">Login</string>
     <string name="mod_login_busy">Sedang login</string>
     <string name="mod_logout">Keluar</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Lanjut mengedit</string>
     <string name="mod_editor_unsuitable">Skrip ini terlalu besar atau di-minify, jadi tidak bisa diedit di ponsel. Ubah di komputer lalu pasang lagi</string>
     <string name="mod_scripts_title">Skrip sumber</string>
-    <string name="mod_scripts_empty">Impor skrip sumber kustom yang dibuat untuk LX Music. Skrip ini memutar lagu yang tidak bisa diputar NetEase. Aplikasi tidak menyertakan skrip apa pun</string>
+    <string name="mod_scripts_empty">Impor skrip sumber kustom yang dibuat untuk LX Music. Skrip ini memutar lagu yang tidak bisa diputar dengan cara biasa. Aplikasi tidak menyertakan skrip apa pun</string>
     <string name="mod_scripts_file">Impor dari file</string>
     <string name="mod_scripts_url">Impor dari link</string>
     <string name="mod_script_remove">Hapus skrip</string>

@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">Journal vide pour l’instant</string>
     <string name="mod_logs_copy">Copier</string>
     <string name="mod_lx_always">Préférer les sources LX Music</string>
-    <string name="mod_lx_always_desc">Activé : les titres NetEase essaient d’abord les scripts importés. Désactivé : les scripts ne servent que si NetEase ne peut pas lire le titre</string>
+    <string name="mod_lx_always_desc">Activé : les titres essaient d’abord les scripts importés. Désactivé : les scripts ne servent que si un titre ne peut pas être lu</string>
     <string name="mod_login">Se connecter</string>
     <string name="mod_login_busy">Connexion en cours</string>
     <string name="mod_logout">Se déconnecter</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Continuer l’édition</string>
     <string name="mod_editor_unsuitable">Ce script est trop volumineux ou minifié pour être modifié sur un téléphone. Modifiez-le sur un ordinateur et réinstallez-le</string>
     <string name="mod_scripts_title">Scripts de source</string>
-    <string name="mod_scripts_empty">Importez des scripts de source personnalisés faits pour LX Music. Ils lisent les titres que NetEase ne peut pas lire. L’appli n’inclut aucun script</string>
+    <string name="mod_scripts_empty">Importez des scripts de source personnalisés faits pour LX Music. Ils lisent les titres qui ne peuvent pas être lus autrement. L’appli n’inclut aucun script</string>
     <string name="mod_scripts_file">Importer depuis un fichier</string>
     <string name="mod_scripts_url">Importer depuis un lien</string>
     <string name="mod_script_remove">Retirer le script</string>

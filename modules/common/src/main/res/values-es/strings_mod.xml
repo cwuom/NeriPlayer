@@ -76,7 +76,7 @@
     <string name="mod_logs_empty">El registro aún está vacío</string>
     <string name="mod_logs_copy">Copiar</string>
     <string name="mod_lx_always">Priorizar fuentes de LX Music</string>
-    <string name="mod_lx_always_desc">Si está activado, las canciones de NetEase prueban primero los scripts importados. Si está desactivado, los scripts solo se usan cuando NetEase no puede reproducir la canción</string>
+    <string name="mod_lx_always_desc">Si está activado, las canciones prueban primero los scripts importados. Si está desactivado, los scripts solo se usan cuando una canción no se puede reproducir</string>
     <string name="mod_login">Iniciar sesión</string>
     <string name="mod_login_busy">Iniciando sesión</string>
     <string name="mod_logout">Cerrar sesión</string>
@@ -134,7 +134,7 @@
     <string name="mod_editor_keep">Seguir editando</string>
     <string name="mod_editor_unsuitable">Este script es demasiado grande o está minificado, y no se puede editar en un teléfono. Cámbialo en una PC e instálalo de nuevo</string>
     <string name="mod_scripts_title">Scripts de fuentes</string>
-    <string name="mod_scripts_empty">Importa scripts de fuentes personalizadas hechos para LX Music. Reproducen las canciones que NetEase no puede. La app no incluye ningún script</string>
+    <string name="mod_scripts_empty">Importa scripts de fuentes personalizadas hechos para LX Music. Reproducen las canciones que de otro modo no se pueden reproducir. La app no incluye ningún script</string>
     <string name="mod_scripts_file">Importar de un archivo</string>
     <string name="mod_scripts_url">Importar de un enlace</string>
     <string name="mod_script_remove">Quitar script</string>

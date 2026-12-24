@@ -79041,90 +79041,90 @@
         }
       }
     },
-    "导入洛雪音乐的自定义源脚本后，网易云放不了的歌会交给它们播放。应用不附带任何脚本": {
+    "导入洛雪音乐的自定义源脚本后，放不了的歌会交给它们播放。应用不附带任何脚本": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import custom source scripts made for LX Music. They play the songs NetEase cannot. The app does not come with any script"
+            "value": "Import custom source scripts made for LX Music. They play songs that would not play otherwise. The app does not come with any script"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "匯入為 LX Music 編寫的自訂音源指令碼後，可以播放網易雲無法播放的歌曲。應用程式不附帶任何指令碼"
+            "value": "匯入為 LX Music 編寫的自訂音源指令碼後，無法播放的歌曲會交給它們播放。應用程式不附帶任何指令碼"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "LX Music用のカスタム音源スクリプトを取り込めます。NetEaseで再生できない曲を再生します。アプリにスクリプトは付属しません"
+            "value": "LX Music用のカスタム音源スクリプトを取り込めます。通常は再生できない曲を再生します。アプリにスクリプトは付属しません"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "LX Music용 맞춤 음원 스크립트를 가져오세요. NetEase에서 재생할 수 없는 곡을 재생합니다. 앱에는 스크립트가 포함되어 있지 않습니다"
+            "value": "LX Music용 맞춤 음원 스크립트를 가져오세요. 평소에 재생할 수 없는 곡을 재생합니다. 앱에는 스크립트가 포함되어 있지 않습니다"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importa scripts de fuentes personalizadas hechos para LX Music. Reproducen las canciones que NetEase no puede. La app no incluye ningún script"
+            "value": "Importa scripts de fuentes personalizadas hechos para LX Music. Reproducen las canciones que de otro modo no se pueden reproducir. La app no incluye ningún script"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importe scripts de fontes personalizadas feitos para o LX Music. Eles tocam as músicas que a NetEase não consegue. O app não vem com nenhum script"
+            "value": "Importe scripts de fontes personalizadas feitos para o LX Music. Eles tocam as músicas que não tocariam de outra forma. O app não vem com nenhum script"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importez des scripts de source personnalisés faits pour LX Music. Ils lisent les titres que NetEase ne peut pas lire. L’appli n’inclut aucun script"
+            "value": "Importez des scripts de source personnalisés faits pour LX Music. Ils lisent les titres qui ne peuvent pas être lus autrement. L’appli n’inclut aucun script"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importiere eigene Quellenskripte für LX Music. Sie spielen die Songs, die NetEase nicht abspielen kann. Die App liefert keine Skripte mit"
+            "value": "Importiere eigene Quellenskripte für LX Music. Sie spielen Songs, die sich sonst nicht abspielen lassen. Die App liefert keine Skripte mit"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Importa script di fonti personalizzate creati per LX Music. Riproducono i brani che NetEase non può riprodurre. L'app non include alcuno script"
+            "value": "Importa script di fonti personalizzate creati per LX Music. Riproducono i brani che altrimenti non si possono riprodurre. L'app non include alcuno script"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Импортируйте пользовательские скрипты источников для LX Music. Они включают треки, которые не может включить NetEase. В самом приложении скриптов нет"
+            "value": "Импортируйте пользовательские скрипты источников для LX Music. Они включают треки, которые иначе не воспроизводятся. В самом приложении скриптов нет"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "LX Music için yapılmış özel kaynak betiklerini içe aktarın. NetEase'in çalamadığı şarkıları onlar çalar. Uygulamayla birlikte betik gelmez"
+            "value": "LX Music için yapılmış özel kaynak betiklerini içe aktarın. Başka türlü çalınamayan şarkıları onlar çalar. Uygulamayla birlikte betik gelmez"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Impor skrip sumber kustom yang dibuat untuk LX Music. Skrip ini memutar lagu yang tidak bisa diputar NetEase. Aplikasi tidak menyertakan skrip apa pun"
+            "value": "Impor skrip sumber kustom yang dibuat untuk LX Music. Skrip ini memutar lagu yang tidak bisa diputar dengan cara biasa. Aplikasi tidak menyertakan skrip apa pun"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nhập script nguồn tùy chỉnh dành cho LX Music. Chúng phát những bài NetEase không phát được. Ứng dụng không kèm sẵn script nào"
+            "value": "Nhập script nguồn tùy chỉnh dành cho LX Music. Chúng phát những bài bình thường không phát được. Ứng dụng không kèm sẵn script nào"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "นำเข้าสคริปต์แหล่งเพลงกำหนดเองที่ทำไว้สำหรับ LX Music เพื่อเล่นเพลงที่ NetEase เล่นไม่ได้ แอปไม่มีสคริปต์ใดๆ มาให้"
+            "value": "นำเข้าสคริปต์แหล่งเพลงกำหนดเองที่ทำไว้สำหรับ LX Music เพื่อเล่นเพลงที่ปกติเล่นไม่ได้ แอปไม่มีสคริปต์ใดๆ มาให้"
           }
         }
       }
@@ -107485,90 +107485,90 @@
         }
       }
     },
-    "打开后网易云的歌先用导入的脚本播放，关闭时只在原平台放不了的时候用": {
+    "打开后先用导入的脚本播放，关闭时只在歌放不了的时候用": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When on, NetEase songs try the imported scripts first. When off, the scripts are used only if NetEase cannot play the song"
+            "value": "When on, songs try the imported scripts first. When off, the scripts are used only if a song cannot be played"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "開啟後，網易雲歌曲會先嘗試用匯入的指令碼播放；關閉時，只在網易雲無法播放歌曲時才使用"
+            "value": "開啟後，會先嘗試用匯入的指令碼播放；關閉時，只在歌曲無法播放時才使用"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オンにすると、NetEaseの曲は取り込んだスクリプトを先に試します。オフの場合は、NetEaseで再生できないときのみ使います"
+            "value": "オンにすると、取り込んだスクリプトを先に試します。オフの場合は、曲を再生できないときのみ使います"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "켜면 NetEase 곡에 가져온 스크립트를 먼저 사용합니다. 끄면 NetEase에서 재생할 수 없을 때만 스크립트를 사용합니다"
+            "value": "켜면 가져온 스크립트를 먼저 사용합니다. 끄면 곡을 재생할 수 없을 때만 스크립트를 사용합니다"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si está activado, las canciones de NetEase prueban primero los scripts importados. Si está desactivado, los scripts solo se usan cuando NetEase no puede reproducir la canción"
+            "value": "Si está activado, las canciones prueban primero los scripts importados. Si está desactivado, los scripts solo se usan cuando una canción no se puede reproducir"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quando ativado, as músicas da NetEase tentam primeiro os scripts importados. Quando desativado, os scripts só são usados se a NetEase não conseguir tocar a música"
+            "value": "Quando ativado, as músicas tentam primeiro os scripts importados. Quando desativado, os scripts só são usados se uma música não puder ser tocada"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activé : les titres NetEase essaient d’abord les scripts importés. Désactivé : les scripts ne servent que si NetEase ne peut pas lire le titre"
+            "value": "Activé : les titres essaient d’abord les scripts importés. Désactivé : les scripts ne servent que si un titre ne peut pas être lu"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eingeschaltet laufen NetEase-Songs zuerst über die importierten Skripte. Ausgeschaltet werden die Skripte nur genutzt, wenn NetEase den Song nicht abspielen kann"
+            "value": "Eingeschaltet laufen Songs zuerst über die importierten Skripte. Ausgeschaltet werden die Skripte nur genutzt, wenn sich ein Song nicht abspielen lässt"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se attivo, i brani NetEase provano prima gli script importati. Se disattivato, gli script si usano solo quando NetEase non può riprodurre il brano"
+            "value": "Se attivo, i brani provano prima gli script importati. Se disattivato, gli script si usano solo quando un brano non può essere riprodotto"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Если включено, для треков NetEase сначала пробуются импортированные скрипты. Если выключено, скрипты используются, только когда NetEase не может включить трек"
+            "value": "Если включено, для треков сначала пробуются импортированные скрипты. Если выключено, скрипты используются, только когда трек не удаётся включить"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Açıkken NetEase şarkıları önce içe aktarılan betiklerle denenir. Kapalıyken betikler yalnızca NetEase şarkıyı çalamazsa kullanılır"
+            "value": "Açıkken şarkılar önce içe aktarılan betiklerle denenir. Kapalıyken betikler yalnızca bir şarkı çalınamazsa kullanılır"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jika aktif, lagu NetEase mencoba skrip yang diimpor lebih dulu. Jika nonaktif, skrip hanya dipakai saat NetEase tidak bisa memutar lagunya"
+            "value": "Jika aktif, lagu mencoba skrip yang diimpor lebih dulu. Jika nonaktif, skrip hanya dipakai saat lagu tidak bisa diputar"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Khi bật, bài NetEase sẽ thử các script đã nhập trước. Khi tắt, script chỉ được dùng nếu NetEase không phát được bài đó"
+            "value": "Khi bật, bài hát sẽ thử các script đã nhập trước. Khi tắt, script chỉ được dùng nếu không phát được bài hát"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เมื่อเปิด เพลง NetEase จะลองใช้สคริปต์ที่นำเข้าก่อน เมื่อปิด จะใช้สคริปต์เฉพาะเมื่อ NetEase เล่นเพลงนั้นไม่ได้"
+            "value": "เมื่อเปิด จะลองใช้สคริปต์ที่นำเข้าก่อน เมื่อปิด จะใช้สคริปต์เฉพาะเมื่อเล่นเพลงไม่ได้"
           }
         }
       }

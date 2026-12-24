@@ -95,11 +95,11 @@ struct ModPage: View {
             ForEach(scripts, id: \.id) { ModRow(mod: $0) }
             Button("导入脚本", systemImage: "plus") { isAdding = true }
         } header: { Text("音源脚本") } footer: {
-            if scripts.isEmpty { Text("导入洛雪音乐的自定义源脚本后，网易云放不了的歌会交给它们播放。应用不附带任何脚本") }
+            if scripts.isEmpty { Text("导入洛雪音乐的自定义源脚本后，放不了的歌会交给它们播放。应用不附带任何脚本") }
         }
         Section {
             Toggle("优先使用洛雪音源", isOn: .init(get: { mod.asksScriptsFirst }, set: { app.mods.core.setAsksScriptsFirst(id: mod.id, isOn: $0) }))
-        } footer: { Text("打开后网易云的歌先用导入的脚本播放，关闭时只在原平台放不了的时候用") }
+        } footer: { Text("打开后先用导入的脚本播放，关闭时只在歌放不了的时候用") }
     }
 
     // MARK: 设置
