@@ -280,6 +280,23 @@ class PackTest(unittest.TestCase):
         with self.assertRaisesRegex(pack.BadPackage, 'reach'):
             live.send(files)
 
+    def test_live_sends_an_asset_with_the_code_that_reads_it(self):
+        reader = b"export const data = () => neri.assets.bytes('./assets/data.bin')\nexport const other = name => neri.assets.bytes('assets/' + name)"
+        files = {**mod(lib__hello_js=reader), 'assets/data.bin': b'12', 'assets/late.bin': b'3', 'assets/note.md': b'x'}
+        with FakePhone() as phone:
+            live = pack.Live(phone.address, 'secret')
+            live.send(files)
+            self.assertEqual([True, False], ['assets/data.bin' in call['arguments']['files'] for call in phone.calls])
+            self.assertEqual(['assets/late.bin', 'assets/note.md'], sorted(phone.calls[1]['arguments']['files']))
+            phone.calls.clear()
+            live.send({**files, 'lib/hello.js': reader + b'\n'})
+            self.assertEqual([['lib/hello.js']], [list(call['arguments']['files']) for call in phone.calls], 'it is there already')
+
+            phone.calls.clear()
+            phone.answers = [{'status': 'rejected', 'problems': [{'file': 'lib/hello.js', 'line': 1, 'message': 'There is no file'}]}]
+            with mock.patch.object(pack.Live, 'BATCH_BYTES', 10):
+                self.assertIn('assets/data.bin cannot be sent', pack.Live(phone.address, 'secret').send(files))
+
 
 class FakePhone:
     """和应用里的 MCP 服务一样回答"""
