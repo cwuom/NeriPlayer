@@ -166,6 +166,7 @@ internal class ModShader(effect: ModEffect) {
  *
  * 从记下试运行到编译好，这一笔一直都在。中间空着的话，正好崩溃时会以为是它画坏的，其实画着的是同一个模组的另一个效果
  */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
 private suspend fun compiled(effect: OwnedEffect, begin: suspend () -> Boolean): ModShader? = ModCrashWatch.during(ModWork.Compile, effect.modId) {
     if (!begin()) return null
     withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
