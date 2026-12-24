@@ -146,10 +146,8 @@ internal class SongOperations(
         find(mod, listOfNotNull((input as? JsonObject)?.get("song"))).firstOrNull() ?: throw IOException(UNKNOWN_SONG)
 
     /** 从哪首开始放相近的，没写时为空 */
-    private suspend fun seed(mod: InstalledMod, input: JsonElement): SongItem? {
-        val given = (input as? JsonObject)?.get("song") ?: JsonNull
-        return if (given == JsonNull) null else song(mod, input)
-    }
+    private suspend fun seed(mod: InstalledMod, input: JsonElement): SongItem? =
+        if (input.primitive("song") == JsonNull) null else song(mod, input)
 
     private suspend fun songs(mod: InstalledMod, input: JsonElement): List<SongItem> {
         val values = input.list("songs")
