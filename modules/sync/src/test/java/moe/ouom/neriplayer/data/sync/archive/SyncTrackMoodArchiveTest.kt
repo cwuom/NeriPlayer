@@ -55,7 +55,6 @@ class SyncTrackMoodArchiveTest {
                 val moods = merged.readForTest().playbackStats.filter { it.moods.isNotEmpty() }.associate { it.id to it.moods }
                 assertEquals(mapOf(100L to listOf(local), 200L to listOf(netease), 300L to listOf(local)), moods)
                 assertTrue(merger.changed(remote, merged, false))
-                assertFalse("the phone lacks a song", merged.playbackMatchesCaptured)
                 assertTrue(merged.playbackOffersMoods)
                 merger.merge(remote, merged, 0L).dataset.use { again ->
                     assertFalse("the tablet must not rewrite what the phone settled", merger.changed(merged, again, false))

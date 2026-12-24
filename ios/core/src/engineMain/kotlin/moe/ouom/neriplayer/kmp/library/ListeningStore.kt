@@ -207,7 +207,7 @@ internal class ListeningStore(private val context: LibraryContext) {
     /** 清空的时刻也会同步出去，其他设备在那之前的统计一起清掉 */
     suspend fun clear() = context.edit {
         listOf("track_stats", "day_stats").forEach { execute("DELETE FROM $it") }
-        setValue(KEY_STATS_CLEARED, context.now().toString())
+        setStatsClearedAt(context.now())
     }
 
     private companion object {
@@ -232,7 +232,7 @@ internal class ListeningStore(private val context: LibraryContext) {
     private class Writer(private val session: Database.Session, private val song: Song, at: Long) {
         private val identity = SongMapping.identityKey(song)
         private val sync = SongMapping.toSync(song)
-        private val epoch = session.value(KEY_STATS_CLEARED)?.toLongOrNull() ?: 0L
+        private val epoch = session.statsEpoch()
         val device = session.syncDeviceId()
         val playedAt = maxOf(at, epoch)
 

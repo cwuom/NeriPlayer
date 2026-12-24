@@ -7,8 +7,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.insight.InsightRevision
+import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
+import moe.ouom.neriplayer.data.sync.engine.SyncEngine
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
 import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
@@ -71,5 +74,36 @@ class SyncedMoodsTest {
         phone.sendTo(tablet) { it.copy(moods = listOf(netease("99"))) }
         assertNull(tablet.insights().stored(song("1"), 0))
         assertEquals(listOf(netease("99")), tablet.tracks().single().moods)
+    }
+
+    /** 更新的版本分析过、没有结论，旧版本认出来的不能盖掉它 */
+    @Test
+    fun anOlderAnswerDoesNotReplaceANewerVersion() = runTest {
+        val phone = Device("手机", clock)
+        val tablet = Device("平板", clock)
+        phone.hear(song("1"))
+        tablet.hear(song("1"))
+        tablet.context.database.use {
+            execute(
+                "INSERT INTO track_insights(song_key, source, chorus, moods, tags, bpm, audio_ms, revision, updated_at) VALUES (?, 'local', '', '', '', 0, 0, ?, 0)",
+                song("1").key, InsightRevision.LOCAL + 1
+            )
+        }
+        phone.sendTo(tablet) { it.copy(moods = listOf(local)) }
+        assertNull(tablet.insights().stored(song("1"), 0))
+    }
+
+    /** 只多了情绪、收听统计没变的一次同步，也要把情绪记下来 */
+    @Test
+    fun moodsAloneAreStillLearned() = runTest {
+        val tablet = Device("平板", clock)
+        tablet.hear(song("1"))
+        tablet.sync.snapshot().use { dataset ->
+            val offered = SyncData(playbackStats = tablet.tracks().map { it.copy(moods = listOf(local)) })
+                .let { SyncEngine.datasetStore(temporaryDatabasePath() + "-offered").fromLegacy(it) }
+            val merged = SyncDataset(dataset.data, offered.playback, dataset.capturedPlaybackRevision, playbackMatchesCaptured = true, playbackOffersMoods = true)
+            assertTrue(tablet.sync.apply(merged, false, tablet.sync.mutationVersion()))
+        }
+        assertEquals("sad", tablet.insights().stored(song("1"), 0)?.moods?.first()?.mood)
     }
 }

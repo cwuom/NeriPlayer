@@ -121,8 +121,6 @@ internal class LibrarySync(
         }.filterNotNull()
     }
 
-    private fun Database.Session.statsClearedAt(): Long = value(KEY_STATS_CLEARED)?.toLongOrNull() ?: 0L
-
     /** 统计可能有几万行，一页一页搬，不会全部堆在内存里。本地文件的统计只留在本机 */
     private suspend fun copyStatistics(sink: SyncPlaybackSink) {
         var identity = ""
@@ -173,8 +171,10 @@ internal class LibrarySync(
         if (!applied) return false
         onPlaylistsApplied()
         // 统计的合并只取较大值，写到一半中断也没关系，下次接着合并
-        if (!dataset.playbackMatchesCaptured) {
+        if (dataset.playbackOffersMoods || !dataset.playbackMatchesCaptured) {
             dataset.playback.openTracks().forEachPage { page -> database.transaction { mergeTracks(page) } }
+        }
+        if (!dataset.playbackMatchesCaptured) {
             dataset.playback.openBuckets().forEachPage { page -> database.transaction { mergeDays(page) } }
         }
         context.notifyChanged()
@@ -299,21 +299,27 @@ internal class LibrarySync(
 
     private fun Database.Session.applyStatsClear(clearedAt: Long) {
         if (clearedAt <= statsClearedAt()) return
-        setValue(KEY_STATS_CLEARED, clearedAt.toString())
+        setStatsClearedAt(clearedAt)
         // 清空之后又听过的行留着，里面清空前的部分由合并规则扣掉
         execute("DELETE FROM track_stats WHERE last_played_at < ?", clearedAt)
         execute("DELETE FROM day_stats WHERE last_played_at < ?", clearedAt)
     }
 
-    /** 恢复备份时，本机后来清空过的也要回来，所以只看备份自己的清空时间 */
+    /**
+     * 恢复备份时，本机后来清空过的也要回来，所以清空时间退回到备份那时。
+     *
+     * 只在写入时绕过它不够：下一次同步或者再听一次，恢复的部分又会被当成清空之前的扣掉
+     */
     internal suspend fun restoreStatistics(tracks: List<SyncTrackStat>, days: List<SyncPlaybackStatBucket>, clearedAt: Long) {
-        tracks.chunked(PAGE).forEach { page -> database.transaction { mergeTracks(page, clearedAt) } }
-        days.chunked(PAGE).forEach { page -> database.transaction { mergeDays(page, clearedAt) } }
+        database.transaction { reopenStatsClearedAfter(clearedAt) }
+        tracks.chunked(PAGE).forEach { page -> database.transaction { mergeTracks(page) } }
+        days.chunked(PAGE).forEach { page -> database.transaction { mergeDays(page) } }
         context.notifyChanged()
     }
 
     // 清空时间每一页都重新读：写到一半时用户可能刚点了清空
-    private fun Database.Session.mergeTracks(page: List<SyncTrackStat>, clearedAt: Long = statsClearedAt()) {
+    private fun Database.Session.mergeTracks(page: List<SyncTrackStat>) {
+        val clearedAt = statsClearedAt()
         for (incoming in page) {
             val current = trackStat(incoming.identityKey)
             val merged = SyncPlaybackStatsMergePolicy.mergeTrack(current, incoming, clearedAt) ?: continue
@@ -322,7 +328,8 @@ internal class LibrarySync(
         learnMoods(page.map { it.identityKey }, context.now())
     }
 
-    private fun Database.Session.mergeDays(page: List<SyncPlaybackStatBucket>, clearedAt: Long = statsClearedAt()) {
+    private fun Database.Session.mergeDays(page: List<SyncPlaybackStatBucket>) {
+        val clearedAt = statsClearedAt()
         for (incoming in page) {
             val current = dayStat(incoming.dayStartAt, incoming.identityKey)
             val merged = SyncPlaybackStatsMergePolicy.mergeBucket(current, incoming, clearedAt) ?: continue

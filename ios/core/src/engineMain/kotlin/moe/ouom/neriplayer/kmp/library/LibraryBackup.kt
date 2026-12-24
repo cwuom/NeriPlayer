@@ -86,8 +86,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             val before = playlistStates()
             val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID })
             recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT)
-            val kept = query("SELECT source, id FROM saved_collections") { it.getText(0) to it.getLong(1) }.toHashSet()
-            putSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted || (it.source to it.id) in kept })
+            addSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted })
             addHistory(content.recentPlays)
             adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true)
             saveDislikeBook(dislikeBook().merging(content.dislikeEntries, content.dislikeDeletions, context.now()))
@@ -95,6 +94,19 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         }
         sync.restoreStatistics(content.playbackStats, content.playbackStatBuckets, content.playbackStatsClearedAt)
         return report
+    }
+
+    /** 备份之后取消收藏的也加回来。删除记录比备份新，修改时间要算现在，否则下次同步又会被删掉 */
+    private fun Database.Session.addSavedCollections(collections: List<SyncFavoritePlaylist>) {
+        val known = query("SELECT source, id, is_deleted FROM saved_collections") { (it.getText(0) to it.getLong(1)) to (it.getLong(2) != 0L) }.toMap()
+        val now = context.now()
+        putSavedCollections(collections.mapNotNull { item ->
+            when (known[item.source to item.id]) {
+                null -> item
+                true -> item.copy(modifiedAt = maxOf(item.modifiedAt, now))
+                false -> null
+            }
+        })
     }
 
     private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>): RestoreReport {

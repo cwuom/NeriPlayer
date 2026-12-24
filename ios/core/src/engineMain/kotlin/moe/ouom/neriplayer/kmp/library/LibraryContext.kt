@@ -148,4 +148,20 @@ internal fun Database.Session.removeSyncRows(kind: SyncRowKind, keys: List<Strin
 
 private const val KEY_DEVICE = "sync_device_id"
 private const val KEY_COUNTER = "sync_counter"
-internal const val KEY_STATS_CLEARED = "stats_cleared_at"
+
+private const val KEY_STATS_CLEARED = "stats_cleared_at"
+private const val KEY_STATS_EPOCH = "stats_epoch"
+
+/** 这之前的收听统计都清空了 */
+internal fun Database.Session.statsClearedAt(): Long = value(KEY_STATS_CLEARED)?.toLongOrNull() ?: 0L
+
+internal fun Database.Session.setStatsClearedAt(time: Long) = setValue(KEY_STATS_CLEARED, time.toString())
+
+/** 新的计数从哪一次清空算起。恢复备份会把清空时间退回去，它不退，旧计数和新计数才分得开 */
+internal fun Database.Session.statsEpoch(): Long = maxOf(statsClearedAt(), value(KEY_STATS_EPOCH)?.toLongOrNull() ?: 0L)
+
+internal fun Database.Session.reopenStatsClearedAfter(time: Long) {
+    if (statsClearedAt() <= time) return
+    setValue(KEY_STATS_EPOCH, statsEpoch().toString())
+    setStatsClearedAt(time.coerceAtLeast(0L))
+}

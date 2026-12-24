@@ -113,6 +113,7 @@ final class PlayerModel {
     /// 立刻放这一首，原来的队列留着
     func playNow(_ song: Song) {
         toldFailure = nil
+        if let reason = song.blockedReason { return onRefused?(reason) ?? () }
         controller.playNow(song: song)
     }
 

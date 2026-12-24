@@ -79,6 +79,27 @@ class LibraryBackupTest {
         assertEquals(0L, phone.heard())
         phone.backup().restore(path)
         assertEquals(60_000L, phone.heard())
+        // 再听一次，恢复的部分还在；传到另一台设备也是全的
+        phone.listening.record(song("1"), 30_000, ListeningSession())
+        assertEquals(90_000L, phone.heard())
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        phone.sync.snapshot().use { assertTrue(tablet.sync.apply(it, true, tablet.sync.mutationVersion())) }
+        assertEquals(90_000L, tablet.heard())
+        phone.sync.snapshot().use { assertTrue(phone.sync.apply(it, true, phone.sync.mutationVersion())) }
+        assertEquals(90_000L, phone.heard())
+    }
+
+    @Test
+    fun aCollectionRemovedLaterComesBackAndStays() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        phone.backup().write(path)
+        val album = phone.collections.saved().single()
+        phone.collections.setSaved(album, false)
+        val deletion = phone.sync.snapshot().use { it.data.favoritePlaylists.single() }
+        phone.backup().restore(path)
+        assertEquals(listOf(album.title), phone.collections.saved().map { it.title })
+        val restored = phone.sync.snapshot().use { it.data.favoritePlaylists.single() }
+        assertTrue(restored.modifiedAt > deletion.modifiedAt && !restored.isDeleted)
     }
 
     /** 安卓导出的样子：没有收藏的歌单，空值写成 null，多出不认识的字段 */

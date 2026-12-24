@@ -45,7 +45,9 @@ internal fun Database.Session.learnMoods(identities: List<String>, now: Long): B
 /** 高潮和写入时间保留原样，那是这台设备自己问来的 */
 private fun Database.Session.save(songKey: String, mood: SyncTrackMood, now: Long) = execute(
     "INSERT INTO track_insights(song_key, source, moods, tags, bpm, audio_ms, revision, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?) " +
-        "ON CONFLICT(song_key, source) DO UPDATE SET moods = excluded.moods, tags = excluded.tags, bpm = excluded.bpm, revision = excluded.revision",
+        "ON CONFLICT(song_key, source) DO UPDATE SET moods = excluded.moods, tags = excluded.tags, bpm = excluded.bpm, revision = excluded.revision " +
+        // 更新的版本给出的空结论不带出去，上面比不到它，在这里挡住
+        "WHERE excluded.revision >= track_insights.revision",
     songKey, mood.source, mood.moods, mood.tags, mood.bpm ?: 0, mood.revision, now
 )
 

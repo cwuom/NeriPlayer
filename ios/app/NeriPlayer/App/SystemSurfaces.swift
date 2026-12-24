@@ -18,6 +18,8 @@ final class SystemSurfaces {
     private var activityState: LyricActivityAttributes.ContentState?
     private var line: LyricRow?
     private var nextLine: String?
+    /// 封面图换过了，暂停着也要让小组件重画
+    private var hasNewCover = false
     /// 桌面上放了歌词小组件，才需要去取歌词
     private var hasLyricWidget = false
 
@@ -72,6 +74,7 @@ final class SystemSurfaces {
             try? UIImage(cgImage: app.player.backdrop.base).pngData()?.write(to: backdrop, options: .atomic)
             coverKey = song.key
             coverCount += 1
+            hasNewCover = true
         } else { coverKey = nil }
         changed()
     }
@@ -92,7 +95,8 @@ final class SystemSurfaces {
         if hasLyricWidget { app.lyrics.need() }
         let next = snapshot()
         // 位置每一刻都在变，只看推算出来的对不对得上
-        guard next?.lasting != shown?.lasting || drifted(next) else { return }
+        guard hasNewCover || next?.lasting != shown?.lasting || drifted(next) else { return }
+        hasNewCover = false
         let toggled = next?.isPlaying != shown?.isPlaying
         shown = next
         NowPlayingSnapshot.save(next)
