@@ -132,7 +132,7 @@ class LibraryBackupTest {
         assertEquals(times, phone.library.recentlyPlayed(9))
     }
 
-    /** 只删了其中一首：它回到原来的位置，备份里的和备份之后才听的都不会跑到它前面去 */
+    /** 只删了其中一首：备份里的歌还是原来的先后，备份里没有的那首时间不变 */
     @Test
     fun aSingleRestoredPlayKeepsItsPlace() = runTest {
         val phone = Device("手机", clock).also { it.library.ensureFavorites() }
@@ -141,7 +141,7 @@ class LibraryBackupTest {
         phone.backup().write(path)
         phone.library.recordPlay(song("4"))
         phone.library.rememberPosition(song("3"), 5_000)
-        val before = phone.library.recentlyPlayed(9).map { it.song.id }
+        val outside = phone.library.recentlyPlayed(9).single { it.song.id == "4" }
         phone.library.removeFromHistory(listOf(song("1").key))
         phone.passHistoryTo(tablet)
         time += 1_000
@@ -151,9 +151,56 @@ class LibraryBackupTest {
         assertEquals(newest, phone.library.recentlyPlayed(1), "删除之后才听的不用动")
         tablet.passHistoryTo(phone)
         phone.passHistoryTo(tablet)
-        for (device in listOf(phone, tablet)) assertEquals(listOf("5") + before, device.library.recentlyPlayed(9).map { it.song.id })
+        for (device in listOf(phone, tablet)) assertEquals(listOf("5", "3", "2", "1", "4"), device.library.recentlyPlayed(9).map { it.song.id })
+        assertEquals(outside, phone.library.recentlyPlayed(9).last())
         val resumed = phone.sync.snapshot().use { dataset -> dataset.data.recentPlays.single { it.songId == 3L } }
         assertEquals(5_000L, resumed.resumePositionMs)
+    }
+
+    /** 平板删掉了一首备份里没有的歌，手机恢复备份以后才收到，它不能又冒出来 */
+    @Test
+    fun aDeletionFromAnotherDeviceStillCountsAfterARestore() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        phone.library.recordPlay(song("1"))
+        phone.backup().write(path)
+        phone.library.recordPlay(song("2"))
+        phone.passHistoryTo(tablet)
+        tablet.library.removeFromHistory(listOf(song("2").key))
+        phone.library.removeFromHistory(listOf(song("1").key))
+        phone.backup().restore(path)
+        tablet.passHistoryTo(phone)
+        phone.passHistoryTo(tablet)
+        for (device in listOf(phone, tablet)) assertEquals(listOf("1"), device.library.recentlyPlayed(9).map { it.song.id })
+    }
+
+    /** 删除记录来自时钟快一小时的平板，恢复的歌就比现在还晚。之后照样能放、能记进度、能清空 */
+    @Test
+    fun historyRestoredPastAFastClockCanStillBeUsed() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", { clock() + 3_600_000 }).also { it.library.ensureFavorites() }
+        for (id in listOf("1", "2")) phone.library.recordPlay(song(id))
+        phone.backup().write(path)
+        phone.passHistoryTo(tablet)
+        tablet.library.clearHistory()
+        tablet.passHistoryTo(phone)
+        assertEquals(emptyList(), phone.library.recentlyPlayed(9))
+        phone.backup().restore(path)
+        val restored = phone.library.recentlyPlayed(9)
+        assertEquals(listOf("2", "1"), restored.map { it.song.id })
+
+        phone.library.rememberPosition(song("1"), 5_000)
+        assertEquals(5_000L, phone.library.rememberedPosition(song("1")))
+        assertEquals(restored, phone.library.recentlyPlayed(9), "记进度不会把它挪回删除之前")
+        phone.library.recordPlay(song("7"))
+        assertEquals(listOf("7", "2", "1"), phone.library.recentlyPlayed(9).map { it.song.id }, "刚放的排在最前")
+        phone.passHistoryTo(tablet)
+        phone.library.removeFromHistory(listOf(song("2").key))
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf("7", "1"), phone.library.recentlyPlayed(9).map { it.song.id })
+        phone.library.clearHistory()
+        tablet.passHistoryTo(phone)
+        assertEquals(emptyList(), phone.library.recentlyPlayed(9))
     }
 
     private object Host : SyncMergeHost {

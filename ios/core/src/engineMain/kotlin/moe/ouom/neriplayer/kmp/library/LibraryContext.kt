@@ -129,6 +129,9 @@ internal enum class SyncRowKind { SONG_DELETION, PLAY_DELETION, USAGE, USAGE_DEL
 /** 同一首歌可能既有早期没编号的删除记录，又有带编号的，分两行存才不会互相盖掉 */
 internal val SyncPlaylistSongDeletion.rowKey: String get() = if (removedMembershipTokens.isEmpty()) stableKey() else "${stableKey()}|+"
 
+/** 到头了就不再加，免得变成负数 */
+internal fun Long.nextMoment(): Long = if (this == Long.MAX_VALUE) this else this + 1
+
 internal fun <T : Any> Database.Session.syncRows(kind: SyncRowKind, format: DeserializationStrategy<T>): List<T> =
     query("SELECT payload FROM sync_rows WHERE kind = ? ORDER BY row_key", kind.name) { format.unpack(it.getBlob(0)) }.filterNotNull()
 

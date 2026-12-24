@@ -214,16 +214,23 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     // region 播放历史
 
-    /** [playedAt] 是什么时候放的 */
-    suspend fun recordPlay(song: Song, playedAt: Long = context.now()): Unit = context.change {
+    /** [playedAt] 是什么时候放的，为 null 时是刚刚放的，一定排在最前面 */
+    suspend fun recordPlay(song: Song, playedAt: Long? = null): Unit = context.change {
         saveSongs(listOf(song))
         execute(
             "INSERT INTO history(song_key, last_played_at) VALUES (?, ?) " +
-                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = 0",
-            song.key, playedAt
+                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = MAX(last_played_at, excluded.last_played_at), resume_ms = 0",
+            song.key, playedAt ?: timeForNewPlay()
         )
         keepEdits(listOf(song))
         removeSyncRows(SyncRowKind.PLAY_DELETION, listOfNotNull(SongMapping.toSync(song)?.stableKey()))
+    }
+
+    /** 恢复来的歌要排在删除之后，删除记录又可能来自时钟偏快的设备，所以历史里会有比现在还晚的时间 */
+    private fun Database.Session.timeForNewPlay(): Long {
+        val now = now()
+        val newest = queryOne("SELECT last_played_at FROM history ORDER BY last_played_at DESC LIMIT 1") { it.getLong(0) } ?: return now
+        return if (newest > now) newest.nextMoment() else now
     }
 
     /** 长音频听到哪了，只记已经在历史里的；不通知界面，列表没有变化 */
@@ -262,15 +269,16 @@ internal class LibraryStore(private val context: LibraryContext) {
         val time = now()
         val device = syncDeviceId()
         val deletions = keys.mapNotNull { key ->
-            queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { row ->
-                PlayIdentity(row.syncIdentity(1))
-            }?.identity?.let { SyncRecentPlayDeletion(it.id, it.album, it.mediaUri, time, device) }
+            queryOne("SELECT s.payload, h.sync, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { row ->
+                // 删除不能早于放的时间，不然同步会当成删除之后又听过，把它留下来
+                PlayRecord(row.syncIdentity(1), maxOf(time, row.getLong(2)))
+            }?.run { identity?.let { SyncRecentPlayDeletion(it.id, it.album, it.mediaUri, deletedAt, device) } }
         }
         putSyncRows(SyncRowKind.PLAY_DELETION, SyncRecentPlayDeletion.serializer(), deletions, SyncRecentPlayDeletion::stableKey)
         executeEach("DELETE FROM history WHERE song_key = ?", keys) { arrayOf(it) }
     }
 
-    private class PlayIdentity(val identity: SongIdentity?)
+    private class PlayRecord(val identity: SongIdentity?, val deletedAt: Long)
 
     // endregion
 

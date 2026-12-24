@@ -225,8 +225,9 @@ class MusicCore internal constructor(
                 val playedAt = libraryContext.now()
                 withheld = song.key
                 if (!mods.mayRemember(song)) return
-                if (withheld == song.key) withheld = null
-                library.recordPlay(song, playedAt)
+                val isLatest = withheld == song.key
+                if (isLatest) withheld = null
+                library.recordPlay(song, playedAt.takeUnless { isLatest })
                 sync.syncHistory()
             }
             override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = statistics.record(song, heardMs, session)

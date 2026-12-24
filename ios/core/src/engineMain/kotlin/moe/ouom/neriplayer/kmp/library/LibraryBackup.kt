@@ -149,7 +149,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         val records = plays.map { it to SongMapping.toSong(it.song) }.sortedByDescending { it.first.playedAt }.distinctBy { it.second.key }
         val known = query("SELECT song_key, last_played_at FROM history") { it.getText(0) to it.getLong(1) }.toMap()
         val added = records.filter { (play, song) -> play.playedAt > (known[song.key] ?: Long.MIN_VALUE) }
-        val moved = outliveDeletions(added, known)
+        val moved = outliveDeletions(records, added, known)
         addMissingSongs(records.map { it.second })
         executeEach(
             "INSERT INTO history(song_key, last_played_at, resume_ms, sync) VALUES (?, ?, ?, ?) " +
@@ -163,9 +163,12 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
      * 备份之后从历史里删掉的歌，播放时间要挪到删除之后，不然下次同步又会被删掉。
      * 删除记录可能已经传到别的设备，只清掉本机的不够。
      *
-     * 先后顺序不能变，所以排在它后面的歌也跟着往后让，本机原有的也一样。返回要挪的歌和新的时间
+     * 备份里的歌先后顺序不能变，排在它后面的也跟着往后让。备份里没有的歌一律不动：
+     * 时间改晚了，别的设备上还没传过来的删除就不作数了。返回要挪的歌和新的时间
      */
-    private fun Database.Session.outliveDeletions(added: List<Pair<SyncRecentPlay, Song>>, known: Map<String, Long>): List<Pair<String, Long>> {
+    private fun Database.Session.outliveDeletions(
+        records: List<Pair<SyncRecentPlay, Song>>, added: List<Pair<SyncRecentPlay, Song>>, known: Map<String, Long>
+    ): List<Pair<String, Long>> {
         val deletedAt = syncRows(SyncRowKind.PLAY_DELETION, SyncRecentPlayDeletion.serializer()).associate { it.stableKey() to it.deletedAt }
         if (deletedAt.isEmpty()) return emptyList()
         val overruled = ArrayList<String>()
@@ -179,12 +182,12 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             overruled += keys
         }
         removeSyncRows(SyncRowKind.PLAY_DELETION, overruled)
-        val times = known + added.associate { (play, song) -> song.key to play.playedAt }
+        val times = records.associate { (play, song) -> song.key to maxOf(play.playedAt, known[song.key] ?: Long.MIN_VALUE) }
         var latest = Long.MIN_VALUE
         return times.entries.sortedBy { it.value }.mapNotNull { (key, time) ->
             val floor = maxOf(latest, deletions[key] ?: Long.MIN_VALUE)
             if (floor < time) return@mapNotNull null
-            latest = floor + 1
+            latest = floor.nextMoment()
             key to latest
         }
     }
