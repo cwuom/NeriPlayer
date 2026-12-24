@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackBucketTotalsPolicy
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackStatsMergePolicy
+import moe.ouom.neriplayer.data.sync.merge.stats.SyncTrackMoodPolicy
 
 class SyncDatasetMerger(private val merger: SyncDataMerger, private val store: SyncPlaybackDatasetStore) {
     suspend fun merge(
@@ -59,9 +60,14 @@ class SyncDatasetMerger(private val merger: SyncDataMerger, private val store: S
 
     private suspend fun matchesCaptured(local: SyncDataset, clear: Long, source: SyncPlaybackSource): Boolean {
         if (clear != local.data.playbackStatsClearedAt) return false
-        if (different({ local.playback.openTracks() }, { source.openTracks() }, SyncPlaybackStatMapping::sameMetadata)) return false
+        if (different({ local.playback.openTracks() }, { source.openTracks() }, ::needsNoUpdate)) return false
         return !different({ local.playback.openBuckets() }, { source.openBuckets() }, SyncPlaybackStatMapping::sameMetadata)
     }
+
+    /** 情绪与远端不同也可能没有可记的，这时不必再应用一遍 */
+    private fun needsNoUpdate(captured: SyncTrackStat, merged: SyncTrackStat): Boolean =
+        SyncPlaybackStatMapping.sameStatistics(captured, merged) &&
+            SyncTrackMoodPolicy.lessons(captured.moods, merged.moods).isEmpty()
 
     suspend fun changed(remote: SyncDataset?, merged: SyncDataset, requiresMigration: Boolean): Boolean {
         if (remote == null || requiresMigration || SyncDataChangeDetector.hasDataChanged(remote.data, merged.data)) return true

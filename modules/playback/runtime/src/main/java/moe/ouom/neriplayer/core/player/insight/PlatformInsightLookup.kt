@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.InsightParts
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.coversAudio
 import moe.ouom.neriplayer.data.stats.insight.InsightAnswer
@@ -78,7 +79,7 @@ internal class PlatformInsightLookup(private val port: PlatformInsightPort) {
     }
 
     internal companion object {
-        const val REVISION = 2
+        const val REVISION = InsightRevision.NETEASE
         const val EMPTY_ANSWER_TTL_MS = TrackInsightRecord.EMPTY_ANSWER_TTL_MS
     }
 }

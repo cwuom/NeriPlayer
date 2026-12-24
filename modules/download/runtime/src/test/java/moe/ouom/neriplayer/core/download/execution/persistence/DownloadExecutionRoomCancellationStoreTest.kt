@@ -28,44 +28,6 @@ class DownloadExecutionRoomCancellationStoreTest {
     }
 
     @Test
-    fun `operation identity listing pages through every journal row`() = runTest {
-        assertEquals(emptyList<OperationIdentity>(), store.listAllOperationIdentities(context, database))
-
-        val songs = (1L..70L).map { id -> testSong(id) }
-        songs.forEach { song -> fixture.upsert(request(song, operationId = "op-%03d".format(song.id)), "QUEUED") }
-
-        val identities = store.listAllOperationIdentities(context, database)
-
-        assertEquals(70, identities.size)
-        assertEquals("op-001", identities.first().operationId)
-        assertEquals(songs.last().stableKey(), identities.last().stableKey)
-        assertEquals(identities.map { it.operationId }, store.listAllOperationIds(context, database))
-    }
-
-    @Test
-    fun `user cancellation lookup returns only rows carrying a user stop credential`() = runTest {
-        val song = testSong(1L)
-        fixture.upsert(request(song, operationId = "op-queued"), "QUEUED", createdAtMs = 100L)
-        fixture.upsert(request(song, operationId = "op-stopped"), "STOPPED", createdAtMs = 200L)
-        fixture.upsert(request(song, operationId = "op-user-stop"), "RUNNING", createdAtMs = 300L)
-        fixture.upsert(request(song, operationId = "op-cancel-code"), "RETRYABLE", createdAtMs = 400L)
-        fixture.upsert(request(song, operationId = "op-late"), "CANCEL_REQUESTED", createdAtMs = 900L)
-        fixture.rewrite("op-user-stop") { it.copy(stopRequestedByUser = true) }
-        fixture.rewrite("op-cancel-code") { it.copy(lastErrorCode = "USER_CANCELLED") }
-
-        assertEquals(emptyList<String>(), store.findUserCancellationOperationIdsForSong(context, " ", database))
-        assertEquals(
-            setOf("op-stopped", "op-user-stop", "op-cancel-code", "op-late"),
-            store.findUserCancellationOperationIdsForSong(context, " ${song.stableKey()} ", database).toSet()
-        )
-        assertEquals(
-            setOf("op-stopped", "op-user-stop", "op-cancel-code"),
-            store.findUserCancellationOperationIdsForSong(context, song.stableKey(), database, createdAtMsAtMost = 500L)
-                .toSet()
-        )
-    }
-
-    @Test
     fun `cancellation identity listings capture creation time and skip blank keys`() = runTest {
         val first = testSong(1L)
         val second = testSong(2L)
@@ -467,16 +429,6 @@ class DownloadExecutionRoomCancellationStoreTest {
         assertEquals(false, DownloadExecutionRoomStore.readCachedNetworkPolicyForTesting("op-1"))
         assertNull(fixture.read("op-3"))
         assertNull(fixture.read("op-4"))
-    }
-
-    @Test
-    fun `single song rehydration reports whether the song was recovered`() = runTest {
-        val broken = testSong(1L)
-        fixture.upsert(request(broken), "RETRYABLE")
-        fixture.rewrite("op-1") { it.copy(sourceHintJson = "not-json") }
-
-        assertTrue(store.rehydrateMalformedReusableOperation(context, broken, true, true, 1L, database))
-        assertFalse(store.rehydrateMalformedReusableOperation(context, broken, true, true, 2L, database))
     }
 
     private companion object {

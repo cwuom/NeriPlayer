@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -344,49 +343,6 @@ internal class DownloadCatalogDeletion(
                     failedReferenceCount = failedReferenceCount
                         ?: current.failedReferenceCount
                 )
-            }
-        }
-    }
-
-    internal fun deleteDownloadedSongsImpl(context: Context, songs: List<DownloadedSong>) {
-        val appContext = context.applicationContext
-        val targetSongs = songs.distinctBy(DownloadedSong::deletionIdentity)
-        if (targetSongs.isEmpty()) {
-            return
-        }
-        val session = try {
-            beginDownloadedSongDeleteSession(appContext, targetSongs)
-        } catch (error: Exception) {
-            NPLogger.e(TAG, "建立下载删除会话失败: ${error.message}", error)
-            catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
-            return
-        }
-        scope.launch {
-            var deleteLease: AutoCloseable? = null
-            try {
-                deleteLease = ManagedDownloadDirectoryMutationFence.acquireDeleteLeaseOrNull(
-                    appContext
-                )
-                if (deleteLease == null) {
-                    restoreDeferredDownloadedSongDeleteSession(appContext, session)
-                    NPLogger.w(
-                        TAG,
-                        "目录迁移进行中，删除下载稍后重试: songs=${targetSongs.size}"
-                    )
-                    return@launch
-                }
-                withContext(Dispatchers.IO) {
-                    downloadedSongDeletes.mutex.withLock {
-                        port.deleteDownloadedSongsOnIo(appContext, session)
-                    }
-                }
-            } finally {
-                deleteLease?.close()
-                scheduleFullLibraryDeleteRecoveryIfNeeded(
-                    context = appContext,
-                    session = session
-                )
-                endDownloadedSongDeletion(session.deletionKeys, appContext)
             }
         }
     }

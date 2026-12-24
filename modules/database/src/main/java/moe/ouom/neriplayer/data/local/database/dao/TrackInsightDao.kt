@@ -29,6 +29,9 @@ interface TrackInsightDao {
     @Query("SELECT * FROM track_insight WHERE identity_key IN (:identityKeys)")
     fun observeAll(identityKeys: List<String>): Flow<List<TrackInsightEntity>>
 
+    @Query("SELECT * FROM track_insight WHERE identity_key IN (:identityKeys)")
+    suspend fun findAll(identityKeys: List<String>): List<TrackInsightEntity>
+
     /** 表有任何写入都会再发一次，行数不变也发，不能对它去重；用来触发统计重算。 */
     @Query("SELECT COUNT(*) FROM track_insight")
     fun observeChanges(): Flow<Int>
@@ -38,6 +41,9 @@ interface TrackInsightDao {
 
     @Upsert
     suspend fun upsert(entity: TrackInsightEntity)
+
+    @Upsert
+    suspend fun upsertAll(entities: List<TrackInsightEntity>)
 
     @RawQuery
     suspend fun queryMoodListening(query: SupportSQLiteQuery): List<TrackMoodListeningRow>

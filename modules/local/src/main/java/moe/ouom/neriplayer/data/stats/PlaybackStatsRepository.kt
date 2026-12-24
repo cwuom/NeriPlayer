@@ -53,6 +53,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import moe.ouom.neriplayer.data.local.database.store.stats.readListeningReport
 import moe.ouom.neriplayer.data.stats.history.PlaybackHistoryReader
+import moe.ouom.neriplayer.data.stats.insight.TrackMoodExchange
 import moe.ouom.neriplayer.data.stats.report.ListeningReport
 import moe.ouom.neriplayer.data.stats.report.ListeningReportWindow
 import moe.ouom.neriplayer.data.stats.report.ListeningReportPeriod
@@ -82,6 +83,7 @@ class PlaybackStatsRepository internal constructor(
     private val readDeviceId: () -> String = { SecureTokenStorage(app).getOrCreateDeviceId() }
 ) {
     private val gson = Gson()
+    private val moods = TrackMoodExchange { roomStore.database }
     private val mutex = Mutex()
     private val captureCacheMutex = Mutex()
     private var warmCapture: WarmPlaybackCapture? = null
@@ -238,7 +240,7 @@ class PlaybackStatsRepository internal constructor(
             PlaybackStatsRoomExportCapture.open(roomStore)
         }
         try {
-            capture.export(app, sink::appendTracks, sink::appendBuckets, projection)
+            capture.export(app, { sink.appendTracks(moods.attach(it)) }, sink::appendBuckets, projection)
             PlaybackStatsCapturedState(capture.state.revision, capture.state.clearedAt, capture.state.counterEpochStartedAt)
         } finally {
             withContext(NonCancellable) { capture.release() }
@@ -367,7 +369,7 @@ class PlaybackStatsRepository internal constructor(
             writer.name("playbackStats").beginArray()
             var bucketsStarted = false
             capture.export(app, { page ->
-                page.forEach { gson.toJson(it, SyncTrackStat::class.java, writer) }
+                moods.attach(page).forEach { gson.toJson(it, SyncTrackStat::class.java, writer) }
             }, { page ->
                 if (!bucketsStarted) { writer.endArray().name("playbackStatBuckets").beginArray(); bucketsStarted = true }
                 page.forEach { gson.toJson(it, SyncPlaybackStatBucket::class.java, writer) }
@@ -399,11 +401,11 @@ class PlaybackStatsRepository internal constructor(
         try {
             val barrier = maxOf(frozen.clearedAt, clearedAt)
             PlaybackStatsRoomDiffAccess(roomStore).build(frozen.id, source, app)
-            mutex.withLock {
-                val applied = roomStore.commitDiffSnapshot(frozen.id, expectedRevision)
-                if (applied) _clearedAt.value = barrier
-                applied
+            val applied = mutex.withLock {
+                roomStore.commitDiffSnapshot(frozen.id, expectedRevision).also { if (it) _clearedAt.value = barrier }
             }
+            if (applied) moods.learn(source)
+            applied
         } finally {
             withContext(NonCancellable) { roomStore.releaseSnapshot(frozen.id) }
         }
@@ -487,12 +489,14 @@ class PlaybackStatsRepository internal constructor(
         mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
             access.mergeLegacyBackup(id, syncStats, syncDailyStats, barrier, respectLocalClear)
         }
+        moods.learn(syncStats)
     }
 
     suspend fun applyMergedStats(source: SyncPlaybackSource, playbackStatsClearedAt: Long, respectLocalClear: Boolean = true) {
         mergeBackupStatistics(playbackStatsClearedAt, respectLocalClear) { access, id, barrier ->
             access.mergeLegacyBackup(id, source, barrier, respectLocalClear, app)
         }
+        moods.learn(source)
     }
 
     private suspend fun mergeBackupStatistics(playbackStatsClearedAt: Long, respectLocalClear: Boolean,

@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.dao.TrackInsightDao
 import moe.ouom.neriplayer.data.local.database.dao.stats.PlaybackStatsSnapshotDao
 import moe.ouom.neriplayer.data.local.database.entity.stats.PlaybackStatsSnapshotEntity
 import moe.ouom.neriplayer.data.local.database.entity.stats.PlaybackStatsPendingDeltaEntity
@@ -473,6 +474,7 @@ class PlaybackStatsWarmCaptureTest {
         val room = mock(PlaybackStatsRoomStore::class.java)
         private val database = mock(NeriUserDataDatabase::class.java)
         private val dao = mock(PlaybackStatsSnapshotDao::class.java)
+        private val insights = mock(TrackInsightDao::class.java)
         val context = mock(Context::class.java)
         val store = FileSyncPlaybackDatasetStore(directory)
         var stamp = PlaybackStatsCaptureStamp(PlaybackStatsRoomState(1, 50, 50), 0, "database")
@@ -494,6 +496,8 @@ class PlaybackStatsWarmCaptureTest {
             `when`(context.filesDir).thenReturn(directory)
             `when`(room.database).thenReturn(database)
             `when`(database.playbackStatsSnapshotDao()).thenReturn(dao)
+            `when`(database.trackInsightDao()).thenReturn(insights)
+            `when`(insights.findAll(listOf("track|7"))).thenReturn(emptyList())
             `when`(room.readPrimaryState()).thenAnswer { stamp.state }
             `when`(room.clearedAtFlow).thenReturn(clearChanges)
             doAnswer { pendingFailure?.let { throw it }; pending.toList() }.`when`(room).pendingDeltas()

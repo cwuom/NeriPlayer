@@ -40,48 +40,6 @@ internal class DownloadExecutionRoomCancellationStore(
         )
     }
 
-    suspend fun listAllOperationIds(
-        context: Context,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<String> {
-        return listAllOperationIdentities(context, database)
-            .map(OperationIdentity::operationId)
-            .distinct()
-    }
-
-    suspend fun listAllOperationIdentities(
-        context: Context,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<OperationIdentity> {
-        val dao = database.downloadOperationDao()
-        val identities = mutableListOf<OperationIdentity>()
-        var afterOperationId = ""
-        while (true) {
-            val page = dao.findAllOperationIdentitiesAfterOperationId(
-                afterOperationId = afterOperationId,
-                limit = access.OPERATION_QUERY_PAGE_SIZE,
-            )
-            if (page.isEmpty()) {
-                break
-            }
-            identities += page.map { row ->
-                OperationIdentity(
-                    operationId = row.operationId,
-                    stableKey = row.stableKey
-                )
-            }
-            val nextOperationId = page.last().operationId
-            if (nextOperationId <= afterOperationId) {
-                break
-            }
-            afterOperationId = nextOperationId
-            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) {
-                break
-            }
-        }
-        return identities
-    }
-
     /** 清空恢复需要跨 library 捕获所有仍可能持有 staging lease 的 operation */
     suspend fun listCancellationCandidatesAnyLibrary(
         context: Context,
@@ -92,33 +50,6 @@ internal class DownloadExecutionRoomCancellationStore(
             states = access.CANCELLATION_CANDIDATE_OPERATION_STATES,
             database = database
         )
-    }
-
-    /** 只返回带用户取消凭据的 operation，避免新请求被旧 stableKey 误取消 */
-    suspend fun findUserCancellationOperationIdsForSong(
-        context: Context,
-        songKey: String,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
-        createdAtMsAtMost: Long? = null
-    ): List<String> {
-        val normalizedKey = songKey.trim().takeIf(String::isNotBlank) ?: return emptyList()
-        return database.downloadOperationDao()
-            .findAllHeadersByStableKeyAnyLibrary(
-                stableKey = normalizedKey,
-                states = access.CANCELLATION_CANDIDATE_OPERATION_STATES
-            )
-            .asSequence()
-            .filter { header ->
-                createdAtMsAtMost == null || header.createdAtMs <= createdAtMsAtMost
-            }
-            .filter { header ->
-                header.state in setOf("CANCEL_REQUESTED", "CANCELLED", "STOPPED") ||
-                    header.stopRequestedByUser ||
-                    header.lastErrorCode == "USER_CANCELLED"
-            }
-            .map(DownloadOperationHeaderRow::operationId)
-            .distinct()
-            .toList()
     }
 
     /** 清空也捕获失败历史，让重启恢复能读取到保留音频的用户停止凭据 */
@@ -692,25 +623,6 @@ internal class DownloadExecutionRoomCancellationStore(
     /**
      * 只有调用方提供同一稳定键的新歌曲载荷时，才恢复可复用的日志记录
      */
-    suspend fun rehydrateMalformedReusableOperation(
-        context: Context,
-        song: SongItem,
-        userInitiated: Boolean,
-        requiresWifiNetwork: Boolean,
-        updatedAtMs: Long,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): Boolean {
-        val stableKey = song.stableKey().trim().takeIf(String::isNotBlank) ?: return false
-        return stableKey in rehydrateMalformedReusableOperations(
-            context = context,
-            songs = listOf(song),
-            userInitiated = userInitiated,
-            requiresWifiNetwork = requiresWifiNetwork,
-            updatedAtMs = updatedAtMs,
-            database = database
-        )
-    }
-
     suspend fun rehydrateMalformedReusableOperations(
         context: Context,
         songs: Collection<SongItem>,

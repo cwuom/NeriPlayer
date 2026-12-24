@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">เข้าถึงโฟลเดอร์ดาวน์โหลดไม่ได้ จึงข้ามไป</string>
     <string name="config_import_warning_invalid_setting_values">การตั้งค่าบางรายการไม่ถูกต้อง จึงถูกข้ามหรือปรับ</string>
     <string name="playlist_backup_date">วันที่สำรอง: %s</string>
-    <string name="playlist_analyzing">กำลังวิเคราะห์ความแตกต่าง…</string>
-    <string name="playlist_analysis_failed">วิเคราะห์ไม่สำเร็จ: %s</string>
     <string name="sync_title">ซิงค์</string>
     <string name="sync_database_version_title">เวอร์ชันฐานข้อมูลซิงค์</string>
     <string name="sync_database_version_legacy">แบบเดิม</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">เปลี่ยนการประหยัดข้อมูลไหม</string>
     <string name="sync_data_saver_warning_message">อาจทำให้การซิงค์ไม่ตรงกัน ดำเนินการต่อไหม</string>
     <string name="sync_data_saver_warning_confirm">ดำเนินการต่อ</string>
-    <string name="sync_diff_failed">วิเคราะห์ความแตกต่างไม่สำเร็จ</string>
-    <string name="sync_analysis_progress">ความคืบหน้าการวิเคราะห์</string>
     <string name="backup_import_failed">นำเข้าเพลย์ลิสต์ไม่สำเร็จ</string>
     <string name="backup_export_failed">ส่งออกเพลย์ลิสต์ไม่สำเร็จ</string>
     <string name="sync_config_desc">ตั้งค่าการซิงค์</string>

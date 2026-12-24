@@ -513,7 +513,7 @@ Recovery and cancellation:
 
 ### Backup
 
-- `BackupManager` supports playlist JSON backup, import and diff analysis.
+- `BackupManager` supports playlist JSON backup and import.
 - Configuration exports exclude login state by default. You can include music-service authorization and GitHub/WebDAV credentials, and optionally encrypt the file with a password.
 - Imports accept legacy plaintext files, and encrypted files require the original password.
 - Files without login state keep the device's existing accounts and sync credentials.
