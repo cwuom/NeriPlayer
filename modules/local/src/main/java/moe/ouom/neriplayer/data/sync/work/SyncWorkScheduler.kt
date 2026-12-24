@@ -30,7 +30,8 @@ internal class SyncWorkScheduler(
 
     fun schedulePeriodic() {
         val request = SyncWorkRequests.periodic(workerClass, periodicName)
-        manager().enqueueUniquePeriodicWork(periodicName, ExistingPeriodicWorkPolicy.KEEP, request)
+        // 沿用已有的周期，只换任务要求；用 KEEP 的话升级上来的用户一直是旧要求
+        manager().enqueueUniquePeriodicWork(periodicName, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     fun cancel() {

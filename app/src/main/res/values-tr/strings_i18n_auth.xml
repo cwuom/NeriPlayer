@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">11 haneli telefon numarası girin</string>
+    <string name="auth_phone_invalid">Geçersiz telefon numarası</string>
+    <string name="auth_captcha_required">Doğrulama kodunu girin</string>
+    <string name="auth_captcha_sent">Doğrulama kodu gönderildi</string>
+    <string name="auth_captcha_send_failed">Kod gönderilemedi: %1$s</string>
+    <string name="auth_login_failed">Oturum açılamadı: %1$s</string>
+    <string name="auth_login_retry">Başka bir oturum açma yöntemi deneyin</string>
+    <string name="auth_network_error">Bağlanılamadı. Bağlantınızı kontrol edip tekrar deneyin.</string>
+    <string name="auth_password_required">Şifrenizi girin</string>
+    <string name="auth_netease_verify_unavailable">NetEase ek doğrulama istiyor. QR ile oturum açın.</string>
+    <string name="auth_netease_risk_control">NetEase bu ağı engelledi (%1$d). Proxy veya VPN\'i kapatın, Çin anakarasındaki bir ağ kullanın ya da QR kodla oturum açın.</string>
+</resources>

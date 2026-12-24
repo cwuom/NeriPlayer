@@ -162,7 +162,8 @@ fun NeteasePodcastDiscoverScreen(
                 PodcastSearchResults(
                     ui = ui,
                     onRadioClick = onRadioClick,
-                    onProgramClick = onProgramClick
+                    onProgramClick = onProgramClick,
+                    onRetry = { vm.search(ui.searchQuery) }
                 )
             } else {
                 LazyColumn(
@@ -429,7 +430,8 @@ internal fun PodcastRadioRow(
 private fun PodcastSearchResults(
     ui: NeteasePodcastDiscoverUiState,
     onRadioClick: (NeteasePodcastRadio) -> Unit,
-    onProgramClick: (List<NeteasePodcastProgram>, Int) -> Unit
+    onProgramClick: (List<NeteasePodcastProgram>, Int) -> Unit,
+    onRetry: () -> Unit
 ) {
     val offlineMode = ui.offlineMode
     LazyColumn(
@@ -482,7 +484,18 @@ private fun PodcastSearchResults(
                 )
             }
         }
-        if (!ui.searching && ui.searchRadios.isEmpty() && ui.searchPrograms.isEmpty()) {
+        if (!ui.searching && ui.searchError != null) {
+            item(key = "podcast_search_error") {
+                PodcastMessage(
+                    text = ui.searchError.orEmpty(),
+                    actionLabel = stringResource(CoreCommonR.string.podcast_retry),
+                    onAction = onRetry
+                )
+            }
+        }
+        if (!ui.searching && ui.searchError == null &&
+            ui.searchRadios.isEmpty() && ui.searchPrograms.isEmpty()
+        ) {
             item { PodcastMessage(stringResource(CoreCommonR.string.podcast_no_results)) }
         }
     }

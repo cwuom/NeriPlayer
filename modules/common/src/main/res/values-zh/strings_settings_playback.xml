@@ -48,10 +48,6 @@
     <string name="settings_motion_general_section_desc">控制歌词和界面的动效能力</string>
     <string name="settings_motion_glass_section">高级模糊</string>
     <string name="settings_motion_glass_section_desc">控制玻璃效果和背景采样</string>
-    <string name="settings_motion_nowplaying_section">播放页背景</string>
-    <string name="settings_motion_nowplaying_section_desc">控制封面模糊、动态背景和音频响应</string>
-    <string name="settings_motion_lyrics_section">歌词模糊</string>
-    <string name="settings_motion_lyrics_section_desc">控制歌词背景模糊强度</string>
     <string name="settings_motion_expand">动画和玻璃模糊</string>
     <string name="settings_lyric_api_enabled">第三方歌词API适配</string>
     <string name="settings_lyric_api_enabled_desc">向 Lyricon &amp; SuperLyric 提供当前歌曲、播放状态、进度、逐字歌词和翻译</string>
@@ -169,6 +165,10 @@
     <string name="settings_floating_lyrics_preview_translation">翻译会更轻地跟在下面</string>
     <string name="settings_floating_lyrics_enable">启用悬浮歌词</string>
     <string name="settings_floating_lyrics_enable_desc">开启后播放时使用悬浮歌词样式</string>
+    <string name="settings_floating_lyrics_mode">显示方式</string>
+    <string name="settings_floating_lyrics_mode_text">横排文字</string>
+    <string name="settings_floating_lyrics_mode_side_island">竖排小岛</string>
+    <string name="settings_floating_lyrics_side_island_guide">歌词竖排显示在屏幕侧边，拖动可以调整高度或换到另一侧。往屏幕边缘推会收成一条细线，点一下细线再展开。</string>
     <string name="settings_floating_lyrics_permission_required">需要允许“显示在其他应用上层”，开启时会跳转系统授权页</string>
     <string name="settings_floating_lyrics_hide_in_app">应用内隐藏</string>
     <string name="settings_floating_lyrics_hide_in_app_desc">打开 NeriPlayer 时隐藏悬浮歌词，避免遮挡页面</string>
@@ -296,7 +296,6 @@
     <string name="settings_floating_lyrics_editor_values">X %1$d%% · Y %2$d%% · %3$d dp</string>
     <string name="settings_floating_lyrics_editor_center">居中</string>
     <string name="settings_floating_lyrics_editor_resize_handle">调整宽度</string>
-    <string name="settings_floating_lyrics_group_fine_tune">精细调整</string>
     <string name="settings_track_chorus">高潮点标记</string>
     <string name="settings_track_chorus_desc">在进度条上标出主高潮与其余几处高潮，点一下从那里开始播放</string>
     <string name="settings_track_mood">音乐情绪识别</string>

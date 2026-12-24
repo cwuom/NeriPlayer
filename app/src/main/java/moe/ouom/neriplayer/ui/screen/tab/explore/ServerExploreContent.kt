@@ -23,12 +23,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Album
 import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material.icons.outlined.Refresh
@@ -93,6 +95,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.server.ServerAlbumRow
 import moe.ouom.neriplayer.ui.screen.server.ServerArtistRow
 import moe.ouom.neriplayer.ui.screen.server.resolveServerDisplaySongSections
+import moe.ouom.neriplayer.ui.screen.server.serverLibraryCategoryLabel
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -175,14 +178,8 @@ internal fun ServerExploreTab(
         isFavoriteSong = favoriteSongLookup::contains,
         favoriteActionEnabled = localPlaylistsReady,
         songActions = { song, songs, index ->
-            ExploreSongRowActions(
-                onClick = { onSongClick(songs, index) },
-                onPlayNow = { onSongPlayPreservingQueue(song) },
-                onPlayNext = { onSongPlayNext(song) },
-                onAddToQueueEnd = { onSongAddToQueueEnd(song) },
-                onDownload = { songActionHandlers.download(song) },
-                onToggleFavorite = { songActionHandlers.toggleFavorite(song) },
-                onCopyInfo = { songActionHandlers.copyInfo(song) }
+            songActionHandlers.rowActions(
+                song, { onSongClick(songs, index) }, onSongPlayPreservingQueue, onSongPlayNext, onSongAddToQueueEnd
             )
         },
         onPlaySongs = onSongClick,
@@ -804,14 +801,12 @@ internal fun serverDiscoveryLabel(discovery: ServerAlbumDiscovery): Int = when (
     ServerAlbumDiscovery.RANDOM -> CoreCommonR.string.server_explore_random
 }
 
-internal fun serverSearchCategoryLabel(category: ServerLibraryCategory): Int = when (category) {
-    ServerLibraryCategory.SONGS -> CoreCommonR.string.server_tab_songs
-    ServerLibraryCategory.ALBUMS -> CoreCommonR.string.server_tab_albums
-    ServerLibraryCategory.ARTISTS -> CoreCommonR.string.server_tab_artists
-}
+internal fun serverSearchCategoryLabel(category: ServerLibraryCategory): Int = serverLibraryCategoryLabel(category)
 
 private fun serverSearchCategoryIcon(category: ServerLibraryCategory): ImageVector = when (category) {
     ServerLibraryCategory.SONGS -> Icons.Outlined.MusicNote
     ServerLibraryCategory.ALBUMS -> Icons.Outlined.Album
     ServerLibraryCategory.ARTISTS -> Icons.Filled.AccountCircle
+    ServerLibraryCategory.PLAYLISTS -> Icons.AutoMirrored.Outlined.QueueMusic
+    ServerLibraryCategory.FAVORITES -> Icons.Outlined.FavoriteBorder
 }

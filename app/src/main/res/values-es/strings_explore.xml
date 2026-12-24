@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="explore_bili_desc">Busca canciones, videos o creadores en Bilibili</string>
+    <string name="explore_offline_disabled">Sin conexión. Explorar volverá cuando te reconectes.</string>
+    <string name="tag_all">Todo</string>
+    <string name="tag_pop">Pop</string>
+    <string name="tag_soundtrack">Banda sonora</string>
+    <string name="tag_chinese">Chino</string>
+    <string name="tag_nostalgia">Nostalgia</string>
+    <string name="tag_rock">Rock</string>
+    <string name="tag_acg">ACG</string>
+    <string name="tag_western">Occidental</string>
+    <string name="tag_fresh">Fresco</string>
+    <string name="tag_night">Noche</string>
+    <string name="tag_children">Infantil</string>
+    <string name="tag_folk">Folk</string>
+    <string name="tag_japanese">Japonés</string>
+    <string name="tag_romantic">Romántico</string>
+    <string name="tag_study">Estudio</string>
+    <string name="tag_korean">Coreano</string>
+    <string name="tag_work">Trabajo</string>
+    <string name="tag_electronic">Electrónica</string>
+    <string name="tag_cantonese">Cantonés</string>
+    <string name="tag_dance">Baile</string>
+    <string name="tag_sad">Triste</string>
+    <string name="tag_game">Videojuegos</string>
+    <string name="tag_afternoon_tea">Hora del té</string>
+    <string name="tag_healing">Sanador</string>
+    <string name="tag_rap">Rap</string>
+    <string name="tag_light_music">Música ligera</string>
+    <string name="explore_exit_selection">Salir de la selección</string>
+    <string name="explore_select_all">Seleccionar todo</string>
+    <string name="explore_deselect_all">Deseleccionar todo</string>
+    <string name="explore_export_to_playlist">Exportar a una lista</string>
+</resources>

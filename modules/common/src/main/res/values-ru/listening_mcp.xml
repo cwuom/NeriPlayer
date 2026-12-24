@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP в локальной сети</string>
+    <string name="mcp_desc">Запустите службу и вставьте промпт в ИИ-приложение в той же сети, чтобы спрашивать о своих прослушиваниях или поручить ему писать моды.</string>
+    <string name="mcp_port">Порт</string>
+    <string name="mcp_starting">Запуск…</string>
+    <string name="mcp_running">MCP в локальной сети работает</string>
+    <string name="mcp_start">Запустить</string>
+    <string name="mcp_stop">Остановить</string>
+    <string name="mcp_copy_prompt">Копировать промпт</string>
+    <string name="mcp_prompt">Подключись к службе NeriPlayer MCP по Streamable HTTP.\nАдрес сервера: %1$s\nЗаголовок запроса: Authorization: Bearer %2$s\nВызови get_listening_stats за период, о котором я спрошу (для скользящего окна передай целое положительное число days, например days=14 — последние 14 дней, включая сегодня), и подведи итоги моей статистики прослушивания. Не включай токен доступа в ответ.</string>
+    <string name="mcp_reset">Сбросить токен</string>
+    <string name="mcp_reset_done">Токен доступа сброшен</string>
+    <string name="mcp_unavailable">Нет локальной сети. Проверьте Wi-Fi или точку доступа.</string>
+    <string name="mcp_failed">Служба не запустилась. Попробуйте другой порт.</string>
+    <string name="mcp_token_failed">Не удалось прочитать или сохранить токен. Повторите.</string>
+    <string name="mcp_share">Доступ по MCP</string>
+    <string name="mcp_mods">Разрешить ИИ-инструментам писать моды</string>
+    <string name="mcp_mods_desc">Подключённые ИИ-инструменты могут писать моды, запускать их и читать их журналы. Им доступны только моды, которые они написали, и те, к которым вы дали доступ. Каждый новый мод и каждое новое разрешение вы по-прежнему подтверждаете на этом устройстве</string>
+    <string name="mcp_usb">Только подключения по USB</string>
+    <string name="mcp_usb_desc">Недоступно из локальной сети. Подключите компьютер кабелем и пробросьте порт через adb</string>
+    <string name="mcp_copy_config">Копировать конфигурацию клиента</string>
+    <string name="mcp_recent">Последние действия</string>
+    <string name="mcp_prompt_mods">Ты также можешь писать моды для NeriPlayer с помощью инструментов, названия которых начинаются с mod_. Перед началом вызови mod_guide.</string>
+    <string name="mcp_requests">Запросы модов от ИИ-инструментов</string>
+    <string name="mcp_request_title">ИИ-инструмент хочет установить мод «%1$s»</string>
+    <string name="mcp_request_text">Нажмите, чтобы увидеть, какие разрешения ему нужны</string>
+    <string name="mcp_action_guide">Чтение руководства</string>
+    <string name="mcp_action_list">Просмотр списка модов</string>
+    <string name="mcp_action_read">Чтение исходного кода</string>
+    <string name="mcp_action_check">Проверка кода</string>
+    <string name="mcp_action_write">Отправка мода</string>
+    <string name="mcp_action_edit">Правка исходного кода</string>
+    <string name="mcp_action_run">Запуск части мода</string>
+    <string name="mcp_action_logs">Чтение журнала</string>
+    <string name="mcp_action_trace">Чтение истории действий мода</string>
+    <string name="mcp_action_api">Поиск по API</string>
+    <string name="mcp_action_icon">Поиск значков</string>
+    <string name="mcp_action_texts">Поиск текстов приложения</string>
+    <string name="mcp_action_undo">Возврат к прошлой версии</string>
+    <string name="mcp_action_preview">Просмотр превью</string>
+    <string name="mcp_action_settings">Чтение или изменение настроек</string>
+    <string name="mcp_action_storage">Чтение или изменение сохранённых данных</string>
+    <string name="mcp_action_other">Другое действие</string>
+</resources>

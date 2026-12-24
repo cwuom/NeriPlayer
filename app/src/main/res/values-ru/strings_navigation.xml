@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_home">Главная</string>
+    <string name="nav_explore">Обзор</string>
+    <string name="nav_library">Медиатека</string>
+    <string name="nav_settings">Настройки</string>
+    <string name="nav_debug">Отладка</string>
+    <string name="launcher_shortcut_continue_short">Продолжить</string>
+    <string name="launcher_shortcut_continue_long">Продолжить воспроизведение</string>
+    <string name="launcher_shortcut_explore_short">Обзор</string>
+    <string name="launcher_shortcut_explore_long">Открыть «Обзор»</string>
+    <string name="launcher_shortcut_library_short">Медиатека</string>
+    <string name="launcher_shortcut_library_long">Открыть «Медиатеку»</string>
+    <string name="launcher_shortcut_shuffle_favorites_short">Перемешать</string>
+    <string name="launcher_shortcut_shuffle_favorites_long">Перемешать избранное</string>
+    <string name="launcher_shortcut_no_resumable_queue">Нечего продолжать</string>
+    <string name="launcher_shortcut_favorites_empty">В избранном пока нет треков для воспроизведения</string>
+    <string name="platform_bilibili">Bilibili</string>
+    <string name="platform_netease">NetEase Cloud Music</string>
+    <string name="platform_netease_short">NetEase</string>
+    <string name="action_scroll_to_top">Наверх</string>
+</resources>

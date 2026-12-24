@@ -22,8 +22,9 @@ class SubsonicClient(private val client: OkHttpClient) {
             if (!response.isSuccessful) throw SubsonicException.http(response.code, response.header("Retry-After"))
             val body = response.body
             val source = body.source()
-            if (source.request(4L * 1024 * 1024 + 1)) {
-                NPLogger.w(TAG, "响应超过 4 MiB: method=$method, contentLength=${body.contentLength()}")
+            val limit = if (method in UNPAGED_SONG_METHODS) UNPAGED_RESPONSE_BYTES else RESPONSE_BYTES
+            if (source.request(limit + 1)) {
+                NPLogger.w(TAG, "响应超过上限: method=$method, limit=$limit, contentLength=${body.contentLength()}")
                 throw SubsonicException(-1, "服务器响应过大")
             }
             val root = try { JSONObject(source.readUtf8()).getJSONObject("subsonic-response") }
@@ -52,6 +53,10 @@ class SubsonicClient(private val client: OkHttpClient) {
 
     companion object {
         private const val TAG = "NERI-Subsonic"
+        internal const val RESPONSE_BYTES = 4L * 1024 * 1024
+        // 歌单和收藏没有分页参数，每首歌约 1 KB，几千首就会超过普通上限
+        internal const val UNPAGED_RESPONSE_BYTES = 16L * 1024 * 1024
+        private val UNPAGED_SONG_METHODS = setOf("getPlaylist", "getStarred2")
         private val random = SecureRandom()
         fun requestUrl(profile: SubsonicProfile, password: String, method: String,
                        parameters: Map<String, String> = emptyMap()): HttpUrl {

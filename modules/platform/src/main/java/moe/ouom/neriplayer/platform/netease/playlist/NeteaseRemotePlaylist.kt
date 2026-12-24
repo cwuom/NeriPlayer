@@ -28,6 +28,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 
+private const val SPECIAL_TYPE_LIKED = 5
+
 fun parseNeteaseRemotePlaylists(
     raw: String,
     ownerUserId: Long? = null
@@ -80,7 +82,8 @@ private fun parseOwnedNeteaseRemotePlaylist(
         id = id,
         name = name,
         trackCount = playlist.optInt("trackCount", 0),
-        coverUrl = playlist.optString("coverImgUrl", "").trim().replaceFirst("http://", "https://").ifBlank { null }
+        coverUrl = playlist.optString("coverImgUrl", "").trim().replaceFirst("http://", "https://").ifBlank { null },
+        liked = playlist.optInt("specialType") == SPECIAL_TYPE_LIKED
     )
 }
 

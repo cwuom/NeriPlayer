@@ -157,6 +157,9 @@ internal class DownloadAdmission(
             keys.all { key -> !isDownloadClearFenceActive(context, stableKey = key) }
     }
 
+    /** 拿到 [admissionTicket] 以后，用户取消过全部下载 */
+    fun downloadsCancelledSince(admissionTicket: Long): Boolean = downloadAdmissionGate.ticket() != admissionTicket
+
     suspend fun awaitDownloadAdmissionTicketForStableKeys(
         context: Context,
         stableKeys: Collection<String>
@@ -451,7 +454,8 @@ internal class DownloadAdmission(
                 waitingBatch = DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult(
                     operationIds = pageRequests.map(DownloadExecutionRequest::operationId),
                     requestsByOperationId = pageRequests.associateBy(DownloadExecutionRequest::operationId)
-                )
+                ),
+                requiresWifiNetwork = requiresWifiNetwork
             )
             if (batchIdentity != null && stagedPage.operationIds.isNotEmpty()) {
                 val bindingRequests = resolveOperationRequestsForBatchBinding(
@@ -533,7 +537,8 @@ internal class DownloadAdmission(
                             context = appContext,
                             operationId = request.operationId,
                             stableKey = request.song.stableKey(),
-                            database = database
+                            database = database,
+                            requiresWifiNetwork = requiresWifiNetwork
                         ) ?: request
                     } else {
                         request
@@ -557,7 +562,8 @@ internal class DownloadAdmission(
         context: Context,
         songs: List<SongItem>,
         userInitiated: Boolean,
-        waitingBatch: DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult
+        waitingBatch: DownloadRecoveryRoomStore.WaitingStorageMutationBatchResult,
+        requiresWifiNetwork: Boolean
     ): StagedPendingDownloadQueue {
         val distinctSongs = songs.distinctBy(SongItem::stableKey)
         if (distinctSongs.isEmpty()) {
@@ -573,7 +579,7 @@ internal class DownloadAdmission(
             .toSet()
         val recoveryStore = DownloadRecoveryRoomStore(context.applicationContext)
         val effectiveExistingReusableOperationsBySongKey = findReusablePageOperations(
-            context, distinctSongs, excludedOperationIds, userInitiated
+            context, distinctSongs, excludedOperationIds, userInitiated, requiresWifiNetwork
         )
         val existingReusableOperationIds = effectiveExistingReusableOperationsBySongKey.values
             .map(DownloadExecutionRequest::operationId)
@@ -691,7 +697,8 @@ internal class DownloadAdmission(
         context: Context,
         distinctSongs: List<SongItem>,
         excludedOperationIds: Set<String>,
-        userInitiated: Boolean
+        userInitiated: Boolean,
+        requiresWifiNetwork: Boolean
     ): Map<String, DownloadExecutionRequest> {
         val existingReusableOperationsBySongKey = DownloadExecutionRoomStore
             .findReadableOperationsBySongKeys(
@@ -711,7 +718,8 @@ internal class DownloadAdmission(
                 promoted[songKey] = promoteUserInitiatedInFlightRequests(
                     context = context.applicationContext,
                     requests = listOf(request),
-                    userInitiated = true
+                    userInitiated = true,
+                    requiresWifiNetwork = requiresWifiNetwork
                 ).singleOrNull() ?: request
             }
             promoted
@@ -831,7 +839,8 @@ internal class DownloadAdmission(
     suspend fun promoteUserInitiatedInFlightRequests(
         context: Context,
         requests: List<DownloadExecutionRequest>,
-        userInitiated: Boolean
+        userInitiated: Boolean,
+        requiresWifiNetwork: Boolean? = null
     ): List<DownloadExecutionRequest> {
         if (!userInitiated || requests.isEmpty()) return requests
         var promotedCount = 0
@@ -842,7 +851,8 @@ internal class DownloadAdmission(
                 val promoted = DownloadExecutionRoomStore.promoteUserInitiatedOperation(
                     context = context,
                     operationId = request.operationId,
-                    stableKey = request.song.stableKey()
+                    stableKey = request.song.stableKey(),
+                    requiresWifiNetwork = requiresWifiNetwork
                 )?.also { promotedCount++ }
                 // promotion 与宿主保存可能交错；失败时优先读取最新 durable payload，
                 // 避免把调用前的 userInitiated=false 再写回去

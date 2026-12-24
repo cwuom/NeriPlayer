@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -75,16 +76,18 @@ class SettingsHomeBilibiliVisibilityTest {
             }
             composeRule.onNodeWithText(hiddenNotice).assertDoesNotExist()
             composeRule.onNodeWithText(label).performScrollTo().performClick()
-            composeRule.waitUntil(5000) { !runBlocking { repository.homeCardBilibiliFlow.first() } }
+            // 设置存好后界面才刷新，要等提示出现，不能只等存好
+            composeRule.waitUntil(5000) { isShown(hiddenNotice) }
             composeRule.onNodeWithText(hiddenNotice).performScrollTo().assertExists()
             assertFalse(runBlocking { SettingsRepository(context).homeCardBilibiliFlow.first() })
 
             composeRule.onNodeWithText(label).performScrollTo().performClick()
-            composeRule.waitUntil(5000) { runBlocking { repository.homeCardBilibiliFlow.first() } }
-            composeRule.onNodeWithText(hiddenNotice).assertDoesNotExist()
+            composeRule.waitUntil(5000) { !isShown(hiddenNotice) }
             assertTrue(runBlocking { repository.homeCardBilibiliFlow.first() })
         } finally {
             runBlocking { repository.setHomeCardBilibili(original) }
         }
     }
+
+    private fun isShown(text: String) = composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
 }

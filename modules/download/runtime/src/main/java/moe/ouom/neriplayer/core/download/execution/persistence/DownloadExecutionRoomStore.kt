@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.download.execution.persistence.batch.DownloadExe
 import moe.ouom.neriplayer.core.download.execution.persistence.batch.DownloadExecutionRoomBatchStore
 import moe.ouom.neriplayer.core.download.execution.persistence.recovery.DownloadExecutionRoomPostCoreRetryStore
 import moe.ouom.neriplayer.core.download.execution.persistence.recovery.DownloadExecutionRoomRecoveryStore
-import moe.ouom.neriplayer.core.download.execution.persistence.recovery.clearUserStopForStableKeysInRoom
 import android.content.Context
 import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.core.download.execution.recovery.DownloadArtifactRecoveryAdmission
@@ -98,9 +97,6 @@ internal object DownloadExecutionRoomStore {
     suspend fun rehomeActiveOperationsToCurrentLibrary(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.rehomeActiveOperationsToCurrentLibrary(context, database)
 
-    suspend fun listProgressEntries(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
-        reads.listProgressEntries(context, database)
-
     suspend fun listProgressEntriesAnyLibrary(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.listProgressEntriesAnyLibrary(context, database)
 
@@ -110,17 +106,8 @@ internal object DownloadExecutionRoomStore {
     suspend fun listCancellationCandidates(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         cancellation.listCancellationCandidates(context, database)
 
-    suspend fun listAllOperationIds(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
-        cancellation.listAllOperationIds(context, database)
-
-    suspend fun listAllOperationIdentities(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
-        cancellation.listAllOperationIdentities(context, database)
-
     suspend fun listCancellationCandidatesAnyLibrary(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         cancellation.listCancellationCandidatesAnyLibrary(context, database)
-
-    suspend fun findUserCancellationOperationIdsForSong(context: Context, songKey: String, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context), createdAtMsAtMost: Long? = null) =
-        cancellation.findUserCancellationOperationIdsForSong(context, songKey, database, createdAtMsAtMost)
 
     suspend fun listCancellationIdentitiesAnyLibrary(context: Context, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         cancellation.listCancellationIdentitiesAnyLibrary(context, database)
@@ -170,9 +157,6 @@ internal object DownloadExecutionRoomStore {
     suspend fun findReadableOperationsBySongKeys(context: Context, songKeys: Collection<String>, states: List<String>, excludeUserCancelledStops: Boolean = false, excludeUserStoppedOperations: Boolean = false, excludedOperationIds: Collection<String> = emptySet(), database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         cancellation.findReadableOperationsBySongKeys(context, songKeys, states, excludeUserCancelledStops, excludeUserStoppedOperations, excludedOperationIds, database)
 
-    suspend fun rehydrateMalformedReusableOperation(context: Context, song: SongItem, userInitiated: Boolean, requiresWifiNetwork: Boolean, updatedAtMs: Long, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
-        cancellation.rehydrateMalformedReusableOperation(context, song, userInitiated, requiresWifiNetwork, updatedAtMs, database)
-
     suspend fun rehydrateMalformedReusableOperations(context: Context, songs: Collection<SongItem>, userInitiated: Boolean, requiresWifiNetwork: Boolean, updatedAtMs: Long, downloadAudioQuality: DownloadAudioQualitySelection? = null, excludedOperationIds: Collection<String> = emptySet(), database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         cancellation.rehydrateMalformedReusableOperations(context, songs, userInitiated, requiresWifiNetwork, updatedAtMs, downloadAudioQuality, excludedOperationIds, database)
 
@@ -187,9 +171,6 @@ internal object DownloadExecutionRoomStore {
 
     suspend fun isExecutionOwned(context: Context, operationId: String, stableKey: String, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         status.isExecutionOwned(context, operationId, stableKey, database)
-
-    suspend fun stoppedSongKeys(context: Context) =
-        status.stoppedSongKeys(context)
 
     suspend fun updateState(
         context: Context,
@@ -329,12 +310,11 @@ internal object DownloadExecutionRoomStore {
 
     /** 用户重新点击下载时，只提升可恢复 operation 的意图，不重置租约或进度 */
     suspend fun promoteUserInitiatedOperation(
-        context: Context,
-        operationId: String,
-        stableKey: String,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+        context: Context, operationId: String, stableKey: String,
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
+        requiresWifiNetwork: Boolean? = null
     ): DownloadExecutionRequest? =
-        writes.promoteUserInitiatedOperationImpl(context, operationId, stableKey, database)
+        writes.promoteUserInitiatedOperationImpl(context, operationId, stableKey, requiresWifiNetwork, database)
 
     /** 为没有进度身份的旧记录持久化新生成的尝试编号 */
     suspend fun ensureAttemptId(
@@ -681,9 +661,6 @@ internal object DownloadExecutionRoomStore {
     suspend fun markCommitting(context: Context, operationId: String): Boolean =
         recovery.markCommittingImpl(context, operationId)
 
-    suspend fun markStopped(context: Context, operationId: String): Boolean =
-        recovery.markStopped(context, operationId)
-
     /** 进程退出后释放旧宿主租约并恢复用户发起的下载 */
     suspend fun markUserRequestedProcessExitOperations(
         context: Context,
@@ -717,12 +694,6 @@ internal object DownloadExecutionRoomStore {
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ): Set<String> =
         recovery.clearRetryDeadlinesForImmediateRecoveryImpl(database)
-
-    suspend fun clearUserStopForStableKeys(
-        context: Context,
-        stableKeys: Collection<String>
-    ): Boolean =
-        clearUserStopForStableKeysInRoom(context, stableKeys)
 
     suspend fun clearUserStopForFreshStart(
         context: Context,

@@ -192,6 +192,7 @@ class NeriAppStateHoldersTest {
         nowPlayingCoverBlurAmount = mutableStateOf(1.5f),
         nowPlayingCoverBlurDarken = mutableStateOf(0.2f),
         lyricFontScales = mutableStateOf(LyricFontScales(1f, 1f, 1f, 1f)),
+        lyricLineSpacingScale = mutableStateOf(1f),
         backgroundImageUri = backgroundImageUri,
         backgroundImageBlur = mutableStateOf(0f),
         backgroundImageAlpha = mutableStateOf(0.3f),

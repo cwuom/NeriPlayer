@@ -1,26 +1,25 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.cards
 
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.Text
+import androidx.compose.material.icons.outlined.Public
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.locale.DeviceRegion
+import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
-import moe.ouom.neriplayer.ui.component.LanguageSettingItem
+import moe.ouom.neriplayer.ui.component.settings.LanguageSettingItem
+import moe.ouom.neriplayer.ui.region.contentRegionLabel
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationExploreCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationLibraryCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChoiceRow
-import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingIcon
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.download.SettingsDownloadQualityContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.download.SettingsDownloadTasksContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.storage.DownloadDirectorySettings
@@ -28,9 +27,9 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.storage.DownloadFile
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.storage.StorageCacheLimitSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.storage.StorageCleanupSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.traffic.SettingsTrafficManagementSection
+import moe.ouom.neriplayer.ui.screen.tab.settings.content.ContentChoice
 import moe.ouom.neriplayer.ui.screen.tab.settings.content.YouTubeContentSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.content.YouTubeLocaleSettingsSection
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.network.ListeningMcpSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.network.NetworkSettingsSection
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
@@ -54,6 +53,9 @@ internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
             scope = context.scope,
             internationalEnabled = context.bindings.state.other.internationalizationEnabled
         )
+    },
+    SettingsCard.HomeExplore to { context ->
+        SettingsPersonalizationExploreCard(context.scope, context.bindings.state.other.internationalizationEnabled)
     }
 )
 
@@ -156,29 +158,39 @@ private fun DownloadFolderCard(context: SettingsCardContext) {
 
 @Composable
 private fun LanguageCard(context: SettingsCardContext) {
-    val international = context.bindings.state.other.internationalizationEnabled
+    val other = context.bindings.state.other
+    val detectedMainland by DeviceRegion.mainlandChina.collectAsStateWithLifecycle()
     LanguageSettingItem(
         modifier = Modifier.settingsHighlightTarget("manual:language"),
         onLanguageChanged = context.bindings.environment.onLanguageChanged
     )
-    ListItem(
-        modifier = Modifier.settingsHighlightTarget("manual:internationalization").toggleable(
-            value = international,
-            role = Role.Switch,
-            onValueChange = context.bindings.appearanceActions.onInternationalizationEnabledChange
-        ),
-        leadingContent = {
-            SettingIcon(
-                key = "internationalization",
-                painter = painterResource(CoreCommonR.drawable.ic_i18n),
-                contentDescription = stringResource(CoreCommonR.string.settings_internationalization)
-            )
-        },
-        headlineContent = { Text(stringResource(CoreCommonR.string.settings_internationalization)) },
-        supportingContent = { Text(stringResource(CoreCommonR.string.settings_internationalization_desc)) },
-        trailingContent = { MiuixSettingsSwitch(checked = international, onCheckedChange = null) },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+    ContentRegionSetting(
+        region = other.contentRegion,
+        detectedInternational = detectedMainland == false,
+        onRegionChange = context.bindings.appearanceActions.onContentRegionChange
     )
-    YouTubeLocaleSettingsSection(enabled = international)
+    YouTubeLocaleSettingsSection(enabled = other.internationalizationEnabled)
     AutoSettingsSwitchItems(context.preferences, context.scope, AutoSettingsKeys.YOUTUBE_ENABLED)
+}
+
+@Composable
+internal fun ContentRegionSetting(
+    region: ContentRegion,
+    detectedInternational: Boolean,
+    onRegionChange: (ContentRegion) -> Unit
+) {
+    ContentChoice(
+        modifier = Modifier.settingsHighlightTarget("manual:content_region"),
+        icon = Icons.Outlined.Public,
+        title = stringResource(CoreCommonR.string.settings_content_region),
+        selected = region.name,
+        choices = listOf(
+            ContentRegion.AUTOMATIC.name to stringResource(
+                CoreCommonR.string.content_region_automatic,
+                stringResource(contentRegionLabel(detectedInternational))
+            ),
+            ContentRegion.MAINLAND_CHINA.name to stringResource(contentRegionLabel(international = false)),
+            ContentRegion.INTERNATIONAL.name to stringResource(contentRegionLabel(international = true))
+        )
+    ) { selected -> onRegionChange(ContentRegion.valueOf(selected)) }
 }

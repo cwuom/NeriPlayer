@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">コピーしました</string>
+    <string name="toast_copy_truncated">内容が長いため、一部のみコピーしました</string>
+    <string name="toast_copy_failed">クリップボードにコピーできません</string>
+    <string name="error_cannot_open_output">出力ストリームを開けません</string>
+    <string name="error_no_play_url">再生URLを取得できません</string>
+    <string name="toast_cache_clear_error">消去エラー：%s</string>
+    <string name="toast_playback_stopped">複数の曲で失敗したため、再生を停止しました</string>
+    <string name="toast_save_failed">保存に失敗：%s</string>
+    <string name="snackbar_cookie_empty">Cookieがありません。ログインしていますか？</string>
+    <string name="snackbar_read_failed">読み込みに失敗：%s</string>
+    <string name="error_bilibili_search">Bilibiliの検索に失敗：%s</string>
+    <string name="error_netease_search">NetEaseの検索に失敗：%s</string>
+    <string name="error_netease_risk_control">NetEaseの安全確認が必要です（%1$d）。プロキシやVPNをオフにするか、中国本土の回線を使ってください。ログインも有効です。</string>
+    <string name="error_netease_throttled">リクエストが多すぎます（%1$d）。後でお試しください</string>
+    <string name="error_netease_api_code">サーバーがエラーコード%1$dを返しました</string>
+    <string name="error_youtube_search">YouTubeの検索に失敗：%s</string>
+    <string name="error_link_recognition">リンクの認識に失敗：%s</string>
+    <string name="error_load_playlist">プレイリストの読み込みに失敗：%s</string>
+    <string name="error_search_failed">検索に失敗：%s</string>
+    <string name="error_get_user_id">ユーザーIDが見つかりません。DedeUserIDを含むCookie全体を取り込むか、再ログインしてください。</string>
+    <string name="error_api_code">APIエラー code=%d</string>
+    <string name="error_missing_node">%sノードがありません</string>
+    <string name="exception_title">アプリのエラー</string>
+    <string name="exception_occurred">例外が発生しました：</string>
+    <string name="exception_source">発生元：%s</string>
+    <string name="exception_type">種類：%s</string>
+    <string name="exception_message">メッセージ：%s</string>
+    <string name="exception_no_detail">詳細はありません</string>
+    <string name="exception_logged">詳細なエラーをログに記録しました。</string>
+    <string name="exception_contact">繰り返す場合は、アプリを再起動するか開発者にご連絡ください。</string>
+    <string name="error_no_app_for_action">この操作に対応するアプリがありません</string>
+</resources>

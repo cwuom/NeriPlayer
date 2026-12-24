@@ -23,7 +23,6 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/15
  */
 
-import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -48,22 +47,23 @@ import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -72,46 +72,50 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
-import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
+import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.data.sync.mapping.toSongItem
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
+import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
+import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
+import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
+import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
+import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
+import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
 import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
-import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
-import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
-import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
-import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
-import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
-import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
-import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
-import moe.ouom.neriplayer.ui.viewmodel.tab.toFavoriteBrowseId
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.PlayerManager
-import androidx.compose.runtime.saveable.rememberSaveable
-import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import kotlin.random.Random
-import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
+import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
+import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
+import moe.ouom.neriplayer.ui.viewmodel.tab.toFavoriteBrowseId
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -134,7 +138,10 @@ fun BiliPlaylistDetailScreen(
             }
         }
     )
-    val ui by vm.uiState.collectAsState()
+    val loaded by vm.uiState.collectAsState()
+    val shownPlaylist = ShownPlaylist("bilibili", "${playlist.kind.name.lowercase()}-${playlist.mediaId}", playlist.title)
+    // 模组整理过的只拿来显示，收藏时存的是平台给的那一份
+    val ui = loaded.copy(videos = rememberModPlaylistOf(shownPlaylist, loaded.videos) { it.toSongItem() })
     val pageOwner = remember(playlist.mediaId, playlist.kind) { Any() }
     LaunchedEffect(vm, pageOwner) { vm.start(playlist, owner = pageOwner, offlineMode = offlineMode) }
     SideEffect { vm.updateOfflineMode(pageOwner, offlineMode) }
@@ -193,6 +200,7 @@ fun BiliPlaylistDetailScreen(
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allLocalPlaylists by repo.playlists.collectAsState(initial = emptyList())
     val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
+    val savedSongInfo by AppContainer.onlineSongInfo.changes.collectAsState()
     val playlistSource = "bili"
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -200,7 +208,7 @@ fun BiliPlaylistDetailScreen(
     val isFavorite = remember(favorites, playlistId, accountEntry) {
         !accountEntry && favoriteRepo.isFavorite(playlistId, playlistSource)
     }
-    LaunchedEffect(isFavorite, ui.header, ui.videos) {
+    LaunchedEffect(isFavorite, ui.header, loaded.videos) {
         if (!isFavorite) return@LaunchedEffect
         val header = ui.header ?: return@LaunchedEffect
         favoriteRepo.updateFavoriteMeta(
@@ -211,14 +219,14 @@ fun BiliPlaylistDetailScreen(
             source = playlistSource,
             browseId = header.toFavoriteBrowseId(),
             subtitle = header.subtitle,
-            songs = ui.videos.map { it.toSongItem() }
+            songs = loaded.videos.map { it.toSongItem() }
         )
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
     val favoriteRemovedText = stringResource(CoreCommonR.string.favorite_removed)
     fun toggleSongFavorite(song: SongItem, isFavoriteSong: Boolean) {
@@ -275,9 +283,10 @@ fun BiliPlaylistDetailScreen(
         query = searchQuery,
         items = ui.videos,
         tokens = { video ->
-            listOf(video.title, video.uploader, video.bvid, video.id.toString())
+            val saved = video.toSongItem()
+            listOf(video.title, video.uploader, video.bvid, video.id.toString(), saved.customName, saved.customArtist)
         },
-        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
+        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery), extra = savedSongInfo
     )
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
@@ -383,7 +392,7 @@ fun BiliPlaylistDetailScreen(
                                             source = playlistSource,
                                             browseId = header.toFavoriteBrowseId(),
                                             subtitle = header.subtitle,
-                                            songs = ui.videos.map { it.toSongItem() }
+                                            songs = loaded.videos.map { it.toSongItem() }
                                         )
                                     }
                                 }
@@ -399,15 +408,7 @@ fun BiliPlaylistDetailScreen(
                                 )
                             }
 
-                            if (hasDownloadManagerEntry) {
-                                HapticIconButton(onClick = { showDownloadManager = true }) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.download_manager),
-                                        tint = chrome.topBarContentColor
-                                    )
-                                }
-                            }
+                            PlaylistToolActions(remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }, chrome.topBarContentColor, hasDownloadManagerEntry) { showDownloadManager = true }
                         },
                         windowInsets = WindowInsets.statusBars,
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
@@ -616,7 +617,7 @@ fun BiliPlaylistDetailScreen(
                                     displayedVideos,
                                     key = { _, it -> it.bvid.ifBlank { it.id.toString() } }
                                 ) { index, item ->
-                                    val songItem = remember(item) { item.toSongItem() }
+                                    val songItem = remember(item, savedSongInfo) { item.toSongItem() }
                                     val isFavoriteSong = favoriteSongLookup.contains(songItem)
                                     PlaylistModernListItemSurface(
                                         coverUrl = displayHeaderCoverUrl,
@@ -948,8 +949,9 @@ fun BiliPlaylistDetailScreen(
     }
 }
 
-private fun BiliVideoItem.toSongItem(): SongItem {
-    return SongItem(
+/** 补全过的视频带着换上的歌名、歌手和封面，从这里播放、下载或收藏都用它们 */
+private fun BiliVideoItem.toSongItem(): SongItem = AppContainer.onlineSongInfo.applyTo(
+    SongItem(
         id = this.id,
         name = this.title,
         artist = this.uploader,
@@ -960,4 +962,4 @@ private fun BiliVideoItem.toSongItem(): SongItem {
         channelId = "bilibili",
         audioId = this.id.toString()
     )
-}
+)

@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Không rõ nghệ sĩ</string>
+    <string name="music_get_detail_failed">Không lấy được chi tiết</string>
+    <string name="music_edit_info">Sửa thông tin bài</string>
+    <string name="music_edit_cover">Sửa ảnh bìa</string>
+    <string name="music_edit_title">Sửa tiêu đề</string>
+    <string name="music_edit_artist">Sửa nghệ sĩ</string>
+    <string name="music_cover_url">URL ảnh bìa</string>
+    <string name="music_cover_url_hint">Nhập URL ảnh bìa</string>
+    <string name="music_auto_fill">Tự điền</string>
+    <string name="music_auto_fill_custom_title">Tên bài tùy chỉnh</string>
+    <string name="music_auto_fill_custom_title_hint">Nhập tên bài dùng để tìm khi tự điền</string>
+    <string name="music_save_changes">Lưu</string>
+    <string name="music_select_result">Chọn kết quả tìm kiếm</string>
+    <string name="music_edit_lyrics">Sửa lời</string>
+    <string name="music_auto_fill_select">Chọn mục cần điền</string>
+    <string name="music_auto_fill_lyrics">Điền lời</string>
+    <string name="music_auto_fill_cover">Điền ảnh bìa</string>
+    <string name="music_auto_fill_title">Điền tiêu đề</string>
+    <string name="music_auto_fill_artist">Điền nghệ sĩ</string>
+    <string name="cover_download_unavailable">Không có ảnh bìa để tải</string>
+    <string name="cover_download_success">Đã lưu ảnh bìa: %s</string>
+    <string name="cover_download_failed">Không lưu được ảnh bìa: %s</string>
+    <string name="music_cover_import_failed">Không nhập được ảnh đã chọn</string>
+    <string name="cover_download_permission_required">Cấp quyền bộ nhớ trước khi lưu ảnh bìa</string>
+    <string name="cover_preview_unavailable">Không có ảnh bìa để xem</string>
+    <string name="cover_preview_title">Ảnh bìa</string>
+    <string name="cover_preview_image_content_description">Ảnh bìa bài hát cỡ đầy đủ</string>
+    <string name="cover_preview_image_content_description_named">Ảnh bìa cỡ đầy đủ của %s</string>
+    <string name="cover_preview_zoom_hint">Chụm để thu phóng · Kéo để xem</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Đặt lại thu phóng</string>
+    <string name="music_view_album">Xem album %s</string>
+</resources>

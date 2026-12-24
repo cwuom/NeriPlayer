@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.identity
 
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 /*
@@ -44,18 +45,21 @@ import java.util.Locale
 
 internal const val YOUTUBE_MUSIC_IDENTITY_ALBUM = "youtube_music"
 
-fun SongItem.identity(): SongIdentity {
-    ServerSongRef.from(this)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
-    normalizedSourceStableIdentity()?.let { return it }
-    normalizedRemoteIdentity()?.let { return it }
+fun SongItem.identity(): SongIdentity = identityOnce(::resolveSongIdentity)
+
+fun SongItem.stableKey(): String = stableKeyOnce(::resolveSongIdentity)
+
+private fun resolveSongIdentity(song: SongItem): SongIdentity {
+    ServerSongRef.from(song)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+    ModSongRef.from(song)?.let { return SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
+    song.normalizedSourceStableIdentity()?.let { return it }
+    song.normalizedRemoteIdentity()?.let { return it }
     return SongIdentity(
-        id = normalizedYouTubeMusicId(this) ?: id,
-        album = normalizedYouTubeMusicAlbum(this),
-        mediaUri = normalizedIdentityMediaUri(this)
+        id = normalizedYouTubeMusicId(song) ?: song.id,
+        album = normalizedYouTubeMusicAlbum(song),
+        mediaUri = normalizedIdentityMediaUri(song)
     )
 }
-
-fun SongItem.stableKey(): String = identity().stableKey()
 
 /**
  * 为播放界面的封面和背景提供不随本地引用迁移而变化的身份
@@ -162,6 +166,7 @@ fun SongItem.remoteSourceIdentityOrNull(): SongIdentity? =
  */
 fun SongItem.remoteDownloadIdentityOrNull(): SongIdentity? {
     ServerSongRef.from(this)?.let { return SongIdentity(it.numericId, ServerSongRef.CHANNEL, it.mediaUri) }
+    ModSongRef.from(this)?.let { return SongIdentity(it.numericId, ModSongRef.CHANNEL, it.mediaUri) }
     remoteSourceIdentityOrNull()?.let { return it }
     val sourceChannel = remoteChannelOrNull(channelId)?.let {
         normalizedChannelId(

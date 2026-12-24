@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">콘텐츠 및 탐색</string>
+    <string name="youtube_featured_playlists">추천 재생목록</string>
+    <string name="youtube_community_playlists">커뮤니티 재생목록</string>
+    <string name="youtube_home_no_items">콘텐츠 설정에 맞는 항목이 없습니다</string>
+    <string name="youtube_explore_no_playlists">표시할 재생목록이 없습니다. 검색해 보세요.</string>
+    <string name="international_home_all">전체</string>
+    <string name="international_home_offline">오프라인 모드</string>
+    <string name="international_home_disabled">YouTube Music이 꺼져 있습니다</string>
+    <string name="international_home_open_general">일반 설정 열기</string>
+    <string name="international_home_no_category">지금까지 불러온 추천 중에는 일치하는 항목이 없습니다.</string>
+    <string name="international_home_no_history">최근 들은 항목 없음</string>
+    <string name="youtube_sign_in">YouTube 로그인</string>
+    <string name="home_feed_failed_title">추천을 불러올 수 없음</string>
+    <string name="home_feed_empty_title">아직 추천 없음</string>
+    <string name="home_feed_offline_hint">온라인 추천을 보려면 오프라인 모드를 끄세요.</string>
+    <string name="home_feed_disabled_hint">추천을 보려면 설정에서 YouTube를 켜세요</string>
+    <string name="home_feed_retry">다시 시도</string>
+</resources>

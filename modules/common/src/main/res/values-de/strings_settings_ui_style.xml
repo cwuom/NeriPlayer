@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_ui_style">Oberflächenstil</string>
+    <string name="settings_ui_style_desc">Zwischen Material You und dem neuen Clean-Stil wechseln</string>
+    <string name="ui_style_material">Material You</string>
+    <string name="ui_style_material_desc">Material 3, getönt nach Hintergrundbild oder Cover</string>
+    <string name="ui_style_clean">Clean</string>
+    <string name="ui_style_clean_desc">Neutrale Farben, weiche Ecken und Glas</string>
+    <string name="ui_style_preview_badge">Vorschau</string>
+    <string name="settings_predictive_back_preview">Vorschau für Zurück-Geste</string>
+    <string name="settings_predictive_back_preview_desc">Zeigt beim Zurückwischen die vorige Seite</string>
+    <string name="settings_liquid_glass">Liquid Glass</string>
+    <string name="settings_liquid_glass_desc">Lichtbrechung und Glanz an unterer Leiste und Miniplayer. Reduziert auf langsamen Geräten und im Stromsparmodus.</string>
+    <string name="settings_liquid_glass_requires_clean">Braucht den Clean-Stil</string>
+    <string name="settings_enhanced_visual_effects">Erweiterte visuelle Effekte</string>
+    <string name="settings_enhanced_visual_effects_desc">Federnde Menüs, unscharfe Dialoge und tieferes Glas. Reduziert auf langsamen Geräten und im Stromsparmodus.</string>
+    <string name="settings_nowplaying_immersive_mode">Immersiver Modus</string>
+    <string name="settings_nowplaying_immersive_mode_desc">Cover in voller Breite ohne Songtext. Zum Wechseln Play lange drücken.</string>
+    <string name="nowplaying_immersive_mode_on">Immersiver Modus an</string>
+    <string name="nowplaying_immersive_mode_off">Immersiver Modus aus</string>
+    <string name="settings_page_language">Sprache und Inhalte</string>
+    <string name="settings_page_language_desc">Sprache, Region und Inhalte</string>
+    <string name="settings_page_home_start">Start und Mediathek</string>
+    <string name="settings_page_home_start_desc">Startseite, Startbereiche und Reihenfolge der Mediathek-Tabs</string>
+    <string name="settings_home_card_bilibili">Bilibili-Musik</string>
+    <string name="settings_page_now_playing">Aktuelle Wiedergabe</string>
+    <string name="settings_page_now_playing_desc">Cover, Fortschrittsleiste, Tastenlayout und Hintergrund</string>
+    <string name="settings_page_lyrics">Songtexte</string>
+    <string name="settings_page_lyrics_desc">Textgröße, Übersetzung und Songtextquellen</string>
+    <string name="settings_page_external_lyrics">Schwebende und externe Songtexte</string>
+    <string name="settings_page_external_lyrics_desc">Schwebend, Statusleiste, Insel und Bluetooth</string>
+    <string name="home_reorder_section">%1$s verschieben</string>
+    <string name="home_move_up">Nach oben</string>
+    <string name="home_move_down">Nach unten</string>
+</resources>

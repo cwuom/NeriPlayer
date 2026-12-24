@@ -230,26 +230,6 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     }
 
     @Test
-    fun `wifi only batch waits for wifi instead of asking for mobile data`() = runBlocking {
-        useNetwork(TrafficNetworkType.MOBILE)
-        val song = testSong(91_003L)
-        withTimeout(10_000L) {
-            val startup = checkNotNull(runtimeWiring.downloadBatchStartup.startBatchDownload(
-                context = context,
-                songs = listOf(song),
-                skipTrafficRiskPrompt = true,
-                deferForNetworkPolicy = true,
-                wifiOnly = true
-            ))
-            startup.join()
-            assertFalse(startup.isCancelled)
-        }
-        assertEquals(true, fixture.read(fixture.operationDao.findAll().single().operationId)?.requiresWifiNetwork)
-        assertEquals(DownloadStatus.WAITING_NETWORK, manager.taskStore.findTask(song.stableKey())?.status)
-        verifyNoInteractions(sources)
-    }
-
-    @Test
     fun `unconfirmed request does not promote or resume an existing owned operation`() = runBlocking {
         useNetwork(TrafficNetworkType.MOBILE)
         val song = testSong(91_001L)

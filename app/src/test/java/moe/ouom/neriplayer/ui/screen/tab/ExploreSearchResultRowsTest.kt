@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.ui.screen.tab.explore.biliCollectionSubtitle
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreClipboardMessageRes
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreSongSubtitle
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreVisibleCoverUrl
+import moe.ouom.neriplayer.ui.screen.tab.explore.modPlaylistSubtitle
 import moe.ouom.neriplayer.ui.screen.tab.explore.youtubeCollectionSubtitle
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import org.junit.Assert.assertEquals
@@ -20,6 +21,9 @@ class ExploreSearchResultRowsTest {
         assertEquals("频道 · 3 首", youtubeCollectionSubtitle("频道", 3, "3 首"))
         assertEquals("频道", youtubeCollectionSubtitle("频道", 0, "0 首"))
         assertEquals("", youtubeCollectionSubtitle("", 0, "0 首"))
+        assertEquals("12 首 · 睡前听", modPlaylistSubtitle("12 首", "睡前听"))
+        assertEquals("12 首", modPlaylistSubtitle("12 首", " "))
+        assertEquals("睡前听", modPlaylistSubtitle(null, "睡前听"))
     }
 
     @Test

@@ -73,6 +73,25 @@ class NeteasePodcastDetailViewModel(
     private fun isCurrent(radioId: Long): Boolean =
         startedRadioId == radioId && startedSession == currentSession()
 
+    init {
+        viewModelScope.launch {
+            repo.subscriptionChanges.collect {
+                val radioId = startedRadioId
+                val session = startedSession
+                if (radioId == 0L || session == null || session != currentSession() ||
+                    _uiState.value.offlineMode
+                ) return@collect
+                val subscribed = runCatching { repo.subscribedAll().any { it.id == radioId } }
+                    .getOrNull() ?: return@collect
+                if (isCurrent(radioId)) {
+                    _uiState.update { state ->
+                        if (state.radio?.id == radioId) state.copy(subscribed = subscribed) else state
+                    }
+                }
+            }
+        }
+    }
+
     fun start(radio: NeteasePodcastRadio, offlineMode: Boolean) {
         val session = currentSession()
         if (startedRadioId == radio.id &&
@@ -91,7 +110,7 @@ class NeteasePodcastDetailViewModel(
         )
         loadJob?.cancel()
         moreJob?.cancel()
-        playAllJob?.cancel()
+        cancelPlayAll()
         if (offlineMode) return
         loadJob = viewModelScope.launch {
             try {
@@ -178,31 +197,35 @@ class NeteasePodcastDetailViewModel(
             return
         }
         moreJob?.cancel()
-        playAllJob?.cancel()
+        cancelPlayAll()
         playAllJob = viewModelScope.launch {
             _uiState.update { it.copy(loadingMore = true, error = null) }
             try {
-                var programs = _uiState.value.programs
-                var hasMore = _uiState.value.hasMore
-                while (hasMore) {
+                while (true) {
                     val requestedOffset = nextOffset
                     val page = repo.programs(radioId, offset = requestedOffset, limit = DETAIL_PAGE_SIZE)
                     if (!isCurrent(radioId) || _uiState.value.radio?.id != radioId || nextOffset != requestedOffset) {
                         return@launch
                     }
-                    val knownIds = programs.mapTo(HashSet()) { it.id }
-                    programs = programs + page.items.filter { knownIds.add(it.id) }
+                    val knownIds = _uiState.value.programs.mapTo(HashSet()) { it.id }
+                    val newItems = page.items.filter { knownIds.add(it.id) }
+                    val hasMore = page.hasMore && page.items.isNotEmpty()
                     nextOffset += page.items.size
-                    hasMore = page.hasMore && page.items.isNotEmpty()
+                    // 每页成功后同步提交列表与游标，失败后重试才能从正确位置继续。
+                    _uiState.update {
+                        it.copy(
+                            programs = it.programs + newItems,
+                            hasMore = hasMore,
+                            loadingMore = hasMore
+                        )
+                    }
+                    val currentRadio = _uiState.value.radio
+                    if (currentRadio != null && _uiState.value.subscribed && newItems.isNotEmpty()) {
+                        readStateRepo.markRead(currentRadio, newItems.map { it.id })
+                    }
+                    if (!hasMore) break
                 }
-                _uiState.update {
-                    it.copy(programs = programs, hasMore = false, loadingMore = false, error = null)
-                }
-                val currentRadio = _uiState.value.radio
-                if (currentRadio != null && _uiState.value.subscribed) {
-                    readStateRepo.markRead(currentRadio, programs.map { it.id })
-                }
-                onComplete(programs)
+                onComplete(_uiState.value.programs)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -212,6 +235,12 @@ class NeteasePodcastDetailViewModel(
                 }
             }
         }
+    }
+
+    /** 用户改选单集时取消仍在补齐队列的播放全部任务。 */
+    fun cancelPlayAll() {
+        playAllJob?.cancel()
+        playAllJob = null
     }
 
     fun setSubscribed(subscribed: Boolean) {

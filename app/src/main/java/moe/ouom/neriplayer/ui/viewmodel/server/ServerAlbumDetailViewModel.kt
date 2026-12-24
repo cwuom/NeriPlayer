@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.api.subsonicErrorMessageRes
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.songsKey
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 data class ServerAlbumDetailState(
@@ -37,7 +38,7 @@ class ServerAlbumDetailViewModel(
 
     fun start(album: ServerAlbum) {
         val current = state.value.album
-        val sameAlbum = current?.profileId == album.profileId && current.id == album.id
+        val sameAlbum = current?.isSameCollection(album) == true
         if (sameAlbum) {
             mutableState.value = state.value.copy(album = album)
         } else {
@@ -109,7 +110,7 @@ class ServerAlbumDetailViewModel(
         mutableState.value = state.value.copy(revision = revision, loading = true, error = null)
         request = viewModelScope.launch {
             try {
-                val key = repository.browseKey(album.profileId, albumId = album.id)
+                val key = repository.songsKey(album)
                 // 过期快照仍可离线浏览，等待服务器响应期间保留已有曲目
                 val cached = repository.cached(key)
                 if (!isCurrent(requestVersion, album, revision)) return@launch
@@ -129,7 +130,10 @@ class ServerAlbumDetailViewModel(
     }
 
     private fun isCurrent(requestVersion: Long, album: ServerAlbum, revision: Long): Boolean =
-        requestVersion == version && state.value.album?.profileId == album.profileId &&
-            state.value.album?.id == album.id &&
+        requestVersion == version && state.value.album?.isSameCollection(album) == true &&
             repository.accounts.profile(album.profileId)?.revision == revision
 }
+
+/** 专辑和歌单的 ID 由服务器分别分配，比较时要连同类型一起看 */
+internal fun ServerAlbum.isSameCollection(other: ServerAlbum): Boolean =
+    profileId == other.profileId && id == other.id && playlist == other.playlist

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s 커버</string>
+    <string name="media_folder_persist_permission_failed">폴더 접근 권한을 유지할 수 없습니다. 다시 시작하면 곡을 재생하지 못할 수 있습니다.</string>
+    <string name="media_favorite_netease_album">NetEase 앨범</string>
+    <string name="media_follow_load_failed">로컬 즐겨찾기를 불러올 수 없습니다</string>
+    <string name="media_follow_save_failed">로컬 팔로우를 저장할 수 없습니다</string>
+    <string name="storage_permission_lost_title">저장소 접근 권한 만료</string>
+    <string name="storage_permission_lost_download_streaming">다운로드 폴더에 접근할 수 없어 스트리밍합니다. 오프라인으로 재생하려면 다시 허용하세요.</string>
+    <string name="storage_permission_lost_download_check">다운로드 폴더를 열 수 없습니다. 곡은 스트리밍되고 새 다운로드는 실패할 수 있습니다. 다시 허용하세요.</string>
+    <string name="storage_permission_lost_local_streaming">이 곡의 폴더에 접근할 수 없어 스트리밍합니다. 파일을 재생하려면 다시 허용하세요.</string>
+    <string name="storage_permission_lost_local_skipped">이 곡의 폴더에 접근할 수 없어 곡을 건너뛰었습니다. 재생하려면 다시 허용하세요.</string>
+    <string name="storage_permission_lost_directory">폴더: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">곡을 열 수 없습니다. 로컬 음악에서 다시 가져오세요.</string>
+    <string name="storage_permission_lost_skipped_notice">폴더 접근 권한이 없어 일부 곡을 건너뛰었습니다.</string>
+    <string name="storage_permission_reauthorize">다시 허용</string>
+    <string name="storage_permission_later">나중에</string>
+    <string name="storage_permission_restored">접근 권한 복원됨</string>
+    <string name="storage_permission_mismatch">다른 폴더입니다. 원래 폴더를 선택하세요.</string>
+    <string name="storage_permission_restore_failed">접근 권한이 복원되지 않았습니다. 원래 폴더를 선택하고 다시 시도하세요.</string>
+</resources>

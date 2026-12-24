@@ -37,14 +37,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSession
-import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
-import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
-import moe.ouom.neriplayer.platform.bilibili.api.comment.BiliCommentApi
-import moe.ouom.neriplayer.platform.bilibili.api.history.BiliHistoryApi
-import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
-import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_REFERER
-import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_USER_AGENT
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterItem
+import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterPage
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta
@@ -52,12 +47,11 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage
-import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterItem
-import moe.ouom.neriplayer.data.model.bilibili.collection.BiliWatchLaterPage
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicHotVideo
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankPeriod
 import moe.ouom.neriplayer.data.model.bilibili.music.BiliMusicRankSong
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
+import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
 import moe.ouom.neriplayer.data.model.bilibili.playback.DashStream
 import moe.ouom.neriplayer.data.model.bilibili.playback.DolbyAudio
 import moe.ouom.neriplayer.data.model.bilibili.playback.Durl
@@ -74,15 +68,22 @@ import moe.ouom.neriplayer.data.model.bilibili.video.UgcSeason
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoPage
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoStats
+import moe.ouom.neriplayer.network.http.logHttpDiagnostics
+import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
+import moe.ouom.neriplayer.network.proxy.NetworkDns
+import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSession
+import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
+import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
+import moe.ouom.neriplayer.platform.bilibili.api.comment.BiliCommentApi
+import moe.ouom.neriplayer.platform.bilibili.api.favorite.BiliFavoriteApi
+import moe.ouom.neriplayer.platform.bilibili.api.history.BiliHistoryApi
+import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_REFERER
+import moe.ouom.neriplayer.platform.bilibili.api.http.BILI_WEB_USER_AGENT
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliSeriesArchivePage
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderContentPage
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderProfile
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderVideoPage
 import moe.ouom.neriplayer.platform.bilibili.api.stream.prioritizeBiliStreamUrls
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.network.http.logHttpDiagnostics
-import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
-import moe.ouom.neriplayer.network.proxy.NetworkDns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -224,6 +225,7 @@ class BiliClient(
     private val cookieSession = BiliCookieSession(cookieRepo, http)
     private val comments = BiliCommentApi(cookieRepo, cookieSession, http)
     private val history = BiliHistoryApi(cookieRepo, http)
+    internal val favorites = BiliFavoriteApi(cookieRepo, http)
     // 字幕 CDN 直接返回文件内容, 关闭重定向避免 Cookie 被带到其他主机
     private val subtitleHttp: OkHttpClient = http.newBuilder()
         .callTimeout(SUBTITLE_CALL_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -671,10 +673,14 @@ class BiliClient(
             mergeFavFolders(listAll.folders, paged)
         }
 
-    /** 获取用户收藏/订阅的他人收藏夹, platform=web 时 B 站也会混入已收藏的视频合集 */
-    suspend fun getUserCollectedFavFolders(upMid: Long): List<FavFolder> =
+    /**
+     * 获取用户收藏/订阅的他人收藏夹, platform=web 时 B 站也会混入已收藏的视频合集
+     *
+     * 默认有几个给几个。[requireAll] 时平台拒绝和中途断掉都算失败
+     */
+    suspend fun getUserCollectedFavFolders(upMid: Long, requireAll: Boolean = false): List<FavFolder> =
         withContext(Dispatchers.IO) {
-            fetchCollectedFavFoldersByPage(upMid)
+            fetchCollectedFavFoldersByPage(upMid, requireAll)
         }
 
     /** 获取收藏夹元信息 */
@@ -997,7 +1003,7 @@ class BiliClient(
         }.items
     }
 
-    private suspend fun fetchCollectedFavFoldersByPage(upMid: Long): List<FavFolder> {
+    private suspend fun fetchCollectedFavFoldersByPage(upMid: Long, requireAll: Boolean): List<FavFolder> {
         val out = ArrayList<FavFolder>()
         var page = 1
         var expectedCount = Int.MAX_VALUE
@@ -1012,9 +1018,15 @@ class BiliClient(
                     "platform" to "web"
                 )
             )
-            val result = parseFavFolderListResult(jo.optJSONObject("data") ?: JSONObject())
-            expectedCount = result.count.takeIf { it > 0 } ?: (out.size + result.folders.size)
-            if (result.folders.isEmpty()) break
+            val data = if (requireAll) jo.requireSuccessfulData("collected folders") else jo.optJSONObject("data")
+            val result = parseFavFolderListResult(data ?: JSONObject())
+            // 后面的页可能不带总数，之前说过的还算数
+            val known = expectedCount.takeIf { requireAll && it != Int.MAX_VALUE }
+            expectedCount = result.count.takeIf { it > 0 } ?: known ?: (out.size + result.folders.size)
+            if (result.folders.isEmpty()) {
+                if (requireAll && out.size < expectedCount) throw IOException("Bili collected folders stopped at ${out.size} of $expectedCount")
+                break
+            }
 
             out += result.folders
             page += 1

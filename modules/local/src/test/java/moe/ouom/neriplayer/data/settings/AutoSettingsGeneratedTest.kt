@@ -93,6 +93,27 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun exploreAndModSourceOrdersAreStoredSeparatelyAndBackedUp() = runBlocking {
+        assertEquals(SettingUiType.Custom, AutoSettingsMetadata.setting("explore_source_order")?.ui)
+        listOf("explore_source_order", "mod_source_order").forEach { key ->
+            assertTrue(key, AutoSettingsBackupKeys.stringKeys.any { it.name == key })
+        }
+        val context = IsolatedSettingsDataStore.context(
+            moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
+        )
+        IsolatedSettingsDataStore.withEmptySettings(context) {
+            val repository = SettingsRepository(context)
+            repository.sourceOrders.setExploreSourceOrder(listOf("mods", "netease"))
+            repository.sourceOrders.setModSourceOrder(listOf("com.example.b", "com.example.a"))
+            assertEquals(listOf("mods", "netease"), repository.sourceOrders.exploreSourceOrderFlow.first())
+            assertEquals(listOf("com.example.b", "com.example.a"), repository.sourceOrders.modSourceOrderFlow.first())
+
+            repository.sourceOrders.setExploreSourceOrder(emptyList())
+            assertEquals(emptyList<String>(), repository.sourceOrders.exploreSourceOrderFlow.first())
+        }
+    }
+
+    @Test
     fun homeSectionOrderDefaultsMatchTheSectionDefaults() = runBlocking {
         val context = IsolatedSettingsDataStore.context(
             moe.ouom.neriplayer.data.testing.InMemorySharedPreferencesRegistry()
@@ -259,10 +280,11 @@ class AutoSettingsGeneratedTest {
             "nowplaying_cover_lyric_font_scale",
             "nowplaying_cover_translation_font_scale",
             "lyrics_page_lyric_font_scale",
-            "lyrics_page_translation_font_scale"
+            "lyrics_page_translation_font_scale",
+            "lyric_line_spacing_scale"
         ).forEach { keyName ->
             assertTrue(
-                "lyric font scale should be exportable: $keyName",
+                "lyric scale should be exportable: $keyName",
                 keyName in floatKeyNames
             )
         }
@@ -785,12 +807,13 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
-    fun splitLyricFontScaleSettingsUseCustomDisplayRows() {
+    fun lyricScaleSettingsUseCustomDisplayRows() {
         val expectedIcons = mapOf(
             "nowplaying_cover_lyric_font_scale" to AutoSettingIcon.FormatSize,
             "nowplaying_cover_translation_font_scale" to AutoSettingIcon.Translate,
             "lyrics_page_lyric_font_scale" to AutoSettingIcon.FormatSize,
-            "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate
+            "lyrics_page_translation_font_scale" to AutoSettingIcon.Translate,
+            "lyric_line_spacing_scale" to AutoSettingIcon.FormatLineSpacing
         )
 
         expectedIcons.forEach { (key, icon) ->

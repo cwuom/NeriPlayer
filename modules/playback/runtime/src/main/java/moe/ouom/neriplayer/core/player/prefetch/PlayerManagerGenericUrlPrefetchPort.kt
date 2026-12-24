@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.player.url.resolve.isDirectStreamUrl as isDirect
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshSideEffectGate
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlRetryBudget
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
@@ -39,16 +40,19 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
 
     override fun isDirectStreamUrl(url: String?): Boolean = isDirectPlaybackStreamUrl(url)
 
-    override fun cacheKey(song: SongItem): String = PlayerManager.computeCacheKey(song)
+    override fun cacheKey(song: SongItem): String =
+        PlayerManager.trafficAwarePlaybackQuality.readForNextSong { PlayerManager.computeCacheKey(song) }
 
     override suspend fun resolveForPrefetch(song: SongItem, retryBudget: SongUrlRetryBudget): SongUrlResult =
-        PlayerManager.songUrlResolver.resolveSongUrl(
-            song = song,
-            allowGenericPrefetchCache = false,
-            sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
-            shouldApplyCacheMutation = { false },
-            retryBudget = retryBudget
-        )
+        PlayerManager.trafficAwarePlaybackQuality.forNextSong {
+            PlayerManager.songUrlResolver.resolveSongUrl(
+                song = song,
+                allowGenericPrefetchCache = false,
+                sideEffects = RefreshResolverSideEffects(RefreshSideEffectGate { false }),
+                shouldApplyCacheMutation = { false },
+                retryBudget = retryBudget
+            )
+        }
 
     override fun currentTrackDurationMs(): Long = maxOf(
         PlayerManager.playbackDurationFlow.value,
@@ -67,6 +71,7 @@ internal object PlayerManagerGenericUrlPrefetchPort : GenericUrlPrefetchPort {
         neteaseAccountKey = PlayerManager.neteaseClient.commentCacheSessionKey(),
         alternateSourcesDeferred = PlayerManager.songUrlResolver.defersNeteaseAlternateSources(),
         localFallbackEnabled = isNeteaseLocalFallbackEnabled(),
-        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled()
+        autoBiliSourceEnabled = PlayerManager.neteaseFallbackResolver.isAutoBiliSourceEnabled(),
+        modRevision = PlayerDependencies.repositories.modAudio?.revision ?: 0
     )
 }

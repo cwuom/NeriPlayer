@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_config_export_options_title">Exporter la configuration</string>
+    <string name="settings_config_export_options_description">Choisissez le contenu et la protection du fichier. Les connexions sont exclues par défaut.</string>
+    <string name="settings_config_include_login_state">Inclure les connexions</string>
+    <string name="settings_config_include_login_state_description">Cookies des plateformes, jetons GitHub et mots de passe WebDAV. Pour vos appareils uniquement.</string>
+    <string name="settings_config_encrypt_file">Chiffrer par mot de passe</string>
+    <string name="settings_config_encrypt_file_description">Requis pour importer le fichier. Irrécupérable en cas de perte.</string>
+    <string name="settings_config_plaintext_login_warning">Les connexions seront enregistrées en clair. Toute personne ayant ce fichier pourrait accéder à vos comptes.</string>
+    <string name="settings_config_password">Mot de passe</string>
+    <string name="settings_config_confirm_password">Confirmer le mot de passe</string>
+    <string name="settings_config_password_requirements">8 à 1024 caractères, pas uniquement des espaces</string>
+    <string name="settings_config_password_mismatch">Les mots de passe diffèrent</string>
+    <string name="settings_config_import_password_title">Mot de passe du fichier</string>
+    <string name="settings_config_import_password_description">Ce fichier est chiffré. Saisissez le mot de passe utilisé à l’export.</string>
+    <string name="settings_config_password_invalid">Mot de passe erroné ou fichier endommagé</string>
+    <string name="settings_config_export_options_expired">Options d’export expirées. Choisissez-les à nouveau.</string>
+</resources>

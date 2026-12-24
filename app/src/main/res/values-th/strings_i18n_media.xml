@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">ปก %1$s - %2$s</string>
+    <string name="media_folder_persist_permission_failed">คงสิทธิ์เข้าถึงโฟลเดอร์นี้ไม่ได้ หลังรีสตาร์ทอาจใช้เพลงไม่ได้</string>
+    <string name="media_favorite_netease_album">อัลบั้ม NetEase</string>
+    <string name="media_follow_load_failed">โหลดรายการโปรดในเครื่องไม่ได้</string>
+    <string name="media_follow_save_failed">บันทึกการติดตามในเครื่องไม่ได้</string>
+    <string name="storage_permission_lost_title">สิทธิ์ที่จัดเก็บข้อมูลหมดอายุ</string>
+    <string name="storage_permission_lost_download_streaming">เข้าถึงโฟลเดอร์ดาวน์โหลดไม่ได้ จึงกำลังสตรีมเพลง อนุญาตอีกครั้งเพื่อเล่นแบบออฟไลน์</string>
+    <string name="storage_permission_lost_download_check">เปิดโฟลเดอร์ดาวน์โหลดไม่ได้ เพลงจะสตรีมและการดาวน์โหลดใหม่อาจไม่สำเร็จ อนุญาตการเข้าถึงอีกครั้ง</string>
+    <string name="storage_permission_lost_local_streaming">เข้าถึงโฟลเดอร์ของเพลงนี้ไม่ได้ จึงกำลังสตรีม อนุญาตอีกครั้งเพื่อเล่นไฟล์</string>
+    <string name="storage_permission_lost_local_skipped">เข้าถึงโฟลเดอร์ของเพลงนี้ไม่ได้ จึงข้ามเพลง อนุญาตอีกครั้งเพื่อเล่น</string>
+    <string name="storage_permission_lost_directory">โฟลเดอร์: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">เปิดเพลงนี้ไม่ได้ นำเข้าใหม่จากเพลงในเครื่อง</string>
+    <string name="storage_permission_lost_skipped_notice">ไม่มีสิทธิ์เข้าถึงโฟลเดอร์ จึงข้ามบางเพลง</string>
+    <string name="storage_permission_reauthorize">ให้สิทธิ์อีกครั้ง</string>
+    <string name="storage_permission_later">ภายหลัง</string>
+    <string name="storage_permission_restored">กู้คืนสิทธิ์เข้าถึงแล้ว</string>
+    <string name="storage_permission_mismatch">คนละโฟลเดอร์ เลือกโฟลเดอร์เดิม</string>
+    <string name="storage_permission_restore_failed">ยังไม่ได้สิทธิ์เข้าถึงคืน เลือกโฟลเดอร์เดิมแล้วลองอีกครั้ง</string>
+</resources>

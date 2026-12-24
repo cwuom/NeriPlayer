@@ -38,9 +38,13 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     /** 没能写进磁盘的，这次运行里照样要读得到：丢了 [StoredAlignment.lyricOffsetMs]，用户调过的偏移就会被当成刚换上时的 */
     private val unsaved = LinkedHashMap<String, StoredAlignment>()
 
+    /** 怎么都对不上的，只在这次运行里记着；音频、歌词或模型变了，键也跟着变 */
+    private val unmatched = LinkedHashSet<String>()
+
     @Synchronized
     fun read(key: String): StoredAlignment? {
         unsaved[key]?.let { return it }
+        if (key in unmatched) return NOTHING_MATCHED
         val file = fileOf(key)
         if (!file.isFile) return null
         return try {
@@ -54,9 +58,19 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         }
     }
 
+    /** 不写进磁盘：原生层内存不够时也是这个结果，重启以后值得再试 */
+    @Synchronized
+    fun rememberUnmatched(key: String): StoredAlignment {
+        unmatched += key
+        if (unmatched.size > MAX_UNMATCHED) unmatched.remove(unmatched.first())
+        return NOTHING_MATCHED
+    }
+
     /** 存不下只影响下次启动以后的速度 */
     @Synchronized
     fun write(key: String, stored: StoredAlignment) {
+        // 没有一行的读不回来
+        if (stored.alignment.lines.isEmpty()) return
         val temporary = File(directory, "$key.tmp")
         try {
             directory.mkdirs()
@@ -75,6 +89,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
     @Synchronized
     fun clear() {
         unsaved.clear()
+        unmatched.clear()
         directory.listFiles()?.forEach(File::delete)
     }
 
@@ -130,5 +145,7 @@ internal class LyricAlignmentStore(private val directory: File, private val limi
         const val TAG = "LyricAlign"
         const val DEFAULT_LIMIT = 2_000
         const val MAX_UNSAVED = 16
+        const val MAX_UNMATCHED = 256
+        val NOTHING_MATCHED = StoredAlignment(LyricAlignment(emptyList(), offsetMs = null, timed = false))
     }
 }

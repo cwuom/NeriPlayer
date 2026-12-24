@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="artist_song_count">
+        <item quantity="other">%d曲</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="other">アルバム%d枚</item>
+    </plurals>
+    <plurals name="library_song_count">
+        <item quantity="other">%d曲</item>
+    </plurals>
+    <plurals name="library_video_count">
+        <item quantity="other">動画%d本</item>
+    </plurals>
+    <plurals name="library_delete_selected_confirm">
+        <item quantity="other">%d件のプレイリストを削除しますか？直後なら元に戻せます。</item>
+    </plurals>
+</resources>

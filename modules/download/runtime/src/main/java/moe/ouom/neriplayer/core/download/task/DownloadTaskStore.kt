@@ -27,7 +27,6 @@ import moe.ouom.neriplayer.core.download.presentation.mergeDownloadProgress
 import moe.ouom.neriplayer.core.download.presentation.shouldApplyTaskMutation
 import moe.ouom.neriplayer.core.download.presentation.shouldApplyTaskProgressMutation
 import moe.ouom.neriplayer.core.download.presentation.stabilizeDownloadTaskSummary
-import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 
@@ -391,78 +390,6 @@ internal class DownloadTaskStore(
         return preparedAttemptId
     }
 
-    fun prepareDownloadTasks(
-        songs: List<SongItem>,
-        status: DownloadStatus = DownloadStatus.DOWNLOADING,
-        replaceExistingActiveTasks: Boolean = false
-    ): Map<String, Long> {
-        if (songs.isEmpty()) {
-            return emptyMap()
-        }
-        val distinctSongs = songs
-            .distinctBy { it.stableKey() }
-            .filterNot { song -> isClearKeyBlocked(song.stableKey()) }
-        val preparedAttemptIds = linkedMapOf<String, Long>()
-        mutate(allowDuringClear = true) { tasks ->
-            val updatedTasks = tasks.toMutableList()
-            val existingIndexesBySongKey = HashMap<String, Int>(songKeyIndex)
-            distinctSongs.forEach { song ->
-                val songKey = song.stableKey()
-                if (isClearKeyBlockedLocked(songKey)) return@forEach
-                val existingIndex = existingIndexesBySongKey[songKey]
-                if (existingIndex == null) {
-                    val attemptId = nextAttemptId()
-                    preparedAttemptIds[songKey] = attemptId
-                    clearProgressPublishState(songKey)
-                    existingIndexesBySongKey[songKey] = updatedTasks.size
-                    updatedTasks += DownloadTask(
-                        song = song,
-                        progress = null,
-                        status = status,
-                        attemptId = attemptId
-                    )
-                    return@forEach
-                }
-
-                val existingTask = updatedTasks[existingIndex]
-                when (existingTask.status) {
-                    DownloadStatus.QUEUED,
-                    DownloadStatus.DOWNLOADING -> {
-                        if (!replaceExistingActiveTasks) {
-                            return@forEach
-                        }
-                        val attemptId = nextAttemptId()
-                        preparedAttemptIds[songKey] = attemptId
-                        clearProgressPublishState(songKey)
-                        updatedTasks[existingIndex] = DownloadTask(
-                            song = song,
-                            progress = null,
-                            status = status,
-                            attemptId = attemptId
-                        )
-                    }
-
-                    DownloadStatus.COMPLETED,
-                    DownloadStatus.CANCELLED,
-                    DownloadStatus.FAILED,
-                    DownloadStatus.WAITING_NETWORK -> {
-                        val attemptId = nextAttemptId()
-                        preparedAttemptIds[songKey] = attemptId
-                        clearProgressPublishState(songKey)
-                        updatedTasks[existingIndex] = DownloadTask(
-                            song = song,
-                            progress = null,
-                            status = status,
-                            attemptId = attemptId
-                        )
-                    }
-                }
-            }
-            updatedTasks
-        }
-        return preparedAttemptIds
-    }
-
     /** 恢复检查和建卡共用锁，旧 operation 不能覆盖已取消、完成或替代的任务 */
     fun ensureDownloadTaskForRecovery(
         song: SongItem,
@@ -491,6 +418,23 @@ internal class DownloadTaskStore(
             status = status,
             durableAttemptIds = recoveryAttemptId?.let { mapOf(songKey to it) }.orEmpty()
         )[songKey]
+    }
+
+    /** 给刚排队的歌曲补上卡片；和 [previous] 不同的已结束卡片是这次下载留下的结果，不能退回排队中 */
+    fun listQueuedDownloads(
+        songs: List<SongItem>,
+        status: DownloadStatus,
+        durableAttemptIds: Map<String, Long>,
+        previous: Map<String, DownloadTask>
+    ) = synchronized(mutationLock) {
+        val unfinished = songs.filterNot { song ->
+            val task = findTask(song.stableKey())
+            task != null && task != previous[song.stableKey()] && (
+                task.status == DownloadStatus.COMPLETED || task.status == DownloadStatus.FAILED ||
+                    task.status == DownloadStatus.CANCELLED
+                )
+        }
+        ensureDownloadTasks(unfinished, status, durableAttemptIds)
     }
 
     fun ensureDownloadTasks(

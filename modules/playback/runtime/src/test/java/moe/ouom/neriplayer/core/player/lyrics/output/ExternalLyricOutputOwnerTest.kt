@@ -573,8 +573,9 @@ class ExternalLyricOutputOwnerTest {
 
         assertEquals(
             FloatingLyricsContent(songKey = song.stableKey(), lyric = "second"),
-            owner.floatingLyricsContent.value
+            owner.floatingLyricsContent.value.copy(line = null, offsetMs = 0L)
         )
+        assertEquals("second", owner.floatingLyricsContent.value.line?.text)
         assertEquals("second", owner.lyricLine.value)
 
         port.floatingLyricsEnabled = false
@@ -583,6 +584,22 @@ class ExternalLyricOutputOwnerTest {
 
         assertEquals(FloatingLyricsContent(), owner.floatingLyricsContent.value)
         assertEquals("second", owner.lyricLine.value)
+    }
+
+    @Test
+    fun `a seek clears the held line even inside the same short break`() {
+        port.song = song
+        port.floatingLyricsEnabled = true
+        val first = LyricEntry("first", 0, 1_000)
+        owner.replaceLoadedLyricsForTest(song.stableKey(), listOf(first, LyricEntry("second", 5_000, 6_000)))
+        owner.updateLine(500)
+        owner.updateLine(3_000)
+        assertNull(owner.floatingLyricsContent.value.lyric)
+        assertEquals(first, owner.floatingLyricsContent.value.islandLine)
+
+        owner.updateLine(3_500, fromSeek = true)
+        owner.updateLine(3_600)
+        assertNull(owner.floatingLyricsContent.value.islandLine)
     }
 
     @Test
@@ -713,6 +730,24 @@ class ExternalLyricOutputOwnerTest {
         mockingDetails(bridge).invocations
             .filter { it.method.name == "publish" }
             .map { it.arguments.single() as LiveUpdateFrame }
+
+    @Test
+    fun `lyrics load for a mod only while it wants them`() {
+        port.song = song
+        port.lyricsResult = lyrics
+        port.positionMs = 1L
+        owner.syncLyrics(song)
+        scheduler.runCurrent()
+        assertNull(owner.modLyricLines.line.value)
+
+        owner.provideLinesToMods(true)
+        scheduler.runCurrent()
+        assertEquals(song.stableKey(), owner.modLyricLines.line.value?.songKey)
+
+        owner.provideLinesToMods(false)
+        scheduler.runCurrent()
+        assertNull(owner.modLyricLines.line.value)
+    }
 
     private class FakePort(scope: CoroutineScope) : ExternalLyricOutputPort {
         override val ioScope: CoroutineScope = scope

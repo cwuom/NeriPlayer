@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s Cover</string>
+    <string name="media_folder_persist_permission_failed">Ordnerzugriff nicht dauerhaft. Songs fehlen evtl. nach einem Neustart.</string>
+    <string name="media_favorite_netease_album">NetEase-Album</string>
+    <string name="media_follow_load_failed">Lokale Favoriten nicht geladen</string>
+    <string name="media_follow_save_failed">Lokales Folgen nicht gespeichert</string>
+    <string name="storage_permission_lost_title">Speicherzugriff abgelaufen</string>
+    <string name="storage_permission_lost_download_streaming">Kein Zugriff auf den Download-Ordner, daher wird gestreamt. Erlaube den Zugriff erneut für Offline-Wiedergabe.</string>
+    <string name="storage_permission_lost_download_check">Download-Ordner nicht zu öffnen. Songs werden gestreamt, Downloads können scheitern. Erlaube den Zugriff erneut.</string>
+    <string name="storage_permission_lost_local_streaming">Kein Zugriff auf den Ordner dieses Songs, daher wird gestreamt. Erlaube den Zugriff erneut.</string>
+    <string name="storage_permission_lost_local_skipped">Kein Zugriff auf den Ordner dieses Songs, Songs wurden übersprungen. Erlaube den Zugriff erneut.</string>
+    <string name="storage_permission_lost_directory">Ordner: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Song lässt sich nicht öffnen. Importiere ihn neu unter Lokale Musik.</string>
+    <string name="storage_permission_lost_skipped_notice">Ordnerzugriff verloren. Einige Songs übersprungen.</string>
+    <string name="storage_permission_reauthorize">Erneut erlauben</string>
+    <string name="storage_permission_later">Später</string>
+    <string name="storage_permission_restored">Zugriff wiederhergestellt</string>
+    <string name="storage_permission_mismatch">Das ist ein anderer Ordner. Wähle den ursprünglichen.</string>
+    <string name="storage_permission_restore_failed">Zugriff nicht wiederhergestellt. Wähle den ursprünglichen Ordner erneut.</string>
+</resources>

@@ -23,11 +23,13 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.database.store.mockPlayHistoryRoomStore
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.sync.CoverUrlMapper
@@ -46,6 +48,7 @@ import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -81,6 +84,82 @@ class PlayHistoryRepositoryPersistenceTest {
                 assertEquals(listOf(3L, 2L, 1L), reopened.repository.syncSnapshot().map { it.id })
             }
         }
+    }
+
+    @Test
+    fun `a name a mod only shows never gets into the history`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(emptyList())
+        Fixture(room, this).use { fixture ->
+            val song = entry(80_001L).toSongItem().copy(name = "song (official video)")
+            val shown = song.copy(name = "song").also { SongLabels.remember(song, it) }
+            fixture.repository.record(shown, now = 1)
+            fixture.repository.updateRememberedPlaybackPosition(shown, 5_000L, now = 2)
+            fixture.repository.updateSongMetadata(shown, shown.copy(customName = "mine"))
+            runCurrent()
+
+            val saved = fixture.repository.historyFlow.value.single()
+            assertEquals(listOf(song.name, "mine", 5_000L), listOf(saved.name, saved.customName, saved.resumePositionMs))
+        }
+    }
+
+    @Test
+    fun `a position does not bring back a song that was withheld`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(emptyList())
+        Fixture(room, this).use { fixture ->
+            val repository = fixture.repository
+            val (old, new, last) = listOf(1L, 2L, 3L).map { entry(it).toSongItem() }
+            repository.record(old, now = 1)
+            repository.record(last, now = 3)
+            listOf(old, new).forEach(repository::withhold)
+            repository.updateRememberedPlaybackPosition(new, 5_000L, now = 10)
+            repository.updateRememberedPlaybackPosition(old, 6_000L, now = 11)
+            runCurrent()
+            val kept = repository.historyFlow.value
+            assertEquals("the old entry stays where it was", listOf(3L to 3L, 1L to 1L), kept.map { it.id to it.playedAt })
+            assertEquals("its position is still remembered", 6_000L, repository.rememberedPlaybackPosition(old))
+
+            repository.record(new, now = 20)
+            runCurrent()
+            assertEquals("where it got while the mod was thinking", 5_000L, repository.rememberedPlaybackPosition(new))
+            repository.updateRememberedPlaybackPosition(new, 7_000L, now = 21)
+            runCurrent()
+            val recorded = repository.historyFlow.value.first()
+            assertEquals(listOf(2L, 21L, 7_000L), listOf(recorded.id, recorded.playedAt, recorded.resumePositionMs))
+        }
+    }
+
+    @Test
+    fun `a late answer does not decide about a newer play of the same song`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(emptyList())
+        Fixture(room, this).use { fixture ->
+            val repository = fixture.repository
+            val song = entry(1L).toSongItem()
+            val first = repository.withhold(song)
+            val second = repository.withhold(song)
+            repository.record(song, now = 10, withheldPlay = first)
+            repository.updateRememberedPlaybackPosition(song, 4_000L, now = 30)
+            runCurrent()
+            assertEquals("the second play is still undecided", listOf(10L), repository.historyFlow.value.map { it.playedAt })
+            repository.record(song, now = 25, withheldPlay = second)
+            repository.record(song, now = 10, withheldPlay = first)
+            runCurrent()
+            assertEquals("an older play never wins", listOf(25L), repository.historyFlow.value.map { it.playedAt })
+        }
+    }
+
+    @Test
+    fun `only the latest withheld songs are kept in mind`() {
+        val withheld = WithheldPlays()
+        val songs = (1L..40L).map { entry(it).toSongItem().identity() }
+        songs.forEach(withheld::add)
+        assertEquals(songs.takeLast(32), songs.filter { it in withheld })
+        withheld.keep(songs.last(), 3_000L)
+        assertEquals(3_000L, withheld.release(songs.last()))
+        assertFalse(songs.last() in withheld)
+        assertEquals("nothing was held back", 0L, withheld.release(songs.first()))
     }
 
     @Test
@@ -145,7 +224,7 @@ class PlayHistoryRepositoryPersistenceTest {
             val storage = assertRejectedSecureHistoryChange(
                 fail = { storage ->
                     doAnswer { throw SyncStorageUnavailableException() }.`when`(storage)
-                        .recordLyricOverride(any(SyncSong::class.java) ?: SyncSong())
+                        .recordLyricOverrides(anyList())
                 },
                 change = { repository ->
                     val song = entry(1).toSongItem()
@@ -153,7 +232,34 @@ class PlayHistoryRepositoryPersistenceTest {
                         lyricSyncRevision = 10L, matchedLyric = "edited lyric"), triggerSync = false)
                 }
             )
-            verify(storage).recordLyricOverride(any(SyncSong::class.java) ?: SyncSong())
+            verify(storage).recordLyricOverrides(anyList())
+        } finally {
+            CoverUrlMapper.installForTest(null)
+        }
+    }
+
+    @Test
+    fun `songs edited together are written to the history once`() = runTest {
+        CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
+        try {
+            val room = mockPlayHistoryRoomStore()
+            var primary = listOf(entry(3), entry(2), entry(1))
+            `when`(room.readIfRoomPrimary()).thenAnswer { primary }
+            var writes = 0
+            doAnswer { primary = it.getArgument(1); writes++; Unit }.`when`(room).writeIncremental(anyList(), anyList(), anyLong())
+            Fixture(room, this).use { fixture ->
+                val edits = listOf(1L, 3L, 9L).map { id ->
+                    entry(id).toSongItem().let { it to it.copy(customName = "edited $id", lyricSyncEdited = true, lyricSyncRevision = id, matchedLyric = "lyric $id") }
+                }
+                fixture.repository.updateSongsMetadata(edits, triggerSync = false)
+                runCurrent()
+
+                assertEquals(listOf("edited 3", null, "edited 1"), primary.map { it.customName })
+                assertEquals(1, writes)
+                val recorded = mockingDetails(fixture.storage).invocations.single { it.method.name == "recordLyricOverrides" }
+                assertEquals("also for songs that were never played", listOf("lyric 1", "lyric 3", "lyric 9"),
+                    recorded.getArgument<List<SyncSong>>(0).map { it.matchedLyric })
+            }
         } finally {
             CoverUrlMapper.installForTest(null)
         }

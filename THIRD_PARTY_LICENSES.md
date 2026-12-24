@@ -22,6 +22,9 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 - libusb
   - 引用：[`modules/native/src/main/cpp/third_party/libusb/`](modules/native/src/main/cpp/third_party/libusb/) 中的源码和头文件，用于 USB 独占输出
   - 许可：LGPL-2.1-or-later，以导入源码头部声明为准
+- [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0
+  - 引用：[`modules/mod/src/main/cpp/third_party/quickjs/`](modules/mod/src/main/cpp/third_party/quickjs/) 中的引擎源码，用于在隔离进程里运行模组脚本，未作修改
+  - 许可：MIT，保留[原始许可声明](modules/mod/src/main/cpp/third_party/quickjs/LICENSE)
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（经 `np-submodule/miuix` 示例中的移植版本改写）
   - 引用：简洁风格增强底栏透镜使用的圆角矩形折射与色散着色器，位于 [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - 许可：Apache-2.0
@@ -76,6 +79,9 @@ This document covers selected source code and models. Dependencies, submodules, 
 - libusb
   - Contribution: sources and headers in [`modules/native/src/main/cpp/third_party/libusb/`](modules/native/src/main/cpp/third_party/libusb/), used by USB exclusive output
   - License: LGPL-2.1-or-later, as declared in the imported source headers
+- [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0
+  - Contribution: the engine sources in [`modules/mod/src/main/cpp/third_party/quickjs/`](modules/mod/src/main/cpp/third_party/quickjs/), used unmodified to run mod scripts in an isolated process
+  - License: MIT, with the [original notice](modules/mod/src/main/cpp/third_party/quickjs/LICENSE) retained
 - [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) (adapted from the port in the `np-submodule/miuix` example)
   - Contribution: the rounded-rect refraction and dispersion shader used by the enhanced clean-style tab bar lens, in [`CleanTabLensShader.kt`](app/src/main/java/moe/ouom/neriplayer/ui/component/navigation/CleanTabLensShader.kt)
   - License: Apache-2.0

@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
 import moe.ouom.neriplayer.data.identity.remoteNeteaseSongIdOrNull
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
@@ -66,6 +67,27 @@ class NeteaseLibraryCopies private constructor(
         }
     }
 }
+
+/**
+ * 去掉本地已经有文件的网易云歌曲，剩下的才需要下载
+ *
+ * 只看播放时会选中的那一份，而且要此刻确实读得到：选中的已经删掉时，就算别的歌单里还有能读的，播放也用不上
+ */
+suspend fun List<SongItem>.withoutLocalCopies(context: Context, playlists: List<LocalPlaylist>): List<SongItem> =
+    withContext(Dispatchers.IO) {
+        val copies = buildNeteaseLocalCopies(playlists)
+        val scannedIds = LocalFilesPlaylist.firstOrNull(playlists)?.songs.orEmpty()
+            .mapNotNullTo(HashSet()) { it.libraryNeteaseIdOrNull() }
+        val probe = LocalLibraryFileProbe(AndroidLocalLibraryStorage(context), knownVolumes = emptySet())
+        filterNot { song ->
+            val songId = song.remoteNeteaseSongIdOrNull() ?: return@filterNot false
+            val copy = copies[songId] ?: return@filterNot false
+            // 其他歌单里指向下载目录的旧条目由下载管理回答，不能替它作主
+            val downloaded = songId !in scannedIds &&
+                LocalMediaHostAccess.downloads.isLikelyManagedDownloadSong(context, copy)
+            !downloaded && probe.isReadable(copy)
+        }
+    }
 
 /** 「已下载的歌曲」里的内容：下载目录里的歌曲，加上导入进来、下载目录里还没有的网易云歌曲 */
 fun mergeDownloadedSongs(downloads: List<SongItem>, imported: List<SongItem>): List<SongItem> {

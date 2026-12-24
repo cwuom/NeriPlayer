@@ -113,7 +113,7 @@ fun NeteasePodcastDetailScreen(
     LaunchedEffect(vm, radio.id, offlineMode) {
         vm.start(radio, offlineMode)
     }
-    LaunchedEffect(listState) {
+    LaunchedEffect(vm, listState) {
         val state = listState
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index }
             .collect { lastIndex ->
@@ -178,7 +178,10 @@ fun NeteasePodcastDetailScreen(
                     PodcastProgramRow(
                         program = program,
                         offlineMode = offlineMode,
-                        onClick = { onSongClick(ui.programs, ui.programs.indexOf(program).coerceAtLeast(0)) }
+                        onClick = {
+                            vm.cancelPlayAll()
+                            onSongClick(ui.programs, ui.programs.indexOf(program).coerceAtLeast(0))
+                        }
                     )
                 }
             }

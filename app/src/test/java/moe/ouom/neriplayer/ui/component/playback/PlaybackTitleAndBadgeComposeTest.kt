@@ -1,11 +1,19 @@
 package moe.ouom.neriplayer.ui.component.playback
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +24,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,6 +58,54 @@ class PlaybackTitleAndBadgeComposeTest {
             composeRule.onNodeWithContentDescription(context.getString(iconDescription)).assertExists()
             composeRule.onNodeWithText(context.getString(label)).assertExists()
         }
+    }
+
+    @Test
+    fun `source badge keeps only the icon when the cover is too small for the label`() {
+        val label = context.getString(CoreCommonR.string.local_files)
+        var width by mutableStateOf(300.dp)
+        composeRule.setContent {
+            Box(Modifier.width(width)) { PlaybackSourceBadge(source = PlaybackSourceType.LOCAL) }
+        }
+        composeRule.onNodeWithText(label).assertIsDisplayed()
+
+        width = 40.dp
+
+        composeRule.onNodeWithText(label).assertIsNotDisplayed()
+        composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
+    }
+
+    @Test
+    fun `local files and music servers use different icons`() {
+        var source by mutableStateOf(PlaybackSourceType.LOCAL)
+        lateinit var view: View
+        composeRule.setContent {
+            view = LocalView.current
+            Box(Modifier.width(40.dp)) { PlaybackSourceBadge(source = source) }
+        }
+        fun picture(): Bitmap = composeRule.runOnIdle {
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        val local = picture()
+        // 同一来源画两次应当一样，下面的不同才说明换了图标
+        assertTrue(local.sameAs(picture()))
+
+        source = PlaybackSourceType.SUBSONIC
+
+        assertFalse(local.sameAs(picture()))
+    }
+
+    @Test
+    fun `mod badge names the source and keeps long names off the cover`() {
+        var name by mutableStateOf<String?>("星尘音乐源")
+        composeRule.setContent { PlaybackSourceBadge(source = PlaybackSourceType.MOD, modName = name) }
+        composeRule.onNodeWithText("星尘音乐源").assertExists()
+
+        name = "很长的名字".repeat(20)
+        composeRule.onNodeWithText(name.orEmpty()).assertWidthIsEqualTo(160.dp)
+
+        name = null
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.mod_source)).assertExists()
     }
 
     @Test

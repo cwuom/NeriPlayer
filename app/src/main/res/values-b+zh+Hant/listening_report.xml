@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="report_generate">產生聽歌報告</string>
+    <string name="report_month">聽歌月報</string>
+    <string name="report_year">聽歌年報</string>
+    <string name="report_period">%1$s 至 %2$s</string>
+    <string name="report_summary">聽了 %1$s，共播放 %2$s，聽過 %3$s歌，%4$s留下了收聽記錄。</string>
+    <string name="report_favorite">收聽時間最長的歌曲是《%1$s》。</string>
+    <string name="report_tracks">歌曲排行（依收聽時長）</string>
+    <string name="report_artists">藝人排行（依收聽時長）</string>
+    <string name="report_rank_line">%1$s　%2$s，播放 %3$s</string>
+    <string name="report_old_all">部分舊記錄只有累計資料。總量已計入，收聽天數只能按有日期的記錄統計。</string>
+    <string name="report_summary_without_days">聽了 %1$s，共播放 %2$s，聽過 %3$s歌。</string>
+    <string name="report_at_least">至少 %1$s</string>
+    <string name="report_old">部分舊記錄缺少日期明細，本期只包含能確定歸屬的資料。</string>
+    <string name="report_export">匯出 Markdown</string>
+    <string name="report_saved">報告已儲存</string>
+    <string name="report_save_failed">儲存失敗，請重試</string>
+    <plurals name="report_active_days">
+        <item quantity="other">%d 天</item>
+    </plurals>
+    <string name="report_day">聽歌日報</string>
+    <string name="report_week">聽歌週報</string>
+    <string name="report_range">聽歌報告</string>
+    <string name="report_all">不限時間聽歌報告</string>
+    <string name="stats_custom_days">自選天數</string>
+    <string name="stats_days_count">天數（1 至 %1$d）</string>
+    <string name="report_active_day_average">每個收聽日平均 %1$s</string>
+    <string name="report_play_average">每次播放平均 %1$s</string>
+    <string name="report_peak_weekdays">最常收聽：%1$s</string>
+    <string name="report_active_day_average_partial">有日期明細的收聽日平均 %1$s</string>
+    <string name="report_peak_weekdays_partial">在有日期明細的記錄中，最常收聽：%1$s</string>
+    <string name="report_peak_hours">收聽高峰時段：%1$s</string>
+    <string name="report_peak_hours_partial">收聽高峰時段（僅統計有小時明細的記錄）：%1$s</string>
+    <string name="report_first_track_listen">入選歌曲的最早收聽記錄：%1$s</string>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">Inhalte und Entdecken</string>
+    <string name="youtube_featured_playlists">Empfohlene Playlists</string>
+    <string name="youtube_community_playlists">Community-Playlists</string>
+    <string name="youtube_home_no_items">Nichts passt zu deinen Inhaltseinstellungen</string>
+    <string name="youtube_explore_no_playlists">Keine Playlists. Nutz die Suche.</string>
+    <string name="international_home_all">Alle</string>
+    <string name="international_home_offline">Offlinemodus</string>
+    <string name="international_home_disabled">YouTube Music ist aus</string>
+    <string name="international_home_open_general">Allgemeine Einstellungen öffnen</string>
+    <string name="international_home_no_category">Keine Treffer in den geladenen Empfehlungen.</string>
+    <string name="international_home_no_history">Nichts kürzlich gehört</string>
+    <string name="youtube_sign_in">Bei YouTube anmelden</string>
+    <string name="home_feed_failed_title">Empfehlungen nicht geladen</string>
+    <string name="home_feed_empty_title">Noch keine Empfehlungen</string>
+    <string name="home_feed_offline_hint">Schalte den Offlinemodus aus, um Online-Empfehlungen zu sehen.</string>
+    <string name="home_feed_disabled_hint">Aktiviere YouTube in den Einstellungen für Empfehlungen</string>
+    <string name="home_feed_retry">Wiederholen</string>
+</resources>

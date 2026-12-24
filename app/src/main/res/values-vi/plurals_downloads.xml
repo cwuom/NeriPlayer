@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="other">Đã xử lý %1$d / %2$d mục</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="other">Đã chuyển %1$d tệp đã tải và đổi thư mục</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="other">Đã chuyển %1$d tệp, nhưng còn %2$d tệp chưa dọn</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="other">Đã chuyển %1$d tệp. %2$d tệp bị đổi trong lúc đó nên ở lại thư mục cũ.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="other">Không chuyển được %1$d tệp nên thư mục cũ được giữ</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="other">%d tác vụ</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="other">%d lượt tải thất bại</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="other">%d lượt tải cần bạn xử lý</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="other">Quét thất bại: %d mục</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="other">Đang xác nhận xóa %d bài hát…</item>
+    </plurals>
+</resources>

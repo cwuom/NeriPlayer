@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_mood_happy">Bahagia</string>
+    <string name="music_mood_energetic">Energik</string>
+    <string name="music_mood_euphoric">Euforia</string>
+    <string name="music_mood_passionate">Bergairah</string>
+    <string name="music_mood_confident">Percaya diri</string>
+    <string name="music_mood_sweet">Manis</string>
+    <string name="music_mood_romantic">Romantis</string>
+    <string name="music_mood_healing">Menenangkan</string>
+    <string name="music_mood_relaxed">Santai</string>
+    <string name="music_mood_calm">Tenang</string>
+    <string name="music_mood_dreamy">Melamun</string>
+    <string name="music_mood_longing">Rindu</string>
+    <string name="music_mood_lonely">Kesepian</string>
+    <string name="music_mood_sad">Sedih</string>
+    <string name="music_mood_heartbroken">Patah hati</string>
+    <string name="music_mood_melancholy">Melankolis</string>
+    <string name="music_mood_tense">Tegang</string>
+    <string name="track_insight_jump_to_chorus">Lompat ke reff</string>
+    <string name="track_insight_mood_title">Suasana musik</string>
+    <string name="track_insight_mood_coverage">%1$s dari %2$s lagu dikenali</string>
+    <string name="track_insight_mood_tags">Genre dan tag</string>
+    <string name="track_insight_mood_spectrum">Sebaran suasana: %1$s</string>
+    <string name="track_insight_mood_share">%1$s %2$s</string>
+    <string name="track_insight_source_label">Sumber: %1$s</string>
+    <string name="track_insight_source_both">%1$s + %2$s</string>
+    <string name="track_insight_source_mixed">Sumber: reff dari %1$s, suasana dari %2$s</string>
+    <string name="track_insight_bpm">%1$d BPM</string>
+    <string name="track_insight_chorus_at">Reff pada %1$s</string>
+</resources>

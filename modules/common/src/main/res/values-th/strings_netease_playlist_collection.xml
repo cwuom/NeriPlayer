@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nowplaying_netease_playlist_collect">เพิ่มในเพลย์ลิสต์ NetEase</string>
+    <string name="nowplaying_netease_playlist_adding">กำลังเพิ่มลงใน “%1$s”</string>
+    <string name="nowplaying_netease_playlist_added">เพิ่มลงใน “%1$s” แล้ว</string>
+    <string name="nowplaying_netease_playlist_existing">เพลงอยู่ใน “%1$s” แล้ว</string>
+    <string name="nowplaying_netease_playlist_failed">เพิ่มลงใน “%1$s” ไม่ได้ ลองอีกครั้งภายหลัง</string>
+    <string name="nowplaying_netease_playlist_login_required">เข้าสู่ระบบ NetEase เพื่อเพิ่มเพลงลงในเพลย์ลิสต์</string>
+    <string name="nowplaying_netease_playlist_offline">คุณออฟไลน์อยู่ เชื่อมต่อเพื่อเพิ่มเพลงลงในเพลย์ลิสต์ NetEase</string>
+</resources>

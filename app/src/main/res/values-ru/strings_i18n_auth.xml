@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="auth_phone_required">Введите номер из 11 цифр</string>
+    <string name="auth_phone_invalid">Неверный номер телефона</string>
+    <string name="auth_captcha_required">Введите код подтверждения</string>
+    <string name="auth_captcha_sent">Код отправлен</string>
+    <string name="auth_captcha_send_failed">Не удалось отправить код: %1$s</string>
+    <string name="auth_login_failed">Ошибка входа: %1$s</string>
+    <string name="auth_login_retry">Попробуйте другой способ входа</string>
+    <string name="auth_network_error">Нет соединения. Проверьте сеть и повторите.</string>
+    <string name="auth_password_required">Введите пароль</string>
+    <string name="auth_netease_verify_unavailable">NetEase требует доп. проверку. Войдите по QR-коду.</string>
+    <string name="auth_netease_risk_control">NetEase заблокировал эту сеть (%1$d). Отключите прокси или VPN, используйте сеть в материковом Китае или войдите по QR-коду.</string>
+</resources>

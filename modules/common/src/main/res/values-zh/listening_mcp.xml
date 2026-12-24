@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mcp_title">局域网 MCP</string>
-    <string name="mcp_desc">开启服务后，将提示词复制到同一局域网内的 AI 客户端，即可查询任意时段的听歌统计。</string>
+    <string name="mcp_desc">开启服务后，将提示词复制到同一局域网内的 AI 客户端，即可查询任意时段的听歌统计，也能让它帮你写模组。</string>
     <string name="mcp_port">端口</string>
     <string name="mcp_starting">正在启动…</string>
     <string name="mcp_running">局域网 MCP 已开启</string>
@@ -15,4 +15,31 @@
     <string name="mcp_failed">服务启动失败，请检查端口或更换端口后重试</string>
     <string name="mcp_token_failed">无法读取或保存访问令牌，请重试</string>
     <string name="mcp_share">MCP 分享</string>
+    <string name="mcp_mods">允许 AI 开发模组</string>
+    <string name="mcp_mods_desc">连接的 AI 工具可以写模组、试运行、看日志，只碰得到它自己写的和你交给它的模组。新模组和新权限仍然要你在手机上同意</string>
+    <string name="mcp_usb">只接受 USB 连接</string>
+    <string name="mcp_usb_desc">不对局域网开放，用数据线连接电脑，再用 adb 转发端口</string>
+    <string name="mcp_copy_config">复制客户端配置</string>
+    <string name="mcp_recent">最近的操作</string>
+    <string name="mcp_prompt_mods">还可以用 mod_ 开头的工具给 NeriPlayer 写模组，动手之前先调用 mod_guide。</string>
+    <string name="mcp_requests">AI 模组请求</string>
+    <string name="mcp_request_title">AI 工具想安装“%1$s”</string>
+    <string name="mcp_request_text">点开看看它需要哪些权限</string>
+    <string name="mcp_action_guide">看开发说明</string>
+    <string name="mcp_action_list">看模组列表</string>
+    <string name="mcp_action_read">读源码</string>
+    <string name="mcp_action_check">检查代码</string>
+    <string name="mcp_action_write">交来一个模组</string>
+    <string name="mcp_action_edit">改源码</string>
+    <string name="mcp_action_run">试运行</string>
+    <string name="mcp_action_logs">看日志</string>
+    <string name="mcp_action_trace">看执行轨迹</string>
+    <string name="mcp_action_api">查接口</string>
+    <string name="mcp_action_icon">找图标</string>
+    <string name="mcp_action_texts">查界面文字</string>
+    <string name="mcp_action_undo">换回上一版</string>
+    <string name="mcp_action_preview">看效果图</string>
+    <string name="mcp_action_settings">看或改设置</string>
+    <string name="mcp_action_storage">看或改存下的数据</string>
+    <string name="mcp_action_other">其他操作</string>
 </resources>

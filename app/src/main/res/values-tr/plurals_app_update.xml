@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="app_update_notes_more">
+        <item quantity="one">%d değişiklik daha</item>
+        <item quantity="other">%d değişiklik daha</item>
+    </plurals>
+</resources>

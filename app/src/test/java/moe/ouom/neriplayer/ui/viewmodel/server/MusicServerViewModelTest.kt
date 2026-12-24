@@ -318,6 +318,38 @@ class MusicServerViewModelTest {
         } finally { vm.viewModelScope.cancel() }
     }
 
+    @Test fun `playlists and favorites open as their own categories with local search`() = runTest(dispatcher) {
+        val page = ServerBrowsePage(savedAtMs = System.currentTimeMillis())
+        val lists = listOf(ServerAlbum(profile.id, "one", "Commute", "me", null, 5, playlist = true),
+            ServerAlbum(profile.id, "two", "Focus", "me", null, 3, playlist = true))
+        val songs = listOf(SongItem(1L, "Night", "First", "A", 0L, 1000L, null), SongItem(2L, "Day", "Second", "B", 0L, 1000L, null))
+        `when`(repository.catalog(profile.id, ServerLibraryCategory.PLAYLISTS, false)).thenReturn(page.copy(albums = lists))
+        `when`(repository.catalog(profile.id, ServerLibraryCategory.FAVORITES, false)).thenReturn(page.copy(songs = songs))
+        val vm = MusicServerViewModel(repository)
+        try {
+            runCurrent()
+            vm.setCategory(ServerLibraryCategory.PLAYLISTS)
+            runCurrent()
+            assertEquals(lists, vm.state.value.albums)
+            assertTrue(musicServerListItemKeys(vm.state.value, false, true, false, emptyList())
+                .containsAll(listOf("album:one", "album:two")))
+            vm.search("focus")
+            runCurrent()
+            assertEquals(lists.drop(1), vm.state.value.albums)
+            val playlistLocation = vm.locationKey
+            vm.setCategory(ServerLibraryCategory.FAVORITES)
+            runCurrent()
+            assertNotEquals(playlistLocation, vm.locationKey)
+            assertTrue(vm.state.value.songs.isEmpty())
+            assertTrue(musicServerListItemKeys(vm.state.value, false, true, false, emptyList()).contains("empty"))
+            vm.search("")
+            runCurrent()
+            assertEquals(songs, vm.state.value.songs)
+            assertEquals(listOf("song-actions", "song:first", "song:second"),
+                musicServerListItemKeys(vm.state.value, false, true, false, listOf("first", "second")).takeLast(3))
+        } finally { vm.viewModelScope.cancel() }
+    }
+
     @Test fun `failed refresh retains complete cached catalog and retry replaces it atomically`() = runTest(dispatcher) {
         val old = ServerAlbum(profile.id, "old", "Old", "Artist", null, 1)
         val page = ServerBrowsePage(albums = listOf(old), savedAtMs = System.currentTimeMillis())

@@ -23,6 +23,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
  * Created: 2025/8/15
  */
 
+import moe.ouom.neriplayer.data.local.media.displayArtist
+import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.res.Resources
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -63,12 +65,14 @@ import moe.ouom.neriplayer.platform.bilibili.skip.resolver.resolveBiliVideoSkipT
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.BiliVideoSkipIntervalsSheet
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
+import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.copyMessageRes
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -93,10 +97,13 @@ internal fun VideoRow(
     val context = LocalContext.current
     val composeResources = LocalResources.current
     val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-    val thumbnailUrl = remember(video.coverUrl) {
+    val scope = rememberStorageSafeScope()
+    val title = songItem.displayName()
+    val artist = songItem.displayArtist()
+    val coverUrl = songItem.customCoverUrl ?: video.coverUrl
+    val thumbnailUrl = remember(coverUrl) {
         buildBiliThumbnailUrl(
-            imageUrl = video.coverUrl,
+            imageUrl = coverUrl,
             width = 192,
             height = 108
         )
@@ -129,7 +136,7 @@ internal fun VideoRow(
 
         AsyncImage(
             model = coverRequest,
-            contentDescription = video.title,
+            contentDescription = title,
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(width = 100.dp, height = 60.dp)
@@ -138,7 +145,7 @@ internal fun VideoRow(
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(
-                text = video.title,
+                text = title,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
@@ -146,7 +153,7 @@ internal fun VideoRow(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = video.uploader,
+                text = artist,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,
@@ -174,7 +181,7 @@ internal fun VideoRow(
                     clipboard = clipboard,
                     snackbarHostState = snackbarHostState,
                     resources = composeResources,
-                    songInfo = "${video.title}-${video.uploader}"
+                    songInfo = "$title-$artist"
                 )
             )
         }
@@ -347,6 +354,7 @@ private fun VideoRowMoreMenu(
                     showMoreMenu = false
                 }
             )
+            ModMenuItems(songItem) { showMoreMenu = false }
         }
     }
     if (showVideoSkipSheet) {

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mcp_title">MCP sur réseau local</string>
+    <string name="mcp_desc">Démarrez le service, puis collez le prompt dans une appli IA du même réseau pour l’interroger sur votre écoute ou lui faire écrire des mods.</string>
+    <string name="mcp_port">Port</string>
+    <string name="mcp_starting">Démarrage…</string>
+    <string name="mcp_running">MCP local actif</string>
+    <string name="mcp_start">Démarrer le service</string>
+    <string name="mcp_stop">Arrêter le service</string>
+    <string name="mcp_copy_prompt">Copier le prompt</string>
+    <string name="mcp_prompt">Connecte-toi au service MCP de NeriPlayer en Streamable HTTP.\nURL du serveur : %1$s\nEn-tête de requête : Authorization: Bearer %2$s\nAppelle get_listening_stats pour la période demandée (pour une fenêtre glissante, passe un entier positif days, p. ex. days=14 pour les 14 derniers jours, aujourd’hui inclus) et résume mes statistiques d’écoute. N’inclus pas le jeton d’accès dans ta réponse.</string>
+    <string name="mcp_reset">Réinitialiser le jeton</string>
+    <string name="mcp_reset_done">Jeton d’accès réinitialisé</string>
+    <string name="mcp_unavailable">Aucun réseau local. Vérifiez le Wi-Fi ou le partage de connexion.</string>
+    <string name="mcp_failed">Impossible de démarrer le service. Changez de port.</string>
+    <string name="mcp_token_failed">Impossible de lire ou d’enregistrer le jeton. Réessayez.</string>
+    <string name="mcp_share">Partage via MCP</string>
+    <string name="mcp_mods">Laisser les outils IA créer des mods</string>
+    <string name="mcp_mods_desc">Les outils IA connectés peuvent écrire des mods, les exécuter et lire leur journal. Ils n’accèdent qu’aux mods qu’ils ont écrits et à ceux que vous partagez avec eux. Vous approuvez toujours chaque nouveau mod et chaque autorisation sur cet appareil</string>
+    <string name="mcp_usb">Connexions USB uniquement</string>
+    <string name="mcp_usb_desc">Inaccessible depuis le réseau local. Reliez un ordinateur par câble et redirigez le port avec adb</string>
+    <string name="mcp_copy_config">Copier la configuration client</string>
+    <string name="mcp_recent">Activité récente</string>
+    <string name="mcp_prompt_mods">Tu peux aussi écrire des mods pour NeriPlayer avec les outils dont le nom commence par mod_. Appelle mod_guide avant de commencer.</string>
+    <string name="mcp_requests">Demandes de mods des outils IA</string>
+    <string name="mcp_request_title">Un outil IA veut installer « %1$s »</string>
+    <string name="mcp_request_text">Touchez pour voir les autorisations nécessaires</string>
+    <string name="mcp_action_guide">Consultation du guide</string>
+    <string name="mcp_action_list">Liste des mods</string>
+    <string name="mcp_action_read">Consultation du code source</string>
+    <string name="mcp_action_check">Vérification du code</string>
+    <string name="mcp_action_write">Envoi d’un mod</string>
+    <string name="mcp_action_edit">Modification du code source</string>
+    <string name="mcp_action_run">Exécution d’une partie</string>
+    <string name="mcp_action_logs">Consultation du journal</string>
+    <string name="mcp_action_trace">Consultation de l’activité d’un mod</string>
+    <string name="mcp_action_api">Recherche dans l’API</string>
+    <string name="mcp_action_icon">Recherche d’icônes</string>
+    <string name="mcp_action_texts">Recherche de textes de l’appli</string>
+    <string name="mcp_action_undo">Retour à la version précédente</string>
+    <string name="mcp_action_preview">Consultation d’un aperçu</string>
+    <string name="mcp_action_settings">Lecture ou modification des paramètres</string>
+    <string name="mcp_action_storage">Lecture ou modification des données enregistrées</string>
+    <string name="mcp_action_other">Autre action</string>
+</resources>

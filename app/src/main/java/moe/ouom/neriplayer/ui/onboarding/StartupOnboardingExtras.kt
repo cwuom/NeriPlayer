@@ -42,6 +42,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.foundation.shape.CircleShape
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.ContinuousRoundedCornerShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -74,7 +75,7 @@ internal val OnboardingControlShape: Shape
 internal fun OnboardingGlassSurface(
     modifier: Modifier = Modifier,
     shape: Shape = OnboardingCardShape,
-    color: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
+    color: Color = onboardingCardColor(),
     content: @Composable BoxScope.() -> Unit
 ) {
     AdvancedGlassSurface(
@@ -149,7 +150,7 @@ internal fun StartupPlaybackSourceContent(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -197,9 +198,7 @@ internal fun StartupPlaybackSourceContent(
             title = {
                 Text(stringResource(AppR.string.onboarding_playback_sources_confirm_title))
             },
-            text = {
-                Text(stringResource(AppR.string.onboarding_playback_sources_confirm_desc))
-            },
+            text = { DialogMessage(stringResource(AppR.string.onboarding_playback_sources_confirm_desc)) },
             confirmButton = {
                 ApplyOverlayWindowNavigationBarPolicy()
                 HapticTextButton(
@@ -299,7 +298,7 @@ private fun StartupUpdateCheckItem(option: StartupUpdateCheckOption) {
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier
@@ -344,7 +343,7 @@ private fun PermissionGuidanceItem(
     OnboardingGlassSurface(
         modifier = Modifier.fillMaxWidth(),
         shape = OnboardingCardShape,
-        color = colors.surfaceContainerHigh
+        color = onboardingCardColor()
     ) {
         Row(
             modifier = Modifier.padding(16.dp),

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_content_page">コンテンツと発見</string>
+    <string name="youtube_featured_playlists">注目のプレイリスト</string>
+    <string name="youtube_community_playlists">コミュニティのプレイリスト</string>
+    <string name="youtube_home_no_items">コンテンツ設定に一致する項目はありません</string>
+    <string name="youtube_explore_no_playlists">表示できるプレイリストはありません。検索をお試しください。</string>
+    <string name="international_home_all">すべて</string>
+    <string name="international_home_offline">オフラインモード</string>
+    <string name="international_home_disabled">YouTube Musicはオフです</string>
+    <string name="international_home_open_general">一般設定を開く</string>
+    <string name="international_home_no_category">読み込んだおすすめに一致するものはありません。</string>
+    <string name="international_home_no_history">最近の再生はありません</string>
+    <string name="youtube_sign_in">YouTubeにログイン</string>
+    <string name="home_feed_failed_title">おすすめを読み込めません</string>
+    <string name="home_feed_empty_title">おすすめはまだありません</string>
+    <string name="home_feed_offline_hint">オフラインモードをオフにするとおすすめが表示されます。</string>
+    <string name="home_feed_disabled_hint">設定でYouTubeをオンにするとおすすめが表示されます</string>
+    <string name="home_feed_retry">再試行</string>
+</resources>

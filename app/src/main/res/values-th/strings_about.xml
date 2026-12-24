@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="about_app_footer">NeriPlayer • GPLv3 • Powered by You</string>
+    <string name="about_tagline">ดนตรีในแบบของคุณ</string>
+    <string name="about_build_release">Release</string>
+    <string name="about_build_debug">Debug</string>
+    <string name="about_section_build">ข้อมูลบิลด์</string>
+    <string name="about_section_project">โปรเจกต์</string>
+    <string name="about_source_code">ซอร์สโค้ด</string>
+    <string name="about_releases">รุ่นและบันทึกการเปลี่ยนแปลง</string>
+    <string name="about_releases_desc">บิลด์ทางการและ Nightly</string>
+    <string name="about_issues">รายงานปัญหา</string>
+    <string name="about_issues_desc">แจ้งปัญหาหรือข้อเสนอแนะบน GitHub</string>
+    <string name="about_license">สัญญาอนุญาต</string>
+    <string name="about_license_desc">GNU General Public License v3.0</string>
+    <string name="about_third_party">สัญญาอนุญาตของบุคคลที่สาม</string>
+    <string name="about_third_party_desc">ส่วนประกอบโอเพนซอร์สและสัญญาอนุญาต</string>
+    <string name="about_copyright">© ทีมผู้พัฒนา NeriPlayer</string>
+</resources>

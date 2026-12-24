@@ -62,6 +62,7 @@
 | [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | 模型推理，原生库按需下载。默认包为 Maven Central 原件；不支持 LSE 的 ARM64 设备使用[兼容包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)，其 `libexecutorch.so` 由 v1.5.1 加上游修复 [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) 以 NDK r28c 构建，关闭 SME 与 SME2，包内附构建脚本与许可文件；有 SME、没有 SME2 的设备使用[加速包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip)，由 v1.5.1 修改 XNNPACK 后以 NDK r30 构建，包内附补丁（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） | BSD-3-Clause |
 | [llama.cpp](https://github.com/ggml-org/llama.cpp)（ggml Hexagon 后端） | NPU 运行库，按需下载 | MIT |
 | [fbjni](https://github.com/facebookincubator/fbjni)、[nativeloader](https://github.com/facebook/soloader) | ExecuTorch 的依赖 | Apache-2.0 |
+| [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0 | 运行模组脚本的 JavaScript 引擎 | MIT |
 
 [`THIRD_PARTY_LICENSES.md`](../../THIRD_PARTY_LICENSES.md) 给出部分引入源码的具体文件和声明；Gradle 依赖见[依赖清单](../../gradle/libs.versions.toml)。“一起听”服务端 [NeriPlayer-LTW](https://github.com/TheSmallHanCat/NeriPlayer-LTW) 是 TheSmallHanCat 的独立仓库，以子模块引用，截至 2026-12-21，该仓库没有许可证文件。
 

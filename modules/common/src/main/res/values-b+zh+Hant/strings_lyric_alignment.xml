@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">自動對齊逐字歌詞</string>
+    <string name="settings_lyric_word_alignment_desc">播放時在本機聽歌，為沒有逐字時間的歌詞補上時間。首次需下載模型，未快取的歌曲會多用一些流量</string>
+    <string name="settings_lyric_always_calibrate">始終校準逐字歌詞</string>
+    <string name="settings_lyric_always_calibrate_desc">自帶逐字時間的歌詞也聽一遍再校準。整體偏了就只挪偏移，前後偏得不一樣才重新對每個字</string>
+    <string name="lyric_word_alignment_ready">播放沒有逐字時間的歌曲時自動處理</string>
+    <string name="lyric_word_alignment_ready_always">播放歌曲時自動校準</string>
+    <string name="lyric_word_alignment_waiting">等歌曲載入好後開始</string>
+    <string name="lyric_word_alignment_listening">正在聽這首歌 %1$d%%</string>
+    <string name="lyric_word_alignment_reading">正在載入歌曲</string>
+    <string name="lyric_word_alignment_done">%2$d 行中有 %1$d 行已對齊</string>
+    <string name="lyric_word_alignment_native">這份歌詞自帶逐字時間</string>
+    <string name="lyric_word_alignment_no_lyrics">這首歌沒有歌詞</string>
+    <string name="lyric_word_alignment_no_match">歌詞和這首歌對不上，保持原樣</string>
+    <string name="lyric_word_alignment_language">只支援中文、英文和日文歌詞</string>
+    <string name="lyric_word_alignment_failed">這首歌的音訊讀取失敗，保持原樣</string>
+    <string name="lyric_word_alignment_device">這台裝置不支援</string>
+    <string name="lyric_word_alignment_not_published">模型還沒有發佈，可以從檔案匯入</string>
+    <string name="lyric_word_alignment_installed">已安裝的模型仍佔用空間</string>
+    <string name="lyric_word_alignment_recalibrate">依歌聲重新校準</string>
+    <string name="lyric_word_alignment_restore">換回原來的</string>
+    <string name="lyric_word_alignment_recalibrated">已依歌聲校準，%2$d 行裡換了 %1$d 行</string>
+    <string name="lyric_word_alignment_shifted">已把偏移挪到和歌聲同步，每個字的時間沒有換</string>
+    <string name="lyric_offset_calibrate">自動校準</string>
+    <string name="lyric_offset_calibrate_desc">聽一遍這首歌，讓歌詞和歌聲同步</string>
+    <string name="lyric_offset_calibrate_model">要先下載聽歌用的模型</string>
+    <string name="lyric_offset_calibrated">已和歌聲同步</string>
+    <string name="lyric_offset_uneven">前後錯開得不一樣，一個偏移對不齊。可以用上面的逐字歌詞</string>
+    <string name="lyric_offset_no_match">歌詞和這首歌對不上，沒有改動</string>
+    <string name="lyric_offset_failed">這首歌的音訊讀取失敗，沒有改動</string>
+</resources>

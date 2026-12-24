@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_download_directory_migrating_progress_files">
+        <item quantity="one">Elaborato %1$d / %2$d elemento</item>
+        <item quantity="other">Elaborati %1$d / %2$d elementi</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated">
+        <item quantity="one">%1$d file scaricato spostato e cartella cambiata</item>
+        <item quantity="other">%1$d file scaricati spostati e cartella cambiata</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_partial">
+        <item quantity="one">%1$d file spostato, ma la pulizia ne ha lasciati %2$d</item>
+        <item quantity="other">%1$d file spostati, ma la pulizia ne ha lasciati %2$d</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrated_retained">
+        <item quantity="one">%1$d file spostato. %2$d, modificati nel frattempo, rimasti nella vecchia cartella.</item>
+        <item quantity="other">%1$d file spostati. %2$d, modificati nel frattempo, rimasti nella vecchia cartella.</item>
+    </plurals>
+    <plurals name="settings_download_directory_migrate_failed">
+        <item quantity="one">Impossibile spostare %1$d file: mantenuta la cartella originale</item>
+        <item quantity="other">Impossibile spostare %1$d file: mantenuta la cartella originale</item>
+    </plurals>
+    <plurals name="download_tasks_count">
+        <item quantity="one">%d attività</item>
+        <item quantity="other">%d attività</item>
+    </plurals>
+    <plurals name="download_failed_songs_count">
+        <item quantity="one">%d download non riuscito</item>
+        <item quantity="other">%d download non riusciti</item>
+    </plurals>
+    <plurals name="download_explicit_resume_count">
+        <item quantity="one">%d download richiede il tuo intervento</item>
+        <item quantity="other">%d download richiedono il tuo intervento</item>
+    </plurals>
+    <plurals name="download_scan_failed">
+        <item quantity="one">Scansione non riuscita: %d elemento</item>
+        <item quantity="other">Scansione non riuscita: %d elementi</item>
+    </plurals>
+    <plurals name="download_delete_in_progress_message">
+        <item quantity="one">Conferma eliminazione di %d brano…</item>
+        <item quantity="other">Conferma eliminazione di %d brani…</item>
+    </plurals>
+</resources>

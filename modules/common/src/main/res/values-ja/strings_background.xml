@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="background_custom">カスタム背景</string>
+    <string name="background_clear">背景を消去</string>
+    <string name="background_blur">背景のぼかし</string>
+    <string name="background_opacity">背景の不透明度</string>
+</resources>

@@ -41,12 +41,12 @@ class DownloadPostCoreNetworkRecoveryTest {
     fun restoredNetworkClearsPausedPostCoreOperation() = runBlocking {
         assertNotNull(context.currentDownloadNetworkTypeOrNull())
         withRequest { request ->
-            AudioDownloadManager.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
+            AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
             GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 context, request.song, request.operationId, request.attemptId,
                 requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
             )
-            assertFalse(AudioDownloadManager.isDownloadPausedForNetworkPolicy(request.song.stableKey()))
+            assertFalse(AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(request.song.stableKey()))
         }
     }
 
@@ -61,7 +61,7 @@ class DownloadPostCoreNetworkRecoveryTest {
         try {
             withRequest { request ->
                 assertTrue(PostCoreDownloadRecoveryWorker.schedule(context, initialDelayMs = 86_400_000L))
-                AudioDownloadManager.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
+                AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
                 val parent = requireNotNull(GlobalDownloadManager.scope.coroutineContext[Job])
                 val existingJobs = parent.children.toSet()
                 try {
@@ -69,7 +69,7 @@ class DownloadPostCoreNetworkRecoveryTest {
                         context, requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
                     )
                     withTimeout(5_000.milliseconds) {
-                        while (AudioDownloadManager.isDownloadPausedForNetworkPolicy(request.song.stableKey())) {
+                        while (AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(request.song.stableKey())) {
                             delay(20.milliseconds)
                         }
                     }
@@ -91,7 +91,7 @@ class DownloadPostCoreNetworkRecoveryTest {
         withRequest { request ->
             val dao = NeriUserDataDatabase.getInstance(context).downloadOperationDao()
             val before = requireNotNull(dao.find(request.operationId))
-            AudioDownloadManager.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
+            AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
             val current = requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
             assertEquals(
                 PostCoreDownloadRecoveryResult.BLOCKED,
@@ -100,7 +100,7 @@ class DownloadPostCoreNetworkRecoveryTest {
                 )
             )
             assertEquals(before, dao.find(request.operationId))
-            assertTrue(AudioDownloadManager.isDownloadPausedForNetworkPolicy(request.song.stableKey()))
+            assertTrue(AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(request.song.stableKey()))
         }
     }
 
@@ -109,24 +109,24 @@ class DownloadPostCoreNetworkRecoveryTest {
         withRequest { request ->
             val dao = NeriUserDataDatabase.getInstance(context).downloadOperationDao()
             dao.upsert(requireNotNull(dao.find(request.operationId)).copy(stopRequestedByUser = true))
-            AudioDownloadManager.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
+            AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
             GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 context, request.song, request.operationId, request.attemptId,
                 requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
             )
-            assertTrue(AudioDownloadManager.isDownloadPausedForNetworkPolicy(request.song.stableKey()))
+            assertTrue(AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(request.song.stableKey()))
         }
     }
 
     @Test
     fun staleAttemptCannotClearNewerNetworkPause() = runBlocking {
         withRequest { request ->
-            AudioDownloadManager.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
+            AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
             GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 context, request.song, request.operationId, 123L,
                 requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
             )
-            assertTrue(AudioDownloadManager.isDownloadPausedForNetworkPolicy(request.song.stableKey()))
+            assertTrue(AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(request.song.stableKey()))
         }
     }
 
@@ -138,12 +138,12 @@ class DownloadPostCoreNetworkRecoveryTest {
                 if (name == Context.CONNECTIVITY_SERVICE) null else super.getSystemService(name)
         }
         withRequest { request ->
-            AudioDownloadManager.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
+            AudioDownloadManager.cancellation.pauseDownloadsForNetworkPolicy(setOf(request.song.stableKey()))
             GlobalDownloadManager.recoverPostCoreDownloadOperation(
                 offline, request.song, request.operationId, request.attemptId,
                 requireNotNull(GlobalDownloadManager.downloadAdmissionGate.openTicketOrNull())
             )
-            assertTrue(AudioDownloadManager.isDownloadPausedForNetworkPolicy(request.song.stableKey()))
+            assertTrue(AudioDownloadManager.operationRegistry.isNetworkPolicyPaused(request.song.stableKey()))
         }
     }
 
@@ -190,7 +190,7 @@ class DownloadPostCoreNetworkRecoveryTest {
         try {
             block(request)
         } finally {
-            AudioDownloadManager.clearNetworkPolicyPause(setOf(request.song.stableKey()))
+            AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(request.song.stableKey()))
             GlobalDownloadManager.taskStore.removeDownloadTask(request.song.stableKey())
             DownloadExecutionRoomStore.delete(context, id)
             val dao = NeriUserDataDatabase.getInstance(context).managedDownloadArtifactDao()

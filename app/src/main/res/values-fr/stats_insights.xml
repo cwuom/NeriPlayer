@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="stats_rotation">En rotation</string>
+    <string name="stats_rank_description">Part du temps d’écoute</string>
+    <string name="stats_artist_tab">Artistes · %1$s</string>
+    <string name="stats_album_tab">Albums · %1$s</string>
+    <string name="stats_spotlight">Titre le plus écouté</string>
+    <string name="stats_weekday_mode">Jour</string>
+    <string name="stats_hour_mode">Heure</string>
+    <string name="stats_rhythm">Rythme d’écoute</string>
+    <string name="stats_peak">Pic</string>
+    <string name="stats_previous_slot">Créneau précédent</string>
+    <string name="stats_next_slot">Créneau suivant</string>
+    <string name="stats_active_days">Jours d’écoute</string>
+    <string name="stats_daily_average">Moyenne par jour d’écoute</string>
+    <string name="stats_play_average">Moyenne par lecture</string>
+    <string name="stats_share_label">Part du temps</string>
+    <string name="stats_exact_duration">%1$d h %2$d min %3$d s</string>
+    <string name="stats_short_hour">%1$d h %2$d min</string>
+    <string name="stats_short_min">%1$d min</string>
+    <string name="stats_short_sec">%1$d s</string>
+    <string name="stats_rank_detail_close">Fermer</string>
+    <string name="stats_chart_selected">%1$s, %2$s d’écoute</string>
+    <string name="stats_rank_more">Voir le top %1$d</string>
+    <string name="stats_rank_less">Voir moins</string>
+    <string name="stats_top_track_action">Lire %1$s</string>
+    <string name="stats_since_date">Premier enregistrement : %1$s</string>
+    <string name="stats_exact_minutes">%1$d min %2$d s</string>
+    <string name="stats_album_rank">Album · N° %1$d</string>
+    <string name="stats_artist_rank">Artiste · N° %1$d</string>
+</resources>

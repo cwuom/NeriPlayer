@@ -143,6 +143,20 @@ internal class BiliPlaybackUrls(
         lowestBitrateStream(streams)?.let { stream -> (listOf(stream.url) + stream.candidateUrls).distinct() }.orEmpty()
     }
 
+    /** 平台现在按用户选的音质能给到哪一档；认不出视频时为空 */
+    internal suspend fun availableQuality(song: SongItem): String? = withContext(Dispatchers.IO) {
+        val ids = song.biliStoredPlaybackIdsOrNull() ?: resolveBiliSong(song, biliClient())
+            ?.takeIf { it.cid != 0L }
+            ?.let { BiliStoredPlaybackIds(it.videoInfo.bvid, it.cid) }
+            ?: return@withContext null
+        val (_, stream) = biliRepo().getAudioWithDecision(
+            ids.bvid,
+            ids.cid,
+            preferredKeyOverride = trafficAwarePlaybackQuality.effectiveBiliQuality()
+        )
+        stream?.let(::inferBiliQualityKey)
+    }
+
     /** 跳过片段只认 view 的解析结果，不认歌曲里保存的可能已失效的 id */
     private fun publishResolvedBiliSkipTargets(
         song: SongItem,

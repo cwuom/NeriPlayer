@@ -36,13 +36,14 @@ import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 // 账号管理只读取配置，进入设置时不请求曲库
 @Composable
 fun MusicServerSettingsContent() {
     val repository = AppContainer.subsonicRepository
     val profiles by repository.accounts.profiles.collectAsState()
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var loaded by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<SubsonicProfile?>(null) }

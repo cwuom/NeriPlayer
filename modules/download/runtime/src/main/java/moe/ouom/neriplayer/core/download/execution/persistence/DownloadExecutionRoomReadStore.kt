@@ -13,7 +13,9 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.execution.METADATA_ACTION_REQUIRED_OPERATION_STATE
 import moe.ouom.neriplayer.data.model.settings.download.DownloadAudioQualitySelection
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.settings.download.normalized
+import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import org.json.JSONObject
 
 /**
@@ -458,9 +460,12 @@ internal class DownloadExecutionRoomReadStore(
     ): DownloadExecutionPumpPage {
         val boundedLimit = limit.coerceIn(1, access.PUMP_QUERY_MAX_ITEMS)
         var blockedByRetry = false
+        // 没有 WIFI 时自动下载的歌曲不参与排队，否则会一直占着队首，挡住用户点的下载
+        val onWifi = context.currentDownloadNetworkTypeOrNull() == TrafficNetworkType.WIFI
+        var waitsForWifi = false
         val (headers, decodedRequests, nextRetryAtMs) = database.withTransaction {
             val dao = database.downloadOperationDao()
-            val page = dao.findSchedulableForPumpAfterCursorHeaders(
+            var page = dao.findSchedulableForPumpAfterCursorHeaders(
                 states = access.PUMP_OPERATION_STATES,
                 afterQueueOrder = afterCursor?.queueOrder,
                 afterCreatedAtMs = afterCursor?.createdAtMs,
@@ -469,13 +474,29 @@ internal class DownloadExecutionRoomReadStore(
                 limit = boundedLimit
             )
             // 重试截止时间只决定何时唤醒，不能让后面的新任务越过队首
-            val headers = page.takeWhile { isRetryDeadlineReady(it.nextRetryAtMs, nowMs) }
-            blockedByRetry = headers.size < page.size
+            suspend fun decodeReady() = page.takeWhile { isRetryDeadlineReady(it.nextRetryAtMs, nowMs) }
+                .map { header -> header to access.readRequestFromHeader(dao, header) }
+            var decoded = decodeReady()
+            // 先看这一页有没有自动下载的歌曲，没有就不用为了筛选读完整个队列的载荷
+            waitsForWifi = !onWifi && (
+                decoded.any { (_, row) -> row.request?.wifiOnly == true } ||
+                    page.getOrNull(decoded.size)?.let { dao.isWifiOnly(it.operationId) } == true
+                )
+            if (waitsForWifi) {
+                page = dao.findSchedulableWithoutWifiAfterCursorHeaders(
+                    states = access.PUMP_OPERATION_STATES,
+                    afterQueueOrder = afterCursor?.queueOrder,
+                    afterCreatedAtMs = afterCursor?.createdAtMs,
+                    afterOperationId = afterCursor?.operationId,
+                    afterRecoveryPriority = afterCursor?.recoveryPriority,
+                    limit = boundedLimit
+                )
+                decoded = decodeReady()
+            }
+            blockedByRetry = decoded.size < page.size
             Triple(
-                headers,
-                headers.map { header ->
-                    header to access.readRequestFromHeader(dao, header)
-                },
+                decoded.map { it.first },
+                decoded,
                 // 每个 keyset 页都返回最早 retry 截止时间，避免前页没有可调度行时丢失定时器唤醒
                 dao.findEarliestFutureRetryDeadlineForPump(
                     states = access.PUMP_OPERATION_STATES,
@@ -510,7 +531,8 @@ internal class DownloadExecutionRoomReadStore(
         return DownloadExecutionPumpPage(
             requests = requests,
             nextCursor = nextCursor,
-            nextRetryAtMs = nextRetryAtMs
+            nextRetryAtMs = nextRetryAtMs,
+            waitsForWifi = waitsForWifi
         )
     }
 
@@ -649,69 +671,6 @@ internal class DownloadExecutionRoomReadStore(
                 updatedAtMs = System.currentTimeMillis()
             )
         }
-    }
-
-    /**
-     * 分页读取重启后可恢复的进度，避免为每首歌重新查询一次 Room
-     */
-    suspend fun listProgressEntries(
-        context: Context,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
-    ): List<ProgressEntry> {
-        val libraryId = access.currentLibraryId(context)
-        val dao = database.downloadOperationDao()
-        val entries = mutableListOf<ProgressEntry>()
-        val malformedHeaders = mutableListOf<DownloadOperationHeaderRow>()
-        val batchCache = mutableMapOf<Pair<String, Long>, DownloadBatchEntity?>()
-        var afterOperationId = ""
-        while (true) {
-            val page = dao.findByStatesInLibraryAfterOperationIdHeaders(
-                libraryId = libraryId,
-                states = progressRestoreStates,
-                afterOperationId = afterOperationId,
-                limit = access.OPERATION_QUERY_PAGE_SIZE,
-            )
-            if (page.isEmpty()) break
-            page.forEach { header ->
-                val decoded = access.readRequestFromHeader(dao, header)
-                val request = decoded.request
-                if (request == null) {
-                    if (decoded.payloadWasRead) malformedHeaders += header
-                } else {
-                    val batchStateBits = progressBatchStateBits(
-                        database = database,
-                        request = request,
-                        cache = batchCache,
-                        allowCompleted = header.state in failedProgressStates
-                    ) ?: if (request.batchId != null) return@forEach else null
-                    entries += ProgressEntry(
-                        request = request,
-                        state = header.state,
-                        bytesWritten = header.bytesWritten.coerceAtLeast(0L),
-                        totalBytes = header.totalBytes?.takeIf { it > 0L },
-                        stopRequestedByUser = header.stopRequestedByUser,
-                        updatedAtMs = header.updatedAtMs,
-                        queueOrder = header.queueOrder,
-                        nextRetryAtMs = header.nextRetryAtMs,
-                        lastErrorCode = header.lastErrorCode,
-                        batchStateBits = batchStateBits
-                    )
-                }
-            }
-            val nextOperationId = page.last().operationId
-            if (nextOperationId <= afterOperationId) {
-                break
-            }
-            afterOperationId = nextOperationId
-            if (page.size < access.OPERATION_QUERY_PAGE_SIZE) break
-        }
-        malformedHeaders.forEach { header -> access.invalidateMalformedPayload(database, header) }
-        entries.sortWith(
-            compareBy<ProgressEntry> { it.queueOrder }
-                .thenBy { it.updatedAtMs }
-                .thenBy { it.request.operationId }
-        )
-        return entries
     }
 
     /** 跨存储根读取进度检查点，避免刚完成迁移就把任务卡片隐藏 */

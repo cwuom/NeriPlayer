@@ -345,12 +345,11 @@ fun SyncedLyricsView(
         derivedStateOf { listState.isScrollInProgress && !isAutoScrolling }
     }
 
+    val lineSpacingScale = LocalLyricLineSpacingScale.current
+    // 列表末尾滚不到头，行距变了当前行会偏离原位，要重新对齐
     LaunchedEffect(
-        lyricScrollSessionKey,
-        currentIndex,
-        displayLyrics.size,
-        isUserInteracting,
-        manualClearHoldIndex
+        lyricScrollSessionKey, currentIndex, displayLyrics.size,
+        isUserInteracting, manualClearHoldIndex, lineSpacingScale
     ) {
         if (!shouldAutoScrollLyricViewport(
                 currentIndex = currentIndex,
@@ -408,7 +407,9 @@ fun SyncedLyricsView(
         contentAlignment = Alignment.Center
     ) {
         val density = LocalDensity.current
-        val centerPad = density.syncedLyricCenterPadding(maxHeight, centerPadding, fontSize)
+        val effectiveCenterPadding =
+            density.spacedLyricCenterPadding(maxHeight, centerPadding, lineSpacingScale, fontSize)
+        val centerPad = density.syncedLyricCenterPadding(maxHeight, effectiveCenterPadding, fontSize)
         val maxTextWidth = (maxWidth - 48.dp).coerceAtLeast(0.dp)
         val embeddedOverflowPadding = resolveEmbeddedLyricHorizontalOverflowPadding(
             maxTextWidth = maxTextWidth,
@@ -418,8 +419,7 @@ fun SyncedLyricsView(
                 resolveEmbeddedLyricScale(isActive = true)
             }
         )
-        val constrainedTextWidth = (maxTextWidth - embeddedOverflowPadding * 2)
-            .coerceAtLeast(0.dp)
+        val constrainedTextWidth = (maxTextWidth - embeddedOverflowPadding * 2).coerceAtLeast(0.dp)
         // 歌词行不能用 animateItem：在共享转场的预测量中它会直接落到译文收起后的位置，盖住仍在收起的译文
         LazyColumn(
             state = listState,
@@ -434,7 +434,7 @@ fun SyncedLyricsView(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = centerPadding / 2, horizontal = 24.dp)
+                        .padding(vertical = effectiveCenterPadding / 2, horizontal = 24.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .combinedClickable(
                             enabled = handleLyricClick != null || handleLyricLongClick != null,
@@ -454,7 +454,8 @@ fun SyncedLyricsView(
                         if (!visualEffectsEnabled) resolveEmbeddedLyricScale(isActive)
                         else if (isActive) visualSpec.activeScale
                         else scaleForDistance(distance, visualSpec)
-                    val animatedPlaybackScale by if (visualEffectsEnabled) {
+                    // 换行动画每帧只重画这一层，不重新组合整行文字
+                    val animatedPlaybackScale = if (visualEffectsEnabled) {
                         animateFloatWhenEnabled(
                             targetValue = playbackScaleTarget,
                             enabled = true,
@@ -470,17 +471,6 @@ fun SyncedLyricsView(
                             label = "embedded_lyric_scale"
                         )
                     }
-                    val playbackScale = if (isActive && visualEffectsEnabled) {
-                        1f
-                    } else {
-                        animatedPlaybackScale
-                    }
-                    val scale = interpolateLyricVisualValue(
-                        playbackValue = playbackScale,
-                        clearValue = 1f,
-                        clearPresentationProgress = clearPresentationProgress
-                    )
-
                     val playbackTilt =
                         if (!visualEffectsEnabled || isActive) {
                             0f
@@ -489,18 +479,12 @@ fun SyncedLyricsView(
                         } else {
                             -visualSpec.pageTiltDeg
                         }
-                    val animatedPlaybackRotationX by animateFloatWhenEnabled(
+                    val animatedPlaybackRotationX = animateFloatWhenEnabled(
                         targetValue = playbackTilt,
                         enabled = visualEffectsEnabled,
                         animationDurationMs = visualSpec.flipDurationMs,
                         label = "lyric_flip"
                     )
-                    val rotationX = interpolateLyricVisualValue(
-                        playbackValue = animatedPlaybackRotationX,
-                        clearValue = 0f,
-                        clearPresentationProgress = clearPresentationProgress
-                    )
-
                     val playbackBlurRadiusPx =
                         if (isActive || !lyricBlurEnabled || !visualEffectsEnabled) {
                             0f
@@ -555,7 +539,16 @@ fun SyncedLyricsView(
                             TransformOrigin(0.5f, 0.5f)
                         }
                         cameraDistance = 16f * density.density
-                        this.rotationX = rotationX
+                        rotationX = interpolateLyricVisualValue(
+                            playbackValue = animatedPlaybackRotationX.value,
+                            clearValue = 0f,
+                            clearPresentationProgress = clearPresentationProgress
+                        )
+                        val scale = interpolateLyricVisualValue(
+                            playbackValue = if (isActive && visualEffectsEnabled) 1f else animatedPlaybackScale.value,
+                            clearValue = 1f,
+                            clearPresentationProgress = clearPresentationProgress
+                        )
                         scaleX = scale
                         scaleY = scale
                         renderEffect = blurEffect
@@ -567,8 +560,7 @@ fun SyncedLyricsView(
                         textAlign = TextAlign.Center,
                         shadow = shadowEffect,
                         lineHeight = resolveLyricLineHeight(
-                            fontSize,
-                            LYRIC_LINE_HEIGHT_MULTIPLIER
+                            fontSize, spacedLyricLineHeight(LYRIC_LINE_HEIGHT_MULTIPLIER, lineSpacingScale)
                         )
                     )
 

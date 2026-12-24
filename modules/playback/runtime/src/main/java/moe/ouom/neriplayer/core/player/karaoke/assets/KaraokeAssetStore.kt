@@ -10,6 +10,11 @@ import java.util.zip.ZipInputStream
 private const val MANIFEST_FILE = "manifest.json"
 private const val PENDING_MANIFEST_FILE = "manifest.pending.json"
 private const val IMPORT_PREFIX = "import-"
+private const val PART_SUFFIX = ".part"
+private const val RUNTIME_DIRECTORY = "runtime"
+
+/** 刚启动就开始导入时，新副本的修改时间可能和启动时刻几乎一样，留出余量才不会误删 */
+private const val LEFTOVER_IMPORT_AGE_MS = 60_000L
 private const val MAX_LIBRARY_BYTES = 96L * 1024 * 1024
 private const val COPY_BUFFER_BYTES = 1 shl 16
 
@@ -81,7 +86,8 @@ internal class KaraokeAssetStore(
 ) {
     private val modelsDirectory = File(root, "models")
     private val downloadsDirectory = File(root, "downloads")
-    private val cpuRuntimes = File(root, "runtime/${KaraokeRuntimeCatalog.RUNTIME_ID}")
+    private val cpuRuntimes = File(root, "$RUNTIME_DIRECTORY/${KaraokeRuntimeCatalog.RUNTIME_ID}")
+    private val openedAtMs = System.currentTimeMillis()
 
     val usableBytes: Long get() = (root.takeIf(File::exists) ?: root.parentFile ?: root).usableSpace
 
@@ -101,11 +107,12 @@ internal class KaraokeAssetStore(
 
     private fun isBuildInstalled(build: KaraokeRuntimeBuild): Boolean = build.libraries.allIn(directoryOf(build))
 
-    fun npuDirectory(architecture: String): File = File(root, "runtime/${KaraokeNpuCatalog.RUNTIME_ID}/$architecture")
+    fun npuDirectory(architecture: String): File =
+        File(root, "$RUNTIME_DIRECTORY/${KaraokeNpuCatalog.RUNTIME_ID}/$architecture")
 
     fun modelFile(file: KaraokeRemoteFile): File = File(modelsDirectory, localName(file))
 
-    fun partFile(file: KaraokeRemoteFile): File = File(downloadsDirectory, "${localName(file)}.part")
+    fun partFile(file: KaraokeRemoteFile): File = File(downloadsDirectory, "${localName(file)}$PART_SUFFIX")
 
     /** 这个文件还差多少字节没下载；比预期还长的半截文件会被丢弃重来 */
     fun missingBytes(file: KaraokeRemoteFile): Long {
@@ -118,7 +125,8 @@ internal class KaraokeAssetStore(
 
     fun newImportFile(index: Int): File {
         downloadsDirectory.mkdirs()
-        return File(downloadsDirectory, "$IMPORT_PREFIX$index.tmp")
+        // 名字带上这次启动的时间，和启动时正在清理的旧副本不会是同一个文件
+        return File(downloadsDirectory, "$IMPORT_PREFIX$openedAtMs-$index.tmp")
     }
 
     fun readManifest(): String? = readText(MANIFEST_FILE)
@@ -244,7 +252,20 @@ internal class KaraokeAssetStore(
     fun keepOnly(files: List<KaraokeRemoteFile>) {
         val kept = files.map(::localName).toSet()
         modelsDirectory.listFiles { file -> file.name !in kept }?.forEach(File::delete)
-        downloadsDirectory.listFiles { file -> file.name.removeSuffix(".part") !in kept }?.forEach(File::delete)
+        downloadsDirectory.listFiles { file -> file.name.removeSuffix(PART_SUFFIX) !in kept }?.forEach(File::delete)
+    }
+
+    /**
+     * 换上新清单后，删掉 [downloads] 以外没下载完的文件，以及旧版应用留下的其他版本运行库
+     *
+     * 这个进程只会载入当前两个版本目录里的库，它们和模型、正在导入的副本都不动
+     */
+    fun deleteUnreferenced(downloads: List<KaraokeRemoteFile>) {
+        val kept = downloads.map { partFile(it).name }.toSet()
+        downloadsDirectory.listFiles { file -> file.name.endsWith(PART_SUFFIX) && file.name !in kept }?.forEach(File::delete)
+        val current = setOf(KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID)
+        File(root, RUNTIME_DIRECTORY).listFiles { file -> file.isDirectory && file.name !in current }
+            ?.forEach { it.deleteRecursively() }
     }
 
     /** 只清理导入时的临时副本，没下载完的文件留着续传 */
@@ -252,9 +273,17 @@ internal class KaraokeAssetStore(
         downloadsDirectory.listFiles { file -> file.name.startsWith(IMPORT_PREFIX) }?.forEach(File::delete)
     }
 
+    /** 上次导入途中应用被结束时留下的副本；启动以后才写的可能正在导入，不碰 */
+    fun clearLeftoverImports() {
+        val before = openedAtMs - LEFTOVER_IMPORT_AGE_MS
+        downloadsDirectory.listFiles { file -> file.name.startsWith(IMPORT_PREFIX) && file.lastModified() < before }
+            ?.forEach(File::delete)
+    }
+
     private fun extractLibraries(input: InputStream, libraries: List<KaraokeRuntimeLibrary>, staging: File) {
         val wanted = libraries.map { it.fileName }.toSet()
-        ZipInputStream(input.buffered()).use { zip ->
+        // 要找的文件名都是 ASCII；按单字节解码，压缩包里夹着 GBK 文件名时不会抛异常
+        ZipInputStream(input.buffered(), Charsets.ISO_8859_1).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 val name = entry.name.substringAfterLast('/')

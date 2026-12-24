@@ -61,6 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.data.model.local.LocalMediaDetails
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -250,7 +251,7 @@ fun LocalSongSyncConfirmDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.local_song_sync_confirm_title)) },
-        text = { Text(stringResource(CoreCommonR.string.local_song_sync_confirm_message, actionLabel)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.local_song_sync_confirm_message, actionLabel)) },
         confirmButton = {
             HapticTextButton(onClick = onConfirm) {
                 Text(stringResource(CoreCommonR.string.action_confirm))

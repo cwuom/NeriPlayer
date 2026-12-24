@@ -56,7 +56,8 @@ data class NeteasePodcastDiscoverUiState(
     val searchPrograms: List<NeteasePodcastProgram> = emptyList(),
     val searching: Boolean = false,
     val hasMore: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val searchError: String? = null
 )
 
 /** 播客发现页：分类、推荐、热门、订阅状态与搜索。 */
@@ -226,36 +227,41 @@ class NeteasePodcastDiscoverViewModel(
     }
 
     fun search(query: String) {
-        _uiState.update { it.copy(searchQuery = query) }
+        _uiState.update { it.copy(searchQuery = query, searchError = null) }
         searchJob?.cancel()
         val keyword = query.trim()
         if (keyword.isEmpty() || _uiState.value.offlineMode) {
             _uiState.update {
-                it.copy(searching = false, searchRadios = emptyList(), searchPrograms = emptyList())
+                it.copy(
+                    searching = false,
+                    searchError = null,
+                    searchRadios = emptyList(),
+                    searchPrograms = emptyList()
+                )
             }
             return
         }
         searchJob = viewModelScope.launch {
-            _uiState.update { it.copy(searching = true, error = null) }
+            _uiState.update { it.copy(searching = true, error = null, searchError = null) }
             try {
                 val radios = runCatching { repo.searchRadios(keyword, limit = PAGE_SIZE) }
-                    .getOrDefault(NeteasePodcastPage())
                 val programs = runCatching { repo.searchPrograms(keyword, limit = PAGE_SIZE) }
-                    .getOrDefault(NeteasePodcastPage())
-                if (_uiState.value.searchQuery.trim() == keyword) {
-                    _uiState.update {
-                        it.copy(
-                            searching = false,
-                            searchRadios = radios.items,
-                            searchPrograms = programs.items
-                        )
-                    }
+                if (_uiState.value.searchQuery.trim() != keyword) return@launch
+                val failure = radios.exceptionOrNull() ?: programs.exceptionOrNull()
+                if (failure != null) NPLogger.w("NERI-PodcastDiscover", "search failed", failure)
+                _uiState.update {
+                    it.copy(
+                        searching = false,
+                        searchRadios = radios.getOrDefault(NeteasePodcastPage()).items,
+                        searchPrograms = programs.getOrDefault(NeteasePodcastPage()).items,
+                        searchError = failure?.message
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 NPLogger.w("NERI-PodcastDiscover", "search failed", error)
-                _uiState.update { it.copy(searching = false, error = error.message) }
+                _uiState.update { it.copy(searching = false, searchError = error.message) }
             }
         }
     }

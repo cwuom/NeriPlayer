@@ -45,6 +45,20 @@ class PlaybackQualityOwnerTest {
     }
 
     @Test
+    fun `picking the usual quality takes the song back from a mod`() = runTest {
+        val port = RecordingPort(PlaybackAudioSource.NETEASE)
+        val owner = PlaybackQualityOwner(backgroundScope, port)
+        port.chosenByMod = true
+        owner.changeCurrentPlaybackQuality("exhigh")
+        runCurrent()
+        assertTrue(port.persisted.isEmpty())
+        assertEquals(listOf(PlaybackAudioSource.NETEASE to "quality_chosen_by_user"), port.refreshed)
+        owner.changeCurrentPlaybackQuality("exhigh")
+        runCurrent()
+        assertEquals("there is nothing left to take back", 1, port.refreshed.size)
+    }
+
+    @Test
     fun `one source refresh replaces its previous pending job`() = runTest {
         val port = RecordingPort(PlaybackAudioSource.BILIBILI)
         val owner = PlaybackQualityOwner(backgroundScope, port)
@@ -71,7 +85,9 @@ class PlaybackQualityOwnerTest {
     private class RecordingPort(private val source: PlaybackAudioSource?) : PlaybackQualityPort {
         val persisted = mutableListOf<Pair<PlaybackAudioSource, String>>()
         val refreshed = mutableListOf<Pair<PlaybackAudioSource, String>>()
+        var chosenByMod = false
         override fun currentAudioSource(): PlaybackAudioSource? = source
+        override fun forgetModChoice(): Boolean = chosenByMod.also { chosenByMod = false }
         override suspend fun persistPreferredQuality(source: PlaybackAudioSource, key: String) {
             persisted += source to key
         }

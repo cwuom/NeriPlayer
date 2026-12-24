@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lyric_offset_input_action">Nhấn giá trị để sửa</string>
+    <string name="lyric_offset_delay_limit">Trễ −5 s</string>
+    <string name="lyric_offset_advance_limit">Sớm +5 s</string>
+    <string name="lyric_offset_input_hint">−5000 đến +5000 ms, bước 50. Số dương hiện lời sớm hơn, số âm muộn hơn.</string>
+    <string name="lyric_offset_input_invalid">Nhập số nguyên từ −5000 đến +5000</string>
+</resources>

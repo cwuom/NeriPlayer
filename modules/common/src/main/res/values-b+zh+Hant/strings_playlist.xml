@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">播放清單</string>
+    <string name="playlist_create">建立播放清單</string>
+    <string name="playlist_create_name">建立播放清單名稱</string>
+    <string name="playlist_detail">播放清單詳細資料</string>
+    <string name="playlist_local_detail">本機播放清單詳細資料</string>
+    <string name="playlist_no_favorite">尚無收藏的播放清單</string>
+    <string name="playlist_count">目前播放清單數量</string>
+    <string name="playlist_add_to">新增到播放清單</string>
+    <string name="playlist_song_already_added">已在這個播放清單中</string>
+    <string name="playlist_export">匯出播放清單</string>
+    <string name="playlist_import">匯入播放清單</string>
+    <string name="playlist_export_desc">將播放清單匯出為備份檔案</string>
+    <string name="playlist_import_desc">從備份檔案還原播放清單</string>
+    <string name="playlist_export_success">匯出成功</string>
+    <string name="playlist_export_failed">匯出失敗</string>
+    <string name="playlist_import_failed">匯入失敗</string>
+    <string name="playlist_export_progress">匯出進度</string>
+    <string name="playlist_import_progress">匯入進度</string>
+    <string name="playlist_importing">正在匯入播放清單…</string>
+    <string name="playlist_import_complete">匯入完成！</string>
+    <string name="playlist_export_to_local">匯出到本機播放清單</string>
+    <string name="playlist_multi_select">多選</string>
+    <string name="playlist_playback_more_options">更多播放選項</string>
+    <string name="playlist_mode_order">順序模式</string>
+    <string name="playlist_mode_shuffle">隨機模式</string>
+    <string name="playlist_mode_repeat_off">關閉重複播放</string>
+    <string name="playlist_mode_repeat_all">清單重複</string>
+    <string name="playlist_mode_repeat_one">單曲重複</string>
+    <string name="playlist_create_and_export">建立並匯出</string>
+    <string name="playlist_create_and_add">建立並新增</string>
+    <string name="playlist_batch_export_confirm_title">確認匯出</string>
+    <string name="playlist_batch_export_confirm_button">匯出</string>
+    <string name="playlist_batch_export_undo">復原</string>
+    <string name="playlist_batch_export_undone">已復原匯出到「%s」</string>
+    <string name="playlist_batch_export_undo_failed">復原匯出失敗</string>
+    <string name="local_playlist_delete_failed">刪除播放清單失敗</string>
+    <string name="local_playlist_delete_undo_failed">還原播放清單失敗</string>
+    <string name="local_playlist_delete_songs_failed">刪除歌曲失敗</string>
+    <string name="local_playlist_delete_songs_undo_failed">還原歌曲失敗</string>
+    <string name="playlist_name_empty">名稱不能為空</string>
+    <string name="playlist_enter_name">輸入播放清單名稱</string>
+    <string name="playlist_queue">播放清單</string>
+    <string name="playlist_add_to_end">新增到佇列末端</string>
+    <string name="playlist_search_hint">搜尋播放清單內歌曲</string>
+    <string name="playlist_favorite_hint">在播放清單詳細資料頁點按收藏按鈕，或長按首頁推薦播放清單收藏</string>
+    <string name="playlist_play_count_format" formatted="false">播放量 %1$s · %2$d 首</string>
+    <string name="collection_track_count_format" formatted="false">%d 首</string>
+    <string name="playlist_meta_play_count">播放 %1$s 次</string>
+    <string name="playlist_loading_content">正在載入播放清單內容…</string>
+    <string name="youtube_music_playlist_partial_loaded">播放清單還有內容沒載入完，已先顯示目前已取得的歌曲</string>
+    <string name="youtube_music_playlist_wait_full_load">播放清單還沒完整載入，稍後再試或點重新整理重試</string>
+    <string name="youtube_music_playlist_tracks_unavailable">暫時未能取得播放清單歌曲，請重新整理重試</string>
+    <string name="playlist_load_failed_format">載入失敗：%s</string>
+    <string name="local_playlist_initialization_failed">本機播放清單初始化失敗，請重新啟動應用程式後重試</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="other">%d 首</item>
+    </plurals>
+</resources>

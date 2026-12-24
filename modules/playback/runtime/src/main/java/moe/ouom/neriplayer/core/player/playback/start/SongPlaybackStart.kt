@@ -127,6 +127,7 @@ internal class SongPlaybackStart(
     private val progressUpdates: PlaybackProgressUpdates,
     private val eventChannels: PlayerEventChannels,
     private val failureRecovery: PlaybackFailureRecoveryOwner,
+    private val modGate: ModPlaybackGate,
     private val lifecycle: PlaybackLifecyclePort,
     private val songPublication: PlaybackSongPublicationPort,
     private val transportPort: SongPlaybackStartTransportPort
@@ -244,16 +245,24 @@ internal class SongPlaybackStart(
             commandSource = commandSource
         )
         playbackProgressOwner.clearPendingSeekPosition()
-        if (dlnaPlayback.tryInterceptPlayAtIndex(
-                song, resolvedResumePositionMs, startPaused, requestToken
-            )
-        ) return
-        enterPendingMediaLoad(resolvedResumePositionMs)
         val request = PlaybackStartRequest(
             song, requestToken, resolvedResumePositionMs, useTrackTransitionFade,
             useUsbTransitionProtection, commandSource, forceStartupProtectionFade, startPlanOverride, startPaused
         )
+        if (dlnaPlayback.tryInterceptPlayAtIndex(
+                song, resolvedResumePositionMs, startPaused, requestToken
+            ) { mayCast(request) }
+        ) return
+        enterPendingMediaLoad(resolvedResumePositionMs)
         playbackAttempt.attachPlayJob(launchPlaybackResolution(request))
+    }
+
+    /** 投送时先问完再去取地址，不让放就跳到下一首 */
+    private suspend fun mayCast(request: PlaybackStartRequest): Boolean {
+        val asks = request.commandSource == PlaybackCommandSource.LOCAL && !request.startPaused
+        val allowed = modGate.unlessRefused(request.song, asks = { asks && !isShared() }) { true } ?: false
+        if (!allowed) skipRefusedSong(request)
+        return allowed
     }
 
     private fun launchPlaybackResolution(request: PlaybackStartRequest): Job {
@@ -289,15 +298,19 @@ internal class SongPlaybackStart(
         val requestToken = request.requestToken
         val resolvedResumePositionMs = request.resolvedResumePositionMs
         val commandSource = request.commandSource
-        val localResult = songUrlResolver.resolveSongUrl(
-            song = song,
-            deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && !request.startPaused &&
-                commandSource == PlaybackCommandSource.LOCAL && !listenTogetherGate.isActive(),
-            playbackRequestTokenOverride = requestToken,
-            shouldApplyCacheMutation = {
-                shouldApplyResolvedMedia(requestToken, playbackRequestToken) && scope.isActive
-            }
-        )
+        val localPlayback = commandSource == PlaybackCommandSource.LOCAL && !request.startPaused
+        modGate.chooseQuality?.invoke(song, localPlayback && !listenTogetherGate.isActive())
+        val localResult = modGate.unlessRefused(song, asks = { localPlayback && !isShared() }) {
+            songUrlResolver.resolveSongUrl(
+                song = song,
+                deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && localPlayback &&
+                    !listenTogetherGate.isActive(),
+                playbackRequestTokenOverride = requestToken,
+                shouldApplyCacheMutation = {
+                    shouldApplyResolvedMedia(requestToken, playbackRequestToken) && scope.isActive
+                }
+            )
+        } ?: return skipRefusedSong(request)
         val result = mergeListenTogetherFallbackResult(
             localResult = localResult,
             listenTogetherFallback = listenTogetherStreams.listenTogetherFallbackResult(song),
@@ -376,6 +389,20 @@ internal class SongPlaybackStart(
                         commandSource = commandSource
                     )
                 }
+            }
+        }
+        return PlaybackResolutionOutcome.FINISHED
+    }
+
+    /** 和别人一起听时放什么是大家的事，不问模组 */
+    private fun isShared() = LanPlaybackBinding.active || listenTogetherGate.isActive()
+
+    private suspend fun skipRefusedSong(request: PlaybackStartRequest): PlaybackResolutionOutcome {
+        withContext(Dispatchers.Main) {
+            if (request.requestToken != playbackRequestToken) return@withContext
+            modGate.skip(request.song, currentPlaylist, request.requestToken) { wholeQueue ->
+                failureRecovery.onRefused(request.requestToken, request.commandSource, wholeQueue)
+                playbackRequestToken
             }
         }
         return PlaybackResolutionOutcome.FINISHED

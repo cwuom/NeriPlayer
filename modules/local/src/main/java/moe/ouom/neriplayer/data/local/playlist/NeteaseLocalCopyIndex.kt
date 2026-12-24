@@ -56,5 +56,5 @@ internal fun buildNeteaseLocalCopies(
     return copies
 }
 
-private fun SongItem.libraryNeteaseIdOrNull(): Long? =
+internal fun SongItem.libraryNeteaseIdOrNull(): Long? =
     if (sourceStableKey.isNullOrBlank()) null else neteaseSongIdOfLocalCopyOrNull()

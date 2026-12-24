@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s アートワーク</string>
+    <string name="media_folder_persist_permission_failed">フォルダのアクセス権を保持できません。再起動後、曲が使えない可能性があります。</string>
+    <string name="media_favorite_netease_album">NetEaseのアルバム</string>
+    <string name="media_follow_load_failed">ローカルのお気に入りを読み込めません</string>
+    <string name="media_follow_save_failed">ローカルのフォローを保存できません</string>
+    <string name="storage_permission_lost_title">ストレージへのアクセス権が失効</string>
+    <string name="storage_permission_lost_download_streaming">ダウンロードフォルダにアクセスできないためストリーミング再生中です。オフライン再生には再度許可してください。</string>
+    <string name="storage_permission_lost_download_check">ダウンロードフォルダを開けません。ストリーミング再生になり、新規保存は失敗する可能性があります。再度許可してください。</string>
+    <string name="storage_permission_lost_local_streaming">曲のフォルダにアクセスできないためストリーミング再生中です。ファイルを再生するには再度許可してください。</string>
+    <string name="storage_permission_lost_local_skipped">曲のフォルダにアクセスできないため、曲をスキップしました。再生するには再度許可してください。</string>
+    <string name="storage_permission_lost_directory">フォルダ：%1$s</string>
+    <string name="storage_permission_lost_reimport_hint">曲を開けません。ローカル音楽から再インポートしてください。</string>
+    <string name="storage_permission_lost_skipped_notice">フォルダにアクセスできず、一部の曲をスキップしました。</string>
+    <string name="storage_permission_reauthorize">再度許可</string>
+    <string name="storage_permission_later">後で</string>
+    <string name="storage_permission_restored">アクセスを復元しました</string>
+    <string name="storage_permission_mismatch">別のフォルダです。元のフォルダを選んでください。</string>
+    <string name="storage_permission_restore_failed">復元できませんでした。元のフォルダを選んで再度お試しください。</string>
+</resources>

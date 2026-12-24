@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="one">Сеть: %1$s. Скачивание %2$d трека может израсходовать много трафика.</item>
+        <item quantity="few">Сеть: %1$s. Скачивание %2$d треков может израсходовать много трафика.</item>
+        <item quantity="many">Сеть: %1$s. Скачивание %2$d треков может израсходовать много трафика.</item>
+        <item quantity="other">Сеть: %1$s. Скачивание %2$d трека может израсходовать много трафика.</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="one">Теперь сеть: %1$s. %2$d загрузка ждёт Wi-Fi.</item>
+        <item quantity="few">Теперь сеть: %1$s. %2$d загрузки ждут Wi-Fi.</item>
+        <item quantity="many">Теперь сеть: %1$s. %2$d загрузок ждут Wi-Fi.</item>
+        <item quantity="other">Теперь сеть: %1$s. %2$d загрузки ждут Wi-Fi.</item>
+    </plurals>
+</resources>

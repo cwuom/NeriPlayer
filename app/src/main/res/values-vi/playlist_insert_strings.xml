@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_insert_action">Chuyển đến…</string>
+    <string name="playlist_insert_title">Chuyển đến vị trí</string>
+    <plurals name="playlist_insert_description">
+        <item quantity="other">Chuyển %1$d bài đã chọn cùng nhau, giữ thứ tự hiện tại</item>
+    </plurals>
+    <string name="playlist_insert_position_label">Vị trí bắt đầu cuối cùng</string>
+    <string name="playlist_insert_position_summary">Vị trí bắt đầu: %1$d</string>
+    <string name="playlist_insert_edit_position">Sửa vị trí</string>
+    <string name="playlist_insert_position_hint">Nhập từ 1 đến %1$d</string>
+    <string name="playlist_insert_position_help">Vị trí trong danh sách, 1–%1$d</string>
+    <string name="playlist_insert_invalid_position">Nhập số nguyên từ 1 đến %1$d</string>
+    <string name="playlist_insert_preview_action">Xem trước vị trí</string>
+    <string name="playlist_insert_confirm_action">Xác nhận chuyển</string>
+    <string name="playlist_insert_preview_title">Thứ tự sau khi chuyển</string>
+    <string name="playlist_insert_preview_range">Bài đã chọn sẽ ở vị trí %1$d–%2$d</string>
+    <plurals name="playlist_insert_section_selected">
+        <item quantity="other">Đang chuyển · %1$d bài</item>
+    </plurals>
+    <string name="playlist_insert_section_before">Trước vị trí chèn</string>
+    <string name="playlist_insert_section_after">Sau vị trí chèn</string>
+    <string name="playlist_insert_at_start">Đầu danh sách</string>
+    <string name="playlist_insert_at_end">Cuối danh sách</string>
+    <plurals name="playlist_insert_omitted_before">
+        <item quantity="other">Còn %1$d bài phía trước</item>
+    </plurals>
+    <plurals name="playlist_insert_omitted_after">
+        <item quantity="other">Còn %1$d bài phía sau</item>
+    </plurals>
+    <string name="playlist_insert_invalid_selection">Lựa chọn đã thay đổi. Đóng và chọn lại.</string>
+    <string name="playlist_insert_stale">Danh sách đã thay đổi. Hãy xem trước vị trí lại</string>
+    <string name="playlist_insert_failed">Không chuyển được bài hát. Hãy thử lại.</string>
+    <string name="playlist_insert_success">Đã chuyển đến vị trí %1$d</string>
+    <string name="playlist_insert_undone">Đã hoàn tác di chuyển</string>
+    <string name="playlist_insert_undo_stale">Danh sách đã đổi. Không thể hoàn tác</string>
+    <string name="playlist_insert_undo_failed">Không hoàn tác được di chuyển</string>
+</resources>

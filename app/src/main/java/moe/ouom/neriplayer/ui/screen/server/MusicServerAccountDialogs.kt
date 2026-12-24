@@ -19,7 +19,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -37,11 +36,13 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
 
 @Composable
@@ -50,7 +51,7 @@ internal fun MusicServerAccountEditorDialog(
     onDismiss: () -> Unit,
     onSave: suspend (label: String, address: String, username: String, password: String) -> Unit
 ) {
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     var label by remember(profile) { mutableStateOf(profile?.label.orEmpty()) }
     var address by remember(profile) { mutableStateOf(profile?.baseUrl.orEmpty()) }
     var username by remember(profile) { mutableStateOf(profile?.username.orEmpty()) }
@@ -157,7 +158,7 @@ internal fun MusicServerAccountRemovalDialog(
     MiuixSettingsDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         title = { Text(stringResource(CoreCommonR.string.server_remove)) },
-        text = { Text(stringResource(CoreCommonR.string.server_remove_warning, profile.label)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.server_remove_warning, profile.label)) },
         confirmButton = {
             MiuixSettingsButton(enabled = !busy, onClick = onConfirm,
                 modifier = Modifier.testTag("serverAccountRemoveConfirm")) {

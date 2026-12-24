@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_playback">NeriPlayer 재생</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics">Xiaomi Super Island 가사</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics_description">HyperOS Super Island 가사 업데이트</string>
+    <string name="notification_xiaomi_super_island_play_pause">재생/일시중지</string>
+</resources>

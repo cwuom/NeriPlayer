@@ -41,6 +41,7 @@ PLAYER_POLICY_FAMILIES = tuple(
 )
 PLAYER_AUDIO_FAMILIES = (
     "core/player/audio/processing", "core/player/audio/reactive", "core/player/audio/analysis",
+    "core/player/audio/live",
 )
 DOWNLOAD_RULE_FAMILIES = (
     "core/download/admission",
@@ -83,6 +84,7 @@ ALLOWED_DEPENDENCIES = {
     ":common": set(),
     ":native": set(),
     ":network": {":common"},
+    ":mod": {":common", MODEL_MODULE, ":network"},
     MODEL_MODULE: set(),
     ":database": {MODEL_MODULE},
     ":playback:logic": {":common", MODEL_MODULE},
@@ -159,6 +161,7 @@ PACKAGE_OWNERS = {
     "moe.ouom.neriplayer.platform.youtube.playlist": ":platform",
     "moe.ouom.neriplayer.platform.bilibili": ":platform",
     "moe.ouom.neriplayer.network": ":network",
+    "moe.ouom.neriplayer.mod": ":mod",
     "moe.ouom.neriplayer.lyrics": ":lyrics",
     "moe.ouom.neriplayer.data.local.platform": ":local",
     "moe.ouom.neriplayer.core.player.queue": ":playback:logic",

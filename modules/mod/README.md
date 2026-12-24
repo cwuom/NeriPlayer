@@ -1,0 +1,77 @@
+[English](#english) | [中文](#中文)
+
+# 模组 / Mods
+
+## 中文
+
+`:mod` 运行用户安装的模组脚本，并保证它们只能做用户允许的事。写模组请看 [docs/mod](../../docs/mod/README.md)，设计理由和实测数据见 [docs/architecture/mod-system.md](../../docs/architecture/mod-system.md)。
+
+- 界面、设置页和播放器接入在 `:app`
+- 这里不依赖任何平台模块，网易云、QQ 音乐等平台的搜索由宿主通过接口提供
+
+### 结构
+
+- 源码：`src/main/java/moe/ouom/neriplayer/mod`
+- `manifest`：读脚本开头的清单，定义权限和模组能登记的内容
+- `engine`：QuickJS 的 JNI 封装；C 代码在 `src/main/cpp`，QuickJS-ng 在 `src/main/cpp/third_party`
+- `sandbox`：独立进程里运行脚本的一侧，不含任何权限判断
+- `runtime`：主进程这一侧的会话、超时、闲置关闭和日志
+- `broker`：核对权限，代模组联网和存取数据。**所有权限都只在这里判断**
+- `consent`：权限或选项关着时，决定要不要问用户，记住问过几次
+- `store`：安装信息、脚本文件和动效试运行记录
+- `audio`：把模组的歌曲、播放地址和歌词转换成应用的模型，兼容洛雪音源
+- `ui`：把各个模组的背景、动效、图标、主题色和文字合成一份
+- `authoring`：写模组时用到的补全、检查、起点、图标和给 AI 的提示词。只处理文字，不运行脚本
+- `src/main/assets/mod`：脚本里的 `neri` 和 `lx` 对象，以及自带模组
+
+### 改动须知
+
+- 第 1 级接口只增不改，公开的名字登记在 `src/test/resources/api-level-1.txt`，删掉任何一行测试都会失败
+- 新增能力时要同时改：`neri.js` 的 `FEATURES`、`neri-mod.d.ts`、补全用的 `api.json`、`docs/mod/guide.md`，并加一个示例
+- 新增权限时要在 `ModPermission` 里登记，并在 `:app` 的 `ModPermissionText` 写一句用户看得懂的说明
+- 自带模组以 `neri.` 开头，在 `BundledMods.IDS` 登记顺序
+
+### 测试
+
+```bash
+./gradlew :mod:testDebugUnitTest :mod:lintDebug
+```
+
+测试在电脑上用同一份 C 代码编译出引擎再运行，需要本机有 `cmake` 和 C 编译器；没有时相关用例会跳过。
+
+## English
+
+`:mod` runs the mod scripts that users install and makes sure they can only do what the user allowed. To write a mod, see [docs/mod](../../docs/mod/README_EN.md). For the design rationale and measurements, see [docs/architecture/mod-system_EN.md](../../docs/architecture/mod-system_EN.md).
+
+- Pages, settings and player integration live in `:app`
+- Nothing here depends on a platform module. Searching NetEase, QQ Music and others is supplied by the host through an interface
+
+### Layout
+
+- Sources: `src/main/java/moe/ouom/neriplayer/mod`
+- `manifest`: reads the header of a script and defines permissions and everything a mod can register
+- `engine`: the JNI wrapper around QuickJS. C code is in `src/main/cpp`, QuickJS-ng in `src/main/cpp/third_party`
+- `sandbox`: the side that runs scripts in a separate process. It makes no permission decisions
+- `runtime`: sessions, timeouts, idle shutdown and logs on the main-process side
+- `broker`: checks permissions, and performs requests and storage for mods. **Permissions are decided here and nowhere else**
+- `consent`: decides whether to ask the user about a permission or option that is off, and remembers how often it did
+- `store`: installation records, script files and the ledger of effects on trial
+- `audio`: converts songs, stream addresses and lyrics from mods into the app's models, including LX Music sources
+- `ui`: merges backgrounds, effects, icons, theme colors and texts from all mods
+- `authoring`: completion, checks, starting points, icons and the prompt for an AI. It works on text only and runs no script
+- `src/main/assets/mod`: the `neri` and `lx` objects seen by scripts, and the bundled mods
+
+### Before you change something
+
+- API level 1 only grows. Public names are recorded in `src/test/resources/api-level-1.txt`, and removing a line fails the tests
+- A new capability needs `FEATURES` in `neri.js`, `neri-mod.d.ts`, `api.json` for completion, `docs/mod/guide.md` and an example
+- A new permission goes into `ModPermission`, with a sentence users can understand in `ModPermissionText` in `:app`
+- Bundled mods start with `neri.` and are listed in `BundledMods.IDS`
+
+### Tests
+
+```bash
+./gradlew :mod:testDebugUnitTest :mod:lintDebug
+```
+
+The tests build the engine from the same C code on your computer, which needs `cmake` and a C compiler. Without them the affected cases are skipped.

@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_history_title">활동 기록</string>
+    <string name="playlist_history_open">재생목록 활동 기록</string>
+    <string name="playlist_history_subtitle">이 기기에만 저장 · %1$s</string>
+    <plurals name="playlist_history_count">
+        <item quantity="other">%1$d건</item>
+    </plurals>
+    <string name="playlist_history_clear">지우기</string>
+    <string name="playlist_history_clear_confirm_title">활동 기록을 지울까요?</string>
+    <string name="playlist_history_clear_confirm_message">이 작업은 되돌릴 수 없습니다. 재생목록은 그대로 유지됩니다.</string>
+    <string name="playlist_history_empty_title">활동 기록 없음</string>
+    <string name="playlist_history_empty_message">이 기기와 동기화에서 발생한 재생목록 변경 사항이 30일간 표시되며, 모두 실행취소할 수 있습니다.</string>
+    <string name="playlist_history_today">오늘</string>
+    <string name="playlist_history_yesterday">어제</string>
+    <string name="playlist_history_undo">실행취소</string>
+    <string name="playlist_history_redo">다시 실행</string>
+    <string name="playlist_history_reverted">실행취소됨</string>
+    <string name="playlist_history_rollback">이 작업 이전으로 되돌리기</string>
+    <plurals name="playlist_history_rollback_confirm_message">
+        <item quantity="other">최신 항목부터 %1$d단계를 실행취소할까요? 나중에 다시 실행할 수 있습니다.</item>
+    </plurals>
+    <string name="playlist_history_rollback_confirm_title">재생목록을 되돌릴까요?</string>
+    <string name="playlist_history_undo_create_title">생성을 취소할까요?</string>
+    <plurals name="playlist_history_undo_create_message">
+        <item quantity="other">\"%2$s\"에 %1$d곡이 있습니다. 실행취소하면 재생목록이 삭제됩니다.</item>
+    </plurals>
+    <string name="playlist_history_confirm">확인</string>
+    <string name="playlist_history_result_done">실행취소됨</string>
+    <string name="playlist_history_result_partial">일부 항목이 이후에 변경되어 가능한 항목만 실행취소했습니다.</string>
+    <string name="playlist_history_result_nothing">이미 이전 상태입니다</string>
+    <string name="playlist_history_result_missing">더 이상 사용할 수 없는 기록입니다</string>
+    <string name="playlist_history_result_unreadable">일부 기록이 손상되어 아무것도 변경하지 않았습니다</string>
+    <string name="playlist_history_action_create">\"%1$s\" 생성</string>
+    <string name="playlist_history_action_delete">\"%1$s\" 삭제</string>
+    <string name="playlist_history_action_rename">이름 변경: \"%1$s\" → \"%2$s\"</string>
+    <plurals name="playlist_history_action_add">
+        <item quantity="other">%1$d곡 추가</item>
+    </plurals>
+    <plurals name="playlist_history_action_remove">
+        <item quantity="other">%1$d곡 삭제</item>
+    </plurals>
+    <plurals name="playlist_history_action_reorder">
+        <item quantity="other">%1$d곡 이동</item>
+    </plurals>
+    <plurals name="playlist_history_action_insert">
+        <item quantity="other">%1$d곡을 지정 위치로 이동</item>
+    </plurals>
+    <string name="playlist_history_action_apply_sort">정렬 영구 적용</string>
+    <string name="playlist_history_action_shuffle">순서 섞기</string>
+    <plurals name="playlist_history_action_import_scan">
+        <item quantity="other">스캔한 %1$d곡 가져오기</item>
+    </plurals>
+    <string name="playlist_history_action_import_backup">백업에서 가져오기</string>
+    <string name="playlist_history_action_edit">재생목록 편집</string>
+    <string name="playlist_history_action_undo">변경 실행취소</string>
+    <string name="playlist_history_action_undo_named">실행취소: %1$s</string>
+    <plurals name="playlist_history_action_rollback">
+        <item quantity="other">%1$d단계 되돌리기</item>
+    </plurals>
+    <string name="playlist_history_songs_sample">%1$s 외 총 %2$d곡</string>
+    <string name="playlist_history_songs_more">%1$d곡 더 있음</string>
+    <string name="playlist_history_section_added">추가됨</string>
+    <string name="playlist_history_section_removed">삭제됨</string>
+    <string name="playlist_history_section_moved">이동됨</string>
+    <string name="playlist_history_multi_playlist">%1$s 외 총 %2$d개 재생목록</string>
+    <string name="playlist_history_filter_all">전체</string>
+    <string name="playlist_history_source_local">이 기기</string>
+    <string name="playlist_history_source_sync">클라우드 동기화</string>
+    <string name="playlist_history_category_playlist">재생목록</string>
+    <string name="playlist_history_category_songs">곡</string>
+    <string name="playlist_history_category_order">순서</string>
+    <string name="playlist_history_category_import">가져오기</string>
+    <string name="playlist_history_category_undo">실행취소 및 되돌리기</string>
+    <string name="playlist_history_chip_count">%1$s %2$d</string>
+    <string name="playlist_history_filter_empty">필터와 일치하는 기록 없음</string>
+    <string name="playlist_history_clear_playlist_confirm_message">이 재생목록의 기록만 지웁니다. 재생목록은 유지됩니다.</string>
+    <string name="playlist_history_action_redo_named">다시 실행: %1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="other">실행취소하면 \"%2$s\" 등 재생목록 %3$d개가 삭제됩니다(총 %1$d곡).</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">활동 기록을 지울 수 없습니다. 다시 시도하세요</string>
+    <string name="playlist_history_redo_delete_title">삭제를 다시 실행할까요?</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="other">\"%2$s\"에 %1$d곡이 있습니다. 다시 실행하면 재생목록이 삭제됩니다.</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="other">다시 실행하면 \"%2$s\" 등 재생목록 %3$d개가 삭제됩니다(총 %1$d곡).</item>
+    </plurals>
+</resources>

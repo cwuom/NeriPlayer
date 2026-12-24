@@ -16,6 +16,8 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.model.bilibili.auth.BiliAuthBundle
+import moe.ouom.neriplayer.data.model.netease.auth.NeteaseAuthBundle
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
@@ -55,6 +57,8 @@ internal data class SettingsAccountProfileRequest(
 internal class SettingsAccountAuthorizationSnapshot(cookies: Map<String, String>) {
     private val values = cookies.toMap()
     val identity: String = authorizationIdentity(values)
+    val neteaseSignedIn: Boolean = NeteaseAuthBundle(values).hasLoginCookies()
+    val biliSignedIn: Boolean = BiliAuthBundle(values).hasLoginCookies()
     val biliUserId: Long? = values["DedeUserID"]?.trim()?.toLongOrNull()?.takeIf { it > 0L }
 
     fun matches(cookies: Map<String, String>): Boolean = identity == authorizationIdentity(cookies)

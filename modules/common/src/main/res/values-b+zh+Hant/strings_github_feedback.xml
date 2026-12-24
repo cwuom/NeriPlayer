@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="github_rate_limit_message">
+        <item quantity="other">GitHub 請求被限制，已保留同步進度。約 %1$d 秒後可重試，%2$s</item>
+    </plurals>
+    <string name="github_rate_limit_continue">稍後再試會從已有進度繼續</string>
+    <string name="github_rate_limit_paused">自動續傳已暫停，請稍後再試同步</string>
+</resources>

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_files_delete_downloaded_success">
+        <item quantity="other">已刪除 %d 首已下載歌曲及其本機檔案</item>
+    </plurals>
+    <plurals name="local_files_delete_downloaded_cleanup_pending">
+        <item quantity="other">本次刪除涉及 %d 首歌曲，檔案清理尚未完成</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_success">
+        <item quantity="other">已匯入 %d 首本機音訊</item>
+    </plurals>
+    <plurals name="local_playlist_import_audio_failed">
+        <item quantity="other">匯入失敗，%d 首音訊匯入失敗</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_confirm">
+        <item quantity="other">確定要從播放清單移除所選的 %d 首歌曲嗎？刪除後可透過提示復原。</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_snackbar">
+        <item quantity="other">已刪除 %d 首歌曲</item>
+    </plurals>
+    <plurals name="local_playlist_delete_songs_undone">
+        <item quantity="other">已還原 %d 首歌曲</item>
+    </plurals>
+    <plurals name="local_playlist_delete_snackbar">
+        <item quantity="other">已刪除 %1$d 個播放清單</item>
+    </plurals>
+    <plurals name="local_playlist_delete_undone">
+        <item quantity="other">已還原 %1$d 個播放清單</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_preparing">
+        <item quantity="other">正在準備掃描，已等待 %d 秒</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_download_index">
+        <item quantity="other">正在讀取下載目錄索引，已等待 %d 秒</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_media_store">
+        <item quantity="other">正在讀取系統媒體庫，已等待 %d 秒</item>
+    </plurals>
+    <plurals name="local_playlist_scan_progress_completed">
+        <item quantity="other">掃描完成，發現 %d 首歌曲</item>
+    </plurals>
+</resources>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dialog_confirm_delete">Löschen bestätigen</string>
+    <string name="dialog_confirm_clear">Leeren bestätigen</string>
+    <string name="dialog_hint">Hinweis</string>
+</resources>

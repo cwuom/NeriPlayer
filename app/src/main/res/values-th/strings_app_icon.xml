@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">ไอคอนแอป</string>
+    <string name="app_icon_search_desc">ไอคอนบนหน้าจอหลัก การแจ้งเตือน และวิดเจ็ต</string>
+    <string name="app_icon_change">เปลี่ยนไอคอนแอป</string>
+    <string name="app_icon_classic">คลาสสิก</string>
+    <string name="app_icon_classic_desc">ไอคอนเริ่มต้นของ NeriPlayer</string>
+    <string name="app_icon_sakura">ซากุระ</string>
+    <string name="app_icon_sakura_desc">สัญลักษณ์ของ Neri บนสีชมพูเชอร์รี</string>
+    <string name="app_icon_minimal">มินิมอล</string>
+    <string name="app_icon_minimal_desc">ตัวอักษร N ยืนอยู่บนตัวโน้ต</string>
+    <string name="app_icon_wave">จังหวะ</string>
+    <string name="app_icon_wave_desc">แท่งอีควอไลเซอร์ห้าแท่งเรียงเป็นตัว N</string>
+    <string name="app_icon_ribbon">ริบบิ้น</string>
+    <string name="app_icon_ribbon_desc">โบของ Neri ที่ปีกเป็นปุ่มเล่นคู่</string>
+    <string name="app_icon_gold">ทอง</string>
+    <string name="app_icon_gold_desc">วงแหวนความคืบหน้า ปุ่มเล่น และน้องแมว</string>
+    <string name="app_icon_vinyl">ไวนิล</string>
+    <string name="app_icon_vinyl_desc">แผ่นเสียงที่มี Neri บนฉลาก</string>
+    <string name="app_icon_cassette">เทป</string>
+    <string name="app_icon_cassette_desc">เทปเก่าที่มีน้องแมวนั่งอยู่ข้างบน</string>
+    <string name="app_icon_ink">ทิวเขา</string>
+    <string name="app_icon_ink_desc">น้องแมวมองแผ่นเสียงที่ลับหลังเนินเขา</string>
+    <string name="app_icon_custom">กำหนดเอง</string>
+    <string name="app_icon_custom_desc">รูปภาพจากแกลเลอรีของคุณ</string>
+    <string name="app_icon_note_preset">เปลี่ยนหน้าจอหลัก หน้าเปิดแอป การแจ้งเตือน และวิดเจ็ต หากไอคอนหายจากหน้าจอหลัก ให้เพิ่มใหม่จากรายการแอป</string>
+    <string name="app_icon_note_custom">รูปของคุณจะใช้ในแอป วิดเจ็ต และการ์ดแชร์ Android ใช้เป็นไอคอนหน้าจอหลักไม่ได้ แต่เพิ่มทางลัดด้วยรูปนี้ได้</string>
+    <string name="app_icon_replace_image">เปลี่ยนรูป</string>
+    <string name="app_icon_add_to_home">เพิ่มลงหน้าจอหลัก</string>
+    <string name="app_icon_apply">ใช้ไอคอนนี้</string>
+    <string name="app_icon_in_use">ใช้อยู่</string>
+    <string name="app_icon_applied">เปลี่ยนไอคอนแอปแล้ว</string>
+    <string name="app_icon_launcher_failed">Android ไม่อนุญาตให้เปลี่ยนไอคอนหน้าจอหลัก ส่วนอื่นเปลี่ยนแล้วทั้งหมด</string>
+    <string name="app_icon_save_failed">บันทึกไอคอนไม่ได้ ลองอีกครั้ง</string>
+    <string name="app_icon_image_failed">ใช้รูปนี้ไม่ได้ ลองรูปอื่น</string>
+    <string name="app_icon_crop_title">ปรับพื้นที่ไอคอน</string>
+    <string name="app_icon_crop_hint">ลากเพื่อย้าย จีบนิ้วเพื่อซูม</string>
+    <string name="app_icon_crop_confirm">ใช้</string>
+</resources>

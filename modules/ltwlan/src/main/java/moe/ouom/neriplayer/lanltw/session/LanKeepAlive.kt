@@ -15,7 +15,7 @@ internal const val LAN_KEEP_ALIVE_LEASE_MS = 15 * 60_000L
  * 直接申请 LOW_LATENCY 行为不变；更低版本 HIGH_PERF 在息屏和后台仍有效，继续使用。
  */
 @Suppress("DEPRECATION")
-internal fun lanWifiLockMode(sdkInt: Int): Int =
+fun lanWifiLockMode(sdkInt: Int): Int =
     if (sdkInt >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
         WifiManager.WIFI_MODE_FULL_LOW_LATENCY
     } else {

@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">Çalma listesi</string>
+    <string name="playlist_create">Yeni çalma listesi</string>
+    <string name="playlist_create_name">Yeni liste adı</string>
+    <string name="playlist_detail">Liste ayrıntıları</string>
+    <string name="playlist_local_detail">Yerel liste ayrıntıları</string>
+    <string name="playlist_no_favorite">Favori liste yok</string>
+    <string name="playlist_count">Liste sayısı</string>
+    <string name="playlist_add_to">Çalma listesine ekle</string>
+    <string name="playlist_song_already_added">Bu listede zaten var</string>
+    <string name="playlist_export">Listeyi dışa aktar</string>
+    <string name="playlist_import">Çalma listesi içe aktar</string>
+    <string name="playlist_export_desc">Yedek olarak dışa aktar</string>
+    <string name="playlist_import_desc">Yedekten geri yükle</string>
+    <string name="playlist_export_success">Dışa aktarıldı</string>
+    <string name="playlist_export_failed">Dışa aktarılamadı</string>
+    <string name="playlist_import_failed">İçe aktarılamadı</string>
+    <string name="playlist_export_progress">Dışa aktarma ilerlemesi</string>
+    <string name="playlist_import_progress">İçe aktarma ilerlemesi</string>
+    <string name="playlist_importing">Listeler içe aktarılıyor…</string>
+    <string name="playlist_import_complete">İçe aktarma tamamlandı!</string>
+    <string name="playlist_export_to_local">Yerel listeye aktar</string>
+    <string name="playlist_multi_select">Seç</string>
+    <string name="playlist_playback_more_options">Diğer çalma seçenekleri</string>
+    <string name="playlist_mode_order">Sıralı mod</string>
+    <string name="playlist_mode_shuffle">Karışık mod</string>
+    <string name="playlist_mode_repeat_off">Yineleme kapalı</string>
+    <string name="playlist_mode_repeat_all">Tümünü yinele</string>
+    <string name="playlist_mode_repeat_one">Birini yinele</string>
+    <string name="playlist_create_and_export">Oluştur ve aktar</string>
+    <string name="playlist_create_and_add">Oluştur ve ekle</string>
+    <string name="playlist_batch_export_confirm_title">Dışa aktarmayı onayla</string>
+    <string name="playlist_batch_export_confirm_button">Dışa aktar</string>
+    <string name="playlist_batch_export_undo">Geri al</string>
+    <string name="playlist_batch_export_undone">\"%s\" listesine aktarma geri alındı</string>
+    <string name="playlist_batch_export_undo_failed">Aktarma geri alınamadı</string>
+    <string name="local_playlist_delete_failed">Liste silinemedi</string>
+    <string name="local_playlist_delete_undo_failed">Liste geri yüklenemedi</string>
+    <string name="local_playlist_delete_songs_failed">Şarkılar silinemedi</string>
+    <string name="local_playlist_delete_songs_undo_failed">Şarkılar geri yüklenemedi</string>
+    <string name="playlist_name_empty">Ad boş olamaz</string>
+    <string name="playlist_enter_name">Liste adı girin</string>
+    <string name="playlist_queue">Çalma sırası</string>
+    <string name="playlist_add_to_end">Sıranın sonuna ekle</string>
+    <string name="playlist_search_hint">Listede şarkı ara</string>
+    <string name="playlist_favorite_hint">Bir listede kalbe dokunun veya Ana sayfada bir listeye uzun basın</string>
+    <string name="playlist_play_count_format" formatted="false">%1$s çalma · %2$d şarkı</string>
+    <string name="collection_track_count_format" formatted="false">%d şarkı</string>
+    <string name="playlist_meta_play_count">%1$s çalma</string>
+    <string name="playlist_loading_content">Liste içeriği yükleniyor…</string>
+    <string name="youtube_music_playlist_partial_loaded">Bazı şarkılar yüklenemedi</string>
+    <string name="youtube_music_playlist_wait_full_load">Hâlâ yükleniyor. Daha sonra tekrar deneyin veya yenileyin.</string>
+    <string name="youtube_music_playlist_tracks_unavailable">Şarkılar yüklenemedi. Yenileyip tekrar deneyin.</string>
+    <string name="playlist_load_failed_format">Yüklenemedi: %s</string>
+    <string name="local_playlist_initialization_failed">Yerel listeler yüklenemedi. Uygulamayı yeniden başlatın.</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="one">%d şarkı</item>
+        <item quantity="other">%d şarkı</item>
+    </plurals>
+</resources>

@@ -66,7 +66,7 @@ object NeteaseCrypto {
     @SuppressLint("GetInstance")
     private fun aesEncrypt(text: String, key: String, ivStr: String, mode: String, format: String): String {
         val secretKey = SecretKeySpec(key.toByteArray(StandardCharsets.UTF_8), "AES")
-        val cipher: Cipher = when (mode.lowercase(Locale.getDefault())) {
+        val cipher: Cipher = when (mode.lowercase(Locale.ROOT)) {
             "cbc" -> {
                 val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
                 val ivSpec = IvParameterSpec(ivStr.toByteArray(StandardCharsets.UTF_8))
@@ -81,10 +81,10 @@ object NeteaseCrypto {
             else -> throw IllegalArgumentException("未知 AES 模式: $mode")
         }
         val encrypted = cipher.doFinal(text.toByteArray(StandardCharsets.UTF_8))
-        return when (format.lowercase(Locale.getDefault())) {
+        return when (format.lowercase(Locale.ROOT)) {
             "base64" -> Base64.getEncoder().encodeToString(encrypted)
             "hex" -> encrypted.joinToString("") { "%02x".format(it) }
-            "hex".uppercase(Locale.getDefault()) -> encrypted.joinToString("") { "%02x".format(it) }.uppercase(Locale.getDefault())
+            "hex".uppercase(Locale.ROOT) -> encrypted.joinToString("") { "%02x".format(it) }.uppercase(Locale.ROOT)
             else -> throw IllegalArgumentException("未知加密输出格式: $format")
         }
     }
@@ -146,7 +146,7 @@ object NeteaseCrypto {
             data,
             md5Hex(String.format(EAPI_SALT, url.replace("/eapi", "/api"), data))
         )
-        val cipher = aesEncrypt(message, EAPI_KEY, "", "ecb", "hex").uppercase(Locale.getDefault())
+        val cipher = aesEncrypt(message, EAPI_KEY, "", "ecb", "hex").uppercase(Locale.ROOT)
         return mapOf("params" to cipher)
     }
 

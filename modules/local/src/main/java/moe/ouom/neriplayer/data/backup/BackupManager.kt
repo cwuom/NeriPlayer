@@ -25,8 +25,6 @@ package moe.ouom.neriplayer.data.backup
 
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
-import moe.ouom.neriplayer.data.identity.identity
-import moe.ouom.neriplayer.data.sync.identity.identity
 import android.content.Context
 import android.net.Uri
 import com.google.gson.Gson
@@ -473,8 +471,9 @@ class BackupManager internal constructor(
                 } else {
                     val existingDescriptor = lookup.descriptors.getOrNull(index)
                     when {
-                        existingDescriptor != null && importedSystemDescriptor != null ->
-                            existingDescriptor.id == importedSystemDescriptor.id
+                        // 普通歌单可能恰好和某种语言里的系统歌单同名，不能并进去
+                        existingDescriptor != null || importedSystemDescriptor != null ->
+                            existingDescriptor?.id == importedSystemDescriptor?.id
 
                         else ->
                             existing.id == importedPlaylist.id || existing.name == importedPlaylist.name
@@ -557,86 +556,7 @@ class BackupManager internal constructor(
         }
     }
 
-    private suspend fun readBackupMetadata(uri: Uri): BackupData {
-        val input = context.contentResolver.openInputStream(uri) ?: throw TransferIOException(
-            TransferFailureKind.BACKUP_INPUT_UNAVAILABLE, "Cannot open backup input")
-        return input.reader(Charsets.UTF_8).use { backupReader().readMetadata(it) }
-    }
     
-    /**
-     * 分析备份文件与当前歌单的差异
-     */
-    suspend fun analyzeDifferences(uri: Uri): Result<DifferenceAnalysis> = withContext(Dispatchers.IO) {
-        try {
-            val backupData = readBackupMetadata(uri)
-            val backupPlaylists = backupData.playlists.orEmpty()
-
-            val playlistRepo = playlistRepository(context)
-            requirePlaylistInitialized(playlistRepo)
-            val currentPlaylists = playlistRepo.playlists.value
-            val playlistLookup = buildPlaylistLookup(currentPlaylists)
-
-            val differences = mutableListOf<PlaylistDifference>()
-
-            for (syncPlaylist in backupPlaylists) {
-                val syncSystemDescriptor = SystemLocalPlaylists.resolve(
-                    syncPlaylist.id,
-                    syncPlaylist.name,
-                    context
-                )
-                val currentPlaylistIndex = findMatchingPlaylistIndex(
-                    playlists = currentPlaylists,
-                    lookup = playlistLookup,
-                    importedPlaylist = LocalPlaylist(
-                        id = syncSystemDescriptor?.id ?: syncPlaylist.id,
-                        name = syncSystemDescriptor?.currentName ?: syncPlaylist.name
-                    ),
-                    importedSystemDescriptor = syncSystemDescriptor
-                )
-                val currentPlaylist = currentPlaylists.getOrNull(currentPlaylistIndex)
-
-                if (currentPlaylist == null) {
-                    // 新歌单
-                    differences.add(PlaylistDifference(
-                        playlistName = syncPlaylist.name,
-                        type = DifferenceType.NEW_PLAYLIST,
-                        missingSongs = syncPlaylist.songs.size,
-                        existingSongs = 0,
-                        totalSongs = syncPlaylist.songs.size
-                    ))
-                } else {
-                    // 现有歌单，分析差异
-                    val currentSongIds = currentPlaylist.songs.mapTo(
-                        HashSet(currentPlaylist.songs.size)
-                    ) { it.identity() }
-                    val missingSongs = syncPlaylist.songs.count { it.identity() !in currentSongIds }
-
-                    if (missingSongs > 0) {
-                        differences.add(PlaylistDifference(
-                            playlistName = syncPlaylist.name,
-                            type = DifferenceType.MISSING_SONGS,
-                            missingSongs = missingSongs,
-                            existingSongs = currentPlaylist.songs.size,
-                            totalSongs = syncPlaylist.songs.size
-                        ))
-                    }
-                }
-            }
-
-            val analysis = DifferenceAnalysis(
-                backupDate = backupData.exportDate ?: dateFormat.format(Date(backupData.timestamp)),
-                differences = differences,
-                totalMissingSongs = differences.sumOf { it.missingSongs }
-            )
-
-            Result.success(analysis)
-            
-        } catch (e: Exception) {
-            if (e is CancellationException) throw e
-            NPLogger.e(TAG, context.getString(CoreCommonR.string.sync_diff_failed), e)
-            Result.failure(e)
-        }
-    }
     
     /**
      * 生成默认备份文件名
@@ -667,33 +587,5 @@ class BackupManager internal constructor(
         val mergedPlaylist: LocalPlaylist,
         val hasChanges: Boolean,
         val addedSongs: Int
-    )
-    
-    /**
-     * 差异类型
-     */
-    enum class DifferenceType {
-        NEW_PLAYLIST,      // 新歌单
-        MISSING_SONGS      // 缺失歌曲
-    }
-    
-    /**
-     * 歌单差异信息
-     */
-    data class PlaylistDifference(
-        val playlistName: String,
-        val type: DifferenceType,
-        val missingSongs: Int,
-        val existingSongs: Int,
-        val totalSongs: Int
-    )
-    
-    /**
-     * 差异分析结果
-     */
-    data class DifferenceAnalysis(
-        val backupDate: String,
-        val differences: List<PlaylistDifference>,
-        val totalMissingSongs: Int
     )
 }

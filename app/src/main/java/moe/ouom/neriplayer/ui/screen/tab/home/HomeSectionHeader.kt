@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -51,6 +50,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModIconImage
+import moe.ouom.neriplayer.ui.playback.visual.mod.modIcon
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /** LargeTopAppBar 自带的标题水平内边距，首页大标题据此补齐到卡片左边缘 */
@@ -68,17 +73,34 @@ internal fun HomeTitleBar(
     val state = scrollBehavior.state
     val inset = gridSpec.pageHorizontalPadding + gridSpec.contentPadding
     NeriLargeTopAppBar(
-        title = { Text(title, modifier = Modifier.padding(start = (inset - TopAppBarTitleInset).coerceAtLeast(0.dp))) },
+        title = { HomeTitle(title, Modifier.padding(start = (inset - TopAppBarTitleInset).coerceAtLeast(0.dp))) },
         modifier = modifier,
         actions = actions,
         scrollBehavior = scrollBehavior,
         windowInsets = WindowInsets(0)
     )
-    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        HomeGreetingLine(
-            text = rememberHomeGreeting(),
-            collapsedFraction = { state.collapsedFraction },
-            modifier = Modifier.widthIn(max = 1240.dp).padding(horizontal = inset)
+    // 大标题始终靠左，问候跟着它，超宽窗口里也不单独居中
+    HomeGreetingLine(
+        text = rememberHomeGreeting(),
+        collapsedFraction = { state.collapsedFraction },
+        modifier = Modifier.padding(horizontal = inset)
+    )
+}
+
+/** 装饰的大小跟着标题字号走，标题栏收起时一起变小 */
+@Composable
+private fun HomeTitle(title: String, modifier: Modifier) {
+    val ornament = modIcon(ModIcon.HOME_TITLE)
+    if (ornament == null) {
+        Text(title, modifier = modifier)
+        return
+    }
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Text(title, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.width(8.dp))
+        ModIconImage(
+            ornament, contentDescription = null,
+            size = with(LocalDensity.current) { LocalTextStyle.current.fontSize.toDp() }.coerceIn(20.dp, 40.dp)
         )
     }
 }

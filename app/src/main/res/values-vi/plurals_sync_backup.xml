@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="other">Đã khôi phục %1$d cài đặt ứng dụng</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="other">Đã khôi phục %1$d cài đặt Nghe cùng nhau</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="other">Đã khôi phục %1$d trạng thái đăng nhập</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="other">Đã khôi phục %1$d cấu hình đồng bộ</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="other">Mỗi %1$d phút</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="other">Đồng bộ lịch sử phát tối đa mỗi %1$d phút một lần</item>
+    </plurals>
+</resources>

@@ -4,13 +4,10 @@
     <string name="server_manage">音乐服务器</string>
     <string name="server_manage_accounts">管理服务器</string>
     <string name="server_empty">请在设置 → 第三方平台登录 → 音乐服务器中添加服务器。</string>
-    <string name="server_search_hint">搜索歌曲或歌手</string>
     <string name="server_search">搜索</string>
-    <string name="server_back_albums">返回专辑列表</string>
     <string name="server_retry">重试</string>
     <string name="server_no_results">暂无结果</string>
     <string name="server_more">加载更多</string>
-    <string name="server_close">关闭</string>
     <string name="server_remove">移除</string>
     <string name="server_label">名称（可选）</string>
     <string name="server_address">服务器地址</string>
@@ -65,6 +62,9 @@
     <string name="storage_desc_server_browse_cache">服务器歌手、专辑目录和曲目快照，不包含离线音频。</string>
     <string name="server_tab_artists">歌手</string>
     <string name="server_search_artists_hint">搜索歌手</string>
+    <string name="server_tab_playlists">歌单</string>
+    <string name="server_tab_favorites">喜欢</string>
+    <string name="server_search_playlists_hint">搜索歌单</string>
     <string name="server_search_artist_albums_hint">搜索此歌手的专辑</string>
     <string name="server_explore_all">全部服务器</string>
     <string name="server_explore_filter">筛选服务器</string>

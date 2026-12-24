@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.ui.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
@@ -50,6 +47,7 @@ import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.FileDownload
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FormatLineSpacing
 import androidx.compose.material.icons.rounded.FormatSize
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.GTranslate
@@ -124,16 +122,13 @@ import androidx.compose.material.icons.rounded.Whatshot
 import androidx.compose.material.icons.rounded.ZoomOutMap
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** Per-setting symbol on its own hue; makes each row recognizable at a glance in clean style. */
@@ -175,7 +170,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "app_update_check_enabled" -> g(Icons.Rounded.SystemUpdate, Green)
     "app_update_channel" -> g(Icons.Rounded.Layers, Indigo)
     "app_update_delta_enabled" -> g(Icons.Rounded.Compress, Teal)
-    "internationalization_enabled", "internationalization" -> g(Icons.Rounded.Language, Teal)
+    "internationalization_enabled", "content_region" -> g(Icons.Rounded.Language, Teal)
     "language" -> g(Icons.Rounded.Translate, Blue)
     "youtube_enabled" -> g(Icons.Rounded.SmartDisplay, Red)
     "bili_skip_segment_prompt_enabled" -> g(Icons.Rounded.FastForward, Pink)
@@ -244,6 +239,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_control_size" -> g(Icons.Rounded.ZoomOutMap, Blue)
     // lyrics
     "lyric_font_scale", "lyrics_control_size" -> g(Icons.Rounded.FormatSize, Blue)
+    "lyric_line_spacing_scale" -> g(Icons.Rounded.FormatLineSpacing, Blue)
     "nowplaying_cover_lyric_font_scale" -> g(Icons.Rounded.TextIncrease, Violet)
     "nowplaying_cover_translation_font_scale" -> g(Icons.Rounded.Subtitles, Blue)
     "lyrics_page_lyric_font_scale" -> g(Icons.Rounded.TextFormat, Violet)
@@ -255,6 +251,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "lyric_blur_amount" -> g(Icons.Rounded.BlurLinear, Violet)
     "prefer_word_timed_lyrics" -> g(Icons.Rounded.Timer, Orange)
     "lyric_word_alignment_enabled" -> g(Icons.Rounded.Hearing, Orange)
+    "lyric_word_alignment_always_calibrate" -> g(Icons.Rounded.Tune, Orange)
     "default_lyric_source" -> g(Icons.Rounded.Source, Teal)
     "cloud_music_lyric_default_offset_ms" -> g(Icons.Rounded.Cloud, Red)
     "qq_music_lyric_default_offset_ms" -> g(Icons.Rounded.MusicNote, Green)
@@ -293,6 +290,8 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_cover_blur_darken" -> g(Icons.Rounded.Brightness6, Slate)
     // network, downloads & storage
     "bypass_proxy" -> g(Icons.Rounded.VpnKeyOff, Graphite)
+    "listening_mcp_mods" -> g(Icons.Rounded.Extension, Purple)
+    "listening_mcp_usb_only" -> g(Icons.Rounded.Usb, Graphite)
     "download_follow_playback_audio_quality" -> g(Icons.Rounded.Link, Green)
     "auto_download_favorites_enabled" -> g(Icons.Rounded.Favorite, Red)
     "download_metadata_post_processing_enabled" -> g(Icons.Rounded.LocalOffer, Orange)
@@ -340,28 +339,6 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
 /** Strips the `setting:` / `manual:` prefixes used by search ids and highlight targets. */
 internal fun settingGlyphForTarget(targetId: String): SettingGlyph? =
     settingGlyphFor(targetId.substringAfter(':'))
-
-@Composable
-internal fun SettingGlyphTile(
-    glyph: SettingGlyph,
-    modifier: Modifier = Modifier,
-    size: Dp = 28.dp
-) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(RoundedCornerShape(size * 0.28f))
-            .background(glyph.tint),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = glyph.icon,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.64f)
-        )
-    }
-}
 
 /** Hand-drawn symbols for concepts Material has no glyph for; 24-unit grid, even-odd cut-outs. */
 internal object SettingSymbols {

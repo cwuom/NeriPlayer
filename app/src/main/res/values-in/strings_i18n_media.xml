@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s sampul</string>
+    <string name="media_folder_persist_permission_failed">Tidak bisa mempertahankan akses ke folder ini. Lagu mungkin tidak tersedia setelah mulai ulang.</string>
+    <string name="media_favorite_netease_album">Album NetEase</string>
+    <string name="media_follow_load_failed">Favorit lokal tidak bisa dimuat</string>
+    <string name="media_follow_save_failed">Ikuti lokal tidak bisa disimpan</string>
+    <string name="storage_permission_lost_title">Akses penyimpanan kedaluwarsa</string>
+    <string name="storage_permission_lost_download_streaming">Akses ke folder unduhan hilang, jadi lagu di-streaming. Izinkan lagi untuk memutar offline.</string>
+    <string name="storage_permission_lost_download_check">Folder unduhan tidak bisa dibuka. Lagu akan di-streaming dan unduhan baru bisa gagal. Izinkan akses lagi.</string>
+    <string name="storage_permission_lost_local_streaming">Akses ke folder lagu ini hilang, jadi di-streaming. Izinkan lagi untuk memutar filenya.</string>
+    <string name="storage_permission_lost_local_skipped">Akses ke folder lagu ini hilang, jadi lagu dilewati. Izinkan lagi untuk memutarnya.</string>
+    <string name="storage_permission_lost_directory">Folder: %1$s</string>
+    <string name="storage_permission_lost_reimport_hint">Lagu ini tidak bisa dibuka. Impor lagi dari Musik Lokal.</string>
+    <string name="storage_permission_lost_skipped_notice">Akses folder hilang. Sebagian lagu dilewati.</string>
+    <string name="storage_permission_reauthorize">Izinkan lagi</string>
+    <string name="storage_permission_later">Nanti</string>
+    <string name="storage_permission_restored">Akses dipulihkan</string>
+    <string name="storage_permission_mismatch">Itu folder yang berbeda. Pilih folder aslinya.</string>
+    <string name="storage_permission_restore_failed">Akses belum dipulihkan. Pilih folder asli dan coba lagi.</string>
+</resources>

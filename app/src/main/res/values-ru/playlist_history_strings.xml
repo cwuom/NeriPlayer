@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_history_title">История изменений</string>
+    <string name="playlist_history_open">История плейлистов</string>
+    <string name="playlist_history_subtitle">Только на этом устройстве · %1$s</string>
+    <plurals name="playlist_history_count">
+        <item quantity="one">%1$d запись</item>
+        <item quantity="few">%1$d записи</item>
+        <item quantity="many">%1$d записей</item>
+        <item quantity="other">%1$d записи</item>
+    </plurals>
+    <string name="playlist_history_clear">Очистить</string>
+    <string name="playlist_history_clear_confirm_title">Очистить историю?</string>
+    <string name="playlist_history_clear_confirm_message">Отменить эти изменения будет нельзя. Плейлисты останутся как есть.</string>
+    <string name="playlist_history_empty_title">Изменений пока нет</string>
+    <string name="playlist_history_empty_message">Здесь 30 дней хранятся изменения плейлистов на этом устройстве и из синхронизации. Любое можно отменить.</string>
+    <string name="playlist_history_today">Сегодня</string>
+    <string name="playlist_history_yesterday">Вчера</string>
+    <string name="playlist_history_undo">Отменить</string>
+    <string name="playlist_history_redo">Вернуть</string>
+    <string name="playlist_history_reverted">Отменено</string>
+    <string name="playlist_history_rollback">Откатить до этого действия</string>
+    <plurals name="playlist_history_rollback_confirm_message">
+        <item quantity="one">Отменить %1$d действие? Его можно будет вернуть.</item>
+        <item quantity="few">Отменить %1$d действия, начиная с новых? Их можно будет вернуть.</item>
+        <item quantity="many">Отменить %1$d действий, начиная с новых? Их можно будет вернуть.</item>
+        <item quantity="other">Отменить %1$d действия, начиная с новых? Их можно будет вернуть.</item>
+    </plurals>
+    <string name="playlist_history_rollback_confirm_title">Откатить плейлист?</string>
+    <string name="playlist_history_undo_create_title">Отменить создание?</string>
+    <plurals name="playlist_history_undo_create_message">
+        <item quantity="one">В «%2$s» %1$d трек. Отмена удалит плейлист.</item>
+        <item quantity="few">В «%2$s» %1$d трека. Отмена удалит плейлист.</item>
+        <item quantity="many">В «%2$s» %1$d треков. Отмена удалит плейлист.</item>
+        <item quantity="other">В «%2$s» %1$d трека. Отмена удалит плейлист.</item>
+    </plurals>
+    <string name="playlist_history_confirm">ОК</string>
+    <string name="playlist_history_result_done">Отменено</string>
+    <string name="playlist_history_result_partial">Часть элементов изменена позже. Отменено всё возможное.</string>
+    <string name="playlist_history_result_nothing">Уже всё как было</string>
+    <string name="playlist_history_result_missing">Эта запись больше недоступна</string>
+    <string name="playlist_history_result_unreadable">Часть записей повреждена, ничего не изменено</string>
+    <string name="playlist_history_action_create">Создан «%1$s»</string>
+    <string name="playlist_history_action_delete">Удалён «%1$s»</string>
+    <string name="playlist_history_action_rename">«%1$s» переименован в «%2$s»</string>
+    <plurals name="playlist_history_action_add">
+        <item quantity="one">Добавлен %1$d трек</item>
+        <item quantity="few">Добавлено %1$d трека</item>
+        <item quantity="many">Добавлено %1$d треков</item>
+        <item quantity="other">Добавлено %1$d трека</item>
+    </plurals>
+    <plurals name="playlist_history_action_remove">
+        <item quantity="one">Удалён %1$d трек</item>
+        <item quantity="few">Удалено %1$d трека</item>
+        <item quantity="many">Удалено %1$d треков</item>
+        <item quantity="other">Удалено %1$d трека</item>
+    </plurals>
+    <plurals name="playlist_history_action_reorder">
+        <item quantity="one">Перемещён %1$d трек</item>
+        <item quantity="few">Перемещено %1$d трека</item>
+        <item quantity="many">Перемещено %1$d треков</item>
+        <item quantity="other">Перемещено %1$d трека</item>
+    </plurals>
+    <plurals name="playlist_history_action_insert">
+        <item quantity="one">%1$d трек перемещён на позицию</item>
+        <item quantity="few">%1$d трека перемещено на позицию</item>
+        <item quantity="many">%1$d треков перемещено на позицию</item>
+        <item quantity="other">%1$d трека перемещено на позицию</item>
+    </plurals>
+    <string name="playlist_history_action_apply_sort">Сортировка применена навсегда</string>
+    <string name="playlist_history_action_shuffle">Порядок перемешан</string>
+    <plurals name="playlist_history_action_import_scan">
+        <item quantity="one">Импортирован %1$d найденный трек</item>
+        <item quantity="few">Импортировано %1$d найденных трека</item>
+        <item quantity="many">Импортировано %1$d найденных треков</item>
+        <item quantity="other">Импортировано %1$d найденного трека</item>
+    </plurals>
+    <string name="playlist_history_action_import_backup">Импорт из резервной копии</string>
+    <string name="playlist_history_action_edit">Плейлист изменён</string>
+    <string name="playlist_history_action_undo">Изменение отменено</string>
+    <string name="playlist_history_action_undo_named">Отменено: %1$s</string>
+    <plurals name="playlist_history_action_rollback">
+        <item quantity="one">Откат на %1$d действие</item>
+        <item quantity="few">Откат на %1$d действия</item>
+        <item quantity="many">Откат на %1$d действий</item>
+        <item quantity="other">Откат на %1$d действия</item>
+    </plurals>
+    <string name="playlist_history_songs_sample">%1$s (всего треков: %2$d)</string>
+    <string name="playlist_history_songs_more">Ещё %1$d</string>
+    <string name="playlist_history_section_added">Добавлено</string>
+    <string name="playlist_history_section_removed">Удалено</string>
+    <string name="playlist_history_section_moved">Перемещено</string>
+    <string name="playlist_history_multi_playlist">%1$s (всего плейлистов: %2$d)</string>
+    <string name="playlist_history_filter_all">Все</string>
+    <string name="playlist_history_source_local">На этом устройстве</string>
+    <string name="playlist_history_source_sync">Облачная синхронизация</string>
+    <string name="playlist_history_category_playlist">Плейлисты</string>
+    <string name="playlist_history_category_songs">Треки</string>
+    <string name="playlist_history_category_order">Порядок</string>
+    <string name="playlist_history_category_import">Импорт</string>
+    <string name="playlist_history_category_undo">Отмена и откат</string>
+    <string name="playlist_history_chip_count">%1$s %2$d</string>
+    <string name="playlist_history_filter_empty">Под эти фильтры ничего не подходит</string>
+    <string name="playlist_history_clear_playlist_confirm_message">Очистится только история этого плейлиста. Сам плейлист останется.</string>
+    <string name="playlist_history_action_redo_named">Возвращено: %1$s</string>
+    <plurals name="playlist_history_undo_create_many_message">
+        <item quantity="one">Отмена удалит %3$d плейлист, включая «%2$s» (всего %1$d трек).</item>
+        <item quantity="few">Отмена удалит %3$d плейлиста, включая «%2$s» (треков: %1$d).</item>
+        <item quantity="many">Отмена удалит %3$d плейлистов, включая «%2$s» (треков: %1$d).</item>
+        <item quantity="other">Отмена удалит %3$d плейлиста, включая «%2$s» (треков: %1$d).</item>
+    </plurals>
+    <string name="playlist_history_clear_failed">Не удалось очистить историю. Повторите</string>
+    <string name="playlist_history_redo_delete_title">Повторить удаление?</string>
+    <plurals name="playlist_history_redo_delete_message">
+        <item quantity="one">В «%2$s» %1$d трек. Повтор удалит плейлист.</item>
+        <item quantity="few">В «%2$s» %1$d трека. Повтор удалит плейлист.</item>
+        <item quantity="many">В «%2$s» %1$d треков. Повтор удалит плейлист.</item>
+        <item quantity="other">В «%2$s» %1$d трека. Повтор удалит плейлист.</item>
+    </plurals>
+    <plurals name="playlist_history_redo_delete_many_message">
+        <item quantity="one">Повтор удалит %3$d плейлист, включая «%2$s» (всего %1$d трек).</item>
+        <item quantity="few">Повтор удалит %3$d плейлиста, включая «%2$s» (треков: %1$d).</item>
+        <item quantity="many">Повтор удалит %3$d плейлистов, включая «%2$s» (треков: %1$d).</item>
+        <item quantity="other">Повтор удалит %3$d плейлиста, включая «%2$s» (треков: %1$d).</item>
+    </plurals>
+</resources>

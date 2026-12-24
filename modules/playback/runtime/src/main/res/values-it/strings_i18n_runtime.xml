@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notification_channel_playback">Riproduzione NeriPlayer</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics">Testi Xiaomi Super Island</string>
+    <string name="notification_channel_xiaomi_super_island_lyrics_description">Aggiornamenti testi Super Island di HyperOS</string>
+    <string name="notification_xiaomi_super_island_play_pause">Play/pausa</string>
+</resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_config_import_restored_settings">
+        <item quantity="other">アプリ設定%1$d件を復元しました</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_listen_together">
+        <item quantity="other">「一緒に聴く」の設定%1$d件を復元しました</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_auth">
+        <item quantity="other">ログイン状態%1$d件を復元しました</item>
+    </plurals>
+    <plurals name="settings_config_import_restored_sync">
+        <item quantity="other">同期設定%1$d件を復元しました</item>
+    </plurals>
+    <plurals name="sync_every_minutes">
+        <item quantity="other">%1$d分ごと</item>
+    </plurals>
+    <plurals name="sync_every_minutes_desc">
+        <item quantity="other">再生履歴の同期は最短%1$d分間隔</item>
+    </plurals>
+</resources>

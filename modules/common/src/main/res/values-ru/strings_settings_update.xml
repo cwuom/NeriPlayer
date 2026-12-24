@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_app_update">Обновления приложения</string>
+    <string name="settings_app_update_desc">Автопроверка, каналы и дельта-обновления</string>
+    <string name="settings_app_update_check">Проверять автоматически</string>
+    <string name="settings_app_update_check_desc">Искать новые релизы при запуске</string>
+    <string name="settings_app_update_channel">Канал обновлений</string>
+    <string name="settings_app_update_channel_desc">Какие сборки получать</string>
+    <string name="settings_app_update_delta">Дельта-обновления</string>
+    <string name="settings_app_update_delta_desc">Скачивать только изменения</string>
+</resources>

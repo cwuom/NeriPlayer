@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.di
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
 import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
+import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.platform.autoeq.AutoEqRepository
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
 
@@ -81,7 +82,13 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.range.YouTubeGoogleVid
 import moe.ouom.neriplayer.network.http.RedirectTargetReuseInterceptor
 import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstrapCoordinator
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.mod.AppLxPlatforms
+import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.builtInPlatforms
+import moe.ouom.neriplayer.core.mod.isVpnActive
+import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
+import moe.ouom.neriplayer.core.startup.logging.resubscribeOnFailure
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.startup.app.InstrumentationTestRuntime
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
@@ -147,6 +154,7 @@ import moe.ouom.neriplayer.network.proxy.NetworkDns
 import okhttp3.ConnectionPool
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.util.concurrent.TimeUnit
 import kotlin.LazyThreadSafetyMode
 import moe.ouom.neriplayer.data.stats.insight.TrackInsightRepository
@@ -399,6 +407,14 @@ object AppContainer {
     }
 
 
+    private val modMedia = ModMedia(tunnelled = { isVpnActive(application) })
+    val mods by lazy {
+        val platforms = AppLxPlatforms({ searchManager }, { qqMusicSearchApi }, { kugouLyricsClient }) { query, offset, limit ->
+            neteaseClient.searchSongsCancellable(query, limit, offset)
+        }
+        AppMods(application, scope, platforms, builtInPlatforms({ neteaseClient }, { biliClient }, { youtubeMusicClient }), modMedia)
+    }
+
     // 共享 OkHttpClient: 受 DynamicProxySelector 管理
     val sharedOkHttpClient by lazy {
         val clientBuilder = OkHttpClient.Builder()
@@ -406,6 +422,8 @@ object AppContainer {
             .dns(NetworkDns)
             .proxySelector(DynamicProxySelector)
             .addInterceptor(SubsonicResourceInterceptor { subsonicAccounts })
+            .addInterceptor(modMedia)
+            .addNetworkInterceptor(modMedia.connections)
             .addInterceptor { chain ->
                 val request = chain.request()
                 val host = request.url.host.lowercase()
@@ -415,7 +433,7 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
-                if (!shouldApplyYouTubeRequestAuth(host)) {
+                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(host)) {
                     return@addInterceptor chain.proceed(request)
                 }
 
@@ -526,7 +544,8 @@ object AppContainer {
         FavoriteAutoDownload(
             context = application,
             scope = scope,
-            enabled = settingsRepo.settingFlow(AutoSettingsSchema.download.autoDownloadFavoritesEnabled),
+            enabled = settingsRepo.settingFlow(AutoSettingsSchema.download.autoDownloadFavoritesEnabled)
+                .resubscribeOnFailure("autoDownloadFavorites"),
             repository = LocalPlaylistRepository.getInstance(application)
         )
     }
@@ -667,6 +686,9 @@ object AppContainer {
         )
     }
 
+    /** 在线歌曲改过的歌名、歌手和封面 */
+    val onlineSongInfo by lazy { OnlineSongInfoStore(File(application.filesDir, "online_song_info.jsonl"), scope) }
+
     fun launchBackgroundIo(block: suspend CoroutineScope.() -> Unit) = scope.launch(block = block)
 
     fun pauseYouTubeBackgroundWebWorkForForegroundLogin() {
@@ -719,8 +741,11 @@ object AppContainer {
         moe.ouom.neriplayer.data.local.database.maintenance.LegacyJsonCleanupRequests.bind(
             moe.ouom.neriplayer.core.startup.LegacyJsonCleanupScheduler::schedule
         )
+        mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
+        // 打开歌单和开始播放时直接就要用，先读进来
+        onlineSongInfo
         warmBiliVideoSkipRepository()
         warmCoverUrlMapper()
         warmBiliCookieRepository()
@@ -844,6 +869,7 @@ object AppContainer {
      */
     private fun startSettingsObserver() {
         application.dataStore.data
+            .resubscribeOnFailure("settings")
             .onEach { preferences ->
                 YouTubeContentSettings.publish(preferences.toYouTubeContentPreferences())
                 persistStartupSettingsSnapshots(application, preferences)
@@ -851,6 +877,7 @@ object AppContainer {
             .launchIn(scope)
 
         application.dataStore.data
+            .resubscribeOnFailure("settings")
             .onEach { preferences ->
                 applyNetworkRouteChange(
                     next = preferences.toBootstrapSettingsSnapshot().networkRoute(),
@@ -870,24 +897,28 @@ object AppContainer {
             .launchIn(scope)
 
         settingsRepo.downloadDirectoryUriFlow
+            .resubscribeOnFailure("downloadDirectoryUri")
             .onEach { uri ->
                 ManagedDownloadStorage.updateCustomDirectoryUri(uri)
             }
             .launchIn(scope)
 
         settingsRepo.downloadDirectoryLabelFlow
+            .resubscribeOnFailure("downloadDirectoryLabel")
             .onEach { label ->
                 ManagedDownloadStorage.updateCustomDirectoryLabel(label)
             }
             .launchIn(scope)
 
         settingsRepo.downloadFileNameTemplateFlow
+            .resubscribeOnFailure("downloadFileNameTemplate")
             .onEach { template ->
                 ManagedDownloadStorage.updateDownloadFileNameTemplate(template)
             }
             .launchIn(scope)
 
         settingsRepo.youtubeEnabledFlow
+            .resubscribeOnFailure("youtubeEnabled")
             .onEach { enabled ->
                 val wasEnabled = YouTubeFeatureGate.isEnabled()
                 YouTubeFeatureGate.update(enabled)

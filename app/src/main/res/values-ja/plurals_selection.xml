@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="local_playlist_sync_netease_unsupported">
+        <item quantity="other">選択した%d曲はNetEaseの曲ではないため同期されませんでした</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_unsupported">
+        <item quantity="other">選択した%d曲はNetEaseの曲ではないため同期できません。</item>
+    </plurals>
+    <plurals name="local_playlist_sync_netease_partial_confirm_target">
+        <item quantity="other">残りの%d曲を「%s」に同期しますか？</item>
+    </plurals>
+    <plurals name="common_selected_count">
+        <item quantity="other">%d件を選択中</item>
+    </plurals>
+    <plurals name="download_selected_count">
+        <item quantity="other">%d曲を選択中</item>
+    </plurals>
+    <plurals name="download_delete_selected_confirm">
+        <item quantity="other">%d曲を削除しますか？この操作は元に戻せません。</item>
+    </plurals>
+</resources>

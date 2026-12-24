@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">App-Symbol</string>
+    <string name="app_icon_search_desc">Symbol für Startbildschirm, Benachrichtigung und Widget</string>
+    <string name="app_icon_change">App-Symbol ändern</string>
+    <string name="app_icon_classic">Klassisch</string>
+    <string name="app_icon_classic_desc">Das Standardsymbol von NeriPlayer</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_sakura_desc">Neris Zeichen auf Kirschblütenrosa</string>
+    <string name="app_icon_minimal">Minimal</string>
+    <string name="app_icon_minimal_desc">Der Buchstabe N auf einer Note</string>
+    <string name="app_icon_wave">Rhythmus</string>
+    <string name="app_icon_wave_desc">Fünf Equalizer-Balken, die ein N bilden</string>
+    <string name="app_icon_ribbon">Schleife</string>
+    <string name="app_icon_ribbon_desc">Neris Schleife mit zwei Play-Tasten als Flügeln</string>
+    <string name="app_icon_gold">Gold</string>
+    <string name="app_icon_gold_desc">Fortschrittsring, Play-Taste und die Katze</string>
+    <string name="app_icon_vinyl">Vinyl</string>
+    <string name="app_icon_vinyl_desc">Eine Platte mit Neri auf dem Etikett</string>
+    <string name="app_icon_cassette">Kassette</string>
+    <string name="app_icon_cassette_desc">Ein altes Band, auf dem die Katze sitzt</string>
+    <string name="app_icon_ink">Hügel</string>
+    <string name="app_icon_ink_desc">Die Katze sieht eine Platte hinter den Hügeln untergehen</string>
+    <string name="app_icon_custom">Eigenes</string>
+    <string name="app_icon_custom_desc">Ein Bild aus deiner Galerie</string>
+    <string name="app_icon_note_preset">Ändert Startbildschirm, Startanimation, Benachrichtigungen und Widgets. Fehlt das Symbol danach, füge es aus der App-Liste neu hinzu.</string>
+    <string name="app_icon_note_custom">Dein Bild erscheint in der App, in Widgets und Teilen-Karten. Android erlaubt es nicht als App-Symbol, du kannst aber eine Verknüpfung damit anlegen.</string>
+    <string name="app_icon_replace_image">Bild ändern</string>
+    <string name="app_icon_add_to_home">Zum Startbildschirm hinzufügen</string>
+    <string name="app_icon_apply">Symbol verwenden</string>
+    <string name="app_icon_in_use">Aktiv</string>
+    <string name="app_icon_applied">App-Symbol geändert</string>
+    <string name="app_icon_launcher_failed">Android hat das Symbol auf dem Startbildschirm nicht geändert. Überall sonst ist es geändert.</string>
+    <string name="app_icon_save_failed">Symbol nicht gespeichert. Versuch es erneut.</string>
+    <string name="app_icon_image_failed">Bild nicht verwendbar. Versuch ein anderes.</string>
+    <string name="app_icon_crop_title">Symbolausschnitt anpassen</string>
+    <string name="app_icon_crop_hint">Ziehen: verschieben, 2 Finger: zoomen</string>
+    <string name="app_icon_crop_confirm">Verwenden</string>
+</resources>

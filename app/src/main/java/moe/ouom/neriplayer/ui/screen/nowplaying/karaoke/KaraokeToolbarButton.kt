@@ -65,8 +65,7 @@ internal fun KaraokeToolbarButton(
     iconSize: Dp,
     activeColor: Color,
     normalColor: Color,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     val controller = remember { Karaoke.controllerOrNull() }
     if (controller == null) {
@@ -89,7 +88,7 @@ internal fun KaraokeToolbarButton(
             activeColor = activeColor,
             normalColor = normalColor,
             modifier = Modifier,
-            enabled = enabled,
+            enabled = true,
             onClick = {
                 val enabling = !state.enabled
                 if (!controller.setEnabled(enabling)) openPanel() else hintVisible = enabling && !state.settings.panelHintSeen

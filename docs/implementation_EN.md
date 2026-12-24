@@ -27,7 +27,7 @@ This document continues from [README_EN.md](../README_EN.md) and covers build ve
 
 ## Module layout
 
-The project owns 15 Android libraries, organized by business domain and registered in [gradle/owned-modules.txt](../gradle/owned-modules.txt).
+The project owns 16 Android libraries, organized by business domain and registered in [gradle/owned-modules.txt](../gradle/owned-modules.txt).
 
 - Top-level domains live under `modules/<domain>`.
 - Playback and downloads are each split into a rules build (`logic`) and a runtime build (`runtime`).
@@ -49,10 +49,11 @@ The project owns 15 Android libraries, organized by business domain and register
 | [`:platform`](../modules/platform/README.md) | Protocols, accounts, caches and business services for Bilibili, NetEase, YouTube and Subsonic music server (preview; not sufficiently tested), plus comments, lyric sources, metadata search, matching, and fallback. |
 | [`:local`](../modules/local/README.md) | Settings, local media/playlists, history/statistics, backups, traffic, storage accounting, scans, cleanup, and Android sync host adapters. |
 | [`:ltwlan`](../modules/ltwlan/README.md) | LAN rooms, BeatSync timing, discovery, permissions, and device media volume. |
+| [`:mod`](../modules/mod/README.md) | Mods: manifests and permissions, the script engine in an isolated process, request and data broker, LX source support, bundled mods. |
 | [`:sync`](../modules/sync/README.md) | GitHub/WebDAV transport, encrypted credential state, sessions, compatible codecs, merges, concurrency protection, and Worker policies. |
 | [`:listentogether`](../modules/listentogether/README.md) | Protocol, HTTP/WebSocket transport, identity rules, sessions, reconnects, controls, and playback synchronization. |
 
-These build units are not counted among the 15 owned libraries:
+These build units are not counted among the 16 owned libraries:
 
 - `:app`: Android entry points, Compose screens and cross-domain assembly.
 - `:ksp-annotations` / `:ksp-processor`: settings metadata generation.
@@ -228,6 +229,14 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Playback state is persisted periodically, restoring the queue and state after a process restart.
 - The player layer handles the sleep timer, fade-in/fade-out, crossfade-next and playback mode recovery.
 - Preemptive audio focus, mixed playback, pause on Bluetooth disconnect and USB exclusive playback take effect early in player startup through playback preference snapshots.
+- With mixed playback off, both the system output and the USB exclusive output pause when another app starts playing. After a short interruption such as a call or a voice message, playback continues, unless the user has pressed pause or play or changed the song in the meantime. Moving the position only changes where it continues.
+
+### Cache for online playback
+
+- A cache key is made of the song, the platform and the quality the user chose. It does not tell which quality was stored; the cache descriptor does. The source switch, the way a stream was obtained and the network type all change the key, so `CompletePlaybackCache` looks for a complete copy of the song under its other keys before going online. A copy below the current quality is used only when there is no network, when no stream can be obtained, or when the platform offers nothing better.
+- Without a login or after a membership ended, the stored audio is a downgraded one. While such a copy plays, `CachedQualityRecheck` asks NetEase or Bilibili at most once a day; once a better quality is confirmed, the next playback fetches it. Prefetching never removes a song that is cached in full.
+- `OtherQualityCacheCleanup` remembers per platform since when the quality has not changed, and after 14 days removes that platform's audio in other qualities. The default quality and a separately chosen mobile data quality both count as in use, and changing the quality starts the count again. It works in the background, at most three songs a minute and one song every five minutes during playback. The song being played and downloaded songs are never touched, and nothing is removed while the cache size is set to 0.
+- Audio in an old cache directory moves to the current one song by song, and the original is deleted only after the copy is complete. Songs that do not fit, are better than the copy already there, or were interrupted stay where they are until the next start.
 
 ### Highlights and music moods
 
@@ -374,6 +383,15 @@ Other lyric sources:
 - Song sharing can produce Xiaomi Super Island URLs.
 - Status-bar lyrics depend on vendor support and target selected devices.
 
+### Side lyrics island
+
+- The island is one way to show floating lyrics. Permission, hiding inside the app and the on/off switch stay in `FloatingLyricsOverlayController`; its window, gestures and drawing live in `lyrics/floating/island/`.
+- CJK characters stand upright one by one. Text that does not fit is split into two even columns, then ends with an ellipsis. A line containing any horizontal letters or digits becomes a horizontal card.
+- The island folds into a thin line when lyrics are unavailable. This automatic state is never saved. During normal playback, a gap shorter than 3 seconds keeps the previous lyric visible. Seeking into a gap folds the island immediately. The line stays hidden until the track has played, then returns even if the track is paused when you leave the app.
+- Word progress shares `calculateLineProgress` with Now Playing. In the background the position is only reported at lyric boundaries, so `LyricClock` extrapolates between reports at the playback speed. Redrawing stops when the island is folded, playback is paused, the line is finished or the screen is off.
+- Background blur uses the system `BackgroundBlurDrawable` and only covers the shape of the island. The public `setBackgroundBlurRadius` needs a `Window`, and `FLAG_BLUR_BEHIND` blurs the whole screen. When the layer is missing or the system turns blur off, the island becomes opaque.
+- An app cannot read what is behind an overlay, so text contrast is calculated for the worst background: sung text keeps at least 4.5:1 on all three materials.
+
 ### NetEase
 
 - **Artist entry points**: search, Home, playlist/album detail pages and Now Playing keep `neteaseArtists` metadata, used to open artist detail pages.
@@ -495,7 +513,7 @@ Recovery and cancellation:
 
 ### Backup
 
-- `BackupManager` supports playlist JSON backup, import and diff analysis.
+- `BackupManager` supports playlist JSON backup and import.
 - Configuration exports exclude login state by default. You can include music-service authorization and GitHub/WebDAV credentials, and optionally encrypt the file with a password.
 - Imports accept legacy plaintext files, and encrypted files require the original password.
 - Files without login state keep the device's existing accounts and sync credentials.

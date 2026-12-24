@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_icon_title">Ikon aplikasi</string>
+    <string name="app_icon_search_desc">Ikon layar utama, notifikasi, dan widget</string>
+    <string name="app_icon_change">Ganti ikon aplikasi</string>
+    <string name="app_icon_classic">Klasik</string>
+    <string name="app_icon_classic_desc">Ikon bawaan NeriPlayer</string>
+    <string name="app_icon_sakura">Sakura</string>
+    <string name="app_icon_sakura_desc">Lambang Neri di latar merah muda sakura</string>
+    <string name="app_icon_minimal">Minimalis</string>
+    <string name="app_icon_minimal_desc">Huruf N yang bertumpu pada not</string>
+    <string name="app_icon_wave">Ritme</string>
+    <string name="app_icon_wave_desc">Lima batang ekualiser membentuk N</string>
+    <string name="app_icon_ribbon">Pita</string>
+    <string name="app_icon_ribbon_desc">Pita Neri, sayapnya sepasang tombol putar</string>
+    <string name="app_icon_gold">Emas</string>
+    <string name="app_icon_gold_desc">Cincin progres, tombol putar, dan si kucing</string>
+    <string name="app_icon_vinyl">Vinil</string>
+    <string name="app_icon_vinyl_desc">Piringan dengan Neri di labelnya</string>
+    <string name="app_icon_cassette">Kaset</string>
+    <string name="app_icon_cassette_desc">Kaset lama dengan kucing duduk di atasnya</string>
+    <string name="app_icon_ink">Bukit</string>
+    <string name="app_icon_ink_desc">Si kucing menonton piringan terbenam di balik bukit</string>
+    <string name="app_icon_custom">Kustom</string>
+    <string name="app_icon_custom_desc">Gambar dari galeri Anda</string>
+    <string name="app_icon_note_preset">Mengubah layar utama, layar pembuka, notifikasi, dan widget. Jika ikon hilang dari layar utama, tambahkan lagi dari daftar aplikasi.</string>
+    <string name="app_icon_note_custom">Gambar Anda dipakai di aplikasi, widget, dan kartu berbagi. Android tidak bisa memakainya sebagai ikon layar utama, tetapi Anda bisa menambahkan pintasan dengannya.</string>
+    <string name="app_icon_replace_image">Ganti gambar</string>
+    <string name="app_icon_add_to_home">Tambahkan ke layar utama</string>
+    <string name="app_icon_apply">Pakai ikon ini</string>
+    <string name="app_icon_in_use">Dipakai</string>
+    <string name="app_icon_applied">Ikon aplikasi diganti</string>
+    <string name="app_icon_launcher_failed">Android tidak mengizinkan ganti ikon layar utama. Di tempat lain sudah berubah.</string>
+    <string name="app_icon_save_failed">Tidak bisa menyimpan ikon. Coba lagi.</string>
+    <string name="app_icon_image_failed">Gambar ini tidak bisa dipakai. Coba yang lain.</string>
+    <string name="app_icon_crop_title">Atur area ikon</string>
+    <string name="app_icon_crop_hint">Seret untuk memindahkan, cubit untuk zoom</string>
+    <string name="app_icon_crop_confirm">Pakai</string>
+</resources>

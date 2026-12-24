@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="music_unknown_artist">Artista sconosciuto</string>
+    <string name="music_get_detail_failed">Impossibile ottenere i dettagli</string>
+    <string name="music_edit_info">Modifica info brano</string>
+    <string name="music_edit_cover">Modifica copertina</string>
+    <string name="music_edit_title">Modifica titolo</string>
+    <string name="music_edit_artist">Modifica artista</string>
+    <string name="music_cover_url">URL copertina</string>
+    <string name="music_cover_url_hint">Inserisci l\'URL dell\'immagine</string>
+    <string name="music_auto_fill">Compila in automatico</string>
+    <string name="music_auto_fill_custom_title">Nome brano personalizzato</string>
+    <string name="music_auto_fill_custom_title_hint">Inserisci il nome per la ricerca automatica</string>
+    <string name="music_save_changes">Salva</string>
+    <string name="music_select_result">Seleziona risultato</string>
+    <string name="music_edit_lyrics">Modifica testo</string>
+    <string name="music_auto_fill_select">Scegli cosa compilare</string>
+    <string name="music_auto_fill_lyrics">Compila testo</string>
+    <string name="music_auto_fill_cover">Compila copertina</string>
+    <string name="music_auto_fill_title">Compila titolo</string>
+    <string name="music_auto_fill_artist">Compila artista</string>
+    <string name="cover_download_unavailable">Nessuna copertina da scaricare</string>
+    <string name="cover_download_success">Copertina salvata: %s</string>
+    <string name="cover_download_failed">Impossibile salvare la copertina: %s</string>
+    <string name="music_cover_import_failed">Impossibile importare l\'immagine</string>
+    <string name="cover_download_permission_required">Concedi il permesso di archiviazione per salvare</string>
+    <string name="cover_preview_unavailable">Nessuna copertina da visualizzare</string>
+    <string name="cover_preview_title">Copertina</string>
+    <string name="cover_preview_image_content_description">Copertina a grandezza piena</string>
+    <string name="cover_preview_image_content_description_named">Copertina di %s a grandezza piena</string>
+    <string name="cover_preview_zoom_hint">Pizzica per zoomare · Trascina per esplorare</string>
+    <string name="cover_preview_zoom_percent">%1$d%%</string>
+    <string name="cover_preview_reset_zoom">Reimposta zoom</string>
+    <string name="music_view_album">Vai all\'album %s</string>
+</resources>

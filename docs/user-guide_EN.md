@@ -8,6 +8,7 @@ The [home page](../README_EN.md) covers downloading the app and getting started.
 - [Features](#features)
 - [Platform support](#platform-support)
 - [Connecting a music server](#connecting-a-music-server)
+- [Using mods](#using-mods)
 - [Sync](#sync)
 - [Listen Together deployment](#listen-together-deployment)
 - [Known issues](#known-issues)
@@ -102,9 +103,16 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 - **Line and word level**: LRC / YRC / TTML with highlighting, translation, transliteration, offset, tap-to-seek, and full-screen lyrics.
 - **Generated word timing**: for Chinese (including Cantonese), English, and Japanese lyrics that only have line times, or no times at all, the app can listen to the song on the device and fill in when each word is sung. Off by default. Turning it on the first time downloads models of about 9 MB from [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3), plus a runtime of about 4 MB if karaoke is not installed; you can also save these files and import them from the device. After that it works offline, and no audio is uploaded.
+- **Always calibrate lyric timing**: once enabled under generated word timing, lyrics that already have word times are also checked against the vocals. When one fixed offset explains the difference, the lyrics are only shifted; otherwise every word is timed again. The original times can be restored at any point.
+- **Line spacing**: set it between 50% and 200% in Settings → Lyrics → Lyrics and fonts. It applies to the player page, full-screen lyrics, and floating lyrics together and leaves the text size unchanged. The side island keeps its own fixed layout.
 - **CC subtitle lyrics**: Bilibili songs can use the video's CC subtitles, with track selection and an auto-generated fallback.
 - **Sources and editing**: automatic source preference (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), plus manual matching and editing.
 - **External output**: floating lyrics, status-bar lyrics, SuperLyric, Lyricon, Bluetooth lyrics, and car display.
+- **Side island**: another way to show floating lyrics, under “Settings → Floating and external lyrics → Display”. Lyrics run down the side of the screen and light up as they are sung; lines without word times advance evenly over the line.
+  - Drag it to change its height or switch sides. Push it into the edge to fold it into a thin line in the cover color, and tap the line to open it again.
+  - Lines containing English or other horizontal scripts are shown upright on a small card instead.
+  - It folds into the thin line during intros, instrumental breaks and songs without lyrics, and opens again at the next line.
+  - On Android 12 and later, with window blur enabled by the system, it uses a glass look that follows the system light or dark mode. When blur is unavailable, for example in battery saver, it falls back to a solid cover color.
 - **ColorOS lock-screen lyrics**: experimental; needs Root or Shizuku and depends on ROM support.
 
 ### 🗂️ Library and local management
@@ -117,6 +125,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Search**: per-platform search, with paging on NetEase Cloud Music, Bilibili, and YouTube Music.
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
+- **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
 - Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.
@@ -128,7 +137,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Custom directory**: SAF directory and filename templates; existing downloads migrate when you switch.
 - **Cache limit**: the audio cache is capped at 1 GB by default.
 - **Keep recent plays**: a 0–1000 track slider keeps recently played songs; the current track is always protected.
-- **Local import cache**: Settings → Storage & Cache → Clear Cache removes extracted covers with no remaining references and temporary scan indexes.
+- **Local import cache**: Settings → Storage and cache → Clear Cache removes extracted covers with no remaining references and temporary scan indexes.
 - **Cover retention**: covers still used by history, statistics, or other records are kept; covers used in the current session are reconsidered after the next cold start.
 
 ### 🔄 Sync, stats, and backup
@@ -149,7 +158,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
-- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme & Display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
+- The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
 
@@ -192,8 +201,8 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### YouTube Music
 
-- Enable international mode in Settings → Language & Content to show YouTube Music recommendations on Home. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
-- You can change the app language at any time. With international mode on, select your content language and region on the same page. Under Content & discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
+- The app uses your SIM card, system language, and time zone to decide whether you are in mainland China. You can also choose under Settings → Language and content → Region. With International selected, Home shows YouTube Music recommendations, and NetEase and Bilibili stay out of the way until you sign in to them. Explore supports songs, videos, artists, albums, featured playlists, and community playlists.
+- You can change the app language at any time. With the region set to International, select your content language and region on the same page. Under Content and discovery, choose how playlists are recommended and whether to hide explicit content or music videos. The globe icon on the international home screen opens this page. Devices with their system region set to mainland China default to Simplified Chinese for the content language and Japan for the content region.
 - Eligible signed-in sessions renew automatically. Account settings show the renewal status. Network settings support HTTP and SOCKS5 proxies and DNS over HTTPS (DoH).
 - Content access is subject to platform rules and account permissions.
 
@@ -228,7 +237,7 @@ When online, tap a desktop-synced Bilibili multipart video in My Favorites or a 
 
 1. Under Settings → Accounts → Music servers, enter a name, address, username, and password, then save once the connection check passes.
 2. Use the server's base address, such as `https://music.example.com:4533/navidrome/`. Ports and reverse-proxy subpaths are fine; leave out `/app/` and `/rest/`.
-3. Open Library → Music servers, pick a profile, and browse or search albums, songs, and artists. Open an artist to see their albums.
+3. Open Library → Music servers, pick a profile, and browse or search albums, songs, artists, playlists, and favorites. Open an artist to see their albums. Playlists include your own and those other users share with you; Favorites are the songs starred on the server.
 4. Switching categories keeps your query; searching inside an album filters only that album. When at least one music server is enabled, you can also use Explore → Music servers to search songs, albums, and artists across servers, browse newest, recently played, and frequently played albums, or play a random song mix.
 5. Play a song, or add it to favorites, the queue, or a local playlist.
 6. Lyrics come from the server's structured lyrics first, then the standard lyrics endpoint; when server lyrics are missing, the player reuses the local-song online lyric matcher while respecting manual edits, explicit clearing, and lyric-source preferences. Matches stay in the client without modifying server files.
@@ -250,6 +259,49 @@ See the [API contract](./music-server-api.md) for protocol and client behavior (
 
 ---
 
+## Using mods
+
+A mod is a single `.js` file. It can add a music source, change backgrounds and icons, add visual effects, and rewrite lyrics or app texts. Find them under Settings → Mods.
+
+**Bundled mods**
+
+They come with the app. LX Music sources and Festivals are on by default, the others are off:
+
+- **LX Music sources**: open its page to import custom source scripts for LX Music from a file or a link. Explore then gets a tab named after the script, where you can search the platforms it supports. The app ships no source scripts and recommends none
+- **Festivals**: on a festival the navigation icons change, a small ornament appears next to the Home title, and the greeting follows. Ordinary days look as usual. To keep the look of one festival all year, choose it under Always show
+- **Snowfall, Aurora** and others: an effect or a different background for the player page, with sliders for amount, color and so on
+
+**Installing a mod someone else wrote**
+
+1. Choose From a file or From a link.
+2. The sheet lists every permission it asks for and every website it can reach. Go through them and turn off what you do not want to give.
+3. Tap Install. You can change permissions, disable or uninstall the mod on its page at any time.
+
+If an update asks for more permissions, it waits for your answer first.
+
+While you use a mod and it needs a permission that is off, the app asks whether to allow it. After refusing twice you can also choose "Don't ask again". To be asked again, open the page of the mod and tap "Ask again".
+
+**How to judge a mod**
+
+- A mod that only changes the look does not need network access. If it asks for it, find out why
+- "Any website" means it can send whatever it receives anywhere. LX scripts all need this by design, so import only those you trust
+- Mods never see your sign-in details on other platforms and cannot read files on your phone. See the [security notes](./mod/security_EN.md) for details
+- To see what a mod has done since you installed it, open **Activity** on its page. It lists the sites it reached, the playlists it changed and what was refused, in order of time
+
+**Ordering sources**
+
+Long-press a source tab in Explore and drag it to change the order. Several mod sources can be ordered the same way. Explore opens on the first one. The same order is under Settings → Home & startup → Explore source order.
+
+**Editing the source**
+
+Every mod's page can open its source for editing, and changes apply as soon as you save. Bundled mods can be restored to the original. To write one from scratch, tap **New mod**. It guides you from the first choice to the finished mod, and an AI can write it for you, see [Writing mods on the phone](./mod/editor_EN.md). The full reference is in the [developer docs](./mod/README_EN.md).
+
+**When something goes wrong**
+
+A mod that fails three times is turned off, and its page shows why. If the app cannot start, it enters safe mode, where one button disables all mods.
+
+---
+
 ## Sync
 
 NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remote file. Repositories created in-app are private by default, and you can also attach an existing one.
@@ -258,7 +310,7 @@ NeriPlayer can sync metadata to **your own** GitHub repository or a WebDAV remot
 
 ### Usage
 
-1. Open Settings → Backup & Restore.
+1. Open Settings → Backup and restore.
 2. For GitHub, create a Personal Access Token with the `repo` scope.
 3. Validate the token, then create the default private repository or attach an existing one.
 4. Enable automatic sync, or tap Sync now.

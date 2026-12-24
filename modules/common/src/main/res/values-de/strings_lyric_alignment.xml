@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_lyric_word_alignment">Songtexte wortweise synchronisieren</string>
+    <string name="settings_lyric_word_alignment_desc">Hört den Song auf dem Gerät und taktet jedes Wort. Modell wird einmal geladen. Streaming braucht etwas mehr Daten.</string>
+    <string name="settings_lyric_always_calibrate">Wort-Timing immer kalibrieren</string>
+    <string name="settings_lyric_always_calibrate_desc">Prüft auch Songtexte mit Wort-Timing. Gleichmäßiger Versatz verschiebt nur die Zeilen, ungleichmäßiger taktet jedes Wort neu.</string>
+    <string name="lyric_word_alignment_ready">Songs ohne Wort-Timing werden beim Abspielen bearbeitet</string>
+    <string name="lyric_word_alignment_ready_always">Songs werden beim Abspielen kalibriert</string>
+    <string name="lyric_word_alignment_waiting">Startet, sobald der Song geladen ist</string>
+    <string name="lyric_word_alignment_listening">Song wird angehört %1$d %%</string>
+    <string name="lyric_word_alignment_reading">Song wird geladen</string>
+    <string name="lyric_word_alignment_done">%1$d von %2$d Zeilen zugeordnet</string>
+    <string name="lyric_word_alignment_native">Dieser Songtext hat schon Wort-Timing</string>
+    <string name="lyric_word_alignment_no_lyrics">Kein Songtext zu diesem Song</string>
+    <string name="lyric_word_alignment_no_match">Songtext passt nicht zu dieser Aufnahme</string>
+    <string name="lyric_word_alignment_language">Für chinesische, englische und japanische Songtexte</string>
+    <string name="lyric_word_alignment_failed">Audio nicht lesbar. Songtext unverändert.</string>
+    <string name="lyric_word_alignment_device">Auf diesem Gerät nicht unterstützt</string>
+    <string name="lyric_word_alignment_not_published">Modell noch nicht verfügbar. Du kannst es aus Dateien importieren.</string>
+    <string name="lyric_word_alignment_installed">Das installierte Modell belegt noch Speicher</string>
+    <string name="lyric_word_alignment_recalibrate">Nach Gesang neu kalibrieren</string>
+    <string name="lyric_word_alignment_restore">Original verwenden</string>
+    <string name="lyric_word_alignment_recalibrated">An den Gesang angepasst. %1$d von %2$d Zeilen aktualisiert.</string>
+    <string name="lyric_word_alignment_shifted">An den Gesang verschoben. Das Wort-Timing bleibt gleich.</string>
+    <string name="lyric_offset_calibrate">Kalibrieren</string>
+    <string name="lyric_offset_calibrate_desc">Hört den Song und passt den Songtext an</string>
+    <string name="lyric_offset_calibrate_model">Zuerst muss das Hörmodell geladen werden</string>
+    <string name="lyric_offset_calibrated">Synchron mit dem Gesang</string>
+    <string name="lyric_offset_uneven">Ein Versatz reicht hier nicht. Versuch oben wortgenauen Songtext.</string>
+    <string name="lyric_offset_no_match">Songtext passt nicht zur Aufnahme. Nichts geändert.</string>
+    <string name="lyric_offset_failed">Audio nicht lesbar, nichts geändert</string>
+</resources>

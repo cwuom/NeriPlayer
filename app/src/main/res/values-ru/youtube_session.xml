@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_session_disabled">Приостановлено, пока YouTube Music выключен</string>
+    <string name="youtube_session_incomplete">Данные входа неполные. Войдите в браузере снова.</string>
+    <string name="youtube_session_waiting">Продлевается автоматически. Первая проверка впереди.</string>
+    <string name="youtube_session_checked">Продлевается автоматически. Проверено: %1$s</string>
+    <string name="youtube_session_failed">Проверка не удалась (%1$s). Будет повтор. Если повторяется, войдите снова.</string>
+</resources>

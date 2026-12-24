@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="toast_copied">Copié</string>
+    <string name="toast_copy_truncated">Contenu trop long : copie partielle</string>
+    <string name="toast_copy_failed">Impossible de copier dans le presse-papiers</string>
+    <string name="error_cannot_open_output">Impossible d’ouvrir le flux de sortie</string>
+    <string name="error_no_play_url">URL de lecture introuvable</string>
+    <string name="toast_cache_clear_error">Erreur d’effacement : %s</string>
+    <string name="toast_playback_stopped">Plusieurs titres en échec, lecture arrêtée</string>
+    <string name="toast_save_failed">Non enregistré : %s</string>
+    <string name="snackbar_cookie_empty">Aucun cookie. Êtes-vous connecté ?</string>
+    <string name="snackbar_read_failed">Échec de lecture : %s</string>
+    <string name="error_bilibili_search">Échec de la recherche Bilibili : %s</string>
+    <string name="error_netease_search">Échec de la recherche NetEase : %s</string>
+    <string name="error_netease_risk_control">NetEase exige une vérification (%1$d). Coupez proxy ou VPN, ou utilisez un réseau en Chine continentale. Se connecter aide aussi.</string>
+    <string name="error_netease_throttled">Trop de requêtes (%1$d). Réessayez plus tard</string>
+    <string name="error_netease_api_code">Le serveur a renvoyé l’erreur %1$d</string>
+    <string name="error_youtube_search">Échec de la recherche YouTube : %s</string>
+    <string name="error_link_recognition">Échec de la reconnaissance du lien : %s</string>
+    <string name="error_load_playlist">Playlist non chargée : %s</string>
+    <string name="error_search_failed">Échec de la recherche : %s</string>
+    <string name="error_get_user_id">ID utilisateur introuvable. Importez le cookie complet, avec DedeUserID, ou reconnectez-vous.</string>
+    <string name="error_api_code">L’API a renvoyé le code d’erreur=%d</string>
+    <string name="error_missing_node">Nœud %s manquant</string>
+    <string name="exception_title">Erreur de l’application</string>
+    <string name="exception_occurred">Une exception s’est produite :</string>
+    <string name="exception_source">Source : %s</string>
+    <string name="exception_type">Type : %s</string>
+    <string name="exception_message">Message : %s</string>
+    <string name="exception_no_detail">Aucun détail</string>
+    <string name="exception_logged">Erreur détaillée enregistrée dans le journal.</string>
+    <string name="exception_contact">Si cela persiste, redémarrez l’appli ou contactez le développeur.</string>
+    <string name="error_no_app_for_action">Aucune appli ne peut effectuer cette action</string>
+</resources>

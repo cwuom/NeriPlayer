@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="traffic_risk_download_batch_message">
+        <item quantity="one">Du nutzt %1$s. Der Download von %2$d Song kann viel Datenvolumen verbrauchen.</item>
+        <item quantity="other">Du nutzt %1$s. Der Download von %2$d Songs kann viel Datenvolumen verbrauchen.</item>
+    </plurals>
+    <plurals name="mobile_data_download_interruption_message">
+        <item quantity="one">Du nutzt jetzt %1$s. %2$d Download wartet auf WLAN.</item>
+        <item quantity="other">Du nutzt jetzt %1$s. %2$d Downloads warten auf WLAN.</item>
+    </plurals>
+</resources>

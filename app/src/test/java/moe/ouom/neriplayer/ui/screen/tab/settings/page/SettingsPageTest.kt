@@ -94,7 +94,10 @@ class SettingsPageTest {
             SettingsCard.LyricsSource,
             "setting:prefer_word_timed_lyrics", "setting:default_lyric_source", "setting:amll_lyrics_enabled"
         )
-        assertCard(SettingsCard.AiWordAlignment, "setting:lyric_word_alignment_enabled")
+        assertCard(
+            SettingsCard.AiWordAlignment,
+            "setting:lyric_word_alignment_enabled", "setting:lyric_word_alignment_always_calibrate"
+        )
         assertCard(SettingsCard.LyricSourceOffsets, "setting:cloud_music_lyric_default_offset_ms")
     }
     @Test
@@ -103,6 +106,7 @@ class SettingsPageTest {
             "show_lyric_translation",
             "lyric_translation_use_phonetic",
             "lyric_font_scale",
+            "lyric_line_spacing_scale",
             "nowplaying_cover_lyric_font_scale",
             "nowplaying_cover_translation_font_scale",
             "lyrics_page_lyric_font_scale",
@@ -333,6 +337,7 @@ class SettingsPageTest {
         assertCard(SettingsCard.HomeStart, "setting:default_start_destination")
         assertCard(SettingsCard.HomeSections, "setting:home_card_radar")
         assertCard(SettingsCard.HomeLibrary, "setting:library_tab_order")
+        assertCard(SettingsCard.HomeExplore, "setting:explore_source_order")
         assertCard(SettingsCard.NowPlayingProgress, "setting:nowplaying_progress_show_audio_spec")
         assertCard(SettingsCard.NowPlayingCover, "setting:nowplaying_song_title_marquee_enabled")
         assertCard(
@@ -350,6 +355,7 @@ class SettingsPageTest {
         listOf(
             "setting:show_lyric_translation",
             "setting:lyric_translation_use_phonetic",
+            "setting:lyric_line_spacing_scale",
             "setting:nowplaying_cover_lyric_font_scale",
             "setting:lyrics_page_lyric_font_scale",
             "setting:lyrics_page_translation_font_scale"

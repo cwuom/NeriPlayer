@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_cover_file_name">%1$s - %2$s 封面</string>
+    <string name="media_folder_persist_permission_failed">目錄永久授權失敗，匯入的歌曲在應用程式重新啟動後可能無法存取</string>
+    <string name="media_favorite_netease_album">網易雲專輯</string>
+    <string name="media_follow_load_failed">無法載入本機收藏</string>
+    <string name="media_follow_save_failed">無法儲存本機追蹤</string>
+    <string name="storage_permission_lost_title">儲存空間存取授權已失效</string>
+    <string name="storage_permission_lost_download_streaming">下載目錄的存取授權已失效，已下載的歌曲暫時改為線上播放。重新授權同一目錄即可恢復本機播放。</string>
+    <string name="storage_permission_lost_download_check">下載目錄無法存取，可能是存取授權已失效。已下載的歌曲會改為線上播放，新的下載也可能失敗，請重新授權該目錄。</string>
+    <string name="storage_permission_lost_local_streaming">歌曲所在目錄的存取授權已失效，已改為線上播放。重新授權該目錄即可恢復本機播放。</string>
+    <string name="storage_permission_lost_local_skipped">歌曲所在目錄的存取授權已失效，無法讀取的歌曲已被跳過。重新授權該目錄後即可繼續播放。</string>
+    <string name="storage_permission_lost_directory">目錄：%1$s</string>
+    <string name="storage_permission_lost_reimport_hint">這首歌不是透過授權目錄匯入的，請在本機音樂中重新匯入。</string>
+    <string name="storage_permission_lost_skipped_notice">目錄授權已失效，已跳過無法讀取的歌曲</string>
+    <string name="storage_permission_reauthorize">重新授權</string>
+    <string name="storage_permission_later">稍後</string>
+    <string name="storage_permission_restored">授權已恢復</string>
+    <string name="storage_permission_mismatch">所選目錄與原目錄不一致，請選擇原目錄</string>
+    <string name="storage_permission_restore_failed">授權未能恢復，請重新選擇原目錄後重試</string>
+</resources>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="youtube_tracks_filtered">Le impostazioni dei contenuti nascondono tutti i brani</string>
+    <string name="youtube_tracks_empty">Nessun brano in questa raccolta</string>
+</resources>

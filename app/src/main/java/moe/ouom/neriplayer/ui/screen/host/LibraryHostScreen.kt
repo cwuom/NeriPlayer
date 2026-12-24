@@ -79,9 +79,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.core.di.AppContainer
-import androidx.compose.runtime.CompositionLocalProvider
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryDetailScene
-import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
@@ -97,6 +95,8 @@ import moe.ouom.neriplayer.ui.util.SAVED_TYPE_KEY
 import moe.ouom.neriplayer.ui.util.toSaveMap
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum as MusicServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist as MusicServerArtist
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.source.ModPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
@@ -137,14 +137,19 @@ sealed class LibrarySelectedItem : Parcelable {
         val name: String,
         val artist: String,
         val coverUrl: String?,
-        val songCount: Int
+        val songCount: Int,
+        val playlist: Boolean = false
     ) : LibrarySelectedItem() {
-        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount)
+        constructor(album: MusicServerAlbum) : this(
+            album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount, album.playlist
+        )
+
+        fun summary() = MusicServerAlbum(profileId, albumId, name, artist, coverUrl, songCount, playlist)
 
         override fun saveState() = hashMapOf(
             SAVED_TYPE_KEY to "serverAlbum", "profileId" to profileId, "albumId" to albumId,
             "name" to name, "artist" to artist, "coverUrl" to coverUrl, "songCount" to songCount
-        )
+        ).apply { if (playlist) put("playlist", true) }
     }
     @Parcelize
     data class ServerArtist(
@@ -161,6 +166,25 @@ sealed class LibrarySelectedItem : Parcelable {
             SAVED_TYPE_KEY to "serverArtist", "profileId" to profileId, "artistId" to artistId,
             "name" to name, "coverUrl" to coverUrl, "albumCount" to albumCount
         ).apply { fallbackCoverUrl?.let { put("fallbackCoverUrl", it) } }
+    }
+    @Parcelize
+    data class ModSongs(
+        val modId: String,
+        val playlistId: String,
+        val title: String,
+        val description: String,
+        val coverUrl: String?,
+        val editable: Boolean
+    ) : LibrarySelectedItem() {
+        constructor(playlist: ModPlaylist) :
+            this(playlist.modId, playlist.id, playlist.title, playlist.description, playlist.coverUrl, playlist.editable)
+
+        fun playlist() = ModPlaylist(modId, playlistId, title, description, coverUrl, editable = editable)
+
+        override fun saveState() = hashMapOf(
+            SAVED_TYPE_KEY to "modPlaylist", "modId" to modId, "playlistId" to playlistId,
+            "title" to title, "description" to description, "coverUrl" to coverUrl, "editable" to editable
+        )
     }
     @Parcelize
     data class Hot(val monthly: Boolean) : LibrarySelectedItem() {
@@ -525,7 +549,7 @@ internal fun LibraryHostScreen(
                                 )
                         ) {
                             libraryStateHolder.SaveableStateProvider("library_screen") {
-                                CompositionLocalProvider(LocalLocalLibraryBrowser provides localLibraryBrowser { item ->
+                                LibraryBrowserProviders({ item ->
                                     captureLibraryScrollPosition(LibraryScrollSource.Local)
                                     openLibrarySelectedItem(item)
                                 }) {
@@ -543,9 +567,7 @@ internal fun LibraryHostScreen(
                             onTabChange = { selectedTab = it },
                             onServerAlbumClick = { album ->
                                 skipDetailCloseAnimation = false
-                                openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(
-                                    album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount
-                                ))
+                                openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(album))
                             },
                             onServerArtistClick = { artist ->
                                 skipDetailCloseAnimation = false
@@ -749,14 +771,11 @@ internal fun LibraryHostScreen(
                                 )
                             }
 
-                        is LibrarySelectedItem.ServerAlbum -> {
-                            ServerAlbumDetailScreen(
-                                album = current.summary(),
-                                onBack = { closeSelectedDetail() },
-                                onSongClick = onSongClick,
-                                offlineMode = offlineMode
-                            )
-                        }
+                        is LibrarySelectedItem.ServerAlbum ->
+                            ServerAlbumDetailScreen(current.summary(), { closeSelectedDetail() }, onSongClick, offlineMode)
+
+                        is LibrarySelectedItem.ModSongs ->
+                            ModPlaylistDetailScreen(current.playlist(), { closeSelectedDetail() }, onSongClick, offlineMode)
 
                         is LibrarySelectedItem.ServerArtist -> {
                             libraryStateHolder.SaveableStateProvider(serverArtistDetailKey(current.summary())) {
@@ -765,9 +784,7 @@ internal fun LibraryHostScreen(
                                     onBack = { closeSelectedDetail() },
                                     onAlbumClick = { album ->
                                         creatorParents = creatorParents + current
-                                        openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(
-                                            album.profileId, album.id, album.name, album.artist, album.coverUrl, album.songCount
-                                        ))
+                                        openLibrarySelectedItem(LibrarySelectedItem.ServerAlbum(album))
                                     },
                                     offlineMode = offlineMode
                                 )

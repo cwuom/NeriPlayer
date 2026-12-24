@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.core.player
  */
 
 import moe.ouom.neriplayer.core.player.host.settingsRepo
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lifecycle.NeteaseInputFormat
 import moe.ouom.neriplayer.core.player.lifecycle.settings.CacheAndQualitySettingsObservers
 import moe.ouom.neriplayer.core.player.lifecycle.settings.LyricSettingsObservers
@@ -352,8 +353,6 @@ object PlayerManager {
     val currentAudioDeviceFlow: StateFlow<AudioDevice?> = nowPlaying.currentAudioDevice
     val externalBluetoothLyricLineFlow: StateFlow<String?>
         get() = externalLyricOutput.lyricLine
-    val floatingTranslatedLyricLineFlow: StateFlow<String?>
-        get() = externalLyricOutput.translatedLyricLine
     internal val externalBluetoothLyricPayloadFlow: StateFlow<ExternalBluetoothLyricPayload>
         get() = externalLyricOutput.payload
     internal val colorOsLyricTimelineFlow: StateFlow<ColorOsLyricTimeline?>
@@ -406,8 +405,6 @@ object PlayerManager {
     internal val playbackAttempt = PlaybackAttemptOwner(storageCachePlaybackLock, SystemClock::elapsedRealtime)
     internal val playbackRequestToken: Long
         get() = playbackAttempt.requestToken
-    val pendingMediaLoadFlow: StateFlow<Boolean>
-        get() = playbackAttempt.pendingMediaLoad
     internal val playbackRuntimeWatchdog = PlaybackRuntimeWatchdog(
         PlayerManagerRuntimeWatchdogPort,
         playbackAttempt,
@@ -477,6 +474,8 @@ object PlayerManager {
     private val localAssetsOwner = PlayerManagerPersistenceWiring.createLocalSongAssetWriter(engine, runtimeSession, nowPlaying, queueStore, playbackResume, playbackAttempt, metadataPublication, mutations, localMetadataBaseline)
     internal val localAssets get() = localAssetsOwner
     private val customMetadata = PlayerManagerPersistenceWiring.createSongCustomMetadata(engine, nowPlaying, queueStore, metadataPublication, localAssets, mutations, localMetadataBaseline)
+    /** 歌单批量补全歌名、封面和歌词时，保存每一首都走这里 */
+    val songCompletion = PlayerManagerPersistenceWiring.createSongCompletionWriter(nowPlaying, queueStore, metadataPublication, mutations)
     private val lyricPersistenceOwner = PlayerManagerPersistenceWiring.createSongLyricPersistence(engine, runtimeSession, nowPlaying, queueStore, statePersistence, localAssets, mutations, localMetadataBaseline)
     internal val lyricPersistence get() = lyricPersistenceOwner
     private val dlnaPlaybackOwner = PlayerManagerPersistenceWiring.createDlnaPlaybackBridge(engine, runtimeSession, nowPlaying, queueStore, playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, externalLyricOutput, statePersistence)
@@ -569,7 +568,7 @@ object PlayerManager {
         neteaseInputFormat, nowPlaying, queueStore, queueSessionBindings, localPlaylists, dlnaPlayback, externalLyricOutput,
         lyricSettingsObservers, platformPlayHistoryObserver, cacheAndQualitySettingsObservers, playbackBehaviorSettingsObservers,
         soundSettingsObservers, outputSettings, lyricPersistence, statePersistence, statePersistenceCoordinator,
-        statePersistenceWriter, statePersistClock, playbackProgressOwner, urlRefresh
+        statePersistenceWriter, statePersistClock, playbackProgressOwner, urlRefresh, playbackStatus, storageCacheMaintenance
     )
     private val playerRelease = PlayerManagerLifecycleWiring.createRelease(
         engine, runtimeSession, nowPlaying, queueStore, playerPreferences, playbackProgressOwner, playbackResume, playbackVolume,
@@ -840,15 +839,19 @@ object PlayerManager {
         return true
     }
 
-    fun beginUsbExclusiveToggleTransitionFromUi(targetEnabled: Boolean): Boolean {
+    /** [resumePlayback] 只对关闭生效：系统输出接管后从原位置接着播，而不是停在暂停 */
+    fun beginUsbExclusiveToggleTransitionFromUi(targetEnabled: Boolean, resumePlayback: Boolean = false): Boolean {
         if (usbRouteTransitionOwner.toggleActive) {
             rejectUsbExclusiveToggleControl()
             return false
         }
-        usbRouteTransitionOwner.beginUiToggle(targetEnabled)
+        usbRouteTransitionOwner.beginUiToggle(targetEnabled, resumePlayback)
         markUsbExclusivePlaybackPreparing(true, usbRouteTransitionOwner.toggleReason)
         return true
     }
+
+    /** 独占已经在别处开始关闭时，让那次关闭完成后接着播；没有进行中的关闭则返回 false */
+    fun resumeWhenUsbExclusiveDisableCompletes(): Boolean = usbRouteTransitionOwner.joinDisableWithResume()
 
     internal fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean {
         if (commandSource != PlaybackCommandSource.LOCAL) return false
@@ -1225,33 +1228,28 @@ object PlayerManager {
     internal fun handleTrackEndedIfNeeded(source: String) =
         queueNavigation.handleTrackEndedIfNeededImpl(source)
 
-    internal fun flushPlaybackStatsBlocking(
-        reason: String,
-        stopTracking: Boolean = false
-    ) = playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
+    internal fun flushPlaybackStatsBlocking(reason: String, stopTracking: Boolean = false) =
+        playbackStatsOwner.flushBlocking(reason, stopTracking, writesEnabled = initialized)
 
-    fun flushPlaybackStatsAsync(
-        reason: String,
-        stopTracking: Boolean = false
-    ) = playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
+    fun flushPlaybackStatsAsync(reason: String, stopTracking: Boolean = false) =
+        playbackStatsOwner.flushAsync(reason, stopTracking, writesEnabled = initialized)
 
     fun playPlaylist(
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource)
+    ) {
+        playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex, commandSource)
+    }
 
     fun playLocalPlaylist(
         playlistId: Long,
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ): Unit = playbackStartCommands.playPlaylistImpl(
-        songs = songs,
-        startIndex = startIndex,
-        commandSource = commandSource,
-        localPlaylistId = playlistId
-    )
+    ) {
+        playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource, localPlaylistId = playlistId)
+    }
 
     fun playBiliVideoParts(videoInfo: VideoBasicInfo, startIndex: Int, coverUrl: String) =
         playbackStartCommands.playBiliVideoPartsImpl(videoInfo, startIndex, coverUrl)
@@ -1271,10 +1269,8 @@ object PlayerManager {
     fun play(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         playbackTransport.playImpl(commandSource)
 
-    fun pause(
-        forcePersist: Boolean = false,
-        commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = playbackTransport.pauseImpl(forcePersist, commandSource)
+    fun pause(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
+        playbackTransport.pauseImpl(forcePersist, commandSource)
 
     fun togglePlayPause() = playbackTransport.togglePlayPauseImpl()
 
@@ -1305,10 +1301,8 @@ object PlayerManager {
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
     ) = queueNavigation.setShuffleImpl(enabled, commandSource)
 
-    fun applyListenTogetherPlaybackMode(
-        repeatMode: Int?,
-        shuffleEnabled: Boolean?
-    ) = queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
+    fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) =
+        queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
 
     internal fun stopProgressUpdates() = progressUpdates.stopProgressUpdatesImpl()
 
@@ -1481,16 +1475,12 @@ object PlayerManager {
         lyricPersistence.updateSongLyricsImpl(songToUpdate, newLyrics)
 
     @Suppress("unused")
-    suspend fun updateSongTranslatedLyrics(
-        songToUpdate: SongItem,
-        newTranslatedLyrics: String?
-    ): Boolean = lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
+    suspend fun updateSongTranslatedLyrics(songToUpdate: SongItem, newTranslatedLyrics: String?): Boolean =
+        lyricPersistence.updateSongTranslatedLyricsImpl(songToUpdate, newTranslatedLyrics)
 
     /** 批量嵌入词图专用：文件写入可与其他歌曲并行，只有状态发布进入元数据锁 */
-    suspend fun embedLocalSongAssets(
-        song: SongItem,
-        embedding: LocalSongAssetEmbedding
-    ): LocalMediaMetadataWriteOutcome = localAssets.embedLocalSongAssetsImpl(song, embedding)
+    suspend fun embedLocalSongAssets(song: SongItem, embedding: LocalSongAssetEmbedding): LocalMediaMetadataWriteOutcome =
+        localAssets.embedLocalSongAssetsImpl(song, embedding)
 
     suspend fun updateSongLyricsAndTranslation(
         songToUpdate: SongItem,

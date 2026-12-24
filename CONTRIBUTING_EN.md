@@ -24,8 +24,9 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 | --- | --- |
 | [README](README_EN.md) | The home page for everyday users: installing, first steps, main features, and common questions. Write it for people without a technical background and keep details in the user guide. |
 | [User guide](docs/user-guide_EN.md) | Every feature in detail: platform support, music servers, sync, known issues, privacy, and other ways to install. |
-| [Implementation notes](docs/implementation_EN.md) | Build versions, the 15 owned libraries, entry points and navigation, playback and caching, data sources, downloads and backup. |
+| [Implementation notes](docs/implementation_EN.md) | Build versions, the 16 owned libraries, entry points and navigation, playback and caching, data sources, downloads and backup. |
 | [Architecture quick reference](docs/architecture/README_EN.md) | One page for maintainers and AI agents: where a change goes, checks from fastest to slowest, merge-conflict conventions. Generated [module graph](docs/architecture/module-graph.md). |
+| [Writing mods](docs/mod/README_EN.md) | Mod scripts: API, examples, security template and compatibility rules. The [design notes](docs/architecture/mod-system_EN.md) are for changing the mod system itself. |
 | [Contribution guide](CONTRIBUTING_EN.md) | For developers: module boundaries, extension paths, tests, PR requirements. |
 | [Kotlin helpers](docs/kotlin-helpers_EN.md) | Usage and boundaries of helpers for request generations, units, player reads, and coroutine results. |
 | [Music server API](docs/music-server-api.md) | **Preview feature, not sufficiently tested.** HTTP endpoints, authentication, source identity, and cache contracts (Chinese). |
@@ -200,7 +201,7 @@ In-app updates read GitHub Releases only: Release uses `releases/latest`, Nightl
 
 The [implementation notes](docs/implementation_EN.md#module-layout) hold the complete module map.
 
-- `gradle/owned-modules.txt` registers all 15 owned libraries. Builds, lint, and structure checks read the same registry.
+- `gradle/owned-modules.txt` registers all 16 owned libraries. Builds, lint, and structure checks read the same registry.
 - Coverage is collected only for libraries with Kotlin / Java production sources.
 - `:native` uses independent host tests and four-ABI compilation.
 - Top-level directories express business domains, and remote sources are consolidated in `:platform`.
@@ -240,7 +241,7 @@ Library responsibilities:
   - Host interfaces provide playback, resources, and Android services.
 - **LAN Listen Together**: `:ltwlan` owns room discovery, audio sharing, and BeatSync scheduling.
 - **App and tooling**: `:app` owns Android entry points, Compose screens, and dependency assembly.
-  - KSP tools, the upstream lyrics submodule, `build-logic`, and the Listen Together server are outside the 15-library count.
+  - KSP tools, the upstream lyrics submodule, `build-logic`, and the Listen Together server are outside the 16-library count.
   - The vendored Miuix source and docs tree is outside the app build.
   - `:baselineprofile`, the test module for Baseline Profile generation and startup benchmarks, is outside the count as well.
 
@@ -304,7 +305,6 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `LyricShareSheet.kt` handles lyric line selection, copy, song sharing, and lyric card generation.
 - LRC / YRC / TTML parsing and translation alignment live in the `lyrics.parser` package of `modules/lyrics`.
 - Shared lyric data lives in the `lyrics` package of `:model`.
-- The old `AppleMusicLyric` name exists only as an `@Deprecated` wrapper in `ui/component/LyricsCompatibility.kt`. New code uses `SyncedLyricsView`.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/component/control/`**
 
@@ -317,7 +317,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `NeriMiniPlayer.kt` handles the bottom Mini Player, play / pause, and horizontal swipe to change tracks.
 - The sleep-timer sheet lives in the same directory.
 - The audio effects and speed settings page is in `ui/screen/tab/settings/audio/`.
-- Same-named files in the `ui/component/` root are legacy package entry points. Put new implementations in responsibility subpackages such as `lyrics/`, `playback/`, `download/`, and `navigation/`.
+- Put new UI components in responsibility subpackages of `ui/component/` such as `lyrics/`, `playback/`, `download/`, and `navigation/`, not in its root.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/tab/library/`**
 
@@ -325,7 +325,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - Local content switches between playlists and artists.
   - Favorites shows playlists, followed artists, and Hot playlists.
   - It provides the self-hosted music server entry (preview).
-- `LocalArtistLibraryGrid.kt` shows the local artist grid, empty state, and artist cards.
+- `LocalArtistLibrarySection.kt` shows the local artist section, and `LocalArtistGridCard.kt` is the artist card.
 
 **`app/src/main/java/moe/ouom/neriplayer/ui/screen/playlist/`**
 
@@ -336,6 +336,12 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
   - File writes run in parallel outside the global metadata lock, and writes to the same file are queued per target by the local media layer.
   - Under the lock, lyric and artwork fields are merged into the latest copy only.
   - `LocalCurationPolicy` holds the unit-tested planning, auto-selection, and size estimation rules.
+- `completion/` fills in titles, covers, and lyrics of online songs in batches, mainly for Bilibili songs.
+  - `SongCompletionCoordinator` owns the process-wide session and reaches the network, word timing, and saving through `SongCompletionPorts`. Nothing is written before the user confirms.
+  - `SongCompletionPolicy` holds the unit-tested rules for scope, missing parts, and auto-selection.
+  - Video title reading and candidate lookup live in `platform/completion/` of `:platform`.
+  - Platform playlists have no local copy, so `OnlineSongInfoStore` in `:local` keeps the chosen titles and covers on the device.
+  - `PlaylistCurationEntry` is the entry shared by all playlist pages: local files go to `curation/`, online songs go to `completion/`, and a chooser appears when a list has both.
 - File-side embedded asset inspection, artwork compression, folder artwork lookup, and media write consent live in `data/local/media/curation/` of `modules/local`.
 - Timeline, live-version, and LRC tag weighting live in `LyricMatchSupplementalSignals.kt` of `:platform`.
 
@@ -352,7 +358,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - First-run onboarding, in order: language, UI style, a motion preset recommended for the device, terms and privacy, platform accounts, playback-source fallback, permission guidance, playback controls, lyrics, personalization, GitHub / WebDAV sync, and a feature guide.
 - Platform account and sync sessions are created only after the terms are accepted; sign-in state is not read before that.
 - The live previews in the playback-controls and lyrics steps reuse the real `AppNowPlayingOverlay`, `NowPlayingScreen`, and `LyricsScreen`. `StartupPreviewPlaybackSource` plays an in-memory demo song and never touches the real player, queue, history, or audio focus.
-- The Now Playing and lyrics screens read and drive playback through `LocalNowPlayingPlaybackSource`; the default implementation forwards to `PlayerManager`. Add new playback reads or actions for these screens to that interface instead of calling `PlayerManager` from the screen. Entry points that change real data (queue, sleep timer, volume, add to playlist, comments, more options, lyric sharing) are gated by `secondaryActionsEnabled`.
+- The Now Playing and lyrics screens read and drive playback through `LocalNowPlayingPlaybackSource`; the default implementation forwards to `PlayerManager`. Add new playback reads or actions for these screens to that interface instead of calling `PlayerManager` from the screen. Entry points that change real data (queue, sleep timer, volume, add to playlist, comments, more options, lyric sharing) are gated by `secondaryActionsEnabled`. Every button of the demo player still responds to taps: the lyrics button switches pages as usual, the heart toggles in memory only, and the others use `rememberPreviewNotice` to say that they work once setup is finished.
 
 **`modules/platform/src/main/java/moe/ouom/neriplayer/platform/`**
 
@@ -554,7 +560,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 #### Home, search, and platforms
 
 - `Explore` combines NetEase curated playlists, YouTube Music playlists, and platform-specific NetEase / Bilibili / YouTube Music search. It does not do mixed search.
-- In the default Chinese mode, `Home` shows local continue-listening, all available NetEase recommendation sources, and Radar playlists. International mode prioritizes YouTube Music home shelves.
+- With the region set to mainland China, `Home` shows local continue-listening, all available NetEase recommendation sources, and Radar playlists. With the International region it prioritizes YouTube Music home shelves.
 - The QQ Music entry in `Library` is still a placeholder.
 - Local artist categories are aggregated from the display artists of imported or saved local songs. They are not an online artist directory.
 - NetEase artist detail depends on NetEase artist metadata and endpoints.
@@ -748,7 +754,7 @@ Use this for cover, lyrics, and track info completion.
    - `SettingsPlaybackControlLayout.kt`: dialog state and preference change decisions for playback control position and size.
    - `SettingsPersonalizationContent.kt`: personalization and lyric appearance cards, each subscribing to the settings flow independently.
 7. When adding or renaming a setting, also update:
-   - localized strings
+   - strings in all 15 languages. `values/` is English, Simplified Chinese is in `values-zh/`, and lint fails when any language is missing one. Text shown only in debug builds goes into resource files with `debug` in the name, in English and Chinese only
    - `SettingsSearchIndex.kt` keywords
    - Settings page visibility / filter tests
    - `AutoSettingsGeneratedTest`

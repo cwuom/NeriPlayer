@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_title">Плейлист</string>
+    <string name="playlist_create">Новый плейлист</string>
+    <string name="playlist_create_name">Название нового плейлиста</string>
+    <string name="playlist_detail">О плейлисте</string>
+    <string name="playlist_local_detail">О локальном плейлисте</string>
+    <string name="playlist_no_favorite">Нет избранного</string>
+    <string name="playlist_count">Число плейлистов</string>
+    <string name="playlist_add_to">Добавить в плейлист</string>
+    <string name="playlist_song_already_added">Уже в этом плейлисте</string>
+    <string name="playlist_export">Экспорт плейлиста</string>
+    <string name="playlist_import">Импорт плейлиста</string>
+    <string name="playlist_export_desc">Экспорт в резервную копию</string>
+    <string name="playlist_import_desc">Восстановить из копии</string>
+    <string name="playlist_export_success">Экспорт выполнен</string>
+    <string name="playlist_export_failed">Ошибка экспорта</string>
+    <string name="playlist_import_failed">Ошибка импорта</string>
+    <string name="playlist_export_progress">Ход экспорта</string>
+    <string name="playlist_import_progress">Ход импорта</string>
+    <string name="playlist_importing">Импорт плейлистов…</string>
+    <string name="playlist_import_complete">Импорт завершён!</string>
+    <string name="playlist_export_to_local">В локальный плейлист</string>
+    <string name="playlist_multi_select">Выбрать</string>
+    <string name="playlist_playback_more_options">Другие режимы воспроизведения</string>
+    <string name="playlist_mode_order">По порядку</string>
+    <string name="playlist_mode_shuffle">Вперемешку</string>
+    <string name="playlist_mode_repeat_off">Без повтора</string>
+    <string name="playlist_mode_repeat_all">Повторять всё</string>
+    <string name="playlist_mode_repeat_one">Повторять трек</string>
+    <string name="playlist_create_and_export">Создать и экспортировать</string>
+    <string name="playlist_create_and_add">Создать и добавить</string>
+    <string name="playlist_batch_export_confirm_title">Подтвердите экспорт</string>
+    <string name="playlist_batch_export_confirm_button">Экспорт</string>
+    <string name="playlist_batch_export_undo">Отменить</string>
+    <string name="playlist_batch_export_undone">Экспорт в «%s» отменён</string>
+    <string name="playlist_batch_export_undo_failed">Не удалось отменить экспорт</string>
+    <string name="local_playlist_delete_failed">Не удалось удалить плейлист</string>
+    <string name="local_playlist_delete_undo_failed">Не удалось восстановить плейлист</string>
+    <string name="local_playlist_delete_songs_failed">Не удалось удалить треки</string>
+    <string name="local_playlist_delete_songs_undo_failed">Не удалось восстановить треки</string>
+    <string name="playlist_name_empty">Название не может быть пустым</string>
+    <string name="playlist_enter_name">Введите название плейлиста</string>
+    <string name="playlist_queue">Очередь</string>
+    <string name="playlist_add_to_end">В конец очереди</string>
+    <string name="playlist_search_hint">Поиск в плейлисте</string>
+    <string name="playlist_favorite_hint">Нажмите сердце в плейлисте или удерживайте его на Главной</string>
+    <string name="playlist_play_count_format" formatted="false">Прослушиваний: %1$s · треков: %2$d</string>
+    <string name="collection_track_count_format" formatted="false">Треков: %d</string>
+    <string name="playlist_meta_play_count">Прослушиваний: %1$s</string>
+    <string name="playlist_loading_content">Загрузка плейлиста…</string>
+    <string name="youtube_music_playlist_partial_loaded">Часть треков не загрузилась</string>
+    <string name="youtube_music_playlist_wait_full_load">Ещё загружается. Повторите позже или обновите.</string>
+    <string name="youtube_music_playlist_tracks_unavailable">Не удалось загрузить треки. Обновите и повторите.</string>
+    <string name="playlist_load_failed_format">Ошибка загрузки: %s</string>
+    <string name="local_playlist_initialization_failed">Не удалось загрузить плейлисты. Перезапустите приложение.</string>
+    <plurals name="playlist_meta_song_count">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
+</resources>
