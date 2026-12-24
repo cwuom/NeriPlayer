@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.source.ModCollections
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import moe.ouom.neriplayer.ui.theme.NeriTheme
+import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -84,6 +85,7 @@ class ModArtistScreenTest {
         `when`(it.lists).thenReturn(mock(ModLists::class.java))
         `when`(it.sources).thenReturn(sources)
     }
+    private val installed = FakeModPages()
 
     @Before
     fun setUp() = LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup(ExceptionHandler::clearCrashLogs))
@@ -92,6 +94,8 @@ class ModArtistScreenTest {
 
     private fun show(style: UiStyle = UiStyle.Clean) {
         `when`(mods.editedPlaylists).thenReturn(MutableSharedFlow())
+        installed.installed.value = listOf(installed.mod("1"))
+        `when`(mods.manager).thenReturn(installed.manager)
         val none = ExploreSongRowActions({}, {}, {}, {}, {}, {}, {})
         val actions = ModArtistActions(
             onBack = {}, rows = { ModSongRows({ false }, favoriteEnabled = true, offlineMode = false) { _, _, _ -> none } },
@@ -125,6 +129,19 @@ class ModArtistScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("Song 2").assertIsDisplayed()
         assertEquals("going back to a tab asks nothing again", listOf("hot 1", "hot 2", "records 1"), asked)
+    }
+
+    /** 从歌手页回到旧版本取到的列表，和更新以后的模组就对不上了 */
+    @Test
+    fun anUpdatedModLoadsThePageAndItsListsAgain() {
+        show()
+        rule.onNodeWithText("Song 1").assertIsDisplayed()
+        asked.clear()
+        page = page.copy(description = "A new biography")
+        rule.runOnIdle { installed.installed.value = listOf(installed.mod("2")) }
+        rule.waitForIdle()
+        rule.onNodeWithText("A new biography").assertIsDisplayed()
+        assertEquals("hot 1", asked.first())
     }
 
     @Test

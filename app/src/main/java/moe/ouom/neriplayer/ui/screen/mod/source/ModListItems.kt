@@ -10,14 +10,17 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -91,6 +94,50 @@ internal fun rememberModTargetOpener(): (ModTarget) -> Unit {
 @Composable
 internal fun rememberModBrowse(key: String, mods: AppMods = AppContainer.mods): ModBrowseViewModel =
     viewModel(key = key) { ModBrowseViewModel(mods.catalog, mods.lists, mods.editedPlaylists, mods.sources.collections) }
+
+/** 详情页开着的时候模组也可能更新或者换账号。还没读出来时是 null */
+@Composable
+internal fun rememberModContentOwner(modId: String, mods: AppMods): String? {
+    val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
+    return installed?.firstOrNull { it.id == modId }?.contentOwner
+}
+
+/**
+ * [key] 那一页是 [modId] 哪一次登录时打开的，系统恢复页面以后也还是那一次。[given] 是地址里写着的。
+ * 没有登录时是 "null"，模组还没读出来时是空的
+ */
+@Composable
+internal fun rememberSignIn(modId: String, key: String, given: String?, mods: AppMods = AppContainer.mods): String? {
+    val now = signInOf(modId, mods) ?: return null
+    return rememberSaveable(key) { given ?: now }
+}
+
+@Composable
+private fun signInOf(modId: String, mods: AppMods): String? {
+    val installed by mods.manager.steadyMods.collectAsStateWithLifecycle()
+    return installed?.firstOrNull { it.id == modId }?.let { "${it.signIn}" }
+}
+
+/**
+ * [key] 那一页打开以后换过账号的话，[opened] 里只有编号还算数：编号一样，在另一个账号里可能是另一个歌单，
+ * 名字、封面和能不能改都要听新的回答。没有登录时看到的本来谁都能看，留着名字
+ */
+@Composable
+internal fun rememberStillOpen(opened: ModPlaylist, key: String, mods: AppMods, seenBy: String? = null): ModPlaylist {
+    val now = signInOf(opened.modId, mods) ?: return opened
+    return when (rememberSignIn(opened.modId, key, seenBy, mods)) {
+        now -> opened
+        "null" -> opened.copy(editable = false)
+        else -> ModPlaylist(opened.modId, opened.id, title = "", editable = false)
+    }
+}
+
+/** [owner] 能看的内容。换了账号的那一帧还没轮到 [ModBrowseViewModel.show]，不能先画一下上一个账号的 */
+@Composable
+internal fun ModBrowseViewModel.shownTo(owner: String?): ModBrowseState {
+    val now by state.collectAsStateWithLifecycle()
+    return if (isStale(owner)) ModBrowseState(now.request, loading = true) else now
+}
 
 /** 探索页的一个分区：歌竖着排，其余是一排封面 */
 internal fun LazyListScope.modSection(modId: String, index: Int, section: ModExploreSection, rows: ModSongRows, opener: ModOpener) {

@@ -59,6 +59,8 @@ data class InstalledMod(
     val grants: Set<String> = emptySet(),
     val serverHosts: List<String> = emptyList(),
     val contributions: ModContributions = ModContributions(),
+    /** [contributions] 是哪个版本说的。和 [sha256] 不一样时，现在这一版还没有启动好过 */
+    val declaredBy: String = "",
     val halt: ModHalt? = null,
     val haltMessage: String = "",
     val installedAt: Long = 0L,
@@ -66,6 +68,8 @@ data class InstalledMod(
     val accountName: String? = null,
     /** 登录或上一次续期的时刻，也用来认出换过账号 */
     val accountAt: Long = 0L,
+    /** 用户自己登录的时刻，续期不算。同名的账号可能在两台服务器上，看名字分不出来 */
+    val signedInAt: Long = 0L,
     /** 续不上了，要用户重新登录一次 */
     val accountExpired: Boolean = false,
     val accountCard: ModAccountCard = ModAccountCard(),
@@ -83,6 +87,10 @@ data class InstalledMod(
     val assisted: Boolean = false,
     /** 每一项权限或选项被拒绝过几次，第三次起才给“不再提示” */
     val asked: Map<String, Int> = emptyMap(),
+    /** 由几个文件组成时，包里的全部路径。单个脚本时为空 */
+    val files: List<String> = emptyList(),
+    /** 解开以后一共多大 */
+    val sizeBytes: Long = 0L,
     /** 用户选了“不再提示”的，自己打开它或在详情页恢复以前都不再问 */
     val muted: Set<String> = emptySet(),
     val quality: ModQualityPicks = ModQualityPicks(),
@@ -97,6 +105,22 @@ data class InstalledMod(
 ) {
     val id: String get() = manifest.id
     val running: Boolean get() = switchedOn && group?.running != false
+
+    /** 用户哪一次登录的账号，没有登录时为空。续期和改昵称都还是同一个 */
+    val signIn: Long? get() = signedInAt.takeIf { accountName != null }
+
+    /** 哪个版本、哪个账号。有一样换了，从它那里取到的内容就不再算数 */
+    val contentOwner: String get() = "$sha256/$signIn"
+
+    /** 换上了新的版本，它还没说自己有什么 */
+    val awaitsStart: Boolean get() = running && declaredBy != sha256
+
+    /** 以前的记录没有写是哪个版本说的，那时只有启动好过的才会有内容 */
+    internal fun withDeclarer(): InstalledMod =
+        if (declaredBy.isEmpty() && contributions != ModContributions()) copy(declaredBy = sha256) else this
+
+    /** 有别的文件，是一个包 */
+    val isPackage: Boolean get() = files.isNotEmpty()
 
     /** 用户自己拨的那个开关。它所属的总开关关着时，这里仍然是打开的 */
     val switchedOn: Boolean get() = enabled && halt == null

@@ -1,0 +1,30 @@
+{
+  "name": "心情相册",
+  "description": "听到合适的歌，就把它放进这一刻的心情里",
+  "mood": "心情",
+  "moods": {
+    "bright": "晴朗",
+    "calm": "平静",
+    "rain": "雨天",
+    "night": "深夜"
+  },
+  "lines": {
+    "bright": "适合出门的时候",
+    "calm": "什么也不想做",
+    "rain": "窗外在下雨",
+    "night": "还没有睡着"
+  },
+  "overview": {
+    "hint": "点一张图，把正在听的歌放进去",
+    "songs": "{count} 首"
+  },
+  "keep": {
+    "song": "放进《{title}》",
+    "nothing": "先放一首歌"
+  },
+  "empty": {
+    "title": "还没有歌",
+    "detail": "听到合适的就点上面的按钮"
+  },
+  "undo": "拿出《{title}》"
+}

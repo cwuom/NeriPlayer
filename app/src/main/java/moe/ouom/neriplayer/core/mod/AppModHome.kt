@@ -62,6 +62,6 @@ internal suspend fun homeSectionsOfMods(manager: ModManager): Map<String, String
     val answers = manager.home.sections.value
     return sources.flatMap { mod ->
         val owner = mod.contributions.source?.name ?: mod.manifest.name
-        answers[mod.id].orEmpty().map { modHomeKey(mod.id, it.id) to it.title.ifBlank { owner } }
+        answers[mod.id]?.of(mod).orEmpty().map { modHomeKey(mod.id, it.id) to it.title.ifBlank { owner } }
     }.toMap()
 }

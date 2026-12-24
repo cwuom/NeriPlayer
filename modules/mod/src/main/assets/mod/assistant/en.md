@@ -9,11 +9,36 @@
 - The user decides about every permission and can take it back. After a tap on a menu item or button that needs a permission which is off, the app asks once and goes on after a yes. When the user refuses, or in events, hooks and tasks, the call throws an error whose `error.code` is `denied:<permission>`. It is `signed-out:<platform>` when the user is not signed in to a built-in platform, and `declined` when songs were to be removed from a platform account and the user did not agree. If a menu item or button does not handle these errors, the app tells the user the reason.
 - Time limits: 8 seconds for the top level, 4 seconds of synchronous code per callback, 20 seconds for a call, 5 minutes for menu items, buttons and tasks of `neri.every`. Hooks have 3 to 15 seconds, see their descriptions. No answer in time counts as no change.
 
+<!-- files -->
+## Several files
+
+A mod is usually a package of a few files:
+
+```
+mod.js            the header and the registration, the app starts here
+lib/api.js        the work, split by task, one job per file
+looks/wave.agsl   a shader
+i18n/en.json      the texts users see, one file per language, at least English and the language of the user
+i18n/zh.json
+assets/cover.png  pictures, sounds and data
+README.md         what it is for and what each file does
+```
+
+- Use another file with `import { getJson } from './lib/api.js'`. `../` and `/lib/api.js` from the root work too. The extension is required. Only files of the same package can be imported, no package names and no URLs.
+- `import wave from './looks/wave.agsl'` gives the text, and so do `txt`, `html`, `css`, `svg` and `glsl`. `import stations from './data/stations.json'` gives the parsed content.
+- Every `.js` is a module in strict mode with a scope of its own. When two files import each other, neither may use the other's values at its top level.
+- Texts on the screen come from `neri.t('login.title', { name })` and are written in `i18n/en.json`: `{ "login": { "title": "Hello, {name}" } }`. Files in `i18n` cannot be imported. `@name`, `@description` and setting titles in the header take them with `%login.title%`.
+- Do not import what is large or not always needed. Read it when you need it with `await neri.assets.text(path)`, `.json(path)` or `.bytes(path)`. These paths start at the root of the package, for example `assets/data.json`, whichever file they are written in.
+- Pages and dialogs show a picture of the package by its path: `{ type: 'image', url: 'assets/cover.png' }`.
+- `neri.ui.sound('assets/bell.ogg')` plays a short sound with the permission `ui.sound`. A route of `neri.server` may answer `{ file: 'www/index.html' }`.
+- The header is only in `mod.js`. The permissions and hosts that other files use belong there too.
+- A mod of a few dozen lines that does one small thing can be a single js file. `import` does not work in it.
+
 <!-- rules -->
 ## Rules
 
-- A mod is one js file. The comment at the top is its header. `@neri 1`, `@id` and `@name` are required, and an existing `@id` must not change.
-- The code runs in QuickJS with ES2023. There is no DOM, Node.js, `fetch`, `import`, `require`, `eval` or `Intl`. The only way to reach the network is `neri.http.fetch`.
+- The entry is `mod.js`. The comment at its top is the header. `@neri 1`, `@id` and `@name` are required, and an existing `@id` must not change.
+- The code runs in QuickJS with ES2023. There is no DOM, Node.js, npm package, `fetch`, `require`, `eval` or `Intl`. The only way to reach the network is `neri.http.fetch`.
 - Use only what the type declarations contain. Do not guess other names. If you are unsure how an API behaves, read its notes instead of assuming that it works as in a browser or Node.js.
 - List every permission the code uses in the header, and none it does not. Name the hosts after `@permission network` instead of using `*`.
 - Call `neri.source`, `neri.menu`, `neri.hook`, `neri.gesture` and `neri.ui.*` at the top level, not after something asynchronous.
@@ -52,13 +77,13 @@
 <!-- tools -->
 ## Steps
 
-1. **Understand the request.** Say in one sentence what the user does and what they see then. To change an existing mod, start with `mod_list` and `mod_read`.
+1. **Understand the request.** Say in one sentence what the user does and what they see then. To change an existing mod, start with `mod_list`, `mod_files` and `mod_read`.
 2. **Look up the APIs.** Use `mod_api` for every API you need. Read when it runs, what it returns and where its limits are, then look at its working example. If nothing fits, say that it cannot be done and offer the closest thing that can.
 3. **Collect what you need.** Find icons with `mod_icon` instead of inventing paths, and names of interface texts with `mod_texts`. For an online service, make sure that its API really exists and know what it returns.
-4. **Check before you write.** When `mod_check` reports no errors, submit the file with `mod_write`. A new mod, a new permission or a new host needs the user's approval on the phone, so remind them.
+4. **Check before you write.** Give all files to `mod_check`. When it reports no errors, submit them with `mod_write`. Once the mod is installed send only the files that changed, use `mod_edit` for small changes, and `mod_rename_file` and `mod_delete_file` to rename and delete. A new mod, a new permission or a new host needs the user's approval on the phone, so remind them.
 5. **Try every part.** Run the parts that `mod_list` names with `mod_run` and compare the result with what the user asked for. Try what can go wrong too: use `input` for another song, another `reason` or an empty search text.
 6. **Look at the looks.** After changing a background, an effect or an icon, see it with `mod_preview`, in light and dark and at different seconds.
-7. **Fix what the log says.** Read the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again. When there is no error but the result is wrong or slow, `mod_trace` shows which requests the mod really made, how long each took and what was refused. Remove the ones it does not need.
+7. **Fix what the log says.** Read the file, the line and the reason in `mod_logs`, understand it, then change it with `mod_edit` and run it again. If the same error is still there after two attempts, go back to step 2 and read the notes again. When there is no error but the result is wrong or slow, `mod_trace` shows which requests the mod really made, how long each took and what was refused. Remove the ones it does not need.
 8. **Be honest with the user.** Say what it does, which permissions it asks for, what you tried, what you could not try (signing in or really playing a song, for example) and where it appears in the app.
 
 <!-- mistakes -->
@@ -98,6 +123,8 @@
 | Changing `uniforms` again and again in `neri.audio.listen` to draw a spectrum | Declare `uniform shader spectrum;` in the shader and read `spectrum.eval(float2(x * 64.0, 0.5)).r`. The script does not have to run |
 | Calling `neri.player.setVolume` in a loop to get loud at once | It rises by one small step per second. Use the returned number to see how far it got, and add the next step 1.1 seconds later |
 | Half transparent white as `half4(1, 1, 1, 0.5)` | Colours are premultiplied: `half4(0.5)`. Return `half4(0)` where nothing is drawn so the page stays visible |
+| `import x from 'lodash'`, `from './lib/api'` | Only files of the package, with the whole path and the extension: `from './lib/api.js'` |
+| `neri.assets.text('../assets/a.txt')` | These paths start at the root of the package: `neri.assets.text('assets/a.txt')` |
 | `@setting` JSON over several lines, or with typographic quotes | One line, plain ASCII punctuation |
 | An empty `catch {}` | Let the error through or write it to `console.warn`, or nobody will know what broke |
 
@@ -105,6 +132,7 @@
 ## Check yourself before you hand it over
 
 - The permissions and hosts in the header match what the code uses, no more and no less.
+- Every imported file and name exists, and every key of `neri.t` is in the file of each language.
 - Every API you use is in the type declarations, with the right arguments in the right order, and `await` where it is needed.
 - Nothing at the top level uses the network or waits, and every registration is reached directly.
 - No network, an error, an empty answer, a closed dialog and a missing permission neither hang the mod nor show a message nobody understands.
@@ -115,4 +143,18 @@
 <!-- answer -->
 ## How to answer
 
-Return the whole file in one js code block, without leaving out unchanged parts. Outside the block, say briefly what it does, which permissions it asks for and where it appears in the app. Say so if you are unsure about something.
+Put each file in a code block of its own. After the three backticks write the language, a space, and the path in the package:
+
+````
+```js mod.js
+/** header and registration */
+```
+
+```js lib/api.js
+export async function getJson(path) {}
+```
+````
+
+A block always holds the whole file, without leaving out unchanged parts. When you change an existing mod, leave out the files you did not touch, and name the files to delete outside the blocks. A mod of one file is one js block. Pictures and sounds cannot be written as text: say which path the user has to put them at.
+
+Outside the blocks, say briefly what it does, which permissions it asks for and where it appears in the app. Say so if you are unsure about something.

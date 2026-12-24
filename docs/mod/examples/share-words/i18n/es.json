@@ -1,0 +1,25 @@
+{
+  "name": "Palabras para compartir",
+  "description": "Comparte una canción con las palabras que prefieras",
+  "settings": {
+    "style": "Estilo",
+    "plain": "Sencillo",
+    "warm": "Con ganas",
+    "time": "Según la hora",
+    "link": "Añadir el enlace"
+  },
+  "song": {
+    "full": "«{title}» de {artist}",
+    "title": "«{title}»"
+  },
+  "words": {
+    "plain": "{song}",
+    "warm": "Tienes que escuchar {song}",
+    "time": {
+      "morning": "Buenos días, aquí va {song}",
+      "afternoon": "{song} para la tarde",
+      "evening": "Esta noche suena {song}",
+      "night": "Sin sueño, escuchando {song}"
+    }
+  }
+}

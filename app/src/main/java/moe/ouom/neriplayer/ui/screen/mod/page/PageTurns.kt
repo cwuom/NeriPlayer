@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.intOrNull
+import moe.ouom.neriplayer.mod.page.ModPageOption
 import moe.ouom.neriplayer.mod.page.PagerBlock
 import moe.ouom.neriplayer.mod.page.PagerPage
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -106,15 +108,19 @@ internal fun Modifier.turned(pager: PagerBlock?, scene: PageScene): Modifier {
         Orientation.Horizontal, enabled = pager.pages.size > 1,
         onDragStopped = { velocity ->
             val next = turnedTo(now.index, now.pages.size, turn.x, if (rtl) -velocity else velocity, width)
-            val wanted = now.pages.getOrNull(next)?.option?.value
+            val wanted = now.pages.getOrNull(next)?.option
             if (next == now.index || wanted == null) turn.rest()
             else turn.leave(if (next > now.index) -1 else 1, width) {
-                // 挪开的这段时间里脚本可能换过内容，那一页也许已经没有了，排在它后面的不能顶替
-                if (now.pages.any { it.option.value == wanted }) scene.page.change(now.key, wanted)
+                // 挪开的这段时间里脚本可能换过内容，手指按着的这一项也可能不在了，所以看页面现在的样子
+                val current = scene.page.state.value.find(now.key) as? PagerBlock
+                if (current?.pages.orEmpty().any { it.option.isStill(wanted) }) scene.page.change(now.key, wanted.value)
             }
         }
     ).graphicsLayer { translationX = if (rtl) -turn.x else turn.x }
 }
+
+/** 还是不是原来那一页。没写编号的按位置编号，前面少了一页，后面的就会顶上来，所以再看一眼标题 */
+private fun ModPageOption.isStill(old: ModPageOption): Boolean = value == old.value && (title == old.title || value.intOrNull == null)
 
 /** 标签在上面，选中哪个由脚本给的值或者用户滑到的那一页决定 */
 @Composable

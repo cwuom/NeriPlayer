@@ -1,0 +1,5 @@
+{
+  "sea": { "sky": "#5FB2D6", "deep": "#0E2A47", "foam": "#E8F7FF" },
+  "dusk": { "sky": "#F2A07B", "deep": "#3A1F45", "foam": "#FFE9D2" },
+  "moss": { "sky": "#8FBF8A", "deep": "#12302A", "foam": "#EFFBE6" }
+}

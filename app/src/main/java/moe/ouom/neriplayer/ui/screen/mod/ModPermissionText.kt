@@ -62,6 +62,7 @@ internal fun modPermissionText(permission: ModPermission, hosts: List<String>? =
     ModPermission.DownloadsWrite ->
         text(CoreCommonR.string.mod_permission_downloads_write, CoreCommonR.string.mod_permission_downloads_write_desc)
     ModPermission.Vibrate -> text(CoreCommonR.string.mod_permission_vibrate, CoreCommonR.string.mod_permission_vibrate_desc)
+    ModPermission.Sound -> text(CoreCommonR.string.mod_permission_sound, CoreCommonR.string.mod_permission_sound_desc)
     ModPermission.Volume -> text(CoreCommonR.string.mod_permission_volume, CoreCommonR.string.mod_permission_volume_desc)
     ModPermission.Device -> text(CoreCommonR.string.mod_permission_device, CoreCommonR.string.mod_permission_device_desc)
     ModPermission.HistoryModify -> text(CoreCommonR.string.mod_permission_history, CoreCommonR.string.mod_permission_history_desc)

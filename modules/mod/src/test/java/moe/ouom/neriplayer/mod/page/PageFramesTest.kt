@@ -36,7 +36,8 @@ class PageFramesTest {
     @After
     fun tearDown() = scope.cancel()
 
-    private fun frames(stamp: String = "1/zh/home/{}") = PageFrames(store, "a.b", stamp, scope)
+    private fun frames(page: String = "1/zh/home/{}", account: () -> String = { "me" }) =
+        PageFrames(store, "a.b", account, scope) { page }.also(PageFrames::begin)
 
     private fun content(blocks: String): JsonObject = Json.parseToJsonElement("""{"title":"首页","blocks":$blocks}""").jsonObject
 
@@ -69,6 +70,23 @@ class PageFramesTest {
         assertNull(frames("2/zh/home/{}").read())
         File(folder.root, "a.b").walkTopDown().filter(File::isFile).forEach { it.writeText("{ broken") }
         assertNull("a damaged file is no reason to fail", frames().read())
+    }
+
+    /** 载入到一半换了账号，迟到的内容不能算到新的头上 */
+    @Test
+    fun aPageStartedForOneAccountStaysWithIt() = runBlocking {
+        var account = "me"
+        val late = frames { account }
+        account = "you"
+        late.keep(content("[]"))
+        delay(1.5.seconds)
+        assertNull(frames { "me" }.read())
+        val mine = frames { account }.also { it.read() }
+        mine.keep(content("[]"))
+        saved()
+        late.keep(content("""[{"type":"text","text":"late"}]"""))
+        delay(1.5.seconds)
+        assertEquals("what the new account sees is not replaced", "[]", frames { "you" }.read()?.get("blocks").toString())
     }
 
     @Test

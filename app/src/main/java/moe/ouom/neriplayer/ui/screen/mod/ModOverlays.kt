@@ -54,6 +54,8 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
             ModDialog.Logs -> if (mod != null) ModLogsDialog(mod, close)
             ModDialog.Trace -> if (mod != null) ModTraceHost(mod, state.editor, close)
             ModDialog.Login -> if (mod != null) ModLoginDialog(mod, onDismiss = close)
+            ModDialog.Files -> if (mod != null) ModPackageFiles(mod, close)
+            ModDialog.Export -> if (mod != null) ModPackageExport(mod, close)
             null -> Unit
         }
         if (state.readingReference) ModReferenceHost(state.editor, state.editor::create) { state.readingReference = false }
@@ -62,12 +64,12 @@ internal fun ModOverlays(state: ModsPageState, activePage: SettingsPage?) {
     }
 }
 
-private val askedWhenUsed = setOf(ModPermission.Vibrate, ModPermission.Volume, ModPermission.DownloadsRead)
+private val askedWhenUsed = setOf(ModPermission.Vibrate, ModPermission.Sound, ModPermission.Volume, ModPermission.DownloadsRead)
 
 /**
  * 安装页默认勾选哪些权限
  *
- * 高风险的不替用户勾，震动、音量和下载记录等真的用到时再问。更新时沿用原来的选择，新增的一律不勾。洛雪脚本只有联网和音源两项，
+ * 高风险的不替用户勾，震动、提示音、音量和下载记录等真的用到时再问。更新时沿用原来的选择，新增的一律不勾。洛雪脚本只有联网和音源两项，
  * 缺一项就完全不能用，所以默认勾上，同时写明它能访问任意网址
  */
 internal fun defaultModGrants(preview: ModInstallPreview): Set<ModPermission> {

@@ -488,6 +488,31 @@ class ModPagesTest {
         assertTrue(ModBars.buttons(mods(), ModBars.LIBRARY).isEmpty())
     }
 
+    /** 同一页放在两个位置是两个标签。换上新的以后，旧的那个收回函数不能把新的也收走 */
+    @Test
+    fun aTabIsKnownByItsPlaceAndId() = run(
+        """
+        neri.ui.page({ id: 'a', title: 'Page A', load: () => [] })
+        const removeOld = neri.ui.tab({ id: 'weekly', place: 'library', page: 'a', title: 'Old' })
+        neri.ui.tab({ id: 'weekly', place: 'explore', page: 'a', title: 'Found' })
+        neri.ui.tab({ place: 'explore', page: 'a', title: 'By page' })
+        const removeNew = neri.ui.tab({ id: 'weekly', place: 'library', page: 'a', title: 'New' })
+        neri.menu({ id: 'old', title: 'Old', onClick: () => { removeOld(); neri.ui.toast('done') } })
+        neri.menu({ id: 'new', title: 'New', onClick: () => removeNew() })
+        """,
+        "permission ui.bar", "permission ui.menu", "permission ui.toast"
+    ) { harness ->
+        fun titles(place: String) = ModBars.tabs(harness.manager.mods.value, place).map(PlacedTab::title)
+        assertEquals(listOf("New"), titles(ModBars.LIBRARY_TAB))
+        assertEquals(listOf("Found", "By page"), titles(ModBars.EXPLORE_TAB))
+        harness.manager.runMenuItem(ID, "old", harness.services.song)
+        harness.waitFor("the old button to finish") { "toast:Test:done" in harness.services.calls }
+        assertEquals(listOf("New"), titles(ModBars.LIBRARY_TAB))
+        harness.manager.runMenuItem(ID, "new", harness.services.song)
+        harness.waitFor("the tab to go") { titles(ModBars.LIBRARY_TAB).isEmpty() }
+        assertEquals(listOf("Found", "By page"), titles(ModBars.EXPLORE_TAB))
+    }
+
     @Test
     fun anOpenPageKeepsTheScriptAndAClosedOneLetsItGo() = run(
         "neri.ui.page({ id: 'a', title: 'A', load: () => ['hello'] })"

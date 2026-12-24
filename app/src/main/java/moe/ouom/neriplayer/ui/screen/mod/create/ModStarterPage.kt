@@ -43,12 +43,14 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.authoring.ModStarter
 import moe.ouom.neriplayer.mod.authoring.ModStarterGroup
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpDialog
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.ModIconTile
 import moe.ouom.neriplayer.ui.screen.mod.ModRow
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModAssistantDialog
+import moe.ouom.neriplayer.ui.screen.mod.editor.packageOf
 import moe.ouom.neriplayer.ui.screen.mod.editor.rememberAnswerPaster
 import moe.ouom.neriplayer.ui.screen.mod.icon.wide
 import moe.ouom.neriplayer.ui.screen.mod.modPermissionIcon
@@ -66,7 +68,7 @@ internal class ModStarterPageState(val grid: LazyGridState, val entrance: ModEnt
 
 /** 选一个起点：写了一半的排最前，然后按想做的事分组，最后是不用自己写的办法 */
 @Composable
-internal fun ModStarterPage(create: ModCreateViewModel, editor: ModEditorViewModel, state: ModStarterPageState, onStart: (String, String) -> Unit) {
+internal fun ModStarterPage(create: ModCreateViewModel, editor: ModEditorViewModel, state: ModStarterPageState, onStart: (String, ModPackage) -> Unit) {
     val unfinished by editor.unfinished.collectAsStateWithLifecycle()
     ModStarterGrid(create.starters, state, create::choose, unfinished = {
         if (unfinished.isNotEmpty()) wide("resume") { ModGroupTitle(CoreCommonR.string.mod_create_resume) }
@@ -108,7 +110,7 @@ private fun groupTitle(group: ModStarterGroup): Int = when (group) {
     ModStarterGroup.Empty -> CoreCommonR.string.mod_create_group_empty
 }
 
-private fun LazyGridScope.others(editor: ModEditorViewModel, onStart: (String, String) -> Unit) {
+private fun LazyGridScope.others(editor: ModEditorViewModel, onStart: (String, ModPackage) -> Unit) {
     wide("others") { ModGroupTitle(CoreCommonR.string.mod_create_other) }
     item(key = "reference") {
         var reading by rememberSaveable { mutableStateOf(false) }
@@ -118,7 +120,7 @@ private fun LazyGridScope.others(editor: ModEditorViewModel, onStart: (String, S
     item(key = "assistant") {
         var asking by remember { mutableStateOf(false) }
         ModShortcutCard(Icons.Outlined.Forum, CoreCommonR.string.mod_create_assistant, CoreCommonR.string.mod_create_assistant_desc) { asking = true }
-        if (asking) ModAssistantDialog(context = null, onAnswer = { source -> onStart(nameOf(source), source) }) { asking = false }
+        if (asking) ModAssistantDialog(context = null, onAnswer = { startWith(it, onStart) }) { asking = false }
     }
     item(key = "mcp") {
         var connecting by remember { mutableStateOf(false) }
@@ -126,9 +128,16 @@ private fun LazyGridScope.others(editor: ModEditorViewModel, onStart: (String, S
         if (connecting) ListeningMcpDialog(AppContainer.settingsRepo) { connecting = false }
     }
     item(key = "paste") {
-        val paste = rememberAnswerPaster { source -> onStart(nameOf(source), source) }
+        val paste = rememberAnswerPaster { startWith(it, onStart) }
         ModShortcutCard(Icons.Outlined.ContentPaste, CoreCommonR.string.mod_create_paste, CoreCommonR.string.mod_create_paste_desc, paste)
     }
+}
+
+/** AI 的回答里没有代码时返回 false */
+private fun startWith(answer: String, onStart: (String, ModPackage) -> Unit): Boolean {
+    val code = packageOf(answer) ?: return false
+    onStart(nameOf(code.script), code)
+    return true
 }
 
 @Composable

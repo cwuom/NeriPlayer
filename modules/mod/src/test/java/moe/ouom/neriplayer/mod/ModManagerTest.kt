@@ -9,10 +9,14 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
@@ -21,7 +25,9 @@ import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.ModHalt
+import moe.ouom.neriplayer.mod.store.ModStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -201,13 +207,73 @@ class ModManagerTest {
         assertEquals("the script on disk still matches", "old", who(harness.create()))
     }
 
+    /** 空间满了时自带模组同步不了，已经装好的还要能用，也不能让等着它们的页面一直等 */
+    @Test
+    fun modsStillWorkWhenTheBundledOnesCannotBeSynced() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        harness.waitFor("the index on disk") { folder.root.resolve("index.json").run { exists() && "Who" in readText() } }
+        // 一个文件夹既读不出来也写不进去
+        val stamp = folder.root.resolve("bundle.txt")
+        assertTrue(stamp.delete() && stamp.mkdirs())
+        val restarted = harness.create()
+        assertTrue(restarted.isLoaded)
+        // 主界面一出现就会再试一次
+        restarted.refreshLanguage()
+        assertEquals("ok", who(restarted))
+        harness.waitFor("the list for the tabs") { restarted.steadyMods.value.orEmpty().any { it.id == ID } }
+    }
+
+    /** 更新写进了磁盘，新脚本还没说自己有什么，应用就关了 */
+    @Test
+    fun aModThatNeverSaidWhatItHasIsStartedAgain() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions" - "declaredBy") }
+        assertFalse("Who" in "$records")
+        index.writeText(JsonArray(records).toString())
+        val restarted = harness.create()
+        harness.waitFor("its menu") { restarted.find(ID)?.contributions?.menu?.singleOrNull()?.title == "Who" }
+    }
+
+    /** 有些模组什么也不加，它们说过一次就够了，不能每次打开应用都启动一遍 */
+    @Test
+    fun aModThatHasNothingToSayIsNotStartedEveryTime() = runBlocking {
+        val quiet = harness.install(neri("console.log('started')"))
+        assertFalse(quiet.awaitsStart)
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && """"declaredBy":"${quiet.sha256}"""" in index.readText() }
+        assertFalse(harness.create().find(ID)!!.awaitsStart)
+        assertTrue("another version has not run yet", quiet.copy(sha256 = "2").awaitsStart)
+        assertFalse(quiet.copy(sha256 = "2", enabled = false).awaitsStart)
+    }
+
+    /** 列表读不出来时，磁盘上的脚本不能被当作没有主人的那种盖掉 */
+    @Test
+    fun nothingIsInstalledWhileTheListCannotBeRead() = runBlocking {
+        val old = neri(answers.format("old"), "permission ui.menu")
+        harness.install(old)
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val saved = index.readText()
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        val broken = harness.create()
+        assertTrue(broken.isLoaded)
+        assertThrows(IOException::class.java) {
+            runBlocking { broken.inspect(neri(answers.format("new"), "permission ui.menu")).let { broken.install(it, it.manifest.requestedPermissions) } }
+        }
+        index.deleteRecursively()
+        index.writeText(saved)
+        assertEquals("old", who(harness.create()))
+    }
+
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
         val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
         harness.install(first)
         harness.install(old)
         harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
-        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, new, installed = old)
+        ModStore(folder.root).run { writeCode(ID, ModPackage.ofScript(new), findCode(ID, ModPackage.ofScript(old).sha256)) }
         val restarted = harness.create()
         assertEquals("old", who(restarted))
         assertEquals("the version before it is still known", first, restarted.previousSource(ID))

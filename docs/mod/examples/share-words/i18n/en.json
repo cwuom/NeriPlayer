@@ -1,0 +1,25 @@
+{
+  "name": "Words for sharing",
+  "description": "Shares a song in the words you like",
+  "settings": {
+    "style": "Wording",
+    "plain": "Plain",
+    "warm": "Warm",
+    "time": "By the time of day",
+    "link": "Add the link"
+  },
+  "song": {
+    "full": "“{title}” by {artist}",
+    "title": "“{title}”"
+  },
+  "words": {
+    "plain": "{song}",
+    "warm": "You have to hear {song}",
+    "time": {
+      "morning": "Good morning, here is {song}",
+      "afternoon": "{song} for the afternoon",
+      "evening": "Listening to {song} tonight",
+      "night": "Still awake with {song}"
+    }
+  }
+}

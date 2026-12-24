@@ -79,6 +79,7 @@ class ModPageView internal constructor(
     /** 打开、下拉刷新和重试都是它。失败时写进 [ModPageState.error]，不抛出 */
     suspend fun load() {
         expired = false
+        frames?.begin()
         content.update { it.copy(loading = true, error = null) }
         try {
             val answer = call("page.load", LOAD_TIMEOUT_MILLIS) {
@@ -268,8 +269,10 @@ class ModPageView internal constructor(
     }
 
     /** [taken] 是这次不动的那些内容的编号，换进来的不能和它们重复 */
-    private fun reader(taken: Set<String> = emptySet()): BlockReader? =
-        host.find(modId)?.let { mod -> BlockReader(mod, { host.songs(modId, it) }, ::note, host::glyph, taken) }
+    private suspend fun reader(taken: Set<String> = emptySet()): BlockReader? {
+        val mod = host.find(modId) ?: return null
+        return BlockReader(mod, { host.songs(modId, it) }, ::note, host.glyphs()::get, taken)
+    }
 
     /** 同一句话只写一次，每秒更新的页面才不会把日志刷满 */
     private fun note(message: String) {

@@ -278,13 +278,14 @@ class WorkshopToolsTest {
         assertEquals(WorkshopTools.NAMES, tools.map { it["name"]!!.jsonPrimitive.content })
         assertEquals(
             listOf(
-                "mod_guide", "mod_api", "mod_icon", "mod_texts", "mod_list", "mod_read", "mod_check", "mod_write", "mod_edit", "mod_undo",
+                "mod_guide", "mod_api", "mod_icon", "mod_texts", "mod_list", "mod_read", "mod_files", "mod_check", "mod_write",
+                "mod_edit", "mod_rename_file", "mod_delete_file", "mod_undo",
                 "mod_run", "mod_logs", "mod_trace", "mod_preview", "mod_settings", "mod_storage"
             ), WorkshopTools.NAMES
         )
         val writing = tools.filter { it["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.content == "false" }
         assertEquals(
-            setOf("mod_write", "mod_edit", "mod_undo", "mod_run", "mod_settings", "mod_storage"),
+            setOf("mod_write", "mod_edit", "mod_rename_file", "mod_delete_file", "mod_undo", "mod_run", "mod_settings", "mod_storage"),
             writing.map { it["name"]!!.jsonPrimitive.content }.toSet()
         )
         for (tool in tools) assertTrue(tool.toString(), tool["description"]!!.jsonPrimitive.content.length > 40)
@@ -593,7 +594,7 @@ class WorkshopToolsTest {
         assertEquals("home_greeting", call("mod_texts", "query" to "hello").structured!!["texts"]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
     }
 
-    private class FakeStage : ModStage {
+    internal class FakeStage : ModStage {
         var found = emptyList<LookProblem>()
         var light: StageLight? = null
 

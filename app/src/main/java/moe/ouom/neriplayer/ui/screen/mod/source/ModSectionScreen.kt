@@ -23,7 +23,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +30,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.mod.AppMods
@@ -52,8 +50,9 @@ internal fun ModSectionScreen(
     mods: AppMods = AppContainer.mods
 ) {
     val vm = rememberModBrowse("mod-section:$modId:${section.id}", mods)
-    LaunchedEffect(vm) { vm.show(ModBrowseRequest.Section(modId, section)) }
-    val state by vm.state.collectAsStateWithLifecycle()
+    val owner = rememberModContentOwner(modId, mods)
+    LaunchedEffect(vm, owner) { vm.show(ModBrowseRequest.Section(modId, section), owner) }
+    val state = vm.shownTo(owner)
     val opener = rememberModOpener(mods)
     val listState = rememberLazyListState()
     ModListScaffold(section.title, listState, onBack) { snackbar ->

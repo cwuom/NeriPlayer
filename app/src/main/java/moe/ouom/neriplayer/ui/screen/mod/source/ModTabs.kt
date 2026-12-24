@@ -40,10 +40,11 @@ internal fun modTabs(sources: List<ModSourceEntry>): List<ModTab> =
         ModTab(id.replace(",", "%2C"), entries.first().family, entries)
     }
 
-/** 顺序还没读出来时返回 null。没有模组时什么也不读 */
+/** 模组或者它们的顺序还没读出来时返回 null。没有模组时不读顺序 */
 @Composable
 internal fun rememberModTabs(vararg methods: String): List<ModTab>? {
-    if (rememberModSources(*methods).isEmpty()) return emptyList()
+    val installed = rememberModSources(*methods) ?: return null
+    if (installed.isEmpty()) return emptyList()
     val sources = rememberOrderedModSources(*methods) ?: return null
     return remember(sources) { modTabs(sources) }
 }

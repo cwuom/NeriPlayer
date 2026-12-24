@@ -1,0 +1,19 @@
+{
+  "name": "档案馆书架",
+  "description": "收听 archive.org 上公开的现场录音、网络厂牌、老唱片和有声书，不需要登录",
+  "search": {
+    "where": "搜索哪个架子",
+    "why": "探索页里总是显示全部架子"
+  },
+  "shelves": {
+    "netlabels": "网络厂牌",
+    "etree": "现场录音",
+    "georgeblood": "78 转老唱片",
+    "librivoxaudio": "有声书"
+  },
+  "error": {
+    "status": "archive.org 返回 {status}",
+    "gone": "这个条目已经不存在",
+    "silent": "这个条目里没有可以播放的音频"
+  }
+}

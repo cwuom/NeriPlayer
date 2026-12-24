@@ -13,7 +13,7 @@ import moe.ouom.neriplayer.mod.ModTestHarness
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
 import moe.ouom.neriplayer.mod.authoring.ModTrials
-import moe.ouom.neriplayer.mod.authoring.ScriptCompletionTest
+import moe.ouom.neriplayer.mod.authoring.script.ScriptCompletionTest
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import org.junit.After
 import org.junit.Assert.assertEquals
