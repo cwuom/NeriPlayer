@@ -171,10 +171,9 @@ nonisolated enum LocalScanner {
                 let parent = isDirectory ? folder.appending(path: source.lastPathComponent, directoryHint: .isDirectory) : folder
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
                 for file in files {
-                    let name = try place(file, in: parent)
-                    placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
                     let lyric = file.deletingPathExtension().appendingPathExtension("lrc")
-                    if manager.fileExists(atPath: lyric.path) { _ = try? place(lyric, in: parent) }
+                    let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent)
+                    placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
                 }
             } catch { failure = error }
         }
@@ -182,19 +181,32 @@ nonisolated enum LocalScanner {
         return placed
     }
 
-    /// 同名同大小当作已经导入过；同名但内容不同就改名，不覆盖用户的文件
-    private static func place(_ file: URL, in folder: URL) throws -> String {
+    /// 同名同大小当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。
+    /// 歌词靠文件名认歌，要跟着歌曲的新名字走；那个名字下已经有别的歌词时也再换一个
+    private static func place(_ file: URL, lyric: URL?, in folder: URL) throws -> String {
         let manager = FileManager.default
         func size(_ url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
         let name = file.deletingPathExtension().lastPathComponent
         var target = folder.appending(path: file.lastPathComponent)
         var suffix = 2
-        while manager.fileExists(atPath: target.path) {
-            if size(target) == size(file) { return target.lastPathComponent }
+        var sidecar: URL { target.deletingPathExtension().appendingPathExtension("lrc") }
+        func addLyric() {
+            if let lyric, !manager.fileExists(atPath: sidecar.path) { try? manager.copyItem(at: lyric, to: sidecar) }
+        }
+        while true {
+            if manager.fileExists(atPath: target.path) {
+                if size(target) == size(file) {
+                    addLyric()
+                    return target.lastPathComponent
+                }
+            } else if lyric.map({ !manager.fileExists(atPath: sidecar.path) || manager.contentsEqual(atPath: $0.path, andPath: sidecar.path) }) ?? true {
+                break
+            }
             target = folder.appending(path: "\(name) \(suffix).\(file.pathExtension)")
             suffix += 1
         }
         try manager.copyItem(at: file, to: target)
+        addLyric()
         return target.lastPathComponent
     }
 

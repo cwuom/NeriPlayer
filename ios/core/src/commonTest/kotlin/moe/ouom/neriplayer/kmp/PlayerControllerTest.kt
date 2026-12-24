@@ -574,6 +574,27 @@ class PlayerControllerTest {
         assertEquals("1", rig.state.song?.id)
     }
 
+    /** 停在开头后再点播放不会重新加载，但算新的一次，模组和平台上报都要知道 */
+    @Test
+    fun playingTheParkedSongAgainIsANewPlay() = rig { rig ->
+        val plays = mutableListOf<FinishedPlay>()
+        val listening = launch { rig.player.finishedPlays.collect(plays::add) }
+        playing(rig, count = 1)
+        val token = rig.engine.last.token
+        for (second in 1..5) rig.player.onProgress(token, second * 1_000L, 200_000)
+        rig.player.onEnded(token)
+        rig.player.resume()
+        for (second in 1..3) rig.player.onProgress(token, second * 1_000L, 200_000)
+        rig.player.pause()
+        rig.player.resume()
+        rig.player.onEnded(token)
+        runCurrent()
+        assertEquals(listOf("end 1 5", "pause 1", "end 1 3"), rig.watcher.events)
+        assertEquals(listOf(5_000L, 3_000L), plays.map { it.heardMs })
+        assertEquals(1, rig.engine.loaded.size)
+        listening.cancel()
+    }
+
     @Test
     fun repeatOneSeeksBackAndCountsAnotherPlay() = rig { rig ->
         playing(rig)

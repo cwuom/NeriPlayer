@@ -28,7 +28,7 @@ import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.net.requireSuccess
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
-import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.youtube.YouTubeAccount
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
@@ -98,15 +98,15 @@ internal class HostPlatforms(private val platforms: List<HostAccount>) : ModPlat
     private fun ModSongFacts.asCandidate() = ImportTrackCandidate(title, artist, album, durationMs)
 }
 
-/** 三个平台的账号。[neteaseUser] 和 [biliUser] 是登录着的那个账号，没登录时是 null。[video] 只凭编号查一个 YouTube 视频的名字 */
+/** 三个平台的账号。[neteaseLogin] 和 [biliUser] 是登录着的那个账号，没登录时是 null。[video] 只凭编号查一个 YouTube 视频的名字 */
 internal fun hostAccounts(
-    songs: SongBridge, transport: NeteaseTransport, netease: NeteaseApi, cloud: NeteaseLibrary, neteaseUser: () -> Long?,
+    songs: SongBridge, netease: NeteaseApi, cloud: NeteaseLibrary, neteaseLogin: () -> NeteaseLogin?,
     bili: BiliApi, biliUser: () -> Long?, youtube: YouTubeApi, catalog: YouTubeCatalog, youtubeAccount: YouTubeAccount,
     video: suspend (String) -> Song?
 ): List<HostAccount> = listOf(
     HostAccount(
-        ModSongs.SOURCE_NETEASE, "NetEase", NeteaseAccount(NeteaseRequests(songs, transport, netease, cloud, neteaseUser)),
-        neteaseShelf(NeteaseShelfReads(songs, netease, cloud, neteaseUser))
+        ModSongs.SOURCE_NETEASE, "NetEase", NeteaseAccount(NeteaseRequests(songs, netease, cloud, neteaseLogin)),
+        neteaseShelf(NeteaseShelfReads(songs, netease, cloud) { neteaseLogin()?.userId })
     ),
     HostAccount(ModSongs.SOURCE_BILIBILI, "Bilibili", BiliAccount(BiliRequests(bili, biliUser)), biliShelf(BiliShelfReads(bili, biliUser))),
     HostAccount(
@@ -116,15 +116,14 @@ internal fun hostAccounts(
 )
 
 internal class NeteaseRequests(
-    private val songs: SongBridge, private val transport: NeteaseTransport, private val netease: NeteaseApi,
-    private val cloud: NeteaseLibrary, private val user: () -> Long?
+    private val songs: SongBridge, private val netease: NeteaseApi, private val cloud: NeteaseLibrary, private val login: () -> NeteaseLogin?
 ) : NeteaseAccountRequests {
-    override val signedIn: Boolean get() = user() != null
+    override val signedIn: Boolean get() = login() != null
 
-    private fun requireUser(): Long = user() ?: throw IOException("not signed in to NetEase")
+    private fun requireLogin(): NeteaseLogin = login() ?: throw IOException("not signed in to NetEase")
 
     override suspend fun playlists(): List<AccountPlaylist> = forMods {
-        cloud.editablePlaylists(requireUser()).map { (list, liked) -> AccountPlaylist(list.id, list.title, list.trackCount, liked, list.coverUrl) }
+        cloud.editablePlaylists(requireLogin().userId).map { (list, liked) -> AccountPlaylist(list.id, list.title, list.trackCount, liked, list.coverUrl) }
     }
 
     override suspend fun songIds(playlist: Long): List<Long> = forMods { cloud.wholeTrackIds(playlist.toString()) }
@@ -134,10 +133,10 @@ internal class NeteaseRequests(
     override suspend fun search(query: String): List<SongItem> = forMods { songs.items(netease.search(query, SearchKind.SONGS, 0).songs) }
 
     override suspend fun edits(): NeteaseAccountEdits {
-        val user = requireUser()
-        val session = transport.pin() ?: throw IOException("not signed in to NetEase")
+        val login = requireLogin()
+        val session = login.session
         return object : NeteaseAccountEdits {
-            override suspend fun likedPlaylist(): Long? = forMods { cloud.likedPlaylistId(user)?.toLongOrNull() }
+            override suspend fun likedPlaylist(): Long? = forMods { cloud.likedPlaylistId(login.userId, session)?.toLongOrNull() }
 
             override suspend fun create(title: String): Long = forMods { cloud.createPlaylist(title, session) }
 

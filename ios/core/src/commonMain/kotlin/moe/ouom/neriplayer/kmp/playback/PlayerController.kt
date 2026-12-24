@@ -259,11 +259,13 @@ class PlayerController internal constructor(
 
     private fun resumeNow() {
         val state = current
-        if (state.song == null) return
+        val song = state.song ?: return
         forgetFailures()
         if (loadedToken == NO_TOKEN || state.status == PlaybackStatus.FAILED || state.status == PlaybackStatus.IDLE) {
             start(resumeMs, autoplay = true)
         } else {
+            // 整个列表放完后停在最后一首的开头，上一次播放已经收尾，再放算新的一次
+            if (session == null) state.stream?.let { openSession(song, it, lastPositionMs) }
             engine?.play()
             update { it.copy(status = PlaybackStatus.PLAYING) }
         }

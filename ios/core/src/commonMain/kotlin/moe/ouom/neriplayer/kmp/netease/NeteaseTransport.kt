@@ -20,6 +20,9 @@ import moe.ouom.neriplayer.kmp.net.parseJsonObject
 import moe.ouom.neriplayer.kmp.net.requireSuccess
 import moe.ouom.neriplayer.kmp.net.string
 
+/** 一个账号和它的那次登录。换账号时登录凭据先换、账号信息后换，两样分开拿可能是两个人的，所以记在一起 */
+internal class NeteaseLogin(val userId: Long, val session: Any)
+
 /** 网易云的加密请求与登录态。换账号时整份会话一起换掉，旧请求不会带着新账号的 Cookie */
 internal class NeteaseTransport(private val http: HttpTransport) {
     private class Session(val persisted: Map<String, String>) {
@@ -47,7 +50,7 @@ internal class NeteaseTransport(private val http: HttpTransport) {
         return if (active.loggedIn) cookies(active) else null
     }
 
-    /** 记下现在登录的这一次，交给 [weapi] 就只认它；没登录时是 null */
+    /** 记下现在登录的这一次，交给 [weapi] 就只认它；没登录时是 null。要连着账号一起用时见 [NeteaseLogin] */
     suspend fun pin(): Any? = lock.withLock { session.takeIf { it.loggedIn } }
 
     /** [pinned] 之后换过账号或退出时直接失败，免得改到另一个账号里 */

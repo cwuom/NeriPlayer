@@ -88,6 +88,7 @@ import moe.ouom.neriplayer.kmp.mod.hostAccounts
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseSongFacts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
@@ -297,22 +298,30 @@ class MusicCore internal constructor(
     }
 
     val heartbeat: HeartbeatStation = HeartbeatStation(scope, player, dislikes) { seed ->
-        withContext(Dispatchers.Default) { neteaseLibrary.heartbeat(seed.id, likedPlaylist()) }
+        val login = neteaseLogin.value ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
+        withContext(Dispatchers.Default) { neteaseLibrary.heartbeat(seed.id, likedPlaylist(login)) }
     }
 
     /** 红心歌单的编号不会变，换账号才重新查 */
-    private var likedPlaylist: Pair<String, String>? = null
+    private var likedPlaylist: Pair<Long, String>? = null
 
-    private suspend fun likedPlaylist(): String {
-        val user = accounts.value.netease?.userId ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
-        likedPlaylist?.let { (owner, id) -> if (owner == user) return id }
-        val id = neteaseLibrary.likedPlaylistId(user.toLong()) ?: throw NeriException(ErrorKind.UNAVAILABLE, "no liked playlist")
-        likedPlaylist = user to id
+    private suspend fun likedPlaylist(login: NeteaseLogin): String {
+        likedPlaylist?.let { (owner, id) -> if (owner == login.userId) return id }
+        val id = neteaseLibrary.likedPlaylistId(login.userId, login.session) ?: throw NeriException(ErrorKind.UNAVAILABLE, "no liked playlist")
+        likedPlaylist = login.userId to id
         return id
     }
 
+    /** 界面上显示的那个网易云账号和它的登录，两样都换好了才一起变 */
+    private val neteaseLogin = MutableStateFlow<NeteaseLogin?>(null)
+
+    private suspend fun rememberLogin(account: AccountInfo?) {
+        val user = account?.userId?.toLongOrNull()
+        neteaseLogin.value = if (user == null) null else neteaseTransport.pin()?.let { NeteaseLogin(user, it) }
+    }
+
     val likes: NeteaseLikes = NeteaseLikes(
-        library, netease, neteaseLibrary, userId = { accounts.value.netease?.userId?.toLongOrNull() }, likedPlaylist = ::likedPlaylist
+        library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist
     ) { showFavorites() }
 
     val organizer: PlaylistOrganizer = PlaylistOrganizer(library)
@@ -345,7 +354,7 @@ class MusicCore internal constructor(
         }
     ) { songs ->
         hostAccounts(
-            songs, neteaseTransport, netease, neteaseLibrary, neteaseUser = { accounts.value.netease?.userId?.toLongOrNull() },
+            songs, netease, neteaseLibrary, neteaseLogin = { neteaseLogin.value },
             bili, biliUser = { accounts.value.bilibili?.userId?.toLongOrNull() }, youtube, youtubeCatalog, youtubeAccount,
             catalog::youtubeVideo
         )
@@ -407,8 +416,10 @@ class MusicCore internal constructor(
         youtubeAccount.restore(vault.read(KEY_YOUTUBE))
         val servers = readServers()
         subsonic.setAccounts(servers)
+        val neteaseAccount = readAccount(KEY_NETEASE)
+        rememberLogin(neteaseAccount)
         accounts.value = AccountsState(
-            netease = readAccount(KEY_NETEASE),
+            netease = neteaseAccount,
             bilibili = readAccount(KEY_BILI),
             youtube = if (vault.read(KEY_YOUTUBE) == null) null else readProfile(KEY_YOUTUBE),
             servers = servers.map { it.toInfo() }
@@ -688,10 +699,12 @@ class MusicCore internal constructor(
                 ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease did not accept the login")
         } catch (error: Throwable) {
             neteaseTransport.setCookies(previous)
+            rememberLogin(accounts.value.netease)
             throw error
         }
         saveAccount(KEY_NETEASE, cookies, info)
         forgetShelves(*PERSONAL_SHELVES)
+        rememberLogin(info)
         accounts.value = accounts.value.copy(netease = info)
         return info
     }
@@ -758,6 +771,7 @@ class MusicCore internal constructor(
         when (platform) {
             Platform.NETEASE -> {
                 neteaseTransport.setCookies(emptyMap())
+                rememberLogin(null)
                 saveAccount(KEY_NETEASE, emptyMap(), null)
                 forgetShelves(*PERSONAL_SHELVES)
                 // 漫游的状态只允许在主线程改

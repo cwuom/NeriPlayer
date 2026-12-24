@@ -8,6 +8,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.SongMapping
+import moe.ouom.neriplayer.kmp.library.adoptEdits
 
 class SongEditsTest {
     private var time = 1_790_000_000_000L
@@ -62,6 +64,49 @@ class SongEditsTest {
         assertEquals(false, send().lyricSyncEdited)
         assertEquals(SongEdit(), assertNotNull(received.edit("netease:1")))
         assertEquals(song("1").title, tablet.shown("跑步", "1").title)
+    }
+
+    /** 不在歌单里、只在历史里的歌，别的设备后来换的歌词也要换过来，本机改的歌名和封面不动 */
+    @Test
+    fun newerLyricsReachSongsThatAreOnlyInTheHistory() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        val edits = SongEditStore(phone.context)
+        val received = SongEditStore(tablet.context)
+        suspend fun send() = phone.sync.snapshot().use { assertTrue(tablet.sync.apply(it, true, tablet.sync.mutationVersion())) }
+        suspend fun lyric() = received.edit("netease:1")?.lyric
+        phone.library.recordPlay(song("1"))
+        edits.save(song("1"), SongEdit(lyric = "第一版"))
+        send()
+        assertEquals("第一版", lyric())
+
+        received.save(song("1"), SongEdit(title = "平板上的名字", coverUrl = "covers/own.jpg", lyric = "第一版", lyricOffsetMs = 200))
+        edits.save(song("1"), SongEdit(lyric = "第二版", translation = "second", lyricSource = "QQ_MUSIC", lyricSongId = "9"))
+        send()
+        val kept = SongEdit(title = "平板上的名字", coverUrl = "covers/own.jpg", lyricOffsetMs = 200)
+        assertEquals(kept.copy(lyric = "第二版", translation = "second", lyricSource = "QQ_MUSIC", lyricSongId = "9"), received.edit("netease:1"))
+        send()
+        assertEquals("第二版", lyric())
+
+        edits.save(song("1"), SongEdit())
+        send()
+        assertEquals(kept, received.edit("netease:1"), "恢复成平台的歌词也要跟着恢复")
+
+        received.save(song("1"), kept.copy(lyric = "平板后改的"))
+        send()
+        assertEquals("平板后改的", lyric(), "旧的不能盖住新的")
+    }
+
+    /** 备份里同一首歌可能有好几份歌词，和先后顺序无关 */
+    @Test
+    fun theNewestOfSeveralLyricsIsKept() = runTest {
+        val device = Device("手机", clock)
+        val sync = checkNotNull(SongMapping.toSync(song("1")))
+        val copies = listOf(3L to "新的", 2L to "旧的").map { (revision, text) ->
+            sync.copy(matchedLyric = text, lyricSyncEdited = true, lyricSyncRevision = revision) to song("1")
+        }
+        device.context.edit { adoptEdits(copies, onlyMissing = true) }
+        assertEquals("新的", SongEditStore(device.context).edit("netease:1")?.lyric)
     }
 
     @Test

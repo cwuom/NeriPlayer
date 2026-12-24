@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.nextLyricSyncRevision
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongLyricMergePolicy
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
 
@@ -66,6 +67,21 @@ internal data class StoredEdit(
             matchedLyric = edit.lyric, matchedTranslatedLyric = edit.translation, matchedRomanizedLyric = edit.romanization,
             matchedLyricSource = edit.lyricSource, matchedSongId = edit.lyricSongId,
             lyricSyncEdited = edit.hasLyrics, lyricSyncRevision = lyricRevision
+        )
+    }
+
+    /** 哪边的歌词新，由和安卓共用的规则定；歌名、封面和偏移没有版本号，保持本机的 */
+    fun withLatestLyrics(sync: SyncSong, song: Song): StoredEdit {
+        val mine = applyTo(sync)
+        val latest = SyncSongLyricMergePolicy.merge(mine, listOf(mine, sync))
+        if (latest.lyricSyncRevision <= 0L) return this
+        val lyrics = from(latest, song)?.edit ?: return this
+        return copy(
+            edit = edit.copy(
+                lyric = lyrics.lyric, translation = lyrics.translation, romanization = lyrics.romanization,
+                lyricSource = lyrics.lyricSource, lyricSongId = lyrics.lyricSongId
+            ),
+            lyricRevision = latest.lyricSyncRevision
         )
     }
 
@@ -211,16 +227,21 @@ internal fun Database.Session.writeEditToRows(key: String, stored: StoredEdit) {
 /**
  * 把其他设备上的改动收下来。
  *
- * 歌单里的记录是合并好的结果，直接以它为准；历史和歌词表里的可能是旧的，[onlyMissing] 时只补本机没有的
+ * 歌单里的记录是合并好的结果，直接以它为准；历史和歌词表里的可能是旧的，[onlyMissing] 时只补本机没有的。
+ * 歌词有版本号，分得出谁新，所以本机改过也会换成新的那份
  */
 internal fun Database.Session.adoptEdits(songs: List<Pair<SyncSong, Song>>, onlyMissing: Boolean) {
-    val known = editedKeys()
+    val known = editedKeys().toHashSet()
     for ((sync, song) in songs) {
         val incoming = StoredEdit.from(sync, song)
         val key = song.key
         if (incoming == null && key !in known) continue
         val current = if (key in known) storedEdit(key) else null
-        if (current != null && onlyMissing) continue
+        if (current != null && onlyMissing) {
+            val latest = current.withLatestLyrics(sync, song)
+            if (latest != current) putEdit(key, latest)
+            continue
+        }
         // 本机自选的封面同步不出去，合并结果里没有，留着
         val kept = current?.edit?.coverUrl?.takeIf { incoming?.edit?.coverUrl == null && !it.startsWith("http") }
         if (incoming == null) {
@@ -234,6 +255,7 @@ internal fun Database.Session.adoptEdits(songs: List<Pair<SyncSong, Song>>, only
         val merged = if (kept == null) incoming else incoming.copy(edit = incoming.edit.copy(coverUrl = kept))
         if (merged == current) continue
         putEdit(key, merged)
+        known += key
         rewriteSong(key, merged)
     }
 }

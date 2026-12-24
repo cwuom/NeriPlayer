@@ -5,7 +5,8 @@ import UIKit
 /// 锁屏、控制中心、灵动岛和耳机按键
 final class NowPlayingCenter {
     private let controller: PlayerController
-    private var shownKey: String?
+    /// 整首歌都比，歌名和歌手也可能被用户改掉
+    private var shownSong: Song?
     private var shownArtwork: UIImage?
     private var shownPlaying: Bool?
     private var shownDuration: Int64 = -1
@@ -25,16 +26,16 @@ final class NowPlayingCenter {
         guard let song = state.queue.current else {
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
             MPNowPlayingInfoCenter.default().playbackState = .stopped
-            shownKey = nil
+            shownSong = nil
             return
         }
         let playing = state.status == .playing
-        guard shownKey != song.key || shownArtwork !== artwork || shownPlaying != playing
+        guard shownSong != song || shownArtwork !== artwork || shownPlaying != playing
             || shownDuration != state.durationMs || shownRate != state.rate || shownSeeks != state.seeks || shownLyric != lyric || shownOwn != own
         else { return }
         shownOwn = own
         let own = own?.songKey == song.key ? own : nil
-        shownKey = song.key
+        shownSong = song
         shownArtwork = artwork
         shownPlaying = playing
         shownDuration = state.durationMs

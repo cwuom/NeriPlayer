@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.app.NeteaseLikes
 import moe.ouom.neriplayer.kmp.app.planLikes
@@ -16,6 +17,7 @@ import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 
 class NeteaseLikesTest {
@@ -29,7 +31,10 @@ class NeteaseLikesTest {
     private var emptyAnswers = 0
     private var addCode = 200
     private var known = 1..100
+    /** 每收到一个请求先做这个 */
+    private var onRequest: (String) -> Unit = {}
     private val http = FakeHttp { request ->
+        onRequest(request.url)
         when {
             "/song/like/get" in request.url -> """{"code":200,"ids":${if (emptyAnswers-- > 0) emptyList() else liked}}"""
             "/song/detail" in request.url -> known.joinToString(",", """{"code":200,"songs":[""", "]}") { """{"id":$it,"name":"歌$it","ar":[],"al":{}}""" }
@@ -43,7 +48,13 @@ class NeteaseLikesTest {
         }
     }
     private val transport = NeteaseTransport(http)
-    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), userId = { 7L }, likedPlaylist = { "99" }) {}
+    private var login: NeteaseLogin? = runBlocking { signIn(7) }
+    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }) {}
+
+    private suspend fun signIn(user: Long): NeteaseLogin {
+        transport.setCookies(mapOf("MUSIC_U" to "account-$user", "__csrf" to "0"))
+        return NeteaseLogin(user, checkNotNull(transport.pin()))
+    }
 
     private suspend fun local() = store.favoriteKeys().map { it.substringAfter(':').toInt() }.toSet()
     private suspend fun like(vararg ids: Int) = ids.forEach { store.setFavorite(song(it.toString()), true) }
@@ -117,6 +128,45 @@ class NeteaseLikesTest {
         emptyAnswers = 2
         likes.sync(retrySkipped = false)
         assertEquals(emptySet(), local(), "两次都是空的，就是真的取消完了")
+    }
+
+    /** 换账号时登录凭据先换，账号信息要等问过平台才换，这一小段里两边对不上 */
+    @Test
+    fun switchingAccountsStopsTheSyncOfTheOldOne() = runTest {
+        store.ensureFavorites()
+        known = 1..3
+        like(1, 2, 3)
+        liked = listOf(1, 2, 3)
+        likes.sync(retrySkipped = false)
+        for (id in 1..3) store.setFavorite(song("$id"), false)
+        var next: NeteaseLogin? = null
+        onRequest = { url -> if ("/radio/like" in url && next == null) next = runBlocking { signIn(8) } }
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { likes.sync(retrySkipped = false) }.kind)
+        assertEquals(1, sent("/radio/like"), "后面两首不能在新账号里取消")
+
+        // 凭据已经是新账号的，账号信息还是旧的：什么都不读也不改
+        val before = http.requests.size
+        like(5)
+        assertFailsWith<NeriException> { likes.sync(retrySkipped = false) }
+        assertFailsWith<NeriException> { likes.setLiked(5, true) }
+        assertFailsWith<NeriException> { likes.setCloudOnly(5, true) }
+        assertFailsWith<NeriException> { likes.loadCloud() }
+        assertEquals(before, http.requests.size)
+        assertEquals(setOf(5), local())
+
+        // 新账号从头开始，旧账号没做完的不算到它头上
+        store.setFavorite(song("5"), false)
+        login = next
+        likes.sync(retrySkipped = false)
+        assertEquals(1, sent("/radio/like"))
+        assertEquals(setOf(1, 2, 3), local())
+
+        // 换回来以后接着做完
+        for (id in 1..3) store.setFavorite(song("$id"), false)
+        liked = listOf(2, 3)
+        login = signIn(7)
+        assertEquals(2, likes.sync(retrySkipped = false).removed)
+        assertEquals(3, sent("/radio/like"))
     }
 
     @Test

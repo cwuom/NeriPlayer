@@ -141,8 +141,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     }
 
     /** 账号的“我喜欢的音乐”歌单编号 */
-    suspend fun likedPlaylistId(userId: Long): String? =
-        transport.weapi("/user/playlist") {
+    suspend fun likedPlaylistId(userId: Long, pinned: Any? = null): String? =
+        transport.weapi("/user/playlist", pinned) {
             put("uid", userId.toString())
             put("offset", "0")
             put("limit", "1000")
@@ -150,8 +150,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             .firstOrNull { it.int("specialType") == 5 && it["creator"].long("userId") == userId }.string("id")
 
     /** 红心歌曲的编号，新的在前 */
-    suspend fun likedIds(userId: Long): List<Long> {
-        val root = transport.weapi("/song/like/get") { put("uid", userId.toString()) }.requireNeteaseOk("liked ids")
+    suspend fun likedIds(userId: Long, pinned: Any? = null): List<Long> {
+        val root = transport.weapi("/song/like/get", pinned) { put("uid", userId.toString()) }.requireNeteaseOk("liked ids")
         if (root["ids"] !is JsonArray) throw NeriException(ErrorKind.BAD_RESPONSE, "liked ids missing")
         return root.list("ids").mapNotNull { it.asText()?.toLongOrNull() }
     }
@@ -211,8 +211,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             put("type", "NORMAL")
         }.requireNeteaseOk("create playlist").long("id") ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease did not say which playlist was created")
 
-    suspend fun like(id: Long): NeteaseAnswer = answer {
-        transport.weapi("/radio/like") {
+    suspend fun like(id: Long, pinned: Any? = null): NeteaseAnswer = answer {
+        transport.weapi("/radio/like", pinned) {
             put("alg", "itembased")
             put("trackId", id.toString())
             put("like", true)
