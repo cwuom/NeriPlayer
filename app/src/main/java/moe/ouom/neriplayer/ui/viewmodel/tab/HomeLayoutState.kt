@@ -25,7 +25,6 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
 import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
-import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 
 /**
@@ -38,7 +37,5 @@ data class HomeLayoutState(
     val radarOrder: List<String> = HomeRadarSubSectionIds.DEFAULT_ORDER,
     val radarHidden: Set<String> = emptySet(),
     val recommendedOrder: List<String> = HomeRecommendedSubSectionIds.DEFAULT_ORDER,
-    val recommendedHidden: Set<String> = emptySet(),
-    val podcastOrder: List<String> = HomePodcastSubSectionIds.DEFAULT_ORDER,
-    val podcastHidden: Set<String> = emptySet()
+    val recommendedHidden: Set<String> = emptySet()
 )

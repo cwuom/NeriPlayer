@@ -1,159 +1,67 @@
 package moe.ouom.neriplayer.data.local.podcast
 
 import android.content.Context
+import android.content.SharedPreferences
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.json.JSONArray
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import org.json.JSONException
 import org.json.JSONObject
-import java.security.MessageDigest
 
-/** 某个订阅电台的已读基线，以及基线之后实际浏览过的节目 ID。 */
-data class PodcastReadState(
-    val programCount: Int = 0,
-    val newestProgramId: Long = 0L,
-    val viewedProgramIds: Set<Long> = emptySet()
-)
+private const val PREFS_NAME = "netease_podcast_read_state"
+private const val KEY_SEEN = "seen_program_counts"
 
 /**
- * 播客更新提醒只保存在本机：首次看到的订阅作为已读基线，之后按电台节目总数差计算新单集。
- * 不依赖网易云是否提供未读接口，也不会把历史节目误报成更新。
+ * 记住每档订阅的播客上次看的时候有多少期，之后多出来的就是没看过的更新。
+ *
+ * 网易云没有提供未读数，所以只记在本机。第一次见到的播客按当时的期数算起，不会把以前的节目都当成更新
  */
-class PodcastReadStateRepository private constructor(context: Context) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val _states = MutableStateFlow<Map<Long, PodcastReadState>>(emptyMap())
-    val states: StateFlow<Map<Long, PodcastReadState>> = _states.asStateFlow()
-    private var accountKey: String = ""
+class PodcastReadStateRepository internal constructor(private val prefs: SharedPreferences) {
+    private val seenCounts = MutableStateFlow(read())
+
+    /** 播客编号对应已经看过的期数 */
+    val seen: StateFlow<Map<Long, Int>> = seenCounts.asStateFlow()
+
+    /** 订阅列表取到以后对一遍：新订阅的从现在算起，不再订阅的忘掉，节目被删减过的跟着降下来 */
+    @Synchronized
+    fun sync(subscriptions: List<NeteasePodcastRadio>) = save(
+        subscriptions.associate { radio -> radio.id to minOf(seenCounts.value[radio.id] ?: radio.programCount, radio.programCount) }
+    )
 
     @Synchronized
-    fun selectAccount(cookie: String?) {
-        val nextKey = cookie?.takeIf { it.isNotBlank() }?.let(::sha256) ?: "anonymous"
-        if (nextKey == accountKey) return
-        accountKey = nextKey
-        _states.value = readStates()
+    fun markRead(radios: List<NeteasePodcastRadio>) = save(
+        seenCounts.value + radios.associate { it.id to maxOf(it.programCount, seenCounts.value[it.id] ?: 0) }
+    )
+
+    private fun save(next: Map<Long, Int>) {
+        if (next == seenCounts.value) return
+        seenCounts.value = next
+        prefs.edit { putString(KEY_SEEN, JSONObject(next.mapKeys { (id, _) -> id.toString() }).toString()) }
     }
 
-    /** 建立首次订阅基线，并返回当前各电台未读数。 */
-    @Synchronized
-    fun refresh(radios: List<moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio>): Map<Long, Int> {
-        if (accountKey.isBlank()) return emptyMap()
-        val next = _states.value.toMutableMap()
-        val subscribedIds = radios.mapTo(mutableSetOf()) { it.id }
-        next.keys.retainAll(subscribedIds)
-        radios.forEach { radio ->
-            if (radio.id !in next) {
-                next[radio.id] = PodcastReadState(programCount = radio.programCount.coerceAtLeast(0))
-            }
+    private fun read(): Map<Long, Int> {
+        val saved = try {
+            JSONObject(prefs.getString(KEY_SEEN, null) ?: return emptyMap())
+        } catch (_: JSONException) {
+            return emptyMap()
         }
-        persist(next)
-        return unreadCounts(radios, next)
+        return saved.keys().asSequence().mapNotNull { key -> key.toLongOrNull()?.let { it to saved.optInt(key, 0) } }.toMap()
     }
-
-    @Synchronized
-    fun markRead(
-        radio: moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio,
-        programIds: Collection<Long>
-    ) {
-        val next = _states.value.toMutableMap()
-        val previous = next[radio.id] ?: PodcastReadState(programCount = radio.programCount.coerceAtLeast(0))
-        val validIds = programIds.filterTo(mutableSetOf()) { it > 0L }
-        val newlyViewed = validIds - previous.viewedProgramIds
-        val total = radio.programCount.coerceAtLeast(0)
-        val advancedCount = (previous.programCount + newlyViewed.size).coerceAtMost(total)
-        val programCount = maxOf(previous.programCount, advancedCount)
-        val viewedProgramIds = if (total >= previous.programCount && programCount >= total) {
-            emptySet()
-        } else {
-            previous.viewedProgramIds + newlyViewed
-        }
-        next[radio.id] = previous.copy(
-            programCount = programCount,
-            newestProgramId = validIds.firstOrNull() ?: previous.newestProgramId,
-            viewedProgramIds = viewedProgramIds
-        )
-        persist(next)
-    }
-
-    @Synchronized
-    fun markAllRead(radios: List<moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio>) {
-        val next = _states.value.toMutableMap()
-        radios.forEach { radio ->
-            next[radio.id] = PodcastReadState(
-                programCount = maxOf(next[radio.id]?.programCount ?: 0, radio.programCount.coerceAtLeast(0)),
-                newestProgramId = next[radio.id]?.newestProgramId ?: 0L
-            )
-        }
-        persist(next)
-    }
-
-    @Synchronized
-    fun remove(radioId: Long) {
-        persist(_states.value - radioId)
-    }
-
-    private fun persist(states: Map<Long, PodcastReadState>) {
-        _states.value = states.toMap()
-        if (accountKey.isBlank()) return
-        val json = JSONObject()
-        states.forEach { (id, state) ->
-            val viewed = JSONArray()
-            state.viewedProgramIds.forEach(viewed::put)
-            json.put(id.toString(), JSONObject()
-                .put("count", state.programCount)
-                .put("newest", state.newestProgramId)
-                .put("viewed", viewed))
-        }
-        prefs.edit().putString(accountKey, json.toString()).apply()
-    }
-
-    private fun readStates(): Map<Long, PodcastReadState> {
-        if (accountKey.isBlank()) return emptyMap()
-        val raw = prefs.getString(accountKey, null) ?: return emptyMap()
-        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return emptyMap()
-        return buildMap {
-            root.keys().forEach { key ->
-                val id = key.toLongOrNull() ?: return@forEach
-                val item = root.optJSONObject(key) ?: return@forEach
-                val viewed = item.optJSONArray("viewed")
-                val viewedIds = buildSet {
-                    if (viewed != null) {
-                        for (index in 0 until viewed.length()) {
-                            val programId = viewed.optLong(index, 0L)
-                            if (programId > 0L) add(programId)
-                        }
-                    }
-                }
-                put(id, PodcastReadState(
-                    programCount = item.optInt("count", 0).coerceAtLeast(0),
-                    newestProgramId = item.optLong("newest", 0L).coerceAtLeast(0L),
-                    viewedProgramIds = viewedIds
-                ))
-            }
-        }
-    }
-
-    private fun unreadCounts(
-        radios: List<moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio>,
-        states: Map<Long, PodcastReadState>
-    ): Map<Long, Int> = buildMap {
-        radios.forEach { radio ->
-            val previous = states[radio.id] ?: return@forEach
-            val count = (radio.programCount - previous.programCount).coerceAtLeast(0)
-            if (count > 0) put(radio.id, count)
-        }
-    }
-
-    private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")
-        .digest(value.toByteArray())
-        .joinToString("") { "%02x".format(it) }
 
     companion object {
-        private const val PREFS_NAME = "netease_podcast_read_states"
-        @Volatile private var instance: PodcastReadStateRepository? = null
+        @Volatile
+        private var instance: PodcastReadStateRepository? = null
 
-        fun getInstance(context: Context): PodcastReadStateRepository =
-            instance ?: synchronized(this) {
-                instance ?: PodcastReadStateRepository(context).also { instance = it }
-            }
+        fun getInstance(context: Context): PodcastReadStateRepository = instance ?: synchronized(this) {
+            instance ?: PodcastReadStateRepository(
+                context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            ).also { instance = it }
+        }
     }
 }
+
+/** 每档播客有几期没看过，没有更新的不在里面 */
+fun podcastUnreadCounts(subscriptions: List<NeteasePodcastRadio>, seen: Map<Long, Int>): Map<Long, Int> =
+    subscriptions.associate { it.id to it.programCount - (seen[it.id] ?: it.programCount) }.filterValues { it > 0 }

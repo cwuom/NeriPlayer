@@ -45,7 +45,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.WatchLater
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -104,14 +103,16 @@ import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 
 @Composable
-private fun LibraryTabText(tab: LibraryTab) = Row(verticalAlignment = Alignment.CenterVertically) {
+private fun LibraryTabText(tab: LibraryTab, badged: Boolean) = Row(verticalAlignment = Alignment.CenterVertically) {
     libraryTabIcon(tab)?.let { Icon(it, contentDescription = null, Modifier.padding(end = 6.dp).size(18.dp)) }
     Text(libraryTabLabel(tab))
+    if (badged) Badge(Modifier.padding(start = 4.dp).align(Alignment.Top))
 }
 
 /**
  * 媒体库顶部标签栏。长按标签可就地拖动排序，松手后通过 [onReorder] 保存新顺序，
  * 它返回 false（没保存成功）时标签栏退回 [tabs] 的顺序；
+ * [badged] 的标签右上角有个点，表示里面有新内容；
  * 选中状态按标签身份跟随，拖动中不会切走当前页。
  */
 @Composable
@@ -119,8 +120,8 @@ internal fun LibraryMainTabs(
     tabs: List<LibraryTab>,
     selectedTabIndex: Int,
     onTabSelected: (Int) -> Unit,
-    podcastUnreadCount: Int = 0,
-    onReorder: suspend (List<LibraryTab>) -> Boolean = { true }
+    onReorder: suspend (List<LibraryTab>) -> Boolean = { true },
+    badged: (LibraryTab) -> Boolean = { false }
 ) {
     val reorder = rememberTabReorderState(
         source = tabs,
@@ -145,9 +146,9 @@ internal fun LibraryMainTabs(
                 selectedIndex = shownSelectedIndex,
                 onSelected = selectShownTab,
                 modifier = Modifier.weight(1f),
-                badgeCount = { index -> if (shownTabs.getOrNull(index) == LibraryTab.PODCAST) podcastUnreadCount else 0 },
                 reorder = reorder,
-                icons = shownTabs.map { libraryTabIcon(it) }
+                icons = shownTabs.map { libraryTabIcon(it) },
+                badged = { badged(shownTabs[it]) }
             )
         } else AdvancedGlassSurface(
             role = AdvancedGlassRole.ScreenTopTab,
@@ -189,7 +190,7 @@ internal fun LibraryMainTabs(
                                 modifier = accessibilityModifier,
                                 selectedContentColor = MaterialTheme.colorScheme.primary,
                                 unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                text = { LibraryTabText(tab) }
+                                text = { LibraryTabText(tab, badged(tab)) }
                             )
                         }
                     }

@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.host
  */
 
 import android.content.Context
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.ui.navigation.HostSceneRenderer
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
@@ -63,6 +64,8 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastRadio
+import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
 import moe.ouom.neriplayer.ui.screen.tab.home.BiliMusicHotDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.BiliMusicRankDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.LocalArtistDetailScreen
@@ -76,7 +79,6 @@ import moe.ouom.neriplayer.ui.screen.tab.home.HomeStage
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeStageState
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomePlaylistListScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomeSongListScreen
-import moe.ouom.neriplayer.ui.screen.tab.home.NeteaseHomePodcastListScreen
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSceneMotion
 import moe.ouom.neriplayer.ui.effect.glass.advancedGlassHostNavigationTransition
 import moe.ouom.neriplayer.ui.effect.glass.animateAdvancedGlassSceneMotion
@@ -85,12 +87,10 @@ import moe.ouom.neriplayer.ui.navigation.clipMainTabDetailCloseRoot
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabSceneRestoredEntry
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
-import moe.ouom.neriplayer.ui.screen.podcast.NeteasePodcastDetailScreen
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
-import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -114,25 +114,6 @@ internal sealed class HomeSelectedItem {
 
     data class Netease(val playlist: PlaylistSummary) : HomeSelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "netease", "playlist" to playlist.toSaveMap())
-    }
-    data class NeteasePodcast(
-        val radio: NeteasePodcastRadio,
-        val parentSource: NeteaseHomePodcastSource? = null
-    ) : HomeSelectedItem() {
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "neteasePodcast",
-            "id" to radio.id,
-            "name" to radio.name,
-            "coverUrl" to radio.coverUrl,
-            "creatorName" to radio.creatorName,
-            "description" to radio.description,
-            "category" to radio.category,
-            "programCount" to radio.programCount,
-            "subCount" to radio.subCount,
-            "playCount" to radio.playCount,
-            "rcmdText" to radio.rcmdText,
-            "parentSource" to parentSource?.name
-        )
     }
     data class NeteaseAlbumList(val album: AlbumSummary) : HomeSelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteaseAlbum", "album" to album.toSaveMap())
@@ -171,10 +152,6 @@ internal sealed class HomeSelectedItem {
     data class NeteasePlaylistSection(val source: NeteaseHomePlaylistSource) : HomeSelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteasePlaylistSection", "source" to source.name)
     }
-    /** 首页播客栏目的完整列表页。 */
-    data class NeteasePodcastSection(val source: NeteaseHomePodcastSource) : HomeSelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteasePodcastSection", "source" to source.name)
-    }
     /**
      * 从「更多歌单」分类页点进某个歌单后的详情页。
      *
@@ -192,23 +169,30 @@ internal sealed class HomeSelectedItem {
             "source" to parentSource.name
         )
     }
+    /** 首页播客小模块的完整列表 */
+    data class PodcastSection(val source: HomePodcastSource) : HomeSelectedItem() {
+        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "podcastSection", "source" to source.name)
+    }
+    /** 从完整列表点进来的，[parentSource] 记着是哪个列表，返回时先回到那里 */
+    data class Podcast(val radio: NeteasePodcastRadio, val parentSource: HomePodcastSource? = null) : HomeSelectedItem() {
+        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "podcast", "podcast" to radio.toSaveMap(), "source" to parentSource?.name)
+    }
+}
+
+/** 返回时先到的页面，null 是首页 */
+private fun HomeSelectedItem?.parentPage(): HomeSelectedItem? = when (this) {
+    is HomeSelectedItem.NeteasePlaylistSectionDetail -> HomeSelectedItem.NeteasePlaylistSection(parentSource)
+    is HomeSelectedItem.Podcast -> parentSource?.let(HomeSelectedItem::PodcastSection)
+    else -> null
 }
 
 private val HomeSelectedItem?.navigationDepth: Int
     get() = when {
         this == null -> 0
-        // 歌单 / 播客详情比各自的栏目页多一层，用来区分前进 / 返回的转场方向。
-        this is HomeSelectedItem.NeteasePlaylistSectionDetail -> 2
-        this is HomeSelectedItem.NeteasePodcast && parentSource != null -> 2
+        // 从分类页进去的详情多一层，用来区分前进 / 返回的转场方向。
+        parentPage() != null -> 2
         else -> 1
     }
-
-private fun HomeSelectedItem?.predictiveBackTarget(): HomeSelectedItem? = when (this) {
-    is HomeSelectedItem.NeteasePlaylistSectionDetail ->
-        HomeSelectedItem.NeteasePlaylistSection(parentSource)
-    is HomeSelectedItem.NeteasePodcast -> parentSource?.let(HomeSelectedItem::NeteasePodcastSection)
-    else -> null
-}
 
 @Stable
 class HomeHostRuntimeState {
@@ -243,8 +227,9 @@ class HomeHostRuntimeState {
      * 若不把滚动状态提到这里，返回后列表就会跳回顶部。
      */
     val playlistSectionGridStates = mutableMapOf<NeteaseHomePlaylistSource, LazyGridState>()
-    /** 播客栏目页离开 Composition 后继续保留各栏目的滚动位置。 */
-    val podcastSectionListStates = mutableMapOf<NeteaseHomePodcastSource, LazyListState>()
+
+    /** 播客完整列表的滚动状态，理由同上 */
+    internal val podcastSectionGridStates = mutableMapOf<HomePodcastSource, LazyGridState>()
 
     /** 模组换掉首页时用到的状态 */
     internal val stage = HomeStageState()
@@ -256,10 +241,6 @@ class HomeHostRuntimeState {
 internal fun HomeHostRuntimeState.playlistSectionGridState(
     source: NeteaseHomePlaylistSource
 ): LazyGridState = playlistSectionGridStates.getOrPut(source) { LazyGridState() }
-
-internal fun HomeHostRuntimeState.podcastSectionListState(
-    source: NeteaseHomePodcastSource
-): LazyListState = podcastSectionListStates.getOrPut(source) { LazyListState() }
 
 @Composable
 fun rememberHomeHostRuntimeState(): HomeHostRuntimeState {
@@ -273,7 +254,6 @@ internal fun HomeHostScreen(
     showTrendingCard: Boolean = true,
     showRadarCard: Boolean = true,
     showRecommendedCard: Boolean = true,
-    showPodcastCard: Boolean = true,
     showBilibiliCard: Boolean = true,
     homeUsageEntries: List<UsageEntry> = emptyList(),
     homeUsageLoaded: Boolean = true,
@@ -351,13 +331,7 @@ internal fun HomeHostScreen(
         skipDetailCloseAnimation = false
         // 从「更多歌单」分类页进入的歌单详情，返回时先回到分类页，
         // 而不是直接退回首页，避免丢掉分类列表与它的滚动位置。
-        val playlistParent = (selected as? HomeSelectedItem.NeteasePlaylistSectionDetail)?.parentSource
-        val podcastParent = (selected as? HomeSelectedItem.NeteasePodcast)?.parentSource
-        selected = when {
-            playlistParent != null -> HomeSelectedItem.NeteasePlaylistSection(playlistParent)
-            podcastParent != null -> HomeSelectedItem.NeteasePodcastSection(podcastParent)
-            else -> null
-        }
+        selected = selected.parentPage()
     }
 
     fun closeDeletedLocalPlaylist() {
@@ -388,8 +362,8 @@ internal fun HomeHostScreen(
         }
     }
 
-    // 从栏目详情返回时，预测性返回手势的目标是记录的父级栏目页而不是首页。
-    val backTargetState = remember(selected) { selected.predictiveBackTarget() }
+    // 从歌单详情返回时，预测性返回手势的目标是父级分类页而不是首页。
+    val backTargetState = remember(selected) { selected.parentPage() }
     val navigationTransition = rememberHostPredictiveBackTransition(
         targetState = selected,
         backEnabled = selected != null,
@@ -488,7 +462,7 @@ internal fun HomeHostScreen(
                         runtimeState.stage, offlineMode, onOpenSettings = { onOpenHomeSettings(SettingsPage.Personalization) },
                         pageModifier = Modifier.clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                     ) {
-                        Box(Modifier.fillMaxSize().clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)) {
+                        HomePodcastEntries(Modifier.clipMainTabDetailCloseRoot(detailCloseRootRevealFraction), ::openHomeSelectedItem) {
                             HomeScreen(
                                 onOpenLanguageSettings = { onOpenHomeSettings(SettingsPage.Language) },
                                 onOpenGeneralSettings = { onOpenHomeSettings(SettingsPage.General) },
@@ -497,7 +471,6 @@ internal fun HomeHostScreen(
                                 showTrendingCard = showTrendingCard,
                                 showRadarCard = showRadarCard,
                                 showRecommendedCard = showRecommendedCard,
-                                showPodcastCard = showPodcastCard,
                                 showBilibiliCard = showBilibiliCard,
                                 usageEntries = homeUsageEntries,
                                 usageLoaded = homeUsageLoaded,
@@ -595,52 +568,11 @@ internal fun HomeHostScreen(
                                     skipDetailCloseAnimation = false
                                     captureHomeScrollPosition()
                                     openHomeSelectedItem(HomeSelectedItem.NeteasePlaylistSection(source))
-                                },
-                                onPodcastSectionMore = { source ->
-                                    if (selected != null) return@HomeScreen
-                                    skipDetailCloseAnimation = false
-                                    captureHomeScrollPosition()
-                                    openHomeSelectedItem(HomeSelectedItem.NeteasePodcastSection(source))
-                                },
-                                onPodcastClick = { radio ->
-                                    if (selected != null) return@HomeScreen
-                                    skipDetailCloseAnimation = false
-                                    captureHomeScrollPosition()
-                                    openHomeSelectedItem(HomeSelectedItem.NeteasePodcast(radio))
                                 }
                             )
                         }
                     } else {
                         when (current) {
-                            is HomeSelectedItem.NeteasePodcastSection -> {
-                                NeteaseHomePodcastListScreen(
-                                    source = current.source,
-                                    listState = runtimeState.podcastSectionListState(current.source),
-                                    onBack = { closeSelectedDetail() },
-                                    onPodcastClick = { radio ->
-                                        openHomeSelectedItem(
-                                            HomeSelectedItem.NeteasePodcast(radio, current.source)
-                                        )
-                                    },
-                                    offlineMode = offlineMode
-                                )
-                            }
-
-                            is HomeSelectedItem.NeteasePodcast -> {
-                                NeteasePodcastDetailScreen(
-                                    radio = current.radio,
-                                    onBack = { closeSelectedDetail() },
-                                    onSongClick = { programs, index ->
-                                        onSongClickWithSourceRoute(
-                                            programs.map { it.toSongItem() },
-                                            index,
-                                            null
-                                        )
-                                    },
-                                    offlineMode = offlineMode
-                                )
-                            }
-
                             is HomeSelectedItem.NeteaseAlbumList -> {
                                 NeteaseAlbumDetailScreen(
                                     album = current.album,
@@ -786,6 +718,9 @@ internal fun HomeHostScreen(
                                 )
                             }
 
+                            is HomeSelectedItem.PodcastSection, is HomeSelectedItem.Podcast ->
+                                HomePodcastScene(current, runtimeState, ::closeSelectedDetail, ::openHomeSelectedItem, onSongClick, offlineMode)
+
                             is HomeSelectedItem.NeteasePlaylistSectionDetail -> {
                                 NeteasePlaylistDetailScreen(
                                     playlist = current.playlist,
@@ -817,30 +752,6 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
     "local" to { saved -> saved.savedNumber("playlistId")?.toLong()?.let(HomeSelectedItem::Local) },
     "localArtist" to { saved -> saved.savedNonBlankString("artistName")?.let(HomeSelectedItem::LocalArtist) },
     "neteaseAlbum" to { saved -> restoreAlbumSummary(saved.savedMap("album"))?.let(HomeSelectedItem::NeteaseAlbumList) },
-    "neteasePodcast" to { saved ->
-        val id = saved.savedNumber("id")?.toLong()
-        val name = saved.savedNonBlankString("name")
-        if (id != null && id > 0L && name != null) {
-            HomeSelectedItem.NeteasePodcast(
-                NeteasePodcastRadio(
-                    id = id,
-                    name = name,
-                    coverUrl = saved["coverUrl"] as? String,
-                    creatorName = saved["creatorName"] as? String ?: "",
-                    description = saved["description"] as? String,
-                    category = saved["category"] as? String,
-                    programCount = saved.savedNumber("programCount")?.toInt() ?: 0,
-                    subCount = saved.savedNumber("subCount")?.toLong() ?: 0L,
-                    playCount = saved.savedNumber("playCount")?.toLong() ?: 0L,
-                    rcmdText = saved["rcmdText"] as? String
-                ),
-                parentSource = saved.savedNonBlankString("parentSource")
-                    ?.let { name -> NeteaseHomePodcastSource.entries.firstOrNull { it.name == name } }
-            )
-        } else {
-            null
-        }
-    },
     "netease" to { saved -> restorePlaylistSummary(saved.savedMap("playlist"))?.let(HomeSelectedItem::Netease) },
     "bili" to { saved -> restoreBiliPlaylist(saved.savedMap("playlist"))?.let(HomeSelectedItem::Bili) },
     "ytmusic" to { saved -> restoreYouTubeMusicPlaylist(saved.savedMap("playlist"))?.let(HomeSelectedItem::YouTubeMusic) },
@@ -856,10 +767,9 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
             ?.let { name -> NeteaseHomePlaylistSource.entries.firstOrNull { it.name == name } }
             ?.let(HomeSelectedItem::NeteasePlaylistSection)
     },
-    "neteasePodcastSection" to { saved ->
-        saved.savedNonBlankString("source")
-            ?.let { name -> NeteaseHomePodcastSource.entries.firstOrNull { it.name == name } }
-            ?.let(HomeSelectedItem::NeteasePodcastSection)
+    "podcastSection" to { saved -> homePodcastSource(saved)?.let(HomeSelectedItem::PodcastSection) },
+    "podcast" to { saved ->
+        restorePodcastRadio(saved.savedMap("podcast"))?.let { HomeSelectedItem.Podcast(it, homePodcastSource(saved)) }
     },
     "neteasePlaylistSectionDetail" to { saved ->
         val playlist = restorePlaylistSummary(saved.savedMap("playlist"))
@@ -875,6 +785,9 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
         }
     }
 )
+
+private fun homePodcastSource(saved: Map<String, Any?>): HomePodcastSource? =
+    HomePodcastSource.entries.firstOrNull { it.name == saved["source"] }
 
 private fun biliMusicRankTypeOf(cacheKey: String): BiliMusicRankType =
     BiliMusicRankType.entries.firstOrNull { it.cacheKey == cacheKey } ?: BiliMusicRankType.HOT

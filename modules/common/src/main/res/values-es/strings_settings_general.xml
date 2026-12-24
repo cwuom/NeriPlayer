@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Elementos de tendencias y tops</string>
     <string name="settings_home_radar_visible">Elementos de Radar</string>
     <string name="settings_home_recommended_visible">Elementos de recomendadas</string>
+    <string name="settings_home_podcast_order">Subsecciones de Pódcast</string>
+    <string name="settings_home_podcast_order_desc">Pódcast recomendados y populares</string>
+    <string name="settings_home_podcast_visible">Elementos de pódcast</string>
     <string name="settings_home_sub_section_expand">Expandir subsecciones de %1$s</string>
     <string name="settings_home_sub_section_collapse">Contraer subsecciones de %1$s</string>
     <string name="settings_personalization_playback_controls_section">Controles de reproducción</string>

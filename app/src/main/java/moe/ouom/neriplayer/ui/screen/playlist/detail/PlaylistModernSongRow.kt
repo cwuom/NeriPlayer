@@ -65,6 +65,7 @@ internal fun PlaylistModernSongRow(
     isDragging: Boolean = false,
     compact: Boolean = false,
     sortHint: String? = null,
+    caption: String? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -131,7 +132,7 @@ internal fun PlaylistModernSongRow(
                         }
                     } else {
                         SongDownloadSubtitle(
-                            text = song.disabledReason ?: song.displayArtist(), downloaded = downloaded,
+                            text = song.disabledReason ?: caption ?: song.displayArtist(), downloaded = downloaded,
                             color = playlistModernListSecondaryContentColor()
                         )
                     }

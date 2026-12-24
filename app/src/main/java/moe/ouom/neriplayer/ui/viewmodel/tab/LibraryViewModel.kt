@@ -36,9 +36,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -54,10 +51,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
-import moe.ouom.neriplayer.data.local.podcast.PodcastReadState
-import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.common.logging.NPLogger
 import org.json.JSONArray
 import org.json.JSONObject
@@ -70,8 +64,6 @@ data class LibraryUiState(
     val localPlaylists: List<LocalPlaylist> = emptyList(),
     val neteasePlaylists: List<PlaylistSummary> = emptyList(),
     val neteaseAlbums: List<AlbumSummary> = emptyList(),
-    val neteasePodcastRadios: List<NeteasePodcastRadio> = emptyList(),
-    val podcastUnreadCounts: Map<Long, Int> = emptyMap(),
     val neteaseLoggedIn: Boolean = false,
     val neteaseError: String? = null,
     val youtubeMusicPlaylists: List<YouTubeMusicPlaylist> = emptyList(),
@@ -91,7 +83,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
 
     private val neteaseCookieRepo = AppContainer.neteaseCookieRepo
     private val neteaseClient = AppContainer.neteaseClient
-    private val podcastReadStateRepo = PodcastReadStateRepository.getInstance(application)
 
     private val biliCookieRepo = AppContainer.biliCookieRepo
     private val biliClient = AppContainer.biliClient
@@ -120,18 +111,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         loadAlbums = { userId ->
             withContext(Dispatchers.IO) {
                 parseNeteaseLibraryAlbums(neteaseClient.getUserStaredAlbums(userId))
-            }
-        },
-        loadPodcasts = {
-            val session = neteaseCookieRepo.getCookiesOnce()["MUSIC_U"]?.takeIf { it.isNotBlank() }
-            val radios = AppContainer.neteasePodcastRepo.subscribedAll()
-            val currentSession = neteaseCookieRepo.getCookiesOnce()["MUSIC_U"]?.takeIf { it.isNotBlank() }
-            if (session != currentSession) {
-                emptyList()
-            } else {
-                val unread = podcastReadStateRepo.refresh(radios)
-                _uiState.update { it.copy(podcastUnreadCounts = unread) }
-                radios
             }
         }
     )
@@ -165,21 +144,11 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
             var observedSession: String? = null
             neteaseCookieRepo.cookieFlow.collect { cookies ->
                 val nextSession = cookies["MUSIC_U"]?.takeIf { it.isNotBlank() }
-                podcastReadStateRepo.selectAccount(nextSession)
                 val loggedIn = nextSession != null
                 if (_uiState.value.neteaseLoggedIn != loggedIn) {
                     _uiState.update { it.copy(neteaseLoggedIn = loggedIn) }
                 }
-                if (nextSession != observedSession) {
-                    neteaseRefreshOwner.cancel()
-                    // 账号变化后立即移除旧账号的订阅与角标；同账号刷新失败仍保留旧数据。
-                    _uiState.update {
-                        it.copy(
-                            neteasePodcastRadios = emptyList(),
-                            podcastUnreadCounts = emptyMap()
-                        )
-                    }
-                } else if (nextSession == null) {
+                if (nextSession != observedSession || nextSession == null) {
                     neteaseRefreshOwner.cancel()
                 }
                 observedSession = nextSession
@@ -190,8 +159,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                         it.copy(
                             neteasePlaylists = emptyList(),
                             neteaseAlbums = emptyList(),
-                            neteasePodcastRadios = emptyList(),
-                            podcastUnreadCounts = emptyMap(),
                             neteaseError = null
                         )
                     }
@@ -200,29 +167,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         }
 
         viewModelScope.launch {
-            podcastReadStateRepo.states.collect { states ->
-                val counts = podcastUnreadCounts(_uiState.value.neteasePodcastRadios, states)
-                _uiState.update { it.copy(podcastUnreadCounts = counts) }
-            }
-        }
-        viewModelScope.launch {
-            _uiState.map { it.neteasePodcastRadios }.distinctUntilChanged().collect { radios ->
-                val counts = podcastUnreadCounts(radios, podcastReadStateRepo.states.value)
-                _uiState.update { it.copy(podcastUnreadCounts = counts) }
-            }
-        }
-
-        viewModelScope.launch {
             AppContainer.neteasePlaylistFavoriteSync.subscriptionChanges.collect {
-                if (_uiState.value.neteaseLoggedIn) {
-                    neteaseRefreshOwner.cancel()
-                    refreshNeteaseLibrary()
-                }
-            }
-        }
-
-        viewModelScope.launch {
-            AppContainer.neteasePodcastRepo.subscriptionChanges.collect {
                 if (_uiState.value.neteaseLoggedIn) {
                     neteaseRefreshOwner.cancel()
                     refreshNeteaseLibrary()
@@ -348,21 +293,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         neteaseRefreshOwner.refresh()
     }
 
-    private fun podcastUnreadCounts(
-        radios: List<NeteasePodcastRadio>,
-        states: Map<Long, PodcastReadState>
-    ): Map<Long, Int> = buildMap {
-        radios.forEach { radio ->
-            val previous = states[radio.id] ?: return@forEach
-            val count = (radio.programCount - previous.programCount).coerceAtLeast(0)
-            if (count > 0) put(radio.id, count)
-        }
-    }
-
-    fun markAllPodcastsRead() {
-        podcastReadStateRepo.markAllRead(_uiState.value.neteasePodcastRadios)
-    }
-
     fun refreshYouTubeMusicPlaylists() {
         youtubeRefreshOwner.refresh()
     }
@@ -442,8 +372,7 @@ internal class LibraryNeteaseRefreshOwner(
     private val state: MutableStateFlow<LibraryUiState>,
     private val loadUserId: suspend () -> Long,
     private val loadPlaylists: suspend (Long) -> List<PlaylistSummary>,
-    private val loadAlbums: suspend (Long) -> List<AlbumSummary>,
-    private val loadPodcasts: suspend () -> List<NeteasePodcastRadio> = { emptyList() }
+    private val loadAlbums: suspend (Long) -> List<AlbumSummary>
 ) {
     private var refreshJob: Job? = null
 
@@ -456,17 +385,14 @@ internal class LibraryNeteaseRefreshOwner(
                 coroutineScope {
                     val playlists = async { loadResult { loadPlaylists(userId) } }
                     val albums = async { loadResult { loadAlbums(userId) } }
-                    val podcasts = async { loadResult { loadPodcasts() } }
                     val playlistResult = playlists.await()
                     val albumResult = albums.await()
-                    val podcastResult = podcasts.await()
                     NPLogger.d("LibraryViewModel", "NetEase library loaded: playlists=${playlistResult.getOrNull()?.size}, " +
-                        "albums=${albumResult.getOrNull()?.size}, podcasts=${podcastResult.getOrNull()?.size}")
+                        "albums=${albumResult.getOrNull()?.size}")
                     state.update {
                         it.copy(
                             neteasePlaylists = playlistResult.getOrDefault(it.neteasePlaylists),
                             neteaseAlbums = albumResult.getOrDefault(it.neteaseAlbums),
-                            neteasePodcastRadios = podcastResult.getOrDefault(it.neteasePodcastRadios),
                             neteaseError = playlistResult.exceptionOrNull()?.message
                                 ?: albumResult.exceptionOrNull()?.message
                         )

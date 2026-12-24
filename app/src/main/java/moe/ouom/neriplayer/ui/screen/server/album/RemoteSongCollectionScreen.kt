@@ -100,12 +100,16 @@ internal class RemoteSongCollection(
     val menu: @Composable (close: () -> Unit) -> Unit = {},
     /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
     val subject: ModSubject.Collection? = null,
+    /** 歌名下面的一行，返回空时写歌手 */
+    val caption: (SongItem) -> String? = { null },
     /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */
     val serverAlbum: ServerAlbum? = null
 )
 
-/** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面 */
-internal class RemoteCollectionAbout(val meta: List<PlaylistHeroMeta>, val description: String, val songCount: Int? = null)
+/** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面，[summary] 不为空时代替这两项 */
+internal class RemoteCollectionAbout(
+    val meta: List<PlaylistHeroMeta>, val description: String, val songCount: Int? = null, val summary: String? = null
+)
 
 @Composable
 internal fun RemoteSongCollectionScreen(
@@ -191,7 +195,7 @@ internal fun RemoteSongCollectionScreen(
     }
     BackHandler(selectionMode || showSearch, onBack = ::back)
     val songCount = collection.about?.songCount?.takeIf { collection.onLoadMore != null } ?: allSongs.size
-    val albumSummary = songCollectionSummary(albumIndex.durationMs, songCount)
+    val albumSummary = collection.about?.summary ?: songCollectionSummary(albumIndex.durationMs, songCount)
     PlaylistModernDetailFrame(
         header = PlaylistModernDetailHeader(
             key = location, headerKey = "header:$location", title = server?.title ?: collection.title,
@@ -264,7 +268,7 @@ internal fun RemoteSongCollectionScreen(
                         else albumIndex.queueIndices[key]?.let { playOrExplain(allSongs, it, play = onSongClick) }
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
-                    onToggleSelection = { toggleSelection(song) }
+                    onToggleSelection = { toggleSelection(song) }, caption = collection.caption(song)
                 ) {
                     if (selectionMode) Spacer(Modifier.size(40.dp))
                     else ServerAlbumSongMenu(

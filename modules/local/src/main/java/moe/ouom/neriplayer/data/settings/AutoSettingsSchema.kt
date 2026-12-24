@@ -680,7 +680,7 @@ object AutoSettingsSchema {
         @AutoSetting(
             key = "home_podcast_order",
             type = SettingValueType.String,
-            defaultString = "podcast_recommended,podcast_hot,podcast_high_score,podcast_hot_rank",
+            defaultString = "podcast_recommended,podcast_hot",
             order = 82,
             ui = SettingUiType.Custom
         )

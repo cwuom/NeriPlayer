@@ -156,7 +156,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     HomeSections(
         Personalization,
         "home_card_continue", "home_card_trending", "home_card_radar", "home_card_recommended",
-        "home_card_bilibili",
+        "home_card_podcast", "home_card_bilibili",
         "manual:international_home_spotlight", "manual:international_home_continue", "manual:international_home_feed",
         "manual:international_home_feed_track", "manual:international_home_feed_playlist",
         "manual:international_home_feed_album", "manual:international_home_feed_artist"

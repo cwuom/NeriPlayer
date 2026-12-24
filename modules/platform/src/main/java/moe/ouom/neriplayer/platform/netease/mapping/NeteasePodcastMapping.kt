@@ -20,157 +20,123 @@ package moe.ouom.neriplayer.platform.netease.mapping
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
-/** 网易云播客（djradio）各接口响应解析。字段口径经匿名接口实测确认。 */
+private const val PODCAST_COVER_SIZE = 300
+private const val PODCAST_LARGE_COVER_SIZE = 1024
+
+/** 播客各接口响应的解析。业务码不是 200 或缺了该有的列表时抛出，不当成没有内容 */
 object NeteasePodcastMapping {
 
-    fun parseCategories(raw: String): List<NeteasePodcastCategory> {
-        val root = safeRoot(raw) ?: return emptyList()
-        return root.optJSONArray("categories").mapObjects { item ->
-            val id = item.optLong("id", 0L)
-            val name = item.stringOrNull("name") ?: return@mapObjects null
-            if (id <= 0L) return@mapObjects null
-            NeteasePodcastCategory(
-                id = id,
-                name = name,
-                coverUrl = httpsUrl(item.stringOrNull("pic96x96Url") ?: item.stringOrNull("pic56x56Url"))
-            )
-        }
+    fun categories(raw: String): List<NeteasePodcastCategory> = root(raw).list("categories").mapObjects { item ->
+        val name = item.text("name") ?: return@mapObjects null
+        item.positiveLong("id")?.let { NeteasePodcastCategory(it, name) }
     }
 
-    /** 推荐 / 分类热门 / 订阅电台 / 搜索电台列表通用解析。 */
-    fun parseRadioPage(raw: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastRadio> {
-        val root = safeRoot(raw) ?: return NeteasePodcastPage()
-        val container = root.optJSONObject("result") ?: root
-        val items = container.optJSONArray("djRadios").mapObjects(::parseRadio)
-        val hasMore = resolveHasMore(container, offset, items.size)
-        return NeteasePodcastPage(items = items, hasMore = hasMore && items.isNotEmpty())
+    /** 推荐、热门、订阅和搜索的电台列表 */
+    fun radios(raw: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastRadio> {
+        val root = root(raw)
+        // 搜索没有结果时 result 是空对象
+        val result = root.optJSONObject("result")
+        val container = result ?: root
+        val entries = if (result != null) result.optJSONArray("djRadios") ?: JSONArray() else root.list("djRadios")
+        return NeteasePodcastPage(entries.mapObjects(::radio), container.hasMore(offset + entries.length(), "djRadiosCount"))
     }
 
-    /** 列表接口必须返回成功业务码和 djRadios 数组，避免把错误响应当成空列表。 */
-    fun parseValidatedRadioPage(raw: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastRadio> {
-        val root = JSONObject(raw)
-        val code = root.optInt("code", -1)
-        if (code != 200) {
-            throw org.json.JSONException("podcast radios failed: code=$code")
-        }
-        val container = root.optJSONObject("result") ?: root
-        if (container.optJSONArray("djRadios") == null) {
-            throw org.json.JSONException("podcast radios response is missing djRadios")
-        }
-        return parseRadioPage(raw, offset)
+    fun radioDetail(raw: String): NeteasePodcastRadio =
+        root(raw).optJSONObject("djRadio")?.let(::radio) ?: throw JSONException("NetEase podcast detail is empty")
+
+    fun programs(raw: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastProgram> {
+        val root = root(raw)
+        val entries = root.list("programs")
+        return NeteasePodcastPage(entries.mapObjects(::program), root.hasMore(offset + entries.length(), "count"))
     }
 
-    fun parseRadioDetail(raw: String): NeteasePodcastRadio? {
-        val root = safeRoot(raw) ?: return null
-        return root.optJSONObject("djRadio")?.let(::parseRadio)
+    /** 搜索单集，每条结果的 baseInfo 就是完整的一期 */
+    fun searchedPrograms(raw: String): NeteasePodcastPage<NeteasePodcastProgram> {
+        val data = root(raw).optJSONObject("data") ?: return NeteasePodcastPage()
+        val programs = (data.optJSONArray("resources") ?: JSONArray()).mapObjects { it.optJSONObject("baseInfo")?.let(::program) }
+        return NeteasePodcastPage(programs, data.optBoolean("hasMore", false))
     }
 
-    fun parseProgramPage(raw: String, offset: Int = 0): NeteasePodcastPage<NeteasePodcastProgram> {
-        val root = safeRoot(raw) ?: return NeteasePodcastPage()
-        val container = root.optJSONObject("result") ?: root
-        val items = container.optJSONArray("programs").mapObjects(::parseProgram)
-        val hasMore = resolveHasMore(container, offset, items.size)
-        return NeteasePodcastPage(items = items, hasMore = hasMore && items.isNotEmpty())
+    fun requireSuccess(raw: String) {
+        root(raw)
     }
 
-    fun parseProgramDetail(raw: String): NeteasePodcastProgram? {
-        val root = safeRoot(raw) ?: return null
-        return root.optJSONObject("program")?.let(::parseProgram)
-    }
+    private fun root(raw: String): JSONObject = JSONObject(raw).also { root -> neteaseApiFailureOrNull(root)?.let { throw it } }
 
-    private fun safeRoot(raw: String): JSONObject? = runCatching { JSONObject(raw) }.getOrNull()
-
-    private fun resolveHasMore(root: JSONObject, offset: Int, consumed: Int): Boolean = when {
-        root.has("hasMore") -> root.optBoolean("hasMore", false)
-        root.has("more") -> root.optBoolean("more", false)
-        root.has("count") -> offset + consumed < root.optInt("count", 0)
-        else -> false
-    }
-
-    private inline fun <T> JSONArray?.mapObjects(transform: (JSONObject) -> T?): List<T> {
-        if (this == null) return emptyList()
-        val result = ArrayList<T>()
-        for (index in 0 until length()) {
-            val item = optJSONObject(index) ?: continue
-            transform(item)?.let(result::add)
-        }
-        return result
-    }
-
-    private fun parseRadio(item: JSONObject): NeteasePodcastRadio? {
-        val id = item.optLong("id", 0L)
-        val name = item.stringOrNull("name") ?: return null
-        if (id <= 0L) return null
-        val dj = item.optJSONObject("dj")
+    private fun radio(item: JSONObject): NeteasePodcastRadio? {
+        val id = item.positiveLong("id") ?: return null
         return NeteasePodcastRadio(
             id = id,
-            name = name,
-            coverUrl = httpsUrl(item.stringOrNull("picUrl")),
-            creatorName = dj?.stringOrNull("nickname").orEmpty(),
-            description = item.stringOrNull("desc") ?: item.stringOrNull("rcmdtext"),
-            category = item.stringOrNull("category"),
-            programCount = item.optInt("programCount", 0),
-            subCount = item.optLong("subCount", 0L),
-            playCount = item.optLong("playCount", 0L),
-            rcmdText = item.stringOrNull("rcmdtext")
+            name = item.text("name") ?: return null,
+            coverUrl = item.text("picUrl")?.let(::https),
+            creatorName = item.optJSONObject("dj")?.text("nickname").orEmpty(),
+            // 列表接口和详情接口里这个字段的大小写不一样
+            description = item.text("desc") ?: item.text("rcmdText") ?: item.text("rcmdtext").orEmpty(),
+            category = item.text("category").orEmpty(),
+            programCount = item.optInt("programCount", 0).coerceAtLeast(0),
+            subCount = item.optLong("subCount", 0L).coerceAtLeast(0L),
+            subscribed = item.optBoolean("subed", false)
         )
     }
 
-    private fun parseProgram(item: JSONObject): NeteasePodcastProgram? {
-        val id = item.optLong("id", 0L)
-        val mainSong = item.optJSONObject("mainSong")
-        val songId = mainSong?.optLong("id", 0L) ?: item.optLong("mainTrackId", 0L)
-        val name = item.stringOrNull("name") ?: mainSong?.stringOrNull("name") ?: return null
-        if (id <= 0L) return null
-        val radio = item.optJSONObject("radio")
-        val dj = item.optJSONObject("dj")
+    /** 没有音频的一期放不了，也就不列出来 */
+    private fun program(item: JSONObject): NeteasePodcastProgram? {
+        val song = item.optJSONObject("mainSong")
+        val songId = song?.positiveLong("id") ?: item.positiveLong("mainTrackId") ?: return null
         return NeteasePodcastProgram(
-            id = id,
+            id = item.positiveLong("id") ?: return null,
             songId = songId,
-            name = name,
-            radioName = radio?.stringOrNull("name") ?: dj?.stringOrNull("nickname").orEmpty(),
-            coverUrl = httpsUrl(
-                item.stringOrNull("coverUrl") ?: mainSong?.optJSONObject("album")?.stringOrNull("picUrl")
-            ),
-            description = item.stringOrNull("description") ?: item.stringOrNull("programDesc"),
-            durationMs = parseDurationMs(item, mainSong),
-            publishTimeMs = parsePublishTimeMs(item),
-            listenerCount = item.optLong("listenerCount", 0L),
-            commentCount = item.optLong("commentCount", 0L),
-            albumId = mainSong?.optJSONObject("album")?.optLong("id", 0L)
-                ?: mainSong?.optJSONObject("al")?.optLong("id", 0L) ?: 0L,
-            radioId = radio?.optLong("id", 0L) ?: 0L
+            name = item.text("name") ?: song?.text("name") ?: return null,
+            radioName = item.optJSONObject("radio")?.text("name") ?: item.optJSONObject("dj")?.text("nickname").orEmpty(),
+            coverUrl = item.text("coverUrl")?.let(::https),
+            durationMs = item.positiveLong("duration") ?: song?.positiveLong("duration") ?: 0L,
+            publishTimeMs = item.positiveLong("createTime") ?: 0L,
+            listenerCount = item.optLong("listenerCount", 0L).coerceAtLeast(0L)
         )
     }
 
-    private fun parseDurationMs(item: JSONObject, mainSong: JSONObject?): Long {
-        val programDuration = item.optLong("duration", 0L)
-        if (programDuration > 0L) return programDuration
-        return mainSong?.optLong("duration", 0L) ?: mainSong?.optLong("dt", 0L) ?: 0L
+    private fun JSONObject.hasMore(consumed: Int, countKey: String): Boolean = when {
+        has("hasMore") -> optBoolean("hasMore", false)
+        has("more") -> optBoolean("more", false)
+        else -> consumed < optInt(countKey, 0)
     }
 
-    /** 接口里的 createTime 是 Unix 秒，UI 展示统一用毫秒。 */
-    private fun parsePublishTimeMs(item: JSONObject): Long {
-        val seconds = item.optLong("createTime", 0L)
-        return if (seconds > 0L) seconds * 1000L else 0L
-    }
+    private fun JSONObject.list(key: String): JSONArray =
+        optJSONArray(key) ?: throw JSONException("NetEase podcast response has no $key")
 
-    private fun httpsUrl(raw: String?): String? {
-        val value = raw?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-        return value.replaceFirst(Regex("^http://"), "https://")
-    }
+    private inline fun <T> JSONArray.mapObjects(transform: (JSONObject) -> T?): List<T> =
+        (0 until length()).mapNotNull { index -> optJSONObject(index)?.let(transform) }
 
-    /** Android 的 optString 会把 JSON null 变成 "null"，这里只接受真正的字符串。 */
-    private fun JSONObject.stringOrNull(key: String): String? {
-        if (isNull(key)) return null
-        val value = opt(key) as? String ?: return null
-        return value.trim().ifBlank { null }
-    }
+    private fun JSONObject.positiveLong(key: String): Long? = optLong(key, 0L).takeIf { it > 0L }
+
+    /** Android 的 optString 会把 JSON null 变成 "null"，这里只接受真正的字符串 */
+    private fun JSONObject.text(key: String): String? = (opt(key) as? String)?.trim()?.ifBlank { null }
+
+    private fun https(url: String): String = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 }
+
+/** 播客单集和网易云的歌走同一条播放、下载和统计的路 */
+fun NeteasePodcastProgram.toSongItem(): SongItem = SongItem(
+    id = songId,
+    name = name,
+    artist = radioName,
+    album = SongSourceTags.NETEASE + radioName,
+    albumId = 0L,
+    durationMs = durationMs,
+    coverUrl = coverUrl?.let { withNeteaseImageSize(it, PODCAST_COVER_SIZE) },
+    originalCoverUrl = coverUrl?.let { withNeteaseImageSize(it, PODCAST_LARGE_COVER_SIZE) },
+    channelId = ListenTogetherChannels.NETEASE,
+    audioId = songId.toString()
+)

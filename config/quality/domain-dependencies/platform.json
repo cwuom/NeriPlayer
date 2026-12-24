@@ -1588,10 +1588,6 @@
       "moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult",
       "moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist",
       "moe.ouom.neriplayer.data.model.netease.cloud.NeteaseCloudPage",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio",
       "moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaAward",
       "moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo",
       "moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaBasicInfo",
@@ -1606,13 +1602,7 @@
       "moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary",
       "org.json.JSONArray",
       "org.json.JSONObject",
-      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession",
-      "org.json.JSONException",
-      "java.util.HashSet",
-      "kotlinx.coroutines.channels.BufferOverflow",
-      "kotlinx.coroutines.flow.MutableSharedFlow",
-      "kotlinx.coroutines.flow.SharedFlow",
-      "kotlinx.coroutines.flow.SharedFlowKt"
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1623,17 +1613,7 @@
     ],
     "reasons": {
       "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory": "播客仓库需要返回分类列表",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage": "播客电台与单集分页的统一返回模型",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram": "播客单集详情与节目分页的返回模型",
-      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio": "播客电台详情、订阅与分页的返回模型",
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下",
-      "org.json.JSONException": "播客响应校验需显式抛出 JSON 格式错误以区别于业务失败",
-      "java.util.HashSet": "播客订阅通知去重与分页游标追踪使用标准集合",
-      "kotlinx.coroutines.channels.BufferOverflow": "播客订阅变更通知使用有界缓冲避免慢消费者积压",
-      "kotlinx.coroutines.flow.MutableSharedFlow": "播客订阅变更需要向多个 ViewModel 广播",
-      "kotlinx.coroutines.flow.SharedFlow": "播客订阅变更以只读流暴露给界面层",
-      "kotlinx.coroutines.flow.SharedFlowKt": "构造有界 SharedFlow 所需的协程扩展",
       "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
     }
   },

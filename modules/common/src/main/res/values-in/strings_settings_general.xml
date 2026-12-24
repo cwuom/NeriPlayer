@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Item tren dan tangga lagu</string>
     <string name="settings_home_radar_visible">Item radar</string>
     <string name="settings_home_recommended_visible">Item playlist rekomendasi</string>
+    <string name="settings_home_podcast_order">Sub-bagian podcast</string>
+    <string name="settings_home_podcast_order_desc">Podcast rekomendasi dan populer</string>
+    <string name="settings_home_podcast_visible">Item podcast</string>
     <string name="settings_home_sub_section_expand">Perluas sub-bagian %1$s</string>
     <string name="settings_home_sub_section_collapse">Ciutkan sub-bagian %1$s</string>
     <string name="settings_personalization_playback_controls_section">Kontrol Sedang Diputar</string>

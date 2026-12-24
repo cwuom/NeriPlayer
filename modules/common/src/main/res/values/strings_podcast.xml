@@ -1,32 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_title">网易云播客</string>
-    <string name="podcast_tab">播客</string>
-    <string name="podcast_discover">发现播客</string>
-    <string name="podcast_discover_hint">分类、推荐与搜索</string>
-    <string name="podcast_my_subscriptions">我订阅的播客</string>
-    <string name="podcast_login_required">登录网易云音乐后可查看订阅的播客</string>
-    <string name="podcast_empty">还没有订阅播客，去发现页逛逛吧</string>
-    <string name="podcast_mark_all_read">全部标记已读</string>
-    <string name="podcast_search_hint">搜索播客或单集</string>
-    <string name="podcast_category_all">全部</string>
-    <string name="podcast_recommended">推荐播客</string>
-    <string name="podcast_hot">热门播客</string>
-    <string name="podcast_subscribe">订阅</string>
-    <string name="podcast_unsubscribe">已订阅</string>
-    <string name="podcast_play_all">播放全部</string>
-    <string name="podcast_episodes">节目</string>
-    <string name="podcast_program_count_format">%1$d 期节目</string>
-    <string name="podcast_sub_count_format">%1$s 人订阅</string>
-    <string name="podcast_loading">加载中…</string>
-    <string name="podcast_retry">重试</string>
-    <string name="podcast_no_results">没有找到相关播客</string>
-    <string name="podcast_offline">离线模式下无法加载播客</string>
-    <string name="podcast_search_radios">播客电台</string>
-    <string name="podcast_search_programs">单集</string>
-    <string name="podcast_author">主播</string>
-    <string name="podcast_home_recommended">为你推荐</string>
-    <string name="podcast_home_hot">热门播客</string>
-    <string name="podcast_home_high_score">高分榜 · 口碑精选</string>
-    <string name="podcast_home_hot_rank">热门榜</string>
+    <string name="podcast_tab">Podcasts</string>
+    <string name="podcast_subscriptions">Subscribed</string>
+    <string name="podcast_discover">Discover</string>
+    <string name="podcast_search_subscriptions">Search subscriptions</string>
+    <string name="podcast_search_hint">Search podcasts and episodes</string>
+    <string name="podcast_search_empty">No matching podcasts or episodes</string>
+    <string name="podcast_all_categories">All</string>
+    <string name="podcast_recommended">Recommended podcasts</string>
+    <string name="podcast_hot">Popular podcasts</string>
+    <string name="podcast_episodes">Episodes</string>
+    <string name="podcast_subscriptions_empty">No subscriptions yet. Find podcasts in Discover</string>
+    <string name="podcast_sign_in_hint">Sign in to NetEase to see your subscriptions</string>
+    <string name="podcast_mark_all_read">Mark all as read</string>
+    <string name="podcast_subscribe">Subscribe</string>
+    <string name="podcast_unsubscribe">Unsubscribe</string>
+    <string name="podcast_subscriber_count">%1$s subscribers</string>
+    <string name="podcast_oldest_first">Oldest first</string>
+    <string name="podcast_newest_first">Newest first</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="one">%d episode</item>
+        <item quantity="other">%d episodes</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="one">%d new</item>
+        <item quantity="other">%d new</item>
+    </plurals>
 </resources>

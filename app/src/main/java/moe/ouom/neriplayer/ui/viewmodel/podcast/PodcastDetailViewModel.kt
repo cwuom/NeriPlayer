@@ -1,0 +1,108 @@
+package moe.ouom.neriplayer.ui.viewmodel.podcast
+
+import android.os.SystemClock
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
+import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_PROGRAM_PAGE_SIZE
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.i18n.failureReason
+
+private const val TAG = "PodcastDetailVM"
+
+/** 隔这么久再打开同一档播客就重新取，新的一期才会出现 */
+private const val PROGRAMS_STALE_MS = 5 * 60 * 1000L
+
+data class PodcastDetailUiState(
+    val radio: NeteasePodcastRadio,
+    val subscribed: Boolean = false,
+    /** 正在订阅或取消订阅，按钮先不能再点 */
+    val changingSubscription: Boolean = false,
+    val oldestFirst: Boolean = false
+)
+
+/** 一档播客的介绍、订阅状态和各期节目。[opened] 是列表里已经知道的部分，详情回来以后补全 */
+class PodcastDetailViewModel(
+    opened: NeteasePodcastRadio,
+    private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo,
+    private val readState: PodcastReadStateRepository = AppContainer.podcastReadState,
+    private val now: () -> Long = SystemClock::elapsedRealtime
+) : ViewModel() {
+    private val radioId = opened.id
+    private val detail = MutableStateFlow(PodcastDetailUiState(opened, opened.subscribed))
+
+    /** 订阅列表取到了就以它为准，别处订阅或取消以后这里也跟着变 */
+    val uiState: StateFlow<PodcastDetailUiState> = combine(detail, repository.subscriptions) { state, subscriptions ->
+        if (subscriptions == null) state else state.copy(subscribed = subscriptions.any { it.id == radioId })
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, detail.value)
+
+    private val pages = PodcastPages<NeteasePodcastProgram>(viewModelScope, NETEASE_PODCAST_PROGRAM_PAGE_SIZE) { it.songId }
+    val programs: StateFlow<PodcastListState<NeteasePodcastProgram>> = pages.state
+
+    private var refreshedAt: Long? = null
+
+    /** 每次打开这一页时调用。打开就算看过了更新 */
+    fun enter(offlineMode: Boolean) {
+        repository.subscriptions.value?.firstOrNull { it.id == radioId }?.let { readState.markRead(listOf(it)) }
+        val fresh = refreshedAt?.let { now() - it < PROGRAMS_STALE_MS } == true
+        if (!offlineMode && !fresh) refresh()
+    }
+
+    fun refresh() {
+        refreshedAt = now()
+        viewModelScope.launch {
+            // 介绍取不到也不影响听节目
+            runCatchingNonCancellation { repository.radio(radioId) }
+                .logFailure(TAG) { "load podcast failed: id=$radioId" }
+                .onSuccess { radio ->
+                    detail.update { it.copy(radio = radio, subscribed = radio.subscribed) }
+                    if (uiState.value.subscribed || radio.subscribed) readState.markRead(listOf(radio))
+                }
+        }
+        openPrograms(keepItems = true)
+    }
+
+    fun loadMore() = pages.loadMore()
+
+    fun retry() = pages.retry()
+
+    fun setOldestFirst(oldestFirst: Boolean) {
+        if (detail.value.oldestFirst == oldestFirst) return
+        detail.update { it.copy(oldestFirst = oldestFirst) }
+        openPrograms(keepItems = false)
+    }
+
+    /** 没登录时由 [onSignedOut] 提示去登录，失败时 [onFailed] 说明原因，按钮回到原来的样子 */
+    fun toggleSubscription(onSignedOut: () -> Unit, onFailed: (UiText) -> Unit) {
+        if (!repository.signedIn) return onSignedOut()
+        val state = uiState.value
+        if (detail.value.changingSubscription) return
+        val subscribe = !state.subscribed
+        detail.update { it.copy(changingSubscription = true) }
+        viewModelScope.launch {
+            val result = runCatchingNonCancellation { repository.setSubscribed(state.radio, subscribe) }
+                .logFailure(TAG) { "change subscription failed: id=$radioId" }
+                .onSuccess { if (subscribe) readState.markRead(listOf(state.radio)) }
+            detail.update { it.copy(changingSubscription = false, subscribed = if (result.isSuccess) subscribe else it.subscribed) }
+            result.exceptionOrNull()?.let { onFailed(failureReason(it)) }
+        }
+    }
+
+    private fun openPrograms(keepItems: Boolean) {
+        val oldestFirst = detail.value.oldestFirst
+        pages.open(keepItems) { offset -> repository.programs(radioId, offset, oldestFirst) }
+    }
+}

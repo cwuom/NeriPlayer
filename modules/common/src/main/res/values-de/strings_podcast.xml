@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">Podcasts</string>
+    <string name="podcast_subscriptions">Abonniert</string>
+    <string name="podcast_discover">Entdecken</string>
+    <string name="podcast_search_subscriptions">Abos durchsuchen</string>
+    <string name="podcast_search_hint">Podcasts und Folgen suchen</string>
+    <string name="podcast_search_empty">Keine passenden Podcasts oder Folgen</string>
+    <string name="podcast_all_categories">Alle</string>
+    <string name="podcast_recommended">Empfohlene Podcasts</string>
+    <string name="podcast_hot">Beliebte Podcasts</string>
+    <string name="podcast_episodes">Folgen</string>
+    <string name="podcast_subscriptions_empty">Noch keine Abos. Unter „Entdecken“ findest du Podcasts</string>
+    <string name="podcast_sign_in_hint">Melde dich bei NetEase an, um deine Abos zu sehen</string>
+    <string name="podcast_mark_all_read">Alle als gelesen markieren</string>
+    <string name="podcast_subscribe">Abonnieren</string>
+    <string name="podcast_unsubscribe">Abo beenden</string>
+    <string name="podcast_subscriber_count">%1$s Abonnenten</string>
+    <string name="podcast_oldest_first">Älteste zuerst</string>
+    <string name="podcast_newest_first">Neueste zuerst</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="one">%d Folge</item>
+        <item quantity="other">%d Folgen</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="one">%d neu</item>
+        <item quantity="other">%d neu</item>
+    </plurals>
+</resources>

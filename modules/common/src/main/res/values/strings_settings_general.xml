@@ -69,9 +69,9 @@
     <string name="settings_home_trending_visible">Trending and charts items</string>
     <string name="settings_home_radar_visible">Radar items</string>
     <string name="settings_home_recommended_visible">Recommended playlist items</string>
-    <string name="settings_home_podcast_order">Podcast Sub-sections</string>
-    <string name="settings_home_podcast_order_desc">Reorder For You, Hot Podcasts, High-Quality Picks, and Hot Chart.</string>
-    <string name="settings_home_podcast_visible">Podcast Items</string>
+    <string name="settings_home_podcast_order">Podcast sub-sections</string>
+    <string name="settings_home_podcast_order_desc">Recommended and popular podcasts</string>
+    <string name="settings_home_podcast_visible">Podcast items</string>
     <string name="settings_home_sub_section_expand">Expand %1$s sub-sections</string>
     <string name="settings_home_sub_section_collapse">Collapse %1$s sub-sections</string>
     <string name="settings_personalization_playback_controls_section">Now Playing controls</string>

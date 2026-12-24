@@ -22,71 +22,39 @@ package moe.ouom.neriplayer.data.model.netease.podcast
 
 import android.os.Parcelable
 import kotlinx.parcelize.Parcelize
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.SongSourceTags
-import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 
-/** 网易云播客分类。 */
-@Parcelize
-data class NeteasePodcastCategory(
-    val id: Long,
-    val name: String,
-    val coverUrl: String? = null
-) : Parcelable
+/** 播客分类，浏览热门时按 [id] 筛选 */
+data class NeteasePodcastCategory(val id: Long, val name: String)
 
-/** 网易云播客电台（djradio）摘要。 */
+/** 一档播客，网易云接口里叫电台（djradio） */
 @Parcelize
 data class NeteasePodcastRadio(
     val id: Long,
     val name: String,
     val coverUrl: String? = null,
     val creatorName: String = "",
-    val description: String? = null,
-    val category: String? = null,
+    val description: String = "",
+    val category: String = "",
     val programCount: Int = 0,
     val subCount: Long = 0L,
-    val playCount: Long = 0L,
-    val rcmdText: String? = null
+    /** 只有详情接口会给，其他列表里总是 false */
+    val subscribed: Boolean = false
 ) : Parcelable
 
-/**
- * 网易云播客单集。
- *
- * [songId] 是节目 mainSong 的歌曲 ID，播放时直接复用网易云现有的播放地址解析链路，
- * 因此播客单集可以无损进入统一队列、歌词、下载、统计和一起听。
- */
-@Parcelize
+/** 播客的一期。[songId] 是音频对应的歌曲，播放地址、下载和播放队列都按这首歌处理 */
 data class NeteasePodcastProgram(
     val id: Long,
     val songId: Long,
     val name: String,
     val radioName: String,
     val coverUrl: String? = null,
-    val description: String? = null,
     val durationMs: Long = 0L,
     val publishTimeMs: Long = 0L,
-    val listenerCount: Long = 0L,
-    val commentCount: Long = 0L,
-    val albumId: Long = 0L,
-    val radioId: Long = 0L
-) : Parcelable {
-    /** 映射为统一播放模型，保持网易云来源身份。 */
-    fun toSongItem(): SongItem = SongItem(
-        id = songId,
-        name = name,
-        artist = radioName.ifBlank { "网易云播客" },
-        album = SongSourceTags.NETEASE + radioName.ifBlank { "播客" },
-        albumId = albumId,
-        durationMs = durationMs,
-        coverUrl = coverUrl,
-        channelId = ListenTogetherChannels.NETEASE,
-        audioId = songId.toString(),
-        neteaseArtists = emptyList()
-    )
-}
-
-/** 播客分页结果。 */
-data class NeteasePodcastPage<T>(
-    val items: List<T> = emptyList(),
-    val hasMore: Boolean = false
+    val listenerCount: Long = 0L
 )
+
+/**
+ * 一页结果。接口给的条数经常比要的少几条，下一页要按请求的条数往后翻，
+ * 用 [items] 的条数推进会重复取到同一批
+ */
+data class NeteasePodcastPage<T>(val items: List<T> = emptyList(), val hasMore: Boolean = false)

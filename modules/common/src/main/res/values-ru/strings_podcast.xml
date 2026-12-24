@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">Подкасты</string>
+    <string name="podcast_subscriptions">Подписки</string>
+    <string name="podcast_discover">Обзор</string>
+    <string name="podcast_search_subscriptions">Поиск в подписках</string>
+    <string name="podcast_search_hint">Поиск подкастов и выпусков</string>
+    <string name="podcast_search_empty">Подкасты и выпуски не найдены</string>
+    <string name="podcast_all_categories">Все</string>
+    <string name="podcast_recommended">Рекомендуемые подкасты</string>
+    <string name="podcast_hot">Популярные подкасты</string>
+    <string name="podcast_episodes">Выпуски</string>
+    <string name="podcast_subscriptions_empty">Подписок пока нет. Найдите подкасты в разделе «Обзор»</string>
+    <string name="podcast_sign_in_hint">Войдите в NetEase, чтобы увидеть подписки</string>
+    <string name="podcast_mark_all_read">Отметить всё прочитанным</string>
+    <string name="podcast_subscribe">Подписаться</string>
+    <string name="podcast_unsubscribe">Отписаться</string>
+    <string name="podcast_subscriber_count">Подписчиков: %1$s</string>
+    <string name="podcast_oldest_first">Сначала старые</string>
+    <string name="podcast_newest_first">Сначала новые</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="one">%d выпуск</item>
+        <item quantity="few">%d выпуска</item>
+        <item quantity="many">%d выпусков</item>
+        <item quantity="other">%d выпуска</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="one">%d новый</item>
+        <item quantity="few">%d новых</item>
+        <item quantity="many">%d новых</item>
+        <item quantity="other">%d новых</item>
+    </plurals>
+</resources>

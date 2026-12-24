@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import androidx.compose.runtime.CompositionLocalProvider
 import moe.ouom.neriplayer.ui.region.rememberInternationalSetting
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastLibraryTab
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastTabState
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
 import androidx.compose.foundation.interaction.DragInteraction
@@ -105,9 +107,6 @@ import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
-import moe.ouom.neriplayer.ui.screen.podcast.NeteasePodcastDiscoverScreen
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
@@ -128,7 +127,6 @@ import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
 internal const val NETEASE_CATEGORY_ALBUM = 1
-internal const val NETEASE_CATEGORY_PODCAST = 2
 internal const val FAVORITE_CATEGORY_PLAYLIST = 0
 internal const val FAVORITE_CATEGORY_ARTIST = 1
 internal const val FAVORITE_CATEGORY_HOT = 2
@@ -282,6 +280,7 @@ internal fun LibraryTab?.isRefreshable(): Boolean {
     return when (this?.asVisibleLibraryTab()) {
         LibraryTab.BILI,
         LibraryTab.YTMUSIC,
+        LibraryTab.PODCAST,
         LibraryTab.NETEASE -> true
         else -> false
     }
@@ -297,7 +296,6 @@ fun LibraryScreen(
     favoriteListState: LazyListState,
     neteaseAlbumState: LazyListState,
     neteaseListState: LazyListState,
-    podcastListState: LazyListState,
     youtubeMusicListState: LazyListState,
     biliListState: LazyListState,
     qqMusicListState: LazyListState,
@@ -309,9 +307,6 @@ fun LibraryScreen(
     onHotPlaylistClick: (PlaybackStatsPeriod) -> Unit = {},
     onNeteasePlaylistClick: (PlaylistSummary) -> Unit = {},
     onNeteaseAlbumClick: (AlbumSummary) -> Unit = {},
-    onNeteasePodcastClick: (NeteasePodcastRadio) -> Unit = {},
-    onNeteasePodcastDiscoverClick: () -> Unit = {},
-    onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     onNeteaseCloudClick: () -> Unit = {},
     onNeteaseArtistClick: (NeteaseArtistSummary) -> Unit = {},
     onBiliUploaderClick: (BiliUploaderSummary) -> Unit = {},
@@ -354,6 +349,7 @@ fun LibraryScreen(
     val pullGate = remember { LibraryPullGate() }
     var serverListState by remember { mutableStateOf<LazyListState?>(null) }
     val modTabs = rememberModTabStates()
+    val podcasts = rememberPodcastTabState(offlineMode)
     // 顶部栏折叠判定和重复点击回顶共用同一份「当前列表」
     fun activeListState(): LazyListState? = when (val tab = orderedTabs.getOrNull(pagerState.currentPage)) {
         LibraryTab.LOCAL -> localListState
@@ -364,10 +360,10 @@ fun LibraryScreen(
         } else {
             neteaseListState
         }
-        LibraryTab.PODCAST -> podcastListState
         LibraryTab.YTMUSIC -> youtubeMusicListState
         LibraryTab.BILI -> biliListState
         LibraryTab.QQMUSIC -> qqMusicListState
+        LibraryTab.PODCAST -> podcasts.list
         is LibraryTab.Mod -> modTabs.of(tab.tab).list
         LibraryTab.MY_MUSIC -> serverListState
         null -> null
@@ -445,9 +441,9 @@ fun LibraryScreen(
                 LibraryMainTabs(
                     tabs = orderedTabs,
                     selectedTabIndex = orderedTabs.indexOf(shownTab),
-                    podcastUnreadCount = ui.podcastUnreadCounts.values.sum(),
                     onTabSelected = { index -> tabOrder.open(index, pagerState, scope, onTabChange) },
-                    onReorder = tabOrder.save
+                    onReorder = tabOrder.save,
+                    badged = { it == LibraryTab.PODCAST && podcasts.hasUpdates }
                 )
 
                 LibraryPager(pagerState, tabOrder, onTabChange) { tab, stay ->
@@ -468,9 +464,7 @@ fun LibraryScreen(
                             },
                             onClick = { stay(); onLocalPlaylistClick(it) },
                             onArtistClick = { stay(); onLocalArtistClick(it) },
-                            onRename = { playlistId, newName ->
-                                vm.renameLocalPlaylist(playlistId, newName)
-                            },
+                            onRename = vm::renameLocalPlaylist,
                             onDelete = { playlistIds ->
                                 vm.deleteLocalPlaylists(playlistIds) { result ->
                                     showPlaylistDeleteResultGlobally(
@@ -480,9 +474,7 @@ fun LibraryScreen(
                                     )
                                 }
                             },
-                            onReorder = { order ->
-                                vm.reorderLocalPlaylists(order)
-                            },
+                            onReorder = vm::reorderLocalPlaylists,
                             offlineMode = offlineMode
                         )
 
@@ -507,32 +499,16 @@ fun LibraryScreen(
                         ) { NeteaseLibraryList(
                             playlists = ui.neteasePlaylists,
                             albums = ui.neteaseAlbums,
-                            podcastRadios = ui.neteasePodcastRadios,
-                            podcastUnreadCounts = ui.podcastUnreadCounts,
-                            onMarkAllPodcastsRead = vm::markAllPodcastsRead,
                             playlistListState = neteaseListState,
                             albumListState = neteaseAlbumState,
                             selectedCategory = selectedNeteaseCategory,
                             onCategoryChange = { selectedNeteaseCategory = it },
                             onPlaylistClick = { stay(); onNeteasePlaylistClick(it) },
                             onAlbumClick = { stay(); onNeteaseAlbumClick(it) },
-                            onPodcastClick = { stay(); onNeteasePodcastClick(it) },
-                            onPodcastDiscoverClick = { stay(); onNeteasePodcastDiscoverClick() },
                             onCloudClick = { stay(); onNeteaseCloudClick() },
                             showCloudEntry = ui.neteaseLoggedIn,
                             offlineMode = offlineMode
                         ) }
-
-                        LibraryTab.PODCAST -> NeteasePodcastDiscoverScreen(
-                            onBack = {},
-                            onRadioClick = onNeteasePodcastClick,
-                            onProgramClick = { programs, index ->
-                                onSongClick(programs.map { it.toSongItem() }, index)
-                            },
-                            offlineMode = offlineMode,
-                            showTitle = false,
-                            listState = podcastListState
-                        )
 
                         LibraryTab.YTMUSIC -> LibraryPullToRefresh(
                             refreshing = ui.youtubeMusicRefreshing,
@@ -566,6 +542,7 @@ fun LibraryScreen(
                         ) }
 
                         LibraryTab.QQMUSIC -> QqMusicPlaylistList(qqMusicListState)
+                        LibraryTab.PODCAST -> PodcastLibraryTab(podcasts, offlineMode, canPull = !offlineMode && topAppBarState.collapsedFraction <= 0.01f)
                         is LibraryTab.Mod -> ModLibraryTab(tab.tab, modTabs.of(tab.tab).list, offlineMode, canPull = !offlineMode && topAppBarState.collapsedFraction <= 0.01f)
                     }
                 }

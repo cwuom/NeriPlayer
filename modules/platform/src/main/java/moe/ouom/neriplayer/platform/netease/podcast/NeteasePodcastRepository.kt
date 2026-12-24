@@ -20,142 +20,108 @@ package moe.ouom.neriplayer.platform.netease.podcast
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.mapping.NeteasePodcastMapping
-import org.json.JSONObject
-import java.io.IOException
 
-private const val TAG = "NERI-NeteasePodcast"
+/** 发现页、搜索和首页每页取的电台数 */
+const val NETEASE_PODCAST_RADIO_PAGE_SIZE = 30
 
-/** 网易云播客数据仓库：统一封装请求、解析与登录态约定。 */
-class NeteasePodcastRepository(
-    private val client: NeteaseClient
-) {
-    private val _subscriptionChanges = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-    val subscriptionChanges: SharedFlow<Unit> = _subscriptionChanges.asSharedFlow()
+/** 一期的响应有十几 KB，一页太多会超过客户端的响应大小上限 */
+const val NETEASE_PODCAST_PROGRAM_PAGE_SIZE = 100
+private const val SUBSCRIPTION_PAGE_SIZE = 100
 
-    fun isLoggedIn(): Boolean = client.hasLogin()
+/** 服务端一直说还有下一页时到这里为止，免得没完没了地取 */
+private const val MAX_SUBSCRIPTION_PAGES = 20
 
-    suspend fun categories(): List<NeteasePodcastCategory> = withContext(Dispatchers.IO) {
-        NeteasePodcastMapping.parseCategories(client.getPodcastCategories())
-    }
+/** 网易云播客：浏览、搜索和当前账号的订阅。请求失败时都抛出，由界面说明原因 */
+class NeteasePodcastRepository(private val requests: NeteasePodcastRequests) {
+    private val loadedSubscriptions = MutableStateFlow<List<NeteasePodcastRadio>?>(null)
 
-    suspend fun recommended(): List<NeteasePodcastRadio> = withContext(Dispatchers.IO) {
-        NeteasePodcastMapping.parseRadioPage(client.getRecommendedPodcasts()).items
-    }
+    /** 当前账号订阅的播客，新订阅的在前面。没登录或还没取到时为 null */
+    val subscriptions: StateFlow<List<NeteasePodcastRadio>?> = loadedSubscriptions.asStateFlow()
 
+    /** [subscriptions] 是哪个账号的 */
+    @Volatile
+    private var owner: String? = null
+
+    // 刷新和订阅排队进行，刷新晚回来时不会把刚订阅的盖掉
+    private val subscriptionLock = Mutex()
+
+    val signedIn: Boolean get() = requests.account != null
+
+    suspend fun categories(): List<NeteasePodcastCategory> = io { NeteasePodcastMapping.categories(requests.categories()) }
+
+    suspend fun recommended(): List<NeteasePodcastRadio> = io { NeteasePodcastMapping.radios(requests.recommended()).items }
+
+    /** [categoryId] 为 null 时不分类 */
     suspend fun hot(
-        category: String? = null,
+        categoryId: Long? = null,
         offset: Int = 0,
-        limit: Int = 30
-    ): NeteasePodcastPage<NeteasePodcastRadio> = withContext(Dispatchers.IO) {
-        val raw = client.getHotPodcasts(category = category, limit = limit, offset = offset)
-        NeteasePodcastMapping.parseValidatedRadioPage(raw, offset)
-    }
+        limit: Int = NETEASE_PODCAST_RADIO_PAGE_SIZE
+    ): NeteasePodcastPage<NeteasePodcastRadio> = io { NeteasePodcastMapping.radios(requests.hot(categoryId, limit, offset), offset) }
 
-    suspend fun radioDetail(radioId: Long): NeteasePodcastRadio? = withContext(Dispatchers.IO) {
-        NeteasePodcastMapping.parseRadioDetail(client.getPodcastRadioDetail(radioId))
-    }
+    suspend fun radio(radioId: Long): NeteasePodcastRadio = io { NeteasePodcastMapping.radioDetail(requests.radio(radioId)) }
 
     suspend fun programs(
         radioId: Long,
         offset: Int = 0,
-        limit: Int = 30,
-        asc: Boolean = false
-    ): NeteasePodcastPage<NeteasePodcastProgram> = withContext(Dispatchers.IO) {
-        val raw = client.getPodcastProgramsCancellable(radioId, limit, offset, asc)
-        val root = JSONObject(raw)
-        val code = root.optInt("code", -1)
-        if (code != 200) {
-            throw IOException("podcast programs failed: code=$code")
-        }
-        val container = root.optJSONObject("result") ?: root
-        if (container.optJSONArray("programs") == null) {
-            throw IOException("podcast programs response is missing programs")
-        }
-        NeteasePodcastMapping.parseProgramPage(raw, offset)
+        oldestFirst: Boolean = false
+    ): NeteasePodcastPage<NeteasePodcastProgram> = io {
+        NeteasePodcastMapping.programs(requests.programs(radioId, NETEASE_PODCAST_PROGRAM_PAGE_SIZE, offset, oldestFirst), offset)
     }
 
-    suspend fun programDetail(programId: Long): NeteasePodcastProgram? = withContext(Dispatchers.IO) {
-        NeteasePodcastMapping.parseProgramDetail(client.getPodcastProgramDetail(programId))
+    suspend fun searchRadios(keyword: String): List<NeteasePodcastRadio> = io {
+        NeteasePodcastMapping.radios(requests.searchRadios(keyword, NETEASE_PODCAST_RADIO_PAGE_SIZE)).items
     }
 
-    /** 订阅列表需要登录；未登录或会话失效返回空页。 */
-    suspend fun subscribed(
-        offset: Int = 0,
-        limit: Int = 30
-    ): NeteasePodcastPage<NeteasePodcastRadio> {
-        if (!client.hasLogin()) return NeteasePodcastPage()
-        return withContext(Dispatchers.IO) {
-            val raw = client.getSubscribedPodcastsCancellable(offset, limit)
-            NeteasePodcastMapping.parseValidatedRadioPage(raw, offset)
+    suspend fun searchPrograms(keyword: String): List<NeteasePodcastProgram> = io {
+        NeteasePodcastMapping.searchedPrograms(requests.searchPrograms(keyword, NETEASE_PODCAST_RADIO_PAGE_SIZE)).items
+    }
+
+    /** 重新取全部订阅。中途换了账号时结果作废，没登录时清空 */
+    suspend fun refreshSubscriptions() = subscriptionLock.withLock {
+        val account = requests.account
+        val radios = if (account == null) null else io { allSubscriptions() }
+        if (requests.account == account) {
+            owner = account
+            loadedSubscriptions.value = radios
         }
     }
 
-    /** 加载完整订阅列表，避免默认第一页截断媒体库内容。 */
-    suspend fun subscribedAll(limit: Int = 100): List<NeteasePodcastRadio> {
-        val radios = mutableListOf<NeteasePodcastRadio>()
-        var offset = 0
-        while (true) {
-            val page = subscribed(offset = offset, limit = limit)
-            if (page.items.isEmpty()) break
-            radios.addAll(page.items)
-            if (!page.hasMore) break
-            offset += page.items.size
+    private suspend fun allSubscriptions(): List<NeteasePodcastRadio> {
+        val radios = LinkedHashMap<Long, NeteasePodcastRadio>()
+        repeat(MAX_SUBSCRIPTION_PAGES) { page ->
+            val offset = page * SUBSCRIPTION_PAGE_SIZE
+            val result = NeteasePodcastMapping.radios(requests.subscriptions(SUBSCRIPTION_PAGE_SIZE, offset), offset)
+            result.items.forEach { radios.putIfAbsent(it.id, it) }
+            if (!result.hasMore || result.items.isEmpty()) return radios.values.toList()
         }
-        return radios.distinctBy { it.id }
+        return radios.values.toList()
     }
 
-    /** 订阅 / 取消订阅，返回是否成功；网络异常按失败处理并通知界面回滚。 */
-    suspend fun setSubscribed(radioId: Long, subscribed: Boolean): Boolean {
-        if (!client.hasLogin()) return false
-        val success = withContext(Dispatchers.IO) {
-            try {
-                val raw = client.setPodcastSubscribedCancellable(radioId, subscribed)
-                JSONObject(raw).optInt("code", -1) == 200
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                NPLogger.w(TAG, "setSubscribed($radioId, $subscribed) failed", error)
-                false
-            }
-        }
-        if (!success) {
-            NPLogger.w(TAG, "setSubscribed($radioId, $subscribed) rejected")
-        } else {
-            _subscriptionChanges.emit(Unit)
-        }
-        return success
+    /** 退出登录或换了账号时先清空，免得还看到上一个账号的订阅 */
+    fun forgetOtherAccount() {
+        if (requests.account != owner) loadedSubscriptions.value = null
     }
 
-    /** 搜索播客电台（type=1009）。 */
-    suspend fun searchRadios(
-        keyword: String,
-        offset: Int = 0,
-        limit: Int = 30
-    ): NeteasePodcastPage<NeteasePodcastRadio> = withContext(Dispatchers.IO) {
-        val raw = client.searchPodcastsCancellable(keyword, limit, offset, type = 1009)
-        NeteasePodcastMapping.parseRadioPage(raw, offset)
+    suspend fun setSubscribed(radio: NeteasePodcastRadio, subscribed: Boolean) = subscriptionLock.withLock {
+        io { NeteasePodcastMapping.requireSuccess(requests.setSubscribed(radio.id, subscribed)) }
+        loadedSubscriptions.update { radios ->
+            val others = radios?.filterNot { it.id == radio.id }
+            if (subscribed) others?.let { listOf(radio) + it } else others
+        }
     }
 
-    /** 搜索播客单集（type=1008）。 */
-    suspend fun searchPrograms(
-        keyword: String,
-        offset: Int = 0,
-        limit: Int = 30
-    ): NeteasePodcastPage<NeteasePodcastProgram> = withContext(Dispatchers.IO) {
-        val raw = client.searchPodcastsCancellable(keyword, limit, offset, type = 1008)
-        NeteasePodcastMapping.parseProgramPage(raw, offset)
-    }
+    private suspend fun <T> io(block: suspend () -> T): T = withContext(Dispatchers.IO) { block() }
 }

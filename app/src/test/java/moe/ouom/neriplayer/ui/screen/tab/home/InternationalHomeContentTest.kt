@@ -154,7 +154,7 @@ class InternationalHomeContentTest {
             val snapshot = ui()
             val shelves = buildInternationalHomeShelves(snapshot.ytMusicHomeShelves.items)
             val env = HomeMajorSectionEnv(ui = snapshot, showContinue = false, showTrending = false,
-                showRadar = false, showRecommended = false, showPodcast = false, showBiliMusic = false, showOnlineFeeds = true,
+                showRadar = false, showRecommended = false, showBiliMusic = false, showOnlineFeeds = true,
                 continueListState = rememberLazyListState(), radarPlaylistListState = rememberLazyListState(),
                 loadingText = "Loading", registerKey = { it },
                 onSongClick = { songs, index -> action = "$index:" + songs.joinToString(",") { it.name } })

@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.host
  */
 
 import android.os.Parcelable
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.ui.navigation.HostSceneRenderer
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
@@ -64,6 +65,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.NeteaseCloudScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryScreen
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -101,7 +104,6 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
-import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 
 @Parcelize
 sealed class LibrarySelectedItem : Parcelable {
@@ -208,24 +210,8 @@ sealed class LibrarySelectedItem : Parcelable {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteaseCloud")
     }
     @Parcelize
-    data object NeteasePodcastDiscover : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteasePodcastDiscover")
-    }
-    @Parcelize
     data class NeteasePodcast(val radio: NeteasePodcastRadio) : LibrarySelectedItem() {
-        override fun saveState() = hashMapOf(
-            SAVED_TYPE_KEY to "neteasePodcast",
-            "radioId" to radio.id,
-            "radioName" to radio.name,
-            "coverUrl" to radio.coverUrl,
-            "creatorName" to radio.creatorName,
-            "description" to radio.description,
-            "category" to radio.category,
-            "programCount" to radio.programCount,
-            "subCount" to radio.subCount,
-            "playCount" to radio.playCount,
-            "rcmdText" to radio.rcmdText
-        )
+        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteasePodcast", "podcast" to radio.toSaveMap())
     }
     @Parcelize
     data class NeteaseArtist(val artist: NeteaseArtistSummary) : LibrarySelectedItem() {
@@ -412,9 +398,6 @@ internal fun LibraryHostScreen(
     val neteaseListState = rememberSaveable(saver = neteaseListSaver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    val podcastListState = rememberSaveable(saver = neteaseListSaver) {
-        LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
-    }
     val neteaseAlbumState = rememberSaveable(saver = neteaseAlbumSaver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
@@ -557,16 +540,7 @@ internal fun LibraryHostScreen(
                                 LibraryBrowserProviders({ item ->
                                     captureLibraryScrollPosition(LibraryScrollSource.Local)
                                     openLibrarySelectedItem(item)
-                                }) {
-                                val podcastCallbacks = libraryPodcastCallbacks(
-                                    hasSelectedDetail = { selected != null },
-                                    captureScroll = {
-                                        captureLibraryScrollPosition(
-                                            sourceForFavoriteAwareDestination(LibraryScrollSource.NeteasePlaylist)
-                                        )
-                                    },
-                                    open = ::openLibrarySelectedItem
-                                )
+                                }, onSongClick) {
                                 LibraryScreen(
                             initialTab = selectedTab,
                             onTabChange = { selectedTab = it },
@@ -582,7 +556,6 @@ internal fun LibraryHostScreen(
                             favoriteListState = favoriteListState,
                             neteaseAlbumState = neteaseAlbumState,
                             neteaseListState = neteaseListState,
-                            podcastListState = podcastListState,
                             youtubeMusicListState = youtubeMusicListState,
                             biliListState = biliListState,
                             qqMusicListState = qqMusicListState,
@@ -656,11 +629,6 @@ internal fun LibraryHostScreen(
                                         source = "neteaseAlbum"
                                     )
                                 }
-                            },
-                            onNeteasePodcastClick = podcastCallbacks.first,
-                            onNeteasePodcastDiscoverClick = podcastCallbacks.second,
-                            onSongClick = { songs, index ->
-                                onSongClickWithSourceRoute(songs, index, null)
                             },
                             onNeteaseArtistClick = { artist ->
                                 captureLibraryScrollPosition(LibraryScrollSource.Favorite)
@@ -825,26 +793,12 @@ internal fun LibraryHostScreen(
                         is LibrarySelectedItem.NeteaseCloud -> {
                             NeteaseCloudScreen(
                                 onBack = { selected = null },
-                                onSongClick = { songs, index ->
-                                    onSongClickWithSourceRoute(songs, index, null)
-                                },
+                                onSongClick = { songs, index -> onSongClickWithSourceRoute(songs, index, null) },
                                 offlineMode = offlineMode
                             )
                         }
 
-                        is LibrarySelectedItem.NeteasePodcastDiscover,
-                        is LibrarySelectedItem.NeteasePodcast -> LibraryPodcastScene(
-                            item = current,
-                            onBack = { closeSelectedDetail() },
-                            onSongClick = onSongClickWithSourceRoute,
-                            openRadio = { radio ->
-                                if (current is LibrarySelectedItem.NeteasePodcastDiscover) {
-                                    creatorParents = creatorParents + current
-                                }
-                                openLibrarySelectedItem(LibrarySelectedItem.NeteasePodcast(radio))
-                            },
-                            offlineMode = offlineMode
-                        )
+                        is LibrarySelectedItem.NeteasePodcast -> PodcastDetailScreen(current.radio, { closeSelectedDetail() }, onSongClick, offlineMode)
 
                         is LibrarySelectedItem.Netease -> {
                             NeteasePlaylistDetailScreen(

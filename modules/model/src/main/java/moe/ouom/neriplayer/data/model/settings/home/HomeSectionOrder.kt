@@ -115,10 +115,8 @@ object HomeRadarSubSectionIds {
 object HomePodcastSubSectionIds {
     const val RECOMMENDED = "podcast_recommended"
     const val HOT = "podcast_hot"
-    const val HIGH_SCORE = "podcast_high_score"
-    const val HOT_RANK = "podcast_hot_rank"
 
-    val DEFAULT_ORDER: List<String> = listOf(RECOMMENDED, HOT, HIGH_SCORE, HOT_RANK)
+    val DEFAULT_ORDER: List<String> = listOf(RECOMMENDED, HOT)
 }
 
 /** 推荐歌单（大模块 recommended）内部小模块稳定标识。 */

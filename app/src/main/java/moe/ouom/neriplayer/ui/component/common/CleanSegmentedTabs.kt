@@ -88,7 +88,6 @@ fun CleanSegmentedTabs(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     maxFixedItems: Int = SEGMENTED_MAX_FIXED_ITEMS,
     badged: (Int) -> Boolean = { false },
-    badgeCount: (Int) -> Int = { 0 },
     reorder: TabReorderState? = null,
     icons: List<ImageVector?> = emptyList()
 ) {
@@ -104,9 +103,9 @@ fun CleanSegmentedTabs(
         with(density) { labelHeight.toDp() } + (SegmentedInset + SegmentedLabelVerticalPadding) * 2
     )
     if (labels.size <= maxFixedItems && reorder == null) {
-        FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged, badgeCount)
+        FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged)
     } else {
-        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, badgeCount, reorder, icons)
+        ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder, icons)
     }
 }
 
@@ -117,8 +116,7 @@ private fun FixedSegmentedTabs(
     onSelected: (Int) -> Unit,
     modifier: Modifier,
     height: Dp,
-    badged: (Int) -> Boolean,
-    badgeCount: (Int) -> Int
+    badged: (Int) -> Boolean
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -187,7 +185,6 @@ private fun FixedSegmentedTabs(
                         label = label,
                         color = textColor,
                         badge = badged(index),
-                        badgeCount = badgeCount(index),
                         modifier = Modifier.padding(horizontal = SegmentedLabelHorizontalPadding),
                         style = labelStyle
                     )
@@ -307,7 +304,6 @@ private fun ScrollableCapsuleTabs(
     contentPadding: PaddingValues,
     height: Dp,
     badged: (Int) -> Boolean,
-    badgeCount: (Int) -> Int,
     reorder: TabReorderState?,
     icons: List<ImageVector?>
 ) {
@@ -390,10 +386,7 @@ private fun ScrollableCapsuleTabs(
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        TabLabel(
-                            label = label, color = content, badge = badged(index), badgeCount = badgeCount(index),
-                            bounded = false, icon = icons.getOrNull(index)
-                        )
+                        TabLabel(label = label, color = content, badge = badged(index), bounded = false, icon = icons.getOrNull(index))
                     }
                 }
             }
@@ -425,18 +418,17 @@ private fun TabLabel(
     label: String,
     color: Color,
     badge: Boolean,
-    badgeCount: Int = 0,
     modifier: Modifier = Modifier,
     bounded: Boolean = true,
     style: TextStyle = MaterialTheme.typography.labelLarge,
     icon: ImageVector? = null
 ) {
     val badgeAlpha by animateFloatAsState(
-        targetValue = if (badge || badgeCount > 0) 1f else 0f,
+        targetValue = if (badge) 1f else 0f,
         animationSpec = NeriMotion.smooth(),
         label = "clean_tab_badge"
     )
-    val badgeColor = if (badgeCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+    val badgeColor = MaterialTheme.colorScheme.primary
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = color)
         Text(
@@ -447,32 +439,14 @@ private fun TabLabel(
             overflow = TextOverflow.Ellipsis,
             modifier = if (bounded) Modifier.weight(1f, fill = false) else Modifier
         )
-        if (badge || badgeCount > 0 || badgeAlpha > 0f) {
-            if (badgeCount > 0) {
-                Box(
-                    Modifier
-                        .padding(start = 4.dp)
-                        .height(16.dp)
-                        .graphicsLayer { alpha = badgeAlpha }
-                        .background(badgeColor, CircleShape)
-                        .padding(horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onError
-                    )
-                }
-            } else {
-                Box(
-                    Modifier
-                        .padding(start = 4.dp)
-                        .size(5.dp)
-                        .graphicsLayer { alpha = badgeAlpha }
-                        .background(badgeColor, CircleShape)
-                )
-            }
+        if (badge || badgeAlpha > 0f) {
+            Box(
+                Modifier
+                    .padding(start = 4.dp)
+                    .size(5.dp)
+                    .graphicsLayer { alpha = badgeAlpha }
+                    .background(badgeColor, CircleShape)
+            )
         }
     }
 }

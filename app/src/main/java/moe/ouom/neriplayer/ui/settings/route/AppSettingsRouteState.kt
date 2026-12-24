@@ -335,18 +335,15 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
             trending = trending,
             radar = radar,
             recommended = recommended,
-            podcast = true,
             bilibili = bilibili,
             majorOrder = HomeMajorDefaultOrder
         )
     }
-    val podcastBaseFlows = combine(baseFlows, repo.homeCardPodcastFlow) { base, podcast ->
-        base.copy(podcast = podcast)
-    }
     val majorFlows = combine(
-        podcastBaseFlows,
-        repo.homeMajorOrderFlow
-    ) { base, majorOrder -> base.copy(majorOrder = majorOrder) }
+        baseFlows,
+        repo.homeMajorOrderFlow,
+        repo.homeCardPodcastFlow
+    ) { base, majorOrder, podcast -> base.copy(majorOrder = majorOrder, podcast = podcast) }
     val trendingFlows = combine(
         repo.homeTrendingOrderFlow,
         repo.homeTrendingHiddenFlow
@@ -363,18 +360,13 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
         repo.homePodcastOrderFlow,
         repo.homePodcastHiddenFlow
     ) { order, hidden -> order to hidden }
-    val recommendationFlows = combine(recommendedFlows, podcastFlows) { recommended, podcast ->
-        recommended to podcast
-    }
     return combine(
         majorFlows,
         trendingFlows,
         radarFlows,
-        recommendationFlows,
+        combine(recommendedFlows, podcastFlows, ::Pair),
         repo.internationalHomeLayoutFlow
-    ) { major, trending, radar, recommendations, internationalLayout ->
-        val recommended = recommendations.first
-        val podcast = recommendations.second
+    ) { major, trending, radar, (recommended, podcast), internationalLayout ->
         AppHomeCardsSettingsState(
             showHomeContinueCard = major.continueEnabled,
             showHomeTrendingCard = major.trending,
@@ -401,9 +393,9 @@ private data class HomeMajorVisibility(
     val trending: Boolean,
     val radar: Boolean,
     val recommended: Boolean,
-    val podcast: Boolean,
     val bilibili: Boolean,
-    val majorOrder: List<String>
+    val majorOrder: List<String>,
+    val podcast: Boolean = true
 )
 
 private val HomeMajorDefaultOrder: List<String> =

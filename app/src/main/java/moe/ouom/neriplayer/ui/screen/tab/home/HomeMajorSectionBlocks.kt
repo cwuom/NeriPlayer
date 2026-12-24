@@ -43,7 +43,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionIdMapping
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
-import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -59,7 +58,6 @@ internal class HomeMajorSectionEnv(
     val showTrending: Boolean,
     val showRadar: Boolean,
     val showRecommended: Boolean,
-    val showPodcast: Boolean,
     val showBiliMusic: Boolean,
     val showOnlineFeeds: Boolean,
     val usageEntries: List<UsageEntry> = emptyList(),
@@ -93,10 +91,6 @@ internal class HomeMajorSectionEnv(
     val onSongSectionMore: (NeteaseHomeSongSource) -> Unit = {},
     /** 点击网易云歌单小模块标题，进入该分类的更多歌单页。 */
     val onPlaylistSectionMore: (NeteaseHomePlaylistSource) -> Unit = {},
-    /** 点击首页播客栏目标题，进入该栏目的完整列表。 */
-    val onPodcastSectionMore: (NeteaseHomePodcastSource) -> Unit = {},
-    /** 点击首页播客卡片进入播客详情。 */
-    val onPodcastClick: (moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio) -> Unit = {},
     val mods: HomeMods = HomeMods()
 )
 

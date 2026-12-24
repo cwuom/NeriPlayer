@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">Podcast</string>
+    <string name="podcast_subscriptions">Langganan</string>
+    <string name="podcast_discover">Jelajahi</string>
+    <string name="podcast_search_subscriptions">Cari di langganan</string>
+    <string name="podcast_search_hint">Cari podcast dan episode</string>
+    <string name="podcast_search_empty">Tidak ada podcast atau episode yang cocok</string>
+    <string name="podcast_all_categories">Semua</string>
+    <string name="podcast_recommended">Podcast rekomendasi</string>
+    <string name="podcast_hot">Podcast populer</string>
+    <string name="podcast_episodes">Episode</string>
+    <string name="podcast_subscriptions_empty">Belum ada langganan. Temukan podcast di Jelajahi</string>
+    <string name="podcast_sign_in_hint">Login ke NetEase untuk melihat langganan Anda</string>
+    <string name="podcast_mark_all_read">Tandai semua sudah dibaca</string>
+    <string name="podcast_subscribe">Berlangganan</string>
+    <string name="podcast_unsubscribe">Berhenti berlangganan</string>
+    <string name="podcast_subscriber_count">%1$s pelanggan</string>
+    <string name="podcast_oldest_first">Terlama dulu</string>
+    <string name="podcast_newest_first">Terbaru dulu</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="other">%d episode</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="other">%d baru</item>
+    </plurals>
+</resources>

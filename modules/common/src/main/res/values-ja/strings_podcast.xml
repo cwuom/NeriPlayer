@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">ポッドキャスト</string>
+    <string name="podcast_subscriptions">登録中</string>
+    <string name="podcast_discover">見つける</string>
+    <string name="podcast_search_subscriptions">登録した番組を検索</string>
+    <string name="podcast_search_hint">番組とエピソードを検索</string>
+    <string name="podcast_search_empty">一致する番組やエピソードはありません</string>
+    <string name="podcast_all_categories">すべて</string>
+    <string name="podcast_recommended">おすすめのポッドキャスト</string>
+    <string name="podcast_hot">人気のポッドキャスト</string>
+    <string name="podcast_episodes">エピソード</string>
+    <string name="podcast_subscriptions_empty">まだ登録した番組はありません。「見つける」で探してみましょう</string>
+    <string name="podcast_sign_in_hint">NetEaseにログインすると登録した番組が表示されます</string>
+    <string name="podcast_mark_all_read">すべて既読にする</string>
+    <string name="podcast_subscribe">登録</string>
+    <string name="podcast_unsubscribe">登録を解除</string>
+    <string name="podcast_subscriber_count">登録者%1$s人</string>
+    <string name="podcast_oldest_first">古い順</string>
+    <string name="podcast_newest_first">新しい順</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="other">全%d回</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="other">新着%d件</item>
+    </plurals>
+</resources>
