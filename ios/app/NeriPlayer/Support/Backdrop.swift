@@ -1,5 +1,4 @@
-import CoreGraphics
-import Foundation
+import SwiftUI
 
 /// 播放页背景的原料：流体用的颜色，和一张模糊过的小封面。
 ///
@@ -8,6 +7,8 @@ nonisolated final class Backdrop: Sendable, Equatable {
     let palette: CoverPalette
     /// 小组件和桌面上的卡片拿它铺底，亮的地方已经压到白字看得清
     let base: CGImage
+    /// 主题色跟随封面时用的颜色，没有封面就没有
+    let accent: Color?
 
     static let side = 96
     static let neutral: Backdrop = {
@@ -16,17 +17,17 @@ nonisolated final class Backdrop: Sendable, Equatable {
             let x = Float(index % side) / Float(side - 1), y = Float(index / side) / Float(side - 1)
             return (tones[0] * (1 - x) + tones[1] * x) * (1 - y) + (tones[2] * (1 - x) + tones[3] * x) * y
         }
-        return Backdrop(pixels: pixels, palette: .neutral)
+        return Backdrop(pixels: pixels, palette: .neutral, accent: nil)
     }()
 
     convenience init?(_ image: CGImage) {
-        guard let pixels = Self.sample(image), let palette = CoverPalette(image) else { return nil }
+        guard let pixels = Self.sample(image), let colors = ColorCut(image) else { return nil }
         // 模糊会把颜色搅灰，前后各提一次饱和度
-        self.init(pixels: pixels.map { Self.saturate($0, by: 2) }, palette: palette)
+        self.init(pixels: pixels.map { Self.saturate($0, by: 2) }, palette: CoverPalette(colors), accent: CoverAccent.color(colors))
     }
 
-    private init(pixels: [SIMD3<Float>], palette: CoverPalette) {
-        self.palette = palette
+    private init(pixels: [SIMD3<Float>], palette: CoverPalette, accent: Color?) {
+        (self.palette, self.accent) = (palette, accent)
         var soft = pixels
         for _ in 0..<3 { soft = Self.boxBlur(soft, radius: 8) }
         base = Self.image(soft.map { Self.tone(Self.saturate($0, by: 1.35)) })

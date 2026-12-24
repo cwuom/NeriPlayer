@@ -138,15 +138,32 @@ struct PlayerToolButton: View {
 
 /// 系统的隔空播放按钮
 private struct RouteButton: UIViewRepresentable {
+    @Environment(AppModel.self) private var app
+
+    final class Listener: NSObject, AVRoutePickerViewDelegate {
+        var app: AppModel?
+
+        func routePickerViewWillBeginPresentingRoutes(_ view: AVRoutePickerView) {
+            #if targetEnvironment(simulator)
+            // 模拟器里系统会说列表打开了，但什么都不画，不说一声就像按钮坏了
+            let reason = "模拟器里弹不出播放设备列表，真机上点这里可以选"
+            app?.show("\(reason)", symbol: "airplay.audio")
+            #endif
+        }
+    }
+
+    func makeCoordinator() -> Listener { Listener() }
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
+        view.delegate = context.coordinator
         view.tintColor = UIColor.white.withAlphaComponent(0.6)
         view.activeTintColor = .white
         view.prioritizesVideoDevices = false
         return view
     }
 
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ view: AVRoutePickerView, context: Context) { context.coordinator.app = app }
 }
 
 /// 播放页里直接打开的底栏设置

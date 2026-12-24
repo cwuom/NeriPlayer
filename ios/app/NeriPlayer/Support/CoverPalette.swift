@@ -21,8 +21,8 @@ nonisolated struct CoverPalette: Equatable, Sendable {
     }
 
     init?(_ image: CGImage) {
-        guard let pixels = Self.pixels(image) else { return nil }
-        self.init(ColorCut(pixels, limit: 16))
+        guard let found = ColorCut(image) else { return nil }
+        self.init(found)
     }
 
     init(_ found: ColorCut) {
@@ -84,26 +84,6 @@ nonisolated struct CoverPalette: Equatable, Sendable {
         let hsl = color.hsl
         return RGB(HSL(h: hsl.h, s: min(0.30, hsl.s * 0.38), l: min(0.26, max(0.18, hsl.l)))).blended(with: RGB(18, 18, 18), 0.22)
     }
-
-    // MARK: 像素
-
-    /// 和安卓的 Palette 一样先缩到一万两千个像素左右
-    private static func pixels(_ image: CGImage) -> [RGB]? {
-        let ratio = min(1, (12_544 / Double(image.width * image.height)).squareRoot())
-        let width = Int((Double(image.width) * ratio).rounded(.up)), height = Int((Double(image.height) * ratio).rounded(.up))
-        guard width > 0, height > 0 else { return nil }
-        var bytes = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
-            guard let context = CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
-            ) else { return false }
-            context.interpolationQuality = .medium
-            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-            return true
-        }
-        return drawn ? (0..<width * height).map { RGB(Int(bytes[$0 * 4]), Int(bytes[$0 * 4 + 1]), Int(bytes[$0 * 4 + 2])) } : nil
-    }
 }
 
 nonisolated struct HSL { var h: Float, s: Float, l: Float; var span: Float { 1 - abs(2 * l - 1) } }
@@ -131,6 +111,7 @@ nonisolated struct RGB: Hashable, Sendable {
         self.init(byte(red), byte(green), byte(blue))
     }
 
+    var hex: UInt32 { UInt32(r << 16 | g << 8 | b) }
     var unit: SIMD3<Float> { SIMD3(Float(r), Float(g), Float(b)) / 255 }
     var luma: Float { 0.2126 * unit.x + 0.7152 * unit.y + 0.0722 * unit.z }
 
@@ -170,6 +151,11 @@ nonisolated struct ColorCut {
     private(set) var lightMuted: Swatch?
     private(set) var muted: Swatch?
     private(set) var darkMuted: Swatch?
+
+    init?(_ image: CGImage) {
+        guard let pixels = Self.pixels(image) else { return nil }
+        self.init(pixels, limit: 16)
+    }
 
     init(_ pixels: [RGB], limit: Int) {
         var histogram = [Int](repeating: 0, count: 1 << 15)
@@ -226,6 +212,24 @@ nonisolated struct ColorCut {
             if score > best?.score ?? -.infinity { best = (item.swatch.color, score) }
         }
         return best?.color
+    }
+
+    /// 和安卓的 Palette 一样先缩到一万两千个像素左右
+    private static func pixels(_ image: CGImage) -> [RGB]? {
+        let ratio = min(1, (12_544 / Double(image.width * image.height)).squareRoot())
+        let width = Int((Double(image.width) * ratio).rounded(.up)), height = Int((Double(image.height) * ratio).rounded(.up))
+        guard width > 0, height > 0 else { return nil }
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let drawn = bytes.withUnsafeMutableBytes { buffer -> Bool in
+            guard let context = CGContext(
+                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+            ) else { return false }
+            context.interpolationQuality = .medium
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        return drawn ? (0..<width * height).map { RGB(Int(bytes[$0 * 4]), Int(bytes[$0 * 4 + 1]), Int(bytes[$0 * 4 + 2])) } : nil
     }
 
     private static func full(_ r: Int, _ g: Int, _ b: Int) -> RGB { RGB(r << 3 & 255, g << 3 & 255, b << 3 & 255) }

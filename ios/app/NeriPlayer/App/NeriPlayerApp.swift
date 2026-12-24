@@ -39,13 +39,15 @@ private struct MainView: View {
             .environment(router)
             .tint(app.accentColor)
             .environment(\.onAccent, app.settings.accent.onColor)
-            .preferredColorScheme(app.settings.appearance.scheme)
+            // 换歌时颜色慢慢过渡过去
+            .animation(.smooth(duration: 0.6), value: app.player.backdrop)
             .transformEnvironment(\.locale) { [changes = app.mods.textChanges] locale in
                 // 地区还是那个地区，只是写法变了，界面上的文字会因此重新查一遍，正在看的页面不会被打断
                 if changes > 0 { locale = ReplacedTexts.marked(locale, changes) }
             }
             .background { ThemeWatch() }
             .onChange(of: app.settings.look.textSize, initial: true) { _, size in size.apply() }
+            .onChange(of: app.settings.appearance, initial: true) { _, appearance in appearance.apply() }
             .task {
                 await app.start()
                 try? await Task.sleep(for: .seconds(5))

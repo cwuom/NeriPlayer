@@ -4,7 +4,9 @@ import SwiftUI
 /// 引导里预览用的一首“歌”：封面是自己画的，歌词取自古诗词，不涉及版权
 enum PlayerSample {
     static let artwork = UIImage(named: SampleCover.night.rawValue)
-    static let background = PlayerBackground.Sample(palette: artwork?.cgImage.flatMap { CoverPalette($0) } ?? .neutral, artwork: artwork)
+    private static let colors = artwork?.cgImage.flatMap { ColorCut($0) }
+    static let background = PlayerBackground.Sample(palette: colors.map { CoverPalette($0) } ?? .neutral, artwork: artwork)
+    static let accent = colors.map { CoverAccent.color($0) }
 
     struct Line: Identifiable {
         let id: Int

@@ -11,6 +11,7 @@ struct LookPage: View {
             Section {
                 Picker("深浅色", selection: $settings.appearance) { ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) } }
                 AccentPicker()
+                CoverAccentToggle()
             }
             Section { WallpaperControls() } header: { Text("背景图片") } footer: { Text("铺在各个页面后面，播放页用的是封面的颜色，不受影响。") }
             Section {
@@ -97,16 +98,16 @@ struct AccentPicker: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let selection = app.settings.accent
+        let selection = app.settings.accent, followsCover = app.settings.look.followsCover
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("主题色")
                 Spacer()
-                Text(selection.title).foregroundStyle(.secondary)
+                Text(followsCover ? "跟随封面" : selection.title).foregroundStyle(.secondary).contentTransition(.opacity)
             }
             HStack {
                 ForEach(AccentChoice.presets) { choice in
-                    Button { withAnimation(Motion.snappy) { app.settings.accent = choice } } label: {
+                    Button { withAnimation(Motion.snappy) { pick(choice) } } label: {
                         Circle()
                             .fill(choice.color)
                             .frame(width: 30, height: 30)
@@ -127,17 +128,37 @@ struct AccentPicker: View {
                         if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false) }
                     }
             }
-            if selection == .custom || !app.settings.look.savedAccents.isEmpty { SavedAccents().transition(.opacity) }
+            // 跟随封面时选的颜色只是备用，淡一些，点一下就改用它
+            .opacity(followsCover ? 0.45 : 1)
+            if !followsCover, selection == .custom || !app.settings.look.savedAccents.isEmpty { SavedAccents().transition(.opacity) }
         }
         .padding(.vertical, 4)
+        .animation(Motion.gentle, value: followsCover)
         .haptic(.selection, trigger: selection)
+    }
+
+    private func pick(_ choice: AccentChoice) {
+        app.settings.accent = choice
+        app.settings.look.followsCover = false
     }
 
     private var custom: Binding<Color> {
         .init(get: { Color(hex: app.settings.look.customAccent) }, set: { color in
             app.settings.look.customAccent = AccentShade.hex(UIColor(color))
-            app.settings.accent = .custom
+            pick(.custom)
         })
+    }
+}
+
+struct CoverAccentToggle: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        Toggle(isOn: $settings.look.followsCover.animation(Motion.gentle)) {
+            Text("跟随封面主题色")
+            Text("跟着正在放的歌变，没有封面时用上面选的颜色")
+        }
     }
 }
 

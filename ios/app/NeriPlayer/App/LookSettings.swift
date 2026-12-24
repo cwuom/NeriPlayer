@@ -4,6 +4,8 @@ import SwiftUI
 
 /// 界面样子和手感的偏好，整份存成一个 JSON
 struct LookSettings: Codable, Equatable {
+    /// 主题色跟着正在放的那首歌的封面变，没有封面时才用选的颜色
+    var followsCover = true
     /// 自己挑的主题色，0xRRGGBB
     var customAccent: UInt32 = 0x3B5BA5
     /// 存进取色盘的颜色，先存的在前
@@ -68,7 +70,7 @@ enum TextSize: String, Codable, CaseIterable, Identifiable {
 
     /// 改在窗口上，弹出来的面板也一起变
     func apply() {
-        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+        for scene in UIApplication.shared.windowScenes {
             if let category { scene.traitOverrides.preferredContentSizeCategory = category } else { scene.traitOverrides.remove(UITraitPreferredContentSizeCategory.self) }
         }
     }

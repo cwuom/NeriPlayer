@@ -332,7 +332,7 @@ private struct WelcomeBackdrop: View {
         GeometryReader { proxy in
             let side = max(proxy.size.width, proxy.size.height)
             Circle()
-                .fill(RadialGradient(colors: [app.settings.accentColor.opacity(opacity), .clear], center: .center, startRadius: 0, endRadius: side * 0.45))
+                .fill(RadialGradient(colors: [app.accentColor.opacity(opacity), .clear], center: .center, startRadius: 0, endRadius: side * 0.45))
                 .frame(width: side * 0.9, height: side * 0.9)
                 .position(x: proxy.size.width * center.x, y: proxy.size.height * center.y)
         }

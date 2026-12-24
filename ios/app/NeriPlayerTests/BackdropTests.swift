@@ -96,4 +96,29 @@ struct BackdropTests {
         // 垫底的一层要暗，白字才看得清
         #expect(palette.backdrop.max() < 0.45)
     }
+
+    /// 主题色跟随封面：色相跟着封面走，铺在上面和写在底色上的字都看得清
+    @Test("主题色跟着封面走", arguments: [([0.85, 0.15, 0.2], 356), ([0.1, 0.6, 0.3], 144), ([0.98, 0.9, 0.2], 54), ([0.75, 0.85, 1], 216)] as [([CGFloat], Float)])
+    func accentKeepsTheHue(color: [CGFloat], hue: Float) throws {
+        let pair = CoverAccent.pair(CoverAccent.seed(try #require(ColorCut(solid(color[0], color[1], color[2])))))
+        for hex in [pair.light, pair.dark] {
+            let hsl = RGB(Int(hex >> 16), Int(hex >> 8 & 0xFF), Int(hex & 0xFF)).hsl, turn = abs(hsl.h - hue)
+            #expect(min(turn, 360 - turn) < 8)
+            #expect(hsl.s > 0.35)
+        }
+        #expect(AccentShade.pair(light: pair.light, dark: pair.dark) == pair)
+    }
+
+    @Test("黑白灰的封面用蓝色，不会挑出一个脏颜色", arguments: [0, 0.05, 0.5, 1] as [CGFloat])
+    func greyCoversTurnBlue(level: CGFloat) throws {
+        let seed = CoverAccent.seed(try #require(ColorCut(solid(level, level, level)))).hsl
+        #expect(abs(seed.h - 218) < 2)
+        #expect(seed.s > 0.5)
+    }
+
+    @Test("没有封面就没有跟随的颜色")
+    func neutralHasNoAccent() throws {
+        #expect(Backdrop.neutral.accent == nil)
+        #expect(try #require(Backdrop(solid(0.85, 0.15, 0.2))).accent != nil)
+    }
 }

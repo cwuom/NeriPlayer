@@ -54,6 +54,7 @@ struct LookStep: View {
             WelcomeCard {
                 Picker("深浅色", selection: $settings.appearance) { ForEach(AppearanceChoice.allCases) { Text($0.title).tag($0) } }.pickerStyle(.segmented)
                 AccentPicker()
+                CoverAccentToggle()
             }
             WelcomeCard(title: "播放页背景", detail: "流体最好看，封面主色最省电。低电量模式和“减弱动态效果”打开时，流体会停下来。") {
                 BackgroundTiles()

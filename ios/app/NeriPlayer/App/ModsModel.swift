@@ -209,12 +209,8 @@ final class ModsModel {
 
     var accentColor: Color? {
         guard let own = scene.themeColor?.uint32Value else { return nil }
-        var hex = own
-        if scene.themeFollowsCover, let app, app.player.artwork != nil {
-            let color = app.player.backdrop.palette.lively
-            hex = AccentShade.hex(UIColor(red: CGFloat(color.x), green: CGFloat(color.y), blue: CGFloat(color.z), alpha: 1))
-        }
-        let pair = AccentShade.pair(hex)
+        if scene.themeFollowsCover, let cover = app?.player.backdrop.accent { return cover }
+        let pair = AccentShade.pair(own)
         return Color(light: pair.light, dark: pair.dark)
     }
 
@@ -416,7 +412,7 @@ final class ModQuestionWindow {
     }
 
     private func host(_ content: AnyView) {
-        guard let app = model.app, let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first(where: { $0.activationState == .foregroundActive }) else {
+        guard let app = model.app, let scene = UIApplication.shared.windowScenes.first(where: { $0.activationState == .foregroundActive }) else {
             model.question?.dismiss()
             model.work?.cancel()
             return
@@ -428,7 +424,6 @@ final class ModQuestionWindow {
         controller.view.backgroundColor = .clear
         window.rootViewController = controller
         window.windowLevel = .normal + 1
-        window.overrideUserInterfaceStyle = scene.keyWindow?.traitCollection.userInterfaceStyle ?? .unspecified
         window.makeKeyAndVisible()
         self.window = window
     }

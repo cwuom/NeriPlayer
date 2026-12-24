@@ -502,8 +502,14 @@ final class AppModel {
         }
     }
 
-    /// 模组换了主题色时用它的，停用就恢复成用户选的
-    var accentColor: Color { mods.accentColor ?? settings.accentColor }
+    /// 模组换了主题色时用它的，停用就恢复成封面的颜色或者用户选的
+    var accentColor: Color { mods.accentColor ?? coverAccent ?? settings.accentColor }
+
+    /// 引导里还没有歌在放，用示例的封面看效果
+    private var coverAccent: Color? {
+        guard settings.look.followsCover else { return nil }
+        return settings.hasOnboarded || player.hasSong ? player.backdrop.accent : PlayerSample.accent
+    }
 
     // MARK: 提示
 

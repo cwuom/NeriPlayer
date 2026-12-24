@@ -126,7 +126,7 @@ struct FinishStep: View {
             Text("你的选择").font(.headline)
             HStack(spacing: 10) {
                 tile("使用地区", Text(settings.content.isInternational ? "海外" : "中国大陆"), symbol: "map", step: .hello)
-                tile("主题色", Text(settings.accent.title), symbol: "paintpalette", step: .look)
+                tile("主题色", Text(settings.look.followsCover ? "跟随封面" : settings.accent.title), symbol: "paintpalette", step: .look)
                 tile("播放页背景", Text(settings.look.playerBackground.title), symbol: "waveform.path", step: .look)
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -215,7 +215,7 @@ struct Confetti: View {
 
     var body: some View {
         if !reduceMotion {
-            let accent = app.settings.accentColor, colors = [accent, accent.opacity(0.6), .orange, .pink]
+            let accent = app.accentColor, colors = [accent, accent.opacity(0.6), .orange, .pink]
             TimelineView(.animation) { timeline in
                 let part = min(1, timeline.date.timeIntervalSince(began) / 1.15)
                 Canvas { context, size in

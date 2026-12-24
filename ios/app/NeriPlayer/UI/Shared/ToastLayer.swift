@@ -6,7 +6,7 @@ final class ToastLayer {
     private var window: ToastWindow?
 
     func raise(for app: AppModel) {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scenes = UIApplication.shared.windowScenes
         guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first, let main = scene.keyWindow?.rootViewController else { return }
         let window = window.flatMap { $0.windowScene === scene ? $0 : nil } ?? ToastWindow(scene: scene, app: app)
         self.window = window
@@ -67,6 +67,6 @@ private struct ToastHost: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .tint(Router.shared.showsPlayer ? .white : app.settings.accentColor)
+        .tint(Router.shared.showsPlayer ? .white : app.accentColor)
     }
 }

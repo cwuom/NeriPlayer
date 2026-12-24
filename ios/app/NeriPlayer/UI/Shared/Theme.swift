@@ -48,8 +48,10 @@ extension AppSettings {
 
 /// 自己挑的颜色可能太浅或太深，调到上面的字看得清为止
 nonisolated enum AccentShade {
-    static func pair(_ hex: UInt32) -> (light: UInt32, dark: UInt32) {
-        var light = parts(hex), dark = light
+    static func pair(_ hex: UInt32) -> (light: UInt32, dark: UInt32) { pair(light: hex, dark: hex) }
+
+    static func pair(light: UInt32, dark: UInt32) -> (light: UInt32, dark: UInt32) {
+        var light = parts(light), dark = parts(dark)
         while contrast(light, SIMD3(1, 1, 1)) < 3.6 { light *= 0.94 }
         while contrast(dark, parts(0x14171D)) < 6 { dark += (SIMD3(1, 1, 1) - dark) * 0.08 }
         return (packed(light), packed(dark))
@@ -84,11 +86,14 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
 
     var id: Self { self }
 
-    var scheme: ColorScheme? {
-        switch self {
-        case .system: nil
-        case .light: .light
-        case .dark: .dark
+    /// 设在窗口上，盖在上面的引导页和面板也一起变。用 preferredColorScheme 的话，盖着别的页面时只有第一次切换有用
+    func apply() {
+        for scene in UIApplication.shared.windowScenes {
+            switch self {
+            case .system: scene.traitOverrides.remove(UITraitUserInterfaceStyle.self)
+            case .light: scene.traitOverrides.userInterfaceStyle = .light
+            case .dark: scene.traitOverrides.userInterfaceStyle = .dark
+            }
         }
     }
 
@@ -101,6 +106,10 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
     }
 }
 
+extension UIApplication {
+    var windowScenes: [UIWindowScene] { connectedScenes.compactMap { $0 as? UIWindowScene } }
+}
+
 extension EnvironmentValues {
     /// 铺在主题色上的文字和图标用的颜色
     @Entry var onAccent: Color = .white
@@ -111,7 +120,7 @@ extension Color {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
 
-    init(light: UInt32, dark: UInt32) {
+    nonisolated init(light: UInt32, dark: UInt32) {
         // SwiftUI 会在后台线程取颜色，这个闭包不能归主线程
         let day = UIColor(Color(hex: light)), night = UIColor(Color(hex: dark))
         self.init(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? night : day })
