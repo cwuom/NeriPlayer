@@ -7,6 +7,7 @@ import android.os.SystemClock
 import androidx.documentfile.provider.DocumentFile
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -341,4 +342,78 @@ internal suspend fun <T> awaitScanStage(
         }
     }
     pending.await()
+}
+
+internal class LocalAudioScanProgressEmitter(
+    private val scanId: Long,
+    private val startedAt: Long,
+    private val onProgress: (LocalAudioScanProgress) -> Unit
+) {
+    internal var lastReportedAt = 0L
+    internal var phaseStartedAt = startedAt
+    internal var currentPhase = LocalAudioScanPhase.PREPARING
+    internal var lastProcessed = 0
+    internal var lastTotal = 0
+    internal var lastDiscoveredSongs = 0
+    internal var lastVisitedDirectories = 0
+
+    fun emit(
+        phase: LocalAudioScanPhase,
+        processed: Int,
+        total: Int,
+        discoveredSongs: Int,
+        visitedDirectories: Int,
+        waitingForProvider: Boolean = false,
+        force: Boolean = false
+    ) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastReportedAt < PROGRESS_REPORT_INTERVAL_MS) {
+            return
+        }
+        lastReportedAt = now
+        if (phase != currentPhase) {
+            currentPhase = phase
+            phaseStartedAt = now
+        }
+        lastProcessed = processed
+        lastTotal = total
+        lastDiscoveredSongs = discoveredSongs
+        lastVisitedDirectories = visitedDirectories
+        try {
+            onProgress(
+                LocalAudioScanProgress(
+                    scanId = scanId,
+                    phase = phase,
+                    processed = processed,
+                    total = total,
+                    discoveredSongs = discoveredSongs,
+                    visitedDirectories = visitedDirectories,
+                    elapsedMs = now - startedAt,
+                    phaseElapsedMs = now - phaseStartedAt,
+                    waitingForProvider = waitingForProvider
+                )
+            )
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "scan progress callback failed: ${error.message}")
+        }
+    }
+
+    fun emitWaitingHeartbeat(phase: LocalAudioScanPhase) {
+        emit(
+            phase = phase,
+            processed = lastProcessed,
+            total = lastTotal,
+            discoveredSongs = lastDiscoveredSongs,
+            visitedDirectories = lastVisitedDirectories,
+            waitingForProvider = true,
+            force = true
+        )
+    }
+
+    internal companion object {
+        const val PROGRESS_REPORT_INTERVAL_MS = 50L
+        const val TAG = "LocalAudioScanProgress"
+    }
 }

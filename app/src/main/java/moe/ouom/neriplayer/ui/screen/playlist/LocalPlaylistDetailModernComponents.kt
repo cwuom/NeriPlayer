@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.runtime.State
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -82,7 +83,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
-import moe.ouom.neriplayer.util.format.formatPlayCount
 import kotlin.math.roundToInt
 
 internal const val PLAYLIST_HEADER_KEY = "header"
@@ -173,11 +173,11 @@ internal fun resolvePlaylistChromeCollapseProgress(
 }
 
 @Composable
-internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, heroHeight: Dp, twoPane: Boolean): Float {
-    if (twoPane) return 1f
+internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, heroHeight: Dp, twoPane: Boolean): State<Float> {
     val fallbackHeightPx = with(LocalDensity.current) { heroHeight.roundToPx() }
-    return remember(listState, fallbackHeightPx) {
+    return remember(listState, fallbackHeightPx, twoPane) {
         derivedStateOf {
+            if (twoPane) return@derivedStateOf 1f
             val firstIndex = listState.firstVisibleItemIndex
             // 头部已经滚出屏幕后，只需观察它何时重新出现。
             if (firstIndex > 0) return@derivedStateOf 1f
@@ -185,7 +185,7 @@ internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, he
                 ?: fallbackHeightPx
             resolvePlaylistChromeCollapseProgress(firstIndex, listState.firstVisibleItemScrollOffset, heightPx)
         }
-    }.value
+    }
 }
 
 internal fun interpolatePlaylistDp(
@@ -322,36 +322,6 @@ internal fun localPlaylistHeroMeta(
             )
         )
     }
-}
-
-@Composable
-internal fun LocalPlaylistHeroHeader(
-    displayName: String,
-    headerCover: String?,
-    totalDurationText: String,
-    songCount: Int,
-    playCount: Long,
-    offlineMode: Boolean,
-    height: Dp,
-    actionsRevealProgress: Float = 1f,
-    actions: (@Composable () -> Unit)? = null
-) {
-    val playCountText = formatPlayCount(LocalContext.current, playCount)
-    PlaylistModernHeroHeader(
-        displayName = displayName,
-        coverUrl = headerCover,
-        subtitle = stringResource(
-            CoreCommonR.string.local_playlist_total_duration,
-            totalDurationText,
-            songCount,
-            playCountText
-        ),
-        offlineMode = offlineMode,
-        height = height,
-        metaItems = localPlaylistHeroMeta(totalDurationText, songCount, playCountText),
-        actionsRevealProgress = actionsRevealProgress,
-        actions = actions
-    )
 }
 
 @Composable

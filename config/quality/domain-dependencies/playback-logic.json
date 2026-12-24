@@ -57,6 +57,26 @@
     }
   },
   {
+    "name": "player-audio-live",
+    "package": "moe.ouom.neriplayer.core.player.audio.live.",
+    "descriptor_only": [],
+    "allowed_classes": [
+      "java.lang.*",
+      "java.nio.*",
+      "kotlin.*",
+      "kotlinx.coroutines.*",
+      "moe.ouom.neriplayer.core.player.audio.analysis.RealFft"
+    ],
+    "bridges": {},
+    "reasons": {
+      "java.lang.*": "纯计算：数学函数与语言基础类型",
+      "java.nio.*": "播放线程交来的 PCM 就是 ByteBuffer，直接读取，不多拷贝一次",
+      "kotlin.*": "语言基础类型",
+      "kotlinx.coroutines.*": "分析在播放线程之外按帧率运行，没有人听时要能立刻取消",
+      "moe.ouom.neriplayer.core.player.audio.analysis.RealFft": "和整首歌的分析共用同一个傅里叶变换"
+    }
+  },
+  {
     "name": "player-audio-analysis",
     "package": "moe.ouom.neriplayer.core.player.audio.analysis.",
     "descriptor_only": [],

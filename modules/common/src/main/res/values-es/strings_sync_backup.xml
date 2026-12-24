@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">Se omitió la carpeta de descargas por falta de acceso</string>
     <string name="config_import_warning_invalid_setting_values">Algunos ajustes no válidos se omitieron o corrigieron</string>
     <string name="playlist_backup_date">Fecha de la copia: %s</string>
-    <string name="playlist_analyzing">Analizando diferencias…</string>
-    <string name="playlist_analysis_failed">Error al analizar: %s</string>
     <string name="sync_title">Sincronización</string>
     <string name="sync_database_version_title">Versión de la base de sincronización</string>
     <string name="sync_database_version_legacy">Antigua</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">¿Cambiar ahorro de datos?</string>
     <string name="sync_data_saver_warning_message">Puede causar incoherencias al sincronizar. ¿Continuar?</string>
     <string name="sync_data_saver_warning_confirm">Continuar</string>
-    <string name="sync_diff_failed">Error al analizar diferencias</string>
-    <string name="sync_analysis_progress">Progreso del análisis</string>
     <string name="backup_import_failed">Error al importar listas</string>
     <string name="backup_export_failed">Error al exportar listas</string>
     <string name="sync_config_desc">Configurar sincronización</string>

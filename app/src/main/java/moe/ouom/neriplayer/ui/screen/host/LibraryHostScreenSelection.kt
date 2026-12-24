@@ -36,13 +36,13 @@ import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+import moe.ouom.neriplayer.platform.subsonic.repository.ServerCollectionKind
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
-import moe.ouom.neriplayer.ui.screen.server.savedServerCollectionKind
 import moe.ouom.neriplayer.ui.util.restoreSavedByType
 import moe.ouom.neriplayer.ui.util.savedMap
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
@@ -210,6 +210,10 @@ private val librarySelectedItemRestorers: Map<String, (Map<String, Any?>) -> Lib
     "biliArtist" to ::restoreBiliUploaderItem,
     "youtubeArtist" to ::restoreYouTubeCreatorItem
 )
+
+/** 认不出的类型按专辑处理 */
+private fun savedServerCollectionKind(saved: Map<String, Any?>): ServerCollectionKind =
+    ServerCollectionKind.entries.firstOrNull { it.name == saved["kind"] } ?: ServerCollectionKind.ALBUM
 
 private fun restoreServerAlbumItem(saved: Map<String, Any?>): LibrarySelectedItem? {
     val profileId = saved.savedNonBlankString("profileId") ?: return null

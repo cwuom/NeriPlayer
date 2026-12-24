@@ -58,7 +58,6 @@ class NowPlayingCoverOwnerTest {
                 coverUrl = "content://cover-owner-local-restore/stale-parent",
                 songKey = key,
                 songKeyAliases = emptyList(),
-                downloadPresenceVersion = 0,
                 assetRootGeneration = 0,
                 assetSongRevision = 1,
                 song = edited.copy(customCoverUrl = null)
@@ -303,15 +302,15 @@ class NowPlayingCoverOwnerTest {
         val song = previewSong("Remote").copy(customName = "Edited preview")
         val source = buildNowPlayingCoverSource(
             "content://cover-owner-test/preview", "song", listOf("alias"),
-            2, 3L, 4L, song
+            3L, 4L, song
         )
         assertEquals("Edited preview", source.contentDescription)
         assertEquals(listOf("alias"), source.songKeyAliases)
         assertEquals(
-            buildNowPlayingCoverCacheKey(source.coverUrl, 2, 3L, 4L),
+            buildNowPlayingCoverCacheKey(source.coverUrl, 3L, 4L),
             source.cacheKey
         )
-        assertEquals("", buildNowPlayingCoverSource(null, null, emptyList(), 0, 0L, 0L, null).contentDescription)
+        assertEquals("", buildNowPlayingCoverSource(null, null, emptyList(), 0L, 0L, null).contentDescription)
     }
 
     @Test
@@ -323,7 +322,7 @@ class NowPlayingCoverOwnerTest {
         listOf(song, song.copy(coverUrl = null, customCoverUrl = "content://cover-owner-local-current/custom"))
             .forEach { current ->
                 val source = buildNowPlayingCoverSource(
-                    "content://cover-owner-local-current/visible", "current", emptyList(), 0, 0, 0, current
+                    "content://cover-owner-local-current/visible", "current", emptyList(), 0, 0, current
                 )
                 assertFalse(source.clearCover)
                 assertEquals("content://cover-owner-local-current/visible", source.coverUrl)

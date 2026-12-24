@@ -35,6 +35,8 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ForkRight
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material.icons.outlined.Lock
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.WebAsset
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -173,9 +176,12 @@ private fun groupIcon(name: String): ImageVector = when (name) {
     "source" -> Icons.Outlined.LibraryMusic
     "hooks" -> Icons.Outlined.ForkRight
     "menu" -> Icons.Outlined.MoreHoriz
+    "pages" -> Icons.Outlined.WebAsset
     "looks" -> Icons.Outlined.Palette
     "player" -> Icons.Outlined.PlayCircle
+    "audio" -> Icons.Outlined.GraphicEq
     "library" -> Icons.AutoMirrored.Outlined.QueueMusic
+    "history" -> Icons.Outlined.History
     "settings" -> Icons.Outlined.Tune
     "network" -> Icons.Outlined.Language
     "storage" -> Icons.Outlined.Save

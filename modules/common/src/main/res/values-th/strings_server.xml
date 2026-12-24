@@ -8,7 +8,6 @@
     <string name="server_retry">ลองอีกครั้ง</string>
     <string name="server_no_results">ไม่มีผลลัพธ์</string>
     <string name="server_more">โหลดเพิ่ม</string>
-    <string name="server_close">ปิด</string>
     <string name="server_remove">นำออก</string>
     <string name="server_label">ชื่อ (ไม่บังคับ)</string>
     <string name="server_address">ที่อยู่เซิร์ฟเวอร์</string>

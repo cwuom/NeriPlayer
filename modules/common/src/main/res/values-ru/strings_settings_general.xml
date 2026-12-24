@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Управление в плеере</string>
     <string name="settings_personalization_playback_controls_section_desc">Экран, стиль Dock и вкладки.</string>
     <string name="settings_lyrics_appearance_section">Тексты и шрифты</string>
-    <string name="settings_lyrics_appearance_section_desc">Перевод текста и размеры шрифтов.</string>
+    <string name="settings_lyrics_appearance_section_desc">Перевод текста, размеры шрифтов и межстрочный интервал.</string>
     <string name="settings_personalization_background_section">Фоновое изображение</string>
     <string name="settings_personalization_background_section_desc">Свой фон и его интенсивность.</string>
     <string name="settings_display">Настройки экрана</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Шрифт перевода под обложкой</string>
     <string name="settings_lyrics_page_lyric_font_size">Шрифт на странице текста</string>
     <string name="settings_lyrics_page_translation_font_size">Шрифт перевода на странице текста</string>
+    <string name="settings_lyrics_line_spacing">Межстрочный интервал текста</string>
+    <string name="settings_lyrics_line_spacing_desc">На странице обложки, в полноэкранном и плавающем тексте</string>
     <string name="settings_lyrics_font_scale_value">Сейчас: %1$d%%</string>
     <string name="settings_lyrics_font_scale_pair_value">Текст %1$d%% · Перевод %2$d%%</string>
     <string name="settings_lyrics_font_scale_hint">Размер задаётся отдельно для каждой страницы</string>

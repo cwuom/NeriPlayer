@@ -6,23 +6,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
@@ -39,21 +33,14 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
-import moe.ouom.neriplayer.ui.component.overlay.SheetNavigationEventBridge
-import moe.ouom.neriplayer.ui.component.overlay.SheetNavigationEventForwarding
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
-import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
-import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
-import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.server.playlist.ServerCategoryOption
 import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerLibraryActions
 import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerSongFavorites
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
@@ -312,56 +299,5 @@ fun MusicServerScreen(
     }
     exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
         ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, libraryActions) { exportSongs = null }
-    }
-}
-
-@Composable
-fun MusicServerEntry() {
-    val entry = rememberMusicServerEntryState()
-    val stateHolder = rememberSaveableStateHolder()
-    MiuixSettingsTextButton(onClick = { entry.opened = true }) { Text(stringResource(CoreCommonR.string.server_my_music)) }
-    if (entry.opened) {
-        val backBridge = remember { SheetNavigationEventBridge() }
-        DisposableEffect(backBridge) { onDispose(backBridge::dispose) }
-        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backBridge) {
-            Dialog(onDismissRequest = entry::close,
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-                SheetNavigationEventForwarding(backBridge)
-                MusicServerDialogSystemBars()
-                BackHandler(onBack = entry::back)
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val selectedAlbum = entry.album
-                    val selectedArtist = entry.artist
-                    if (selectedAlbum != null) {
-                        BackHandler(onBack = entry::back)
-                        CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
-                            Box(Modifier.navigationBarsPadding()) {
-                                ServerAlbumDetailScreen(selectedAlbum, onBack = entry::back,
-                                    onSongClick = { songs, index -> PlayerManager.playPlaylist(songs, index) })
-                            }
-                        }
-                    } else if (selectedArtist != null) {
-                        BackHandler(onBack = entry::back)
-                        CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
-                            Box(Modifier.navigationBarsPadding()) {
-                                stateHolder.SaveableStateProvider(serverArtistDetailKey(selectedArtist)) {
-                                    ServerArtistDetailScreen(selectedArtist, onBack = entry::back, onAlbumClick = { entry.album = it },
-                                        onArtistClick = entry::openSimilar)
-                                }
-                            }
-                        }
-                    } else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            HapticIconButton(onClick = entry::close) {
-                                Icon(Icons.Outlined.Close, stringResource(CoreCommonR.string.server_close))
-                            }
-                        }
-                        MusicServerScreen(onAlbumClick = { entry.album = it },
-                            onArtistClick = { entry.artist = it },
-                            modifier = Modifier.weight(1f), bottomContentPadding = 0.dp)
-                    }
-                }
-            }
-        }
     }
 }

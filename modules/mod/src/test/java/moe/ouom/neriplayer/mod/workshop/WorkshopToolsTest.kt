@@ -102,6 +102,46 @@ class WorkshopToolsTest {
         assertEquals(source(), call("mod_read", "id" to ModTestHarness.ID).text)
     }
 
+    /** AI 看得到自己写的模组真正做了什么，看不到内容，也不能借它打听歌单叫什么 */
+    @Test
+    fun theActivityShowsWhatReallyHappened() = runBlocking {
+        val code = "neri.menu({ id: 'go', title: 'Go', onClick: async (song) => { await neri.library.add('2', [song]); await neri.ui.toast('SECRET').catch(() => {}) } })"
+        call("mod_write", "source" to ModTestHarness.neri(code, "permission ui.menu", "permission library.write", "permission ui.toast"))
+        workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.LibraryWrite))
+        call("mod_run", "id" to ModTestHarness.ID, "part" to "menu.go")
+        val all = call("mod_trace", "id" to ModTestHarness.ID)
+        val added = all.structured!!["trace"]!!.jsonArray.map { it.jsonObject }.single { it["name"]!!.jsonPrimitive.content == "library.add" }
+        assertEquals("menu.go" to "1", added["during"]!!.jsonPrimitive.content to added["songs"]!!.jsonPrimitive.content)
+        assertFalse(all.text, "SECRET" in all.text || "歌单 2" in all.text)
+        val refused = call("mod_trace", "id" to ModTestHarness.ID, "only" to "refused").structured!!["trace"]!!.jsonArray.single().jsonObject
+        assertEquals("ui.toast" to "refused", refused["name"]!!.jsonPrimitive.content to refused["result"]!!.jsonPrimitive.content)
+        assertThrows(WorkshopArgumentException::class.java) { runBlocking { call("mod_trace", "id" to ModTestHarness.ID, "only" to "everything") } }
+        val run = harness.manager.traces.view(ModTestHarness.ID).refresh().orEmpty().single { it.name == "menu.go" }
+        assertTrue("a run by a tool is not a tap", run.trial)
+    }
+
+    /** 平台歌单的名字是模组自己读到的，本地歌单的是应用查到的。编号相同也不能把后者带出去 */
+    @Test
+    fun theActivityHidesNamesOfTheLibraryWhereverTheyWouldShow() = runBlocking {
+        val code = """
+            neri.menu({ id: 'go', title: 'Go', onClick: async (song) => {
+              await neri.platform.playlists('netease')
+              await neri.library.add('2', [song])
+              await neri.library.songs('2').catch(() => {})
+              await neri.platform.songs('netease', '2').catch(() => {})
+              await neri.platform.songs('netease', '5')
+            } })
+        """.trimIndent()
+        val permissions = listOf("ui.menu", "library.read", "library.write", "platform.read")
+        call("mod_write", "source" to ModTestHarness.neri(code, *permissions.map { "permission $it" }.toTypedArray()))
+        workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Menu, ModPermission.LibraryWrite, ModPermission.PlatformRead))
+        assertNull(call("mod_run", "id" to ModTestHarness.ID, "part" to "menu.go").string("error"))
+        val hidden = call("mod_trace", "id" to ModTestHarness.ID).text
+        assertTrue(hidden, "歌单 5" in hidden && "歌单 2" !in hidden)
+        harness.manager.setGranted(ModTestHarness.ID, ModPermission.LibraryRead, true)
+        assertTrue("歌单 2" in call("mod_trace", "id" to ModTestHarness.ID).text)
+    }
+
     /** 接口名写错的脚本跑起来必然出错，不该拿去问用户 */
     @Test
     fun codeThatCannotRunNeverReachesTheUser() = runBlocking {
@@ -239,7 +279,7 @@ class WorkshopToolsTest {
         assertEquals(
             listOf(
                 "mod_guide", "mod_api", "mod_icon", "mod_texts", "mod_list", "mod_read", "mod_check", "mod_write", "mod_edit", "mod_undo",
-                "mod_run", "mod_logs", "mod_preview", "mod_settings", "mod_storage"
+                "mod_run", "mod_logs", "mod_trace", "mod_preview", "mod_settings", "mod_storage"
             ), WorkshopTools.NAMES
         )
         val writing = tools.filter { it["annotations"]!!.jsonObject["readOnlyHint"]!!.jsonPrimitive.content == "false" }
@@ -265,7 +305,8 @@ class WorkshopToolsTest {
         assertTrue("neri.ui.effect" in call("mod_api", "query" to "looks").text)
         assertTrue("words in Chinese work too", "lyrics.load" in call("mod_api", "query" to "歌词").text)
         assertTrue("a whole wish finds what comes closest", "neri.ui.background" in call("mod_api", "query" to "极光动态背景").text)
-        val nothing = call("mod_api", "query" to "bluetooth keyboard")
+        assertTrue("notification.text" in call("mod_api", "query" to "bluetooth").text)
+        val nothing = call("mod_api", "query" to "fingerprint keyboard")
         assertTrue(nothing.text, nothing.failed && "instead of inventing" in nothing.text)
     }
 
@@ -470,6 +511,27 @@ class WorkshopToolsTest {
             putJsonObject("input") { putJsonObject("song") { put("source", "nowhere"); put("id", "1") } }
         })
         assertTrue(unknown.text, "not usable" in unknown.string("error").orEmpty())
+    }
+
+    @Test
+    fun pagesAndTheirEntriesAreListedAndCanBeTried() = runBlocking {
+        call("mod_write", "source" to ModTestHarness.neri(
+            """
+            neri.ui.page({ id: 'notes', title: 'Notes', load: ({ icon }) => ['icon ' + icon] })
+            neri.ui.button({ id: 'open', place: 'home.top', title: 'Notes', page: 'notes' })
+            neri.ui.tab({ place: 'library', page: 'notes' })
+            """,
+            "permission ui.page", "permission ui.bar"
+        ))
+        val id = workshop.approve(workshop.proposals.value.single(), setOf(ModPermission.Page, ModPermission.Bar)).id
+        val listed = call("mod_list").structured!!["mods"]!!.jsonArray.single().jsonObject
+        assertEquals(listOf("button open in home.top opens page notes", "tab notes in library shows page notes"), listed.strings("pageEntries"))
+        val seen = ask("mod_run", buildJsonObject {
+            put("id", id)
+            put("part", "page.notes")
+            putJsonObject("input") { putJsonObject("params") { put("icon", "stays as it is") } }
+        })
+        assertTrue(seen.text, "icon stays as it is" in seen.text)
     }
 
     @Test

@@ -17,6 +17,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.google.gson.Gson
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
 import moe.ouom.neriplayer.navigation.Destinations
@@ -60,6 +61,10 @@ internal fun biliUploaderSourceRoute(uploader: BiliUploaderSummary): String {
 
 internal fun localPlaylistSourceRoute(id: Long): String {
     return "local_playlist_detail/$id"
+}
+
+internal fun modPageSourceRoute(link: ModPageLink): String {
+    return "mod_page/${Uri.encode(link.encode())}"
 }
 
 internal class AppNavigationGraphPresentation(
@@ -196,6 +201,7 @@ private fun NavGraphBuilder.registerLibraryAndUtilityRoutes(
         navController, presentation.coherentFeedbackEnabled, presentation.offlineMode,
         mediaActions.playSongs, mediaActions.playBiliParts, onSongClick, presentation.renderScene
     )
+    registerModRoutes(navController, presentation)
     registerSettingsTabRoutes(presentation.coherentFeedbackEnabled)
     registerDownloadRoutes(
         navController, presentation.coherentFeedbackEnabled, presentation.offlineMode,

@@ -200,6 +200,10 @@ internal class AppLyricSettingsActions(
     val onLyricFontScaleChange: (LyricFontScaleTarget, Float) -> Unit = { target: LyricFontScaleTarget, scale ->
             scope.launch { repo.setLyricFontScale(target, scale) }
         }
+
+    val onLyricLineSpacingScaleChange: (Float) -> Unit = { scale ->
+            scope.launch { repo.setLyricLineSpacingScale(scale) }
+        }
 }
 
 internal class AppAudioQualitySettingsActions(

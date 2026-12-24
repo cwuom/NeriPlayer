@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.model
 
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import android.os.Parcelable
+import kotlinx.parcelize.IgnoredOnParcel
 import kotlinx.parcelize.Parcelize
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
@@ -58,6 +59,27 @@ data class SongItem(
     val explicitLocalSourceReference: String? = null,
     val youtubeContentLabel: YouTubeContentLabel? = null
 ) : Parcelable {
+    @IgnoredOnParcel
+    @Transient
+    private var knownIdentity: SongIdentity? = null
+
+    @IgnoredOnParcel
+    @Transient
+    private var knownStableKey: String? = null
+
+    /**
+     * 身份由上面这些不可变字段推出，同一个对象只需推一次
+     *
+     * 列表的行键、收藏和下载标记都要用它，长歌单一次刷新会问上几千首；服务器和 YouTube 的歌
+     * 每推一次还要解析地址、算摘要。[copy] 得到的是新对象，会按新字段重新推
+     */
+    fun identityOnce(resolve: (SongItem) -> SongIdentity): SongIdentity =
+        knownIdentity ?: resolve(this).also { knownIdentity = it }
+
+    /** 与 [identityOnce] 相同，记住的是拼好的字符串 */
+    fun stableKeyOnce(resolve: (SongItem) -> SongIdentity): String =
+        knownStableKey ?: identityOnce(resolve).stableKey().also { knownStableKey = it }
+
     /**
      * 播放渠道短标识，用于拼身份键（`bili:123`、`netease:123` 等）。
      *

@@ -193,7 +193,7 @@ Oynatıcıdaki şarkı sözü düğmesine dokunun, bütün ekran sözlere kalsı
 
 - **Çeviri veya okunuş**: çeviri alt satırda durur. Sözlerde okunuş varsa sol alttaki düğme ona geçer veya ikisini de gizler
 - **Bir satıra dokunun, oradan çalsın**, basılı tutarsanız paylaşabilirsiniz
-- **Yazı boyutu size kalmış**: sözler ve çeviri ayrı ayrı ayarlanır
+- **Yazı boyutu ve satır aralığı size kalmış**: sözler ve çevirinin boyutu ayrı ayrı ayarlanır, satırları birbirinden uzaklaştırabilir veya yaklaştırabilirsiniz
 - **Sözler kendiliğinden bulunur**: tercihinize göre NetEase Cloud Music, Kugou, QQ Music, LRCLIB ve AMLL arasından seçilir. Yanlışsa başkasını seçebilir veya kendiniz düzenleyebilirsiniz
 - **Zamanlama kaymışsa**: elle kaydırın veya **Calibrate** düğmesine dokunun, telefon şarkıyı dinleyip hizalasın
 

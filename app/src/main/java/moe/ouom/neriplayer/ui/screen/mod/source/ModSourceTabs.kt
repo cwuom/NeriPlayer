@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +52,9 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
+import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
+import moe.ouom.neriplayer.ui.screen.mod.page.PageActions
+import moe.ouom.neriplayer.ui.screen.mod.page.rememberModPage
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
@@ -65,6 +69,7 @@ import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseState
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
+import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 
 private val ModHeaderPadding = 16.dp
 
@@ -87,7 +92,7 @@ internal fun ModExploreTab(
     vm: ModBrowseViewModel = viewModel(key = "mod-explore")
 ) {
     val sources = rememberOrderedModSources(*ModExploreMethods) ?: return
-    val look = ModPaneLook(headerPadding, library = false, Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth))
+    val look = ModPaneLook(headerPadding, library = false, Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth), active)
     ModSourcePane(sources, listState, rows, vm, look) { source ->
         when {
             !active -> vm.state.value.request
@@ -112,8 +117,10 @@ internal fun ModLibraryTab(
     }
 }
 
-/** [library] 是媒体库那一页，能新建歌单，没登录时也提醒 */
-private class ModPaneLook(val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier)
+/** [library] 是媒体库那一页，能新建歌单，没登录时也提醒。[active] 为 false 时左右滑动才露出一部分 */
+private class ModPaneLook(
+    val headerPadding: Dp, val library: Boolean, val modifier: Modifier = Modifier, val active: Boolean = true
+)
 
 @Composable
 private fun ModSourcePane(
@@ -126,6 +133,30 @@ private fun ModSourcePane(
 ) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = sources.firstOrNull { it.id == selectedId } ?: sources.firstOrNull() ?: return
+    val page = selected.page?.let { rememberModPage(it, look.active) }
+    var shownId by rememberSaveable { mutableStateOf(selected.id) }
+    LaunchedEffect(selected.id) {
+        // 几个来源共用一个滚动位置，换了来源就从头看起
+        if (shownId != selected.id) listState.scrollToItem(0)
+        shownId = selected.id
+    }
+    Column(look.modifier.fillMaxSize()) {
+        ModSourceHeader(sources, selected, look, page, onSelect = { selectedId = it.id }, onRefresh = page?.let { it::refresh } ?: vm::refresh)
+        if (page != null) ModPagePane(page, listState, rows.offlineMode, Modifier.weight(1f), refreshing = page.pulling)
+        else ModSourceContent(selected, listState, rows, vm, look, request)
+    }
+}
+
+/** 音源的推荐、歌单和搜索结果 */
+@Composable
+private fun ColumnScope.ModSourceContent(
+    selected: ModSourceEntry,
+    listState: LazyListState,
+    rows: ModSongRows,
+    vm: ModBrowseViewModel,
+    look: ModPaneLook,
+    request: (ModSourceEntry) -> ModBrowseRequest?
+) {
     val wanted = request(selected)
     LaunchedEffect(wanted) {
         val changed = vm.state.value.request != null && vm.state.value.request != wanted
@@ -143,24 +174,24 @@ private fun ModSourcePane(
     }
     val state by vm.state.collectAsStateWithLifecycle()
     val openPlaylist = LocalModPlaylistOpener.current
-    Column(look.modifier.fillMaxSize()) {
-        ModSourceHeader(sources, selected, look, onSelect = { selectedId = it.id }, onRefresh = vm::refresh)
-        ModSourceLoginNotice(selected, look.library)
-        // 固定占位，刷新时列表不会被顶下去
-        Box(Modifier.fillMaxWidth().height(4.dp).padding(horizontal = 16.dp)) {
-            if (state.loading && state.hasContent && !state.hasMore) LinearProgressIndicator(Modifier.fillMaxWidth())
-        }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
-        ) {
-            state.sections.forEachIndexed { index, section -> modSection(index, section, rows, openPlaylist) }
-            modPlaylists("", state.playlists, rows.offlineMode, openPlaylist)
-            modSongs("", state.songs, rows)
-            modFooter(state, wanted, vm)
-        }
+    ModSourceLoginNotice(selected, look.library)
+    ModRefreshLine(state.loading && state.hasContent && !state.hasMore)
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(top = 4.dp, bottom = LocalMiniPlayerHeight.current + 24.dp)
+    ) {
+        state.sections.forEachIndexed { index, section -> modSection(index, section, rows, openPlaylist) }
+        modPlaylists("", state.playlists, rows.offlineMode, openPlaylist)
+        modSongs("", state.songs, rows)
+        modFooter(state, wanted, vm)
     }
+}
+
+/** 固定占位，刷新时列表不会被顶下去 */
+@Composable
+internal fun ModRefreshLine(refreshing: Boolean) = Box(Modifier.fillMaxWidth().height(4.dp).padding(horizontal = 16.dp)) {
+    if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
 }
 
 @Composable
@@ -168,6 +199,7 @@ private fun ModSourceHeader(
     sources: List<ModSourceEntry>,
     selected: ModSourceEntry,
     look: ModPaneLook,
+    page: ModPageViewModel?,
     onSelect: (ModSourceEntry) -> Unit,
     onRefresh: () -> Unit
 ) = Row(
@@ -190,6 +222,7 @@ private fun ModSourceHeader(
             tint = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
+    if (page != null) PageActions(page, shown = 2)
     HapticIconButton(onClick = onRefresh) {
         Icon(
             Icons.Outlined.Refresh, stringResource(CoreCommonR.string.server_refresh),

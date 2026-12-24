@@ -217,6 +217,30 @@ class SettingsRepositoryTest {
     }
 
     @Test
+    fun lyricLineSpacingDefaultsAndPersistsIndependentlyOfFontSize() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 600) { context ->
+            val repository = SettingsRepository(context)
+            val fontScales = repository.lyricFontScalesFlow.first()
+            assertEquals(1f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+
+            repository.setLyricLineSpacingScale(1.5f)
+            assertEquals(1.5f, SettingsRepository(context).lyricLineSpacingScaleFlow.first(), 0f)
+            val floatingPreferences = repository.floatingLyricsPreferencesFlow.first()
+            assertEquals(1.5f, floatingPreferences.lineSpacingScale, 0f)
+            repository.setFloatingLyricsPreferences(floatingPreferences.copy(lineSpacingScale = 1f))
+            assertEquals(1.5f, repository.floatingLyricsPreferencesFlow.first().lineSpacingScale, 0f)
+            assertEquals(fontScales, repository.lyricFontScalesFlow.first())
+
+            repository.setLyricLineSpacingScale(0.1f)
+            assertEquals(0.5f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+            repository.setLyricLineSpacingScale(3f)
+            assertEquals(2f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+            repository.setLyricLineSpacingScale(Float.NaN)
+            assertEquals(1f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+        }
+    }
+
+    @Test
     fun playbackFadeSettingsDefaultToEnabledWhenUnset() {
         val filesDir = File.createTempFile("neriplayer-settings-fade", "").apply {
             delete()
