@@ -82,6 +82,28 @@ class ModRadioStationTest {
         assertEquals(6, port.queue.value.size)
     }
 
+    /** 模组停自己还没开播的，不能连带停掉用户正在听的另一个音源 */
+    @Test
+    fun stoppingARadioThatHasNotStartedLeavesTheOneThatPlays() = runTest {
+        val station = station()
+        val other = ModRadioMode("c.d")
+        station.start(other)
+        runCurrent()
+        station.start(seeded)
+        station.stopOf("c.d")
+        assertEquals("only the one being started is shown", ModRadioState(seeded, starting = true), station.state.value)
+        station.stopOf("a.b")
+        assertEquals(ModRadioState(other), station.state.value)
+        val songs = port.queue.value.size
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertTrue("it goes on choosing songs", port.queue.value.size > songs)
+
+        station.start(ModRadioMode("c.d", song("seed")))
+        station.stopOf("c.d")
+        assertEquals("both were its own", ModRadioState(), station.state.value)
+    }
+
     @Test
     fun playingSomethingElseEndsIt() = runTest {
         val station = station()

@@ -28,7 +28,7 @@ class ModStationControlTest {
             "getState" -> state
             "canStart" -> able
             "start" -> null.also { state.value = ModRadioState(call.arguments[0] as ModRadioMode, starting = true) }
-            "stop" -> null.also { stops++; state.value = ModRadioState() }
+            "stopOf" -> null.also { if (state.value.mode?.modId == call.arguments[0]) { stops++; state.value = ModRadioState() } }
             else -> null
         }
     })

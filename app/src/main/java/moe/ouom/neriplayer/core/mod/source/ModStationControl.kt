@@ -16,10 +16,7 @@ internal class ModStationControl(private val station: () -> ModRadioStation) : M
         radio.start(mode)
     }
 
-    override suspend fun stop(modId: String) = withContext(Dispatchers.Main) {
-        val radio = station()
-        if (radio.state.value.mode?.modId == modId) radio.stop()
-    }
+    override suspend fun stop(modId: String) = withContext(Dispatchers.Main) { station().stopOf(modId) }
 
     override suspend fun phase(modId: String): ModRadioPhase = station().state.value.let { state ->
         when {
