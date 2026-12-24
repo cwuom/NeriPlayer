@@ -152,7 +152,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 - The main UI is **Compose NavHost + dynamic bottom bar**. The primary tabs are `Home / Explore / Library / Settings`.
 - `Home` appears according to Home card availability. `Debug` appears only after developer mode is enabled.
-- Turning off Bilibili music in Home & startup hides music charts and popular videos on Home and stops loading both sections. The setting persists across restarts.
+- Turning off Bilibili music in Home and library hides music charts and popular videos on Home and stops loading both sections. The setting persists across restarts.
 - `MainTabLayerHost` keeps outgoing and incoming main-tab scenes. Each scene owns its saved state and advanced-glass owner, and a reversed switch continues from the current progress.
 - Tab transitions: tablets use centered scale plus fade, phones use horizontal translation.
 - Detail pages open with the background slightly recessed and the foreground rising from below. With Coherent feedback on, background and detail move together.
@@ -402,6 +402,20 @@ Other lyric sources:
 - Cloud tracks resolve playback URLs the same way as regular NetEase tracks.
 - The cloud page reuses the regular playlist detail shell (`PlaylistModernDetailFrame`): the header cover comes from the newest uploaded track, and it offers in-order playback, shuffle, repeat modes, header/docked search, batch download and export to a local playlist.
 - While the list is only a loaded prefix, whole-list playback and whole-list export stay disabled; exporting explicitly selected tracks is still allowed.
+
+## Mods
+
+Mods are JavaScript scripts that users install themselves, either one `.js` file or a ZIP package of several files. [`:mod`](../modules/mod/README.md) runs them. The reasons behind the design and the measured cost are in [the design of the mod system](./architecture/mod-system_EN.md), and the API is in the [developer docs](./mod/README_EN.md).
+
+- **Entry point**: `ModManager` installs mods, turns them on and off, grants permissions and reads their settings. The rest of the app talks only to it.
+- **ZIP packages**: `pack` reads and writes them and checks paths, counts, sizes and digests. Files refer to each other with standard `import`, only inside their own package, and an error names the file and the line.
+- **Isolation**: every script runs in a separate `isolatedProcess` with its own thread, engine and memory limit. That process has no network or file access and exits after about 2 idle minutes.
+- **Permissions**: every request goes to `ModBroker` in the main process, which decides by the permissions granted at that moment and caches nothing. The credentials of accounts the app itself is signed in to (platforms, music servers and sync) are never passed to a script. The source of a mod is different: it receives what the user types into its sign-in form and the result of a QR code or web sign-in.
+- **Hooks**: playback, lyrics, search, downloads, playlists and Home ask mods through `ModHooks`. Without a subscriber this costs one read of a bit mask.
+- **Looks**: `ModAppearance` merges backgrounds, effects, icons, theme colors and texts into immutable data that the interface draws. No script runs while drawing.
+- **Sources**: mod sources appear in Explore, Library and search like the built-in platforms. `SourceOrderSettings` stores their order.
+- **Record**: `ModTraces` notes the object, permission, duration and result of every call and shows them under Activity on the page of the mod. It does not record contents.
+- **Failures**: a mod is turned off after three errors. When a mod crashes the app, `ModCrashRecovery` turns it off at the next launch and gives the reason. If it cannot tell which mod it was, the app opens in safe mode and the user decides which ones to turn off.
 
 ## Local data and security
 

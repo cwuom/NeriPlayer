@@ -311,14 +311,18 @@ Clean has a translucent liquid-glass bottom bar. Material You takes its colours 
 
 ### Mods: add something of your own
 
-Let snow fall on the player page, put festival icons in the navigation bar, or plug in a music source you wrote yourself. Mods do all of this. A mod is a single `.js` file, and one switch turns it on.
+Let snow fall on the player page, put festival icons in the navigation bar, or fill Home with a page of your own, or plug in a music source you wrote yourself. Mods do all of this. A mod is one `.zip` or `.js` file. Install it, and one switch turns it on.
 
 <img src="docs/images/readme/mods-en.webp" width="100%" alt="Three player pages, each with one built-in mod switched on: aurora, sky lanterns, and starfield" />
 
 - **Eleven are built in**: snowfall, aurora, starry sky, falling petals, fireworks, sky lanterns, and Festivals, which changes the icons on festival days. Amount and colour are adjustable
 - **LX Music source scripts work**: import custom sources written for LX Music from a file or a link. The app ships and recommends none
-- **You decide what they may do**: every website and every permission is listed before installation, and you can turn off what you do not want to give. Mods run in a separate process that has no network or file access of its own, and they never see your sign-in details
-- **Edit them on the phone**: open the source, change it, save, and see the result right away
+- **Your source works like the built-in ones**: it can have search, artist pages, albums, comments and quality levels of its own, and likes and playlists sync with the account. When a song is only a clip or needs a membership, the source tells you why
+- **More than looks**: how the cover follows your finger to the next song, what a double tap on the lyrics does, how the phone vibrates, how much bass and reverb you hear, even a page of your own. [41 examples](./docs/mod/README_EN.md#examples) are ready to install
+- **You decide what they may do**: every website and every permission is listed before installation, and you can turn off what you do not want to give. Mods run in a separate process that has no network or file access of its own, and they never see your sign-in details. What a mod has done since is listed under Activity
+- **Write them on the phone**: a guide takes you through a new mod step by step, the editor completes and checks your code, and an AI can write it for you. Save, and see the result right away. A larger mod can be split into several files and exported with its pictures and translations as one ZIP to share
+
+Installing a mod someone else wrote takes three steps: open Settings → Mods, choose From a file or From a link, look through the permissions it asks for, and tap Install.
 
 With eight mods on, starting the app takes no measurably longer than with none, and mods that are not in use occupy no process. See the [user guide](./docs/user-guide_EN.md#using-mods) for how to use them, and the [developer docs](./docs/mod/README_EN.md) to write one.
 
@@ -347,6 +351,12 @@ No. Songs on your phone and public YouTube Music content play without an account
 **Where do my account and listening history go?**<br>
 By default they stay on your phone, and the app contains no advertising, analytics, or crash-reporting SDKs. If you turn on sync, playlists and stats are written only to your own GitHub repository or WebDAV and never pass through the developer's server. The synced file is not end-to-end encrypted, so keep it somewhere private. The full details are under [Privacy](./docs/user-guide_EN.md#privacy).
 
+**How do I import an LX Music source?**<br>
+Open Settings → Mods → LX Music sources and import it from a file or a link. Explore then gets a tab for it. The app ships no source scripts and recommends none.
+
+**Are mods from other people safe?**<br>
+A mod never sees your sign-in details for NetEase Cloud Music, Bilibili or YouTube Music, cannot read the files on your phone, and needs your consent for every permission. A mod with network access can still send away what you let it see, so install only those you trust and turn off permissions it does not need. [How to judge a mod](./docs/user-guide_EN.md#using-mods)
+
 **Music stops when I leave the app. What can I do?**<br>
 The system has most likely closed the app to save power. In your phone's settings, allow NeriPlayer to run in the background and set its battery use to unrestricted.
 
@@ -367,7 +377,7 @@ For questions about using the app, ask in [Discussions](https://github.com/cwuom
 - **Writing mods**: [developer docs](./docs/mod/README_EN.md), from the smallest example to permissions, publishing and compatibility
 - **Hosting your own Listen Together server**: [deployment](./docs/user-guide_EN.md#listen-together-deployment)
 
-**Support for new platforms is no longer accepted.** Please do not open pull requests that add another music platform.
+**The app itself no longer accepts support for new platforms.** Please do not open pull requests that add another music platform. A source for your own use can be a mod, which needs no change to the app.
 
 Next on the list are video playback and more account features for the current platforms. Issues and pull requests about existing features are welcome, and so are stories about how you use the app.
 
