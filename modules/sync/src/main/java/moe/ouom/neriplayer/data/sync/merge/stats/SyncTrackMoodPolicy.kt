@@ -14,7 +14,7 @@ object SyncTrackMoodPolicy {
     fun normalize(moods: List<SyncTrackMood?>?): List<SyncTrackMood> {
         val answered = moods.orEmpty().filterNotNull().filter(::isAnswered)
         if (answered.size < 2) return answered
-        return answered.groupBy(SyncTrackMood::source).toSortedMap().values.map { it.maxWith(preference) }
+        return answered.groupBy(SyncTrackMood::source).values.map { it.maxWith(preference) }.sortedBy(SyncTrackMood::source)
     }
 
     fun merge(left: List<SyncTrackMood>, right: List<SyncTrackMood>): List<SyncTrackMood> =
