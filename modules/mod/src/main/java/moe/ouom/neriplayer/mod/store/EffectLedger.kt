@@ -51,20 +51,36 @@ internal class EffectLedger(
     /** 磁盘上的是哪一份 */
     private var kept = Record()
 
-    /** 返回 false 表示这一笔没能写进磁盘。那样崩溃以后就查不出是谁，这次不要显示它 */
+    /** 每个效果现在有几处在用。页面重新来过时，新的一处可能先开始，旧的那处后收尾，不能把新的那一笔也划掉 */
+    private val users = HashMap<String, Int>()
+
+    /**
+     * 返回 false 表示这一笔没能写进磁盘。那样崩溃以后就查不出是谁，这次不要显示它
+     *
+     * 每次返回 true 以后都要 [end] 一次
+     */
     @Synchronized
     fun begin(key: String): Boolean {
         val before = record
         // 早就通过了的不用再试，只是顺便把上次没写成的补上
-        if (key in before.passed) return true.also { change(before) }
-        if (change(before.copy(trials = before.trials + key))) return true
-        record = before
-        return false
+        val started = if (key in before.passed) true.also { change(before) } else change(before.copy(trials = before.trials + key))
+        if (started) users.merge(key, 1, Int::plus) else record = before
+        return started
     }
 
+    /** 平稳地画过一阵了，之后还会接着画 */
     @Synchronized
-    fun finish(key: String, passed: Boolean) {
-        change(record.copy(trials = record.trials - key, passed = if (passed) record.passed + key else record.passed))
+    fun pass(key: String) {
+        change(record.copy(trials = record.trials - key, passed = record.passed + key))
+    }
+
+    /** 其中一处不再画了。还没有通过的话，等所有的都不画了才算试完 */
+    @Synchronized
+    fun end(key: String) {
+        val left = users.merge(key, -1, Int::plus) ?: 0
+        if (left > 0) return
+        users.remove(key)
+        change(record.copy(trials = record.trials - key))
     }
 
     @Synchronized

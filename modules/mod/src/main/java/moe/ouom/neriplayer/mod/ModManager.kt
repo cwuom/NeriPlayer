@@ -416,12 +416,15 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 外观里画不出来的部分，写进这个模组的日志 */
     fun reportLook(modId: String, problem: String) = logs.append(modId, 'e', problem)
 
-    /** 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查。返回 false 时没有记上，不要画 */
+    /**
+     * 绘制前必须先等它返回：记录写进磁盘以后，着色器就算把应用弄崩也有据可查。
+     * 返回 false 时没有记上，不要画。返回 true 以后，不画了要用 [finishEffectTrial] 说一声，正好一次
+     */
     suspend fun beginEffectTrial(effect: OwnedEffect): Boolean = withContext(Dispatchers.IO) { effects.begin(effect.key) }
 
-    /** [passed] 为 false 表示界面提前离开，还没有结论 */
+    /** [passed] 为 true 表示平稳地画过一阵了，会来报很多次；为 false 表示这一处不再画了 */
     fun finishEffectTrial(effect: OwnedEffect, passed: Boolean) {
-        scope.launch(Dispatchers.IO) { effects.finish(effect.key, passed) }
+        scope.launch(Dispatchers.IO) { if (passed) effects.pass(effect.key) else effects.end(effect.key) }
     }
 
     /** 应用替用户停用了、还没有说过的模组 */
