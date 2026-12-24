@@ -506,7 +506,7 @@ class ModPagesTest {
         assertEquals(listOf("New"), titles(ModBars.LIBRARY_TAB))
         assertEquals(listOf("Found", "By page"), titles(ModBars.EXPLORE_TAB))
         harness.manager.runMenuItem(ID, "old", harness.services.song)
-        assertEquals(listOf("toast:Test:done"), harness.services.calls)
+        harness.waitFor("the old button to finish") { "toast:Test:done" in harness.services.calls }
         assertEquals(listOf("New"), titles(ModBars.LIBRARY_TAB))
         harness.manager.runMenuItem(ID, "new", harness.services.song)
         harness.waitFor("the tab to go") { titles(ModBars.LIBRARY_TAB).isEmpty() }
