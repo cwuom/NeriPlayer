@@ -72,7 +72,9 @@ class TrackInsightOwnerTest {
             saved[identityKey to record.source] = record.completedBy(saved[identityKey to record.source])
             overwrites += overwrite
         }
-        override suspend fun forget(identityKey: String, source: InsightSource) { saved.remove(identityKey to source) }
+        override suspend fun rematch(identityKey: String, subject: String?) {
+            saved[identityKey to InsightSource.Netease] = TrackInsightRecord(InsightSource.Netease, null, null, subject, revision = 2, updatedAt = nowMs())
+        }
         override fun platformSubject(song: SongItem) = subject
         var answerDelayMs = 0L
         override suspend fun resolvePlatformSong(song: SongItem): Long? {
@@ -445,7 +447,7 @@ class TrackInsightOwnerTest {
         port.subject = null
         current.value = song.copy(matchedSongId = null, name = "cleared")
         advanceTimeBy(5_000)
-        assertNull(port.record(InsightSource.Netease))
+        port.assertPlatformAnswerForgotten()
     }
 
     /** 暂停时清除匹配，统计仍按歌曲读取记录，旧匹配的情绪不能一直算到下次播放。 */
@@ -460,7 +462,33 @@ class TrackInsightOwnerTest {
         port.subject = null
         current.value = song.copy(name = "cleared")
         advanceTimeBy(1_000)
-        assertNull(port.record(InsightSource.Netease))
+        port.assertPlatformAnswerForgotten()
+    }
+
+    /** 这台设备没匹配过这首歌，情绪是从匹配过的设备同步来的，播放时不能当成换了匹配 */
+    @Test
+    fun aMoodFromAnotherDeviceSurvivesPlayingAnUnmatchedSong() = runTest {
+        val port = port().apply { subject = null }
+        val lookup = PlatformInsightLookup(port)
+        val key = song.stableKey() to InsightSource.Netease
+        val learned = TrackInsightRecord(InsightSource.Netease, null, InsightAnswer(mood), subject = "9", revision = 2, updatedAt = 0)
+        port.saved[key] = learned
+        lookup.discardRematched(key.first, song)
+        assertEquals(learned, port.saved[key])
+        port.saved[key] = learned.copy(audioMs = 60_000)
+        lookup.discardRematched(key.first, song)
+        port.assertPlatformAnswerForgotten()
+        port.saved[key] = learned
+        port.subject = "1"
+        lookup.discardRematched(key.first, song)
+        port.assertPlatformAnswerForgotten("1")
+    }
+
+    private fun FakePort.assertPlatformAnswerForgotten(subject: String? = null) {
+        val left = record(InsightSource.Netease)
+        assertNull(left?.chorus)
+        assertNull(left?.mood)
+        assertEquals(subject, left?.subject)
     }
 
     /** “版本不符”只对当时的时长成立；记下来免得每次播放都去问，但时长改对之后要重新核对。 */

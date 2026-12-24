@@ -32,7 +32,10 @@ class SyncDataset(
     val data: SyncData,
     val playback: SyncPlaybackSource,
     val capturedPlaybackRevision: Long? = null,
-    val playbackMatchesCaptured: Boolean = false
+    /** 收听统计和截取时一样，不必再写回本地 */
+    val playbackMatchesCaptured: Boolean = false,
+    /** 里面有这台设备还没有的情绪。统计没变时也可能有 */
+    val playbackOffersMoods: Boolean = !playbackMatchesCaptured
 ) : Closeable {
     init {
         require(data.playbackStats.isEmpty()) { "Playback tracks must use the disk dataset" }
@@ -56,7 +59,7 @@ data class SyncDatasetMergeResult(val dataset: SyncDataset, val syncResult: Sync
         val data = syncResult.forPublication(dataset.data)
         if (data === dataset.data) return dataset
         return SyncDataset(data, dataset.playback,
-            dataset.capturedPlaybackRevision, dataset.playbackMatchesCaptured)
+            dataset.capturedPlaybackRevision, dataset.playbackMatchesCaptured, dataset.playbackOffersMoods)
     }
 }
 

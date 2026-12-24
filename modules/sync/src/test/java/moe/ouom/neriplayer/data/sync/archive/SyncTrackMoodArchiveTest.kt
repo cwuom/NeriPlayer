@@ -55,14 +55,16 @@ class SyncTrackMoodArchiveTest {
                 val moods = merged.readForTest().playbackStats.filter { it.moods.isNotEmpty() }.associate { it.id to it.moods }
                 assertEquals(mapOf(100L to listOf(local), 200L to listOf(netease), 300L to listOf(local)), moods)
                 assertTrue(merger.changed(remote, merged, false))
-                assertFalse("the phone still has something to learn", merged.playbackMatchesCaptured)
+                assertFalse("the phone lacks a song", merged.playbackMatchesCaptured)
+                assertTrue(merged.playbackOffersMoods)
                 merger.merge(remote, merged, 0L).dataset.use { again ->
                     assertFalse("the tablet must not rewrite what the phone settled", merger.changed(merged, again, false))
-                    assertFalse(again.playbackMatchesCaptured)
+                    assertTrue(again.playbackOffersMoods)
                 }
                 merger.merge(merged, merged, 0L).dataset.use { settled ->
                     assertFalse(merger.changed(merged, settled, false))
                     assertTrue(settled.playbackMatchesCaptured)
+                    assertFalse(settled.playbackOffersMoods)
                 }
             }
         } }
@@ -78,6 +80,19 @@ class SyncTrackMoodArchiveTest {
                 assertEquals(newer.playbackStats, merged.readForTest().playbackStats)
                 assertFalse(merger.changed(remote, merged, false))
                 assertTrue(merged.playbackMatchesCaptured)
+                assertFalse(merged.playbackOffersMoods)
+            }
+        } }
+    }
+
+    /** 只多了情绪时，统计不必重写一遍 */
+    @Test fun moodsAloneDoNotRewriteTheStatistics() = runBlocking {
+        val store = FileSyncPlaybackDatasetStore(temporary.newFolder())
+        val merger = SyncDatasetMerger(SyncDataMerger(TestSyncMergeHost()) { 100L }, store)
+        store.fromLegacy(library()).use { mine -> store.fromLegacy(library(100 to listOf(local))).use { remote ->
+            merger.merge(mine, remote, 0L).dataset.use { merged ->
+                assertTrue(merged.playbackMatchesCaptured)
+                assertTrue(merged.playbackOffersMoods)
             }
         } }
     }

@@ -284,7 +284,7 @@ class SyncArchiveRepository private constructor(
                     val data = restorePreservedLyrics(dataset.data, recoverLegacyLyrics(loaded, budget))
                     retainLegacy(loaded)
                     val restored = if (data === dataset.data) dataset else SyncDataset(data, dataset.playback,
-                        dataset.capturedPlaybackRevision, dataset.playbackMatchesCaptured)
+                        dataset.capturedPlaybackRevision, dataset.playbackMatchesCaptured, dataset.playbackOffersMoods)
                     Result.success(approveDataset(restored, loaded.paths))
                 } catch (failure: Throwable) {
                     try { dataset.close() } catch (cleanup: Throwable) { failure.addSuppressed(cleanup) }
