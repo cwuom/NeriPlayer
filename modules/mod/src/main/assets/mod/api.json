@@ -1467,7 +1467,7 @@
       {"name": "audio.highshelf"}, {"name": "audio.lowpass"}, {"name": "audio.highpass"}, {"name": "audio.bandpass"}, {"name": "audio.notch"}, {"name": "audio.delay"}, {"name": "audio.chorus"}, {"name": "audio.reverb"},
       {"name": "audio.compressor"}, {"name": "audio.limiter"}, {"name": "audio.saturation"}, {"name": "audio.tremolo"}, {"name": "audio.width"}, {"name": "audio.balance"}, {"name": "audio.pan"}, {"name": "audio.channels"},
       {"name": "audio.crossfeed"}, {"name": "playback.limited"}, {"name": "source.refused"}, {"name": "source.qualities"}, {"name": "packages"}, {"name": "assets"}, {"name": "t"},
-      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}, {"name": "source.add.sheet"}
+      {"name": "player.radio"}, {"name": "ui.tab.source"}, {"name": "ui.page.look"}, {"name": "source.add.sheet"}, {"name": "source.about.sheet"}
     ],
     "#audioNodes": [
       {"name": "gain", "zh": "音量", "en": "Volume"},

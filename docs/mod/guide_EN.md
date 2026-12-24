@@ -308,7 +308,7 @@ async album(id, page) {
 
 Both pages open from search results, from the menu of a song and from the player page, and look like the built-in ones. When a song has several artists, the app lets the user choose one first. `tabs` holds at most 8 entries, written like `searchKinds`. Without it, the tabs are songs and albums.
 
-Besides the songs, `album()` and `playlist()` can fill in the header on the first page. Whatever you leave out stays as it was in the list. An album takes `title`, `artist`, `artists`, `coverUrl`, `description`, `songCount`, `date` and `badges`. A playlist takes `title`, `description`, `coverUrl`, `songCount`, `creator`, `playCount`, `saved` and `editable`.
+Besides the songs, `album()` and `playlist()` can fill in the header on the first page. Whatever you leave out stays as it was in the list. An album takes `title`, `artist`, `artists`, `coverUrl`, `description`, `songCount`, `date` and `badges`. A playlist takes `title`, `description`, `coverUrl`, `songCount`, `creator`, `playCount`, `saved` and `editable`. The `description` takes no room in the list. Users open it with Details in the menu at the top right, and without one the item is not there. Older versions of the app show it above the songs, `neri.has('source.about.sheet')` tells them apart.
 
 Your own pages can open them too, see [Opening other pages](./pages_EN.md#6-opening-other-pages).
 

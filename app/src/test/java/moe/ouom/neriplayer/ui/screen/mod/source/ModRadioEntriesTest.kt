@@ -23,11 +23,14 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.source.ModRadio
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.tab.explore.LocalShelfRows
+import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -107,11 +110,17 @@ class ModRadioEntriesTest {
     fun theRowLinesUpWithThePlaylistsBelowIt() {
         rule.setContent {
             NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "885522", uiStyle = UiStyle.Clean, animateColors = false) {
-                ModRadioRow(mods, "a.b", offline)
+                CompositionLocalProvider(LocalShelfRows provides true) {
+                    Column {
+                        ModRadioRow(mods, "a.b", offline)
+                        ModPlaylistRow(ModPlaylist("a.b", "1", "我的歌单", songCount = 1), false) {}
+                    }
+                }
             }
         }
-        val left = rule.onNodeWithText("开始漫游", useUnmergedTree = true).getBoundsInRoot().left
-        assertEquals("the margin, a cover and the gap", 86f, left.value, 0.6f)
+        val (radio, playlist) = listOf("开始漫游", "我的歌单").map { rule.onNodeWithText(it, useUnmergedTree = true).getBoundsInRoot().left.value }
+        assertEquals("the margin, a cover and the gap", 104f, radio, 0.6f)
+        assertEquals(playlist, radio, 0.6f)
     }
 
     @Test
