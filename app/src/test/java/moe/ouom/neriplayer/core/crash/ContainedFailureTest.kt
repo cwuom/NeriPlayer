@@ -8,6 +8,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
 import java.util.concurrent.Executors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,6 +59,8 @@ class ContainedFailureTest {
             assertFalse(fromThread.get(5, TimeUnit.SECONDS))
         } finally {
             worker.shutdownNow()
+            // 协程测试库会记下没人接的异常，留到下一个用 runTest 的测试才报出来，会让不相干的测试失败
+            runCatching { runTest { } }
         }
     }
 
