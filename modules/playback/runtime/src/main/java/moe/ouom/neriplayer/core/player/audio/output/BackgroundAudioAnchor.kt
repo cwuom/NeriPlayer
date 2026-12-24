@@ -7,6 +7,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioTrack
 import android.os.Build
+import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorSpec
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveBackgroundAudioAnchorTransferMode
@@ -19,13 +20,17 @@ import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveBackgroundAudioAnc
 
 // 跟随系统默认输出，指定扬声器会使部分设备的媒体音量键失去对 USB 输出的控制
 internal class BackgroundAudioAnchor(private val writerName: String) {
-    private companion object {
-        const val TAG = "NERI-BackgroundAudioAnchor"
-        const val BYTES_PER_SAMPLE = 2
-        const val STREAM_BUFFER_MULTIPLIER = 2
-        const val MAX_EMPTY_WRITES = 6
-        const val FIRST_RETRY_MS = 10L
-        const val MAX_RETRY_MS = 100L
+    internal companion object {
+        private const val TAG = "NERI-BackgroundAudioAnchor"
+        private const val BYTES_PER_SAMPLE = 2
+        private const val STREAM_BUFFER_MULTIPLIER = 2
+        private const val MAX_EMPTY_WRITES = 6
+        private const val FIRST_RETRY_MS = 10L
+        private const val MAX_RETRY_MS = 100L
+        private val playingAnchors: MutableSet<BackgroundAudioAnchor> = ConcurrentHashMap.newKeySet()
+
+        /** 正在播放的保活静音数，它们和真正的音乐一样出现在系统的播放列表里 */
+        val playingCount: Int get() = playingAnchors.size
     }
 
     // 每次服务心跳更新快照，只有真正路由到 USB 时才在写入线程检查输出列表
@@ -229,7 +234,7 @@ internal class BackgroundAudioAnchor(private val writerName: String) {
         }.onFailure { error ->
             NPLogger.w(TAG, "play failed reason=$reason", error)
         }.getOrDefault(false)
-        if (!playing) releaseLocked("play_failed:$reason")
+        if (playing) playingAnchors += this else releaseLocked("play_failed:$reason")
         return playing
     }
 
@@ -310,6 +315,7 @@ internal class BackgroundAudioAnchor(private val writerName: String) {
     private fun releaseLocked(reason: String) {
         val anchor = activeAnchor ?: return
         activeAnchor = null
+        playingAnchors -= this
         anchor.running = false
         anchor.streamWriter?.takeUnless { it === Thread.currentThread() }?.interrupt()
         releaseTrack(anchor.track)

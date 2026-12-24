@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
+import moe.ouom.neriplayer.core.player.audio.focus.PlayerManagerSystemMixedPlaybackPort
+import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
 import moe.ouom.neriplayer.core.player.audio.output.OffloadTrackSelector
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
@@ -60,6 +62,7 @@ internal class PlaybackEngineFactory(
         engine.attachPlayer(buildPlaybackPlayer(app, mediaSourceFactory, routeMonitor, selector))
         engine.player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(neteaseInputFormat))
         attachPlaybackAudioOutput(routeMonitor)
+        attachSystemMixedPlaybackGuard(app)
         nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
         nowPlaying.publishPlayerPlaybackState(engine.player.playbackState)
         audioOffload.observeAudioOffloadPreferences()
@@ -146,6 +149,12 @@ internal class PlaybackEngineFactory(
         }
         runtimeSession.playbackTransportOwner.applyAudioFocusPolicy()
         runtimeSession.usbPlaybackRouteOwner.applyPolicy()
+    }
+
+    private fun attachSystemMixedPlaybackGuard(app: Application) {
+        val guard = SystemMixedPlaybackGuard(app, PlayerManagerSystemMixedPlaybackPort)
+        engine.player.addListener(guard)
+        runtimeSession.startSystemMixedPlaybackGuard(guard)
     }
 
     private fun createCachedPlaybackDataSourceFactory(

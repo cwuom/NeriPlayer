@@ -71,6 +71,7 @@ internal class ManagedPlaybackStart(
             if (!lifecycle.prepareUsbExclusiveRouteForManualPlayback("playback_start")) {
                 return@runPlayerActionOnMainThread
             }
+            runtimeSession.systemMixedPlaybackGuard?.beforePlaybackStart(player.playWhenReady)
             runtimeSession.playbackTransportOwner.applyAudioFocusPolicyOnMainThread()
             player.volume = playbackVolume.volumeWhileAudioRouteMuted(effectivePlan.initialVolume)
             player.playWhenReady = true

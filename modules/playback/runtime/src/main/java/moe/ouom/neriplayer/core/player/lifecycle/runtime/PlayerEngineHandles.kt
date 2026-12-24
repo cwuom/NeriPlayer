@@ -86,6 +86,8 @@ internal class PlayerEngineHandles(
     @Volatile
     var lastRequiresPcmAudioProcessing: Boolean? = null
         private set
+    // 当前播放器上次下发的焦点处理方式，换播放器后失效
+    private var appliedAudioFocusHandling: Boolean? = null
     // 启动卡死证明本机 offload sink 不可靠后, 进程内不再恢复 offload
     var audioOffloadStallFallbackActive = false
         private set
@@ -148,6 +150,7 @@ internal class PlayerEngineHandles(
 
     fun attachPlayer(player: ExoPlayer) {
         attachedPlayer = player
+        appliedAudioFocusHandling = null
     }
 
     fun releasePlayerAfterFailedInitialization() {
@@ -195,6 +198,13 @@ internal class PlayerEngineHandles(
 
     fun resetPcmAudioProcessingRequirement() {
         lastRequiresPcmAudioProcessing = null
+    }
+
+    /** 返回 true 表示当前播放器的焦点处理方式有变化，调用方需要重新下发音频属性 */
+    fun recordAudioFocusHandling(handleFocus: Boolean): Boolean {
+        if (appliedAudioFocusHandling == handleFocus) return false
+        appliedAudioFocusHandling = handleFocus
+        return true
     }
 
     fun activateAudioOffloadStallFallback() {
@@ -321,6 +331,7 @@ internal class PlayerEngineHandles(
         audioOffloadStallFallbackActive: Boolean = this.audioOffloadStallFallbackActive
     ) {
         attachedApplication = application
+        if (attachedPlayer !== player) appliedAudioFocusHandling = null
         attachedPlayer = player
         this.cache = cache
         this.playbackMediaCacheOwner = playbackMediaCacheOwner
