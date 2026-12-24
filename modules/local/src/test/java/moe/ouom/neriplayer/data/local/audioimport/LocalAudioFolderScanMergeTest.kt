@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.naming.ParsedManagedDownloadFileName
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -16,9 +18,10 @@ import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 
 class LocalAudioFolderScanMergeTest {
+    private val downloads: LocalMediaDownloadAccess = mock(LocalMediaDownloadAccess::class.java)
+
     @Before
     fun bindMediaHost() {
-        val downloads = mock(LocalMediaDownloadAccess::class.java)
         doReturn(emptyList<String>()).`when`(downloads).candidateFileNameTemplates(null)
         LocalMediaHostAccess.bind(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
     }
@@ -67,11 +70,76 @@ class LocalAudioFolderScanMergeTest {
         assertEquals((media + saf).map(SongItem::mediaUri), merged.songs.map(SongItem::mediaUri))
     }
 
-    private fun result(songs: List<SongItem>, failed: Int = 0, completed: Boolean = true) = LocalAudioImportResult(
+    @Test
+    fun `identities guessed from file names do not replace the tags media store has read`() {
+        parseFileNamesAsArtistFirst("倒数 - G.E.M.邓紫棋")
+        val tagged = mediaSong(1, SWAPPED_FILE, 229_000L).copy(name = "倒数", artist = "G.E.M.邓紫棋", album = "另一个童话")
+        val guessed = safSong(2, SWAPPED_FILE, 229_000L).copy(
+            name = "G.E.M.邓紫棋",
+            artist = "倒数",
+            album = LocalSongSupport.LOCAL_ALBUM_IDENTITY,
+            originalName = "G.E.M.邓紫棋",
+            originalArtist = "倒数"
+        )
+
+        val merged = mergeFolderScanResults(result(listOf(tagged)), result(listOf(guessed))).songs.single()
+
+        assertEquals("倒数", merged.name)
+        assertEquals("G.E.M.邓紫棋", merged.artist)
+        assertEquals("另一个童话", merged.album)
+        assertEquals("倒数", merged.originalName)
+        assertEquals("G.E.M.邓紫棋", merged.originalArtist)
+    }
+
+    @Test
+    fun `plain file names do not replace the title and album media store has read`() {
+        val tagged = mediaSong(1, "track01.flac", 229_000L).copy(name = "倒数")
+        val guessed = safSong(2, "track01.flac", 229_000L).copy(
+            name = "track01",
+            artist = "未知艺术家",
+            album = LocalSongSupport.LOCAL_ALBUM_IDENTITY
+        )
+
+        val merged = mergeFolderScanResults(result(listOf(tagged)), result(listOf(guessed))).songs.single()
+
+        assertEquals("倒数", merged.name)
+        assertEquals("Artist", merged.artist)
+        assertEquals("Album", merged.album)
+    }
+
+    @Test
+    fun `tags read by the document scan still win even when they match the file name`() {
+        parseFileNamesAsArtistFirst("倒数 - G.E.M.邓紫棋")
+        val media = mediaSong(1, SWAPPED_FILE, 229_000L)
+        val read = safSong(2, SWAPPED_FILE, 229_000L).copy(
+            name = "G.E.M.邓紫棋",
+            artist = "倒数",
+            album = LocalSongSupport.LOCAL_ALBUM_IDENTITY
+        )
+
+        val merged = mergeFolderScanResults(result(listOf(media)), result(listOf(read), deferred = false)).songs.single()
+
+        assertEquals("G.E.M.邓紫棋", merged.name)
+        assertEquals("倒数", merged.artist)
+    }
+
+    private fun parseFileNamesAsArtistFirst(baseName: String) {
+        val (artist, title) = baseName.split(" - ")
+        doReturn(listOf(ARTIST_FIRST)).`when`(downloads).candidateFileNameTemplates(null)
+        doReturn(ParsedManagedDownloadFileName(title = title, artist = artist))
+            .`when`(downloads).parseBaseName(baseName, ARTIST_FIRST)
+    }
+
+    private fun result(
+        songs: List<SongItem>,
+        failed: Int = 0,
+        completed: Boolean = true,
+        deferred: Boolean = true
+    ) = LocalAudioImportResult(
         songs = songs,
         failedCount = failed,
         completed = completed,
-        metadataDeferred = true
+        metadataDeferred = deferred
     )
 
     private fun mediaSong(id: Long, fileName: String, durationMs: Long) = song(
@@ -102,4 +170,9 @@ class LocalAudioFolderScanMergeTest {
         localFileName = fileName,
         channelId = "local"
     )
+
+    private companion object {
+        const val ARTIST_FIRST = "%artist% - %title%"
+        const val SWAPPED_FILE = "倒数 - G.E.M.邓紫棋.flac"
+    }
 }

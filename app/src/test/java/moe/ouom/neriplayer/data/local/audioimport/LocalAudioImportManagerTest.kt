@@ -276,6 +276,35 @@ class LocalAudioImportManagerTest {
     }
 
     @Test
+    fun `large folder scans keep media store tags when files are named title first`() {
+        fun scanned(reference: String, title: String?, artist: String?, album: String?) =
+            LocalAudioImportManager.buildQuickImportedSong(
+                seed = QuickImportedSongSeed(
+                    sourceRef = reference,
+                    displayName = "倒数 - G.E.M.邓紫棋.flac",
+                    title = title,
+                    artist = artist,
+                    album = album,
+                    durationMs = 229_000L
+                ),
+                unknownArtistLabel = "未知艺术家"
+            )
+        val indexed = scanned("content://media/external/audio/media/134", "倒数", "G.E.M.邓紫棋", "另一个童话")
+        val fromFolder = scanned("content://documents/134", title = null, artist = null, album = null)
+
+        // 只有文件名时按「歌手 - 歌名」拆分，这种命名会拆反
+        assertEquals("G.E.M.邓紫棋", fromFolder.name)
+        val merged = mergeFolderScanResults(
+            mediaStoreResult = LocalAudioImportResult(listOf(indexed), 0, metadataDeferred = true),
+            safResult = LocalAudioImportResult(listOf(fromFolder), 0, metadataDeferred = true)
+        ).songs.single()
+
+        assertEquals("倒数", merged.name)
+        assertEquals("G.E.M.邓紫棋", merged.artist)
+        assertEquals("另一个童话", merged.album)
+    }
+
+    @Test
     fun `media store rows require a resolved or readable source`() {
         assertTrue(
             shouldKeepMediaStoreAudioRow(
