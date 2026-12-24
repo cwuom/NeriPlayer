@@ -14,7 +14,7 @@
     <string name="mod_install_file">Từ tệp</string>
     <string name="mod_install_url">Từ liên kết</string>
     <string name="mod_status_halted">Đã dừng vì lỗi nhiều lần</string>
-    <string name="mod_halted_message">Mod này nhiều lần quá thời gian chờ hoặc dùng quá nhiều bộ nhớ nên đã bị dừng: %1$s</string>
+    <string name="mod_halted_message">Mod này lỗi nhiều lần nên đã bị tắt: %1$s</string>
     <string name="mod_kind_lx">Nguồn LX Music</string>
     <string name="mod_not_installed">Mod này không còn được cài đặt</string>
     <string name="mod_settings_title">Cài đặt mod</string>

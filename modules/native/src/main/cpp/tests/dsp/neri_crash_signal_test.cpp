@@ -1,4 +1,5 @@
 #include "../../crash/native_crash_signal.h"
+#include "../../crash/native_crash_work.h"
 
 #include <cassert>
 #include <thread>
@@ -101,6 +102,18 @@ void testCrashFlagStaysWhileAnotherThreadIsStillFaulting() {
     assert(faults.enter());
 }
 
+void testOnlyTheThreadInTheModSoundChainIsNamed() {
+    const pid_t self = 7;
+    assert(!neri::crash::isModSoundThread(self));
+    assert(!neri::crash::isModSoundThread(0));
+    {
+        const neri::crash::ModSoundWork work(self);
+        assert(neri::crash::isModSoundThread(self));
+        assert(!neri::crash::isModSoundThread(self + 1));
+    }
+    assert(!neri::crash::isModSoundThread(self));
+}
+
 void testFaultIsRetriedOnceBeforeItCountsAsFatal() {
     neri::crash::FaultRetryGuard guard;
     int first = 0;
@@ -151,6 +164,7 @@ int main() {
     testPreviousHandlerReceivesOriginalArguments();
     testOnlyOneCallerClaimsCrashLog();
     testCrashFlagStaysWhileAnotherThreadIsStillFaulting();
+    testOnlyTheThreadInTheModSoundChainIsNamed();
     testFaultIsRetriedOnceBeforeItCountsAsFatal();
     testAlternatingFaultsCannotRetryForever();
 #ifdef __linux__

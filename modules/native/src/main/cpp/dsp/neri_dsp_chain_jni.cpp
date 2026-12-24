@@ -1,7 +1,9 @@
+#include "crash/native_crash_work.h"
 #include "dsp/neri_dsp_chain.h"
 
 #include <android/log.h>
 #include <jni.h>
+#include <unistd.h>
 
 #include <new>
 
@@ -162,6 +164,7 @@ Java_moe_ouom_neriplayer_core_player_audio_chain_AudioChainNativeBridge_nativePr
     const uint8_t* source = directAddress(env, input, inputOffset, size);
     uint8_t* target = directAddress(env, output, outputOffset, size);
     if (source == nullptr || target == nullptr) return -1;
+    const neri::crash::ModSoundWork work(gettid());
     return fromHandle<ChainEngine>(engine)->process(source, target, static_cast<size_t>(size));
 }
 

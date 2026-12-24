@@ -14,7 +14,7 @@
     <string name="mod_install_file">從檔案安裝</string>
     <string name="mod_install_url">從連結安裝</string>
     <string name="mod_status_halted">多次失敗，已停止</string>
-    <string name="mod_halted_message">這個模組多次逾時或佔用過多記憶體，已停止執行：%1$s</string>
+    <string name="mod_halted_message">這個模組多次出錯，已自動停用：%1$s</string>
     <string name="mod_kind_lx">LX Music 音源</string>
     <string name="mod_not_installed">這個模組已解除安裝</string>
     <string name="mod_settings_title">模組設定</string>

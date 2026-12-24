@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Удаление файла</string>
     <string name="mod_permission_sound">Короткие звуки</string>
     <string name="mod_permission_sound_desc">Короткие звуки из мода, не дольше 10 секунд. В беззвучном режиме не звучат, музыка при этом не прерывается</string>
+    <string name="mod_halt_title">Мод «%1$s» выключен</string>
+    <string name="mod_halt_title_many">Несколько модов выключено</string>
+    <string name="mod_halt_crashed">Скорее всего, из-за него приложение в прошлый раз закрылось с ошибкой. Он выключен, чтобы приложение запускалось нормально.</string>
+    <string name="mod_halt_faulty">За короткое время он несколько раз дал сбой: не отвечал, занимал слишком много памяти или аварийно завершался.</string>
+    <string name="mod_halt_kept">Настройки и данные сохранены. Снова включить можно в разделе «Настройки → Моды», лучше после обновления от автора.</string>
+    <string name="mod_halt_close">Понятно</string>
+    <string name="mod_status_crashed">Выключен после сбоя</string>
+    <string name="mod_crashed_message">Скорее всего, из-за этого мода приложение закрылось с ошибкой, поэтому он выключен: %1$s</string>
+    <string name="mod_crash_suspects">Работали в момент сбоя: %1$s</string>
+    <string name="mod_crash_disable_suspects">Выключить эти моды</string>
 </resources>

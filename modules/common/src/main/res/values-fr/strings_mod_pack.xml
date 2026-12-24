@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Suppression d’un fichier</string>
     <string name="mod_permission_sound">Jouer des sons courts</string>
     <string name="mod_permission_sound_desc">De courts sons fournis avec le mod, 10 secondes au plus. Rien quand le téléphone est en silencieux, et votre musique continue</string>
+    <string name="mod_halt_title">« %1$s » a été désactivé</string>
+    <string name="mod_halt_title_many">Plusieurs mods ont été désactivés</string>
+    <string name="mod_halt_crashed">C’est très probablement lui qui a fait planter l’application la dernière fois. Il a été désactivé pour qu’elle démarre normalement.</string>
+    <string name="mod_halt_faulty">Il a échoué plusieurs fois en peu de temps : il ne répondait plus, utilisait trop de mémoire ou plantait.</string>
+    <string name="mod_halt_kept">Ses paramètres et ses données sont conservés. Vous pouvez le réactiver dans Paramètres → Mods, de préférence après une mise à jour de son auteur.</string>
+    <string name="mod_halt_close">Compris</string>
+    <string name="mod_status_crashed">Désactivé après un plantage</string>
+    <string name="mod_crashed_message">Ce mod a très probablement fait planter l’application et a été désactivé : %1$s</string>
+    <string name="mod_crash_suspects">Utilisés au moment du plantage : %1$s</string>
+    <string name="mod_crash_disable_suspects">Désactiver ces mods</string>
 </resources>

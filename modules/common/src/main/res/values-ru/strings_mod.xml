@@ -14,7 +14,7 @@
     <string name="mod_install_file">Из файла</string>
     <string name="mod_install_url">По ссылке</string>
     <string name="mod_status_halted">Остановлен после повторных сбоев</string>
-    <string name="mod_halted_message">Мод несколько раз не ответил вовремя или занял слишком много памяти и был остановлен: %1$s</string>
+    <string name="mod_halted_message">Мод несколько раз дал сбой и был выключен: %1$s</string>
     <string name="mod_kind_lx">Источник LX Music</string>
     <string name="mod_not_installed">Этот мод больше не установлен</string>
     <string name="mod_settings_title">Настройки мода</string>

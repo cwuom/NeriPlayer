@@ -20,14 +20,18 @@ import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.core.player.audio.reactive.AudioReactive
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.ui.ModColors
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
@@ -157,6 +161,17 @@ internal class ModShader(effect: ModEffect) {
     }
 }
 
+/**
+ * 编译的时候显卡驱动也可能出错。这时还没有画到屏幕上，和真的在画分开记
+ *
+ * 从记下试运行到编译好，这一笔一直都在。中间空着的话，正好崩溃时会以为是它画坏的，其实画着的是同一个模组的另一个效果
+ */
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private suspend fun compiled(effect: OwnedEffect, begin: suspend () -> Boolean): ModShader? = ModCrashWatch.during(ModWork.Compile, effect.modId) {
+    if (!begin()) return null
+    withContext(Dispatchers.Default) { ModCrashWatch.compiling(effect.modId) { ModShader(effect.effect) } }
+}
+
 /** 编译、试运行并驱动一个效果。返回 null 表示还没准备好或已经被停用，什么都不画 */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 @Composable
@@ -165,18 +180,22 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(effect.key, watch, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            // 记录可能已经写进磁盘、页面却在这时离开，所以从这里起就要保证收尾
+            // 记录可能已经写进磁盘、页面却在这时离开，所以记没记上一定要等到结果，记上了才收尾
+            var begun = false
+            val begin: suspend () -> Boolean = { withContext(NonCancellable) { watch.begin(effect).also { begun = it } } }
             try {
-                if (!watch.begin(effect)) return@repeatOnLifecycle
-                val active = shader ?: withContext(Dispatchers.Default) { ModShader(effect.effect) }
-                shader = active
-                active.animate(patience) { watch.finish(effect, passed = true) }
+                ModCrashWatch.during(ModWork.Shader, effect.modId) {
+                    val active = (if (shader == null) compiled(effect, begin) else shader?.takeIf { begin() }) ?: return@repeatOnLifecycle
+                    ModCrashWatch.settle()
+                    shader = active
+                    active.animate(patience) { watch.finish(effect, passed = true) }
+                }
                 watch.stop(effect, "it kept dropping frames")
                 shader = null
             } catch (error: IllegalArgumentException) {
                 watch.stop(effect, error.message.orEmpty())
             } finally {
-                watch.finish(effect, passed = false)
+                if (begun) watch.finish(effect, passed = false)
             }
         }
     }
@@ -184,6 +203,11 @@ internal fun rememberModShader(effect: OwnedEffect, watch: ModEffectWatch, patie
     val accent = MaterialTheme.colorScheme.primary.toArgb()
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val ready = shader ?: return null
+    // 页面停在后面时不再动，但还看得见，也还会重画。完全看不见了才算没在用
+    LifecycleStartEffect(ready) {
+        ModCrashWatch.enter(ModWork.Shader, effect.modId)
+        onStopOrDispose { ModCrashWatch.leave(ModWork.Shader, effect.modId) }
+    }
     SideEffect {
         ready.update(effect.effect)
         ready.setAccent(accent)

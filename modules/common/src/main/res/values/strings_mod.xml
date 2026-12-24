@@ -14,7 +14,7 @@
     <string name="mod_install_file">From a file</string>
     <string name="mod_install_url">From a link</string>
     <string name="mod_status_halted">Stopped after repeated failures</string>
-    <string name="mod_halted_message">This mod timed out or used too much memory repeatedly and was stopped: %1$s</string>
+    <string name="mod_halted_message">This mod kept failing and was turned off: %1$s</string>
     <string name="mod_kind_lx">LX Music source</string>
     <string name="mod_not_installed">This mod is no longer installed</string>
     <string name="mod_settings_title">Mod settings</string>

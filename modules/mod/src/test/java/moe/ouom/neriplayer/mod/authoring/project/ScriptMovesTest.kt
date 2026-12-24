@@ -87,6 +87,36 @@ class ScriptMovesTest {
         assertEquals("[]", moved.text("assets/words.json"))
     }
 
+    /** 路径里可以有单引号、反引号和空格，写进代码以后仍然要是一段完整的文字 */
+    @Test
+    fun namesWithQuotesAndSpacesDoNotBreakTheCode() {
+        val entry = "/**\n * @neri 1\n * @icon assets/a.txt\n */\nimport words from './assets/a.txt'\nneri.assets.text('assets/a.txt')\n" +
+            "neri.assets.text(`assets/a.txt`)\nneri.log(`\${x}assets/a.txt`, /assets.a.txt/)\nimport '/assets/a.txt"
+        fun moved(from: String, to: String, script: String): String =
+            checkNotNull(ScriptMoves.apply(ModPackage.of(mapOf("mod.js" to script.toByteArray(), from to byteArrayOf(1))), from, to).text("mod.js"))
+        val apostrophe = moved("assets/a.txt", "assets/it's my.txt", entry)
+        assertEquals(
+            "/**\n * @neri 1\n * @icon assets/it's my.txt\n */\nimport words from \"./assets/it's my.txt\"\nneri.assets.text(\"assets/it's my.txt\")\n" +
+                "neri.assets.text(`assets/it's my.txt`)\nneri.log(`\${x}assets/a.txt`, /assets.a.txt/)\nimport \"/assets/it's my.txt\"", apostrophe
+        )
+        assertEquals("and back again", 0, "it's".toRegex().findAll(moved("assets/it's my.txt", "assets/a.txt", apostrophe)).count())
+        val template = moved("assets/a.txt", "assets/\${a}.txt", entry)
+        assertTrue(template, "neri.assets.text('assets/\${a}.txt')\nneri.assets.text(\"assets/\${a}.txt\")" in template)
+    }
+
+    @Test
+    fun pathsWithQuotesAreWrittenSafelyEverywhere() {
+        val files = ScriptProject(mapOf("mod.js" to ""), setOf("mod.js", "it's/a.json", "b.json"))
+        assertEquals("import a from \"./it's/a.json\"\n", ScriptImports.add("", "mod.js", "it's/a.json", "")!!.text.trim() + "\n")
+        val text = "import a from './a.json'"
+        val problem = desk.review(ScriptProject(mapOf("mod.js" to header + text), files.paths)).first { it.fix != null && it.detail == "./a.json" }
+        val fix = checkNotNull(problem.fix)
+        assertEquals("import a from \"./it's/a.json\"", (header + text).replaceRange(fix.from, fix.to, fix.text).substring(header.length))
+        fun offered(code: String) = desk.glance(code, code.length, project = files, path = "mod.js").suggestions.map { it.label }
+        assertEquals(listOf("./b.json"), offered("import a from './").filter { "json" in it })
+        assertEquals(setOf("./b.json", "./it's/a.json"), offered("import a from \"./").filter { "json" in it }.toSet())
+    }
+
     @Test
     fun aPathThatCannotBeUsedChangesNothing() {
         assertThrows(ManifestException::class.java) { ScriptMoves.apply(code, "lib/a.js", "../a.js") }

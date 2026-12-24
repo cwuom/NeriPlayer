@@ -48,6 +48,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -59,6 +60,7 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.i18n.describeFailure
+import moe.ouom.neriplayer.ui.screen.mod.ask.modNameLine
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
@@ -269,13 +271,14 @@ fun SafeModeScreen(
                     )
                 }
 
+                // 多半是来看是不是模组弄的，放在前面不用翻
+                SafeModeModsCard(report?.file, busy = busy, onBusyChange = { busy = it }, onShowMessage = ::showMessage)
+
                 SafeModeExportCard(
                     busy = busy,
                     playlistsReadable = databaseProblem == null,
                     onShowMessage = ::showMessage
                 )
-
-                SafeModeModsCard(busy = busy, onBusyChange = { busy = it }, onShowMessage = ::showMessage)
 
                 RecoveryActionCard(
                     busy = busy,
@@ -395,12 +398,41 @@ internal fun CrashLogPreviewCard(
     }
 }
 
+/** 崩溃那一刻正好在起作用的模组。说不准是不是它们，所以由用户决定 */
+@Composable
+private fun SafeModeSuspects(names: List<String>, enabled: Boolean, onDisable: () -> Unit) {
+    Text(
+        text = stringResource(CoreCommonR.string.mod_crash_suspects, names.joinToString(" · ", transform = ::modNameLine)),
+        style = MaterialTheme.typography.bodyMedium
+    )
+    Button(onClick = onDisable, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(CoreCommonR.string.mod_crash_disable_suspects))
+    }
+}
+
 /** 停用可以随时撤回，不需要再弹一次确认 */
 @Composable
-private fun SafeModeModsCard(busy: Boolean, onBusyChange: (Boolean) -> Unit, onShowMessage: (String, SnackbarDuration) -> Unit) {
+private fun SafeModeModsCard(report: File?, busy: Boolean, onBusyChange: (Boolean) -> Unit, onShowMessage: (String, SnackbarDuration) -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    var suspects by remember { mutableStateOf(emptyList<String>()) }
+    LaunchedEffect(report) { suspects = SafeModeManager.suspectedMods(context, report) }
+    // 只有写得进磁盘才算停用了，写不进时说明原因
+    fun turnOff(action: suspend () -> String) {
+        onBusyChange(true)
+        scope.launch {
+            val message = try {
+                action().also { suspects = emptyList() }
+            } catch (error: IOException) {
+                NPLogger.e("SafeModeScreen", "Disable mods failed", error)
+                resources.getString(CoreCommonR.string.mod_load_failed, error.message.orEmpty())
+            } finally {
+                onBusyChange(false)
+            }
+            onShowMessage(message, SnackbarDuration.Short)
+        }
+    }
     Card {
         Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
@@ -413,21 +445,11 @@ private fun SafeModeModsCard(busy: Boolean, onBusyChange: (Boolean) -> Unit, onS
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            if (suspects.isNotEmpty()) SafeModeSuspects(suspects, enabled = !busy) {
+                turnOff { resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableSuspectedMods(context)) }
+            }
             OutlinedButton(
-                onClick = {
-                    onBusyChange(true)
-                    scope.launch {
-                        val message = try {
-                            resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableAllMods(context))
-                        } catch (error: IOException) {
-                            NPLogger.e("SafeModeScreen", "Disable mods failed", error)
-                            resources.getString(CoreCommonR.string.mod_load_failed, error.message.orEmpty())
-                        } finally {
-                            onBusyChange(false)
-                        }
-                        onShowMessage(message, SnackbarDuration.Short)
-                    }
-                },
+                onClick = { turnOff { resources.getString(CoreCommonR.string.mod_disable_all_done, SafeModeManager.disableAllMods(context)) } },
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             ) {

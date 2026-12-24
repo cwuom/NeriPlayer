@@ -27,6 +27,7 @@ internal fun ModAskHost(mods: AppMods = AppContainer.mods) {
     above?.let { ModAskDialog(it, mods) }
     consent?.let { ModConsentDialog(it) }
     ModHintHost(mods)
+    ModHaltHost(mods.manager)
     // 问话的时候进度先让开，答完再接着显示，不会两层叠在一起
     if (ask == null && above == null && consent == null) working.lastOrNull()?.let { OriginalAppText { ModProgressBox(it) } }
 }

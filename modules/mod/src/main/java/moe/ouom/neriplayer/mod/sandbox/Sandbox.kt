@@ -11,5 +11,6 @@ internal interface Sandbox {
 }
 
 internal fun interface SandboxConnector {
-    suspend fun connect(onDied: () -> Unit): Sandbox
+    /** [onDied] 收到隔离进程没了的那一刻正在执行代码的模组 */
+    suspend fun connect(onDied: (running: Set<String>) -> Unit): Sandbox
 }

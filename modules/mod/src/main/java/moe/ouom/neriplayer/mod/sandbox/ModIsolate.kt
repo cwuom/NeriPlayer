@@ -85,19 +85,28 @@ internal class ModIsolate(
         engine?.dispatch(type, payload, turnBudgetMillis)
     }
 
-    fun stop() {
+    /** 不等它停下来就返回。[onGone] 在正执行的那一轮和收拾都结束以后，在它自己的线程上调用 */
+    fun stop(onGone: () -> Unit = {}) {
         if (stopped) return
         stopped = true
         engine?.cancel()
         runCatching {
             executor.execute {
-                timers.values.forEach { it.cancel(false) }
-                timers.clear()
-                engine?.close()
-                engine = null
+                // 释放引擎也是在执行原生代码，出了事同样要查得到
+                watchdog.enter(this)
+                try {
+                    timers.values.forEach { it.cancel(false) }
+                    timers.clear()
+                    engine?.close()
+                    engine = null
+                } finally {
+                    watchdog.exit(this)
+                    onGone()
+                    // 只能在这里关。Android 的线程池一关，还排着队的全都取消，这一件也不会做，引擎的内存就再也还不回去
+                    executor.shutdown()
+                }
             }
         }
-        executor.shutdown()
     }
 
     private fun submit(turn: () -> Unit) {
@@ -208,6 +217,7 @@ internal class TurnWatchdog(
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "neri-mod-watchdog").apply { isDaemon = true }
     },
+    private val onTurn: (ModIsolate, running: Boolean) -> Unit = { _, _ -> },
     private val onStuck: (ModIsolate) -> Unit
 ) {
     private val running = HashMap<ModIsolate, Long>()
@@ -216,12 +226,14 @@ internal class TurnWatchdog(
     @Synchronized
     fun enter(isolate: ModIsolate) {
         running[isolate] = now()
+        onTurn(isolate, true)
         arm()
     }
 
     @Synchronized
     fun exit(isolate: ModIsolate) {
         running.remove(isolate)
+        onTurn(isolate, false)
     }
 
     // 只有脚本正在执行时才会排下一次检查，空闲时没有任何周期唤醒

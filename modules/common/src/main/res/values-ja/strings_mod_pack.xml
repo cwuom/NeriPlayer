@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">ファイルを削除</string>
     <string name="mod_permission_sound">効果音の再生</string>
     <string name="mod_permission_sound_desc">Modに含まれる短い音を鳴らします。最長10秒で、消音中は鳴らず、再生中の曲も止めません</string>
+    <string name="mod_halt_title">「%1$s」をオフにしました</string>
+    <string name="mod_halt_title_many">いくつかのModをオフにしました</string>
+    <string name="mod_halt_crashed">前回アプリが落ちた原因はこのModの可能性が高いため、正常に起動できるようオフにしました。</string>
+    <string name="mod_halt_faulty">短い間に何度も、応答しない、メモリを使いすぎる、落ちるなどの問題を起こしたためオフにしました。</string>
+    <string name="mod_halt_kept">設定とデータは残っています。「設定 → Mod」でいつでもオンに戻せますが、作者の更新を待つのがおすすめです。</string>
+    <string name="mod_halt_close">OK</string>
+    <string name="mod_status_crashed">クラッシュのためオフ</string>
+    <string name="mod_crashed_message">このModがアプリを落とした可能性が高いため、オフにしました：%1$s</string>
+    <string name="mod_crash_suspects">クラッシュ時に動いていたMod：%1$s</string>
+    <string name="mod_crash_disable_suspects">これらをオフにする</string>
 </resources>

@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.ui.component.overlay.drawHairline
 import moe.ouom.neriplayer.ui.component.overlay.sheetHairlineColor
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.ModSettingRows
+import moe.ouom.neriplayer.ui.screen.mod.page.modContent
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 private val RowIconSize = 22.dp
@@ -93,7 +94,7 @@ internal class ModAskCards(val inset: Dp, val color: Color, val corner: Dp) {
 internal fun ModAskContent(
     state: ModAskState, cards: ModAskCards, scroll: LazyListState, modifier: Modifier = Modifier, picture: ModDialogImage? = null,
     centered: Boolean = false, onPick: (ModDialogItem) -> Unit
-) = Column(modifier) {
+) = Column(modifier.then(state.dialog.owner?.let { Modifier.modContent(it.id) } ?: Modifier)) {
     if (state.searchable) NeriSearchField(
         state.query, { state.query = it }, stringResource(CoreCommonR.string.mod_dialog_search),
         Modifier.fillMaxWidth().padding(horizontal = cards.inset).padding(bottom = 10.dp)

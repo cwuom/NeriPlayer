@@ -78,4 +78,14 @@
     <string name="mod_mcp_delete_file">Eliminó un archivo</string>
     <string name="mod_permission_sound">Reproducir sonidos cortos</string>
     <string name="mod_permission_sound_desc">Sonidos cortos que vienen con el mod, de 10 segundos como máximo. No suenan si el teléfono está en silencio y tu música sigue sonando</string>
+    <string name="mod_halt_title">Se desactivó “%1$s”</string>
+    <string name="mod_halt_title_many">Se desactivaron varios mods</string>
+    <string name="mod_halt_crashed">Lo más probable es que haya cerrado la app la última vez, así que se desactivó para que la app se abra con normalidad.</string>
+    <string name="mod_halt_faulty">Falló varias veces en poco tiempo: dejó de responder, usó demasiada memoria o se cerró.</string>
+    <string name="mod_halt_kept">Sus ajustes y datos se conservan. Puedes volver a activarlo en Ajustes → Mods, mejor cuando su autor publique una actualización.</string>
+    <string name="mod_halt_close">Entendido</string>
+    <string name="mod_status_crashed">Desactivado tras un cierre inesperado</string>
+    <string name="mod_crashed_message">Lo más probable es que este mod haya cerrado la app, así que se desactivó: %1$s</string>
+    <string name="mod_crash_suspects">En uso cuando la app se cerró: %1$s</string>
+    <string name="mod_crash_disable_suspects">Desactivar estos mods</string>
 </resources>

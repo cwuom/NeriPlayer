@@ -267,9 +267,9 @@ internal class InProcessConnector : SandboxConnector {
     val outboxes = CopyOnWriteArrayList<IsolateOutbox>()
 
     @Volatile
-    var died: () -> Unit = {}
+    var died: (Set<String>) -> Unit = {}
 
-    override suspend fun connect(onDied: () -> Unit): Sandbox {
+    override suspend fun connect(onDied: (running: Set<String>) -> Unit): Sandbox {
         connections.incrementAndGet()
         died = onDied
         return object : Sandbox {
@@ -293,7 +293,7 @@ internal class InProcessConnector : SandboxConnector {
 
             override fun close() {
                 closed.incrementAndGet()
-                isolates.values.forEach(ModIsolate::stop)
+                isolates.values.forEach { it.stop() }
                 isolates.clear()
             }
         }.also(opened::add)

@@ -7,8 +7,11 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +30,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModAction
+import moe.ouom.neriplayer.data.model.playback.chain.AudioChainPlan
 import moe.ouom.neriplayer.mod.ModHost
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.audio.LxPlatforms
@@ -38,11 +42,15 @@ import moe.ouom.neriplayer.mod.audio.ModPlaylistEdits
 import moe.ouom.neriplayer.mod.authoring.ModTrials
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.createModAuthoring
 import moe.ouom.neriplayer.mod.createModDrafts
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.keepModCrashClues
+import moe.ouom.neriplayer.mod.openModCrashClues
 import moe.ouom.neriplayer.mod.manifest.GestureSpot
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
@@ -112,6 +120,7 @@ class AppMods internal constructor(
 
     /** 只读一份索引。没有安装模组时这里就结束了，不会启动隔离进程 */
     fun start() {
+        openModCrashClues(context)
         scope.launch(Dispatchers.IO) { manager.load() }
         scope.launch { reportPlayerEvents(manager, sources.plays) }
         scope.launch { sources.keepLikes(visibility.visible) }
@@ -119,7 +128,11 @@ class AppMods internal constructor(
         scope.launch { manager.keepServers() }
         scope.launch { manager.keepListening() }
         scope.launch { followPlaybackHooks(manager, playback, ::playlistFlow) }
-        scope.launch(Dispatchers.Main) { manager.sound.plan.collect { AudioChain.publish(it.chain) } }
+        scope.launch(Dispatchers.IO) { keepModCrashClues(context) }
+        scope.launch(Dispatchers.Main) {
+            // 换下来的那条要再响多久、装没装上，这里都不知道，所以用过音效的一直算在内
+            followSound(manager.sound.plan.map { it.chain }, { ModCrashWatch.join(ModWork.Sound, it.owners) }, AudioChain::publish)
+        }
         scope.launch { followSignals(manager, context) }
         scope.launch { askWhilePlaying(manager, playback) }
     }
@@ -239,6 +252,19 @@ class AppMods internal constructor(
             }
         }
 }
+
+/** 音效在应用自己的进程里跑。[noted] 说没能记下是谁的时候先不用，它要是把应用弄崩，就没人说得出是谁了。过一阵子再试 */
+internal suspend fun followSound(
+    chains: Flow<AudioChainPlan?>, noted: suspend (AudioChainPlan) -> Boolean, publish: (AudioChainPlan?) -> Unit
+) = chains.collectLatest { chain ->
+    while (chain != null && !noted(chain)) {
+        publish(null)
+        delay(SOUND_RETRY_MILLIS)
+    }
+    publish(chain)
+}
+
+private const val SOUND_RETRY_MILLIS = 30_000L
 
 /** 模组看到的语言与界面一致；跟随系统时给出系统语言 */
 private fun appLanguageTag(context: Context): String =

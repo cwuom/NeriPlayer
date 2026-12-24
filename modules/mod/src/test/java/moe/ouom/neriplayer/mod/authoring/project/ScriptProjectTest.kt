@@ -87,6 +87,17 @@ class ScriptProjectTest {
         )
     }
 
+    /** 没有写分号时，加一减一后面换行就是下一句。漏掉的话，给那个文件改名时这里不会跟着改 */
+    @Test
+    fun aStatementAfterCountingUpIsReadToo() {
+        for (step in listOf("count++", "count--", "count++ ", "a + count++")) {
+            val links = links("let count = 0, a = 1\nexport const b = $step\nimport('./other.js')\nexport const c = 1")
+            assertEquals(step, listOf("./other.js") to listOf("b", "c"), links.imports.map(ScriptImport::path) to links.exports.toList())
+        }
+        assertEquals("the sum goes on in the next line", listOf("b", "c"), links("export const b = 1 +\nfunction () {}, c = 2").exports.toList())
+        assertEquals(listOf("b", "c"), links("export const b = count+++\nfunction () {}, c = 2").exports.toList())
+    }
+
     @Test
     fun permissionsAndHostsOfEveryFileGoIntoTheOneHeader() {
         val project = project(
@@ -125,7 +136,12 @@ class ScriptProjectTest {
             "export const { a, b: c, d = other(1, x), 'e-f': g, ...h } = value\nneri.log(z)" to setOf("a", "c", "d", "g", "h"),
             "export let { a: { b }, c: [d], e } = value; const f = 1" to setOf("b", "d", "e"),
             "export const a = [x, y], { b } = z" to setOf("a", "b"),
-            "export const [half" to setOf("half"), "export const {" to emptySet()
+            "export const [half" to setOf("half"), "export const {" to emptySet(),
+            // 没有分号时，下一句从哪里开始和缩进没有关系
+            "export const a = 1\n  export const b = 2\n\texport function c() {}" to setOf("a", "b", "c"),
+            "export const a = b++\nexport const c = 1" to setOf("a", "c"),
+            "export const a =\n  async () => 1, b =\n    new Set(), c = d\n      instanceof e, f = 1" to setOf("a", "b", "c", "f"),
+            "export const a = this\n  function b() {}\n  export { d }" to setOf("a", "d"), "export const of = 1, a = `x\${\n new Y()}`, b = 1" to setOf("of", "a", "b")
         )
         for ((text, names) in taken) assertEquals(text, names, links(text).exports)
         val problems = review(entry("import { first, third } from './a.js'\nconsole.log(first, third)"), "a.js" to "export const [first, second] = [1, 2]")

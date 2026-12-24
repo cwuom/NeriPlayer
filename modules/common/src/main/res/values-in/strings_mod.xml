@@ -14,7 +14,7 @@
     <string name="mod_install_file">Dari file</string>
     <string name="mod_install_url">Dari link</string>
     <string name="mod_status_halted">Dihentikan karena gagal berulang kali</string>
-    <string name="mod_halted_message">Mod ini berulang kali habis waktu atau memakai terlalu banyak memori, jadi dihentikan: %1$s</string>
+    <string name="mod_halted_message">Mod ini gagal beberapa kali dan dinonaktifkan: %1$s</string>
     <string name="mod_kind_lx">Sumber LX Music</string>
     <string name="mod_not_installed">Mod ini sudah tidak terpasang</string>
     <string name="mod_settings_title">Setelan mod</string>
