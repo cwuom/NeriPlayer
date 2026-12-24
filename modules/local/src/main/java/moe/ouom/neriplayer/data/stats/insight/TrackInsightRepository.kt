@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.local.database.dao.TrackInsightDao
 import moe.ouom.neriplayer.data.local.database.entity.TrackInsightEntity
 import moe.ouom.neriplayer.data.local.database.store.stats.readMoodListening
 import moe.ouom.neriplayer.data.model.insight.InsightFusion
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.TrackChorus
 import moe.ouom.neriplayer.data.model.insight.TrackInsight
@@ -94,7 +95,7 @@ data class TrackInsightRecord(
         source == known.source && subject == known.subject && source.coversAudio(known.audioMs, audioMs)
 
     companion object {
-        const val LOCAL_REVISION = 6
+        const val LOCAL_REVISION = InsightRevision.LOCAL
         const val EMPTY_ANSWER_TTL_MS = 14L * 24 * 60 * 60 * 1000
     }
 }
@@ -155,7 +156,10 @@ class TrackInsightRepository internal constructor(
         )
     }
 
-    suspend fun forget(identityKey: String, source: InsightSource) = dao.delete(identityKey, source.storageKey)
+    suspend fun forget(identityKey: String, source: InsightSource) = database().withTransaction {
+        dao.delete(identityKey, source.storageKey)
+        TrackMoodRevision.advance(database())
+    }
 
     /**
      * 只写 [record] 里有的部分，为 null 的那一项保留库里原有的答案。
@@ -177,7 +181,9 @@ class TrackInsightRepository internal constructor(
             val metadata = stored?.takeIf {
                 merged.source == InsightSource.Netease && merged.mood == null && known != null && merged.isContinuationOf(known)
             }
-            dao.upsert(if (metadata == null) entity else entity.copy(tags = metadata.tags, bpm = metadata.bpm))
+            val updated = if (metadata == null) entity else entity.copy(tags = metadata.tags, bpm = metadata.bpm)
+            dao.upsert(updated)
+            if (updated.toSyncMood() != stored?.toSyncMood()) TrackMoodRevision.advance(database())
         }
 
     private fun TrackInsightRecord.toEntity(identityKey: String) = TrackInsightEntity(
