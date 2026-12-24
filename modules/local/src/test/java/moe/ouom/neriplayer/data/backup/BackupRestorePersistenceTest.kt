@@ -210,7 +210,7 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
 
         fun reopenPlaylists() = LocalPlaylistRepository.createForTest(context, playlistFile, history = playlistHistory)
 
-        fun reopenHistory() = HistoryOwner(context, historyRoom)
+        fun reopenHistory() = HistoryOwner(context, historyRoom, syncStorage)
 
         override fun close() {
             history.close()
@@ -220,9 +220,9 @@ class BackupRestorePersistenceTest : LocalPlaylistRepositoryTestSupport() {
         }
     }
 
-    private class HistoryOwner(context: Context, room: PlayHistoryRoomStore) : Closeable {
+    private class HistoryOwner(context: Context, room: PlayHistoryRoomStore, storage: SecureTokenStorage) : Closeable {
         private val ownedScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val repository = PlayHistoryRepository.createForTest(context, room)
+        val repository = PlayHistoryRepository.createForTest(context, room, storageFactory = { storage })
 
         init {
             runBlocking { repository.awaitInitialLoad() }
