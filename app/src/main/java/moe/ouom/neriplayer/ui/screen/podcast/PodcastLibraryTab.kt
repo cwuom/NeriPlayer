@@ -155,10 +155,12 @@ internal fun filterPodcasts(radios: List<NeteasePodcastRadio>, query: String): L
     else radios.filter { it.name.contains(keyword, ignoreCase = true) || it.creatorName.contains(keyword, ignoreCase = true) }
 }
 
+internal val PodcastListInset = 8.dp
+
 @Composable
 internal fun PodcastList(state: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
     state = state,
-    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp + LocalMiniPlayerHeight.current),
+    contentPadding = PaddingValues(start = PodcastListInset, end = PodcastListInset, top = 8.dp, bottom = 8.dp + LocalMiniPlayerHeight.current),
     verticalArrangement = Arrangement.spacedBy(4.dp),
     modifier = Modifier.fillMaxSize(),
     content = content

@@ -22,6 +22,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +85,7 @@ private fun LazyListScope.browse(
     // 推荐不分类，选了分类以后就不显示
     if (state.categoryId == null && state.recommended.isNotEmpty()) {
         item(key = "podcast-recommended-title") { PodcastSectionTitle(CoreCommonR.string.podcast_recommended) }
-        item(key = "podcast-recommended") { PodcastStrip(state.recommended, offlineMode, PaddingValues(horizontal = 8.dp), open) }
+        item(key = "podcast-recommended") { PodcastStrip(state.recommended, offlineMode, PaddingValues(horizontal = 16.dp), Modifier.reachScreenEdges(), open) }
     }
     item(key = "podcast-hot-title") { PodcastSectionTitle(CoreCommonR.string.podcast_hot) }
     items(hot.items, key = { "podcast:${it.id}" }, contentType = { "podcast" }) { radio ->
@@ -129,9 +130,10 @@ private fun LazyListScope.searchResults(
 
 @Composable
 private fun PodcastCategoryRow(categories: List<NeteasePodcastCategory>, selected: Long?, onSelect: (Long?) -> Unit) = LazyRow(
-    contentPadding = PaddingValues(horizontal = 8.dp),
+    contentPadding = PaddingValues(horizontal = 16.dp),
     horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically
+    verticalAlignment = Alignment.CenterVertically,
+    modifier = Modifier.reachScreenEdges()
 ) {
     item(key = "all") { NeriChoiceChip(selected == null, { onSelect(null) }, stringResource(CoreCommonR.string.podcast_all_categories)) }
     items(categories, key = { it.id }) { category ->
@@ -139,16 +141,28 @@ private fun PodcastCategoryRow(categories: List<NeteasePodcastCategory>, selecte
     }
 }
 
+/** 列表左右各留了 8 dp。横着滑的一排要占满整个宽度，滑出去的卡片才不会在屏幕边缘前被切掉 */
+private fun Modifier.reachScreenEdges(): Modifier = layout { measurable, constraints ->
+    val inset = PodcastListInset.roundToPx()
+    val width = constraints.maxWidth + inset * 2
+    val row = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
+    layout(constraints.maxWidth, row.height) { row.place(-inset, 0) }
+}
+
 /** 一排横着滑的播客封面 */
 @Composable
 internal fun PodcastStrip(
-    radios: List<NeteasePodcastRadio>, offlineMode: Boolean, padding: PaddingValues, onOpen: (NeteasePodcastRadio) -> Unit
+    radios: List<NeteasePodcastRadio>,
+    offlineMode: Boolean,
+    padding: PaddingValues,
+    modifier: Modifier = Modifier,
+    onOpen: (NeteasePodcastRadio) -> Unit
 ) {
     val cardWidth = homeShelfCardWidth(currentWindowWidthDp())
     LazyRow(
         contentPadding = padding,
         horizontalArrangement = Arrangement.spacedBy(HomeShelfCardSpacing),
-        modifier = Modifier.fillMaxWidth()
+        modifier = modifier.fillMaxWidth()
     ) {
         items(radios, key = { it.id }) { radio -> PodcastCard(radio, offlineMode, { onOpen(radio) }, Modifier.width(cardWidth)) }
     }
