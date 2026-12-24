@@ -134,6 +134,8 @@ internal class ManagedDownloadStorageArtifactRecovery(
                     failedCount = failedCount
                 )
             }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: SecurityException) {
             throw error
         } catch (error: ManagedDownloadRootUnavailableException) {

@@ -37,6 +37,7 @@ Media3 兜底范围：
 
 - 恢复已有收尾操作时，按持久 attempt 和进度检查点重建任务展示
 - 取消须等该 operation 的资产处理和不可取消写入完成，再释放取消状态
+- 启动时即使能列出 SAF 目录，也可能没有权限读取某个 `.npmeta.json`。遇到这种情况，后台清理会停止本轮操作，封面修复只跳过受影响的歌曲。两者都保留文件，等待下次恢复
 
 ### 清空下载的阶段与不变量
 
@@ -152,6 +153,7 @@ Resume and cancellation:
 
 - Resuming a post-core operation restores task presentation from the durable attempt and progress checkpoint
 - Cancellation waits for that operation's asset processing and non-cancellable writes before releasing cancellation state
+- At startup, Android may allow listing a SAF directory but deny access to an individual `.npmeta.json` file. Background cleanup stops that pass and cover repair skips the affected track. Both leave the files in place for the next recovery
 
 ### Clear-downloads stages and invariants
 
