@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.mod.sandbox
 
 import android.os.SharedMemory
-import android.system.ErrnoException
 import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -40,16 +39,26 @@ internal class TurnBoard(
         private const val SLOTS = 1024
         private const val IDLE: Byte = 0
 
-        fun create(): TurnBoard = try {
+        /** 只是用来查是谁的，不管为什么要不到内存，模组都照样运行 */
+        fun create(share: () -> TurnBoard = ::shared): TurnBoard = try {
+            share()
+        } catch (error: Exception) {
+            NPLogger.w("ModSandbox", "no memory for the turn board", error)
+            TurnBoard(null, ByteBuffer.allocate(SLOTS))
+        }
+
+        private fun shared(): TurnBoard {
             val memory = SharedMemory.create("neri-mod-turns", SLOTS)
-            val cells = memory.mapReadOnly()
-            TurnBoard(memory, cells) {
+            val cells = try {
+                memory.mapReadOnly()
+            } catch (error: Exception) {
+                memory.close()
+                throw error
+            }
+            return TurnBoard(memory, cells) {
                 SharedMemory.unmap(cells)
                 memory.close()
             }
-        } catch (error: ErrnoException) {
-            NPLogger.w("ModSandbox", "no memory for the turn board", error)
-            TurnBoard(null, ByteBuffer.allocate(SLOTS))
         }
     }
 }

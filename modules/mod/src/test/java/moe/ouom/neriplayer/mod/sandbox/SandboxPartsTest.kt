@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,6 +83,15 @@ class SandboxPartsTest {
     private fun isolate(watchdog: TurnWatchdog) = ModIsolate(IsolateBoot("{}", emptyList()), RecordingInbox(), watchdog, { idleEngine })
 
     /** 隔离进程崩溃以后，主进程还能从共用的内存里读出当时是谁在执行 */
+    @Test
+    fun withoutSharedMemoryModsStillRun() {
+        val board = TurnBoard.create { throw IllegalStateException("cannot be mapped") }
+        assertNull(board.memory)
+        assertEquals(0, board.slotOf("a.b"))
+        assertTrue("nobody can be named then", board.running().isEmpty())
+        board.close()
+    }
+
     @Test
     fun theBoardTellsWhichModsWereRunning() {
         val memory = ByteBuffer.allocate(2)
