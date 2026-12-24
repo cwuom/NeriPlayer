@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">Também dá para mudar em Mais opções</string>
     <string name="settings_bili_cc_subtitle_ai_only">Recorrer a legendas por IA</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">Usa legendas geradas automaticamente quando não há outras</string>
+    <string name="bili_danmaku_count">%1$s comentários flutuantes</string>
 </resources>

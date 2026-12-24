@@ -12,6 +12,7 @@
     "moe/ouom/neriplayer/ui/onboarding/StartupOnboardingSharedComponents.kt",
     "moe/ouom/neriplayer/ui/onboarding/StartupBackupRestoreStep.kt",
     "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreSearchResultRows.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/explore/BilibiliVideoSearchRow.kt",
     "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreBrowseContent.kt",
     "moe/ouom/neriplayer/ui/screen/tab/explore/ExploreGlassPillSurface.kt",
     "moe/ouom/neriplayer/ui/navigation/MainTabNavigationMotion.kt",

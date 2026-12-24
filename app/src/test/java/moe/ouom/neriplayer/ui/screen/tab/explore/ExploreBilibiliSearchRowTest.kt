@@ -3,11 +3,18 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.assertTouchHeightIsEqualTo
+import androidx.compose.ui.test.assertTouchWidthIsEqualTo
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -24,6 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h1200dp")
@@ -49,7 +57,7 @@ class ExploreBilibiliSearchRowTest {
         composeRule.setContent {
             MaterialTheme {
                 BilibiliVideoSearchRow(
-                    state = state(song()),
+                    state = state(song(name = "发声高松灯&测试")),
                     biliMeta = BiliSearchVideoMeta(
                         titleHtml = """发声<em class="keyword">高松灯</em>&amp;测试""",
                         playCount = 42L,
@@ -78,58 +86,74 @@ class ExploreBilibiliSearchRowTest {
     }
 
     @Test
-    fun `bilibili row falls back to song identity and placeholder without metadata or cover`() {
+    fun `a video without uploader counts duration or cover shows only its title`() {
         composeRule.setContent {
             MaterialTheme {
-                ExploreSearchSongRow(
-                    isBilibili = true,
-                    biliMeta = null,
-                    state = state(song(name = "纯享版现场", artist = " ", coverUrl = null, durationMs = 0L)),
+                BilibiliVideoSearchRow(
+                    state = state(song(name = "纯享版现场", artist = " ", coverUrl = " ", durationMs = 0L), offlineMode = true),
+                    biliMeta = BiliSearchVideoMeta(titleHtml = "纯享版现场", playCount = null, danmakuCount = -2L),
                     actions = actions()
                 )
             }
         }
 
         composeRule.onNodeWithText("纯享版现场").assertIsDisplayed()
-        composeRule.onNodeWithText("UP").assertDoesNotExist()
-        composeRule.onNodeWithText("00:00").assertDoesNotExist()
+        listOf("UP", "00:00", "-2").forEach { composeRule.onNodeWithText(it).assertDoesNotExist() }
     }
 
     @Test
-    fun `bilibili row hides absent counters and accepts offline placeholder`() {
+    fun `counts are read out as whole phrases`() {
         composeRule.setContent {
             MaterialTheme {
-                BilibiliVideoSearchRow(
-                    state = state(
-                        song(name = "离线视频", artist = " ", coverUrl = "   ", durationMs = 0L),
-                        offlineMode = true
-                    ),
-                    biliMeta = BiliSearchVideoMeta(playCount = -1L, danmakuCount = -2L),
-                    actions = actions()
-                )
+                ExploreSearchSongRow(BiliSearchVideoMeta(playCount = 42L, danmakuCount = 7L), state(song()), actions())
             }
         }
 
-        composeRule.onNodeWithText("离线视频").assertIsDisplayed()
-        composeRule.onNodeWithText("-1").assertDoesNotExist()
-        composeRule.onNodeWithText("-2").assertDoesNotExist()
+        listOf(CoreCommonR.string.playlist_meta_play_count to "42", CoreCommonR.string.bili_danmaku_count to "7").forEach { (phrase, count) ->
+            composeRule.onNodeWithContentDescription(context.getString(phrase, count), useUnmergedTree = true).assertIsDisplayed()
+        }
     }
 
     @Test
-    fun `non bilibili search result keeps the song row layout`() {
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `the more button keeps a full touch target without stretching the row`() {
         composeRule.setContent {
             MaterialTheme {
-                ExploreSearchSongRow(
-                    isBilibili = false,
-                    biliMeta = null,
-                    state = state(song(name = "普通歌曲", artist = "歌手")),
-                    actions = actions()
-                )
+                BilibiliVideoSearchRow(state(song()), BiliSearchVideoMeta(), actions())
+            }
+        }
+
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
+            .assertTouchWidthIsEqualTo(48.dp)
+            .assertTouchHeightIsEqualTo(48.dp)
+        composeRule.onNodeWithText("原始标题").assertHeightIsEqualTo(97.dp)
+    }
+
+    @Test
+    fun `results without video details keep the song row layout`() {
+        composeRule.setContent {
+            MaterialTheme {
+                ExploreSearchSongRow(biliMeta = null, state = state(song(name = "普通歌曲", artist = "歌手")), actions = actions())
             }
         }
 
         composeRule.onNodeWithText("普通歌曲").assertIsDisplayed()
         composeRule.onNodeWithText("歌手").assertIsDisplayed()
+        composeRule.onNodeWithText("UP").assertDoesNotExist()
+    }
+
+    @Test
+    fun `matched words are marked and entities decoded`() {
+        val title = biliSearchTitle("前 高亮 & <后>", """前 <em class="keyword">高亮</em> &amp; &lt;后&gt;""", Color.Red)
+
+        assertEquals("前 高亮 & <后>", title.text)
+        assertEquals(listOf(AnnotatedString.Range(SpanStyle(color = Color.Red), 2, 4)), title.spanStyles)
+        assertEquals(AnnotatedString("没有命中"), biliSearchTitle("没有命中", "没有命中", Color.Red))
+    }
+
+    @Test
+    fun `a name changed by a mod wins over the original title`() {
+        assertEquals(AnnotatedString("整理后的歌名"), biliSearchTitle("整理后的歌名", "【4K】<em>歌名</em>", Color.Red))
     }
 
     private fun song(

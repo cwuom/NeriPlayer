@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">目前選擇；可以進入播放頁的更多選項隨時調整</string>
     <string name="settings_bili_cc_subtitle_ai_only">AI 字幕後備</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">影片沒有人工字幕時，自動使用自動產生的字幕；關閉後只使用人工字幕</string>
+    <string name="bili_danmaku_count">彈幕 %1$s 則</string>
 </resources>

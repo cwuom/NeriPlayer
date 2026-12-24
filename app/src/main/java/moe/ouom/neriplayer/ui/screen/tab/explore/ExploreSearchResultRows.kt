@@ -2,24 +2,18 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.annotation.StringRes
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -33,9 +27,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.SmartDisplay
-import androidx.compose.material.icons.outlined.Subtitles
-import androidx.compose.material3.HorizontalDivider
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
@@ -50,31 +41,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.platform.bilibili.api.image.buildBiliThumbnailUrl
-import moe.ouom.neriplayer.ui.viewmodel.tab.BiliSearchVideoMeta
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
@@ -91,7 +74,6 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.format.formatDuration
-import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
@@ -463,9 +445,9 @@ internal class ExploreSongRowActions(
 )
 
 @Composable
-private fun SongRowMoreButton(state: ExploreSongRowState, actions: ExploreSongRowActions) {
+internal fun SongRowMoreButton(state: ExploreSongRowState, actions: ExploreSongRowActions, modifier: Modifier = Modifier) {
     var showMoreMenu by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         HapticIconButton(onClick = { showMoreMenu = true }) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,
@@ -671,344 +653,4 @@ internal fun exploreClipboardMessageRes(result: ClipboardCopyResult): Int =
 
 internal fun buildExploreSongInfo(song: SongItem): String {
     return "${song.displayName()}-${song.displayArtist()}"
-}
-
-private val BILI_SEARCH_THUMBNAIL_WIDTH = 144.dp
-private val BILI_SEARCH_THUMBNAIL_HEIGHT = 81.dp
-private val BILI_EM_TAG_REGEX = Regex("""(?is)<em\b[^>]*>(.*?)</em>""")
-private val BILI_ANY_EM_TAG_REGEX = Regex("""(?i)</?em\b[^>]*>""")
-
-internal data class BiliTitleSegment(
-    val text: String,
-    val highlighted: Boolean
-)
-
-internal fun parseBiliTitleSegments(titleHtml: String, fallback: String): List<BiliTitleSegment> {
-    if (titleHtml.isBlank()) return fallbackBiliTitleSegments(fallback)
-    val segments = mutableListOf<BiliTitleSegment>()
-    var cursor = 0
-    for (match in BILI_EM_TAG_REGEX.findAll(titleHtml)) {
-        appendBiliTitleSegment(segments, titleHtml.substring(cursor, match.range.first), highlighted = false)
-        appendBiliTitleSegment(segments, match.groupValues[1], highlighted = true)
-        cursor = match.range.last + 1
-    }
-    appendBiliTitleSegment(segments, titleHtml.substring(cursor), highlighted = false)
-    return segments.takeIf { parsed -> parsed.any { it.text.isNotBlank() } }
-        ?: fallbackBiliTitleSegments(fallback)
-}
-
-private fun appendBiliTitleSegment(
-    segments: MutableList<BiliTitleSegment>,
-    raw: String,
-    highlighted: Boolean
-) {
-    val text = decodeBiliHtmlEntities(raw.replace(BILI_ANY_EM_TAG_REGEX, ""))
-    if (text.isNotEmpty()) segments += BiliTitleSegment(text, highlighted = highlighted)
-}
-
-private fun fallbackBiliTitleSegments(fallback: String): List<BiliTitleSegment> =
-    listOf(BiliTitleSegment(fallback, highlighted = false))
-
-private fun decodeBiliHtmlEntities(raw: String): String = raw
-    .replace("&lt;", "<")
-    .replace("&gt;", ">")
-    .replace("&quot;", "\"")
-    .replace("&apos;", "'")
-    .replace("&#39;", "'")
-    .replace("&#x27;", "'", ignoreCase = true)
-    .replace("&nbsp;", "\u00a0")
-    .replace("&amp;", "&")
-
-@Composable
-internal fun ExploreSearchSongRow(
-    isBilibili: Boolean,
-    biliMeta: BiliSearchVideoMeta?,
-    state: ExploreSongRowState,
-    actions: ExploreSongRowActions
-) {
-    if (isBilibili) {
-        BilibiliVideoSearchRow(state = state, biliMeta = biliMeta, actions = actions)
-    } else {
-        SongRow(state = state, actions = actions)
-    }
-}
-
-internal fun buildBiliSearchTitle(
-    song: SongItem,
-    biliMeta: BiliSearchVideoMeta?,
-    highlightColor: Color
-): AnnotatedString {
-    val segments = parseBiliTitleSegments(
-        titleHtml = biliMeta?.titleHtml.orEmpty(),
-        fallback = song.displayName()
-    )
-    return buildAnnotatedString {
-        segments.forEach { segment ->
-            if (segment.highlighted) {
-                withStyle(SpanStyle(color = highlightColor)) {
-                    append(segment.text)
-                }
-            } else {
-                append(segment.text)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun BilibiliVideoSearchRow(
-    state: ExploreSongRowState,
-    biliMeta: BiliSearchVideoMeta?,
-    actions: ExploreSongRowActions
-) {
-    val context = LocalContext.current
-    val highlightColor = MaterialTheme.colorScheme.primary
-    val titleText = remember(state.song.name, biliMeta?.titleHtml, highlightColor) {
-        buildBiliSearchTitle(state.song, biliMeta, highlightColor)
-    }
-    val artist = state.song.displayArtist()
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    context.performHapticFeedback()
-                    actions.onClick()
-                }
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Top
-        ) {
-            BiliSearchVideoThumbnail(
-                song = state.song,
-                offlineMode = state.offlineMode
-            )
-            Spacer(Modifier.width(12.dp))
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .heightIn(min = BILI_SEARCH_THUMBNAIL_HEIGHT),
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = titleText,
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
-                        lineHeight = 19.sp
-                    ),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(Modifier.size(4.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    if (artist.isNotBlank()) {
-                        BiliSearchUploaderRow(artist)
-                    }
-                    BiliSearchStatsAndMoreRow(
-                        playCount = biliMeta?.playCount,
-                        danmakuCount = biliMeta?.danmakuCount,
-                        state = state,
-                        actions = actions
-                    )
-                }
-            }
-        }
-        HorizontalDivider(
-            modifier = Modifier.padding(horizontal = 16.dp),
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-        )
-    }
-}
-
-@Composable
-private fun BiliSearchVideoThumbnail(
-    song: SongItem,
-    offlineMode: Boolean
-) {
-    val context = LocalContext.current
-    val rawCoverUrl = exploreVisibleCoverUrl(rememberSongDisplayCoverUrl(song))
-    val thumbnailUrl = remember(rawCoverUrl) {
-        rawCoverUrl?.let { buildBiliThumbnailUrl(imageUrl = it, width = 320, height = 180) }
-    }
-    Box(
-        modifier = Modifier
-            .width(BILI_SEARCH_THUMBNAIL_WIDTH)
-            .aspectRatio(16f / 9f)
-            .clip(neriRoundedShape(8.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center
-    ) {
-        if (thumbnailUrl != null) {
-            AsyncImage(
-                model = fastScrollableImageRequest(
-                    context = context,
-                    data = thumbnailUrl,
-                    sizePx = 320,
-                    offlineMode = offlineMode
-                ),
-                contentDescription = song.displayName(),
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
-            )
-        } else {
-            Icon(
-                imageVector = Icons.Filled.PlayCircle,
-                contentDescription = null,
-                modifier = Modifier.size(28.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
-        }
-        if (song.durationMs > 0L) {
-            val durationSec = (song.durationMs / 1000L).coerceAtLeast(0L).toInt()
-            Text(
-                text = formatDurationSec(durationSec),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    lineHeight = 13.sp,
-                    fontWeight = FontWeight.Medium
-                ),
-                color = Color.White,
-                maxLines = 1,
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(4.dp)
-                    .background(
-                        color = Color.Black.copy(alpha = 0.65f),
-                        shape = RoundedCornerShape(4.dp)
-                    )
-                    .padding(horizontal = 4.dp, vertical = 1.dp)
-            )
-        }
-    }
-}
-
-@Composable
-private fun BiliSearchUploaderRow(uploader: String) {
-    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            modifier = Modifier
-                .border(
-                    border = BorderStroke(0.9.dp, mutedColor.copy(alpha = 0.8f)),
-                    shape = RoundedCornerShape(3.dp)
-                )
-                .padding(horizontal = 2.5.dp, vertical = 0.5.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = "UP",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 8.sp,
-                    lineHeight = 9.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = mutedColor,
-                maxLines = 1
-            )
-        }
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = uploader,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            ),
-            color = mutedColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun BiliSearchStatsAndMoreRow(
-    playCount: Long?,
-    danmakuCount: Long?,
-    state: ExploreSongRowState,
-    actions: ExploreSongRowActions
-) {
-    val context = LocalContext.current
-    var showMoreMenu by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            modifier = Modifier.weight(1f),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (playCount != null && playCount >= 0L) {
-                BiliSearchStatItem(
-                    icon = Icons.Outlined.SmartDisplay,
-                    text = formatPlayCount(context, playCount)
-                )
-            }
-            if (danmakuCount != null && danmakuCount >= 0L) {
-                BiliSearchStatItem(
-                    icon = Icons.Outlined.Subtitles,
-                    text = formatPlayCount(context, danmakuCount)
-                )
-            }
-        }
-        Box {
-            Box(
-                modifier = Modifier
-                    .size(24.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        context.performHapticFeedback()
-                        showMoreMenu = true
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.MoreVert,
-                    contentDescription = stringResource(CoreCommonR.string.cd_more_actions),
-                    modifier = Modifier.size(18.dp),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            ExploreSongActionMenu(
-                expanded = showMoreMenu,
-                isFavorite = state.isFavorite,
-                favoriteActionEnabled = state.favoriteActionEnabled,
-                onDismiss = { showMoreMenu = false },
-                onPlayNow = actions.onPlayNow,
-                onPlayNext = actions.onPlayNext,
-                onAddToQueueEnd = actions.onAddToQueueEnd,
-                onDownload = actions.onDownload,
-                onToggleFavorite = actions.onToggleFavorite,
-                onCopyInfo = actions.onCopyInfo
-            ) { ModMenuItems(state.song) { showMoreMenu = false } }
-        }
-    }
-}
-
-@Composable
-private fun BiliSearchStatItem(
-    icon: ImageVector,
-    text: String
-) {
-    val mutedColor = MaterialTheme.colorScheme.onSurfaceVariant
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(14.dp),
-            tint = mutedColor
-        )
-        Spacer(Modifier.width(3.dp))
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            ),
-            color = mutedColor,
-            maxLines = 1,
-            overflow = TextOverflow.Clip
-        )
-    }
 }

@@ -20,9 +20,10 @@ internal suspend fun ExploreSearchFetchResult.adjustedByMods(
 
 private fun replaceSongs(items: List<ExploreSearchResult>, songs: List<SongItem>): List<ExploreSearchResult> {
     val remaining = songs.iterator()
+    val videos = items.filterIsInstance<ExploreSearchResult.Song>().associate { it.song.id to it.biliMeta }
     return items.mapNotNull { item ->
         if (item !is ExploreSearchResult.Song) item
-        else if (remaining.hasNext()) ExploreSearchResult.Song(remaining.next())
+        else if (remaining.hasNext()) remaining.next().let { ExploreSearchResult.Song(it, videos[it.id]) }
         else null
     }
 }

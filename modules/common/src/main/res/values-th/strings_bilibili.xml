@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">เปลี่ยนได้จากตัวเลือกเพิ่มเติมด้วย</string>
     <string name="settings_bili_cc_subtitle_ai_only">ใช้คำบรรยาย AI เป็นตัวสำรอง</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">ใช้คำบรรยายที่สร้างอัตโนมัติเมื่อไม่มีแบบอื่น</string>
+    <string name="bili_danmaku_count">คอมเมนต์วิ่ง %1$s รายการ</string>
 </resources>

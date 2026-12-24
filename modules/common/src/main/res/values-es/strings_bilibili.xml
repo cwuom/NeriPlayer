@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">También puedes cambiarlo en Más opciones</string>
     <string name="settings_bili_cc_subtitle_ai_only">Subtítulos de IA como alternativa</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">Usa subtítulos automáticos si no hay otros</string>
+    <string name="bili_danmaku_count">%1$s comentarios flotantes</string>
 </resources>

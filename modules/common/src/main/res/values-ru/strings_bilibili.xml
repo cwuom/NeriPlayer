@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">Также меняется в меню дополнительных параметров</string>
     <string name="settings_bili_cc_subtitle_ai_only">ИИ-субтитры как запасные</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">Автосубтитры, если других нет</string>
+    <string name="bili_danmaku_count">Комментариев на экране: %1$s</string>
 </resources>
