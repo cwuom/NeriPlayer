@@ -18,6 +18,8 @@ import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.ltw.mapping.MAX_LISTEN_TOGETHER_STREAM_URL_CANDIDATES
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -32,6 +34,7 @@ import moe.ouom.neriplayer.core.player.url.buildNeteaseSuccessResult
 import moe.ouom.neriplayer.core.player.url.decorateListenTogetherStreamUrl
 import moe.ouom.neriplayer.core.player.url.neteaseFailureKind
 import moe.ouom.neriplayer.core.player.url.neteaseStreamUrl
+import moe.ouom.neriplayer.core.player.url.resolveNeteasePlaybackQualityKey
 import moe.ouom.neriplayer.core.player.url.sanitizeNeteasePlaybackLogSummary
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQuality
 import moe.ouom.neriplayer.core.player.url.shouldRetryNeteaseWithLowerQualityAfterLogin
@@ -54,7 +57,8 @@ internal class NeteasePlaybackUrls(
         allowPreviewFallback: Boolean = true,
         allowAutoBiliFallback: Boolean = true,
         deferAutoBiliAlternates: Boolean = false,
-        retryFollows: (SongUrlFailureKind) -> Boolean = { false }
+        retryFollows: (SongUrlFailureKind) -> Boolean = { false },
+        limited: (PlaybackLimit) -> Unit = {}
     ): SongUrlResult = withContext(Dispatchers.IO) {
         try {
             val effectiveQuality = trafficAwarePlaybackQuality.effectiveNeteaseQuality()
@@ -146,9 +150,8 @@ internal class NeteasePlaybackUrls(
                 previewFallback?.let { return@withContext it }
             }
 
-            if (requiresLogin) {
-                return@withContext SongUrlResult.RequiresLogin
-            }
+            refusalOf(requiresLogin, lastFailureReason)?.let(limited)
+            if (requiresLogin) return@withContext SongUrlResult.RequiresLogin
 
             finishNeteaseFailure(
                 lastFailureReason, suppressError, sideEffects, retryFollows,
@@ -186,6 +189,20 @@ internal class NeteasePlaybackUrls(
         listOf(neteaseStreamUrl(parsed.url))
     }
 
+    /** 平台现在肯给的整首音质，从用户选的音质往下问，问到 [betterThan] 就停；没有更好的时为空 */
+    internal suspend fun availableQuality(song: SongItem, betterThan: String): String? = withContext(Dispatchers.IO) {
+        buildNeteaseQualityCandidates(trafficAwarePlaybackQuality.effectiveNeteaseQuality())
+            .takeWhile { it != betterThan }
+            .firstNotNullOfOrNull { level ->
+                val response = neteaseClient().getSongDownloadUrl(song.id, level = level)
+                val parsed = NeteasePlaybackResponseParser.parsePlayback(response, song.durationMs)
+                    as? NeteasePlaybackResponseParser.PlaybackResult.Success
+                parsed
+                    ?.takeIf { it.notice != NeteasePlaybackResponseParser.Notice.PREVIEW_CLIP }
+                    ?.let { resolveNeteasePlaybackQualityKey(it, requestedQualityKey = level) }
+            }
+    }
+
     /** 无版权或只有试听片段时，先找本地匹配，再问模组，最后按设置找 B 站替代音源 */
     private suspend fun resolveNeteaseAlternateSource(
         song: SongItem,
@@ -209,13 +226,19 @@ internal class NeteasePlaybackUrls(
     /** 预取刚确认服务端拒绝时沿用它的结论，提示和本轮解析失败时一致 */
     internal fun reportDefinitiveFailure(
         suppressError: Boolean,
-        sideEffects: RefreshResolverSideEffects
-    ): SongUrlResult = finishNeteaseFailure(
-        lastFailureReason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION,
-        suppressError = suppressError,
-        sideEffects = sideEffects,
-        retryFollows = { false }
-    )
+        sideEffects: RefreshResolverSideEffects,
+        limited: (PlaybackLimit) -> Unit = {}
+    ): SongUrlResult {
+        val reason = NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION
+        refusalOf(requiresLogin = false, reason)?.let(limited)
+        return finishNeteaseFailure(reason, suppressError, sideEffects, retryFollows = { false })
+    }
+
+    private fun refusalOf(requiresLogin: Boolean, reason: NeteasePlaybackResponseParser.FailureReason?): PlaybackLimit? = when {
+        requiresLogin -> ModFailure.Login
+        reason == NeteasePlaybackResponseParser.FailureReason.NO_PERMISSION -> ModFailure.Unavailable
+        else -> null
+    }?.let { PlaybackLimit(PlaybackLimit.Kind.Refused, it.id) }
 
     /** 先让重试器按失败类别决定还试不试，确定不再重试的那一轮才提示，保证同一首只提示一次 */
     private fun finishNeteaseFailure(

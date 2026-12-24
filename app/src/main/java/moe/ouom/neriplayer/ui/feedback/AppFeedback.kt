@@ -53,6 +53,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import java.util.WeakHashMap
 import java.util.concurrent.atomic.AtomicInteger
@@ -114,7 +119,7 @@ internal fun canUseStyledToastView(
 
 object AppFeedback {
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val startedActivityCount = AtomicInteger(0)
+    private val startedActivityCount = MutableStateFlow(0)
     private val snackbarHostCount = AtomicInteger(0)
     private val events = Channel<AppFeedbackMessage>(
         capacity = 32,
@@ -146,11 +151,11 @@ object AppFeedback {
         application.registerActivityLifecycleCallbacks(
             object : Application.ActivityLifecycleCallbacks {
                 override fun onActivityStarted(activity: Activity) {
-                    startedActivityCount.incrementAndGet()
+                    startedActivityCount.update { it + 1 }
                 }
 
                 override fun onActivityStopped(activity: Activity) {
-                    startedActivityCount.updateAndGet { count ->
+                    startedActivityCount.update { count ->
                         (count - 1).coerceAtLeast(0)
                     }
                 }
@@ -173,7 +178,10 @@ object AppFeedback {
     }
 
     /** 界面正显示着。不值得打扰别的应用的提示先看这个 */
-    val isAppVisible: Boolean get() = startedActivityCount.get() > 0
+    val isAppVisible: Boolean get() = startedActivityCount.value > 0
+
+    /** 界面显示出来和收起来 */
+    val appVisibility: Flow<Boolean> = startedActivityCount.map { it > 0 }.distinctUntilChanged()
 
     fun show(
         context: Context? = null,
@@ -258,7 +266,7 @@ object AppFeedback {
     ) {
         val text = message.trim().takeIf { it.isNotEmpty() } ?: return
         val toastContext = context ?: applicationContext ?: return
-        val isForeground = startedActivityCount.get() > 0
+        val isForeground = startedActivityCount.value > 0
         if (shouldSkipGlobalDuplicate(text)) {
             return
         }
@@ -503,7 +511,7 @@ fun NeriSnackbarHost(
     }
     SnackbarHost(
         hostState = hostState,
-        modifier = hostModifier,
+        modifier = hostModifier.takesSnackbarRoom(),
         snackbar = ::NeriSnackbar
     )
 }

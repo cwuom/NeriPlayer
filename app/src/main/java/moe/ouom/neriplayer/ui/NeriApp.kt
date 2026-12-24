@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapsho
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
+import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.common.locale.LanguageManager
@@ -395,7 +396,7 @@ private fun NeriAppContent(
             onPhoneLandscapeBack = onPhoneLandscapeBack,
             onLanguageChanged = onLanguageChanged
         )
-        themedOverlay()
+        CompositionLocalProvider(LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }, content = themedOverlay)
     }
 }
 
@@ -411,7 +412,10 @@ internal fun AppSceneBackground(
         modifier = Modifier
             .fillMaxSize()
             .captureAdvancedGlassBackdrop(backgroundGlassBackdrop)
-            .background(MaterialTheme.colorScheme.background)
+            // 有背景图时 CustomBackground 自己会铺同样的底色，不用整屏画两遍
+            .then(
+                if (imageUri == null) Modifier.background(MaterialTheme.colorScheme.background) else Modifier
+            )
     ) {
         CustomBackground(
             imageUri = imageUri,

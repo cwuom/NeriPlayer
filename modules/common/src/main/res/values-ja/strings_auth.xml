@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">30秒再生か再生完了で1回と数えます</string>
     <string name="settings_play_history_sync_sign_in_required">オンにするには、このサービスにログインしてください</string>
     <string name="settings_play_history_sync_server_required">オンにするには、音楽サーバーを追加して有効にしてください</string>
+    <string name="settings_server_favorite_sync">音楽サーバーのお気に入り同期</string>
+    <string name="settings_server_favorite_sync_desc">「お気に入りの音楽」とサーバーでスターを付けた曲を同じ状態に保ちます。片方の変更はもう片方にも反映されます。ほかの曲には影響しません</string>
+    <string name="settings_server_favorite_sync_running">お気に入りを同期しています…</string>
+    <string name="settings_server_favorite_sync_failed">前回の同期に失敗しました。アプリを開き直すかお気に入りを変更すると再試行します</string>
+    <string name="settings_server_favorite_sync_held">サーバーでスターの付いた曲が一度に大量に減ったため、こちらではすべて残しています。サーバーに戻すにはこのスイッチをオフにしてからもう一度オンにし、不要な場合はここでお気に入りから外してください</string>
     <string name="settings_netease_playlist_sync">NetEaseプレイリストの同期</string>
     <string name="settings_netease_playlist_sync_desc">NetEaseのお気に入りプレイリストも追加・削除します</string>
     <string name="netease_playlist_sync_failed">端末に保存しましたが、NetEaseでの変更は未確認です</string>

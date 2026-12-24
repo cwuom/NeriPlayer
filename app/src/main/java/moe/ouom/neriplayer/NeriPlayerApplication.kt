@@ -111,6 +111,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
 
         // 初始化语言设置
         LanguageManager.init(this)
+        if (runningInMainProcess) SafeModeManager.settleModCrash(this)
         val startupPlan = AppStartupPlanner.plan(
             runningInMainProcess = runningInMainProcess,
             safeModeRequested = runningInMainProcess && SafeModeManager.shouldEnterSafeMode(this)
@@ -231,6 +232,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                 AppContainer.localLibraryAutoRefresh.start()
             }
             AppContainer.launchBackgroundIo {
+                AppStartupWorkGate.awaitInteractiveContentOrTimeout()
                 AppContainer.settingsRepo.usbDeviceAttachHandlingEnabledFlow.collect { enabled ->
                     UsbDeviceAttachHandling.applyComponentState(
                         this@NeriPlayerApplication,
@@ -238,7 +240,10 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
                     )
                 }
             }
-            AppContainer.launchBackgroundIo { AppIconSync.follow(this@NeriPlayerApplication) }
+            AppContainer.launchBackgroundIo {
+                AppStartupWorkGate.awaitInteractiveContentOrTimeout()
+                AppIconSync.follow(this@NeriPlayerApplication)
+            }
 
             // 提前注册前后台回调, 避免等播放器初始化后才开始统计 Activity 状态
             FloatingLyricsOverlayManager.initialize(this)

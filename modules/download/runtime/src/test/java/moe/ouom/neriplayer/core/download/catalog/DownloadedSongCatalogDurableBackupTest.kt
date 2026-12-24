@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.catalog
 
+import java.io.File
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -307,6 +308,146 @@ class DownloadedSongCatalogDurableBackupTest {
         assertFalse(writeManagedCatalogBackupFile(existing, "root", invalidSongs))
         assertEquals("old-payload", existing.readText())
         assertEquals(listOf(existing.name), temporaryFolder.root.list()?.toList())
+    }
+
+    @Test
+    fun `pending changes complete the last full backup`() {
+        val backup = temporaryFolder.newFile("catalog.json.managed-v1.json")
+        val old = song().copy(downloadTime = 1L, originalLyric = "old lyric")
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(old)))
+        val untouchedBytes = backup.readText()
+        val added = song().copy(
+            id = 2L,
+            stableKey = "2|local|",
+            filePath = "content://audio/2",
+            downloadTime = 9L,
+            originalLyric = "added lyric"
+        )
+
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(old.copy(name = "first edit"))))
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(added)))
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(old.copy(name = "second edit"))))
+
+        val restored = checkNotNull(readManagedCatalogBackupWithPending(backup, "root"))
+        assertEquals(listOf(added, old.copy(name = "second edit")), restored)
+        assertEquals(untouchedBytes, backup.readText())
+        assertNull(readManagedCatalogBackupWithPending(backup, "other-root"))
+    }
+
+    @Test
+    fun `pending changes left behind never override a newer full backup`() {
+        val backup = temporaryFolder.newFile("catalog.json.managed-v1.json")
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(song())))
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(song().copy(name = "stale"))))
+        assertEquals("stale", readManagedCatalogBackupWithPending(backup, "root")?.single()?.name)
+
+        val newest = song().copy(name = "name edited after the pending file was written")
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(newest)))
+
+        assertTrue(pendingCatalogBackupFile(backup).isFile)
+        assertEquals(listOf(newest), readManagedCatalogBackupWithPending(backup, "root"))
+    }
+
+    @Test
+    fun `a song deleted while the full backup cannot be written leaves the pending file too`() {
+        val backup = temporaryFolder.newFile("catalog.json.managed-v1.json")
+        val kept = song()
+        val alsoPending = song().copy(id = 2L, stableKey = "2|local|", filePath = "content://audio/2", downloadTime = 5L)
+        val deleted = song().copy(id = 3L, stableKey = "3|local|", filePath = "content://audio/3", downloadTime = 9L)
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(kept)))
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(alsoPending, deleted)))
+
+        val edited = alsoPending.copy(name = "edited")
+        assertFalse(replaceManagedCatalogBackup(backup, "root", failingFirstRead(edited, kept)))
+        assertEquals(listOf(edited, kept), readManagedCatalogBackupWithPending(backup, "root"))
+
+        assertFalse(replaceManagedCatalogBackup(backup, "root", failingFirstRead(kept)))
+        assertFalse(pendingCatalogBackupFile(backup).exists())
+        assertEquals(listOf(kept), readManagedCatalogBackupWithPending(backup, "root"))
+    }
+
+    @Test
+    fun `an unreadable pending file asks for a full backup instead of being overwritten`() {
+        val backup = temporaryFolder.newFile("catalog.json")
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(song())))
+        val pending = pendingCatalogBackupFile(backup).apply { writeText("{ not json") }
+
+        assertFalse(appendPendingCatalogBackup(backup, "root", listOf(song())))
+        assertEquals("{ not json", pending.readText())
+    }
+
+    @Test
+    fun `pending changes survive when the full backup itself cannot be read`() {
+        val backup = temporaryFolder.newFile("catalog.json.managed-v1.json")
+        assertTrue(writeManagedCatalogBackupFile(backup, "root", listOf(song())))
+        val edited = song().copy(name = "edited", originalLyric = "full lyric")
+        assertTrue(appendPendingCatalogBackup(backup, "root", listOf(edited)))
+        val writtenAt = backup.lastModified()
+        backup.writeBytes(ByteArray(backup.length().toInt()) { 'x'.code.toByte() })
+        assertTrue(backup.setLastModified(writtenAt))
+        val older = song().copy(id = 7L, stableKey = "7|local|", filePath = "content://audio/7", downloadTime = 0L)
+
+        assertNull(readManagedCatalogBackupWithPending(backup, "root"))
+        assertEquals(
+            setOf(edited, older),
+            mergePendingCatalogBackup(backup, "root", listOf(song(), older)).toSet()
+        )
+        assertEquals(listOf(edited), readPendingCatalogBackup(backup, "root"))
+        assertTrue(readPendingCatalogBackup(File(temporaryFolder.root, "missing.json"), "root").isEmpty())
+    }
+
+    @Test
+    fun `changes are never deferred without a full backup to complete`() {
+        val backup = File(temporaryFolder.root, "catalog.json.managed-v1.json")
+
+        assertFalse(appendPendingCatalogBackup(backup, "root", listOf(song())))
+        assertFalse(pendingCatalogBackupFile(backup).exists())
+    }
+
+    @Test
+    fun `full backups are deferred only after a successful write of the same root`() {
+        var nowMs = 1_000L
+        val pace = DownloadedSongCatalogBackupPace(minIntervalMs = 30_000L, nowMs = { nowMs })
+        val songs = listOf(song())
+        assertFalse(pace.shouldDefer("root"))
+        assertNull(pace.pendingDelayMs())
+
+        pace.onBackupWritten("root", written = true)
+        nowMs += 10_000L
+        assertTrue(pace.shouldDefer("root"))
+        assertFalse(pace.shouldDefer("other-root"))
+        pace.defer("root", songs)
+        assertEquals(20_000L, pace.pendingDelayMs())
+
+        nowMs += 25_000L
+        assertFalse(pace.shouldDefer("root"))
+        assertEquals(0L, pace.pendingDelayMs())
+        assertEquals(songs, pace.takePending("root"))
+        assertNull(pace.takePending("root"))
+
+        pace.onBackupWritten("root", written = false)
+        assertFalse(pace.shouldDefer("root"))
+        pace.onBackupWritten("root", written = true)
+        pace.defer("root", songs)
+        pace.requireFullBackup()
+        assertFalse(pace.shouldDefer("root"))
+        assertEquals(0L, pace.pendingDelayMs())
+        assertNull(pace.takePending("other-root"))
+        assertNull(pace.pendingDelayMs())
+    }
+
+    /** 整份写到一半失败，之后恢复正常 */
+    private fun failingFirstRead(vararg songs: DownloadedSong) = object : AbstractList<DownloadedSong>() {
+        private var failed = false
+        override val size = songs.size
+
+        override fun get(index: Int): DownloadedSong {
+            if (!failed) {
+                failed = true
+                error("simulated full disk")
+            }
+            return songs[index]
+        }
     }
 
     private fun song(): DownloadedSong {

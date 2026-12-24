@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mod_permission_home">Take over Home</string>
+    <string name="mod_permission_home_desc">Can show a page of its own as Home, or change the order of the parts of Home and hide some of them. You can go back to the app’s own Home at any time</string>
+    <string name="mod_home_title">Home from a mod</string>
+    <string name="mod_home_replaced">%1$s shows its own page as Home. The settings below are kept and work again once you go back to the app’s own Home</string>
+    <string name="mod_home_arranged">%1$s decides the order of the parts of Home and can hide some of them. Parts that you turn off below stay off</string>
+    <string name="mod_home_free">Home is the app’s own right now. Choose a mod to let it take over Home</string>
+    <string name="mod_home_own">Use the app’s own Home</string>
+    <string name="mod_home_returned">The app’s own Home is back. You can choose the mod again in Settings, under “%1$s”</string>
+    <string name="mod_home_failed">%1$s could not load Home</string>
+    <string name="mod_home_from">Home comes from %1$s</string>
+    <string name="mod_home_settings">Home settings</string>
+    <string name="mod_home_settings_of">Settings of %1$s</string>
+    <string name="mod_trace_home_sections">Read the sections of Home</string>
+</resources>

@@ -86,6 +86,7 @@ import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.core.mod.builtInPlatforms
 import moe.ouom.neriplayer.core.mod.isVpnActive
+import moe.ouom.neriplayer.core.mod.source.ModCommentRepository
 import moe.ouom.neriplayer.mod.audio.ModMedia
 import moe.ouom.neriplayer.core.download.favorite.FavoriteAutoDownload
 import moe.ouom.neriplayer.core.startup.logging.resubscribeOnFailure
@@ -93,6 +94,9 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.startup.app.InstrumentationTestRuntime
 import moe.ouom.neriplayer.data.listentogether.ListenTogetherPreferences
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
+import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteSync
+import moe.ouom.neriplayer.data.local.playlist.favorites.SubsonicServerFavorites
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
@@ -433,7 +437,7 @@ object AppContainer {
                 if (!YouTubeFeatureGate.isEnabled()) {
                     throw YouTubeFeatureDisabledException()
                 }
-                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(host)) {
+                if (ModMedia.isForMod(request) || !shouldApplyYouTubeRequestAuth(request.url)) {
                     return@addInterceptor chain.proceed(request)
                 }
 
@@ -517,6 +521,14 @@ object AppContainer {
         }
     }
 
+    internal val serverFavoriteSync by lazy {
+        ServerFavoriteSync(
+            enabled = settingsRepo.settingFlow(AutoSettingsSchema.playback.serverFavoriteSyncEnabled),
+            server = SubsonicServerFavorites { subsonicRepository },
+            records = ServerFavoriteRecords.getInstance(application)
+        ) { LocalPlaylistRepository.getInstance(application) }
+    }
+
     internal val neteasePlaylistFavoriteSync by lazy {
         NeteasePlaylistFavoriteSync(
             scope = scope,
@@ -560,10 +572,12 @@ object AppContainer {
     private val commentCache = CommentMemoryCache()
     private val neteaseComments = NeteaseCommentRepository(commentCache) { neteaseClient }
     private val biliComments = BiliCommentRepository(commentCache) { biliClient }
+    private val modComments by lazy { ModCommentRepository(mods.sources.comments) }
 
     internal fun commentRepositoryFor(platform: CommentPlatform): CommentRepository = when (platform) {
         CommentPlatform.NETEASE -> neteaseComments
         CommentPlatform.BILIBILI -> biliComments
+        CommentPlatform.MOD -> modComments
     }
     internal val biliSponsorBlockRepository by lazy { BiliSponsorBlockRepository(sharedOkHttpClient) }
     internal val biliVideoSkipRepository by lazy { BiliVideoSkipRepositoryProvider.getInstance(application) }
@@ -745,6 +759,7 @@ object AppContainer {
         warmCoverUrlMapper()
         warmBiliCookieRepository()
         startCookieObserver()
+        scope.launch { serverFavoriteSync.observe() }
         startYouTubeAuthObserver()
         startSettingsObserver()
         warmYouTubePlaybackOnAppStart()

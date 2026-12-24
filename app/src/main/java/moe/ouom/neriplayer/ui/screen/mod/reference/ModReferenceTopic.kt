@@ -30,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,13 +48,16 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.mod.authoring.ApiEntry
-import moe.ouom.neriplayer.mod.authoring.ScriptScanner
+import moe.ouom.neriplayer.core.mod.ModHapticPlayer
+import moe.ouom.neriplayer.mod.authoring.script.ApiEntry
+import moe.ouom.neriplayer.mod.authoring.script.ScriptScanner
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.authoring.manual.ApiPart
 import moe.ouom.neriplayer.mod.authoring.manual.ApiRole
 import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
+import moe.ouom.neriplayer.mod.haptic.HapticReader
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.ui.screen.mod.ModTag
@@ -109,7 +113,10 @@ private fun ModReferenceDetails(topic: ApiTopic, manual: ApiManual, state: ModRe
 ) {
     if (topic.more.isNotEmpty()) Text(topic.more, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     val parts = remember(topic, manual) { manual.parts(topic) }
-    parts.forEach { part ->
+    val feel = if (topic.name == VIBRATE) rememberFeel() else null
+    parts.forEachIndexed { index, part ->
+        // 触感写得再细也不如摸一下
+        if (feel != null && index == 0) return@forEachIndexed ModReferencePart(part, manual, CoreCommonR.string.mod_reference_feel) { { feel(it.name) } }
         // 从权限跳到用它的接口
         ModReferencePart(part, manual) { entry -> manual.find(entry.name)?.takeIf { part.role == ApiRole.NeededBy }?.let { { state.show(it) } } }
     }
@@ -117,11 +124,19 @@ private fun ModReferenceDetails(topic: ApiTopic, manual: ApiManual, state: ModRe
 }
 
 @Composable
-private fun ModReferencePart(part: ApiPart, manual: ApiManual, target: (ApiEntry) -> (() -> Unit)?) = Column(
+private fun rememberFeel(): (String) -> Unit {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val player = remember(context, scope) { ModHapticPlayer(context, scope) }
+    return { player.play(HapticReader.read(JsonPrimitive(it))) }
+}
+
+@Composable
+private fun ModReferencePart(part: ApiPart, manual: ApiManual, hint: Int? = null, target: (ApiEntry) -> (() -> Unit)?) = Column(
     verticalArrangement = Arrangement.spacedBy(6.dp)
 ) {
     Text(
-        listOf(stringResource(roleTitle(part.role)), part.name).filter(String::isNotEmpty).joinToString("  "),
+        listOf(stringResource(roleTitle(part.role)), part.name, hint?.let { stringResource(it) }.orEmpty()).filter(String::isNotEmpty).joinToString("  "),
         style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant
     )
     // 只有名字没有说明的，例如加密方式，排成几行小标签
@@ -206,4 +221,5 @@ private fun highlight(code: String, colors: ModCodeColors): AnnotatedString = bu
     }
 }
 
+private const val VIBRATE = "neri.ui.vibrate"
 private val FIELDS = RoundedCornerShape(12.dp)

@@ -73,7 +73,7 @@
     <string name="settings_personalization_playback_controls_section">Bedienung der Wiedergabe</string>
     <string name="settings_personalization_playback_controls_section_desc">Display an, Dock-Stil und Tab-Layout anpassen.</string>
     <string name="settings_lyrics_appearance_section">Songtexte und Schriften</string>
-    <string name="settings_lyrics_appearance_section_desc">Songtext-Übersetzung und Schriftgrößen anpassen.</string>
+    <string name="settings_lyrics_appearance_section_desc">Songtext-Übersetzung, Schriftgrößen und Zeilenabstand anpassen.</string>
     <string name="settings_personalization_background_section">Hintergrundbild</string>
     <string name="settings_personalization_background_section_desc">Eigenen Hintergrund und Stärke wählen.</string>
     <string name="settings_display">Anzeigeeinstellungen</string>
@@ -292,6 +292,8 @@
     <string name="settings_lyrics_cover_translation_font_size">Schrift Cover-Übersetzung</string>
     <string name="settings_lyrics_page_lyric_font_size">Schrift Songtextseite</string>
     <string name="settings_lyrics_page_translation_font_size">Übersetzungsschrift Songtextseite</string>
+    <string name="settings_lyrics_line_spacing">Zeilenabstand im Songtext</string>
+    <string name="settings_lyrics_line_spacing_desc">Für Coverseite, Vollbild-Songtext und schwebenden Songtext</string>
     <string name="settings_lyrics_font_scale_value">Aktuell: %1$d %%</string>
     <string name="settings_lyrics_font_scale_pair_value">Songtext %1$d %% · Übersetzung %2$d %%</string>
     <string name="settings_lyrics_font_scale_hint">Größe je Seite getrennt einstellen</string>

@@ -177,6 +177,7 @@
     <string name="dlna_err_listen_together_active">ออกจากห้องฟังด้วยกันก่อนแคสต์</string>
     <string name="dlna_err_login_required">ต้องเข้าสู่ระบบเพื่อแคสต์เพลงนี้</string>
     <string name="dlna_err_no_playable_url">หา URL ที่เล่นได้ของ \"%1$s\" ไม่ได้</string>
+    <string name="dlna_err_radio">ส่งสถานีวิทยุไปยังอุปกรณ์อื่นไม่ได้</string>
     <string name="dlna_err_materialize_failed">บัฟเฟอร์หรืออ่านสตรีมเสียงในเครื่องไม่ได้</string>
     <string name="dlna_err_no_lan_ip">เชื่อมต่อโทรศัพท์และอุปกรณ์กับ Wi-Fi เดียวกัน</string>
     <string name="dlna_err_set_uri_failed">ส่ง URI สื่อไปยังเครื่องเล่นไม่ได้: %1$s</string>

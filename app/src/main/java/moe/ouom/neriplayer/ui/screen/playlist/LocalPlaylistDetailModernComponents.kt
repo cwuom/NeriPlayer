@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import androidx.compose.material.icons.outlined.FolderOff
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.runtime.State
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.MoreHoriz
@@ -80,9 +81,10 @@ import androidx.core.graphics.ColorUtils
 import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
-import moe.ouom.neriplayer.util.format.formatPlayCount
+import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
 import kotlin.math.roundToInt
 
 internal const val PLAYLIST_HEADER_KEY = "header"
@@ -173,11 +175,11 @@ internal fun resolvePlaylistChromeCollapseProgress(
 }
 
 @Composable
-internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, heroHeight: Dp, twoPane: Boolean): Float {
-    if (twoPane) return 1f
+internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, heroHeight: Dp, twoPane: Boolean): State<Float> {
     val fallbackHeightPx = with(LocalDensity.current) { heroHeight.roundToPx() }
-    return remember(listState, fallbackHeightPx) {
+    return remember(listState, fallbackHeightPx, twoPane) {
         derivedStateOf {
+            if (twoPane) return@derivedStateOf 1f
             val firstIndex = listState.firstVisibleItemIndex
             // 头部已经滚出屏幕后，只需观察它何时重新出现。
             if (firstIndex > 0) return@derivedStateOf 1f
@@ -185,7 +187,7 @@ internal fun rememberPlaylistChromeCollapseProgress(listState: LazyListState, he
                 ?: fallbackHeightPx
             resolvePlaylistChromeCollapseProgress(firstIndex, listState.firstVisibleItemScrollOffset, heightPx)
         }
-    }.value
+    }
 }
 
 internal fun interpolatePlaylistDp(
@@ -325,36 +327,6 @@ internal fun localPlaylistHeroMeta(
 }
 
 @Composable
-internal fun LocalPlaylistHeroHeader(
-    displayName: String,
-    headerCover: String?,
-    totalDurationText: String,
-    songCount: Int,
-    playCount: Long,
-    offlineMode: Boolean,
-    height: Dp,
-    actionsRevealProgress: Float = 1f,
-    actions: (@Composable () -> Unit)? = null
-) {
-    val playCountText = formatPlayCount(LocalContext.current, playCount)
-    PlaylistModernHeroHeader(
-        displayName = displayName,
-        coverUrl = headerCover,
-        subtitle = stringResource(
-            CoreCommonR.string.local_playlist_total_duration,
-            totalDurationText,
-            songCount,
-            playCountText
-        ),
-        offlineMode = offlineMode,
-        height = height,
-        metaItems = localPlaylistHeroMeta(totalDurationText, songCount, playCountText),
-        actionsRevealProgress = actionsRevealProgress,
-        actions = actions
-    )
-}
-
-@Composable
 internal fun PlaylistModernActionSheet(
     coverUrl: String?,
     offlineMode: Boolean,
@@ -362,6 +334,8 @@ internal fun PlaylistModernActionSheet(
     shape: Shape = PlaylistActionSheetShape,
     cornerGapHeight: Dp = PlaylistActionSheetCornerRadius,
     hasCustomBackground: Boolean = false,
+    /** 模组的卡片跟在操作区下面 */
+    subject: ModSubject.Collection? = null,
     content: @Composable () -> Unit
 ) {
     val visualColors = rememberPlaylistHeroVisualColors(
@@ -372,13 +346,14 @@ internal fun PlaylistModernActionSheet(
         // 平板侧栏: 操作区直接铺在头部色上, 和封面标题连成一张卡, 不再叠一层带圆角的玻璃 sheet
         val onHero = visualColors.copy(controlContent = Color.White)
         CompositionLocalProvider(LocalPlaylistHeroVisualColors provides onHero) {
-            Box(
+            Column(
                 modifier = modifier
                     .fillMaxWidth()
                     .background(visualColors.background)
                     .padding(bottom = 10.dp)
             ) {
                 content()
+                ModSubjectCards(subject, offlineMode = offlineMode)
             }
         }
         return
@@ -409,8 +384,9 @@ internal fun PlaylistModernActionSheet(
                 sampleBackdrop = hasCustomBackground
             ) {
                 Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    Box(modifier = Modifier.widthIn(max = PlaylistWideContentMaxWidth).fillMaxWidth()) {
+                    Column(modifier = Modifier.widthIn(max = PlaylistWideContentMaxWidth).fillMaxWidth()) {
                         content()
+                        ModSubjectCards(subject, inset = 20.dp, offlineMode = offlineMode)
                     }
                 }
             }
@@ -801,7 +777,8 @@ internal fun playlistRepeatModeIcon(repeatMode: Int): ImageVector =
     if (repeatMode == Player.REPEAT_MODE_ONE) Icons.Filled.RepeatOne else Icons.Outlined.Repeat
 
 private fun resolvePlaylistContentColor(backgroundColor: Color): Color {
-    return if (ColorUtils.calculateLuminance(backgroundColor.toArgb()) > 0.48) {
+    // 再亮一点，白字的对比度就不到 3 了，深色主题里的浅粉、浅蓝都要用黑字
+    return if (ColorUtils.calculateLuminance(backgroundColor.toArgb()) > 0.3) {
         Color.Black
     } else {
         Color.White

@@ -8,8 +8,11 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlaybackFailureAdvanceAction
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.ModRecovery
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -55,6 +58,57 @@ class PlaybackFailureRecoveryOwnerTest {
             assertTrue(port.reportedFailures.isEmpty())
             assertEquals(0, port.stopCount)
         }
+    }
+
+    @Test
+    fun `a mod decides whether to retry, skip or stop, and only for the song it was asked about`() {
+        fun decided(answer: ModRecovery, change: FakePort.() -> Unit = {}): FakePort {
+            val port = FakePort()
+            port.modAnswer = { decide ->
+                port.change()
+                decide(answer)
+            }
+            PlaybackFailureRecoveryOwner(port).onResolutionFailure(10L, PlaybackResolutionFailure.LOGIN_REQUIRED, PlaybackCommandSource.LOCAL)
+            assertEquals(listOf(ModFailure.Login), port.askedAbout)
+            return port
+        }
+
+        val retried = decided(ModRecovery.Retry)
+        assertEquals(1 to 0, retried.retries to retried.advances.size)
+        assertEquals("the budget still counts it", 1, retried.failureCount)
+        assertEquals(1, decided(ModRecovery.Skip).advances.size)
+        assertEquals(1, decided(ModRecovery.Stop).stopCount)
+        for (answer in ModRecovery.entries) {
+            val late = decided(answer) { requestToken = 11L }
+            assertEquals(listOf(0, 0, 0), listOf(late.retries, late.advances.size, late.stopCount))
+        }
+    }
+
+    @Test
+    fun `mods hear why a song could not be played, in the words of its source`() {
+        fun told(reason: String?, failure: PlaybackResolutionFailure = PlaybackResolutionFailure.URL_UNAVAILABLE, stops: Boolean = false): FakePort {
+            val limit = reason?.let { PlaybackLimit(PlaybackLimit.Kind.Refused, it, "words") }
+            val port = FakePort()
+            PlaybackFailureRecoveryOwner(port).onResolutionFailure(10L, failure, PlaybackCommandSource.LOCAL, limit, stops)
+            assertEquals("told once", listOf(limit), port.told.map { it.second })
+            return port
+        }
+        assertEquals(ModFailure.Login, told("login").told.single().first)
+        assertEquals("a word only the mod knows", ModFailure.Unavailable, told("member").told.single().first)
+        assertEquals(ModFailure.Login, told(null, PlaybackResolutionFailure.LOGIN_REQUIRED).told.single().first)
+        val stopped = told("member", stops = true)
+        assertEquals("the mod said it ends here", listOf(1, 0, 0), listOf(stopped.stopCount, stopped.advances.size, stopped.askedAbout.size))
+    }
+
+    @Test
+    fun `a limited song a mod skipped is still reported with its reason`() {
+        val limit = PlaybackLimit(PlaybackLimit.Kind.Preview)
+        val port = FakePort()
+        PlaybackFailureRecoveryOwner(port).onRefused(10L, PlaybackCommandSource.LOCAL, wholeQueue = false, limit)
+        assertEquals(listOf(ModFailure.Unavailable to limit), port.told)
+        assertEquals(1, port.advances.size)
+        PlaybackFailureRecoveryOwner(port).onRefused(10L, PlaybackCommandSource.LOCAL, wholeQueue = false)
+        assertEquals("a refusal of the user's own mod is no failure", 1, port.told.size)
     }
 
     @Test
@@ -256,6 +310,26 @@ class PlaybackFailureRecoveryOwnerTest {
             if (networkHold) holds += reason
             return networkHold
         }
+        var modAnswer: (((ModRecovery) -> Unit) -> Unit)? = null
+        val askedAbout = mutableListOf<ModFailure>()
+        var retries = 0
+
+        val told = mutableListOf<Pair<ModFailure, PlaybackLimit?>>()
+
+        override fun tellMods(failure: ModFailure, limit: PlaybackLimit?) {
+            told += failure to limit
+        }
+
+        override fun askMods(failure: ModFailure, decide: (ModRecovery) -> Unit): Boolean {
+            askedAbout += failure
+            modAnswer?.invoke(decide)
+            return modAnswer != null
+        }
+
+        override fun retryCurrent(commandSource: PlaybackCommandSource) {
+            retries++
+        }
+
         var failureCount = 0
         var stopCount = 0
         var playlistSize = 2

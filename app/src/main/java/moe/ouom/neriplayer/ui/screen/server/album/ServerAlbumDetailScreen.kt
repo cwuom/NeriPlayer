@@ -8,6 +8,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
+import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerAlbumDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.server.isSameCollection
 
@@ -31,11 +32,13 @@ fun ServerAlbumDetailScreen(
             songs = songs,
             loading = state.loading,
             error = state.error?.let { stringResource(it) },
-            onRetry = vm::retry
+            onRetry = vm::retry,
+            subject = album.modSubject(),
+            serverAlbum = album
         ),
         onBack, onSongClick, offlineMode
     )
 }
 
 internal fun serverAlbumDetailKey(album: ServerAlbum): String =
-    "server-${if (album.playlist) "playlist" else "album"}:${album.profileId.length}:${album.profileId}${album.id}"
+    "server-${album.kind.name.lowercase()}:${album.profileId.length}:${album.profileId}${album.id}"

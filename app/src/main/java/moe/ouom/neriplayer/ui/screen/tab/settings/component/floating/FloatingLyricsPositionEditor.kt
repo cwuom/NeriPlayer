@@ -154,7 +154,7 @@ internal fun FloatingLyricsPositionEditor(
                 // 悬浮窗按应用 resources 的密度换算尺寸，不受应用内 UI 缩放影响，画布要和它一致
                 CompositionLocalProvider(LocalDensity provides overlayDensity) {
                     PositionCanvas(
-                        preferences = draft,
+                        preferences = draft.copy(lineSpacingScale = preferences.lineSpacingScale),
                         landscape = landscape,
                         screenWidthPx = screenWidthPx,
                         screenHeightPx = screenHeightPx,

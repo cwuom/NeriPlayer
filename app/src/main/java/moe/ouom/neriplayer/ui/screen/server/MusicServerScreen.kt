@@ -6,26 +6,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -35,32 +27,24 @@ import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
-import moe.ouom.neriplayer.ui.component.overlay.SheetNavigationEventBridge
-import moe.ouom.neriplayer.ui.component.overlay.SheetNavigationEventForwarding
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
-import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
-import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
-import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
-import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
-import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
+import moe.ouom.neriplayer.ui.screen.server.playlist.ServerCategoryOption
+import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerLibraryActions
+import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerSongFavorites
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
+import moe.ouom.neriplayer.ui.viewmodel.server.hasCategoryOption
 import moe.ouom.neriplayer.ui.viewmodel.server.isEmpty
 import moe.ouom.neriplayer.ui.viewmodel.server.musicServerListItemKeys
 import moe.ouom.neriplayer.ui.viewmodel.server.musicServerListPositionKey
@@ -82,8 +66,6 @@ fun MusicServerScreen(
     val playing by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
     val queue by PlayerManager.currentQueueFlow.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val resources = LocalResources.current
-    val scope = rememberStorageSafeScope()
     val keyboard = LocalSoftwareKeyboardController.current
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()
@@ -116,9 +98,15 @@ fun MusicServerScreen(
     val listState = if (selectionMode) selectionListState else browserListState
     SideEffect { onListStateAvailable(listState) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
-    var busyFavorites by remember { mutableStateOf(emptySet<String>()) }
     var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberStorageSafeScope()
+    val libraryActions = rememberServerLibraryActions(snackbar)
+    val songFavorites = rememberServerSongFavorites(repository, snackbar)
+    val similarSongs = rememberServerSimilarSongs(snackbar)
+    val session = rememberServerSession(snackbar)
+    val playStation = rememberServerStationPlayer(snackbar)
+    val sessionMenu: @Composable () -> Unit = { state.profileId?.let { ServerSessionMenu(it, session) } }
     val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
     var showDownloadManager by remember { mutableStateOf(false) }
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
@@ -159,28 +147,6 @@ fun MusicServerScreen(
         val key = song.stableKey()
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
         enterSelection(song)
-    }
-    fun toggleFavorite(song: SongItem) {
-        val key = song.stableKey()
-        if (key in busyFavorites) return
-        busyFavorites = busyFavorites + key
-        scope.launchLocalPlaylistMutation(
-            operation = "toggleServerSongFavorite",
-            onResult = { result ->
-                busyFavorites = busyFavorites - key
-                scope.launch {
-                    snackbar.showNeriSnackbar(resources.getString(result.fold(
-                        onSuccess = { added -> if (added) CoreCommonR.string.favorite_added else CoreCommonR.string.favorite_removed },
-                        onFailure = { CoreCommonR.string.server_action_failed }
-                    )))
-                }
-            }
-        ) {
-            val wasFavorite = FavoritesPlaylist.firstOrNull(repository.playlists.value, context)
-                ?.songs?.any { it.sameIdentityAs(song) } == true
-            if (wasFavorite) repository.removeFromFavorites(song) else repository.addToFavorites(song)
-            !wasFavorite
-        }
     }
     BackHandler(selectionMode || state.query.isNotBlank()) {
         if (selectionMode) exitSelection() else vm.back()
@@ -233,7 +199,7 @@ fun MusicServerScreen(
                         refreshing = state.loading || state.accountsLoading,
                         canRefresh = state.profileId != null, onRefresh = vm::refresh,
                         onDownloads = { showDownloadManager = true },
-                        onBack = null
+                        onBack = null, menu = sessionMenu
                     )
                 }
                 if (!selectionMode) item(key = "profiles") {
@@ -244,7 +210,7 @@ fun MusicServerScreen(
                             refreshing = state.loading || state.accountsLoading,
                             canRefresh = state.profileId != null,
                             onRefresh = vm::refresh,
-                            onDownloads = { showDownloadManager = true }
+                            onDownloads = { showDownloadManager = true }, menu = sessionMenu
                         )
                     }
                 }
@@ -282,6 +248,9 @@ fun MusicServerScreen(
                         Text(stringResource(CoreCommonR.string.server_search_results, state.query),
                             Modifier.padding(vertical = 12.dp), style = MaterialTheme.typography.titleMedium)
                     }
+                    if (!selectionMode && state.hasCategoryOption) item(key = "category-option") {
+                        ServerCategoryOption(state, libraryActions, vm::setCategory)
+                    }
                     when (state.category) {
                         ServerLibraryCategory.SONGS, ServerLibraryCategory.FAVORITES -> {
                             if (!selectionMode) item(key = "song-actions") {
@@ -297,26 +266,33 @@ fun MusicServerScreen(
                                 val key = song.stableKey()
                                 MusicServerSongRow(
                                     song, index + 1, currentSong?.sameIdentityAs(song) == true, playing,
-                                    key in favoriteKeys, key in busyFavorites, selectionMode, key in selectedKeys,
+                                    key in favoriteKeys, key in songFavorites.busyKeys, selectionMode, key in selectedKeys,
                                     downloaded = key in downloadedKeys,
                                     onClick = { PlayerManager.playPlaylist(songs, index) }, onSelect = { select(song) },
-                                    onFavorite = { toggleFavorite(song) }, onAddToPlaylist = { exportSongs = listOf(song) },
+                                    onFavorite = { songFavorites.toggle(song) }, onAddToPlaylist = { exportSongs = listOf(song) },
                                     onPlayNext = { PlayerManager.addToQueueNext(song) }, onAddToQueue = { PlayerManager.addToQueueEnd(song) },
-                                    onDownload = { downloadSongs(listOf(song)) },
+                                    onDownload = { downloadSongs(listOf(song)) }, onPlaySimilar = { similarSongs.play(song) },
+                                    onShare = { session.share(song) },
                                     offlineMode = offlineMode,
                                     downloadPresenceVersion = downloadPresenceVersion
                                 )
                             }
                         }
-                        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS -> items(state.albums, key = { "album:${it.id}" }) { album ->
+                        ServerLibraryCategory.RADIO -> itemsIndexed(songs, key = { _, song -> "station:${song.stableKey()}" }) { index, station ->
+                            ServerStationRow(station, currentSong?.sameIdentityAs(station) == true, playing, offlineMode) {
+                                playStation(songs, index)
+                            }
+                        }
+                        ServerLibraryCategory.ALBUMS, ServerLibraryCategory.PLAYLISTS, ServerLibraryCategory.GENRES,
+                        ServerLibraryCategory.FAVORITE_ALBUMS -> items(state.albums, key = { "album:${it.id}" }) { album ->
                             ServerAlbumRow(album, offlineMode = offlineMode) { onAlbumClick(album) }
                         }
-                        ServerLibraryCategory.ARTISTS -> items(state.artists, key = { "artist:${it.id}" }) { artist ->
+                        ServerLibraryCategory.ARTISTS, ServerLibraryCategory.FAVORITE_ARTISTS -> items(state.artists, key = { "artist:${it.id}" }) { artist ->
                             ServerArtistRow(artist, offlineMode = offlineMode) { onArtistClick(artist) }
                         }
                     }
                     if (!state.loading && state.error == null && state.isEmpty(songs.size)) item(key = "empty") {
-                        ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
+                        ServerBrowseMessage(stringResource(serverEmptyMessage(state)))
                     }
                 }
             }
@@ -328,73 +304,6 @@ fun MusicServerScreen(
         BatchDownloadManagerSheet(downloadTasks = tasks, onDismiss = { showDownloadManager = false })
     }
     exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-        PlaylistExportSheet(
-            title = stringResource(CoreCommonR.string.playlist_add_to),
-            playlists = playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) }, selectedCount = snapshot.size,
-            onDismissRequest = { exportSongs = null }, createActionLabel = stringResource(CoreCommonR.string.playlist_create_and_add),
-            confirmationTitle = stringResource(CoreCommonR.string.server_add_playlist_confirm_title),
-            confirmationMessage = { name -> resources.getQuantityString(
-                CoreCommonR.plurals.server_add_playlist_confirm_message, snapshot.size, snapshot.size, name
-            ) },
-            confirmActionLabel = stringResource(CoreCommonR.string.server_add_playlist_confirm_action),
-            onCreateAndExport = { name -> scope.launchLocalPlaylistMutation(
-                operation = "createPlaylistFromServer",
-                onResult = { scope.showPlaylistBatchExportCreatedResult(context, snackbar, repository, it) }
-            ) { repository.createPlaylistWithSongs(name, snapshot) } },
-            onExportToPlaylist = { playlist -> scope.launchLocalPlaylistMutation(
-                operation = "addServerSongsToPlaylist",
-                onResult = { scope.showPlaylistBatchExportAddedResult(context, snackbar, repository, playlist.id, playlist.name, it) }
-            ) { repository.addSongsToPlaylistWithResult(playlist.id, snapshot) } }
-        )
-    }
-}
-
-@Composable
-fun MusicServerEntry() {
-    val entry = rememberMusicServerEntryState()
-    val stateHolder = rememberSaveableStateHolder()
-    MiuixSettingsTextButton(onClick = { entry.opened = true }) { Text(stringResource(CoreCommonR.string.server_my_music)) }
-    if (entry.opened) {
-        val backBridge = remember { SheetNavigationEventBridge() }
-        DisposableEffect(backBridge) { onDispose(backBridge::dispose) }
-        CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides backBridge) {
-            Dialog(onDismissRequest = entry::close,
-                properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-                SheetNavigationEventForwarding(backBridge)
-                MusicServerDialogSystemBars()
-                BackHandler(onBack = entry::back)
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val selectedAlbum = entry.album
-                    val selectedArtist = entry.artist
-                    if (selectedAlbum != null) {
-                        BackHandler(onBack = entry::back)
-                        CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
-                            Box(Modifier.navigationBarsPadding()) {
-                                ServerAlbumDetailScreen(selectedAlbum, onBack = entry::back,
-                                    onSongClick = { songs, index -> PlayerManager.playPlaylist(songs, index) })
-                            }
-                        }
-                    } else if (selectedArtist != null) {
-                        BackHandler(onBack = entry::back)
-                        CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
-                            Box(Modifier.navigationBarsPadding()) {
-                                stateHolder.SaveableStateProvider(serverArtistDetailKey(selectedArtist)) {
-                                    ServerArtistDetailScreen(selectedArtist, onBack = entry::back, onAlbumClick = { entry.album = it })
-                                }
-                            }
-                        }
-                    } else Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            HapticIconButton(onClick = entry::close) {
-                                Icon(Icons.Outlined.Close, stringResource(CoreCommonR.string.server_close))
-                            }
-                        }
-                        MusicServerScreen(onAlbumClick = { entry.album = it },
-                            onArtistClick = { entry.artist = it },
-                            modifier = Modifier.weight(1f), bottomContentPadding = 0.dp)
-                    }
-                }
-            }
-        }
+        ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, libraryActions) { exportSongs = null }
     }
 }

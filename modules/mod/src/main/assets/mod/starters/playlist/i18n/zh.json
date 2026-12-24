@@ -1,0 +1,16 @@
+{
+  "add": {
+    "menu": "放进歌单…",
+    "which": "放进哪个歌单",
+    "songs": "{count} 首",
+    "done": "放好了",
+    "already": "歌单里已经有了"
+  },
+  "save": {
+    "button": "把播放队列存成歌单",
+    "empty": "播放队列是空的",
+    "count": "一共 {count} 首",
+    "name": "歌单名",
+    "done": "存好了"
+  }
+}

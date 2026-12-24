@@ -1,0 +1,13 @@
+//zh resolution 是画面大小，time 是秒数，都由应用传入。没有画东西的地方返回透明，颜色要先乘上透明度
+//en The app passes resolution, the size of the area, and time in seconds. Return transparent where nothing is drawn, and multiply colors by their alpha
+uniform float2 resolution;
+uniform float time;
+
+half4 main(float2 position) {
+    float2 uv = position / resolution;
+    //zh TODO: 换成你的图案，这里是一道慢慢移动的光
+    //en TODO: draw your own pattern, this is a slowly moving light
+    float center = 0.5 + 0.4 * sin(time * 0.5);
+    float a = smoothstep(0.25, 0.0, abs(uv.x - center)) * 0.5;
+    return half4(a, a, a, a);
+}

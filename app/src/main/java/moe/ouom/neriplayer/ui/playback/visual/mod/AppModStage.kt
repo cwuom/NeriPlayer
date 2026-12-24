@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.mod.authoring.LookProblem
 import moe.ouom.neriplayer.mod.authoring.ModStage
 import moe.ouom.neriplayer.mod.authoring.StageLight
 import moe.ouom.neriplayer.mod.authoring.StagePicture
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.mod.manifest.ModIcon
 import moe.ouom.neriplayer.mod.manifest.ModScheduledLayer
@@ -30,7 +31,7 @@ import moe.ouom.neriplayer.mod.ui.TextOverrides
 internal class AppModStage(private val context: Context, private val manager: ModManager) : ModStage {
     override suspend fun problems(mod: InstalledMod): List<LookProblem> = withContext(Dispatchers.Default) {
         val ui = mod.contributions.ui
-        val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme)
+        val always = ModScheduledLayer(emptyList(), ui.background, ui.effects, ui.texts, ui.icons, ui.theme, ui.coverMotion)
         val looks = listOf(always) + ui.schedule
         val shaders = looks.flatMap { look ->
             look.effects.toList() + listOfNotNull(
@@ -39,21 +40,25 @@ internal class AppModStage(private val context: Context, private val manager: Mo
         }
         val icons = looks.flatMap { look -> look.icons.map { "icon ${it.key}" to it.value } } +
             mod.contributions.menu.mapNotNull { item -> item.icon?.let { "icon of menu item ${item.id}" to it } }
-        shaders.distinct().flatMap { (id, effect) -> shaderProblems(id, effect) } +
+        shaders.distinct().flatMap { (id, effect) -> shaderProblems(mod.id, id, effect) } +
             icons.mapNotNull { (name, icon) -> iconProblem(name, icon) } +
             textProblems(looks.flatMap { look -> look.texts.values.flatMap { it.entries } }.map { it.key to it.value }.distinct())
     }
 
-    private fun shaderProblems(id: String, effect: ModEffect): List<LookProblem> {
+    private fun shaderProblems(modId: String, id: String, effect: ModEffect): List<LookProblem> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return emptyList()
         try {
-            ModShader(effect)
+            ModCrashWatch.compiling(modId) { ModShader(effect) }
         } catch (error: IllegalArgumentException) {
             return listOf(LookProblem("effect $id does not compile: ${error.message.orEmpty().trim()}", effect.shader))
         }
         val declared = ShaderUniforms(effect.shader)
         val usable = declared.values(effect.uniforms)
-        return effect.uniforms.orEmpty().keys.filterNot(usable::containsKey).map { name ->
+        val offered = setOfNotNull(ModLiveTextures.SPECTRUM, ModLiveTextures.WAVEFORM, "image".takeIf { effect.slot == ModEffect.SLOT_COVER })
+        val unknown = (declared.inputs - offered).map { name ->
+            LookProblem("effect $id: the app has no input called $name, use one of ${offered.joinToString()}", effect.shader)
+        }
+        return unknown + effect.uniforms.orEmpty().keys.filterNot(usable::containsKey).map { name ->
             val reason = if (declared.declares(name)) "does not have the type or size that the shader declares" else "is not declared in the shader"
             LookProblem("effect $id: the uniform $name $reason, so it is ignored", effect.shader)
         }
@@ -114,7 +119,7 @@ internal class AppModStage(private val context: Context, private val manager: Mo
             // 记上以后才取消的话，不撤掉这一笔，下次打开应用时会以为是它弄崩的
             withContext(NonCancellable) { effects.filterTo(begun) { manager.beginEffectTrial(it) } }
             currentCoroutineContext().ensureActive()
-            return ModSketch(look, light, begun).draw()
+            return ModCrashWatch.compiling(mod.id) { ModSketch(look, light, begun).draw() }
         } finally {
             begun.forEach { manager.finishEffectTrial(it, passed = false) }
         }

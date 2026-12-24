@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.mod.store.ModHalt
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
@@ -108,6 +109,7 @@ internal fun ModListRow(mod: InstalledMod, onEnabledChange: (Boolean) -> Unit, o
     leading = { ModAvatar(mod.manifest, 44.dp) },
     below = {
         when {
+            mod.halt == ModHalt.Crashed -> ModTag(stringResource(CoreCommonR.string.mod_status_crashed), warning = true)
             mod.halt != null -> ModTag(stringResource(CoreCommonR.string.mod_status_halted), warning = true)
             mod.edited -> ModTag(stringResource(CoreCommonR.string.mod_edited))
             !mod.bundled -> ModCapabilityIcons(mod)

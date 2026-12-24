@@ -11,9 +11,18 @@ neri.has
 neri.on
 neri.hook
 neri.source
+neri.source.refused
 neri.menu
+neri.gesture
 neri.http
 neri.http.fetch
+neri.t
+neri.assets
+neri.assets.list
+neri.assets.has
+neri.assets.text
+neri.assets.json
+neri.assets.bytes
 neri.storage
 neri.storage.get
 neri.storage.set
@@ -24,12 +33,17 @@ neri.settings.get
 neri.settings.all
 neri.settings.onChange
 neri.settings.onClick
+neri.settings.request
+neri.permissions
+neri.permissions.state
+neri.permissions.request
 neri.account
 neri.account.session
 neri.account.state
 neri.account.renew
 neri.account.use
 neri.account.expired
+neri.account.update
 neri.platform
 neri.platform.list
 neri.platform.playlists
@@ -40,6 +54,12 @@ neri.platform.create
 neri.platform.add
 neri.platform.remove
 neri.platform.setLiked
+neri.platform.offers
+neri.platform.collections
+neri.platform.tracks
+neri.platform.songsOf
+neri.platform.song
+neri.platform.lyrics
 neri.songs
 neri.songs.closest
 neri.every
@@ -64,6 +84,15 @@ neri.player.setSpeed
 neri.player.playSongs
 neri.player.enqueue
 neri.player.skipTo
+neri.audio
+neri.audio.chain
+neri.audio.set
+neri.audio.clear
+neri.audio.state
+neri.audio.listen
+neri.audio.listenState
+neri.player.volume
+neri.player.setVolume
 neri.library
 neri.library.playlists
 neri.library.songs
@@ -72,18 +101,54 @@ neri.library.setFavorite
 neri.library.create
 neri.library.add
 neri.library.remove
+neri.library.rename
+neri.library.reorder
+neri.library.delete
+neri.library.saved
+neri.library.isSaved
+neri.library.savedSongs
+neri.library.save
+neri.library.unsave
+neri.history
+neri.history.summary
+neri.history.records
+neri.history.songs
+neri.history.artists
+neri.history.albums
+neri.history.days
+neri.history.of
+neri.downloads
+neri.downloads.list
+neri.downloads.has
+neri.downloads.start
+neri.downloads.delete
+neri.collect
 neri.ui
 neri.ui.toast
+neri.ui.snackbar
 neri.ui.dialog
+neri.ui.progress
 neri.ui.copy
 neri.ui.open
 neri.ui.share
+neri.ui.vibrate
+neri.ui.haptics
+neri.ui.sound
+neri.ui.show
 neri.ui.background
 neri.ui.effect
+neri.ui.coverMotion
 neri.ui.text
 neri.ui.icon
 neri.ui.theme
 neri.ui.schedule
+neri.ui.page
+neri.ui.openPage
+neri.ui.button
+neri.ui.tab
+neri.ui.home
+neri.ui.homeSections
+neri.ui.card
 neri.crypto
 neri.crypto.md5
 neri.crypto.sha1
@@ -114,6 +179,17 @@ feature library.changed
 feature library.favorite
 feature download.finished
 feature settings.changed
+feature player.error
+feature player.seeked
+feature player.mode
+feature player.quality
+feature output.changed
+feature volume.changed
+feature timer.changed
+feature network.changed
+feature power.changed
+feature app.visible
+feature app.theme
 feature playback.resolve
 feature lyrics.load
 feature search.results
@@ -126,20 +202,52 @@ feature recommend.results
 feature metadata.load
 feature cover.load
 feature download.before
+feature queue.ending
+feature player.recover
+feature playback.quality
+feature history.record
+feature notification.text
+feature share.text
+feature download.tags
 feature source.search
 feature source.url
 feature source.lyric
 feature source.playlists
 feature source.playlist
 feature source.explore
+feature source.suggest
+feature source.exploreMore
+feature source.home
+feature source.artist
+feature source.artistItems
+feature source.album
+feature source.searchKinds
+feature source.tags
+feature songs.badges
 feature source.create
 feature source.add
 feature source.remove
+feature source.rename
+feature source.delete
+feature source.like
+feature source.liked
+feature source.save
+feature source.savedAlbums
+feature source.savedArtists
+feature source.comments
+feature source.comment
+feature source.likeComment
+feature source.link
+feature source.open
+feature source.similar
+feature source.radio
+feature source.played
 feature source.login
 feature source.login.qr
 feature source.login.web
 feature source.login.refresh
 feature account.renew
+feature account.update
 feature platform
 feature songs.closest
 feature every
@@ -149,9 +257,14 @@ feature ui.effect
 feature ui.text
 feature ui.icon
 feature ui.theme
+feature ui.coverMotion
 feature ui.schedule
 feature ui.toast
+feature ui.snackbar
 feature ui.dialog
+feature ui.dialog.blocks
+feature ui.sheet
+feature ui.progress
 feature ui.share
 feature http
 feature storage
@@ -160,12 +273,61 @@ feature settings.button
 feature player.control
 feature player.queue
 feature player.lyrics
+feature audio.listen
 feature library
+feature library.edit
+feature library.saved
+feature history
+feature downloads
+feature collect
+feature platform.collections
+feature permissions
+feature settings.request
+feature ui.vibrate
+feature ui.sound
+feature player.volume
 feature crypto
 feature bytes
 feature zlib
 feature url
 feature server
+feature gesture
+feature ui.show
+feature ui.page
+feature ui.blocks
+feature ui.button
+feature ui.tab
+feature ui.home
+feature ui.homeSections
+feature ui.card
+feature menu.targets
+feature audio.chain
+feature audio.gain
+feature audio.peak
+feature audio.lowshelf
+feature audio.highshelf
+feature audio.lowpass
+feature audio.highpass
+feature audio.bandpass
+feature audio.notch
+feature audio.delay
+feature audio.chorus
+feature audio.reverb
+feature audio.compressor
+feature audio.limiter
+feature audio.saturation
+feature audio.tremolo
+feature audio.width
+feature audio.balance
+feature audio.pan
+feature audio.channels
+feature audio.crossfeed
+feature playback.limited
+feature source.refused
+feature source.qualities
+feature packages
+feature assets
+feature t
 
 permission network
 permission network.lan
@@ -173,8 +335,10 @@ permission storage
 permission source
 permission account
 permission player.read
+permission audio.read
 permission player.control
 permission playback.modify
+permission audio.effects
 permission lyrics.modify
 permission search.modify
 permission lists.modify
@@ -195,6 +359,18 @@ permission ui.effect
 permission ui.icon
 permission ui.theme
 permission ui.text
+permission history.read
+permission downloads.read
+permission downloads.write
+permission ui.vibrate
+permission ui.sound
+permission player.volume
+permission device.state
+permission history.modify
+permission ui.gesture
+permission ui.page
+permission ui.bar
+permission ui.home
 
 setting switch
 setting select

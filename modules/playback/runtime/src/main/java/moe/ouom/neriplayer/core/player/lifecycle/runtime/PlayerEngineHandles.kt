@@ -19,13 +19,13 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
 import moe.ouom.neriplayer.core.player.lifecycle.PlaybackMediaCacheOwner
+import moe.ouom.neriplayer.core.player.lifecycle.fitsWithoutEviction
 import moe.ouom.neriplayer.core.player.lifecycle.initializationIgnoreReason
 import moe.ouom.neriplayer.core.player.lifecycle.migrateRetainedMediaCacheResources
 import moe.ouom.neriplayer.core.player.lifecycle.prepareStoredMediaCacheIdentities
 import moe.ouom.neriplayer.core.player.lifecycle.storedAudioDirectories
 import moe.ouom.neriplayer.core.player.lifecycle.withStoredAudioCaches
 import moe.ouom.neriplayer.data.local.storage.source.PlaybackMediaCacheStorage
-import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
 
 /**
  * 播放引擎句柄：Application、ExoPlayer、媒体缓存与 HTTP 数据源工厂
@@ -264,8 +264,7 @@ internal class PlayerEngineHandles(
             withStoredAudioCaches(application, primary, activeDirectory) { legacy ->
                 if (legacy !== primary) {
                     val result = migrateRetainedMediaCacheResources(primary, legacy, canImportResource = { length ->
-                        val limit = owner.maxCacheSize
-                        limit == CacheSizePolicy.UNLIMITED_CACHE_SIZE_BYTES || (limit > 0L && length <= limit)
+                        fitsWithoutEviction(owner.maxCacheSize, primary.cacheSpace, length)
                     }) {
                         isActive && owner.canWriteCache && playbackMediaCacheOwner === owner && cache === primary
                     }

@@ -36,7 +36,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         Accounts,
         "manual:netease_login", "manual:bili_login", "manual:youtube_login", "favorite_target",
         "netease_playlist_sync_enabled", "netease_play_history_sync_enabled",
-        "bili_play_history_sync_enabled", "server_play_history_sync_enabled"
+        "bili_play_history_sync_enabled", "server_play_history_sync_enabled", "server_favorite_sync_enabled"
     ),
 
     BackupFiles(
@@ -90,7 +90,8 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     LyricsAppearance(
         Lyrics,
         "show_lyric_translation", "lyric_translation_use_phonetic", "advanced_lyrics_enabled",
-        "lyric_blur_enabled", "nowplaying_cover_lyric_font_scale", "nowplaying_cover_translation_font_scale",
+        "lyric_blur_enabled", "lyric_line_spacing_scale",
+        "nowplaying_cover_lyric_font_scale", "nowplaying_cover_translation_font_scale",
         "lyrics_page_lyric_font_scale", "lyrics_page_translation_font_scale"
     ),
     LyricsSource(

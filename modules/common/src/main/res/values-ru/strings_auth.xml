@@ -143,6 +143,11 @@
     <string name="settings_play_history_sync_server_desc">Учитывает треки после 30 секунд или по окончании</string>
     <string name="settings_play_history_sync_sign_in_required">Войдите на платформу, чтобы включить</string>
     <string name="settings_play_history_sync_server_required">Добавьте и включите музыкальный сервер</string>
+    <string name="settings_server_favorite_sync">Синхронизация избранного с сервером</string>
+    <string name="settings_server_favorite_sync_desc">«Моя любимая музыка» и избранное на сервере остаются одинаковыми: изменение на одной стороне повторяется на другой. Песни из других источников не меняются</string>
+    <string name="settings_server_favorite_sync_running">Синхронизация избранного…</string>
+    <string name="settings_server_favorite_sync_failed">Последняя синхронизация не удалась. Повтор — при следующем открытии приложения или изменении избранного.</string>
+    <string name="settings_server_favorite_sync_held">На сервере сразу много песен лишилось отметки, поэтому здесь сохранены все. Чтобы отметить их снова, выключите и включите этот переключатель. Если они не нужны, уберите их из избранного здесь.</string>
     <string name="settings_netease_playlist_sync">Синхронизация плейлистов NetEase</string>
     <string name="settings_netease_playlist_sync_desc">Также добавляет и убирает плейлисты в избранном NetEase</string>
     <string name="netease_playlist_sync_failed">Сохранено здесь, но NetEase не подтвердил изменение</string>

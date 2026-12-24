@@ -9,19 +9,27 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.ID
 import moe.ouom.neriplayer.mod.ModTestHarness.Companion.neri
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
+import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.ModHalt
+import moe.ouom.neriplayer.mod.store.ModStore
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,6 +67,11 @@ class ModManagerTest {
         harness.install(neri("neri.ui.effect('snow', { shader: 's' })", "permission ui.effect"))
         harness.waitFor("the effect") { manager.appearance.value.layers.isNotEmpty() }
         val effect = manager.appearance.value.layers.single()
+        fun onTrial() = ModCrashWatch.cluesOf(IllegalStateException(), onMain = false).active[ModWork.Trial].orEmpty()
+        assertTrue(manager.beginEffectTrial(effect))
+        assertEquals("a crash right now would be its fault", setOf(ID), onTrial())
+        manager.finishEffectTrial(effect, passed = false)
+        harness.waitFor("the end of the trial") { onTrial().isEmpty() }
         assertTrue(manager.beginEffectTrial(effect))
         // 没有收尾就重新创建，等于应用在试运行期间退出
         val next = harness.create()
@@ -201,13 +214,73 @@ class ModManagerTest {
         assertEquals("the script on disk still matches", "old", who(harness.create()))
     }
 
+    /** 空间满了时自带模组同步不了，已经装好的还要能用，也不能让等着它们的页面一直等 */
+    @Test
+    fun modsStillWorkWhenTheBundledOnesCannotBeSynced() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        harness.waitFor("the index on disk") { folder.root.resolve("index.json").run { exists() && "Who" in readText() } }
+        // 一个文件夹既读不出来也写不进去
+        val stamp = folder.root.resolve("bundle.txt")
+        assertTrue(stamp.delete() && stamp.mkdirs())
+        val restarted = harness.create()
+        assertTrue(restarted.isLoaded)
+        // 主界面一出现就会再试一次
+        restarted.refreshLanguage()
+        assertEquals("ok", who(restarted))
+        harness.waitFor("the list for the tabs") { restarted.steadyMods.value.orEmpty().any { it.id == ID } }
+    }
+
+    /** 更新写进了磁盘，新脚本还没说自己有什么，应用就关了 */
+    @Test
+    fun aModThatNeverSaidWhatItHasIsStartedAgain() = runBlocking {
+        harness.install(neri(answers.format("ok"), "permission ui.menu"))
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val records = Json.parseToJsonElement(index.readText()).jsonArray.map { JsonObject(it.jsonObject - "contributions" - "declaredBy") }
+        assertFalse("Who" in "$records")
+        index.writeText(JsonArray(records).toString())
+        val restarted = harness.create()
+        harness.waitFor("its menu") { restarted.find(ID)?.contributions?.menu?.singleOrNull()?.title == "Who" }
+    }
+
+    /** 有些模组什么也不加，它们说过一次就够了，不能每次打开应用都启动一遍 */
+    @Test
+    fun aModThatHasNothingToSayIsNotStartedEveryTime() = runBlocking {
+        val quiet = harness.install(neri("console.log('started')"))
+        assertFalse(quiet.awaitsStart)
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && """"declaredBy":"${quiet.sha256}"""" in index.readText() }
+        assertFalse(harness.create().find(ID)!!.awaitsStart)
+        assertTrue("another version has not run yet", quiet.copy(sha256 = "2").awaitsStart)
+        assertFalse(quiet.copy(sha256 = "2", enabled = false).awaitsStart)
+    }
+
+    /** 列表读不出来时，磁盘上的脚本不能被当作没有主人的那种盖掉 */
+    @Test
+    fun nothingIsInstalledWhileTheListCannotBeRead() = runBlocking {
+        val old = neri(answers.format("old"), "permission ui.menu")
+        harness.install(old)
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() && "Who" in index.readText() }
+        val saved = index.readText()
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        val broken = harness.create()
+        assertTrue(broken.isLoaded)
+        assertThrows(IOException::class.java) {
+            runBlocking { broken.inspect(neri(answers.format("new"), "permission ui.menu")).let { broken.install(it, it.manifest.requestedPermissions) } }
+        }
+        index.deleteRecursively()
+        index.writeText(saved)
+        assertEquals("old", who(harness.create()))
+    }
+
     @Test
     fun powerLossBetweenScriptAndIndexKeepsTheOldVersion() = runBlocking {
         val (first, old, new) = listOf("first", "old", "new").map { neri(answers.format(it), "permission ui.menu") }
         harness.install(first)
         harness.install(old)
         harness.waitFor("the index on disk") { "Who" in folder.root.resolve("index.json").readText() }
-        moe.ouom.neriplayer.mod.store.ModStore(folder.root).writeScript(ID, new, installed = old)
+        ModStore(folder.root).run { writeCode(ID, ModPackage.ofScript(new), findCode(ID, ModPackage.ofScript(old).sha256)) }
         val restarted = harness.create()
         assertEquals("old", who(restarted))
         assertEquals("the version before it is still known", first, restarted.previousSource(ID))
@@ -392,10 +465,54 @@ class ModManagerTest {
             transform( buildJsonObject { put("wait", true) }, 30_000)
         }
         kotlinx.coroutines.delay(200)
-        harness.connector.died()
+        harness.connector.died(emptySet())
         assertEquals(buildJsonObject { put("wait", true) }, withTimeout(5_000) { waiting.await() })
         val answer = transform( buildJsonObject { put("wait", false) }, 5_000)
         assertEquals("ok", answer.jsonObject["lyric"].text())
+    }
+
+    /** 脚本把整个进程弄没了的时候，只算在正执行的那个头上，次数多了就停用它 */
+    @Test
+    fun aModThatKeepsCrashingTheScriptProcessIsTurnedOff() = runBlocking {
+        harness.install(neri("neri.hook('lyrics.load', () => ({ lyric: 'ok' }))", "permission lyrics.modify"))
+        repeat(3) { attempt ->
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+            harness.connector.died(setOf(ID))
+            harness.waitFor("crash ${attempt + 1}") { harness.log(ID).split("script process crashed").size > attempt + 1 }
+        }
+        harness.waitFor("halt") { manager.haltNews.value.singleOrNull()?.id == ID }
+        assertEquals(ModHalt.Faulty, manager.find(ID)?.halt)
+
+        harness.waitFor("the halt on disk") { "\"haltNews\":true" in folder.root.resolve("index.json").readText() }
+        val reopened = harness.create()
+        harness.waitFor("closing the app does not count as seen") { reopened.haltNews.value.singleOrNull()?.id == ID }
+        val shown = manager.haltNews.value
+        manager.haltsSeen(shown.map { it.copy(haltMessage = "an earlier one") })
+        manager.haltsSeen(emptyList())
+        assertEquals("only what was on the screen counts as seen", shown, manager.haltNews.value)
+        manager.haltsSeen(shown)
+        harness.waitFor("news read") { manager.haltNews.value.isEmpty() }
+        assertEquals("it stays off", ModHalt.Faulty, manager.find(ID)?.halt)
+        manager.setEnabled(ID, true)
+        assertTrue(checkNotNull(manager.find(ID)).switchedOn)
+    }
+
+    /** 说不清是谁的时候，宁可这次谁都不记，也不能让好好的模组陪着停用 */
+    @Test
+    fun nobodyIsBlamedWhenSeveralModsWereRunning() = runBlocking {
+        val hook = "neri.hook('lyrics.load', () => ({ lyric: 'ok' }))"
+        harness.install(neri(hook, "permission lyrics.modify"))
+        harness.install(neri(hook, "permission lyrics.modify").replace(ID, "com.example.second"))
+        transform(buildJsonObject { put("lyric", "") }, 5_000)
+        // 编辑器正在检查的脚本也在里面运行，它不是装着的模组
+        for (running in listOf(setOf(ID, "com.example.second"), setOf(ID, "check"))) {
+            val closed = harness.connector.closed.get()
+            harness.connector.died(running)
+            // 连接在处理途中才关掉，关掉以后重新连上又要等它处理完
+            harness.waitFor("the old process is given up") { harness.connector.closed.get() > closed }
+            assertEquals("ok", transform(buildJsonObject { put("lyric", "") }, 5_000).jsonObject["lyric"].text())
+        }
+        assertFalse("script process crashed" in harness.log(ID) + harness.log("com.example.second"))
     }
 
     /** 切歌以后，前面几首发出去的请求已经没人等了，不能把后面的名额占满 */

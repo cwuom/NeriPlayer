@@ -103,6 +103,7 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Satır ve kelime düzeyi**: Vurgulama, çeviri, transliterasyon, zaman kaydırma (offset), dokunarak atlama ve tam ekran şarkı sözleri ile LRC / YRC / TTML desteği.
 - **Otomatik kelime zamanlaması**: Yalnızca satır zamanı olan veya hiç zaman bilgisi bulunmayan Çince (Kantonca dahil), İngilizce ve Japonca sözlerde uygulama şarkıyı cihaz üzerinde dinleyip her kelimenin söylendiği anı ekleyebilir. Varsayılan olarak kapalıdır. İlk açılışta [GitHub Releases](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) üzerinden yaklaşık 9 MB model, karaoke kurulu değilse ayrıca yaklaşık 4 MB çalışma zamanı indirilir; bu dosyalar kaydedilip cihazdan içe de aktarılabilir. Sonrasında çevrimdışı çalışır ve hiçbir ses yüklenmez.
 - **Şarkı sözü zamanını her zaman kalibre et**: Otomatik kelime zamanlaması altında açıldığında, kendi kelime zamanı olan sözler de vokalle karşılaştırılır. Fark tek bir sabit kaymayla açıklanıyorsa sözler yalnızca kaydırılır; aksi halde her kelimenin zamanı yeniden hesaplanır. Özgün zamanlara istendiği an dönülebilir.
+- **Satır aralığı**: **Ayarlar → Şarkı sözleri → Sözler ve yazı tipleri** bölümünden %50–%200 arasında ayarlanır. Oynatıcı sayfası, tam ekran sözler ve yüzen sözlerde birlikte geçerlidir; yazı boyutu değişmez. Yan ada görünümünün yerleşimi sabittir ve bundan etkilenmez.
 - **CC altyazı sözleri**: Bilibili şarkıları, parça seçimi ve otomatik oluşturulan yedek ile videonun CC altyazılarını kullanabilir.
 - **Kaynaklar ve düzenleme**: Otomatik kaynak tercihi (NetEase Cloud Music / Kugou / QQ Music / LRCLIB / AMLL), ayrıca manuel eşleştirme ve düzenleme.
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.
@@ -197,8 +198,8 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - Albümlere, şarkılara ve sanatçılara göz atın ve arama yapın; bir sanatçının albümlerini görüntüleyin.
 - Mevcut oynatıcıyı, kapak görsellerini ve şarkı sözlerini kullanır.
-- Yerel favorileri, çalma listesi yönetimini ve orijinal dosya çevrimdışı indirmelerini destekler.
-- Sınırlı testlere sahip önizleme aşamasındadır; sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
+- Yerel favorileri (isteğe bağlı olarak sunucuyla eşitlenir), orijinal dosya çevrimdışı indirmelerini ve sunucunuzdaki çalma listeleri ile puanları düzenlemeyi destekler.
+- Sınırlı testlere sahip önizleme aşamasındadır; Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
 ### QQ Music
 
@@ -217,13 +218,13 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 ## Müzik sunucusuna bağlanma
 
 > [!WARNING]
-> Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Sunucuya geri yazma, Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
+> Sınırlı testlere sahip önizleme sürümüdür. Uyumluluk ve kararlılık sunucuya, kütüphaneye ve ağa göre değişiklik gösterir. Birlikte Dinle ve profil taşıma henüz bağlanmamıştır.
 
 1. **Ayarlar → Hesaplar → Müzik sunucuları** altında bir ad, adres, kullanıcı adı ve parola girin, ardından bağlantı kontrolü geçtikten sonra kaydedin.
 2. `https://music.example.com:4533/navidrome/` gibi sunucunun temel adresini kullanın. Bağlantı noktaları ve ters proxy alt yolları sorunsuz çalışır; `/app/` ve `/rest/` kısımlarını eklemeyin.
-3. **Kitaplık → Müzik sunucuları** bölümünü açın, bir profil seçin ve albümlere, şarkılara, sanatçılara, çalma listelerine ve favorilere göz atın veya arama yapın. Albümlerini görmek için bir sanatçıyı açın. Çalma listeleri kendi listelerinizi ve diğer kullanıcıların sizinle paylaştıklarını içerir; favoriler sunucuda yıldızlanan şarkılardır.
+3. **Kitaplık → Müzik sunucuları** bölümünü açın, bir profil seçin ve albümlere, şarkılara, sanatçılara, çalma listelerine, favorilere ve türlere göz atın veya arama yapın. Bir sanatçıyı açtığınızda albümleri, sunucu biliyorsa biyografisi, popüler şarkıları ve benzer sanatçılar görünür. Çalma listeleri kendi listelerinizi ve diğer kullanıcıların sizinle paylaştıklarını içerir; favoriler sunucuda yıldızlanan şarkı, albüm ve sanatçılardır; albüm ve sanatçılar kendi sayfalarından favorilere eklenebilir. Şarkı menüsündeki “Benzer şarkıları çal”, o şarkıyla başlar ve sunucunun seçtiği benzer şarkılarla sürer; bunun için sunucunun Last.fm gibi bir hizmete bağlı olması gerekir.
 4. Kategorileri değiştirmek arama sorgunuzu korur; bir albümün içinde arama yapmak yalnızca o albümü filtreler.
-5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da yerel bir çalma listesine ekleyin.
+5. Bir şarkıyı çalın veya favorilere, kuyruğa ya da bir çalma listesine ekleyin. Listeye ekleme ekranında uygulamadaki listeler ve şarkının sunucusunda değiştirebildiğiniz listeler görünür. Çalma listeleri kategorisinde sunucuda yeni liste oluşturabilir, listenin sağ üstündeki menüden adını değiştirebilir, paylaşabilir veya silebilir, şarkıları seçip kaldırabilirsiniz. Şarkı menüsündeki puan sunucuda saklanır. Bu değişiklikler hemen sunucuya yazılır ve diğer istemcilerde de görünür. Favoriler varsayılan olarak yalnızca uygulamada kalır. Favoriler kategorisinde veya **Ayarlar → Hesaplar** altında müzik sunucusu favori eşitlemesini açarsanız favorileriniz ile sunucuda yıldızlanan şarkılar aynı kalır: ilk eşitleme iki listeyi birleştirir, sonrasında bir taraftaki değişiklik diğerini de değiştirir.
 6. Şarkı sözleri önce sunucunun yapılandırılmış şarkı sözlerinden, ardından standart şarkı sözü uç noktasından gelir.
 7. Bir şarkıya uzun basın veya birkaç şarkı seçin, ardından **Download to local** (Yerele indir) seçeneğini seçin. Sunucu izin veriyorsa dosyalar orijinal biçimini korur; indirme yöneticisinde ilerleme ve yeniden denemeler yer alır.
 8. Tamamlanan indirmeler **Yerel müzik → İndirildi** altında görünür ve çevrimdışı olarak veya profili kaldırdıktan sonra bile çalınabilir kalır.
@@ -263,11 +264,14 @@ LX Music sources ve Festivals açık, diğerleri kapalı gelir, istediğinizi a�
 
 Bir güncelleme yeni izin isterse önce size sorulur.
 
+Bir modu kullanırken kapalı bir izne ihtiyaç duyarsa uygulama size sorar. İki kez reddettikten sonra "Don't ask again" (Bir daha sorma) seçeneği de çıkar. Yeniden sorulmasını isterseniz modun sayfasında "Ask again" (Yeniden sor) düğmesine dokunun.
+
 **Bir moda güvenip güvenmemek**
 
 - Yalnızca görünümü değiştiren bir modun ağ iznine ihtiyacı yoktur
 - "Any website", modun aldığı bilgiyi herhangi bir yere gönderebileceği anlamına gelir. LX betikleri yapıları gereği bunu ister, yalnızca güvendiklerinizi ekleyin
 - Modlar diğer platformlardaki oturum bilgilerinizi göremez ve telefonunuzdaki dosyaları okuyamaz. Ayrıntılar: [güvenlik notları](./mod/security_EN.md) (İngilizce)
+- Bir modun yüklendikten sonra ne yaptığını görmek için sayfasındaki **Etkinlik** bölümünü açın: bağlandığı siteler, değiştirdiği çalma listeleri ve reddedilen istekler zaman sırasıyla listelenir
 
 **Kaynakları sıralama**
 

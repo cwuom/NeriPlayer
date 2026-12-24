@@ -8,7 +8,8 @@ import javax.net.ssl.SSLException
 
 enum class SubsonicFailureKind {
     AUTHENTICATION, FORBIDDEN, NOT_FOUND, RATE_LIMITED, SERVER, NETWORK, TIMEOUT,
-    TLS, UNSUPPORTED, INVALID_RESPONSE, ACCOUNT_UNAVAILABLE, CONFIG_CHANGED
+    TLS, UNSUPPORTED, INVALID_RESPONSE, ACCOUNT_UNAVAILABLE, CONFIG_CHANGED,
+    TOO_MANY_SONGS
 }
 
 /** Safe fields only: no authenticated URL, response text or underlying transport cause. */

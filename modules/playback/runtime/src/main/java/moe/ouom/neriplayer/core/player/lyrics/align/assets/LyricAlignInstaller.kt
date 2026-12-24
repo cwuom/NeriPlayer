@@ -56,6 +56,8 @@ internal class LyricAlignInstaller(
 ) {
     val supported: Boolean get() = abi != null
 
+    fun clearLeftoverImports() = files.clearLeftoverImports()
+
     /** 没有装齐时返回 null */
     fun installed(): LyricAlignAssets? {
         val manifest = storedManifest() ?: return null

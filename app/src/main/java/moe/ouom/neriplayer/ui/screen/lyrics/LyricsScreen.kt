@@ -150,6 +150,7 @@ import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.ui.component.playback.SleepTimerSheet
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsEnterTransition
@@ -174,6 +175,10 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFligh
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingLyricsCoverFlightRow
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
+import moe.ouom.neriplayer.ui.playback.gesture.modGestures
+import moe.ouom.neriplayer.ui.playback.gesture.modLyricHold
+import moe.ouom.neriplayer.ui.playback.gesture.modLyricTap
+import moe.ouom.neriplayer.mod.manifest.GestureArea
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalSharedTransitionApi::class)
 @Composable
@@ -720,7 +725,7 @@ fun LyricsScreen(
                 isPlaybackWaiting = isPlaybackWaiting,
                 playbackSpeed = lyricsPlaybackSoundState.speed,
                 onSeekTo = onSeekTo,
-                seekEnabled = progressSeekEnabled && lanControls.permissions.seek,
+                seekEnabled = progressSeekEnabled && lanControls.permissions.seek && currentSong?.isServerRadio() != true,
                 onPreviewPositionChange = { previewPositionOverrideMs = it },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -919,11 +924,14 @@ internal fun LyricsContentPane(
     }
     val effectiveRawTranslatedLyrics = if (usePhoneticTranslation) null else rawTranslatedLyrics
 
+    val gestureModifier = Modifier.fillMaxSize().modGestures(GestureArea.Lyrics)
+    val longClick = modLyricHold(onLyricLongClick)
+    val seekTo = modLyricTap(onSeekTo)
     if (advancedLyricsEnabled) {
         AdvancedLyricsView(
             lyrics = lyrics,
             currentTimeMs = effectiveLyricTimeMs,
-            modifier = Modifier.fillMaxSize(),
+            modifier = gestureModifier,
             textColor = textColor,
             lyricFontScale = lyricFontScale,
             translationFontScale = translationFontScale,
@@ -946,8 +954,8 @@ internal fun LyricsContentPane(
             topFadeLength = viewport?.topFadeLength ?: if (useTabletLayout) 132.dp else 80.dp,
             bottomFadeLength = viewport?.bottomFadeLength ?: if (useTabletLayout) 220.dp else 196.dp,
             bottomContentInset = viewport?.bottomContentInset ?: if (useTabletLayout) 40.dp else 0.dp,
-            onLyricLongClick = onLyricLongClick,
-            onSeekTo = onSeekTo
+            onLyricLongClick = longClick,
+            onSeekTo = seekTo
         )
         return
     }
@@ -957,7 +965,7 @@ internal fun LyricsContentPane(
         lyrics = plainLyrics,
         bilingualDisplayEnabled = bilingualDisplayEnabled,
         currentTimeMs = effectiveLyricTimeMs,
-        modifier = Modifier.fillMaxSize(),
+        modifier = gestureModifier,
         textColor = textColor,
         fontSize = scaledLyricFontSize(viewport?.baseFontSizeSp ?: 20f, lyricFontScale).sp,
         centerPadding = 24.dp,
@@ -972,9 +980,9 @@ internal fun LyricsContentPane(
         lyricBlurEnabled = lyricBlurEnabled,
         lyricBlurAmount = lyricBlurAmount,
         onLyricClick = { lyricEntry ->
-            onSeekTo(lyricEntry.startTimeMs)
+            seekTo(lyricEntry.startTimeMs)
         },
-        onLyricLongClick = onLyricLongClick,
+        onLyricLongClick = longClick,
         translatedLyrics = if (showLyricTranslation) effectivePlainTranslatedLyrics else null,
         showEmbeddedTranslations = showLyricTranslation && !usePhoneticTranslation,
         translationFontSize = scaledLyricFontSize(16f, translationFontScale).sp,

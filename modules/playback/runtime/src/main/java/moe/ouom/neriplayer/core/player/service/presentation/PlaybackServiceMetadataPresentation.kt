@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothMetadataText
 import moe.ouom.neriplayer.core.player.metadata.resolveExternalBluetoothMetadataText
 import moe.ouom.neriplayer.core.player.metadata.shouldUseExternalBluetoothLyrics
+import moe.ouom.neriplayer.core.player.mods.NowPlayingText
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
@@ -68,6 +69,19 @@ internal fun serviceMetadataText(
     return if (colorOsLyricsEnabled) text.copy(
         title = normalTitle, artist = normalArtist,
     ) else text
+}
+
+/**
+ * 换上模组写的两行字，[songKey] 对不上的是上一首歌的，不用
+ *
+ * 系统按标题和歌手对上 ColorOS 的锁屏歌词，那时只改给人看的两行
+ */
+internal fun ExternalBluetoothMetadataText.rewrittenByMods(
+    text: NowPlayingText?, songKey: String?, colorOsLyricsEnabled: Boolean
+): ExternalBluetoothMetadataText {
+    if (text == null || text.songKey != songKey) return this
+    val shown = copy(displayTitle = text.title ?: displayTitle, displaySubtitle = text.subtitle ?: displaySubtitle)
+    return if (colorOsLyricsEnabled) shown else shown.copy(title = text.title ?: title, artist = text.subtitle ?: artist)
 }
 
 private fun avrcpMetadataPayload(

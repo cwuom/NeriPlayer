@@ -1,0 +1,11 @@
+{
+  "title": "我的首页",
+  "empty": "先去听几首歌",
+  "continue": "接着听",
+  "play": "播放",
+  "recent": "最近听过",
+  "week": {
+    "minutes": "{minutes} 分钟",
+    "detail": "最近 7 天听歌的时间"
+  }
+}

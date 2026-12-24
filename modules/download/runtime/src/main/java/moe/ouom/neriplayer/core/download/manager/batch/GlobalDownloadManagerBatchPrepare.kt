@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 
@@ -126,7 +127,7 @@ internal class DownloadBatchStartup(
 
         val startupStartedAtNs = System.nanoTime()
         val appContext = context.applicationContext
-        val requestedSongs = songs.filterNot { LocalSongSupport.isLocalSong(it, appContext) }
+        val requestedSongs = songs.filterNot { it.isServerRadio() || LocalSongSupport.isLocalSong(it, appContext) }
             .distinctBy(SongItem::stableKey)
         if (requestedSongs.isEmpty()) {
             return null

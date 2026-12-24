@@ -20,6 +20,8 @@ import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
 import moe.ouom.neriplayer.core.player.url.allowsCustomCacheKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModUrlReason
+import moe.ouom.neriplayer.data.model.extension.ModUrlRequest
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 import moe.ouom.neriplayer.data.model.server.isServerSong
 
@@ -264,7 +266,7 @@ internal class GenericUrlPrefetchOwner(
         try {
             // 请求发出前记下前提：之后再换账号，这次请求仍是按旧账号发出的
             val premises = port.refusalContext()
-            val retryBudget = SongUrlRetryBudget(maxRetries = GENERIC_URL_PREFETCH_RETRY_COUNT)
+            val retryBudget = SongUrlRetryBudget(GENERIC_URL_PREFETCH_RETRY_COUNT, ModUrlRequest(ModUrlReason.Next))
             val result = port.resolveForPrefetch(nextSong, retryBudget)
             if (result is SongUrlResult.Failure && retryBudget.lastFailureKind == SongUrlFailureKind.DEFINITIVE) {
                 refusal.premises = premises
@@ -276,7 +278,7 @@ internal class GenericUrlPrefetchOwner(
                     key = cacheKey,
                     result = result,
                     nowMs = clock(),
-                    ttlMsOverride = prefetchTtlMs()
+                    ttlMsOverride = prefetchTtlMs(result.expiresAtMs)
                 )
                 if (port.isDirectStreamUrl(result.url)) {
                     prefetchTrackMedia(
@@ -313,6 +315,10 @@ internal class GenericUrlPrefetchOwner(
     private fun prefetchTtlMs(): Long =
         resolveGenericUrlPrefetchTtlMs(currentTrackDurationMs = port.currentTrackDurationMs())
 
+    /** 来源说过地址能用多久的，过期的不留 */
+    private fun prefetchTtlMs(expiresAtMs: Long?): Long =
+        if (expiresAtMs == null) prefetchTtlMs() else minOf(prefetchTtlMs(), expiresAtMs - clock())
+
     private fun isPrefetchableUrl(url: String): Boolean =
         !url.startsWith(OFFLINE_CACHE_URL_PREFIX) &&
             (port.isDirectStreamUrl(url) || LocalSongSupport.isLocalMediaUri(url))
@@ -332,6 +338,8 @@ internal class GenericUrlPrefetchOwner(
     ) {
         val mediaCacheKey = resolveGenericMediaPrefetchCacheKey(cacheKey, result)
         if (result.audioInfo == null) return
+        // 已经整首缓存好，这次只是提前问到更好的音质：为了预取一小段就删掉它，断网时反而没得放
+        if (cachePort.hasCompleteCache(mediaCacheKey)) return
         if (demand.shouldYieldPrefetch(mediaCacheKey)) return
         if (!prepareTrackMediaCache(result, mediaCacheKey, song)) return
         writeTrackMedia(result, mediaCacheKey, song)

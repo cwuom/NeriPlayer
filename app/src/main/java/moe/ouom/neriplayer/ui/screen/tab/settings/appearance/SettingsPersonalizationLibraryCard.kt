@@ -29,31 +29,19 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
-import java.io.IOException
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.settings.SettingsRepository
-import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.explore.rememberExploreSourceOrder
 import moe.ouom.neriplayer.ui.screen.tab.explore.searchSourceLabel
-import moe.ouom.neriplayer.ui.screen.tab.explore.storageKey
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
-import moe.ouom.neriplayer.ui.screen.mod.source.MOD_LIBRARY_METHOD
-import moe.ouom.neriplayer.ui.screen.mod.source.rememberModSources
-import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabDisplayOrder
 import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabLabel
-import moe.ouom.neriplayer.ui.screen.tab.library.libraryTabOrderAfterReorder
-import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
+import moe.ouom.neriplayer.ui.screen.tab.library.rememberLibraryTabOrder
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import sh.calvin.reorderable.ReorderableItem
@@ -61,40 +49,16 @@ import sh.calvin.reorderable.ReorderableItem
 internal const val LibraryTabOrderSearchTarget = "setting:library_tab_order"
 internal const val ExploreSourceOrderSearchTarget = "setting:explore_source_order"
 
+/** 媒体库标签的顺序。在媒体库长按拖动保存的是同一份 */
 @Composable
-internal fun SettingsPersonalizationLibraryCard(
-    settingsRepository: SettingsRepository,
-    scope: CoroutineScope,
-    internationalEnabled: Boolean
-) {
-    // null 表示已保存的顺序还没读出来，这时不能拖，否则会以默认顺序为基础覆盖它
-    val savedOrder by settingsRepository.libraryTabOrderFlow
-        .collectAsStateWithLifecycle(initialValue = null)
-    val youtubeEnabled by settingsRepository.youtubeEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val modsEnabled = rememberModSources(MOD_LIBRARY_METHOD).isNotEmpty()
-    val saveOrder: (List<String>) -> Unit = { order ->
-        scope.launch {
-            try {
-                settingsRepository.setLibraryTabOrder(order)
-            } catch (error: IOException) {
-                NPLogger.e("SettingsLibraryTabOrder", "保存媒体库标签顺序失败", error)
-            }
-        }
-    }
-    val signedOutTabs by rememberSignedOutLibraryTabs()
+internal fun SettingsPersonalizationLibraryCard(scope: CoroutineScope, internationalEnabled: Boolean) {
+    val order = rememberLibraryTabOrder(internationalEnabled)
     SettingsLibraryTabOrderCard(
-        tabs = remember(internationalEnabled, youtubeEnabled, savedOrder, modsEnabled, signedOutTabs) {
-            libraryTabDisplayOrder(
-                internationalEnabled, youtubeEnabled, savedOrder.orEmpty(), modsEnabled, signedOutTabs.orEmpty()
-            )
-        },
-        customized = !savedOrder.isNullOrEmpty(),
-        reorderEnabled = savedOrder != null && signedOutTabs != null,
-        onReorder = { reordered ->
-            libraryTabOrderAfterReorder(internationalEnabled, savedOrder, reordered)?.let(saveOrder)
-        },
-        onReset = { saveOrder(emptyList()) }
+        tabs = order.tabs,
+        customized = order.customized,
+        reorderEnabled = order.loaded,
+        onReorder = { reordered -> scope.launch { order.save(reordered) } },
+        onReset = { scope.launch { order.reset() } }
     )
 }
 

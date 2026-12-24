@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.withoutLocalCopies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.server.isServerRadio
 
 /** 开关打开期间，把新加入「我喜欢的音乐」的歌曲排进下载队列；已有的歌曲由设置页询问后再下载 */
 class FavoriteAutoDownload internal constructor(
@@ -44,7 +45,7 @@ class FavoriteAutoDownload internal constructor(
         favorites = loadedFavoriteSongs(repository.initializationReadyFlow, repository.playlists),
         pending = StoredPendingFavoriteKeys(context.applicationContext),
         withoutLocalCopies = { songs ->
-            songs.withoutLocalCopies(context.applicationContext, repository.playlists.value)
+            songs.filterNot(SongItem::isServerRadio).withoutLocalCopies(context.applicationContext, repository.playlists.value)
         },
         download = { songs -> AutomaticDownloadQueue.enqueue(context.applicationContext, songs) }
     )
@@ -82,7 +83,7 @@ class FavoriteAutoDownload internal constructor(
 
 /** 还没有下载、也不是本地文件的歌曲 */
 fun List<SongItem>.notDownloaded(): List<SongItem> =
-    filterNot { LocalSongSupport.isLocalSong(it) || GlobalDownloadManager.hasDownloadedSongCached(it) }
+    filterNot { it.isServerRadio() || LocalSongSupport.isLocalSong(it) || GlobalDownloadManager.hasDownloadedSongCached(it) }
 
 /** 和新加入的歌曲走同一条队列：普通批次断网后会询问是否改用流量，这里答应过用户只走 WIFI */
 fun downloadExistingFavorites(context: Context, songs: List<SongItem>) {

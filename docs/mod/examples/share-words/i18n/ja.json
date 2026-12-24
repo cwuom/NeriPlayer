@@ -1,0 +1,25 @@
+{
+  "name": "シェアのひとこと",
+  "description": "曲をシェアするときに、好きな言い方を添えます",
+  "settings": {
+    "style": "言い方",
+    "plain": "シンプル",
+    "warm": "熱く",
+    "time": "時間に合わせて",
+    "link": "リンクを付ける"
+  },
+  "song": {
+    "full": "{artist}の「{title}」",
+    "title": "「{title}」"
+  },
+  "words": {
+    "plain": "{song}",
+    "warm": "{song}、ぜひ聴いてみて",
+    "time": {
+      "morning": "おはよう。{song}をどうぞ",
+      "afternoon": "午後は{song}",
+      "evening": "今夜は{song}を聴いています",
+      "night": "眠れないので{song}を聴いています"
+    }
+  }
+}

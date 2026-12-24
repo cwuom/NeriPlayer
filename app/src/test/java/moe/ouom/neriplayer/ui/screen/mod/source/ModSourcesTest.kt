@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.mod.source
 
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.mod.audio.LxPlatform
 import moe.ouom.neriplayer.mod.manifest.LxSourceSpec
 import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModManifestParser
+import moe.ouom.neriplayer.mod.manifest.ModPageSpec
+import moe.ouom.neriplayer.mod.manifest.ModPageTab
+import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import org.junit.Assert.assertEquals
@@ -46,5 +50,27 @@ class ModSourcesTest {
         assertEquals(listOf("Demo", "洛雪音源", "洛雪音源"), sources.map { it.family })
         assertTrue(modSources(listOf(script("c", "kw", "mg")), names).isEmpty())
         assertTrue(modSources(listOf(script("d", "tx").copy(enabled = false), script("e", "tx").copy(grants = emptySet())), names).isEmpty())
+    }
+
+    @Test
+    fun pagesOfModsLineUpWithTheSources() {
+        val notes = ModPageTarget("notes")
+        val owner = InstalledMod(
+            ModManifestParser.parse("/**\n * @neri 1\n * @id a.b\n * @name Demo\n * @permission ui.page\n * @permission ui.bar\n */"), sha256 = "", enabled = true,
+            grants = setOf("ui.page", "ui.bar"), contributions = ModContributions(
+                pages = listOf(ModPageSpec("notes", "Notes")),
+                tabs = listOf(
+                    ModPageTab("notes", "library", notes), ModPageTab("new", "explore", notes, "New"), ModPageTab("lost", "library", ModPageTarget("gone"))
+                )
+            )
+        )
+        val tabs = modPageTabs(listOf(owner))
+        assertEquals(listOf("a.b/library/notes" to "Notes", "a.b/explore/new" to "New"), tabs.map { it.id to it.name })
+        assertEquals(ModPageLink("a.b", notes), tabs.first().page)
+        assertTrue(tabs.first().supports(*ModLibraryMethods) && !tabs.first().supports(*ModExploreMethods))
+        assertTrue(tabs.last().supports(*ModExploreMethods))
+        val off = listOf(owner.copy(grants = setOf("ui.page")), owner.copy(enabled = false))
+        assertTrue(modPageTabs(off).isEmpty())
+        for (mod in off) assertTrue("switched off for a moment, it keeps its place", orderableSources(listOf(mod)).containsAll(listOf("a.b", "a.b/library/notes", "a.b/explore/new")))
     }
 }

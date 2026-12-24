@@ -33,6 +33,7 @@
     <string name="mcp_action_edit">소스 코드 편집</string>
     <string name="mcp_action_run">일부 실행</string>
     <string name="mcp_action_logs">로그 읽음</string>
+    <string name="mcp_action_trace">모드 활동 기록 읽음</string>
     <string name="mcp_action_api">API 조회</string>
     <string name="mcp_action_icon">아이콘 검색</string>
     <string name="mcp_action_texts">앱 문구 조회</string>

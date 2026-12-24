@@ -72,7 +72,8 @@ class SettingsHomeCardInternationalizationTest {
                         internationalEnabled = internationalEnabled,
                         homeStartAvailable = true,
                         state = AppHomeCardsSettingsState(true, true, true, true, checked),
-                        actions = actions
+                        actions = actions,
+                        mods = HomeModSettings()
                     )
                 }
             }

@@ -26,9 +26,10 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import androidx.compose.runtime.CompositionLocalProvider
-import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.region.rememberInternationalSetting
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,7 +37,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
@@ -49,7 +49,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
-import moe.ouom.neriplayer.ui.component.common.saveTabOrder
 import moe.ouom.neriplayer.ui.component.navigation.NeriLargeTopAppBar
 import moe.ouom.neriplayer.ui.component.navigation.useCompactHeader
 import androidx.compose.material3.MaterialTheme
@@ -64,8 +63,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -79,21 +80,19 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.data.model.stats.PlaybackStatsPeriod
-import moe.ouom.neriplayer.data.model.settings.home.mergeVisibleHomeSectionOrder
 import moe.ouom.neriplayer.data.stats.PlaybackStatsHotPlaylistPreview
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
 import moe.ouom.neriplayer.data.stats.hotPlaybackStatsQuery
 import moe.ouom.neriplayer.ui.screen.history.stats.StatsQueryDay
-import moe.ouom.neriplayer.ui.screen.mod.source.MOD_LIBRARY_METHOD
+import moe.ouom.neriplayer.ui.screen.mod.page.ModBarButtons
 import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryTab
-import moe.ouom.neriplayer.ui.screen.mod.source.modSourceTabLabel
-import moe.ouom.neriplayer.ui.screen.mod.source.rememberModSources
 import moe.ouom.neriplayer.ui.screen.history.stats.rememberStatsQueryDay
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -117,26 +116,12 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
-
-/** [storageKey] 是持久化排序用的稳定标识，枚举改名时不能跟着改。 */
-enum class LibraryTab(val labelResId: Int, val storageKey: String) {
-    LOCAL(CoreCommonR.string.library_tab_local, "local"),
-    FAVORITE(CoreCommonR.string.library_tab_favorite, "favorite"),
-    MY_MUSIC(CoreCommonR.string.server_my_music, "my_music"),
-    YTMUSIC(CoreCommonR.string.library_tab_youtube_music, "youtube_music"),
-    NETEASE(CoreCommonR.string.library_tab_netease, "netease"),
-    NETEASEALBUM(CoreCommonR.string.library_tab_netease_album, "netease_album"),
-    BILI(CoreCommonR.string.library_tab_bilibili, "bilibili"),
-    QQMUSIC(CoreCommonR.string.library_tab_qqmusic, "qqmusic"),
-    MODS(CoreCommonR.string.mod_source, "mods")
-}
-
-@Composable
-internal fun libraryTabLabel(tab: LibraryTab): String =
-    if (tab == LibraryTab.MODS) modSourceTabLabel(rememberModSources(MOD_LIBRARY_METHOD))
-    else stringResource(tab.labelResId)
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardColumn
+import moe.ouom.neriplayer.ui.screen.mod.place.ModCardPlaces
+import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabStates
 
 internal const val NETEASE_CATEGORY_PLAYLIST = 0
 internal const val NETEASE_CATEGORY_ALBUM = 1
@@ -215,129 +200,51 @@ internal fun rememberHotPlaylists(
     return hotPlaylists
 }
 
-/**
- * 媒体库标签的展示顺序：[customOrder] 里认得的标签排在前面，其余按默认顺序补在后面，
- * 这样以后新增的标签不会因为用户存过旧顺序而消失。
- */
-internal fun libraryTabDisplayOrder(
-    isInternational: Boolean,
-    youtubeEnabled: Boolean = true,
-    customOrder: List<String> = emptyList(),
-    modsEnabled: Boolean = false,
-    signedOutTabs: Set<LibraryTab> = emptySet()
-): List<LibraryTab> {
-    val defaultTabs = (libraryTabDefaultOrder(isInternational, youtubeEnabled) +
-        listOfNotNull(LibraryTab.MODS.takeIf { modsEnabled }))
-        .filterNot { isInternational && it in signedOutTabs }
-    val customTabs = customOrder
-        .mapNotNull { key -> defaultTabs.firstOrNull { it.storageKey == key } }
-        .distinct()
-    return customTabs + defaultTabs.filterNot { it in customTabs }
-}
-
-/**
- * 把拖动后的可见标签顺序合并回完整顺序。YouTube 关闭、没有模组音源、或海外用户没登录网易云和 B 站时，
- * 对应的标签不可见，但要留在原位置，重新出现后用户的顺序不变。
- *
- * [customOrder] 为 null 表示已保存的顺序还没读出来，
- * 这时返回 null、不能保存，否则会用默认顺序覆盖用户的设置（包括隐藏标签的位置）。
- */
-internal fun libraryTabOrderAfterReorder(
-    isInternational: Boolean,
-    customOrder: List<String>?,
-    reorderedVisibleTabs: List<LibraryTab>
-): List<String>? {
-    if (customOrder == null) return null
-    val fullOrder = libraryTabDisplayOrder(isInternational, youtubeEnabled = true, customOrder, modsEnabled = true)
-        .map { it.storageKey }
-    return mergeVisibleHomeSectionOrder(fullOrder, reorderedVisibleTabs.map { it.storageKey })
-}
-
-private fun libraryTabDefaultOrder(
-    isInternational: Boolean,
-    youtubeEnabled: Boolean
-): List<LibraryTab> {
-    val orderedTabs = if (isInternational && youtubeEnabled) {
-        listOf(
-            LibraryTab.LOCAL,
-            LibraryTab.FAVORITE,
-            LibraryTab.YTMUSIC,
-            LibraryTab.NETEASE,
-            LibraryTab.BILI,
-            LibraryTab.MY_MUSIC
-        )
-    } else {
-        listOf(
-            LibraryTab.LOCAL,
-            LibraryTab.FAVORITE,
-            LibraryTab.NETEASE,
-            LibraryTab.YTMUSIC,
-            LibraryTab.BILI,
-            LibraryTab.MY_MUSIC
-        )
-    }
-    return if (youtubeEnabled) orderedTabs else orderedTabs - LibraryTab.YTMUSIC
-}
-
-/** [save] 返回是否保存成功，失败时标签栏退回已保存的顺序。 */
-private class LibraryTabOrder(
-    val tabs: List<LibraryTab>,
-    val loaded: Boolean,
-    val save: suspend (List<LibraryTab>) -> Boolean
-)
-
-@Composable
-private fun rememberLibraryTabOrder(): LibraryTabOrder {
-    val isInternational = rememberIsInternational()
-    val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val customOrder by AppContainer.settingsRepo.libraryTabOrderFlow
-        .collectAsStateWithLifecycle(initialValue = null)
-    val modsEnabled = rememberModSources(MOD_LIBRARY_METHOD).isNotEmpty()
-    val signedOutTabs by rememberSignedOutLibraryTabs()
-    return remember(isInternational, youtubeEnabled, customOrder, modsEnabled, signedOutTabs) {
-        LibraryTabOrder(
-            tabs = libraryTabDisplayOrder(
-                isInternational, youtubeEnabled, customOrder.orEmpty(), modsEnabled, signedOutTabs.orEmpty()
-            ),
-            loaded = customOrder != null && signedOutTabs != null,
-            save = save@{ reordered ->
-                val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered)
-                    ?: return@save false
-                saveTabOrder("LibraryTabOrder") { AppContainer.settingsRepo.setLibraryTabOrder(order) }
-            }
-        )
-    }
+/** 标签还没读全的时候外层记着的可能是没出现的那个。点了别的不说一声的话，它一出现就把人拉走 */
+internal fun LibraryTabOrder.chooseEarly(index: Int, onTabChange: (LibraryTab) -> Unit) {
+    if (!loaded) onTabChange(tabs[index])
 }
 
 /**
  * 让分页跟着选中的标签走，并把用户切到的标签回报给宿主。
  * 顺序刚变化时分页还停在旧下标，那一轮不回报，否则会把旧下标上的别的标签当成用户选择；
- * 分页挪到原标签后页码变化会再触发一次回报。
+ * 分页挪到原标签后页码变化会再触发一次回报。原来的标签没有了就打开第一个。
+ * 标签由好几处的设置合成，读齐之前找不到不等于没有了，默认的顺序也不一定是用户的，这时既不挪也不回报，
+ * 否则从模组的歌单返回会落到第一个标签。
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun LibraryPagerTabSync(
+internal fun LibraryPagerTabSync(
     pagerState: PagerState,
     tabOrder: LibraryTabOrder,
     initialTab: LibraryTab?,
     onTabChange: (LibraryTab) -> Unit
 ) {
     val orderedTabs = tabOrder.tabs
-    LaunchedEffect(initialTab, orderedTabs) {
+    val missing = initialTab != null && initialTab.asVisibleLibraryTab() !in orderedTabs
+    val waiting = !tabOrder.loaded && (missing || initialTab == null)
+    LaunchedEffect(initialTab, orderedTabs, waiting) {
+        if (waiting) return@LaunchedEffect
         val targetPage = libraryTabPageOf(orderedTabs, initialTab)
         if (pagerState.currentPage != targetPage) {
             pagerState.scrollToPage(targetPage)
         }
     }
+    // 还在等的时候自己滑到了别处，就留在那里
+    val choose by rememberUpdatedState { page: Int -> orderedTabs.getOrNull(page)?.let(onTabChange) }
+    LaunchedEffect(pagerState, waiting) {
+        if (!waiting) return@LaunchedEffect
+        pagerState.interactionSource.interactions.first { it is DragInteraction.Start }
+        choose(snapshotFlow { pagerState.settledPage }.drop(1).first())
+    }
     var reportedTabs by remember { mutableStateOf(orderedTabs) }
-    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded) {
-        // 自定义顺序读出来之前第一页还是默认顺序的，此时回报会把默认首个标签当成用户选择
-        if (initialTab == null && !tabOrder.loaded) return@LaunchedEffect
-        if (reportedTabs != orderedTabs) {
-            reportedTabs = orderedTabs
-            if (initialTab != null) return@LaunchedEffect
-        }
+    LaunchedEffect(pagerState.currentPage, orderedTabs, initialTab, tabOrder.loaded, missing) {
+        if (waiting) return@LaunchedEffect
+        val moved = reportedTabs != orderedTabs
+        reportedTabs = orderedTabs
+        // 不能等页码变化：分页可能本来就在第一页，宿主会一直记着已经没有的标签，它再出现时就把用户拉走
+        if (missing) onTabChange(orderedTabs.first())
+        if (missing || moved && initialTab != null) return@LaunchedEffect
         val currentTab = orderedTabs.getOrNull(pagerState.currentPage) ?: return@LaunchedEffect
         if (currentTab != initialTab) {
             onTabChange(currentTab)
@@ -411,11 +318,9 @@ fun LibraryScreen(
     val localPlaylistRepo = remember(context) {
         LocalPlaylistRepository.getInstance(context)
     }
-    val tabOrder = rememberLibraryTabOrder()
+    val tabOrder = rememberLibraryTabOrder(rememberInternationalSetting())
     val orderedTabs = tabOrder.tabs
-    val initialPage = remember(orderedTabs, initialTab) {
-        libraryTabPageOf(orderedTabs, initialTab)
-    }
+    val initialPage = remember(orderedTabs, initialTab) { libraryTabPageOf(orderedTabs, initialTab) }
 
     val pagerState = rememberPagerState(
         initialPage = initialPage,
@@ -427,9 +332,9 @@ fun LibraryScreen(
     }
     val pullGate = remember { LibraryPullGate() }
     var serverListState by remember { mutableStateOf<LazyListState?>(null) }
-    val modListState = rememberLazyListState()
+    val modTabs = rememberModTabStates()
     // 顶部栏折叠判定和重复点击回顶共用同一份「当前列表」
-    fun activeListState(): LazyListState? = when (orderedTabs.getOrNull(pagerState.currentPage)) {
+    fun activeListState(): LazyListState? = when (val tab = orderedTabs.getOrNull(pagerState.currentPage)) {
         LibraryTab.LOCAL -> localListState
         LibraryTab.FAVORITE -> favoriteListState
         LibraryTab.NETEASE,
@@ -441,7 +346,7 @@ fun LibraryScreen(
         LibraryTab.YTMUSIC -> youtubeMusicListState
         LibraryTab.BILI -> biliListState
         LibraryTab.QQMUSIC -> qqMusicListState
-        LibraryTab.MODS -> modListState
+        is LibraryTab.Mod -> modTabs.of(tab.tab).list
         LibraryTab.MY_MUSIC -> serverListState
         null -> null
     }
@@ -484,6 +389,7 @@ fun LibraryScreen(
             modifier = Modifier.scrollToTopOnTitleBarTap(scrollLibraryToTop),
             scrollBehavior = scrollBehavior,
             actions = {
+                ModBarButtons(ModBars.LIBRARY)
                 HapticIconButton(onClick = onOpenStats) {
                     Icon(
                         Icons.Filled.BarChart,
@@ -512,12 +418,13 @@ fun LibraryScreen(
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            Column(Modifier.fillMaxSize()) {
+            ModCardColumn(ModCardPlaces.LIBRARY, canScroll = { activeListState()?.canScrollForward != false }) {
                 val currentTab = orderedTabs.getOrNull(pagerState.currentPage)
                 LibraryMainTabs(
                     tabs = orderedTabs,
                     selectedTabIndex = orderedTabs.indexOf(shownTab),
                     onTabSelected = { index ->
+                        tabOrder.chooseEarly(index, onTabChange)
                         scope.launch {
                             pagerState.animateScrollToPage(index)
                         }
@@ -530,7 +437,7 @@ fun LibraryScreen(
                     modifier = Modifier.fillMaxSize(),
                     pageSpacing = 0.dp
                 ) { page ->
-                    when (orderedTabs[page]) {
+                    when (val tab = orderedTabs[page]) {
                         LibraryTab.MY_MUSIC -> moe.ouom.neriplayer.ui.screen.server.MusicServerScreen(
                             onAlbumClick = onServerAlbumClick,
                             onArtistClick = onServerArtistClick,
@@ -629,7 +536,7 @@ fun LibraryScreen(
                         ) }
 
                         LibraryTab.QQMUSIC -> QqMusicPlaylistList(qqMusicListState)
-                        LibraryTab.MODS -> ModLibraryTab(modListState, offlineMode)
+                        is LibraryTab.Mod -> ModLibraryTab(tab.tab, modTabs.of(tab.tab).list, offlineMode, canPull = !offlineMode && topAppBarState.collapsedFraction <= 0.01f)
                     }
                 }
             }

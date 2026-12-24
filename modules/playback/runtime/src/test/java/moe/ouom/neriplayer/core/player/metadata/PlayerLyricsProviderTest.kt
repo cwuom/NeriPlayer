@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchSource
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.network.http.isTransientHttp2StreamReset
@@ -207,6 +208,8 @@ class PlayerLyricsProviderTest {
 
         assertTrue(shouldTryPreferredLyricSource(remoteSong, LyricSourcePreference.Kugou))
         assertFalse(shouldTryPreferredLyricSource(remoteSong, LyricSourcePreference.Automatic))
+        val station = ServerRadioRef("9e8a8fc4-1e35-4b5a-884d-8bb2423cc791", "one").toSong("Night", "radio.test", null)
+        assertFalse(shouldTryPreferredLyricSource(station, LyricSourcePreference.Kugou))
         assertFalse(
             shouldTryPreferredLyricSource(
                 remoteSong.copy(matchedLyric = ""),
@@ -510,6 +513,22 @@ class PlayerLyricsProviderTest {
         assertNotNull(cache.get(11L))
         assertEquals(firstEntry, second.await())
         assertEquals(1, loadCount)
+    }
+
+    @Test
+    fun `an error reply is never kept as lyrics`() = runTest {
+        val cache = TestLyricsCache()
+        val replies = ArrayDeque(listOf("""{"code":301,"msg":"login"}""", """{"code":-460}""", """{"code":200,"lrc":{"lyric":"[00:01.00]line"}}"""))
+        val loader: suspend (Long) -> String = { replies.removeFirst() }
+
+        repeat(2) {
+            PlayerLyricsProvider.getOrLoadNeteaseLyricsCacheEntry(13L, cache, loader)
+            assertNull(cache.get(13L))
+        }
+        val entry = PlayerLyricsProvider.getOrLoadNeteaseLyricsCacheEntry(13L, cache, loader)
+
+        assertEquals("line", entry.preferredLyricEntries.single().text)
+        assertNotNull(cache.get(13L))
     }
 
     @Test

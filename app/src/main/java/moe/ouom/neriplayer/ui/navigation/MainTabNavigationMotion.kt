@@ -36,6 +36,7 @@ private val TRANSPARENT_MAIN_TAB_DETAIL_ROUTES = setOf(
     Destinations.Recent.route,
     Destinations.PlaylistImport.route,
     Destinations.PlaybackStats.route,
+    Destinations.ModPage.route,
     Destinations.DownloadManager.route,
     Destinations.DownloadProgress.route
 )

@@ -1,8 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.mod.editor
 
 import android.content.pm.ActivityInfo
+import android.content.res.Resources
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +25,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -46,13 +54,23 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.activity.TemporaryOrientationHost
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.mod.engine.ScriptPosition
+import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
+import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.screen.mod.ModInstallSheet
+import moe.ouom.neriplayer.ui.screen.mod.editor.files.ModFileColumn
+import moe.ouom.neriplayer.ui.screen.mod.editor.files.ModFileDialogs
+import moe.ouom.neriplayer.ui.screen.mod.editor.files.ModFileSheet
+import moe.ouom.neriplayer.ui.screen.mod.editor.files.ModFileTabs
+import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePreview
 import moe.ouom.neriplayer.ui.screen.server.MusicServerDialogSystemBars
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorNotice
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorSession
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModEditorViewModel
@@ -68,6 +86,8 @@ internal fun ModEditorHost(viewModel: ModEditorViewModel) {
         MusicServerDialogSystemBars()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) { ModEditorPage(editing, page) }
         ModEditorDialogs(page)
+        ModFileSheet(page)
+        ModFileDialogs(page)
     }
 }
 
@@ -86,6 +106,7 @@ private fun ModEditorDialogs(page: ModEditorPageState) {
     val viewModel = page.viewModel
     val consent by viewModel.consent.collectAsStateWithLifecycle()
     consent?.let { ModInstallSheet(it, viewModel::dismissConsent) { grants -> viewModel.confirm(it, grants) } }
+    page.preview?.let { ModPagePreview(it) { page.preview = null } }
     val dismiss = { page.dialog = null }
     when (page.dialog) {
         ModEditorDialog.Leave -> LeaveDialog(viewModel, dismiss)
@@ -106,6 +127,18 @@ internal class ModEditorLayout(width: Dp, height: Dp, val keyboardOpen: Boolean,
     /** 补全列表跟着光标走。手机上会挡住代码，放在键盘上方 */
     val popup = !cramped && (width >= 600.dp || hardwareKeyboard)
     val panelWidth = if (width >= 1000.dp) 380.dp else 300.dp
+
+    /** 打开过的文件排成一行标签。矮的窗口里那一行留给代码 */
+    val tabs = width >= 600.dp && height >= 420.dp
+    private val room = if (cramped) 0.dp else width
+
+    /** 文件列表能不能一直停在左边，要给代码留够地方 */
+    fun fitsFiles(panelOpen: Boolean): Boolean = room - FILES_WIDTH - (if (panelOpen) panelWidth else 0.dp) >= MIN_CODE_WIDTH
+
+    companion object {
+        val FILES_WIDTH = 248.dp
+        private val MIN_CODE_WIDTH = 440.dp
+    }
 }
 
 @Composable
@@ -121,16 +154,21 @@ internal fun ModEditorPage(session: ModEditorSession, page: ModEditorPageState) 
     Modifier.fillMaxSize().safeDrawingPadding()
 ) {
     val layout = rememberEditorLayout(maxWidth, maxHeight)
+    val resources = LocalResources.current
     SideEffect { page.popup = layout.popup }
     // 第一次写模组时先看引导
     LaunchedEffect(session.guided, session.load) { if (session.guided && page.panel == null) page.panel = ModPanel.Guide }
     val typing = page.focused && layout.keyboardOpen
     // 键盘占掉一半高度时，剩下的地方要用来看查找结果
     val busy = typing || page.find.focused && layout.keyboardOpen
+    val fitsFiles = page.viewModel.files.isPackage && layout.fitsFiles(panelOpen = page.panel != null)
+    SideEffect { page.files.fits = fitsFiles }
     Row(Modifier.fillMaxSize()) {
+        ModFilesBeside(page, visible = fitsFiles && page.files.docked)
         Column(Modifier.weight(1f).fillMaxHeight()) {
             if (!layout.cramped) {
                 ModEditorBar(session, page)
+                if (layout.tabs && page.viewModel.files.isPackage) ModFileTabs(page)
                 ModEditorNoticeBar(page)
             }
             ModFindBar(page)
@@ -144,34 +182,47 @@ internal fun ModEditorPage(session: ModEditorSession, page: ModEditorPageState) 
             ModPanelColumn(session, page, Modifier.width(layout.panelWidth).fillMaxHeight())
         }
     }
+    if (!page.files.sheet) ModEditorSnackbar(page, Modifier.align(Alignment.BottomCenter).padding(bottom = EDITOR_ROW_HEIGHT * 2))
+    LaunchedEffect(page) { page.messages.collect { message -> launch { showEditorMessage(page.snackbar, message, resources) } } }
+}
+
+@Composable
+private fun ModFilesBeside(page: ModEditorPageState, visible: Boolean) = AnimatedVisibility(
+    visible, enter = fadeIn() + expandHorizontally(NeriMotion.smooth()), exit = fadeOut() + shrinkHorizontally(NeriMotion.smooth())
+) {
+    Row {
+        ModFileColumn(page, Modifier.width(ModEditorLayout.FILES_WIDTH).fillMaxHeight())
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    }
+}
+
+/** 编辑页是一个全屏的弹窗，会盖住应用自己的提示，所以在里面再放一份 */
+@Composable
+internal fun ModEditorSnackbar(page: ModEditorPageState, modifier: Modifier) =
+    NeriSnackbarHost(page.snackbar, modifier, applyNavigationBarsPadding = false, applyImePadding = false)
+
+/** 新的一条马上顶替旧的，不排队 */
+private suspend fun showEditorMessage(host: SnackbarHostState, message: ModEditorMessage, resources: Resources) {
+    host.currentSnackbarData?.dismiss()
+    val label = message.action?.let(resources::getString)
+    val duration = if (label == null) SnackbarDuration.Short else SnackbarDuration.Long
+    if (host.showNeriSnackbar(message.text.resolve(resources), label, duration = duration) == SnackbarResult.ActionPerformed) message.onAction()
 }
 
 @Composable
 private fun ModCodeArea(session: ModEditorSession, page: ModEditorPageState, modifier: Modifier) = Box(modifier) {
     val colors = rememberCodeColors()
     val code = page.viewModel.code
-    val problems = remember(code.problems) { problemMarks(code.problems) }
-    // 界面重建时内容已经在 ViewModel 里，只有换了一份源码才重新装入
-    var loaded by remember { mutableStateOf(-1) }
+    val problems = remember(code.problems, session.path) { problemMarks(code.problems, session.path) }
     AndroidView(
-        factory = { context ->
-            ModCodeView(context, page).also { view ->
-                page.attach(view)
-                val kept = page.viewModel.kept
-                view.load(kept?.source ?: session.source, kept?.let { ModCodePosition(it.caret, it.scroll) })
-                loaded = session.load
-            }
+        factory = { context -> ModCodeStack(context, page).also { page.stack = it } },
+        update = { stack ->
+            stack.applyColors(colors)
+            stack.show(session)
+            code.glance?.let { page.view?.show(it.result, it.revision) }
+            page.view?.showProblems(problems)
         },
-        update = { view ->
-            view.applyColors(colors)
-            if (loaded != session.load) {
-                loaded = session.load
-                view.load(session.source)
-            }
-            code.glance?.let { view.show(it.result, it.revision) }
-            view.showProblems(problems)
-        },
-        onRelease = page::detach,
+        onRelease = ModCodeStack::release,
         // 滚动容器在这里不会自己裁剪，不加这一句代码会从上下两条工具栏后面透出来
         modifier = Modifier.fillMaxSize().clipToBounds()
     )
@@ -203,15 +254,15 @@ private fun ModEditorNoticeBar(page: ModEditorPageState) {
     val notice by page.viewModel.notice.collectAsStateWithLifecycle()
     var shown by remember { mutableStateOf<ModEditorNotice?>(null) }
     val showing = notice
-    LaunchedEffect(showing) { showing?.line?.let { page.showLine(it, isProblem = true) } }
+    LaunchedEffect(showing) { showing?.at?.let { page.showAt(it, isProblem = true) } }
     if (showing != null) shown = showing
-    AnimatedVisibility(showing != null) { shown?.let { ModEditorNoticeRow(it) { line -> page.showLine(line, isProblem = true) } } }
+    AnimatedVisibility(showing != null) { shown?.let { ModEditorNoticeRow(it) { at -> page.showAt(at, isProblem = true) } } }
 }
 
 @Composable
-private fun ModEditorNoticeRow(notice: ModEditorNotice, onShowLine: (Int) -> Unit) {
+private fun ModEditorNoticeRow(notice: ModEditorNotice, onShow: (ScriptPosition) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val jump = notice.line?.let { line -> Modifier.clickable { onShowLine(line) } } ?: Modifier
+    val jump = notice.at?.let { at -> Modifier.clickable { onShow(at) } } ?: Modifier
     val color = if (notice.isError) colors.onErrorContainer else colors.onSecondaryContainer
     Row(
         Modifier.fillMaxWidth().background(if (notice.isError) colors.errorContainer else colors.secondaryContainer).then(jump)
@@ -222,7 +273,7 @@ private fun ModEditorNoticeRow(notice: ModEditorNotice, onShowLine: (Int) -> Uni
             notice.text.resolve(LocalResources.current), Modifier.weight(1f), color = color,
             style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis
         )
-        notice.line?.let { Text(":$it", color = color, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace) }
+        notice.at?.let { Text(placeText(it), color = color, style = MaterialTheme.typography.labelLarge, fontFamily = FontFamily.Monospace) }
     }
 }
 

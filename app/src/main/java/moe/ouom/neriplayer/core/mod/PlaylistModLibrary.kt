@@ -10,19 +10,26 @@ import moe.ouom.neriplayer.core.player.ltw.PlayerListenTogetherSongMapper
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.favorites.serverRef
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.mod.broker.ModLibrary
 import moe.ouom.neriplayer.mod.broker.ModLibraryPlaylist
 import moe.ouom.neriplayer.mod.broker.ModRemoval
 
-/** 用户的本地歌单。写入走平时那条路，历史记录里能看到，也能撤销 */
+/** 用户的本地歌单。写入走平时那条路，历史记录里能看到，也能撤销。[syncedSources] 是正在同步收藏的模组音源 */
 internal class PlaylistModLibrary(
     private val context: Context,
-    private val target: suspend () -> FavoriteTarget = { AppContainer.settingsRepo.favoriteTargetFlow.first() }
+    private val syncedSources: () -> Set<String> = { emptySet() },
+    private val target: suspend () -> FavoriteTarget = { AppContainer.settingsRepo.favoriteTargetFlow.first() },
+    private val serverSync: suspend () -> Boolean = {
+        AppContainer.settingsRepo.settingFlow(AutoSettingsSchema.playback.serverFavoriteSyncEnabled).first()
+    }
 ) : ModLibrary {
     private val repository get() = LocalPlaylistRepository.getInstance(context)
 
@@ -64,14 +71,23 @@ internal class PlaylistModLibrary(
     }
 
     override suspend fun syncedRemoval(playlistId: Long?, songs: List<SongItem>): ModRemoval? {
-        if (target() != FavoriteTarget.BOTH) return null
-        val favorites = FavoritesPlaylist.firstOrNull(loaded(), context)?.takeIf { playlistId == null || it.id == playlistId } ?: return null
-        val leaving = syncedFavorites(favorites.songs, songs).ifEmpty { return null }
-        return ModRemoval(LanguageManager.applyLanguage(context).getString(CoreCommonR.string.cd_netease), null, leaving)
+        if (!isSynced(playlistId)) return null
+        val favorites = FavoritesPlaylist.firstOrNull(loaded(), context)?.songs.orEmpty()
+        val leaving = mapOf(
+            CoreCommonR.string.cd_netease to if (target() == FavoriteTarget.BOTH) syncedFavorites(favorites, songs) else emptyList(),
+            CoreCommonR.string.server_source to if (serverSync()) syncedServerFavorites(favorites, songs) else emptyList(),
+            CoreCommonR.string.mod_source to syncedModFavorites(favorites, songs, syncedSources())
+        ).filterValues { it.isNotEmpty() }.ifEmpty { return null }
+        val localized = LanguageManager.applyLanguage(context)
+        return ModRemoval(leaving.keys.joinToString(" / ") { localized.getString(it) }, null, leaving.values.flatten().distinct())
     }
 
-    override suspend fun isSynced(playlistId: Long?): Boolean = target() == FavoriteTarget.BOTH &&
+    override suspend fun isSynced(playlistId: Long?): Boolean = anySynced() &&
         (playlistId == null || FavoritesPlaylist.firstOrNull(loaded(), context)?.id == playlistId)
+
+    /** 这时还不知道要加的是哪个平台的歌，有一个在同步就算 */
+    private suspend fun anySynced(): Boolean =
+        target() == FavoriteTarget.BOTH || serverSync() || syncedSources().isNotEmpty()
 
     private suspend fun requirePlaylist(id: Long) {
         if (loaded().none { it.id == id }) throw IOException("there is no such playlist")
@@ -86,4 +102,21 @@ internal fun syncedFavorites(favorites: List<SongItem>, songs: List<SongItem>): 
         val id = FavoritesPlaylist.neteaseFavoriteSongId(favorite) ?: return@filter false
         id in ids || (LocalSongSupport.isLocalSong(favorite, null) && files.any(favorite::sameIdentityAs))
     }
+}
+
+/** [songs] 移出收藏时，音乐服务器上也会跟着取消星标的那些。同一个文件也算，传进来的那份可能没有记下来源 */
+internal fun syncedServerFavorites(favorites: List<SongItem>, songs: List<SongItem>): List<SongItem> {
+    val refs = songs.mapNotNullTo(HashSet(), SongItem::serverRef)
+    val files = songs.filter { LocalSongSupport.isLocalSong(it, null) }
+    return favorites.filter { favorite ->
+        val ref = favorite.serverRef() ?: return@filter false
+        ref in refs || files.any { FavoritesPlaylist.matchesSong(favorite, it) }
+    }
+}
+
+/** [songs] 移出收藏时，[sources] 这些模组音源的账号里也会跟着取消喜欢的那些 */
+internal fun syncedModFavorites(favorites: List<SongItem>, songs: List<SongItem>, sources: Set<String>): List<SongItem> {
+    if (sources.isEmpty()) return emptyList()
+    val leaving = songs.mapNotNullTo(HashSet(), ModSongRef::from)
+    return favorites.filter { favorite -> ModSongRef.from(favorite)?.let { it.modId in sources && it in leaving } == true }
 }

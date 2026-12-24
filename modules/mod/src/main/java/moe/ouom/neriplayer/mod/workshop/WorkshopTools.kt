@@ -27,11 +27,12 @@ class WorkshopTools(private val workshop: ModWorkshop) {
     companion object {
         /** 连上以后客户端会先把这段交给模型 */
         const val INSTRUCTIONS =
-            "NeriPlayer is a music player on the user's phone. The mod_* tools let you write mods for it: one JavaScript file per mod. " +
+            "NeriPlayer is a music player on the user's phone. The mod_* tools let you write mods for it. A mod is a package of files that import each other: " +
+                "mod.js with the header and the registration, lib/ for the work, i18n/ for texts, assets/ for pictures and data. Only a very small mod is one single file. " +
                 "Work in this order. 1. Call mod_guide before writing any code: it holds the rules, the steps, common mistakes and the types. " +
                 "2. Call mod_api with what you need, to read what an API takes, returns and does not do, with an example that runs. " +
-                "3. mod_check the file, then mod_write it. 4. mod_run every part and compare the result with what the user asked for; " +
-                "for backgrounds, effects and icons look at mod_preview. 5. Read mod_logs, fix the cause with mod_edit and run it again. " +
+                "3. mod_check the files, then mod_write them. 4. mod_run every part and compare the result with what the user asked for; " +
+                "for backgrounds, effects and icons look at mod_preview. 5. Read mod_logs, fix the cause with mod_edit and run it again. Problems and errors name the file and the line. " +
                 "Tell the user it is done only after it ran without errors, and say what you could not try. " +
                 "A new mod, a new permission or a new host has to be approved by the user on the phone. " +
                 "Ask for as few permissions as possible and never put passwords or tokens in the code."

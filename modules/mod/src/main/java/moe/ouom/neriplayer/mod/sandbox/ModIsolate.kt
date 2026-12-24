@@ -11,11 +11,15 @@ import moe.ouom.neriplayer.mod.engine.ScriptEngine
 import moe.ouom.neriplayer.mod.engine.ScriptException
 import moe.ouom.neriplayer.mod.engine.ScriptFailure
 import moe.ouom.neriplayer.mod.engine.ScriptHost
+import moe.ouom.neriplayer.mod.pack.ModCode
+import moe.ouom.neriplayer.mod.pack.PackPaths
 
 /** 一次启动所需的全部输入，脚本顺序为公共运行时、对应类型的 API、模组本体 */
 internal class IsolateBoot(
     val bootJson: String,
-    val scripts: List<IsolateScript>
+    val scripts: List<IsolateScript>,
+    /** 模组由几个文件组成时，能被引用的那些：路径和内容。单个脚本的模组为空 */
+    val files: Map<String, String>? = null
 ) {
     /** 没有启动参数就只检查语法。没装运行时，脚本就算执行也什么都做不了，何况这里不执行 */
     val checksOnly: Boolean get() = bootJson.isEmpty()
@@ -43,6 +47,7 @@ internal class ModIsolate(
     private val executor: ScheduledExecutorService = newIsolateExecutor()
 ) {
     private val timers = HashMap<Long, Future<*>>()
+    private val imported = HashSet<String>()
 
     @Volatile
     private var engine: ScriptEngine? = null
@@ -53,34 +58,55 @@ internal class ModIsolate(
     fun start() = submit {
         val created = createEngine(host)
         engine = created
+        val entry = boot.scripts.last()
         if (boot.checksOnly) {
-            for (script in boot.scripts) created.check(script.source, script.fileName, START_BUDGET_MILLIS)
+            check(created, entry)
             outbox.message(CHECKED, null)
             return@submit
         }
-        for (script in boot.scripts) created.evaluate(script.source, script.fileName, START_BUDGET_MILLIS)
+        for (script in boot.scripts) {
+            created.evaluate(script.source, script.fileName, START_BUDGET_MILLIS, isModule = script === entry && boot.files != null)
+        }
         created.dispatch("started", null, START_BUDGET_MILLIS)
         // 解析源码会留下大量一次性对象，启动后回收一次，常驻内存能降到引擎基线附近
         created.collectGarbage()
+    }
+
+    /** 从入口出发能走到的文件一次就都查了，剩下没有人引用的再一个一个查 */
+    private fun check(engine: ScriptEngine, entry: IsolateScript) {
+        engine.check(entry.source, entry.fileName, START_BUDGET_MILLIS, isModule = boot.files != null)
+        boot.files.orEmpty().forEach { (path, source) ->
+            val waiting = PackPaths.isScript(path) && path != entry.fileName && path !in imported
+            if (waiting) engine.check(source, path, START_BUDGET_MILLIS, isModule = true)
+        }
     }
 
     fun deliver(type: String, payload: String?) = submit {
         engine?.dispatch(type, payload, turnBudgetMillis)
     }
 
-    fun stop() {
+    /** 不等它停下来就返回。[onGone] 在正执行的那一轮和收拾都结束以后，在它自己的线程上调用 */
+    fun stop(onGone: () -> Unit = {}) {
         if (stopped) return
         stopped = true
         engine?.cancel()
         runCatching {
             executor.execute {
-                timers.values.forEach { it.cancel(false) }
-                timers.clear()
-                engine?.close()
-                engine = null
+                // 释放引擎也是在执行原生代码，出了事同样要查得到
+                watchdog.enter(this)
+                try {
+                    timers.values.forEach { it.cancel(false) }
+                    timers.clear()
+                    engine?.close()
+                    engine = null
+                } finally {
+                    watchdog.exit(this)
+                    onGone()
+                    // 只能在这里关。Android 的线程池一关，还排着队的全都取消，这一件也不会做，引擎的内存就再也还不回去
+                    executor.shutdown()
+                }
             }
         }
-        executor.shutdown()
     }
 
     private fun submit(turn: () -> Unit) {
@@ -107,6 +133,7 @@ internal class ModIsolate(
         override fun call(method: String, payload: String?): String? {
             when (method) {
                 "boot" -> return boot.bootJson
+                "module" -> return module(payload.orEmpty())
                 "utf8.decode" -> return ScriptTransforms.decodeUtf8(payload.orEmpty())
                 "timer.set" -> scheduleTimer(payload.orEmpty())
                 "timer.clear" -> payload?.toLongOrNull()?.let(timers::remove)?.cancel(false)
@@ -122,6 +149,19 @@ internal class ModIsolate(
             second: ByteArray?,
             third: ByteArray?
         ): ByteArray = ScriptTransforms.apply(operation, text, first, second, third)
+    }
+
+    /** 引用不到时说清楚原因，写代码的人直接就能改对 */
+    private fun module(path: String): String {
+        val files = boot.files ?: throw IllegalArgumentException("this mod is a single file. Pack it as a ZIP to import '$path'")
+        files[path]?.let { source -> return source.also { imported += path } }
+        val hint = when {
+            "$path.js" in files -> ". Did you mean '$path.js'?"
+            PackPaths.extension(path) !in PackPaths.IMPORTABLE -> ". Only ${PackPaths.IMPORTABLE.joinToString()} files can be imported, read others with neri.assets"
+            else -> files.keys.firstOrNull { it.equals(path, ignoreCase = true) }?.let { ". Did you mean '$it'?" }
+                ?: ". Texts over ${ModCode.MAX_TEXT_BYTES / 1024} KB are read with neri.assets".takeUnless { PackPaths.isScript(path) }.orEmpty()
+        }
+        throw IllegalArgumentException("there is no file '$path' to import in this mod$hint")
     }
 
     /** 格式为 "id,延迟毫秒,是否重复"，由 core.js 拼出 */
@@ -177,6 +217,7 @@ internal class TurnWatchdog(
     private val scheduler: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { task ->
         Thread(task, "neri-mod-watchdog").apply { isDaemon = true }
     },
+    private val onTurn: (ModIsolate, running: Boolean) -> Unit = { _, _ -> },
     private val onStuck: (ModIsolate) -> Unit
 ) {
     private val running = HashMap<ModIsolate, Long>()
@@ -185,12 +226,14 @@ internal class TurnWatchdog(
     @Synchronized
     fun enter(isolate: ModIsolate) {
         running[isolate] = now()
+        onTurn(isolate, true)
         arm()
     }
 
     @Synchronized
     fun exit(isolate: ModIsolate) {
         running.remove(isolate)
+        onTurn(isolate, false)
     }
 
     // 只有脚本正在执行时才会排下一次检查，空闲时没有任何周期唤醒

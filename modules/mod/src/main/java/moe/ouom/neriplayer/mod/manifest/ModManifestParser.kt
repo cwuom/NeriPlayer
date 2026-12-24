@@ -6,6 +6,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
 
 enum class ManifestProblem {
@@ -17,7 +18,22 @@ enum class ManifestProblem {
     InvalidHost,
     InvalidSetting,
     InvalidUpdateUrl,
-    TooLarge
+    TooLarge,
+
+    /** 包里的文件太多，或者解开以后太大 */
+    PackageTooLarge,
+
+    /** 不是 ZIP，或者解不开 */
+    InvalidArchive,
+
+    /** 包里没有 mod.js */
+    MissingEntry,
+
+    /** 文件名或路径不能用，[ManifestException.detail] 是哪一个和为什么 */
+    InvalidPath,
+
+    /** i18n 里的文件写错了 */
+    InvalidWords
 }
 
 class ManifestException(val problem: ManifestProblem, val detail: String = "") :
@@ -44,20 +60,24 @@ object ModManifestParser {
     private val settingKey = Regex("[A-Za-z][A-Za-z0-9_]{0,63}")
     private val json = Json { ignoreUnknownKeys = true }
 
-    fun isValidId(id: String): Boolean = id.length <= ID_CHARS && identifier.matches(id)
+    /** 每个模组一个目录，应用自己记东西的这些文件和它们放在一起，名字不能撞上 */
+    private val ownFiles = setOf("index.json", "index.broken.json", "effects.json", "tasks.json", "running.json", "suspects.json", "bundle.txt")
+
+    fun isValidId(id: String): Boolean = id.length <= ID_CHARS && identifier.matches(id) && id !in ownFiles
 
     /**
      * [language] 是界面语言标签，`@name:en` 这类带语言的标签优先于不带的。
-     * [knownName] 是已经装好的模组现在的名字，没写名字的洛雪脚本改动后仍然认作同一个
+     * [knownName] 是已经装好的模组现在的名字，没写名字的洛雪脚本改动后仍然认作同一个。
+     * [words] 是包里 `i18n` 的文字，清单里写成 `%键%` 就取它
      */
-    fun parse(script: String, language: String = "", knownName: String = ""): ModManifest {
+    fun parse(script: String, language: String = "", knownName: String = "", words: Map<String, String> = emptyMap()): ModManifest {
         if (script.length > MAX_SCRIPT_CHARS) throw ManifestException(ManifestProblem.TooLarge)
         val text = script.removePrefix("\uFEFF").trimStart()
         if (!text.startsWith("/*")) throw ManifestException(ManifestProblem.MissingHeader)
         val opening = comments(text).firstOrNull() ?: throw ManifestException(ManifestProblem.MissingHeader)
         val tags = readTags(opening, language)
         val api = tags.value("neri")
-        if (api != null) return parseNeri(tags, api, language)
+        if (api != null) return parseNeri(tags.map { (name, value) -> name to if (name in TRANSLATED) words.fill(value) else value }, api, language, words)
         val named = findNamed(text, readTags(opening, ""))
         return parseLx(named, knownName.ifEmpty { LX_DEFAULT_NAME + sha256Hex(script).take(LX_DEFAULT_NAME_CHARS) }, language)
     }
@@ -84,7 +104,10 @@ object ModManifestParser {
             tag.matchEntire(line)?.destructured?.let { (name, value) -> name to value.trim() }
         }.toList(), language)
 
-    private fun parseNeri(tags: List<Pair<String, String>>, api: String, language: String): ModManifest {
+    /** 整个值就是 `%键%` 才换，找不到时原样留着，一眼就能看出漏了哪一句 */
+    private fun Map<String, String>.fill(value: String): String = wordKey.matchEntire(value)?.let { this[it.groupValues[1]] } ?: value
+
+    private fun parseNeri(tags: List<Pair<String, String>>, api: String, language: String, words: Map<String, String>): ModManifest {
         val level = api.toIntOrNull()?.takeIf { it in 1..API_LEVEL }
             ?: throw ManifestException(ManifestProblem.UnsupportedApi, api)
         val id = readId(tags)
@@ -103,7 +126,7 @@ object ModManifestParser {
             api = level,
             permissions = permissions.map(ModPermission::id),
             networkHosts = hosts,
-            settings = parseSettings(tags, language),
+            settings = parseSettings(tags, language, words),
             icon = readIcon(tags),
             color = tags.field("color")
         )
@@ -161,10 +184,10 @@ object ModManifestParser {
         return url
     }
 
-    private fun parseSettings(tags: List<Pair<String, String>>, language: String): List<ModSetting> {
+    private fun parseSettings(tags: List<Pair<String, String>>, language: String, words: Map<String, String>): List<ModSetting> {
         val settings = tags.filter { it.first == "setting" }.map { (_, text) ->
             val setting = try {
-                json.decodeFromJsonElement<ModSetting>(localize(json.parseToJsonElement(text), language))
+                json.decodeFromJsonElement<ModSetting>(fill(localize(json.parseToJsonElement(text), language), words))
             } catch (error: SerializationException) {
                 // 整行都不是 JSON 时解析器说的位置没有意义，直接指出是哪一行
                 val detail = if (text.startsWith('{')) error.message.orEmpty().lineSequence().first() else text
@@ -195,6 +218,12 @@ object ModManifestParser {
             suffixes(language).firstNotNullOfOrNull { element[name + it] } ?: localize(value, language)
         })
         else -> element
+    }
+
+    private fun fill(element: JsonElement, words: Map<String, String>): JsonElement = when (element) {
+        is JsonArray -> JsonArray(element.map { fill(it, words) })
+        is JsonObject -> JsonObject(element.mapValues { fill(it.value, words) })
+        is JsonPrimitive -> if (element.isString) JsonPrimitive(words.fill(element.content)) else element
     }
 
     private fun suffixes(language: String): List<String> = modLanguages(language).map { ":$it" }
@@ -229,4 +258,5 @@ object ModManifestParser {
     private val TRANSLATED = setOf("name", "description", "author", "homepage")
     private const val ID_CHARS = 64
     private val whitespace = Regex("\\s+")
+    private val wordKey = Regex("%([\\w.-]+)%")
 }

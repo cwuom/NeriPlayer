@@ -19,8 +19,6 @@
     <string name="config_import_warning_download_directory">접근할 수 없는 다운로드 폴더는 건너뛰었습니다</string>
     <string name="config_import_warning_invalid_setting_values">유효하지 않은 일부 설정은 건너뛰거나 조정했습니다</string>
     <string name="playlist_backup_date">백업 날짜: %s</string>
-    <string name="playlist_analyzing">차이 분석 중…</string>
-    <string name="playlist_analysis_failed">분석 실패: %s</string>
     <string name="sync_title">동기화</string>
     <string name="sync_database_version_title">동기화 데이터베이스 버전</string>
     <string name="sync_database_version_legacy">레거시</string>
@@ -67,8 +65,6 @@
     <string name="sync_data_saver_warning_title">데이터 절약을 변경할까요?</string>
     <string name="sync_data_saver_warning_message">동기화가 일치하지 않을 수 있습니다. 계속할까요?</string>
     <string name="sync_data_saver_warning_confirm">계속</string>
-    <string name="sync_diff_failed">차이 분석 실패</string>
-    <string name="sync_analysis_progress">분석 진행률</string>
     <string name="backup_import_failed">재생목록 가져오기 실패</string>
     <string name="backup_export_failed">재생목록 내보내기 실패</string>
     <string name="sync_config_desc">동기화 설정</string>

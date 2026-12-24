@@ -14,11 +14,12 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.DeviceRegion
 import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
-import moe.ouom.neriplayer.ui.component.LanguageSettingItem
+import moe.ouom.neriplayer.ui.component.settings.LanguageSettingItem
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationExploreCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationHomeCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.SettingsPersonalizationLibraryCard
+import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.rememberHomeModSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.download.SettingsDownloadQualityContent
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.download.SettingsDownloadTasksContent
@@ -44,15 +45,12 @@ internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
             internationalEnabled = context.bindings.state.other.internationalizationEnabled,
             homeStartAvailable = context.homeStart.available,
             state = context.bindings.state.other.homeCards,
-            actions = context.bindings.homeActions
+            actions = context.bindings.homeActions,
+            mods = rememberHomeModSettings()
         )
     },
     SettingsCard.HomeLibrary to { context ->
-        SettingsPersonalizationLibraryCard(
-            settingsRepository = context.bindings.repository,
-            scope = context.scope,
-            internationalEnabled = context.bindings.state.other.internationalizationEnabled
-        )
+        SettingsPersonalizationLibraryCard(context.scope, context.bindings.state.other.internationalizationEnabled)
     },
     SettingsCard.HomeExplore to { context ->
         SettingsPersonalizationExploreCard(context.scope, context.bindings.state.other.internationalizationEnabled)

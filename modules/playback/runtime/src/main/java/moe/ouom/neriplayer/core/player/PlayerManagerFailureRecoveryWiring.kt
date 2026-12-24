@@ -5,9 +5,17 @@ import moe.ouom.neriplayer.core.player.playback.PlaybackFailureRecoveryOwner
 import moe.ouom.neriplayer.core.player.playback.PlaybackFailureRecoveryPort
 import moe.ouom.neriplayer.core.player.playback.PlaybackResolutionFailure
 import moe.ouom.neriplayer.core.player.url.playbackFailureSongDescription
+import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.mods.ModFailureGate
+import moe.ouom.neriplayer.core.player.mods.PlayerModSignals
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
+import moe.ouom.neriplayer.data.model.extension.ModFailure
+import moe.ouom.neriplayer.data.model.extension.ModRecovery
+import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.common.R as CoreCommonR
+
+private val modFailureGate = ModFailureGate { PlayerDependencies.repositories.modGate }
 
 internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
     object : PlaybackFailureRecoveryPort {
@@ -66,5 +74,20 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
 
         override fun holdForNetwork(reason: String): Boolean =
             PlayerManager.holdPlaybackForNetworkIfOffline(reason)
+
+        override fun tellMods(failure: ModFailure, limit: PlaybackLimit?) {
+            PlayerManager.currentSongFlow.value?.let { PlayerModSignals.onSongFailed(it, failure, limit) }
+        }
+
+        override fun askMods(failure: ModFailure, decide: (ModRecovery) -> Unit): Boolean {
+            val song = PlayerManager.currentSongFlow.value ?: return false
+            // 和别人一起听时放什么是大家的事，不问模组
+            if (PlayerScriptPort.queueIsShared) return false
+            return modFailureGate.ask(PlayerManager.mainScope, song, failure, PlayerManager.playbackAttempt.consecutivePlayFailures, decide)
+        }
+
+        override fun retryCurrent(commandSource: PlaybackCommandSource) = PlayerManager.songPlaybackStart.playAtIndex(
+            PlayerManager.currentIndex, resumePositionMs = PlayerManager.playbackPositionFlow.value, commandSource = commandSource
+        )
     }
 )
