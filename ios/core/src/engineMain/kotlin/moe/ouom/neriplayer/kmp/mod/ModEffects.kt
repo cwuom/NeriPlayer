@@ -2,6 +2,9 @@ package moe.ouom.neriplayer.kmp.mod
 
 import kotlin.concurrent.Volatile
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainPlan
 import moe.ouom.neriplayer.data.model.playback.chain.AudioChainReason
@@ -9,6 +12,8 @@ import moe.ouom.neriplayer.data.model.playback.chain.AudioChainStatus
 import moe.ouom.neriplayer.data.model.playback.chain.AudioNodeKind
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.broker.ModSoundOutput
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.sound.ModSoundStatus
 
 /** 几个模组接成的一条效果链。[layout] 里每个环节占 `stride` 个数，[owners] 是每个环节属于哪个模组 */
@@ -47,7 +52,16 @@ class ModEffects internal constructor(private val ui: CoroutineScope) : ModSound
     fun attach(player: ModChainPlayer, engineLayout: Int) {
         if (engineLayout != layout) return
         this.player = player
-        ui.launch { manager.sound.plan.collect { plan -> player.load(plan.chain?.let(::ModChain)) } }
+        ui.launch {
+            manager.sound.plan.map { it.chain }.collectLatest { chain ->
+                // 没能记下是谁的时候先不用，它要是把应用弄崩，就没人说得出是谁了。过一阵子再试
+                while (chain != null && !ModCrashWatch.join(ModWork.Sound, chain.owners)) {
+                    player.load(null)
+                    delay(RETRY_MILLIS)
+                }
+                player.load(chain?.let(::ModChain))
+            }
+        }
     }
 
     fun status(id: String): ModEffectStatus = manager.sound.status(id).let { ModEffectStatus(it.reason, it.cpuPercent) }
@@ -56,5 +70,9 @@ class ModEffects internal constructor(private val ui: CoroutineScope) : ModSound
         val state = player?.state() ?: return AudioChainStatus(AudioChainReason.UNAVAILABLE)
         val reason = state.reason?.let { id -> AudioChainReason.entries.firstOrNull { it.id == id } ?: AudioChainReason.UNAVAILABLE }
         return AudioChainStatus(reason, state.cpuPercent, state.reductionDb, state.heard, state.left)
+    }
+
+    private companion object {
+        const val RETRY_MILLIS = 30_000L
     }
 }

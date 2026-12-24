@@ -69,9 +69,12 @@ object System {
     }
 }
 
-/** 与 JDK 相同：已有值时用 [remap] 合并 */
-fun <K, V : Any> MutableMap<K, V>.merge(key: K, value: V, remap: (V, V) -> V) {
-    this[key] = this[key]?.let { remap(it, value) } ?: value
+/** 与 JDK 相同：已有值时用 [remap] 合并，返回现在的值。返回空的话去掉这一项 */
+fun <K, V : Any> MutableMap<K, V>.merge(key: K, value: V, remap: (V, V) -> V?): V? {
+    val old = this[key]
+    val merged = if (old == null) value else remap(old, value)
+    if (merged == null) remove(key) else this[key] = merged
+    return merged
 }
 
 /** 数组必须有序；找不到时返回 `-插入位置 - 1`，与 JDK 相同 */

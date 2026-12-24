@@ -1,4 +1,7 @@
 # 安卓模组引擎自己的单元测试, 原样在苹果平台上再跑一遍, 用的是真正的 QuickJS 和随应用附带的脚本。
-# Binder 消息和 JDK 私钥的部分在 SandboxPlatformTest 里, 这里不带
+# Binder 消息和 JDK 私钥的部分在 SandboxPlatformTest 里, 两个进程共用的内存在 TurnBoardTest 里, 这里都不带。
+# EndsWithoutWaiting 要看别的线程停在哪里, 苹果平台看不到, 在 src/appleTest 里另写了一份
 modules/mod/src/test/java/**/*.kt
 !modules/mod/src/test/java/moe/ouom/neriplayer/mod/sandbox/SandboxPlatformTest.kt
+!modules/mod/src/test/java/moe/ouom/neriplayer/mod/sandbox/TurnBoardTest.kt
+!modules/mod/src/test/java/moe/ouom/neriplayer/mod/crash/EndsWithoutWaiting.kt

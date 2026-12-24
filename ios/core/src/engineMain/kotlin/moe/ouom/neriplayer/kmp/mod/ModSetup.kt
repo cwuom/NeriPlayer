@@ -103,7 +103,7 @@ internal fun createMods(
     val likes = ModLikes(manager, HostFavorites(library, songs, edits), now) { modId, error -> deeds.failed(modId, "like", error, ModNoticeKind.NOT_LIKED) }
     val authoring = ModAuthoring(readAsset) { config.language }
     return Mods(
-        manager, screen, ScriptLoader(client), songs, sounds, catalog, files, ModLyricEdits(manager, audio, songs), lines,
+        manager, File(config.homePath), screen, ScriptLoader(client), songs, sounds, catalog, files, ModLyricEdits(manager, audio, songs), lines,
         ModDownloads(playback, songs), playback, questions, facts, ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears, deeds, radio,
         authoring::manual, authoring::editorFiles, ports, work, ui
     ) {

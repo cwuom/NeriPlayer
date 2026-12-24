@@ -5,4 +5,5 @@ modules/mod/src/main/java/**/*.kt
 !modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/ModSandboxService.kt
 !modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/AndroidSandboxConnector.kt
 !modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/ParcelText.kt
+!modules/mod/src/main/java/moe/ouom/neriplayer/mod/sandbox/TurnBoard.kt
 modules/common/src/main/java/moe/ouom/neriplayer/common/io/AtomicFileWrite.kt

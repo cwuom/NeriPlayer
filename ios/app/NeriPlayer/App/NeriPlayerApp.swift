@@ -95,6 +95,7 @@ private extension AppModel {
         mods.core.visibilityChanged(isShown: phase != .background)
         if phase == .active {
             surfaces?.refreshWidgets()
+            mods.showHalted()
             // 只是拉了一下控制中心的话端口还在，重开会打断正在问的工具
             if wasInBackground {
                 Task { await dataServer.resume() }

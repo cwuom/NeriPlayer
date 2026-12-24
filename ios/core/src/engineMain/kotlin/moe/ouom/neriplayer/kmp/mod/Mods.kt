@@ -22,10 +22,15 @@ import moe.ouom.neriplayer.mod.audio.ModFiles
 import moe.ouom.neriplayer.mod.authoring.manual.ApiManual
 import moe.ouom.neriplayer.mod.consent.ModWish
 import moe.ouom.neriplayer.mod.disableAllModsOffline
+import moe.ouom.neriplayer.mod.disableSuspectedMods
+import moe.ouom.neriplayer.mod.forgetModCrash
 import moe.ouom.neriplayer.mod.hook.ModPlayback
+import moe.ouom.neriplayer.mod.keepModCrashClues
 import moe.ouom.neriplayer.mod.manifest.ModHook
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.mod.modsInUseAtCrash
+import moe.ouom.neriplayer.mod.openModCrashClues
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
@@ -53,6 +58,22 @@ fun turnOffAllMods(homePath: String): Int = try {
     throw error.toModException()
 }
 
+/** 安全模式专用：上次没打开成的时候正好在起作用的模组的名字 */
+fun modsInUseAtCrash(homePath: String): List<String> = modsInUseAtCrash(File(homePath))
+
+/** 安全模式专用：只关掉 [modsInUseAtCrash] 说的那几个，返回关掉了几个 */
+@Throws(NeriException::class)
+fun turnOffSuspectedMods(homePath: String): Int = try {
+    disableSuspectedMods(File(homePath))
+} catch (error: IOException) {
+    throw error.toModException()
+}
+
+/** 一再出错、已经替用户停用了的模组，还没有告诉过用户 */
+class ModHaltNews internal constructor(internal val mods: List<InstalledMod>) {
+    val names: List<String> get() = mods.map { it.manifest.name }
+}
+
 data class ModInstallResult(val name: String, val failedToRun: Boolean)
 
 /** 歌曲、歌单、专辑和歌手的菜单里由模组加的一项 */
@@ -60,7 +81,7 @@ data class ModMenuEntry(val modId: String, val itemId: String, val title: String
 
 /** 模组的安装、开关、设置和日志。播放、歌词和外观各有自己的入口 */
 class Mods internal constructor(
-    private val manager: ModManager, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
+    private val manager: ModManager, private val home: File, private val screen: HostScreen, private val loader: ScriptLoader, private val songs: SongBridge,
     /** 播放和下载从这里拿模组给的地址 */
     internal val sounds: ModSounds,
     catalog: ModCatalog,
@@ -114,6 +135,12 @@ class Mods internal constructor(
     /** 启动时调用一次。只读一份索引，没有打开的模组时不会启动脚本引擎 */
     fun start(surface: ModSurface) {
         screen.surface = surface
+        openModCrashClues(home)
+        work.launch {
+            // 能走到这里就是照常打开了，上次留下的先去掉，再记这一次的
+            forgetModCrash(home)
+            keepModCrashClues(home)
+        }
         work.launch { manager.load() }
         work.launch { manager.keepTasks() }
         work.launch { manager.keepServers() }
@@ -264,6 +291,13 @@ class Mods internal constructor(
         manager.logs.of(id).asReversed().map { ModLogEntry(it.sequence, it.timeMillis, it.level == 'e', it.message) }
 
     fun clearLogs(id: String) = manager.logs.clear(id)
+
+    /** 没有要说的时候是空的。用户看过以后要调用 [haltsSeen]，不然下次打开还会再说 */
+    fun observeHalts(onChange: (ModHaltNews?) -> Unit): Subscription = Subscription(ui.launch {
+        manager.haltNews.collect { mods -> onChange(if (mods.isEmpty()) null else ModHaltNews(mods)) }
+    })
+
+    fun haltsSeen(news: ModHaltNews) = manager.haltsSeen(news.mods)
 
     fun observeLogs(onChange: () -> Unit): Subscription = Subscription(ui.launch { manager.logs.revision.collect { onChange() } })
 

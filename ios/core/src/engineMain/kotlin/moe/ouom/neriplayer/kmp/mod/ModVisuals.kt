@@ -13,6 +13,8 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.playback.Subscription
 import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
+import moe.ouom.neriplayer.mod.crash.ModWork
 import moe.ouom.neriplayer.mod.manifest.ModBackground
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
 import moe.ouom.neriplayer.mod.manifest.ModEffect
@@ -154,27 +156,38 @@ class ModVisuals internal constructor(
     private suspend fun texts(look: ModAppearance): Map<String, String> =
         if (look.texts.isEmpty()) emptyMap() else withContext(Dispatchers.Default) { wording.of(look.texts(language)) }
 
-    /** 返回 null 时不要画：没能记下这次试运行，或者源码写错了，后一种已经写进模组的日志 */
+    /**
+     * 返回 null 时不要画：没能记下这次试运行，或者源码写错了，后一种已经写进模组的日志。
+     * 返回了源码的话，不画了要用 [left] 说一声，正好一次
+     */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun prepare(layer: ModLayer): MetalShader? = modGuarded {
         if (!manager.beginEffectTrial(layer.owned)) return@modGuarded null
+        ModCrashWatch.enter(ModWork.Shader, layer.owned.modId)
+        var ready: MetalShader? = null
         try {
-            withContext(Dispatchers.Default) { MetalShader.translate(layer.owned.effect.shader) }.also {
+            ready = withContext(Dispatchers.Default) { MetalShader.translate(layer.owned.effect.shader) }.also {
                 require(layer.owned.effect.slot != ModEffect.SLOT_COVER || it.usesImage) { "a cover effect must declare uniform shader image" }
+                ModCrashWatch.settle()
             }
         } catch (error: IllegalArgumentException) {
             stop(layer, error.message.orEmpty())
-            null
+        } finally {
+            if (ready == null) left(layer)
         }
+        ready
     }
 
-    /** 平稳地画过一阵，以后不用再试 */
+    /** 平稳地画过一阵，以后不用再试。之后还会接着画 */
     fun passed(layer: ModLayer) = manager.finishEffectTrial(layer.owned, passed = true)
 
-    /** 页面关掉了，还没有结论 */
-    fun left(layer: ModLayer) = manager.finishEffectTrial(layer.owned, passed = false)
+    /** 这一处不再画了 */
+    fun left(layer: ModLayer) {
+        ModCrashWatch.leave(ModWork.Shader, layer.owned.modId)
+        manager.finishEffectTrial(layer.owned, passed = false)
+    }
 
-    /** 编译不了或一直掉帧，停掉这一个效果。模组的其他功能照常 */
+    /** 编译不了或一直掉帧，停掉这一个效果。模组的其他功能照常。之后仍然要 [left] */
     fun stop(layer: ModLayer, reason: String) = manager.stopEffect(layer.owned, reason)
 
     /** 图标画不出来时用回应用自己的，原因写进模组的日志 */

@@ -16,6 +16,7 @@ extension ModCandidate: @retroactive @unchecked Sendable {}
 extension ModField: @retroactive @unchecked Sendable {}
 extension ModQuestion: @retroactive @unchecked Sendable {}
 extension ModNotice: @retroactive @unchecked Sendable {}
+extension ModHaltNews: @retroactive @unchecked Sendable {}
 extension ModDownloadJob: @retroactive @unchecked Sendable {}
 extension ModCodeState: @retroactive @unchecked Sendable {}
 extension ModMenuEntry: @retroactive @unchecked Sendable {}
@@ -80,6 +81,8 @@ final class ModsModel {
     private(set) var question: ModQuestion?
     /// 模组正在做的一件事，和问话在同一层
     private(set) var work: ModWork?
+    /// 一再出错、已经替用户停用了的模组，看过才会清掉
+    private(set) var halted: ModHaltNews?
     /// 放在几个页面顶栏上的按钮
     private(set) var bars: [ModBar: [ModBarItem]] = [:]
     /// 放在应用自己页面里的卡片
@@ -151,6 +154,7 @@ final class ModsModel {
             core.lists.observe { [weak self] now in MainActor.assumeIsolated { self?.arranging = now } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } },
+            core.observeHalts { [weak self] news in MainActor.assumeIsolated { self?.halted = news; self?.showHalted() } },
             core.observeAgreed { [weak self] _ in MainActor.assumeIsolated { self?.agreedRevision += 1 } },
             core.ports.observe { [weak self] ports in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.ports = ports } } },
             core.lines.observeWanted { [weak self] wanted in MainActor.assumeIsolated { self?.app?.lyrics.tellsMods = wanted.boolValue } },
@@ -169,6 +173,15 @@ final class ModsModel {
         core.start(surface: self)
         // 启动时场景的变化可能早就通知过了
         core.visibilityChanged(isShown: UIApplication.shared.applicationState != .background)
+    }
+
+    /// 应用还没到前台时弹不出来，回来以后再说
+    func showHalted() { if halted != nil { questions.update() } }
+
+    func haltedSeen(_ news: ModHaltNews) {
+        core.haltsSeen(news: news)
+        halted = nil
+        questions.update()
     }
 
     // MARK: 音源
@@ -499,7 +512,7 @@ final class ModQuestionWindow {
     init(model: ModsModel) { self.model = model }
 
     func update() {
-        if model.question == nil, model.work == nil { return close() }
+        if model.question == nil, model.work == nil, model.halted == nil { return close() }
         // 已经开着时它自己会跟着换，重新装一遍就看不到过渡了
         if window == nil || isSharing { host(AnyView(ModQuestionHost(model: model))) }
     }

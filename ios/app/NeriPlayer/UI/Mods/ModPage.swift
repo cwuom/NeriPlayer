@@ -61,7 +61,7 @@ struct ModPage: View {
             VStack(alignment: .leading, spacing: 8) {
                 if !mod.summary.isEmpty { Text(verbatim: mod.summary) }
                 if let reason = mod.haltReason {
-                    Label("这个模组多次超时或占用过多内存，已自动停用：\(reason)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                    Label("这个模组多次出错，已自动停用：\(reason)", systemImage: "exclamationmark.triangle").foregroundStyle(.red)
                 }
             }
         }

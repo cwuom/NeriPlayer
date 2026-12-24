@@ -4,6 +4,9 @@ import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.mod.authoring.ModAuthoring
 import moe.ouom.neriplayer.mod.broker.ModHostServices
+import moe.ouom.neriplayer.mod.crash.ModCrashFiles
+import moe.ouom.neriplayer.mod.crash.ModCrashRecovery
+import moe.ouom.neriplayer.mod.crash.ModCrashWatch
 import moe.ouom.neriplayer.mod.sandbox.platformConnector
 import moe.ouom.neriplayer.mod.server.ModPorts
 import moe.ouom.neriplayer.mod.store.ModDrafts
@@ -42,6 +45,32 @@ internal fun disableAllMods(directory: File): Int {
     if (enabled > 0 && foreign == 0) store.saveAll(off)
     return enabled + foreign
 }
+
+/**
+ * 安全模式专用：上次没打开成的时候正好在起作用、现在还开着的模组的名字
+ *
+ * 安卓留得下当时的崩溃报告，说得准时直接停用那一个。iOS 的报告要过后才由系统送来，所以这里从不自己停用谁，只列出来由用户决定
+ */
+fun modsInUseAtCrash(home: File): List<String> = ModCrashRecovery(modsDirectory(home)).run {
+    settle(null) { true }
+    suspects("")
+}
+
+/** 返回停用了几个，一个也没停成时抛出 [java.io.IOException] */
+fun disableSuspectedMods(home: File): Int = ModCrashRecovery(modsDirectory(home)).disableSuspects()
+
+/** 照常打开了，上次的事不再提 */
+fun forgetModCrash(home: File) {
+    val directory = modsDirectory(home)
+    ModCrashRecovery(directory).forgetSuspects()
+    ModCrashWatch.forgetLast(directory)
+}
+
+/** 在任何模组开始起作用以前调用，不碰磁盘 */
+fun openModCrashClues(home: File) = ModCrashWatch.open(ModCrashFiles(modsDirectory(home)))
+
+/** 模组系统运行期间一直不返回，见 [ModCrashWatch] */
+suspend fun keepModCrashClues(home: File) = ModCrashWatch.keep(modsDirectory(home))
 
 fun createModAuthoring(readAsset: (String) -> String, language: () -> String) = ModAuthoring(readAsset, language)
 

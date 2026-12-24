@@ -12,12 +12,16 @@ import kotlinx.coroutines.job
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.jdk.readText
 import moe.ouom.neriplayer.kmp.mod.ModFieldKind
+import moe.ouom.neriplayer.kmp.mod.ModHaltNews
 import moe.ouom.neriplayer.kmp.mod.ModNotice
 import moe.ouom.neriplayer.kmp.mod.ModNoticeKind
 import moe.ouom.neriplayer.kmp.mod.ModQuestionKind
+import moe.ouom.neriplayer.kmp.mod.ModScene
 import moe.ouom.neriplayer.kmp.mod.ModTroubleKind
 import moe.ouom.neriplayer.kmp.mod.WebCookie
+import moe.ouom.neriplayer.kmp.mod.modsInUseAtCrash
 import moe.ouom.neriplayer.kmp.mod.turnOffAllMods
+import moe.ouom.neriplayer.kmp.mod.turnOffSuspectedMods
 import moe.ouom.neriplayer.kmp.model.Platform
 
 /** 用真正的脚本引擎跑一遍应用会走的路：安装、开关、权限、设置、菜单、弹窗和登录 */
@@ -157,6 +161,55 @@ internal class ModsTest : ModTestCase() {
         withMods { assertEquals(emptyList(), shown.filter { it.isOn }.map { it.id }) }
     }
 
+    /** 应用在用着模组的效果时没了，安全模式里说得出是哪几个，也能只关掉它们 */
+    @Test
+    fun safeModeNamesTheModsInUseWhenTheAppWentDown() {
+        val home = "$folder/home"
+        assertEquals(emptyList(), modsInUseAtCrash(home))
+        withMods {
+            core.mods.setOn("neri.snow", true)
+            var scene: ModScene? = null
+            val watching = core.mods.visuals.observe { scene = it }
+            until("the snow is drawn") { scene?.overlay.orEmpty().isNotEmpty() }
+            val layer = scene!!.overlay.single()
+            assertNotNull(core.mods.visuals.prepare(layer))
+            assertTrue("neri.snow" in File("$home/mods/running.json").readText(), "it is written down before the first frame")
+            watching.cancel()
+            core.scope.coroutineContext.job.cancelAndJoin()
+            // 真的重开时内存里什么也不剩，这里还是同一个进程，自己收一下。磁盘上的不会再变
+            core.mods.visuals.left(layer)
+        }
+        val names = modsInUseAtCrash(home)
+        assertEquals(1, names.size)
+        assertEquals(1, turnOffSuspectedMods(home))
+        assertEquals(emptyList(), modsInUseAtCrash(home), "it is off already")
+        withMods {
+            assertEquals(2, shown.count { it.isOn }, "only that one was turned off")
+            until("the old record is gone") { File("$home/mods/running.json").let { !it.exists() || "neri.snow" !in it.readText() } }
+        }
+        assertEquals(emptyList(), modsInUseAtCrash(home), "a normal launch settles it")
+    }
+
+    /** 一再出错的模组停用以后要告诉用户，看过了就不再说 */
+    @Test
+    fun aModThatKeepsFailingIsTurnedOffAndTheUserIsTold() = withMods {
+        var news: ModHaltNews? = null
+        val watching = core.mods.observeHalts { news = it }
+        val id = install(GREEDY)
+        val subject = core.mods.about(song("186016"))
+        repeat(3) { attempt ->
+            until("the menu is back") { core.mods.menu(subject).isNotEmpty() }
+            core.mods.runMenu(core.mods.menu(subject).single(), subject)
+            until("failure ${attempt + 1}") { surface.notices.size > attempt }
+        }
+        until("the user is told") { news?.names == listOf("吃内存") }
+        assertFalse(mod(id).isOn)
+        core.mods.haltsSeen(news!!)
+        until("it is not said again") { news == null }
+        assertNotNull(mod(id).haltReason, "it stays off")
+        watching.cancel()
+    }
+
     @Test
     fun aFavoriteSetByAModShowsUpRightAway() = withMods {
         val id = install(LIKING, "library.write")
@@ -204,6 +257,15 @@ internal class ModsTest : ModTestCase() {
               await neri.ui.toast(neri.settings.get('greeting') + ' ' + song.title + ' ' + count)
             } })
             neri.menu({ id: 'save', title: '建歌单', onClick: async (song) => { await neri.library.create('模组歌单', [song]) } })
+        """.trimIndent()
+        val GREEDY = """
+            /**
+             * @neri 1
+             * @id com.example.greedy
+             * @name 吃内存
+             * @permission ui.menu
+             */
+            neri.menu({ id: 'eat', title: '吃', onClick: () => { const all = []; for (;;) all.push(new Array(100000).fill(1)) } })
         """.trimIndent()
         val ASKING = """
             /**

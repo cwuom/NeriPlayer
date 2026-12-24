@@ -16,6 +16,12 @@ class CountDownLatch(private var count: Int) {
         condition.unlock()
     }
 
+    fun await() {
+        condition.lock()
+        while (count > 0) condition.wait()
+        condition.unlock()
+    }
+
     fun await(amount: Long, unit: TimeUnit): Boolean {
         val deadline = NSDate.dateWithTimeIntervalSinceNow(unit.toMillis(amount) / 1000.0)
         condition.lock()

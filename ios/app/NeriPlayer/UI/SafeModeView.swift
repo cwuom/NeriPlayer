@@ -14,6 +14,8 @@ struct SafeModeView: View {
     @State private var question: Question?
     @State private var note: LocalizedStringKey?
     @State private var modsNote: LocalizedStringKey?
+    /// 上次没打开成的时候正好在起作用的模组
+    @State private var suspects: [String] = []
 
     var body: some View {
         NavigationStack {
@@ -32,7 +34,12 @@ struct SafeModeView: View {
                     }
                 } footer: { Text("如果还是打不开，下次会再回到这里。") }
                 Section {
-                    Button("停用全部模组", systemImage: "puzzlepiece.extension") { turnOffMods() }
+                    if !suspects.isEmpty {
+                        Button("停用这些模组", systemImage: "puzzlepiece.extension") { turnOffMods(onlySuspects: true) }
+                    }
+                    Button("停用全部模组", systemImage: "puzzlepiece.extension") { turnOffMods(onlySuspects: false) }
+                } header: {
+                    if !suspects.isEmpty { Text("崩溃时正在起作用：\(suspects.formatted(.list(type: .and)))").textCase(nil) }
                 } footer: { if let modsNote { Text(modsNote) } else { Text("用了模组的话先试这个。设置都会留着，之后可以逐个打开。") } }
                 Section {
                     Button { export() } label: {
@@ -69,6 +76,10 @@ struct SafeModeView: View {
             }
         }
         .onAppear { crashes = AppLog.crashes() }
+        .task {
+            let home = ModsConfig.home(in: .applicationSupportDirectory)
+            suspects = await Task.detached { ModsKt.modsInUseAtCrash(homePath: home) }.value
+        }
     }
 
     private func export() {
@@ -84,13 +95,16 @@ struct SafeModeView: View {
         }
     }
 
-    private func turnOffMods() {
+    private func turnOffMods(onlySuspects: Bool) {
         Task {
             let home = ModsConfig.home(in: .applicationSupportDirectory)
-            guard let count = await Task.detached(operation: { try? ModsKt.turnOffAllMods(homePath: home) }).value else {
+            guard let count = await Task.detached(operation: {
+                try? onlySuspects ? ModsKt.turnOffSuspectedMods(homePath: home) : ModsKt.turnOffAllMods(homePath: home)
+            }).value else {
                 modsNote = "没能停用，可能是存储空间不够。"
                 return
             }
+            suspects = []
             modsNote = count == 0 ? "没有正在用的模组" : "已停用 \(Int(count)) 个模组"
         }
     }

@@ -32577,6 +32577,94 @@
         }
       }
     },
+    "停用这些模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Turn these off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停用這些模組"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "これらをオフにする"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 모드들 끄기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desactivar estos mods"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desativar estes mods"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactiver ces mods"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese ausschalten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disattiva queste mod"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выключить эти моды"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bunları kapat"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nonaktifkan semua mod ini"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt các mod này"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ปิดม็อดเหล่านี้"
+          }
+        }
+      }
+    },
     "允许与其他应用同时播放": {
       "localizations": {
         "en": {
@@ -75945,6 +76033,94 @@
         }
       }
     },
+    "它短时间内多次出错：没有响应、占用过多内存或者崩溃，所以先把它关掉了。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It kept failing: it stopped responding, used too much memory or crashed several times in a short while."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "它短時間內多次出錯：沒有回應、佔用過多記憶體或當掉，所以先把它關掉了。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "短い間に何度も、応答しない、メモリを使いすぎる、落ちるなどの問題を起こしたためオフにしました。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "짧은 시간에 여러 번 응답하지 않거나 메모리를 너무 많이 쓰거나 비정상 종료되어 껐습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falló varias veces en poco tiempo: dejó de responder, usó demasiada memoria o se cerró."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falhou várias vezes em pouco tempo: parou de responder, usou memória demais ou fechou sozinho."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il a échoué plusieurs fois en peu de temps : il ne répondait plus, utilisait trop de mémoire ou plantait."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ist in kurzer Zeit mehrmals ausgefallen: Sie hat nicht mehr reagiert, zu viel Speicher belegt oder ist abgestürzt."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ha avuto più errori in poco tempo: non rispondeva, usava troppa memoria o si chiudeva."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "За короткое время он несколько раз дал сбой: не отвечал, занимал слишком много памяти или аварийно завершался."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kısa sürede birkaç kez hata verdi: yanıt vermedi, çok fazla bellek kullandı veya çöktü."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod ini gagal beberapa kali dalam waktu singkat: tidak merespons, memakai terlalu banyak memori, atau berhenti."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mod này lỗi nhiều lần trong thời gian ngắn: không phản hồi, dùng quá nhiều bộ nhớ hoặc bị dừng."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ม็อดนี้มีปัญหาหลายครั้งในเวลาสั้น ๆ: ไม่ตอบสนอง ใช้หน่วยความจำมากเกินไป หรือหยุดทำงาน"
+          }
+        }
+      }
+    },
     "安全模式": {
       "localizations": {
         "en": {
@@ -82441,6 +82617,94 @@
         }
       }
     },
+    "崩溃时正在起作用：%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In use when the app crashed: %@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當掉時正在作用：%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クラッシュ時に動いていたMod：%@"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "비정상 종료 당시 사용 중: %@"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En uso cuando la app se cerró: %@"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Em uso quando o app fechou: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilisés au moment du plantage : %@"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beim Absturz in Benutzung: %@"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In uso al momento dell’arresto: %@"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Работали в момент сбоя: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çökme sırasında kullanılan: %@"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dipakai saat aplikasi berhenti: %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dùng khi ứng dụng bị dừng: %@"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้งานอยู่ตอนที่แอปหยุดทำงาน: %@"
+          }
+        }
+      }
+    },
     "工作": {
       "localizations": {
         "en": {
@@ -84001,6 +84265,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "ปิดม็อดแล้ว %lld ตัว"
+          }
+        }
+      }
+    },
+    "已停用「%@」": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” was turned off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用「%@」"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」をオフにしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” 모드를 껐습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivó “%@”"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” foi desativado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "« %@ » a été désactivé"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ wurde ausgeschaltet"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” è stata disattivata"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Мод «%@» выключен"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” kapatıldı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” dinonaktifkan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tắt “%@”"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ปิด “%@” แล้ว"
+          }
+        }
+      }
+    },
+    "已停用几个模组": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some mods were turned off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停用幾個模組"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いくつかのModをオフにしました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 모드를 껐습니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se desactivaron varios mods"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns mods foram desativados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Plusieurs mods ont été désactivés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Mods wurden ausgeschaltet"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcune mod sono state disattivate"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Несколько модов выключено"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı modlar kapatıldı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beberapa mod dinonaktifkan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tắt một số mod"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ปิดม็อดบางตัวแล้ว"
           }
         }
       }
@@ -183197,6 +183637,94 @@
         }
       }
     },
+    "知道了": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Got it"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "知道了"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OK"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "확인"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendido"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entendi"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compris"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verstanden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ho capito"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Понятно"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anladım"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mengerti"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã hiểu"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เข้าใจแล้ว"
+          }
+        }
+      }
+    },
     "知道当前歌曲、播放状态和进度，也知道音质、音量、定时停止，以及声音从扬声器还是耳机出来。能联网的模组可以把这些发给它的服务器": {
       "localizations": {
         "en": {
@@ -203229,6 +203757,94 @@
         }
       }
     },
+    "设置和数据都还在，可以在设置 → 模组里重新打开，最好等作者更新以后再开。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Its settings and data are kept. You can turn it on again in Settings → Mods, best after its author has released an update."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定和資料都還在，可以在「設定 → 模組」中重新開啟，最好等作者更新後再開。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定とデータは残っています。「設定 → Mod」でいつでもオンに戻せますが、作者の更新を待つのがおすすめです。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "설정과 데이터는 그대로 남아 있습니다. 설정 → 모드에서 다시 켤 수 있으며, 제작자가 업데이트한 뒤에 켜는 것이 좋습니다."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sus ajustes y datos se conservan. Puedes volver a activarlo en Ajustes → Mods, mejor cuando su autor publique una actualización."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "As configurações e os dados foram mantidos. Você pode ativar de novo em Configurações → Mods, de preferência depois de uma atualização do autor."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ses paramètres et ses données sont conservés. Vous pouvez le réactiver dans Paramètres → Mods, de préférence après une mise à jour de son auteur."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen und Daten bleiben erhalten. Du kannst sie unter Einstellungen → Mods wieder einschalten, am besten erst nach einem Update."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Impostazioni e dati restano salvati. Puoi riattivarla in Impostazioni → Mod, meglio dopo un aggiornamento dell’autore."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Настройки и данные сохранены. Снова включить можно в разделе «Настройки → Моды», лучше после обновления от автора."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ayarları ve verileri duruyor. Ayarlar → Modlar bölümünden yeniden açabilirsiniz; geliştiricisi güncelledikten sonra açmanız daha iyi olur."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setelan dan datanya tetap tersimpan. Anda bisa mengaktifkannya lagi di Setelan → Mod, sebaiknya setelah pembuatnya merilis pembaruan."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cài đặt và dữ liệu vẫn được giữ. Bạn có thể bật lại trong Cài đặt → Mod, tốt nhất là sau khi tác giả cập nhật."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "การตั้งค่าและข้อมูลยังอยู่ เปิดใหม่ได้ในการตั้งค่า → ม็อด แต่ควรรอให้ผู้พัฒนาอัปเดตก่อน"
+          }
+        }
+      }
+    },
     "设置已导入": {
       "localizations": {
         "en": {
@@ -214374,90 +214990,90 @@
         }
       }
     },
-    "这个模组多次超时或占用过多内存，已自动停用：%@": {
+    "这个模组多次出错，已自动停用：%@": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This mod timed out or used too much memory repeatedly and was stopped: %@"
+            "value": "This mod kept failing and was turned off: %@"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "這個模組多次逾時或佔用過多記憶體，已停止執行：%@"
+            "value": "這個模組多次出錯，已自動停用：%@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "このModは何度もタイムアウトしたか、メモリを使いすぎたため停止しました：%@"
+            "value": "このModは何度もエラーを起こしたためオフにしました：%@"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "모드가 여러 번 시간을 초과하거나 메모리를 너무 많이 사용해 중지되었습니다: %@"
+            "value": "모드에 오류가 반복되어 껐습니다: %@"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este mod agotó el tiempo o usó demasiada memoria varias veces y se detuvo: %@"
+            "value": "Este mod falló varias veces y se desactivó: %@"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Este mod excedeu o tempo ou usou memória demais várias vezes e foi parado: %@"
+            "value": "Este mod falhou várias vezes e foi desativado: %@"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ce mod a plusieurs fois dépassé le délai ou utilisé trop de mémoire et a été arrêté : %@"
+            "value": "Ce mod a échoué plusieurs fois et a été désactivé : %@"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Mod hat wiederholt zu lange gebraucht oder zu viel Speicher belegt und wurde gestoppt: %@"
+            "value": "Diese Mod ist wiederholt ausgefallen und wurde ausgeschaltet: %@"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Questa mod ha superato più volte il tempo limite o usato troppa memoria ed è stata fermata: %@"
+            "value": "Questa mod ha avuto più errori ed è stata disattivata: %@"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Мод несколько раз не ответил вовремя или занял слишком много памяти и был остановлен: %@"
+            "value": "Мод несколько раз дал сбой и был выключен: %@"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bu mod defalarca zaman aşımına uğradı veya çok fazla bellek kullandı ve durduruldu: %@"
+            "value": "Bu mod birkaç kez hata verdi ve kapatıldı: %@"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mod ini berulang kali habis waktu atau memakai terlalu banyak memori, jadi dihentikan: %@"
+            "value": "Mod ini gagal beberapa kali dan dinonaktifkan: %@"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mod này nhiều lần quá thời gian chờ hoặc dùng quá nhiều bộ nhớ nên đã bị dừng: %@"
+            "value": "Mod này lỗi nhiều lần nên đã bị tắt: %@"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ม็อดนี้หมดเวลาหรือใช้หน่วยความจำมากเกินไปซ้ำหลายครั้ง จึงถูกหยุด: %@"
+            "value": "ม็อดนี้มีปัญหาหลายครั้งจึงถูกปิด: %@"
           }
         }
       }

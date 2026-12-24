@@ -105,7 +105,9 @@ final class ModPictureView: UIView {
     private var values: [Float] = []
     private var places: [String: Int] = [:]
     private var preparing: Task<Void, Never>?
-    /// 已经开始试运行，还没有结论
+    /// 核心记着正在用的那一层，不画了要说一声
+    private var layerInUse: ModLayer?
+    /// 还没有平稳地画过一阵
     private var isOnTrial = false
 
     private var link: CADisplayLink?
@@ -152,10 +154,11 @@ final class ModPictureView: UIView {
         if isSame, let shader { return apply(next, shader) }
         giveUp()
         guard let engine = ModPictureEngine.shared else { return }
-        isOnTrial = true
         preparing = Task { [visuals] in
             do {
-                guard let shader = try await visuals.prepare(layer: next) else { return isOnTrial = false }
+                guard let shader = try await visuals.prepare(layer: next) else { return }
+                guard !Task.isCancelled else { return visuals.left(layer: next) }
+                (layerInUse, isOnTrial) = (next, true)
                 let made = try await engine.pipeline(for: shader.source)
                 guard !Task.isCancelled else { return }
                 self.shader = shader
@@ -165,8 +168,8 @@ final class ModPictureView: UIView {
                 apply(next, shader)
             } catch {
                 guard !Task.isCancelled else { return }
-                isOnTrial = false
                 visuals.stop(layer: next, reason: error.localizedDescription)
+                leave()
             }
         }
     }
@@ -186,10 +189,14 @@ final class ModPictureView: UIView {
 
     private func giveUp() {
         preparing?.cancel()
-        if isOnTrial, let layerShown { visuals.left(layer: layerShown) }
-        isOnTrial = false
+        leave()
         (shader, pipeline) = (nil, nil)
         dropSound()
+    }
+
+    private func leave() {
+        if let layerInUse { visuals.left(layer: layerInUse) }
+        (layerInUse, isOnTrial) = (nil, false)
     }
 
     private func dropSound() {
@@ -209,9 +216,8 @@ final class ModPictureView: UIView {
     func stop() {
         link?.invalidate()
         link = nil
-        if let layerShown, isOnTrial { visuals.left(layer: layerShown) }
-        isOnTrial = false
         preparing?.cancel()
+        leave()
         dropSound()
     }
 
@@ -298,11 +304,11 @@ final class ModPictureView: UIView {
         case .slowDown:
             if detail == 1 { detail = 0.6; resize() } else { isHalfRate = true }
         case .stop:
-            isOnTrial = false
             link?.isPaused = true
             pipeline = nil
             dropSound()
             visuals.stop(layer: layerShown, reason: "it kept dropping frames")
+            leave()
         }
     }
 

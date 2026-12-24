@@ -25,9 +25,28 @@ struct ModQuestionHost: View {
         .sheet(item: $sheet, onDismiss: { model.question?.dismiss() }) { question in
             if question.kind == .dialog { ModDialogSheet(question: question) } else { ModQuestionSheet(question: question) }
         }
+        // 这些话是应用说的，模组改不了
+        .alert(haltedTitle, isPresented: .init(get: { model.halted != nil }, set: { _ in }), presenting: model.halted) { news in
+            Button("知道了") { model.haltedSeen(news) }
+        } message: { news in
+            Text(verbatim: Self.explained(news))
+        }
         .onAppear(perform: follow)
         .onChange(of: model.question, follow)
         .onChange(of: model.work.map(ObjectIdentifier.init), follow)
+    }
+
+    private var haltedTitle: Text {
+        let names = model.halted?.names ?? []
+        return names.count == 1 ? Text("已停用「\(names[0])」") : Text("已停用几个模组")
+    }
+
+    private static func explained(_ news: ModHaltNews) -> String {
+        [
+            news.names.count > 1 ? news.names.joined(separator: "\n") : nil,
+            String(localized: "它短时间内多次出错：没有响应、占用过多内存或者崩溃，所以先把它关掉了。"),
+            String(localized: "设置和数据都还在，可以在设置 → 模组里重新打开，最好等作者更新以后再开。")
+        ].compactMap { $0 }.joined(separator: "\n\n")
     }
 
     private static let pop = AnyTransition.scale(scale: 0.92).combined(with: .opacity)
