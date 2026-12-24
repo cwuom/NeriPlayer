@@ -15,6 +15,7 @@ struct StorageSettingsPage: View {
             Section {
                 Toggle("和播放音质一样", isOn: $settings.download.followsPlayback)
                 if !settings.download.followsPlayback { QualityPickers(quality: $settings.download.quality) }
+                ModQualityPickers(place: .download)
             } header: { Text("下载音质") } footer: { if settings.download.followsPlayback { Text("用 Wi‑Fi 下的播放音质。") } }
             Section {
                 Toggle("允许用移动网络下载", isOn: $settings.download.overCellular).onChange(of: settings.download.overCellular) { app.downloads.cellularAllowanceChanged() }

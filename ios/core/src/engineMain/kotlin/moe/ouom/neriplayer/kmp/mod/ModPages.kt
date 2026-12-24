@@ -71,7 +71,9 @@ data class ModInfo(
     val asksScriptsFirst: Boolean,
     val muted: List<ModMuted>,
     /** 现在能打开的页面 */
-    val pages: List<ModPageEntry>
+    val pages: List<ModPageEntry>,
+    /** 能和平台账号同步的，开没开着都列出来 */
+    val syncs: List<ModSyncChoice>
 )
 
 /** 等用户看过再装的一份脚本 */
@@ -118,7 +120,7 @@ private fun ModManifest.info(rights: List<ModRight>, isOn: Boolean) = ModInfo(
     id, name, version, author, description, homepage, isScript = kind == ModKind.Lx, isScriptHost = id == BundledMods.LX_HOST,
     isBundled = false, isEdited = false, isOn = isOn, isRunning = isOn, haltReason = null, canCheckUpdate = updateUrl.isNotEmpty(),
     updateNotice = null, updateLink = null, look = look(), rights = rights, hosts = networkHosts, hasSettings = settings.isNotEmpty(), login = null,
-    asksScriptsFirst = false, muted = emptyList(), pages = emptyList()
+    asksScriptsFirst = false, muted = emptyList(), pages = emptyList(), syncs = emptyList()
 )
 
 internal fun InstalledMod.info(): ModInfo = manifest.info(
@@ -127,7 +129,8 @@ internal fun InstalledMod.info(): ModInfo = manifest.info(
     isBundled = bundled, isEdited = edited, isRunning = running, haltReason = if (halt == null) null else haltMessage,
     updateNotice = updateNotice?.log, updateLink = updateNotice?.url, hosts = manifest.networkHosts + serverHosts, login = login(),
     asksScriptsFirst = lxMode == LxMode.Always, muted = muted.mapNotNull { ModWish.find(manifest, it) }.map(::mutedWish),
-    pages = ModBars.pages(this).map { ModPageEntry(ModPageLink(id, ModPageTarget(it.id)), it.title, it.description, it.icon?.shapes().orEmpty()) }
+    pages = ModBars.pages(this).map { ModPageEntry(ModPageLink(id, ModPageTarget(it.id)), it.title, it.description, it.icon?.shapes().orEmpty()) },
+    syncs = syncChoices()
 )
 
 private fun mutedWish(wish: ModWish) = when (wish) {

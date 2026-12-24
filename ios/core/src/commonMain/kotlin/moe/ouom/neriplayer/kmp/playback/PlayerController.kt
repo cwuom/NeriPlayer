@@ -504,6 +504,14 @@ class PlayerController internal constructor(
         }
     }
 
+    /** [platform] 的音质在别处改了，正在放它的歌就原地换过去 */
+    fun qualityChanged(platform: Platform) {
+        if (director != null) return
+        dropEnqueued()
+        if (current.song?.platform == platform && loadedToken != NO_TOKEN) start(positionMs(), autoplay = current.wantsToPlay, isContinuing = true)
+        else schedulePrefetch()
+    }
+
     // endregion
 
     // region 定时

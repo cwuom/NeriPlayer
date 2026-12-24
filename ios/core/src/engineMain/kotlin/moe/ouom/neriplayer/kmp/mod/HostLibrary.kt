@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp.mod
 
 import java.io.IOException
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.LibraryStore
@@ -27,7 +28,11 @@ internal interface LibraryEdits {
 }
 
 /** 用户的本地歌单。写入走平时那条路，历史记录里能看到，也能撤销 */
-internal class HostLibrary(private val library: LibraryStore, private val songs: SongBridge, private val edits: LibraryEdits) : ModLibrary {
+internal class HostLibrary(
+    private val library: LibraryStore, private val songs: SongBridge, private val edits: LibraryEdits,
+    /** 正在同步收藏的模组音源 */
+    private val syncedSources: () -> Set<String> = { emptySet() }
+) : ModLibrary {
     override fun rebuild(track: ListenTogetherTrack): SongItem = songs.rebuild(track)
 
     override suspend fun playlists(): List<ModLibraryPlaylist> = forMods {
@@ -56,15 +61,20 @@ internal class HostLibrary(private val library: LibraryStore, private val songs:
         edits.remove(playlistId, this.songs.songs(songs).map { it.key })
     }
 
-    /** 和网易云同步着的时候，从收藏里拿走就等于在账号里取消喜欢 */
+    /** 和平台同步着的时候，从收藏里拿走就等于在账号里取消喜欢 */
     override suspend fun syncedRemoval(playlistId: Long?, songs: List<SongItem>): ModRemoval? = forMods {
         if (!isSynced(playlistId)) return@forMods null
-        val leaving = this.songs.songs(songs).filter { it.platform == Platform.NETEASE }.mapTo(HashSet()) { it.key }
+        val sources = syncedSources()
+        val leaving = this.songs.songs(songs).filter { it.modRef?.modId in sources || it.platform == Platform.NETEASE && edits.syncsFavorites }.mapTo(HashSet()) { it.key }
         val found = library.playlistSongs(Database.FAVORITES_ID).filter { it.key in leaving }
-        if (found.isEmpty()) null else ModRemoval(ModSongs.SOURCE_NETEASE, null, this.songs.items(found))
+        if (found.isEmpty()) return@forMods null
+        val platform = if (found.any { it.platform == Platform.NETEASE }) ModSongs.SOURCE_NETEASE else ModSongRef.CHANNEL
+        ModRemoval(platform, null, this.songs.items(found))
     }
 
-    override suspend fun isSynced(playlistId: Long?): Boolean = edits.syncsFavorites && (playlistId == null || playlistId == Database.FAVORITES_ID)
+    /** 这时还不知道是哪个平台的歌，有一个在同步就算 */
+    override suspend fun isSynced(playlistId: Long?): Boolean =
+        (edits.syncsFavorites || syncedSources().isNotEmpty()) && (playlistId == null || playlistId == Database.FAVORITES_ID)
 
     private suspend fun requireSong(song: SongItem): Song = songs.song(song) ?: throw IOException("the song is not in the library any more")
 

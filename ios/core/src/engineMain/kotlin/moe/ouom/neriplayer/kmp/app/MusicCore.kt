@@ -168,7 +168,7 @@ class MusicCore internal constructor(
     )
 
     private val http = CountingTransport(transport)
-    private val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+    internal val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
     private val neteaseTransport = NeteaseTransport(http)
     private val netease = NeteaseApi(neteaseTransport)
     private val discovery = NeteaseDiscovery(neteaseTransport)
@@ -296,6 +296,7 @@ class MusicCore internal constructor(
     private fun stopStations() {
         heartbeat.stop()
         roaming.stop()
+        mods.radio.stop()
     }
 
     val heartbeat: HeartbeatStation = HeartbeatStation(scope, player, dislikes) { seed ->
@@ -363,6 +364,8 @@ class MusicCore internal constructor(
         lyricsRepository.modLyrics = it.sounds::lyrics
         catalog.mods = it.sources
         catalog.modLists = it.lists
+        catalog.modDeeds = it.deeds
+        comments.mods = it.comments
     }
 
     val sync: CloudSync = CloudSync(scope, libraryContext, config, vault) { reloadLibrary() }
@@ -558,7 +561,8 @@ class MusicCore internal constructor(
         // 用户让模组优先时先问模组
         if (asksMods) mods.sounds.replacement(song, quality, unavailable = false)?.let { return it }
         // 在房间里要把能用的地址分给别人，先问平台
-        return keptAudio.orResolve(song, quality, asksFirst = together.isActive) { resolveOrReplace(song, options, asksMods) }
+        val wanted = if (song.platform == Platform.MOD) mods.sounds.wanted(song, quality) else quality
+        return keptAudio.orResolve(song, wanted ?: quality, asksFirst = together.isActive || wanted == null) { resolveOrReplace(song, options, asksMods) }
     }
 
     private suspend fun resolveOrReplace(song: Song, options: PlaybackOptions, asksMods: Boolean): ResolvedStream {
@@ -990,9 +994,10 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setCollectionSaved(ref: CollectionRef, saved: Boolean) = guarded { collections.setSaved(ref, saved) }
 
-    /** 在网易云账号里也收藏或取消收藏这张歌单。开关没开、不是网易云歌单、没登录时什么都不做 */
+    /** 在平台账号里也收藏或取消收藏。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
+        if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
         if (!syncsNeteasePlaylists || ref.platform != Platform.NETEASE || ref.kind != CollectionKind.PLAYLIST || !neteaseTransport.isLoggedIn()) return@guarded
         withContext(Dispatchers.Default) { neteaseLibrary.setSubscribed(ref.id, saved) }
     }

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
+import moe.ouom.neriplayer.core.mod.source.SavedSource
+import moe.ouom.neriplayer.core.mod.source.toFavorite
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackCounterShard
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageDeletion
@@ -7,11 +9,14 @@ import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageStat
 import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic.add
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
+import moe.ouom.neriplayer.kmp.mod.modTarget
+import moe.ouom.neriplayer.kmp.mod.ref
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
+import moe.ouom.neriplayer.mod.source.ModTarget
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
 
 /** 最近打开过的一张歌单。[ref] 指向平台页面，本地歌单只有 [playlistId] */
@@ -98,6 +103,8 @@ internal class CollectionStore(private val context: LibraryContext) {
     }
 
     suspend fun recordOpen(ref: CollectionRef) {
+        // 模组平台的和安卓一样，不进“继续播放”
+        if (ref.platform == Platform.MOD) return
         val place = ref.place() ?: return
         record(place, ref.title, ref.coverUrl, ref.trackCount, ref.subtitle)
     }
@@ -158,6 +165,8 @@ internal class CollectionStore(private val context: LibraryContext) {
                 Place(YOUTUBE, stableYouTubeMusicId(ownerId.ifBlank { id }), page = id, playlist = ownerId.ifBlank { null })
             else -> null
         }
+        // 模组的编号也不一定是数字，来源和编号的写法和安卓用同一份
+        modTarget()?.toFavorite()?.let { return Place(it.source, it.id, page = it.browseId) }
         val number = id.toLongOrNull() ?: return null
         return when (platform) {
             Platform.NETEASE -> when (kind) {
@@ -181,6 +190,7 @@ internal class CollectionStore(private val context: LibraryContext) {
     }
 
     private fun SyncFavoritePlaylist.toRef(): CollectionRef? {
+        SavedSource.of(source)?.let { saved -> return browseId?.let { ModTarget(saved.modId, saved.kind, it, name, subtitle.orEmpty(), coverUrl, trackCount.takeIf { it > 0 }).ref() } }
         val parts = browseId?.removePrefix(BILI_REFERENCE)?.split('/').orEmpty()
         return (youtubePage(source, browseId, playlistId) ?: reference(source, id, parts.firstOrNull(), parts.getOrNull(2).orEmpty()))
             ?.copy(title = name, subtitle = subtitle.orEmpty(), coverUrl = coverUrl, trackCount = trackCount)

@@ -45,13 +45,14 @@ import moe.ouom.neriplayer.mod.hook.reportFavorite
 import moe.ouom.neriplayer.mod.hook.reportLibrary
 import moe.ouom.neriplayer.mod.hook.reportQueue
 import moe.ouom.neriplayer.mod.manifest.ModHook
+import moe.ouom.neriplayer.mod.source.ModPlays
 
 /** 跟着播放器走的钩子和事件，规则和安卓一样。每一样都只在真的有模组订阅时才运行，没有人要时只剩一个比较 */
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
 internal class HostHooks(
     private val manager: ModManager, private val playback: ModPlayback, private val player: PlayerController, private val host: HostPlayer,
     private val songs: SongBridge, private val library: LibraryStore, private val insights: SongInsights, private val lines: ModLyricLines,
-    private val main: CoroutineDispatcher
+    private val main: CoroutineDispatcher, private val plays: ModPlays
 ) {
     /** 正在问队列怎么排 */
     private val arranging = Mutex()
@@ -60,7 +61,7 @@ internal class HostHooks(
         launch { manager.mods.map { playback.asksBeforePlay to playback.choosesQuality }.distinctUntilChanged().drop(1).collect { withContext(main) { player.onGateChanged() } } }
         on(ModHook.TrackChanged) { reportTracks() }
         on(ModHook.StateChanged) { reportStates() }
-        on(ModHook.TrackFinished) { reportFinishedSongs() }
+        launch { followFinishedSongs() }
         on(ModHook.TrackCompleted) { player.finishedPlays.filter { it.ended }.collect { manager.reportCompleted(songs.item(it.song)) } }
         on(ModHook.QueueChanged) { reportQueueChanges() }
         on(ModHook.LibraryChanged) { reportLibraryChanges() }
@@ -85,8 +86,17 @@ internal class HostHooks(
         manager.report(ModHook.StateChanged) { host.stateOf(state, positionMs = position) }
     }
 
-    private suspend fun reportFinishedSongs() = player.finishedPlays.filter { it.completed || it.heardMs >= HEARD_MILLIS }.collect {
-        manager.reportFinished(songs.item(it.song), it.heardMs, it.completed)
+    /** 有模组订阅，或者有平台要记播放记录时才跟 */
+    private suspend fun followFinishedSongs() =
+        manager.mods.map { manager.hooks.isActive(ModHook.TrackFinished) || plays.wanted }.distinctUntilChanged().collectLatest { if (it) reportFinishedSongs() }
+
+    private suspend fun reportFinishedSongs() = coroutineScope {
+        player.finishedPlays.filter { it.completed || it.heardMs >= HEARD_MILLIS }.collect {
+            val song = songs.item(it.song)
+            manager.reportFinished(song, it.heardMs, it.completed)
+            // 平台可能很久才回答，不能耽误下一首
+            launch { plays.report(song, it.heardMs, it.completed) }
+        }
     }
 
     private suspend fun reportQueueChanges() =

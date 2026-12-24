@@ -239,12 +239,15 @@ struct SongMenu: View {
             }
         }
         Section {
-            if let album = song.albumRef { Button("查看专辑", systemImage: "square.stack") { router.open(.collection(album)) } }
-            ForEach(song.artistRefs, id: \.key) { artist in
+            if let album = song.albumRef, app.mods.opens(album) { Button("查看专辑", systemImage: "square.stack") { router.open(.collection(album)) } }
+            ForEach(song.artistRefs.filter(app.mods.opens), id: \.key) { artist in
                 Button(song.platform == .bilibili ? "查看 UP 主：\(artist.title)" : "查看歌手：\(artist.title)", systemImage: "music.microphone") { router.open(.collection(artist)) }
             }
             if song.platform == .netease {
                 Button("相似歌曲", systemImage: "wand.and.stars") { router.open(.similar(song)) }
+            }
+            if let source = song.modId, app.mods.core.radio.canStart(seed: song) {
+                Button("播放相似歌曲", systemImage: "infinity") { app.roam(in: source, from: song) }
             }
             if song.platform == .netease { DislikeMenu(song: song) }
             if song.platform == .bilibili {
@@ -262,7 +265,7 @@ struct SongMenu: View {
                 sheet("编辑歌曲信息", "pencil", .edit)
                 copyButton
             }
-            if let url = song.shareURL { SongShareLink(song: song, url: url) { Label("分享", systemImage: "square.and.arrow.up") } }
+            if song.canShare { SongShareLink(song: song) { Label("分享", systemImage: "square.and.arrow.up") } }
         }
         if app.mods.hasMenu { ModMenuSection(about: app.mods.core.about(song: song)) }
     }

@@ -58,6 +58,7 @@ internal abstract class ModTestCase {
     protected lateinit var database: Database
     protected lateinit var core: MusicCore
     protected var shown: List<ModInfo> = emptyList()
+    private var round = 0
 
     @AfterTest
     fun cleanUp() {
@@ -75,7 +76,10 @@ internal abstract class ModTestCase {
         core.start()
         core.mods.start(surface)
         core.mods.visibilityChanged(isShown = true)
-        val watching = core.mods.observe { shown = it }
+        shown = emptyList()
+        val current = ++round
+        // 上一轮的列表可能晚一步才到，不能混进这一轮
+        val watching = core.mods.observe { if (current == round) shown = it }
         until("the bundled mods are listed") { shown.size >= 11 }
         try {
             block()
@@ -214,6 +218,10 @@ internal class RecordingSurface : ModSurface {
         this.work = work
     }
     val pages = mutableListOf<ModPageLink>()
+    val signIns = mutableListOf<String>()
+    override fun signIn(modId: String) {
+        signIns += modId
+    }
     override fun open(page: ModPageLink) {
         pages += page
     }

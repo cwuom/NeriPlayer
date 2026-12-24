@@ -291,7 +291,9 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var place: ModSpot? {
         if let spot { return spot }
         if let source { return ModSpot(source, mods: app.mods.core) }
-        return playlist == 0 ? nil : ModSpot(bar: .playlist, about: .companion.playlist(id: playlist, title: header.title, songCount: Int32(own.count)))
+        // 歌还没读出来时先不放，不然脚本拿到的是 0 首
+        guard playlist != 0, let loaded = content.value else { return nil }
+        return ModSpot(bar: .playlist, about: .companion.playlist(id: playlist, title: header.title, songCount: Int32(loaded.count)))
     }
 
     @ViewBuilder

@@ -105,6 +105,9 @@ struct ModShelf: View {
     @AppStorage("library.mods.source") private var chosen = ""
     @State private var isNaming = false
     @State private var refreshes = 0
+    @AppStorage("library.mods.section") private var section = Part.playlists
+
+    private enum Part: String { case playlists, albums, artists }
 
     var body: some View {
         let sources = app.mods.librarySources
@@ -112,7 +115,7 @@ struct ModShelf: View {
             VStack(spacing: 14) {
                 if sources.count > 1 { ModSourceChips(sources: sources, selected: source) { chosen = $0.id } }
                 // 模组自己画的一页，歌单这些都由它来安排
-                if let page = source.page { ModPageTab(link: page) } else { playlists(of: source) }
+                if let page = source.page { ModPageTab(link: page) } else { shelf(of: source) }
             }
             .modifier(ModPlaylistNaming(isPresented: $isNaming, action: "创建") { name in
                 app.perform {
@@ -124,19 +127,38 @@ struct ModShelf: View {
     }
 
     @ViewBuilder
-    private func playlists(of source: ModSource) -> some View {
+    private func shelf(of source: ModSource) -> some View {
+        let parts = parts(of: source), part = parts.contains(section) ? section : parts.first
         ModSignInNotice(source: source, needsAccount: true)
-        if source.login == .notNeeded {
-            HStack(spacing: 10) {
-                if source.canCreate { ShelfButton("新建歌单", symbol: "plus") { isNaming = true } }
-                ShelfButton("刷新", symbol: "arrow.clockwise") { refreshes += 1 }
+        if source.hasRadio { ModStationRow(source: source) }
+        if parts.count > 1 {
+            Picker("分类", selection: .init(get: { part ?? .playlists }, set: { section = $0 })) {
+                ForEach(parts, id: \.self) { Text($0 == .playlists ? "歌单" : $0 == .albums ? "专辑" : "歌手").tag($0) }
             }
+            .pickerStyle(.segmented)
             .padding(.horizontal, 20)
         }
-        RemoteRows(
-            key: "mod-\(source.accountKey)-\(app.mods.playlistRevision)-\(refreshes)", zoom: zoom, source: source.id, isQuiet: source.login != .notNeeded
-        ) { try await $0.remotePlaylists(platform: .mod, serverId: source.id) }
-            .id(source.id)
+        if let part {
+            if source.login == .notNeeded {
+                HStack(spacing: 10) {
+                    if source.canCreate, part == .playlists { ShelfButton("新建歌单", symbol: "plus") { isNaming = true } }
+                    ShelfButton("刷新", symbol: "arrow.clockwise") { refreshes += 1 }
+                }
+                .padding(.horizontal, 20)
+            }
+            if part == .playlists {
+                RemoteRows(
+                    key: "mod-\(source.accountKey)-\(app.mods.playlistRevision)-\(refreshes)", zoom: zoom, source: source.id, isQuiet: source.login != .notNeeded
+                ) { try await $0.remotePlaylists(platform: .mod, serverId: source.id) }
+                    .id(source.id)
+            } else if source.login == .notNeeded {
+                ModSavedRows(source: source, showsArtists: part == .artists, key: "\(source.accountKey)-\(refreshes)", zoom: zoom).id("\(source.id)-\(part.rawValue)")
+            }
+        }
+    }
+
+    private func parts(of source: ModSource) -> [Part] {
+        (source.hasPlaylists ? [.playlists] : []) + (source.hasAlbums ? [.albums] : []) + (source.hasArtists ? [.artists] : [])
     }
 }
 

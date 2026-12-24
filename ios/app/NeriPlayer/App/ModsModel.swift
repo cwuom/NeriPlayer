@@ -52,6 +52,11 @@ extension ModPlaces: @retroactive @unchecked Sendable {}
 extension ModShownText: @retroactive @unchecked Sendable {}
 extension ModDeviceFacts: @retroactive @unchecked Sendable {}
 extension ModPlayerSpot: @retroactive @unchecked Sendable {}
+extension ModSourceDeeds: @retroactive @unchecked Sendable {}
+extension ModQualityChoice: @retroactive @unchecked Sendable {}
+extension ModFollow: @retroactive @unchecked Sendable {}
+extension ModRadioStation: @retroactive @unchecked Sendable {}
+extension ModRadioState: @retroactive @unchecked Sendable {}
 
 /// 用户装的和自带的模组。脚本在核心里运行，这里只管显示和替它弹窗
 @Observable
@@ -94,6 +99,10 @@ final class ModsModel {
     private(set) var ports: [String: ModPort] = [:]
     /// 有没有模组要整理歌单和首页，没有时是 0；数字变了要重新问
     private(set) var arranging = ModArranging(playlists: 0, shelves: 0)
+    /// 自己分了音质的来源，用户可以给它单独选一档
+    private(set) var qualities: [ModQualityChoice] = []
+    /// 正在让哪个来源挑歌一直放下去
+    private(set) var station = ModRadioState(modId: "", seed: nil, isStarting: false)
     /// 有新日志时加一
     private(set) var logRevision = 0
     /// 用户在询问里打开了模组的某个选项时加一
@@ -123,10 +132,7 @@ final class ModsModel {
 
     /// 歌来自哪里。模组的歌写模组自己的名字，它已经卸载时只写“模组”
     func origin(of song: Song) -> String {
-        if song.platform == .mod {
-            let parts = song.id.split(separator: ":", maxSplits: 2)
-            if parts.count == 3, let mod = info(String(parts[1])) { return mod.name }
-        }
+        if let mod = song.modId.flatMap(info) { return mod.name }
         return String(localized: song.platform.displayName)
     }
 
@@ -138,6 +144,8 @@ final class ModsModel {
         subscriptions = [
             core.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.list = list } } },
             core.sources.observe { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.found = list } } },
+            core.deeds.observeQualities { [weak self] list in MainActor.assumeIsolated { withAnimation(Motion.gentle) { self?.qualities = list } } },
+            core.radio.observe { [weak self] state in MainActor.assumeIsolated { self?.station = state } },
             core.lists.observe { [weak self] now in MainActor.assumeIsolated { self?.arranging = now } },
             core.visuals.observe { [weak self] scene in MainActor.assumeIsolated { self?.sceneChanged(scene) } },
             core.observeLogs { [weak self] in MainActor.assumeIsolated { self?.logRevision += 1 } },
@@ -169,9 +177,15 @@ final class ModsModel {
         return order.compactMap { id in found.first { $0.id == id } } + found.filter { !order.contains($0.id) }
     }
     var searchSources: [ModSource] { sources.filter { $0.canSearch || $0.canExplore } }
-    var librarySources: [ModSource] { sources.filter(\.hasPlaylists) }
+    var librarySources: [ModSource] { sources.filter { $0.page != nil || $0.hasPlaylists || $0.hasAlbums || $0.hasArtists || $0.hasRadio } }
 
     func source(_ id: String) -> ModSource? { found.first { $0.id == id } }
+
+    /// 音源要画得出这一页才打得开，别的平台都可以
+    func opens(_ page: CollectionRef) -> Bool {
+        guard let id = page.modSource else { return true }
+        return page.kind == .album ? source(id)?.opensAlbums == true : source(id)?.opensArtists == true
+    }
 
     func createPlaylist(in source: ModSource, name: String) async throws -> CollectionRef {
         let made = try await core.sources.create(sourceId: source.id, title: name)
@@ -236,20 +250,30 @@ final class ModsModel {
 
     // MARK: 分享
 
-    /// 附带的文字先让模组看过，它没有改就照原来的样子
-    func share(_ song: Song, url: URL) {
-        Task { questions.share(await words(for: song, url: url)) }
+    /// 附带的文字先让模组看过，它没有改就照原来的样子。模组平台的歌要问它要链接，要不到就只分享歌名
+    func share(_ song: Song) {
+        Task { questions.share(await words(for: song)) }
+    }
+
+    func share(_ collection: CollectionRef) {
+        Task {
+            let link = try? await core.deeds.link(collection: collection)
+            questions.share([collection.title, link].compactMap { $0 }.joined(separator: "\n"))
+        }
     }
 
     /// 分享歌词图片时，模组想附带的文字。没有模组要改就只发图片
     func note(for song: Song) async -> String? {
-        guard core.changesSharedText, let url = song.shareURL else { return nil }
-        return await words(for: song, url: url)
+        guard core.changesSharedText, song.canShare else { return nil }
+        return await words(for: song)
     }
 
-    private func words(for song: Song, url: URL) async -> String {
-        let text = "\(song.title) - \(song.artist)\n\(url.absoluteString)"
-        return (try? await core.sharedText(song: song, text: text, url: url.absoluteString)) ?? text
+    private func words(for song: Song) async -> String {
+        var link = song.shareURL?.absoluteString
+        if link == nil { link = try? await core.deeds.link(song: song) }
+        let text = [[song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " - "), link].compactMap { $0 }.joined(separator: "\n")
+        guard core.changesSharedText else { return text }
+        return (try? await core.sharedText(song: song, text: text, url: link)) ?? text
     }
 
     // MARK: 端口
@@ -317,6 +341,15 @@ final class ModsModel {
         }
     }
 
+    // MARK: 来源给的按钮
+
+    func action(for follow: ModFollow) -> Toast.Action {
+        .init(title: follow.label) { [weak self] in
+            self?.core.deeds.run(follow: follow)
+            self?.app?.dismissToast()
+        }
+    }
+
     // MARK: 开关
 
     func setOn(_ mod: ModInfo, _ isOn: Bool) { app?.perform { try await self.core.setOn(id: mod.id, isOn: isOn) } }
@@ -338,7 +371,7 @@ extension ModsModel: ModSurface {
     nonisolated func say(notice: ModNotice) {
         MainActor.assumeIsolated {
             guard UIApplication.shared.applicationState == .active, let text = notice.words else { return }
-            app?.show(text, symbol: notice.symbol)
+            app?.show(text, symbol: notice.symbol, action: notice.follow.map(action))
         }
     }
 
@@ -384,6 +417,10 @@ extension ModsModel: ModSurface {
             self.work = work
             questions.update()
         }
+    }
+
+    nonisolated func signIn(modId: String) {
+        MainActor.assumeIsolated { if info(modId)?.login != nil { Router.shared.signingIn = .init(id: modId) } }
     }
 
     nonisolated func open(page: ModPageLink) {
@@ -458,7 +495,8 @@ final class ModQuestionWindow {
         isSharing = false
         if window == nil { below = scene.keyWindow }
         let window = window ?? UIWindow(windowScene: scene)
-        let controller = UIHostingController(rootView: content.environment(app).tint(app.accentColor))
+        // 自己建的窗口里 scenePhase 一直是后台，弹窗里的页面会以为没人在看，不去载入
+        let controller = UIHostingController(rootView: content.environment(app).environment(\.scenePhase, .active).tint(app.accentColor))
         controller.view.backgroundColor = .clear
         window.rootViewController = controller
         window.windowLevel = .normal + 1

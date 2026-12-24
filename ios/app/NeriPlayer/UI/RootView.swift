@@ -130,11 +130,13 @@ private struct SidebarPlaylist: View {
 private struct CommonSheets: ViewModifier {
     var isActive = true
     @Environment(Router.self) private var router
+    @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
         content
             .sheet(item: .init(get: { isActive ? router.addingToPlaylist : nil }, set: { router.addingToPlaylist = $0 })) { AddToPlaylistSheet(songs: $0.songs) }
             .sheet(item: .init(get: { isActive ? router.songSheet : nil }, set: { router.songSheet = $0 })) { SongSheet(request: $0) }
+            .sheet(item: .init(get: { isActive ? router.signingIn : nil }, set: { router.signingIn = $0 })) { request in if let mod = app.mods.info(request.id) { ModSignInSheet(mod: mod) } }
             .sheet(isPresented: .init(get: { isActive && router.showsTogether }, set: { router.showsTogether = $0 })) { TogetherSheet() }
     }
 }

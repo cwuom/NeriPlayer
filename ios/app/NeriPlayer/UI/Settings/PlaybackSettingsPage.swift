@@ -8,8 +8,8 @@ struct PlaybackSettingsPage: View {
     var body: some View {
         @Bindable var settings = app.settings
         Form {
-            quality("Wi‑Fi 下的音质", $settings.playback.wifi)
-            quality("移动网络下的音质", $settings.playback.cellular)
+            quality("Wi‑Fi 下的音质", $settings.playback.wifi, .wifi)
+            quality("移动网络下的音质", $settings.playback.cellular, .cellular)
             Section {
                 Toggle("用本地的歌顶上", isOn: $settings.playback.findsLocalSource)
                 Toggle("网易云自动换源", isOn: $settings.playback.findsBiliSource)
@@ -43,9 +43,10 @@ struct PlaybackSettingsPage: View {
         }
     }
 
-    private func quality(_ title: LocalizedStringKey, _ quality: Binding<PlaybackSettings.Quality>) -> some View {
+    private func quality(_ title: LocalizedStringKey, _ quality: Binding<PlaybackSettings.Quality>, _ place: ModQualityPlace) -> some View {
         Section {
             QualityPickers(quality: quality)
+            ModQualityPickers(place: place)
         } header: { Text(title) } footer: { QualityWarning(quality: quality.wrappedValue) }
     }
 }
@@ -102,6 +103,7 @@ struct ReportingPage: View {
             section("同步到音乐服务器", isOn: $settings.playback.reportsServers, isAvailable: !app.accounts.servers.isEmpty,
                     note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启", action: "添加") { addsServer = true }
             if app.accounts.netease != nil { FavoriteSyncSection() }
+            ForEach(app.mods.list, id: \.id) { ModSyncSection(mod: $0, isNamed: true) }
         }
         .navigationTitle("听歌记录传给平台")
         .navigationBarTitleDisplayMode(.inline)

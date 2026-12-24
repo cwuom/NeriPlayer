@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliCreators
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.mod.ModListEdits
+import moe.ouom.neriplayer.kmp.mod.ModSourceDeeds
 import moe.ouom.neriplayer.kmp.mod.ModSources
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
 import moe.ouom.neriplayer.kmp.model.CollectionKind
@@ -59,6 +60,7 @@ class Catalog internal constructor(
     /** 模组系统创建得晚一些，建好以后接上 */
     internal lateinit var mods: ModSources
     internal lateinit var modLists: ModListEdits
+    internal var modDeeds: ModSourceDeeds? = null
     private val creators = BiliCreators(bili)
     private val folders = BiliCollections(bili)
     private val charts = BiliCharts(bili)
@@ -174,7 +176,7 @@ class Catalog internal constructor(
     suspend fun openLink(text: String): LinkContent? = guarded {
         val target = LinkReader.read(text)
         val resolved = if (target?.kind == LinkKind.SHORT) LinkReader.read(shareLinks.expand(target.id)) else target
-        resolved?.open() ?: shareLinks.collection(text)?.let { LinkContent(null, it) }
+        resolved?.open() ?: shareLinks.collection(text)?.let { LinkContent(null, it) } ?: modDeeds?.open(text)
     }
 
     private suspend fun LinkTarget.open(): LinkContent? = when (kind) {

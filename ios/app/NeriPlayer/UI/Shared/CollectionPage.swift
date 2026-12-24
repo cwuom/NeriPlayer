@@ -33,6 +33,7 @@ struct CollectionPage: View {
             if !results.songs.isEmpty {
                 Button("存为本地歌单", systemImage: "square.and.arrow.down.on.square") { app.saveAsPlaylist(results.songs, name: shown.title) }
             }
+            if app.mods.core.deeds.canLink(collection: shown) { Button("分享", systemImage: "square.and.arrow.up") { app.mods.share(shown) } }
         } extra: {
             ForEach(Array(sections.enumerated()), id: \.offset) { _, section in DetailShelf(section: section, fillsPage: sections.count == 1 && results.songs.isEmpty, zoom: zoom) }
         }

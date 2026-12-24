@@ -48,11 +48,6 @@ struct NowPlayingView: View {
         // 上面那行管不到状态栏，时间和电量会是黑字；这行只作用于播放页这一层
         .preferredColorScheme(.dark)
         .overlay { ModLayers(layers: app.mods.scene.overlay, first: app.mods.scene.backdrop.count).ignoresSafeArea() }
-        .overlay(alignment: .top) {
-            if let toast = app.toast {
-                ToastView(toast: toast).padding(.top, 44).transition(.move(edge: .top).combined(with: .opacity))
-            }
-        }
         .sheet(isPresented: $showsSleepTimer) { SleepTimerSheet() }
         .sheet(isPresented: $showsSound) { SoundSheet() }
         .sheet(isPresented: $showsVocals) { VocalSheet() }
@@ -290,7 +285,17 @@ struct NowPlayingView: View {
             }
             Group {
                 if let failure = app.player.failure {
-                    Text(app.reason(failure, for: app.player.song))
+                    HStack(spacing: 10) {
+                        Text(app.reason(failure, for: app.player.song))
+                        if let follow = app.follow(failure, for: app.player.song) {
+                            Button { app.mods.core.deeds.run(follow: follow) } label: {
+                                Text(follow.label).font(.footnote.weight(.semibold)).foregroundStyle(.white).padding(.horizontal, 12).padding(.vertical, 5).background(.white.opacity(0.18), in: .capsule).contentShape(.rect)
+                            }
+                            .buttonStyle(.pressable)
+                            .layoutPriority(1)
+                            .claimsTouches()
+                        }
+                    }
                 } else if app.player.awaitsHost {
                     Text("正在等房主的播放地址")
                 } else {

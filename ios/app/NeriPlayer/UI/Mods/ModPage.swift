@@ -20,6 +20,7 @@ struct ModPage: View {
                 if mod.isScriptHost { scripts(mod) }
                 if !fields.isEmpty { settings(mod) }
                 if let login = mod.login { account(mod, login) }
+                ModSyncSection(mod: mod)
                 if let port = app.mods.ports[id] { ModPortSection(id: id, port: port) }
                 if let sound, sound.reason != "none" { ModSoundSection(status: sound) }
                 rights(mod, mod.rights.filter(\.isRisky), title: "需要留意")

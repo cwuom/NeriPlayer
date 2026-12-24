@@ -7,19 +7,27 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import moe.ouom.neriplayer.data.model.extension.ModQualityUse
 import moe.ouom.neriplayer.kmp.app.CredentialVault
 import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ListeningStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.isTunnelled
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.playback.PlayerController
 import moe.ouom.neriplayer.mod.ModHost
+import moe.ouom.neriplayer.mod.ModManager
+import moe.ouom.neriplayer.mod.hook.ModNetwork
 import moe.ouom.neriplayer.mod.audio.ModAudio
 import moe.ouom.neriplayer.mod.audio.ModCatalog
 import moe.ouom.neriplayer.mod.audio.ModFiles
@@ -29,6 +37,10 @@ import moe.ouom.neriplayer.mod.broker.ModHostServices
 import moe.ouom.neriplayer.mod.createModManager
 import moe.ouom.neriplayer.mod.hook.ModPlayback
 import okhttp3.OkHttpClient
+import moe.ouom.neriplayer.mod.source.ModLikes
+import moe.ouom.neriplayer.mod.source.ModPlays
+import moe.ouom.neriplayer.mod.source.ModSync
+import moe.ouom.neriplayer.mod.source.syncs
 
 /** 把应用里现成的能力接到模组系统上。这里不读盘也不启动任何模组，等 [Mods.start] */
 internal fun createMods(
@@ -49,13 +61,15 @@ internal fun createMods(
     val client = OkHttpClient.Builder().build()
     val platforms = accounts(songs)
     val readAsset = { name: String -> File(config.assetsPath, name).readBytes().decodeToString() }
-    val manager = createModManager(
+    lateinit var manager: ModManager
+    fun syncedSources() = manager.mods.value.filter { it.syncs(ModSync.Likes) }.mapTo(HashSet()) { it.id }
+    manager = createModManager(
         work,
         ModHost(
             appVersion = config.appVersion,
             language = { config.language },
             services = ModHostServices(
-                host, HostLibrary(library, songs, edits), screen,
+                host, HostLibrary(library, songs, edits) { syncedSources() }, screen,
                 HostPlatforms(platforms), hostUserData(screen, songs, library, listening, collections, platforms, now), HostDevice(screen),
                 ears.live, effects
             ),
@@ -76,20 +90,41 @@ internal fun createMods(
     val files = ModFiles(manager, media, Dispatchers.IO)
     effects.connect(manager)
     val playback = ModPlayback(manager, screen::refused)
-    val sounds = ModSounds(audio, files, songs, now)
+    val onCellular = { facts.network.value?.network == ModNetwork.Cellular }
+    val sounds = ModSounds(audio, files, songs, now) { if (onCellular()) ModQualityUse.Cellular else ModQualityUse.Stream }
     host.limitOf = sounds::limit
     val lines = ModLyricLines(manager, player, songs, main, ui)
     val questions = HostQuestions(manager, playback, player, songs, lines, facts, main)
+    val deeds = ModSourceDeeds(manager, songs, screen, sounds, work, ui) { place ->
+        val current = if (onCellular()) ModQualityPlace.CELLULAR else ModQualityPlace.WIFI
+        if (place == current) ui.launch { player.qualityChanged(Platform.MOD) }
+    }
+    val radio = ModRadioStation(manager, songs, player, ui) { modId, error -> deeds.failed(modId, "radio", error, error.stationNotice) }
+    val likes = ModLikes(manager, HostFavorites(library, songs, edits), now) { modId, error -> deeds.failed(modId, "like", error, ModNoticeKind.NOT_LIKED) }
     return Mods(
         manager, screen, ScriptLoader(client), songs, sounds, catalog, files, ModLyricEdits(manager, audio, songs), lines,
-        ModDownloads(playback, songs), playback, questions, facts, ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears,
+        ModDownloads(playback, songs), playback, questions, facts, ModVisuals(manager, ui, ModWording(config.textsPath), config.language), effects, ears, deeds, radio,
         { ModAuthoring(readAsset) { config.language }.manual() }, ports, work, ui
     ) {
         // 播放器只在主线程上碰
         ui.launch { player.gate = HostGate(playback, songs, screen, facts, sounds::limit) }
         ears.start()
-        work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main).follow() }
+        work.launch { HostHooks(manager, playback, player, host, songs, library, insights, lines, main, ModPlays(manager)).follow() }
+        work.launch { likes.keep(player.state.map { it.song }.distinctUntilChangedBy { it?.key }.map { it?.let(songs::item) }, screen.isShown) }
+        work.launch { followNotes(player, sounds, screen) { manager.find(it)?.manifest?.name.orEmpty() } }
         work.launch { questions.follow() }
         work.launch { HostSignals(manager, player, songs, screen, facts, sounds::limit).follow() }
     }
 }
+
+/**
+ * 来源在放一首歌时说的话，真的开始放它时才说，提前备好的下一首不算
+ *
+ * 地址到期换新的、拖动进度都会让流变一次，话没有变就不用再说
+ */
+private suspend fun followNotes(player: PlayerController, sounds: ModSounds, screen: HostScreen, nameOf: (String) -> String) =
+    player.state.filter { it.song == null || it.stream != null }.map { it.song }.distinctUntilChangedBy { song -> song?.let { it.key to sounds.note(it)?.text } }
+        .filterNotNull().collect { song ->
+            val note = sounds.note(song) ?: return@collect
+            screen.say(ModNotice(ModNoticeKind.FROM_SOURCE, nameOf(song.modRef?.modId.orEmpty()), note.text, follow = note.follow))
+        }

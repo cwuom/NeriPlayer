@@ -266,7 +266,7 @@ final class AppModel {
         player.onFailed = { [weak self] song, kind in
             // 播放页的歌名下面已经写着原因
             guard let self, !Router.shared.showsPlayer else { return }
-            show(modReason(kind, song) ?? kind.text, symbol: kind.symbol)
+            show(modReason(kind, song) ?? kind.text, symbol: kind.symbol, action: follow(kind, for: song).map(mods.action))
         }
         player.onRefused = { [weak self] in self?.refuse($0) }
         player.onSkipped = { [weak self] song, reason in

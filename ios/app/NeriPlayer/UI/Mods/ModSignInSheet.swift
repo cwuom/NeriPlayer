@@ -14,6 +14,8 @@ private enum ModLoginWay: String {
     }
 }
 
+struct ModSignInRequest: Identifiable { let id: String }
+
 /// 登录模组音源。填表、网页和扫码由模组决定提供哪几种，都有时由用户挑
 struct ModSignInSheet: View {
     let mod: ModInfo

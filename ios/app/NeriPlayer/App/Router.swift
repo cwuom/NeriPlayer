@@ -60,6 +60,8 @@ final class Router {
     var showsTogether = false
     /// 评论、百科、歌曲信息这些围绕一首歌的面板
     var songSheet: SongSheetRequest?
+    /// 从提示里的按钮打开的模组登录
+    var signingIn: ModSignInRequest?
 
     func open(_ route: Route) {
         showsPlayer = false
@@ -82,6 +84,7 @@ final class Router {
     func closeSheets() {
         addingToPlaylist = nil
         songSheet = nil
+        signingIn = nil
         showsTogether = false
         // 页面自己弹的面板这里不认识，从最底下一起收，不然新页面会在它后面打开。引导页和播放页有自己的开关
         let settings = AppModel.shared.settings

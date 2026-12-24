@@ -215,22 +215,29 @@ extension ModNotice {
     /// 提示里一定写着模组的名字，用户才知道不是应用在说
     var words: LocalizedStringResource? {
         switch kind {
-        case .message: "\(modName)：\(text)"
+        case .message, .fromSource: "\(modName)：\(text)"
         case .copied: "已复制"
         case .refusedPlay: "模组「\(modName)」跳过了《\(text)》"
         case .refusedDownload: "模组「\(modName)」没让下载《\(text)》"
         case .refusedQueue: "模组没有允许播放队列里的任何一首歌"
-        case .failed: trouble?.known.map { "\(modName)：\(String(localized: $0))" } ?? "模组「\(modName)」没能完成这个操作"
+        case .failed: known ?? "模组「\(modName)」没能完成这个操作"
+        case .notLiked: known ?? "\(modName)：没能同步到账号，这里的收藏不受影响"
+        case .notSaved: known ?? "\(modName)：这里已经改好，账号里没有改成"
+        case .radioEmpty: "\(modName) 暂时没有可以接着放的歌"
         default: nil
         }
     }
 
+    private var known: LocalizedStringResource? { trouble?.known.map { "\(modName)：\(String(localized: $0))" } }
+
     var symbol: String {
         switch kind {
         case .message: "puzzlepiece.extension"
+        case .fromSource: "info.circle"
+        case .radioEmpty: "infinity"
         case .copied: "doc.on.doc"
         case .refusedPlay, .refusedDownload, .refusedQueue: "hand.raised"
-        case .failed: "exclamationmark.triangle"
+        case .failed, .notLiked, .notSaved: "exclamationmark.triangle"
         default: "checkmark"
         }
     }

@@ -33,13 +33,29 @@ internal val qualitiesForMods = mapOf(
 
 /** 播放和下载从模组拿地址。地址里的模组标识要原样留着，取文件时凭它核对这个模组能去哪里 */
 internal class ModSounds(
-    private val audio: ModAudio, private val files: ModFiles, private val songs: SongBridge, private val now: () -> Long
+    private val audio: ModAudio, private val files: ModFiles, private val songs: SongBridge, private val now: () -> Long,
+    /** 现在按哪一种网络挑音质 */
+    private val streaming: () -> ModQualityUse = { ModQualityUse.Stream }
 ) {
     /** 最近放不了的歌各是什么原因。播放器只记得错误的种类，说给用户听还要这句话 */
     @Volatile
     private var troubles = emptyList<Pair<String, ModTrouble>>()
 
     fun trouble(song: Song): ModTrouble? = troubles.lastOrNull { it.first == song.key }?.second
+
+    /** 来源在原因旁边给的按钮 */
+    @Volatile
+    private var actions = emptyList<Pair<String, ModFollow>>()
+
+    fun action(song: Song): ModFollow? = actions.lastOrNull { it.first == song.key }?.second
+
+    /** 能放，但来源有话要说 */
+    class Note(val text: String, val follow: ModFollow?)
+
+    @Volatile
+    private var notes = emptyList<Pair<String, Note>>()
+
+    fun note(song: Song): Note? = notes.lastOrNull { it.first == song.key }?.second
 
     /** 最近只给了试听，或者来源说了为什么不能放的歌 */
     @Volatile
@@ -54,15 +70,18 @@ internal class ModSounds(
     /** 模组自己的歌 */
     suspend fun resolve(song: Song, quality: AudioQuality, reason: ModUrlReason = ModUrlReason.Play): ResolvedStream {
         val item = songs.item(song)
-        val use = if (reason == ModUrlReason.Download) ModQualityUse.Download else ModQualityUse.Stream
+        val use = if (reason == ModUrlReason.Download) ModQualityUse.Download else streaming()
         return try {
             modGuarded {
                 val stream = audio.resolve(item, audio.qualityFor(item, quality.forMods, use), ModUrlRequest(reason))
                 noteLimit(song, stream.preview?.let { PlaybackLimit(PlaybackLimit.Kind.Preview, message = stream.notice, preview = it) })
+                if (reason != ModUrlReason.Download) notes = notes.with(song, stream.notice?.let { Note(it, stream.action?.let(::ModFollow)) })
                 playable(stream)
             }
         } catch (error: NeriException) {
-            (error.cause as? ModSongRefusedException)?.let { noteLimit(song, it.limit) }
+            val refusal = error.cause as? ModSongRefusedException
+            refusal?.let { noteLimit(song, it.limit) }
+            actions = actions.with(song, refusal?.action?.let(::ModFollow))
             error.trouble?.let { trouble ->
                 val told = if (trouble.kind == ModTroubleKind.OTHER) trouble.copy(kind = ModTroubleKind.UNPLAYABLE) else trouble
                 troubles = troubles.takeLast(MAX_TROUBLES) + (song.key to told)
@@ -72,8 +91,19 @@ internal class ModSounds(
     }
 
     private fun noteLimit(song: Song, limit: PlaybackLimit?) {
-        val others = limits.filterNot { it.first == song.key }
-        limits = if (limit == null) others else others.takeLast(MAX_TROUBLES) + (song.key to limit)
+        limits = limits.with(song, limit)
+    }
+
+    /** 每首歌只留最近的一条，[value] 为空就是去掉 */
+    private fun <T> List<Pair<String, T>>.with(song: Song, value: T?): List<Pair<String, T>> {
+        val others = filterNot { it.first == song.key }
+        return if (value == null) others else others.takeLast(MAX_TROUBLES) + (song.key to value)
+    }
+
+    /** 用户为这个音源单独选了自有的档位时是 null，这时存下来的那份不知道够不够好，要先问来源 */
+    fun wanted(song: Song, general: AudioQuality): AudioQuality? {
+        val key = audio.qualityFor(songs.look(song), general.forMods, streaming())
+        return if (key == general.forMods) general else qualitiesForMods[key]
     }
 
     /** 模组自己的歌带的歌词，没有时为空 */

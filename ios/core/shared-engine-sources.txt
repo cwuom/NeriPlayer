@@ -3,8 +3,11 @@ app/src/main/java/moe/ouom/neriplayer/core/mod/AppModLive.kt
 app/src/main/java/moe/ouom/neriplayer/core/mod/ModReporting.kt
 app/src/main/java/moe/ouom/neriplayer/core/mod/SongCorrections.kt
 app/src/main/java/moe/ouom/neriplayer/core/mod/signal/ModStates.kt
+app/src/main/java/moe/ouom/neriplayer/core/mod/source/SavedTargets.kt
 app/src/main/java/moe/ouom/neriplayer/ui/playback/visual/mod/ModLiveStrips.kt
 app/src/main/java/moe/ouom/neriplayer/ui/viewmodel/mod/ModSearchWords.kt
+modules/local/src/main/java/moe/ouom/neriplayer/data/playlist/favorite/FavoriteArtist.kt
+modules/model/src/main/java/moe/ouom/neriplayer/data/model/playlist/FavoritePlaylist.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/output/ModLyricLineFeed.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/LyricLineIndex.kt
 modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/metadata/ModLyricChanges.kt

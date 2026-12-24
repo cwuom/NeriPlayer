@@ -30,4 +30,5 @@ class AtomicLong(initial: Long = 0) {
     fun incrementAndGet(): Long = state.addAndFetch(1)
     fun getAndIncrement(): Long = state.fetchAndAdd(1)
     fun addAndGet(change: Long): Long = state.addAndFetch(change)
+    fun getAndAdd(change: Long): Long = state.fetchAndAdd(change)
 }

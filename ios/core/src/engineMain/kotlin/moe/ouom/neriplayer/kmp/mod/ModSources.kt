@@ -44,6 +44,8 @@ import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.mod.source.ModRadio
 import moe.ouom.neriplayer.mod.store.InstalledMod
 
 /** 这个音源现在需不需要用户去登录。[NOT_ALLOWED] 是能登录，但用户还没有给它登录的权限 */
@@ -75,8 +77,17 @@ data class ModSource(
     /** 空的就是只能搜歌 */
     val kinds: List<ModSourceKind> = emptyList(),
     val topics: List<ModTopic> = emptyList(),
-    val canSuggest: Boolean = false
+    val canSuggest: Boolean = false,
+    /** 账号里收藏的专辑和关注的歌手，歌单在 [hasPlaylists] */
+    val hasAlbums: Boolean = false, val hasArtists: Boolean = false,
+    /** 平台能自己选歌一直放下去 */
+    val hasRadio: Boolean = false,
+    /** 画得出专辑页和歌手页，歌曲菜单里才有对应的入口 */
+    val opensAlbums: Boolean = false, val opensArtists: Boolean = false
 )
+
+/** 评论没取到的原因记在这个名下，查的时候也用它 */
+internal fun commentsOf(sourceId: String): String = "$sourceId/comments"
 
 /** [missing] 是在这个音源里没找到同一首的有几首 */
 class ModAdded(val added: Int, val missing: Int)
@@ -86,6 +97,8 @@ class ModSources internal constructor(
     private val manager: ModManager, private val catalog: ModCatalog, private val songs: SongBridge, private val ui: CoroutineScope
 ) {
     private val edits = ModPlaylistEdits(manager, catalog)
+    private val radio = ModRadio(manager)
+    private val collections = ModCollections(manager)
     private val troubles = ConcurrentHashMap<String, ModTrouble>()
     private val turn = Mutex()
 
@@ -119,11 +132,13 @@ class ModSources internal constructor(
             mod.id, source.name, canSearch = source.supports(SEARCH), canExplore = source.supports("explore"), hasPlaylists = source.supports("playlists"),
             canCreate = edits.canCreate(mod), canAdd = edits.canAdd(mod), canRemove = edits.canRemove(mod), accountName = mod.accountName, login = login(mod),
             shapes = source.icon?.shapes().orEmpty(), kinds = source.kinds.map { ModSourceKind(it.id, it.title.orEmpty(), it.listType.searched) },
-            topics = source.tags.map { ModTopic(it.id, it.title) }, canSuggest = source.supports("suggest")
+            topics = source.tags.map { ModTopic(it.id, it.title) }, canSuggest = source.supports("suggest"),
+            hasAlbums = source.supports("savedAlbums"), hasArtists = source.supports("savedArtists"), hasRadio = radio.canStart(mod.id, song = null),
+            opensAlbums = source.supports("album"), opensArtists = source.supports("artist")
         )
     }
 
-    private fun login(mod: InstalledMod): ModSourceLogin = when {
+    internal fun login(mod: InstalledMod): ModSourceLogin = when {
         mod.contributions.source?.login == null -> ModSourceLogin.NOT_NEEDED
         !mod.isGranted(ModPermission.Account) -> ModSourceLogin.NOT_ALLOWED
         mod.accountName == null -> ModSourceLogin.MISSING
@@ -187,6 +202,13 @@ class ModSources internal constructor(
 
     internal suspend fun playlists(sourceId: String): List<CollectionRef> =
         browsing(sourceId) { catalog.playlists(sourceId).map(::ref).distinctBy(CollectionRef::key) }
+
+    /** 账号里收藏的专辑，[isArtists] 时是关注的歌手。[page] 从 1 开始 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun saved(sourceId: String, isArtists: Boolean, page: Int): SearchPage = browsing(sourceId) {
+        val found = if (isArtists) collections.artists(sourceId, page) else collections.albums(sourceId, page)
+        SearchPage(collections = found.items.mapNotNull { it.ref() }, hasMore = found.hasMore)
+    }
 
     internal suspend fun detail(ref: CollectionRef): CollectionDetail = browsing(ref.modId) {
         when (ref.kind) {
@@ -260,7 +282,7 @@ class ModSources internal constructor(
 
     // endregion
 
-    private suspend fun <T> browsing(sourceId: String, load: suspend () -> T): T = modGuarded {
+    internal suspend fun <T> browsing(sourceId: String, load: suspend () -> T): T = modGuarded {
         try {
             load().also { troubles.remove(sourceId) }
         } catch (error: IOException) {

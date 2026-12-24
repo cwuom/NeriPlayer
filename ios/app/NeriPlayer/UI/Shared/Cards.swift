@@ -94,6 +94,7 @@ struct CollectionMenu: View {
             Button(isSaved ? "取消收藏" : "加入收藏", systemImage: isSaved ? "star.slash" : "star") { app.setSaved(collection, !isSaved) }
         }
         Button("复制名称", systemImage: "doc.on.doc") { copyText(collection.title, app: app) }
+        if app.mods.core.deeds.canLink(collection: collection) { Button("分享", systemImage: "square.and.arrow.up") { app.mods.share(collection) } }
         if app.mods.hasMenu { ModMenuSection(about: app.mods.core.about(collection: collection)) }
     }
 }
@@ -104,6 +105,7 @@ extension CollectionRef {
         switch kind {
         case .video, .cloudDrive, .watchLater: false
         case .chart: platform == .netease
+        case .playlist, .album, .artist: platform != .subsonic && platform != .local
         default: platform == .netease || platform == .bilibili || platform == .youtube
         }
     }
@@ -121,26 +123,28 @@ struct SongPages: View {
     }
 
     var body: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 16) {
-                ForEach(Array(stride(from: 0, to: songs.count, by: 4)), id: \.self) { start in
-                    VStack(spacing: 12) {
-                        ForEach(start..<min(start + 4, songs.count), id: \.self) { index in
-                            SongRow(song: songs[index]) { app.player.play(songs, at: index) }
-                        }
-                        // 整排的高度是按各列估出来的，最后一列不满四首也要占满，不然第一列的末行会被裁掉
-                        if start > 0 {
-                            ForEach(songs.count..<max(songs.count, start + 4), id: \.self) { _ in SongRow(song: songs[0]) {}.hidden() }
-                        }
+        // 横向的懒加载列表估出来的高度常常偏小，最后一行会被裁掉。先按第一列的真实高度占好地方
+        column(0).hidden().padding(.horizontal, 20).frame(maxWidth: .infinity).overlay {
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(Array(stride(from: 0, to: songs.count, by: 4)), id: \.self) { start in
+                        column(start).containerRelativeFrame(.horizontal) { width, _ in Self.columnWidth(in: width) }
                     }
-                    .containerRelativeFrame(.horizontal) { width, _ in Self.columnWidth(in: width) }
                 }
+                .scrollTargetLayout()
             }
-            .scrollTargetLayout()
+            .scrollTargetBehavior(.viewAligned)
+            .contentMargins(.horizontal, 20, for: .scrollContent)
+            .scrollIndicators(.hidden)
         }
-        .scrollTargetBehavior(.viewAligned)
-        .contentMargins(.horizontal, 20, for: .scrollContent)
-        .scrollIndicators(.hidden)
+    }
+
+    private func column(_ start: Int) -> some View {
+        VStack(spacing: 12) {
+            ForEach(start..<min(start + 4, songs.count), id: \.self) { index in
+                SongRow(song: songs[index]) { app.player.play(songs, at: index) }
+            }
+        }
     }
 }
 

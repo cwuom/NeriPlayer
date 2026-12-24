@@ -127,7 +127,7 @@ extension Song {
     }
 
     var albumRef: CollectionRef? {
-        guard let albumId, !albumId.isEmpty, platform == .netease || platform == .subsonic else { return nil }
+        guard let albumId, !albumId.isEmpty, platform == .netease || platform == .subsonic || platform == .mod else { return nil }
         return .make(platform: platform, kind: .album, id: albumId, title: album, coverUrl: coverUrl)
     }
 

@@ -1,12 +1,16 @@
 package moe.ouom.neriplayer.kmp
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.kmp.jdk.readText
 import moe.ouom.neriplayer.kmp.mod.ModFieldKind
 import moe.ouom.neriplayer.kmp.mod.ModNotice
 import moe.ouom.neriplayer.kmp.mod.ModNoticeKind
@@ -143,10 +147,14 @@ internal class ModsTest : ModTestCase() {
 
     @Test
     fun safeModeTurnsEverythingOffWithoutRunningAnything() {
-        withMods { core.mods.setOn("neri.snow", true) }
+        withMods {
+            core.mods.setOn("neri.snow", true)
+            until("the switch is saved") { File("$folder/home/mods/index.json").readText().split("\"enabled\":true").size == 4 }
+            // 关掉应用再开。上一轮还在后台运行的话，会把开关又写回去
+            core.scope.coroutineContext.job.cancelAndJoin()
+        }
         assertEquals(3, turnOffAllMods("$folder/home"))
-        shown = emptyList()
-        withMods { assertTrue(shown.none { it.isOn }) }
+        withMods { assertEquals(emptyList(), shown.filter { it.isOn }.map { it.id }) }
     }
 
     @Test

@@ -12,7 +12,7 @@ struct CommentsSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            CommentList(song: song, feed: feed, open: { path.append(CommentThread(root: $0)) }) {
+            CommentList(song: song, feed: feed, open: { path.append(CommentThread(root: $0)) }, reload: showNewest) {
                 VStack(alignment: .leading, spacing: 18) {
                     SongHeading(song: song)
                     let sorts = app.core.comments.sorts(song: song)
@@ -33,6 +33,11 @@ struct CommentsSheet: View {
         }
         .presentationDetents([.medium, .large])
     }
+
+    /// 刚发出去的排在“最新”里
+    private func showNewest() {
+        if sort != .newest, app.core.comments.sorts(song: song).contains(.newest) { sort = .newest } else { Task { await feed.again() } }
+    }
 }
 
 private struct CommentThread: Hashable {
@@ -47,7 +52,7 @@ private struct CommentThreadPage: View {
     @State private var feed = CommentFeed()
 
     var body: some View {
-        CommentList(song: song, feed: feed, replyingTo: root) {
+        CommentList(song: song, feed: feed, replyingTo: root, reload: { Task { await feed.again() } }) {
             CommentRow(song: song, comment: root).padding(.vertical, 4)
         }
         .navigationTitle("回复")
@@ -90,6 +95,8 @@ private final class CommentFeed {
 
     func retry() async { await load() }
 
+    func again() async { if let fetch { await restart(fetch) } }
+
     /// 刚发出去的排在最前面
     func insert(_ comment: SongComment) {
         withAnimation(Motion.gentle) { comments.insert(comment, at: 0) }
@@ -125,6 +132,8 @@ private struct CommentList<Header: View>: View {
     let feed: CommentFeed
     var replyingTo: SongComment?
     var open: ((SongComment) -> Void)?
+    /// 平台没有把刚发的那条还回来时，重新读一遍
+    let reload: () -> Void
     @ViewBuilder let header: Header
 
     @Environment(AppModel.self) private var app
@@ -133,18 +142,24 @@ private struct CommentList<Header: View>: View {
     @State private var target: SongComment?
     @State private var isSending = false
     @State private var login: LoginSite?
+    @State private var modLogin: ModSignInRequest?
     @FocusState private var isWriting: Bool
 
-    init(song: Song, feed: CommentFeed, replyingTo: SongComment? = nil, open: ((SongComment) -> Void)? = nil, @ViewBuilder header: () -> Header) {
+    init(
+        song: Song, feed: CommentFeed, replyingTo: SongComment? = nil, open: ((SongComment) -> Void)? = nil, reload: @escaping () -> Void,
+        @ViewBuilder header: () -> Header
+    ) {
         self.song = song
         self.feed = feed
         self.replyingTo = replyingTo
         self.open = open
+        self.reload = reload
         self.header = header()
         _draft = State(initialValue: CommentDrafts.kept[CommentDrafts.key(song, replyingTo)] ?? "")
     }
 
-    private var canWrite: Bool { app.accounts.canComment(on: song) }
+    private var rights: CommentRights { app.commentRights(for: song) }
+    private var canWrite: Bool { rights.canWrite && !rights.needsSignIn }
     private var limit: Int { Int(app.core.comments.lengthLimit(song: song)) }
 
     var body: some View {
@@ -159,8 +174,9 @@ private struct CommentList<Header: View>: View {
         }
         .listStyle(.plain)
         .scrollDismissesKeyboard(.interactively)
-        .safeAreaInset(edge: .bottom) { if canWrite { composer } else if feed.failure != .unavailable, let site = LoginSite(song.platform) { invitation(site) } }
+        .safeAreaInset(edge: .bottom) { if canWrite { composer } else if feed.failure != .unavailable, rights.needsSignIn, rights.canWrite || rights.canLike { invitation } }
         .sheet(item: $login) { SignInSheet(site: $0) }
+        .sheet(item: $modLogin) { request in if let mod = app.mods.info(request.id) { ModSignInSheet(mod: mod) } }
     }
 
     @ViewBuilder
@@ -169,7 +185,8 @@ private struct CommentList<Header: View>: View {
             if failure == .unavailable {
                 ContentUnavailableView("看不了评论", systemImage: "bubble", description: Text("评论区已经关闭，或者没有对外开放"))
             } else {
-                FailureView(kind: failure) { Task { await feed.retry() } }
+                // 模组没取到评论的原因单独记着
+                FailureView(kind: failure, source: song.modId.map { "\($0)/comments" }) { Task { await feed.retry() } }
             }
         } else if feed.isLoading {
             ProgressView().padding(.vertical, 24)
@@ -185,11 +202,11 @@ private struct CommentList<Header: View>: View {
         return replyingTo == nil ? "说点什么" : "写回复"
     }
 
-    private func invitation(_ site: LoginSite) -> some View {
+    private var invitation: some View {
         HStack(spacing: 12) {
-            Text(site == .bilibili ? "登录后能看到全部评论，也能点赞和回复" : "登录后可以点赞和评论").font(.subheadline).foregroundStyle(.secondary)
+            Text(song.platform == .bilibili ? "登录后能看到全部评论，也能点赞和回复" : "登录后可以点赞和评论").font(.subheadline).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Button("登录") { login = site }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            Button("登录") { if let id = song.modId { modLogin = .init(id: id) } else { login = LoginSite(song.platform) } }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -241,7 +258,9 @@ private struct CommentList<Header: View>: View {
             defer { isSending = false }
             do {
                 let sent = try await app.core.comments.send(song: song, text: text, rootId: root?.id, parentId: parent?.id)
-                if let sent, replyingTo != nil || target == nil { feed.insert(sent) } else { app.show("已发送") }
+                let isListed = replyingTo != nil || target == nil
+                if isListed, let sent { feed.insert(sent) } else { app.show("已发送") }
+                if isListed, sent == nil { reload() }
                 // 面板可能已经关了，那时改 draft 不会再通知到草稿，要直接清掉，否则下次打开像是没发出去
                 CommentDrafts.kept[kept] = nil
                 draft = ""
@@ -302,7 +321,7 @@ private struct CommentRow: View {
     private var actions: some View {
         let isLiked = liked ?? comment.isLiked
         let likes = comment.likes + (isLiked == comment.isLiked ? 0 : isLiked ? 1 : -1)
-        let canLike = app.accounts.canComment(on: song)
+        let rights = app.commentRights(for: song), canLike = rights.canLike && !rights.needsSignIn
         return HStack(spacing: 6) {
             if comment.timeMs > 0 {
                 Text(Date(timeIntervalSince1970: Double(comment.timeMs) / 1000), format: .dateTime.year().month().day())

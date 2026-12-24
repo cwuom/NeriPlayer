@@ -86,8 +86,8 @@ struct PlayerToolButton: View {
         case .info: sheet(.info).disabled(isBorrowed)
         case .together: Button { router.showsTogether = true } label: { icon(app.isListeningTogether ? "person.2.fill" : tool.symbol, isOn: app.isListeningTogether) }.accessibilityLabel("一起听")
         case .share:
-            if let song = app.player.song, let url = song.shareURL {
-                SongShareLink(song: song, url: url) { icon(tool.symbol) }
+            if let song = app.player.song, song.canShare {
+                SongShareLink(song: song) { icon(tool.symbol) }
             } else {
                 button { app.show("本机的歌没有链接可以分享", symbol: "square.and.arrow.up") }.opacity(0.4)
             }

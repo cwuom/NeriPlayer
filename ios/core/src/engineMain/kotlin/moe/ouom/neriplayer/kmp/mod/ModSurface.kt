@@ -36,11 +36,17 @@ enum class ModNoticeKind {
     COPIED, REFUSED_PLAY, REFUSED_DOWNLOAD,
     /** 队列里每一首都不让放 */
     REFUSED_QUEUE,
-    FAILED
+    FAILED,
+    /** 来源在放这首歌时想说的话，例如只有试听的原因 */
+    FROM_SOURCE,
+    /** 应用里已经改好，平台账号里没有改成 */
+    NOT_SAVED, NOT_LIKED,
+    /** 电台暂时没有歌可以接着放 */
+    RADIO_EMPTY
 }
 
 /** 底部冒出来的一句话。[text] 是模组说的话或歌名 */
-data class ModNotice(val kind: ModNoticeKind, val modName: String = "", val text: String = "", val trouble: ModTrouble? = null)
+data class ModNotice(val kind: ModNoticeKind, val modName: String = "", val text: String = "", val trouble: ModTrouble? = null, val follow: ModFollow? = null)
 
 enum class ModQuestionKind {
     /** 标题和内容都是模组写的 */
@@ -121,6 +127,9 @@ interface ModSurface {
     fun showWork(work: ModWork?)
 
     fun open(page: ModPageLink)
+
+    /** 打开这个模组的登录窗口 */
+    fun signIn(modId: String)
 
     /** 打开播放页的某一处。没有歌时什么也不做 */
     fun open(spot: ModPlayerSpot)
@@ -235,6 +244,8 @@ internal class HostScreen(
         withContext(main) { surface?.homeFacts().orEmpty() }.map { ModHomeSection(it.id, it.title, it.isVisible) }
 
     override fun openPage(modId: String, target: ModPageTarget) = launch { withContext(main) { surface?.open(ModPageLink(modId, target)) } }
+
+    fun signIn(modId: String) = launch { withContext(main) { surface?.signIn(modId) } }
 
     override suspend fun ask(modName: String, dialog: ModDialog): JsonElement? = ask(ModQuestion(ModQuestionKind.DIALOG, modName, dialog))
 

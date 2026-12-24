@@ -78,6 +78,10 @@ class Mods internal constructor(
     val effects: ModEffects,
     /** 模组和画面听到的声音 */
     val ears: ModEars,
+    /** 对模组平台上的内容做的事 */
+    val deeds: ModSourceDeeds,
+    /** 模组音源的电台 */
+    val radio: ModRadioStation,
     readManual: () -> ApiManual, ownPorts: HostPorts, private val work: CoroutineScope, private val ui: CoroutineScope, private val connect: () -> Unit
 ) {
     private val acts = ModActs(manager, screen, work)
@@ -85,6 +89,9 @@ class Mods internal constructor(
 
     /** 模组音源的搜索、推荐和歌单 */
     val sources: ModSources = ModSources(manager, catalog, songs, ui)
+
+    /** 模组平台的评论，由应用自己的评论页来用 */
+    internal val comments = HostComments(manager, songs, sources)
 
     /** 模组的页面和它放在各处的入口 */
     val places: ModPlaces = ModPlaces(manager, sources, songs, screen, ui, acts)
@@ -274,5 +281,5 @@ class Mods internal constructor(
     // endregion
 
     /** 歌曲来自哪个模组，不是模组的歌时为 null */
-    fun modName(song: Song): String? = ModSongRef.from(songs.item(song))?.let { manager.find(it.modId)?.manifest?.name }
+    fun modName(song: Song): String? = song.modRef?.let { manager.find(it.modId)?.manifest?.name }
 }

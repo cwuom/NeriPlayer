@@ -89,7 +89,8 @@ struct ModHomeSection: View {
                         .contentShape(.rect)
                     }
                     .buttonStyle(.plain)
-                    .disabled(!isPickable)
+                    // 只有它一个时点了也不变，但不能变灰，看着像不能用
+                    .allowsHitTesting(isPickable)
                     .accessibilityAddTraits(isOwner ? .isSelected : [])
                 }
                 if let owner = turn.owner {
