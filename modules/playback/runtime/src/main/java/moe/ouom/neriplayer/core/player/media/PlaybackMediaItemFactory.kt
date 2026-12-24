@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.media
 
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.data.model.extension.isExternalCatalogSong
+import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -37,6 +38,7 @@ internal object PlaybackMediaItemFactory {
     ): String {
         ServerSongRef.from(song)?.let { return it.cacheKey }
         ModSongRef.from(song)?.let { return it.cacheKey(neteaseQuality()) }
+        ServerRadioRef.from(song)?.let { return it.cacheKey }
         if (LocalSongSupport.isLocalSong(song, context)) return "local-${song.stableKey().hashCode()}"
         if (isYouTubeSource(song)) {
             return youtubeSongCacheKey(song, youtubeQualityOverride, youtubePreferM4a, youtubeQuality)

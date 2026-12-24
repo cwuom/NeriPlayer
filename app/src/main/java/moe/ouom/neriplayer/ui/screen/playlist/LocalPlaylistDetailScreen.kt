@@ -512,17 +512,18 @@ fun LocalPlaylistDetailScreen(
             // 阻断 VM->UI 同步; 同时用 pendingOrderIdentities 兼容重排和批删
             var blockSync by remember(playlistId) { mutableStateOf(false) }
             var pendingOrderIdentities by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
-            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities) {
-                val wanted = pendingOrderIdentities
+            var removedIdentities by remember(playlistId) { mutableStateOf<Set<SongIdentity>>(emptySet()) }
+            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities, removedIdentities) {
                 if (!blockSync) {
                     if (localSongs.toList() != playlist.songs) {
                         localSongs.clear()
                         localSongs.addAll(playlist.songs)
                     }
-                } else if (wanted != null && wanted == playlist.songs.map { it.identity() }) {
+                } else if (isLocalPlaylistChangeShown(playlist.songs.map { it.identity() }, pendingOrderIdentities, removedIdentities)) {
                     localSongs.clear()
                     localSongs.addAll(playlist.songs)
                     pendingOrderIdentities = null
+                    removedIdentities = emptySet()
                     blockSync = false
                 }
             }
@@ -537,7 +538,7 @@ fun LocalPlaylistDetailScreen(
                     localSongs.addAll(previousSongs)
                     pendingOrderIdentities = null
                     blockSync = false
-                }
+                } else if (blockSync) removedIdentities = deleteResults.map { it.song.identity() }.toSet()
                 scope.showPlaylistSongDeleteResult(
                     context = context,
                     snackbarHostState = snackbarHostState,

@@ -119,11 +119,12 @@ internal sealed class ExploreSelectedItem {
             override val contentKey: String get() = "server_album_${album.profileId}_${album.id}"
         }
 
-        data class Artist(val artist: ServerArtist) : Server() {
+        /** [parent] 是相似歌手的来处，返回时逐层退回 */
+        data class Artist(val artist: ServerArtist, val parent: Artist? = null) : Server() {
             override val contentKey: String get() = serverArtistDetailKey(artist)
         }
 
-        data class ArtistAlbum(val artist: ServerArtist, val album: ServerAlbum) : Server() {
+        data class ArtistAlbum(val from: Artist, val album: ServerAlbum) : Server() {
             override val contentKey: String get() = "server_artist_album_${album.profileId}_${album.id}"
         }
     }
@@ -140,7 +141,8 @@ private val ExploreSelectedItem?.navigationDepth: Int
         null -> 0
         is ExploreSelectedItem.NeteaseArtistAlbum -> 2
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> 2
-        is ExploreSelectedItem.Server.ArtistAlbum -> 2
+        is ExploreSelectedItem.Server.ArtistAlbum -> from.navigationDepth + 1
+        is ExploreSelectedItem.Server.Artist -> parent.navigationDepth + 1
         is ExploreSelectedItem.YouTubeMusic -> if (parentCreator == null) 1 else 2
         is ExploreSelectedItem.YouTubeMusicCreator -> if (parentCreator == null) 1 else 2
         else -> 1
@@ -153,9 +155,8 @@ internal fun resolveExploreSelectedDetailBackTarget(
         is ExploreSelectedItem.NeteaseArtistAlbum -> {
             ExploreSelectedItem.NeteaseArtist(selected.artist)
         }
-        is ExploreSelectedItem.Server.ArtistAlbum -> {
-            ExploreSelectedItem.Server.Artist(selected.artist)
-        }
+        is ExploreSelectedItem.Server.ArtistAlbum -> selected.from
+        is ExploreSelectedItem.Server.Artist -> selected.parent
         is ExploreSelectedItem.YouTubeMusicCreatorItems -> {
             ExploreSelectedItem.YouTubeMusicCreator(selected.creator)
         }
