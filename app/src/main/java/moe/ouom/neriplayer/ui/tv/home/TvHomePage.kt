@@ -152,7 +152,8 @@ internal fun TvHomePage(state: TvAppState, hero: Boolean = true) {
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(top = TvMetrics.top, bottom = 4.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            // 至少和顶上留的一样高，不然一排推到最上面时会露出上一排的边
+            verticalArrangement = Arrangement.spacedBy(maxOf(6.dp, TvMetrics.top))
         ) {
             if (hero) item(key = "hero") { TvHomeHero(state.visual.song, state.visual.displayCoverUrl) }
             if (recents != null) item(key = recents.key) { TvHomeShelfRow(recents) }
