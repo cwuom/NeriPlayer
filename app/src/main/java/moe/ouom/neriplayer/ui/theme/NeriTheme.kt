@@ -48,6 +48,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
@@ -233,10 +234,19 @@ internal fun biasCoverSeedTowardBlue(hex: String): String {
     return String.format(java.util.Locale.ROOT, "%06X", biased.toArgb() and 0xFFFFFF)
 }
 
-/** [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped. */
+/**
+ * [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped.
+ * It is skipped as well where [PaletteFadeBudget] finds a step longer than a frame.
+ */
 @Composable
 private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): ColorScheme {
-    val skip = remember(target) { Snapshot.withoutReadObservation(hidden) }
+    val clock = LocalPaletteClock.current
+    val budget = remember(clock) { PaletteFadeBudget(clock) }
+    val skip = remember(target, budget) {
+        budget.paletteChanges()
+        !budget.affordsFade || Snapshot.withoutReadObservation(hidden)
+    }
+    SideEffect { budget.recomposed() }
     // 所有色值共用同一条时间曲线，快速切歌时从上一次显示的颜色接着过渡
     var previousFrame by remember { mutableLongStateOf(AnimationConstants.UnspecifiedTime) }
     val shown = produceState(initialValue = target, target, skip) {
@@ -255,12 +265,15 @@ private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): Colo
         ) {
             previousFrame = lastFrameTimeNanos
             val fraction = value
-            if (fraction >= 1f) {
+            if (fraction >= 1f || !budget.affordsFade) {
+                budget.paletteChanges()
                 this@produceState.value = target
+                cancelAnimation()
             } else if (lastStep == AnimationConstants.UnspecifiedTime) {
                 lastStep = lastFrameTimeNanos
             } else if (lastFrameTimeNanos - lastStep >= ThemeColorStepNanos) {
                 lastStep = lastFrameTimeNanos
+                budget.paletteChanges()
                 this@produceState.value = interpolateScheme(start, target, fraction)
             }
         }
