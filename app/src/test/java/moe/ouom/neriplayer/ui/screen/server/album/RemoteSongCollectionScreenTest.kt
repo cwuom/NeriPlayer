@@ -14,9 +14,12 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableSharedFlow
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.ui.screen.mod.list.FakeListMods
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
@@ -38,6 +41,9 @@ class RemoteSongCollectionScreenTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val songs = List(3) { SongItem(it + 1L, "歌曲 $it", "歌手", "专辑", 0L, 200_000L, null, channelId = "a.b", audioId = "$it") }
     private val played = ArrayList<Int>()
+    private val commands = MutableSharedFlow<PlaybackCommand>(extraBufferCapacity = 8)
+
+    private fun command(type: String, source: PlaybackCommandSource = PlaybackCommandSource.LOCAL) = commands.tryEmit(PlaybackCommand(type, source))
 
     private fun show(description: String) {
         val page = RemoteSongCollection(
@@ -155,7 +161,7 @@ class RemoteSongCollectionScreenTest {
         val queue = mutableStateOf(songs.take(1))
         lateinit var playAll: CollectionPlayAll
         rule.setContent {
-            playAll = rememberCollectionPlayAll(page.value, ready = true, queue = queue.value, onFailed = {}) { played += 0 }
+            playAll = rememberCollectionPlayAll(page.value, ready = true, queue = queue.value, commands = commands, onFailed = {}) { played += 0 }
         }
         rule.runOnIdle { playAll.start(false) }
         queue.value = songs.take(1).map { it.copy(name = "补全以后的名字") }
@@ -179,7 +185,7 @@ class RemoteSongCollectionScreenTest {
             "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = {}, playsWhole = true
         )
         rule.setContent {
-            playAll = rememberCollectionPlayAll(page, ready = true, queue = queue.value, onFailed = {}) { played += 0 }
+            playAll = rememberCollectionPlayAll(page, ready = true, queue = queue.value, commands = commands, onFailed = {}) { played += 0 }
         }
         rule.runOnIdle { playAll.start(false) }
         queue.value = songs
@@ -191,6 +197,29 @@ class RemoteSongCollectionScreenTest {
         rule.runOnIdle { assertEquals(true, playAll.busy) }
         queue.value = songs
         rule.runOnIdle { assertEquals("something was played into an empty queue", false, playAll.busy) }
+    }
+
+    /** 队列里还是那些歌，只是用户点了其中一首 */
+    @Test
+    fun playingAllGivesUpWhenASongIsChosenFromTheQueue() {
+        lateinit var playAll: CollectionPlayAll
+        val page = RemoteSongCollection(
+            "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = {}, playsWhole = true
+        )
+        rule.setContent {
+            playAll = rememberCollectionPlayAll(page, ready = true, queue = songs, commands = commands, onFailed = {}) { played += 0 }
+        }
+        rule.runOnIdle { playAll.start(false) }
+        rule.runOnIdle { command("NEXT") }
+        rule.runOnIdle { command("PLAY_FROM_QUEUE", PlaybackCommandSource.REMOTE_SYNC) }
+        rule.runOnIdle { assertEquals("the queue only moved on", true, playAll.busy) }
+
+        rule.runOnIdle { command("PLAY_FROM_QUEUE") }
+        rule.runOnIdle { assertEquals(false, playAll.busy) }
+
+        rule.runOnIdle { playAll.start(false) }
+        rule.runOnIdle { assertEquals("an earlier choice does not count again", true, playAll.busy) }
+        assertEquals(emptyList<Int>(), played)
     }
 
     @Test

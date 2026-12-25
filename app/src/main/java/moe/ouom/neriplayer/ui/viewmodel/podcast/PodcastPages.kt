@@ -50,6 +50,9 @@ internal class PodcastPages<T>(
 
     private var fetch: (suspend (offset: Int) -> NeteasePodcastPage<T>)? = null
     private var offset = 0
+
+    /** 从头取还没有结果。取回来的要换掉屏幕上的旧内容，中间跳过几页或重试都一样 */
+    private var replacing = false
     private var job: Job? = null
 
     /** 从头取。[keepItems] 为 true 时，新的一页回来之前先留着旧内容 */
@@ -57,29 +60,33 @@ internal class PodcastPages<T>(
         job?.cancel()
         fetch = source
         offset = 0
+        replacing = true
         list.value = PodcastListState(items = if (keepItems) list.value.items else emptyList())
-        load(replace = true)
+        load()
     }
 
     fun loadMore() {
-        if (idle && list.value.hasMore) load(replace = false)
+        if (idle && list.value.hasMore) load()
     }
 
     /** 重试没取到的那一页 */
     fun retry() {
-        if (idle && list.value.error != null) load(replace = offset == 0)
+        if (idle && list.value.error != null) load()
     }
 
     private val idle: Boolean get() = !offline && job?.isActive != true
 
-    private fun load(replace: Boolean) {
+    private fun load() {
         val source = fetch ?: return
-        list.update { it.copy(loading = true, refreshing = replace, error = null) }
+        list.update { it.copy(loading = true, refreshing = replacing, error = null) }
         job = scope.launch {
-            val known = if (replace) emptyList() else list.value.items
+            val known = if (replacing) emptyList() else list.value.items
             runCatchingNonCancellation { nextPage(source, known) }
                 .logFailure(TAG) { "load podcast page failed: offset=$offset" }
-                .onSuccess { page -> list.value = PodcastListState(known + page.items, hasMore = page.hasMore) }
+                .onSuccess { page ->
+                    replacing = false
+                    list.value = PodcastListState(known + page.items, hasMore = page.hasMore)
+                }
                 .onFailure { error -> list.update { it.copy(loading = false, refreshing = false, hasMore = false, error = failureReason(error)) } }
         }
     }
