@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.AppNavigationRailWidth
+import moe.ouom.neriplayer.ui.navigation.shouldUseAppNavigationRail
 import moe.ouom.neriplayer.ui.util.ResizeWindowForImeEffect
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -45,7 +48,19 @@ private const val PlaylistTwoPaneMinWidthDp = 840
 internal fun rememberPlaylistTwoPaneLayout(): Boolean {
     val configuration = LocalConfiguration.current
     return LocalPlaylistTwoPaneAllowed.current &&
-        isPlaylistTwoPaneWindow(configuration.screenWidthDp, configuration.screenHeightDp)
+        isPlaylistTwoPaneWindow(playlistPageWidthDp(configuration), configuration.screenHeightDp)
+}
+
+/** 平板左边有导航侧栏，歌单页拿不到整个窗口的宽度 */
+internal fun playlistPageWidthDp(configuration: Configuration): Int {
+    val width = configuration.screenWidthDp
+    val hasRail = shouldUseAppNavigationRail(
+        smallestScreenWidthDp = configuration.smallestScreenWidthDp,
+        availableWidth = width.dp,
+        uiMode = configuration.uiMode,
+        availableHeight = configuration.screenHeightDp.dp
+    )
+    return if (hasRail) width - AppNavigationRailWidth.value.toInt() else width
 }
 
 internal fun isPlaylistTwoPaneWindow(widthDp: Int, heightDp: Int): Boolean =

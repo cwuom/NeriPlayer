@@ -74,6 +74,8 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
+import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
+import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
 import moe.ouom.neriplayer.util.format.formatDate
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.format.formatPlayCount
@@ -238,7 +240,7 @@ internal fun BiliMusicRankDetailScreen(
                     state.songs.isNotEmpty() -> LazyColumn(
                         state = listState,
                         contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight),
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)
                     ) {
                         item(key = "bili-music-rank-play-all") {
                             FilledTonalButton(
@@ -392,7 +394,7 @@ internal fun BiliMusicHotDetailScreen(
                 state.items.isNotEmpty() -> LazyColumn(
                     state = listState,
                     contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight),
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)
                 ) {
                     item(key = "bili-music-hot-play-all") {
                         FilledTonalButton(

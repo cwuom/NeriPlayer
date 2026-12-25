@@ -17,8 +17,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.ImageBitmap
@@ -31,6 +33,7 @@ import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
@@ -146,6 +149,22 @@ internal class NowPlayingPreparation(
 )
 
 private const val NOW_PLAYING_PREPARE_DELAY_MS = 900L
+private const val NOW_PLAYING_HOST_SWITCH_DELAY_MS = 600L
+
+/**
+ * 手机和平板的播放页用不同的外壳做开关动画。换外壳会重建整个播放页，打开的面板和正在编辑的内容都会丢，
+ * 所以折叠或展开屏幕时先沿用原来的外壳，等播放页关闭、动画放完再换
+ */
+@Composable
+private fun rememberNowPlayingHostChoice(visible: Boolean, wantsContainerMorph: Boolean): Boolean {
+    var choice by remember { mutableStateOf(wantsContainerMorph) }
+    LaunchedEffect(visible, wantsContainerMorph) {
+        if (visible || choice == wantsContainerMorph) return@LaunchedEffect
+        delay(NOW_PLAYING_HOST_SWITCH_DELAY_MS)
+        choice = wantsContainerMorph
+    }
+    return choice
+}
 
 @Composable
 internal fun AppNowPlayingOverlay(
@@ -171,8 +190,11 @@ internal fun AppNowPlayingOverlay(
             releaseNowPlayingInputSession(focusManager, textToolbar, keyboardController)
         }
     }
-    val useContainerMorph = shouldUseNowPlayingContainerMorph(
-        smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
+    val useContainerMorph = rememberNowPlayingHostChoice(
+        visible = visible,
+        wantsContainerMorph = shouldUseNowPlayingContainerMorph(
+            smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
+        )
     )
     val sharedCoverFlight = LocalSharedCoverFlight.current
     val overlayBody: @Composable () -> Unit = {
