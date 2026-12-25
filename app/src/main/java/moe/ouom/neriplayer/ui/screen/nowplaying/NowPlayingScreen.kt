@@ -605,8 +605,8 @@ fun NowPlayingScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val favorite = rememberNowPlayingFavorite(
         currentSong, playlists, localPlaylistsReady, playbackSource.secondaryActionsEnabled
-    ) {
-        snackbarHostState.showNeriSnackbar(composeResources.getString(CoreCommonR.string.favorite_netease_sync_failed))
+    ) { reason ->
+        snackbarHostState.showNeriSnackbar(composeResources.neteaseFavoriteFailureText(reason))
     }
 
     var showAddSheet by remember { mutableStateOf(false) }

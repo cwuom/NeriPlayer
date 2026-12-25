@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.SettingsRepository
+import moe.ouom.neriplayer.platform.library.likeNeteaseSong
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongDetails
@@ -41,6 +42,8 @@ class NeteaseFavoriteSync(
             addToPlaylist = session::addToPlaylist
         )
     },
+    private val likeSong: suspend (NeteaseClient, NeteaseClient.FavoriteSession, Long) -> Boolean =
+        { client, session, id -> likeNeteaseSong(client, session, id) },
     private val local: () -> LocalPlaylistRepository
 ) {
     data class FavoriteState(val account: Long, val ids: Set<Long>)
@@ -89,14 +92,20 @@ class NeteaseFavoriteSync(
 
     /** [retrySkipped] 为 true 时，之前被网易云拒绝的歌曲也会重新尝试 */
     suspend fun refresh(retrySkipped: Boolean = false): NeteaseFavoriteSyncResult =
-        perform<NeteaseFavoriteSyncResult>(NeteaseFavoriteSyncResult.Failed) {
+        perform<NeteaseFavoriteSyncResult>({ NeteaseFavoriteSyncResult.Failed }) {
             val target = settings.favoriteTargetFlow.first()
             if (target == FavoriteTarget.LOCAL) return@perform NeteaseFavoriteSyncResult.Synced()
             val current = loadSnapshot()
             if (target == FavoriteTarget.BOTH) reconcile(current, retrySkipped) else NeteaseFavoriteSyncResult.Synced()
         }
 
-    suspend fun setLiked(song: SongItem, like: Boolean, expectedAccount: Long?): Boolean = perform(false) {
+    suspend fun setLiked(
+        song: SongItem,
+        like: Boolean,
+        expectedAccount: Long?
+    ): NeteaseFavoriteWriteResult = perform<NeteaseFavoriteWriteResult>({
+        NeteaseFavoriteWriteResult.Failed(neteaseFavoriteRejectionReason(it))
+    }) {
         val id = FavoritesPlaylist.originalNeteaseSongId(song) ?: error("Missing NetEase song ID")
         val target = settings.favoriteTargetFlow.first()
         check(target != FavoriteTarget.LOCAL)
@@ -108,7 +117,7 @@ class NeteaseFavoriteSync(
             settings.setSharedNeteaseFavoriteIds(current.account, shared + id)
         }
         if ((id in current.ids) != like) {
-            current.session.setLiked(id, like)
+            writeLiked(current, id, like)
             publish(current.copy(ids = if (like) current.ids + id else current.ids - id))
         }
         skippedRequests = skippedRequests?.let {
@@ -119,12 +128,21 @@ class NeteaseFavoriteSync(
             if (like) repository.addToFavorites(song) else repository.removeFromFavorites(song)
             val savedLocally = id in localSongs(repository).keys
             check(savedLocally == like) { "Could not update local favorite" }
-            settings.setSharedNeteaseFavoriteIds(current.account, if (like) shared + id else shared - id)
+            // 没有在云端收藏里确认过的歌曲不能记为两边共有，否则下次同步读不到它时会删掉本地收藏
+            val confirmed = like && id !in acceptedSongs.idsFor(current.account)
+            settings.setSharedNeteaseFavoriteIds(current.account, if (confirmed) shared + id else shared - id)
         }
-        true
+        NeteaseFavoriteWriteResult.Saved
     }
 
-    private suspend fun <T> perform(onFailure: T, action: suspend () -> T): T = withContext(Dispatchers.IO) {
+    private suspend fun writeLiked(current: Snapshot, id: Long, like: Boolean) {
+        val unconfirmed = like && likeSong(client(), current.session, id)
+        if (!like) current.session.setLiked(id, false)
+        val accepted = acceptedSongs.idsFor(current.account)
+        acceptedSongs = AccountSongs(current.account, if (unconfirmed) accepted + id else accepted - id)
+    }
+
+    private suspend fun <T> perform(onFailure: (Exception) -> T, action: suspend () -> T): T = withContext(Dispatchers.IO) {
         mutex.withLock {
             try {
                 action()
@@ -133,7 +151,7 @@ class NeteaseFavoriteSync(
             } catch (error: Exception) {
                 NPLogger.w(TAG, "NetEase favorite sync failed", error)
                 invalidateAccount()
-                onFailure
+                onFailure(error)
             }
         }
     }

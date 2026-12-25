@@ -34,6 +34,9 @@ class NeteaseFavoriteSyncTest {
     private var unlike: (Long) -> Unit = { remote -= it }
     private var readRemote: () -> Set<Long> = { remote.toSet() }
 
+    /** 返回 true 表示改走了加歌单，云端收藏里还没确认 */
+    private var like: (Long) -> Boolean = { id -> !remote.add(id) }
+
     @Test
     fun `one rejected song no longer fails the whole sync`() = runBlocking {
         setLocal(1L, 2L, 3L)
@@ -293,6 +296,77 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `an accepted tap is saved on both sides`() = runBlocking {
+        setLocal()
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = null))
+        assertEquals(setOf(1L), remote)
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), shared)
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = false, expectedAccount = 9L))
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+        assertEquals(emptySet<Long>(), shared)
+    }
+
+    @Test
+    fun `a like added through the playlist is not shared until NetEase shows it`() = runBlocking {
+        setLocal()
+        like = { true }
+        add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = null))
+        assertEquals(emptySet<Long>(), shared)
+        sync.refresh()
+        assertEquals("NetEase still does not show it", setOf(1L), localIds())
+
+        remote += 1L
+        sync.refresh()
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `liking a song again elsewhere after taking it back here brings it back`() = runBlocking {
+        setLocal()
+        like = { id -> remote += id; true }
+        val sync = sync()
+        sync.setLiked(song(5L), like = true, expectedAccount = null)
+        sync.setLiked(song(5L), like = false, expectedAccount = null)
+        unlikeRequests.clear()
+
+        remote += 5L
+        details[5L] = """{"id":5,"name":"song-5","ar":[{"name":"artist"}],"dt":1000}"""
+        sync.refresh()
+
+        assertEquals(emptyList<Long>(), unlikeRequests)
+        assertEquals(setOf(5L), localIds())
+    }
+
+    @Test
+    fun `a refused tap says why and saves nothing`() = runBlocking {
+        val reasons = listOf(
+            NeteaseApiException(524, "当前环境异常，已取消喜欢") to "当前环境异常，已取消喜欢",
+            NeteaseThrottledException(405, null) to "code 405",
+            NeteaseApiException(301, "需要登录") to null,
+            IOException("offline") to null
+        )
+        for ((error, reason) in reasons) {
+            setLocal()
+            like = { throw error }
+
+            val result = sync().setLiked(song(1L), like = true, expectedAccount = null)
+
+            assertEquals(NeteaseFavoriteWriteResult.Failed(reason), result)
+            assertEquals(emptySet<Long>(), localIds())
+            assertEquals(emptySet<Long>(), shared)
+        }
+    }
+
+    @Test
     fun `local only target never contacts NetEase`() = runBlocking {
         setLocal(1L)
 
@@ -322,6 +396,7 @@ class NeteaseFavoriteSyncTest {
                 addRequests += ids
                 add(ids)
             },
+            likeSong = { _, _, id -> like(id) },
             local = { repository }
         )
     }
@@ -373,6 +448,15 @@ class NeteaseFavoriteSyncTest {
                 "awaitInitialized" -> true
                 "addSongsToPlaylist" -> {
                     songs.value = favorites(currentSongs() + call.getArgument<List<SongItem>>(1))
+                    Unit
+                }
+                "addToFavorites" -> {
+                    songs.value = favorites(currentSongs() + call.getArgument<SongItem>(0))
+                    Unit
+                }
+                "removeFromFavorites" -> {
+                    val removed = call.getArgument<SongItem>(0).id
+                    songs.value = favorites(currentSongs().filter { it.id != removed })
                     Unit
                 }
                 else -> error("Unexpected call: ${call.method.name}")
