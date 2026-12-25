@@ -139,7 +139,7 @@ fun NeriTheme(
         }
     }
     val colorScheme = if (animateColors) {
-        animateColorScheme(targetColorScheme, colorsHidden)
+        animateColorScheme(targetColorScheme, isDark, colorsHidden)
     } else {
         targetColorScheme
     }
@@ -233,15 +233,16 @@ internal fun biasCoverSeedTowardBlue(hex: String): String {
 
 /**
  * [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped.
- * It is skipped as well where [PaletteFadeBudget] finds a step longer than a frame.
+ * It is skipped as well where [PaletteFadeBudget] finds a step longer than a frame, unless the
+ * palette goes from light to dark or back.
  */
 @Composable
-private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): ColorScheme {
+private fun animateColorScheme(target: ColorScheme, isDark: Boolean, hidden: () -> Boolean): ColorScheme {
     val clock = LocalPaletteClock.current
     val budget = remember(clock) { PaletteFadeBudget(clock) }
     val skip = remember(target, budget) {
-        budget.paletteChanges()
-        !budget.affordsFade || Snapshot.withoutReadObservation(hidden)
+        budget.newPalette(isDark)
+        !budget.fades || Snapshot.withoutReadObservation(hidden)
     }
     SideEffect { budget.recomposed() }
     // 所有色值共用同一条时间曲线，快速切歌时从上一次显示的颜色接着过渡
@@ -262,7 +263,7 @@ private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): Colo
         ) {
             previousFrame = lastFrameTimeNanos
             val fraction = value
-            if (fraction >= 1f || !budget.affordsFade) {
+            if (fraction >= 1f || !budget.fades) {
                 budget.paletteChanges()
                 this@produceState.value = target
                 cancelAnimation()

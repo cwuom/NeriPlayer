@@ -40,6 +40,22 @@ class PaletteFadeBudgetTest {
         assertFalse(budget.affordsFade)
     }
 
+    @Test
+    fun `going from light to dark fades on a slow phone and the next song does not`() {
+        budget.newPalette(dark = false)
+        budget.recomposed()
+        change(40)
+        change(40)
+        assertFalse(budget.fades)
+
+        budget.newPalette(dark = true)
+        change(40)
+        assertTrue("the fade lasts until the next palette", budget.fades)
+
+        budget.newPalette(dark = true)
+        assertFalse(budget.fades)
+    }
+
     private fun change(costMs: Long) {
         budget.paletteChanges()
         now += costMs * Millis

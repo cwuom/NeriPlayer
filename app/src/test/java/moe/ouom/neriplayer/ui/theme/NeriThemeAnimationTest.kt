@@ -168,6 +168,43 @@ class NeriThemeAnimationTest {
         }
     }
 
+    @Test
+    fun `a phone that recomposes too slowly still fades between light and dark`() {
+        composeRule.mainClock.autoAdvance = false
+        var seed by mutableStateOf("A83110")
+        var dark by mutableStateOf(false)
+        var now = 0L
+        val shown = mutableListOf<ColorScheme>()
+        lateinit var target: ColorScheme
+        composeRule.setContent {
+            OnClock({ now += 20_000_000L; now }) {
+                NeriTheme(false, dark, false, seed) {
+                    val current = MaterialTheme.colorScheme
+                    val destination = LocalNeriTargetColorScheme.current
+                    SideEffect {
+                        if (shown.lastOrNull() !== current) shown += current
+                        target = destination
+                    }
+                }
+            }
+        }
+        for (next in listOf("005BB5", "00AA58")) {
+            composeRule.runOnIdle { seed = next }
+            runFrames(40)
+        }
+        for (next in listOf(true, false)) {
+            composeRule.runOnIdle {
+                shown.clear()
+                dark = next
+            }
+            runFrames(40)
+            composeRule.runOnIdle {
+                assertSame(target, shown.last())
+                assertTrue("dark=$next took ${shown.size} steps", shown.size > 4)
+            }
+        }
+    }
+
     @Composable
     private fun OnClock(nanoTime: () -> Long, content: @Composable () -> Unit) {
         val clock = remember { nanoTime }

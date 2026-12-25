@@ -15,6 +15,10 @@ internal val LocalPaletteClock = staticCompositionLocalOf<() -> Long> { System::
  * plain switch looks smoother. The cost is measured on the phone itself, because neither the chip
  * nor the memory says how much is on screen or whether the code is compiled yet. A switch is
  * measured as well, so the fade comes back once recomposing has become cheap enough.
+ *
+ * Only a new song's colours are given up that easily. Going from light to dark always fades: it is
+ * rare, someone asked for it, and a whole screen jumping from white to black is worse than a few
+ * dropped frames.
  */
 internal class PaletteFadeBudget(private val nanoTime: () -> Long) {
     private var composed = false
@@ -22,10 +26,22 @@ internal class PaletteFadeBudget(private val nanoTime: () -> Long) {
     private var startedAt = 0L
     private var lastCost = 0L
     private var costBefore = 0L
+    private var dark: Boolean? = null
+    private var switchesBrightness = false
 
     /** 偶尔一次变慢多半是回收内存或别的任务插队，连着两次都慢才算数 */
     val affordsFade: Boolean
         get() = minOf(lastCost, costBefore) <= PaletteFrameBudgetNanos
+
+    val fades: Boolean
+        get() = switchesBrightness || affordsFade
+
+    /** 换了一套配色，[dark] 是新配色的明暗 */
+    fun newPalette(dark: Boolean) {
+        switchesBrightness = this.dark?.let { it != dark } ?: false
+        this.dark = dark
+        paletteChanges()
+    }
 
     /** 新颜色马上要传下去。第一次组合是在搭界面，不算换色 */
     fun paletteChanges() {
