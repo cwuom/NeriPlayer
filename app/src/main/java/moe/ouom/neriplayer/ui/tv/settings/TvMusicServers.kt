@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -24,6 +25,7 @@ import moe.ouom.neriplayer.ui.tv.component.TvForm
 import moe.ouom.neriplayer.ui.tv.component.TvFormField
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
+import moe.ouom.neriplayer.ui.tv.shell.TvEnvironment
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
 
@@ -46,7 +48,7 @@ internal fun TvMusicServerRows() {
         TvOptionRow(title = name, summary = server.baseUrl, icon = Icons.Rounded.Dns, focusKey = "server/${server.id}", onClick = {
             tv.panels.show(name) {
                 TvConfirm(stringResource(CoreCommonR.string.server_remove_warning, name), remove, tv.panels, Icons.Rounded.Delete) {
-                    tv.scope.launch { accounts.remove(server.id) }
+                    tv.scope.launch { tv.removeServer(server.id) }
                 }
             }
         })
@@ -68,6 +70,18 @@ private suspend fun loadServers() = try {
     NPLogger.w(TAG, "Loading music servers failed", error)
 }
 
+/** 存储写满时删不掉，说一声，不能让应用崩掉 */
+private suspend fun TvEnvironment.removeServer(id: String) {
+    try {
+        AppContainer.subsonicAccounts.remove(id)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "Removing a music server failed: profile=$id", error)
+        tell(context.getString(CoreCommonR.string.server_error_remove_account))
+    }
+}
+
 @Composable
 private fun ColumnScope.TvMusicServerForm() {
     val tv = LocalTv.current
@@ -83,9 +97,9 @@ private fun ColumnScope.TvMusicServerForm() {
                     values.getValue(Label), values.getValue(Address), values.getValue(User), values.getValue(Password)
                 )
                 tv.panels.close()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
             } catch (failure: Exception) {
+                // 连接超时也是一种取消，要告诉用户没连上；只有离开页面才接着往外抛
+                if (failure is CancellationException && failure !is TimeoutCancellationException) throw failure
                 NPLogger.w(TAG, "Adding a music server failed: ${failure.javaClass.simpleName}")
                 error = MusicServerViewModel.userError(failure, accountInput = true)
             } finally {

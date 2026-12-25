@@ -6,14 +6,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -44,7 +38,7 @@ internal class TvEnvironment(
     val openPlayer: () -> Unit
 ) {
     var offlineMode by mutableStateOf(false)
-    private var biliLookup: Job? = null
+    private val partLookup = TvPartLookup(scope)
 
     fun open(collection: TvCollection) {
         recordTvOpen(collection)
@@ -53,9 +47,22 @@ internal class TvEnvironment(
 
     fun openArtist(name: String) = navigator.open(TvPage.Songs(TvCollection.LocalArtist(name)))
 
-    fun play(songs: List<SongItem>, index: Int, sourceRoute: String? = null) {
-        if (index in songs.indices) playback.playSongsAndOpenNowPlaying(songs, index, sourceRoute)
+    /** 播放都从这里走：又点了别的，前一个还没查完分段的视频就不再播放，也不再弹面板 */
+    private fun playNow(start: AppPlaybackActions.() -> Unit) {
+        partLookup.cancel()
+        playback.start()
     }
+
+    fun play(songs: List<SongItem>, index: Int, sourceRoute: String? = null) {
+        if (index in songs.indices) playNow { playSongsAndOpenNowPlaying(songs, index, sourceRoute) }
+    }
+
+    /** 只插播这一首，队列不变 */
+    fun playSingle(song: SongItem) = playNow { playSongPreservingQueueAndOpenNowPlaying(song) }
+
+    /** 不问分段，从 [index] 开始放整个列表 */
+    fun playVideos(videos: List<BiliVideoItem>, index: Int, sourceRoute: String? = null) =
+        playNow { playBiliAudioAndOpenNowPlayingWithSource(videos, index, sourceRoute) }
 
     fun playShuffled(songs: List<SongItem>, sourceRoute: String? = null) {
         if (songs.isEmpty()) return
@@ -66,56 +73,29 @@ internal class TvEnvironment(
     /** B 站视频可能分好几段，先查一下再决定是直接播放还是让用户挑一段 */
     fun playBili(videos: List<BiliVideoItem>, index: Int, sourceRoute: String? = null) {
         val video = videos.getOrNull(index) ?: return
-        if (offlineMode) return playback.playBiliAudioAndOpenNowPlayingWithSource(videos, index, sourceRoute)
-        biliLookup?.cancel()
-        biliLookup = scope.launch {
-            val info = biliVideoInfo(video)
-            if (info != null && info.pages.size > 1) {
-                showBiliParts(info, video.coverUrl, sourceRoute)
-            } else {
-                playback.playBiliAudioAndOpenNowPlayingWithSource(videos, index, sourceRoute)
-            }
-        }
+        askForPart(video, sourceRoute) { playVideos(videos, index, sourceRoute) }
     }
 
     /** 搜到的视频只有编号；不分段时按 [playWhole] 播放整个列表 */
-    fun playBiliSong(song: SongItem, playWhole: () -> Unit) {
-        if (offlineMode) return playWhole()
-        biliLookup?.cancel()
-        biliLookup = scope.launch {
-            val info = biliVideoInfo(BiliVideoItem(song.id, "", song.name, song.artist, 0L, song.coverUrl.orEmpty(), 0))
-            if (info != null && info.pages.size > 1) showBiliParts(info, song.coverUrl.orEmpty(), sourceRoute = null) else playWhole()
-        }
-    }
+    fun playBiliSong(song: SongItem, playWhole: () -> Unit) =
+        askForPart(BiliVideoItem(song.id, "", song.name, song.artist, 0L, song.coverUrl.orEmpty(), 0), sourceRoute = null, playWhole)
 
-    /** 查不到分段信息时仍然按单段播放，播放器自己会给出失败原因 */
-    private suspend fun biliVideoInfo(video: BiliVideoItem): VideoBasicInfo? = withContext(Dispatchers.IO) {
-        try {
-            if (video.bvid.isNotBlank()) AppContainer.biliClient.getVideoBasicInfoByBvid(video.bvid)
-            else AppContainer.biliClient.getVideoBasicInfoByAvid(video.id)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            NPLogger.w(TAG, "Bilibili parts unavailable: aid=${video.id}", error)
-            null
-        }
+    private fun askForPart(video: BiliVideoItem, sourceRoute: String?, playWhole: () -> Unit) {
+        if (offlineMode) return playWhole()
+        partLookup.start(video, onParts = { showBiliParts(it, video.coverUrl, sourceRoute) }, playWhole)
     }
 
     private fun showBiliParts(info: VideoBasicInfo, coverUrl: String, sourceRoute: String?) =
         panels.show(title = context.getString(AppR.string.tv_bili_parts), subtitle = info.title) {
             TvBiliPartsPanel(info) { part ->
                 panels.close()
-                playback.playBiliPartsAndOpenNowPlayingWithSource(info, part, coverUrl.ifBlank { info.coverUrl }, sourceRoute)
+                playNow { playBiliPartsAndOpenNowPlayingWithSource(info, part, coverUrl.ifBlank { info.coverUrl }, sourceRoute) }
             }
         }
 
     fun showSongMenu(song: SongItem) = panels.show(song.displayName(), song.displayArtist()) { TvSongMenu(song, this@TvEnvironment) }
 
     fun tell(message: String) = AppFeedback.showToast(context, message)
-
-    private companion object {
-        const val TAG = "TvEnvironment"
-    }
 }
 
 internal val LocalTv = staticCompositionLocalOf<TvEnvironment> { error("TV environment has not been provided") }

@@ -48,6 +48,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
@@ -56,6 +58,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
@@ -87,6 +92,7 @@ import moe.ouom.neriplayer.ui.tv.component.opensTvMenu
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 
 private const val ControlsIdleMillis = 8_000L
+private const val PointerRecordMillis = 500L
 private const val ControlsFadeMillis = 350
 private val CoverSize = 264.dp
 private val PlayButton = 74.dp
@@ -97,15 +103,15 @@ private val ButtonRowGap = 14.dp
 /**
  * 全屏播放页：左边封面和歌名，右边歌词，下面进度和按钮
  *
- * 一段时间不按键就收起按钮，只留封面和歌词；按任意方向键再出来
+ * 一段时间不操作就收起按钮，只留封面和歌词；按任意方向键或碰一下屏幕再出来
  */
 @Composable
 internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onClose: () -> Unit) {
     val panels = remember { TvPanelState() }
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     val controls = remember { TvControlsVisibility() }
-    val touched = controls.lastKeyAt
-    LaunchedEffect(touched, playing, panels.content) {
+    val used = controls.lastUsedAt
+    LaunchedEffect(used, playing, panels.content) {
         controls.shown = true
         if (!playing || panels.content != null) return@LaunchedEffect
         delay(ControlsIdleMillis)
@@ -116,7 +122,7 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
     val showMenu = { panels.show(moreTitle) { TvPlayerMenu(panels) } }
     TvPanelHost(
         state = panels,
-        modifier = Modifier.fillMaxSize().onPreviewKeyEvent { event -> controls.onKey(event) || event.opensTvMenu(showMenu) }
+        modifier = Modifier.fillMaxSize().wakesOnTouch(controls).onPreviewKeyEvent { event -> controls.onKey(event) || event.opensTvMenu(showMenu) }
     ) {
         TvPlayerBackdrop(coverUrl)
         Column(Modifier.fillMaxSize().padding(horizontal = TvMetrics.edge)) {
@@ -129,19 +135,49 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
     }
 }
 
-/** 记录最近一次按键；按钮收起时的第一下只用来把它们叫出来 */
+/** 记录最近一次操作；按钮收起时的第一下只用来把它们叫出来 */
 @Stable
 internal class TvControlsVisibility(private val now: () -> Long = SystemClock::uptimeMillis) {
     var shown by mutableStateOf(true)
-    var lastKeyAt by mutableLongStateOf(0L)
+    var lastUsedAt by mutableLongStateOf(0L)
         private set
 
     fun onKey(event: KeyEvent): Boolean {
         if (event.key == Key.Back || event.key == Key.Escape || event.nativeKeyEvent.keyCode in SoundKeys) return false
         val waking = !shown
-        if (event.type == KeyEventType.KeyDown) lastKeyAt = now()
+        if (event.type == KeyEventType.KeyDown) lastUsedAt = now()
         // 按下时叫醒按钮，抬起时 shown 已经变回来，不会再吃掉一次
         return waking && event.type == KeyEventType.KeyDown
+    }
+
+    /** 手指或鼠标动了一下。返回 true 时按钮刚才是收起的；拖动时一秒有几十次，不用每次都记 */
+    fun onPointer(): Boolean {
+        val waking = !shown
+        if (waking || now() - lastUsedAt >= PointerRecordMillis) lastUsedAt = now()
+        return waking
+    }
+}
+
+/**
+ * 触摸屏和空中鼠标的操作
+ *
+ * 按钮收起时第一下只把它们叫出来，不会点到看不见的按钮。整页都接着触摸，也不会点到播放页下面的列表
+ */
+internal fun Modifier.wakesOnTouch(controls: TvControlsVisibility): Modifier = pointerInput(controls) {
+    awaitPointerEventScope {
+        var waking = false
+        var last = Offset.Unspecified
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Initial)
+            val at = event.changes.first().position
+            // 鼠标停着不动时，歌词一滚动系统也会按原来的位置补发一次悬停，不能算在操作
+            val used = event.type == PointerEventType.Press || event.type == PointerEventType.Scroll || last.isSpecified && at != last
+            last = at
+            val hidden = used && controls.onPointer()
+            if (event.type == PointerEventType.Press && hidden) waking = true
+            if (waking) event.changes.forEach { it.consume() }
+            if (event.changes.none { it.pressed }) waking = false
+        }
     }
 }
 

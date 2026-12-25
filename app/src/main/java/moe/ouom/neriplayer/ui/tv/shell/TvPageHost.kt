@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
@@ -60,15 +61,14 @@ internal fun TvPageHost(
     entries: Int,
     covered: () -> Boolean,
     modifier: Modifier,
+    states: TvPageStates = rememberTvPageStates(),
     content: @Composable (TvPage) -> Unit
 ) {
-    val holder = rememberSaveableStateHolder()
     val page = navigator.page
-    val shown = remember { ShownTvPages() }
     val input = LocalInputModeManager.current
     // 手指操作时控件不接焦点，不用去找
     val keys = { input.inputMode == InputMode.Keyboard }
-    LaunchedEffect(page.key, navigator.depth) { shown.leave(navigator).forEach(holder::removeState) }
+    LaunchedEffect(page.key, navigator.depth) { states.forgetLeft(navigator) }
     key(page.key) {
         val memory = remember { navigator.memoryOf(page) }
         val requester = remember { FocusRequester() }
@@ -90,22 +90,28 @@ internal fun TvPageHost(
                     .focusRequester(requester)
                     .focusGroup()
             ) {
-                holder.SaveableStateProvider(page.key) { content(page) }
+                states.holder.SaveableStateProvider(page.key) { content(page) }
             }
         }
     }
 }
 
-/** 离开了的详情页不再保留滚动位置，下次打开从头看起 */
-private class ShownTvPages {
+/** 各页的滚动位置和填过的内容。离开了的详情页不再保留，下次打开从头看起 */
+@Stable
+internal class TvPageStates(val holder: SaveableStateHolder) {
     private var keys = emptyList<String>()
 
-    fun leave(navigator: TvNavigator): List<String> {
+    fun forgetLeft(navigator: TvNavigator) {
         val now = navigator.pageKeys
-        val gone = keys.filterNot(now::contains)
+        keys.filterNot(now::contains).forEach(holder::removeState)
         keys = now
-        return gone
     }
+}
+
+@Composable
+internal fun rememberTvPageStates(): TvPageStates {
+    val holder = rememberSaveableStateHolder()
+    return remember(holder) { TvPageStates(holder) }
 }
 
 private const val EntryWaitMillis = 6_000L

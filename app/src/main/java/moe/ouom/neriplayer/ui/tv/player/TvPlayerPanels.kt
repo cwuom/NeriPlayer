@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.RecordVoiceOver
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +45,6 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.media.isLocalSong
-import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.data.model.playback.forSource
 import moe.ouom.neriplayer.ui.tv.collection.uniqueSongKeys
@@ -109,7 +109,7 @@ internal fun ColumnScope.TvPlayerMenu(panels: TvPanelState) {
         info?.takeIf { it.qualityOptions.size > 1 }?.let { audio ->
             TvOptionRow(
                 title = qualityTitle, value = audio.qualityLabel, icon = Icons.Rounded.HighQuality,
-                onClick = { panels.show(qualityTitle) { TvPlaybackQuality(audio, panels) } }
+                onClick = { panels.show(qualityTitle) { TvPlaybackQuality(panels) } }
             )
         }
         TvOptionRow(
@@ -139,8 +139,13 @@ private fun formatRemaining(state: SleepTimerState): String =
     if (state.remainingMillis > 0L) formatDuration(state.remainingMillis) else "•"
 
 @Composable
-private fun TvPlaybackQuality(info: PlaybackAudioInfo, panels: TvPanelState) {
+private fun TvPlaybackQuality(panels: TvPanelState) {
+    val latest by PlayerManager.currentPlaybackAudioInfoFlow.collectAsStateWithLifecycle()
     val preferred by PlayerManager.preferredQualityKeys.collectAsStateWithLifecycle()
+    val info = latest?.takeIf { it.qualityOptions.size > 1 }
+    // 面板开着时换到了不能选音质的歌，上一首的选项不能留在这里
+    LaunchedEffect(info == null) { if (info == null) panels.close() }
+    if (info == null) return
     val selected = preferred.forSource(info.source) ?: info.qualityKey
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         info.qualityOptions.forEach { option ->

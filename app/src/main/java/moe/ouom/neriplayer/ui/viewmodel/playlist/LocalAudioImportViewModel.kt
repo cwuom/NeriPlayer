@@ -291,15 +291,15 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
             // 歌名、歌手在扫描之后才补齐，等补完再写进本地库
             withTimeoutOrNull(METADATA_WAIT_MS) { previewState.first { it.metadataPendingKeys.isEmpty() } }
             importSongs(previewState.value.songs.ifEmpty { found }) { imported ->
-                finishDeviceImport()
                 onImported(imported)
+                finishDeviceImport()
             }
         }
     }
 
     private fun finishDeviceImport() {
-        _importingDevice.value = false
         clearPreview()
+        _importingDevice.value = false
     }
 
     fun createPlaylist(name: String, songs: List<SongItem>, onResult: (LocalAudioImportUiResult) -> Unit) {

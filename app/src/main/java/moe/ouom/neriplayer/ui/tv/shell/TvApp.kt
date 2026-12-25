@@ -115,7 +115,10 @@ internal fun TvApp(
         TvEnvironment(context, scope, navigator, panels, state.playback) { state.nowPlaying.show = true }
     }
     SideEffect { environment.offlineMode = state.offlineMode }
-    shortcuts { route -> navigator.select(tvSectionOf(route)) }
+    shortcuts { route ->
+        panels.close()
+        navigator.select(tvSectionOf(route))
+    }
     NowPlayingPresentationEffects(
         nowPlayingShown = { state.nowPlaying.show },
         lifecycleResumed = state.lifecycleResumed,

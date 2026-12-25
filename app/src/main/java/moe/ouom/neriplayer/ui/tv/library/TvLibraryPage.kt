@@ -35,7 +35,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -196,7 +195,6 @@ private fun TvLibraryEmpty(content: TvLibraryContent) {
 
 @Composable
 private fun TvScanProgress(scan: TvDeviceScan) = TvNotice(
-    title = stringResource(AppR.string.tv_scanning),
-    message = if (scan.found > 0) pluralStringResource(AppR.plurals.library_song_count, scan.found, scan.found) else null,
+    title = stringResource(AppR.string.tv_scanning, scan.found),
     action = { CircularProgressIndicator(Modifier.size(36.dp)) }
 )

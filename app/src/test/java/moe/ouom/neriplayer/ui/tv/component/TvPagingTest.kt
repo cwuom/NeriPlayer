@@ -18,14 +18,19 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import moe.ouom.neriplayer.ui.i18n.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -43,6 +48,7 @@ class TvPagingTest {
     private var count by mutableIntStateOf(6)
     private var available by mutableStateOf(true)
     private var loading by mutableStateOf(false)
+    private var error by mutableStateOf<UiText?>(null)
     private var requests = 0
     private lateinit var input: InputModeManager
 
@@ -52,21 +58,32 @@ class TvPagingTest {
         rule.setContent {
             input = LocalInputModeManager.current
             val state = rememberLazyListState()
-            val more = TvMore(available, loading) {
-                requests++
-                loading = true
-            }
+            val more = TvMore(
+                available, loading,
+                load = {
+                    requests++
+                    error = null
+                    loading = true
+                },
+                error = error
+            )
             val paging = rememberTvPaging("list", count, more, state::nearEnd)
             LazyColumn(state = state) {
                 items(count, key = { it }) { index ->
                     TvOptionRow("Song $index", {}, modifier = with(paging) { Modifier.testTag("song$index").landing(index) })
                 }
                 if (paging.stalled && available) item(key = "retry") {
-                    TvButton("Retry", { paging.retry(count, more.load) }, modifier = Modifier.fillMaxWidth().testTag("retry"))
+                    TvRetryMore(paging, count, more, Modifier.fillMaxWidth().testTag("retry"))
                 }
             }
         }
         rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+    }
+
+    private fun pressRetry() {
+        rule.onNode(isFocusable() and hasAnyAncestor(hasTestTag("retry"))).requestFocus()
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.waitForIdle()
     }
 
     private fun finish(added: Int) {
@@ -91,13 +108,26 @@ class TvPagingTest {
     @Test
     fun retryingContinuesAtTheFirstNewSong() {
         finish(added = 0)
-        rule.onNodeWithTag("retry").requestFocus()
-        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
-        rule.waitForIdle()
+        pressRetry()
         assertEquals(2, requests)
         finish(added = 30)
         rule.onNodeWithTag("song6").assertIsFocused()
         rule.onNodeWithTag("retry").assertDoesNotExist()
+    }
+
+    /** 有的平台一次给好几页，中间断了就直接说失败，不是列表自己去要的 */
+    @Test
+    fun aReportedFailureOffersTheRetryWithItsReason() {
+        rule.runOnIdle { error = UiText.Literal("No connection") }
+        finish(added = 1)
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertEquals(1, requests)
+        rule.onNodeWithText("No connection").assertExists()
+
+        pressRetry()
+        assertEquals(2, requests)
+        rule.onNodeWithText("No connection").assertDoesNotExist()
     }
 
     @Test

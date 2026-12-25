@@ -76,10 +76,10 @@ internal fun rememberTvCollection(collection: TvCollection, offlineMode: Boolean
     is TvCollection.Bili -> rememberTvBili(collection.playlist, offlineMode)
     is TvCollection.Local -> rememberTvLocal(collection.playlistId)
     is TvCollection.Server -> rememberTvServer(collection.album)
-    is TvCollection.NeteaseArtist -> rememberTvNeteaseArtist(collection)
-    is TvCollection.BiliUploader -> rememberTvBiliUploader(collection)
-    is TvCollection.ModList -> rememberTvMod(collection.key, collection.playlist.modId, ModBrowseRequest.Songs(collection.playlist))
-    is TvCollection.ModRecord -> rememberTvMod(collection.key, collection.album.modId, ModBrowseRequest.Album(collection.album))
+    is TvCollection.NeteaseArtist -> rememberTvNeteaseArtist(collection, offlineMode)
+    is TvCollection.BiliUploader -> rememberTvBiliUploader(collection, offlineMode)
+    is TvCollection.ModList -> rememberTvMod(collection.key, collection.playlist.modId, ModBrowseRequest.Songs(collection.playlist), offlineMode)
+    is TvCollection.ModRecord -> rememberTvMod(collection.key, collection.album.modId, ModBrowseRequest.Album(collection.album), offlineMode)
     is TvCollection.LocalArtist -> rememberTvLocalArtist(collection.title)
     is TvCollection.Recent -> rememberTvRecent()
     is TvCollection.Songs -> TvCollectionSource(TvCollectionContent(collection.songs, collection.coverUrl))
@@ -157,7 +157,12 @@ private fun rememberTvBili(playlist: BiliPlaylist, offlineMode: Boolean): TvColl
             videos = ui.videos
         ),
         retry = vm::retry,
-        more = TvMore(ui.hasMore, ui.loadingMore, vm::loadMoreVideos)
+        more = TvMore(
+            available = ui.hasMore && !offlineMode,
+            loading = ui.loading || ui.loadingMore,
+            load = { if (ui.error == null) vm.loadMoreVideos() else vm.retryMoreVideos() },
+            error = ui.error?.let(::playlistLoadErrorText)
+        )
     )
 }
 
@@ -215,7 +220,7 @@ private fun rememberTvServer(album: ServerAlbum): TvCollectionSource {
 }
 
 @Composable
-private fun rememberTvNeteaseArtist(collection: TvCollection.NeteaseArtist): TvCollectionSource {
+private fun rememberTvNeteaseArtist(collection: TvCollection.NeteaseArtist, offlineMode: Boolean): TvCollectionSource {
     val vm: NeteaseArtistDetailViewModel = viewModel()
     LaunchedEffect(vm, collection.key) { vm.start(collection.artist) }
     val ui by vm.uiState.collectAsStateWithLifecycle()
@@ -227,12 +232,12 @@ private fun rememberTvNeteaseArtist(collection: TvCollection.NeteaseArtist): TvC
             error = ui.error
         ),
         retry = vm::retry,
-        more = TvMore(ui.songsHasMore, ui.songsLoadingMore, vm::loadMoreSongs)
+        more = TvMore(ui.songsHasMore && !offlineMode, ui.loading || ui.songsLoadingMore, vm::loadMoreSongs)
     )
 }
 
 @Composable
-private fun rememberTvBiliUploader(collection: TvCollection.BiliUploader): TvCollectionSource {
+private fun rememberTvBiliUploader(collection: TvCollection.BiliUploader, offlineMode: Boolean): TvCollectionSource {
     val vm: BiliUploaderDetailViewModel = viewModel()
     LaunchedEffect(vm, collection.key) { vm.start(collection.uploader) }
     val ui by vm.uiState.collectAsStateWithLifecycle()
@@ -245,12 +250,12 @@ private fun rememberTvBiliUploader(collection: TvCollection.BiliUploader): TvCol
             videos = videos
         ),
         retry = vm::retry,
-        more = TvMore(ui.videosHasMore, ui.videosLoadingMore, vm::loadMoreVideos)
+        more = TvMore(ui.videosHasMore && !offlineMode, ui.loading || ui.videosLoadingMore, vm::loadMoreVideos, ui.error)
     )
 }
 
 @Composable
-private fun rememberTvMod(key: String, modId: String, request: ModBrowseRequest): TvCollectionSource {
+private fun rememberTvMod(key: String, modId: String, request: ModBrowseRequest, offlineMode: Boolean): TvCollectionSource {
     val vm: ModBrowseViewModel = viewModel(key = "tv:$key")
     val owner = rememberModContentOwner(modId, AppContainer.mods)
     LaunchedEffect(vm, owner) { if (owner != null) vm.show(request, owner) }
@@ -265,7 +270,7 @@ private fun rememberTvMod(key: String, modId: String, request: ModBrowseRequest)
             total = maxOf(state.playlist?.songCount ?: state.album?.songCount ?: 0, state.songs.size)
         ),
         retry = vm::retry,
-        more = TvMore(state.hasMore, state.loading, vm::loadNext)
+        more = TvMore(state.hasMore && !offlineMode, state.loading, vm::loadNext, state.error)
     )
 }
 

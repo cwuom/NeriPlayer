@@ -21,6 +21,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
@@ -49,6 +50,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
@@ -85,9 +87,9 @@ import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreViewModel
-import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreUiState
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
+import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeExploreSearchType
 
 /** 上面输入框和来源，下面结果；输入框按确定键弹出系统键盘 */
 @Composable
@@ -102,20 +104,11 @@ internal fun TvSearchPage() {
     var query by rememberSaveable { mutableStateOf("") }
     // 每按一次搜索或重试加一，没搜到时用同一个词也能再搜
     var attempt by rememberSaveable { mutableIntStateOf(0) }
-    var searched by rememberSaveable { mutableStateOf("") }
     val history = rememberTvSearchHistory()
-    LaunchedEffect(vm, source) { if (!source.browsesItself) vm.setSearchSource(source) }
-    LaunchedEffect(
-        vm, query, attempt, source, ui.selectedSearchSource, ui.selectedNeteaseSearchType, ui.selectedBilibiliSearchType, ui.selectedYouTubeMusicSearchType
-    ) {
-        if (source.browsesItself || ui.selectedSearchSource != source) return@LaunchedEffect
-        val wanted = listOf(
-            attempt, source.storageKey, ui.selectedNeteaseSearchType, ui.selectedBilibiliSearchType, ui.selectedYouTubeMusicSearchType, query
-        ).joinToString("|")
-        // 从歌单返回时结果都还在，再搜一遍会丢掉翻过的页和停留的位置
-        if (wanted == searched && vm.uiState.value.searchItems.isNotEmpty()) return@LaunchedEffect
-        searched = wanted
-        vm.search(query)
+    val platform = rememberTvPlatformSearch(source, query, attempt, vm, tv.offlineMode)
+    val hideVideos = YouTubeContentSettings.preferences.collectAsStateWithLifecycle().value.hideMusicVideos
+    LaunchedEffect(vm, hideVideos, ui.selectedYouTubeMusicSearchType) {
+        if (hideVideos && ui.selectedYouTubeMusicSearchType == YouTubeExploreSearchType.VIDEO) vm.setYouTubeMusicSearchType(YouTubeExploreSearchType.SONG)
     }
     fun submit(words: String) {
         text = words
@@ -126,11 +119,15 @@ internal fun TvSearchPage() {
     // 键盘弹出时只有下面的结果变矮，输入框和分类不动
     Column(Modifier.fillMaxSize().padding(top = TvMetrics.top).tvKeyboardPadding()) {
         TvSearchField(text, onChange = { text = it }, onSubmit = { submit(text) }, onSpoken = ::submit, modifier = Modifier.padding(horizontal = TvMetrics.edge))
-        TvSearchTabs(sources, source, onSelect = { sourceKey = it.storageKey }, kinds = tvSearchKinds(source, ui, vm))
+        TvSearchTabs(sources, source, onSelect = { sourceKey = it.storageKey }, kinds = tvSearchKinds(source, ui, vm, hideVideos))
         if (query.isEmpty()) {
             TvSearchHistory(history.words, onPick = ::submit, onClear = history.clear)
         } else {
-            val results = rememberTvSearchState(source, query, attempt, ui, vm, tv.offlineMode)
+            val results = when (source) {
+                is SearchSource.Mod -> rememberTvModSearch(source.tab, query, attempt, tv.offlineMode)
+                SearchSource.MUSIC_SERVER -> rememberTvServerSearch(query, attempt, tv.offlineMode)
+                else -> platform
+            }
             key(source.storageKey) { TvSearchResultList(results, source, onRetry = { attempt++ }) }
         }
     }
@@ -172,35 +169,51 @@ private fun TvSearchTabs(sources: List<SearchSource>, selected: SearchSource, on
     }
 }
 
+/** 内置平台的搜索。离线时一次请求都不发，连上以后再去搜 */
 @Composable
-private fun rememberTvSearchState(
-    source: SearchSource, query: String, attempt: Int, ui: ExploreUiState, vm: ExploreViewModel, offlineMode: Boolean
-): TvSearchState = when (source) {
-    is SearchSource.Mod -> rememberTvModSearch(source.tab, query, attempt)
-    SearchSource.MUSIC_SERVER -> rememberTvServerSearch(query, attempt, offlineMode)
-    else -> TvSearchState(
+private fun rememberTvPlatformSearch(source: SearchSource, query: String, attempt: Int, vm: ExploreViewModel, offlineMode: Boolean): TvSearchState {
+    val ui by vm.uiState.collectAsStateWithLifecycle()
+    var searched by rememberSaveable { mutableStateOf("") }
+    val wanted = listOf(
+        attempt, source.storageKey, ui.selectedNeteaseSearchType, ui.selectedBilibiliSearchType, ui.selectedYouTubeMusicSearchType, query
+    ).joinToString("|")
+    LaunchedEffect(vm, source) { if (!source.browsesItself) vm.setSearchSource(source) }
+    LaunchedEffect(vm, wanted, ui.selectedSearchSource, offlineMode) {
+        if (offlineMode || source.browsesItself || ui.selectedSearchSource != source) return@LaunchedEffect
+        // 从歌单返回时结果都还在，再搜一遍会丢掉翻过的页和停留的位置
+        if (wanted == searched && vm.uiState.value.searchItems.isNotEmpty()) return@LaunchedEffect
+        searched = wanted
+        vm.search(query)
+    }
+    // 换了词还没搜，留着的是上一个词的结果
+    if (offlineMode && wanted != searched) return TvSearchState(offline = true)
+    return TvSearchState(
         results = remember(ui.searchItems, ui.searchResults) { tvSearchResults(ui.searchItems, ui.searchResults) },
         songs = ui.searchResults,
         searching = ui.searching,
         error = ui.searchError,
-        more = TvMore(ui.searchHasMore, ui.searchLoadingMore, vm::loadMoreSearchResults)
+        more = TvMore(ui.searchHasMore && !offlineMode, ui.searching || ui.searchLoadingMore, vm::loadMoreSearchResults, ui.searchLoadMoreError),
+        offline = offlineMode
     )
 }
 
 @Composable
-private fun rememberTvModSearch(tab: String, query: String, attempt: Int): TvSearchState {
+private fun rememberTvModSearch(tab: String, query: String, attempt: Int, offlineMode: Boolean): TvSearchState {
     val source = rememberModTab(tab, *ModExploreMethods)?.firstOrNull { it.supports("search") }
         ?: return TvSearchState(error = UiText.Resource(AppR.string.tv_search_unsupported))
     val vm: ModBrowseViewModel = viewModel(key = "tv_mod_search:$tab")
-    LaunchedEffect(vm, source.owner, query) { vm.show(ModBrowseRequest.Search(source.id, query, source.kinds.firstOrNull()), source.owner) }
-    LaunchedEffect(vm, attempt) { if (vm.state.value.error != null) vm.retry() }
+    val request = remember(source.id, query, source.kinds) { ModBrowseRequest.Search(source.id, query, source.kinds.firstOrNull()) }
+    LaunchedEffect(vm, source.owner, request, offlineMode) { if (!offlineMode) vm.show(request, source.owner) }
+    LaunchedEffect(vm, attempt, offlineMode) { if (!offlineMode && vm.state.value.error != null) vm.retry() }
     val state = vm.shownTo(source.owner)
+    if (offlineMode && state.request != request) return TvSearchState(offline = true)
     return TvSearchState(
         results = remember(state.items) { tvModResults(state.items) },
         songs = state.songs,
         searching = state.loading,
         error = state.error,
-        more = TvMore(state.hasMore, state.loading, vm::loadNext)
+        more = TvMore(state.hasMore && !offlineMode, state.loading, vm::loadNext, state.error),
+        offline = offlineMode
     )
 }
 
@@ -212,6 +225,7 @@ private fun rememberTvServerSearch(query: String, attempt: Int, offlineMode: Boo
         onDispose { vm.setContext(query, active = false) }
     }
     LaunchedEffect(vm, attempt) {
+        if (offlineMode) return@LaunchedEffect
         val state = vm.state.value
         if (state.accountsError != null) vm.reloadAccounts() else if (state.sections.any { it.error != null }) vm.refresh()
     }
@@ -222,7 +236,8 @@ private fun rememberTvServerSearch(query: String, attempt: Int, offlineMode: Boo
         songs = songs,
         searching = ui.accountsLoading || ui.sections.any { it.loading },
         error = (ui.accountsError ?: ui.sections.firstNotNullOfOrNull { it.error })?.let { UiText.Resource(it) },
-        more = ui.sections.more(vm)
+        more = ui.sections.more(offlineMode, vm::loadMore),
+        offline = offlineMode
     )
 }
 
@@ -298,6 +313,11 @@ private fun TvSearchEmpty(state: TvSearchState, source: SearchSource, onRetry: (
     val needsLogin = source == SearchSource.NETEASE && state.error != null &&
         !AppContainer.neteaseCookieRepo.withCurrentCookies { it.containsKey("MUSIC_U") }
     when {
+        state.offline -> TvNotice(
+            title = stringResource(CoreCommonR.string.offline_mode_title),
+            message = stringResource(AppR.string.explore_offline_disabled),
+            icon = Icons.Rounded.CloudOff
+        )
         state.searching -> TvLoading()
         needsLogin -> TvNotice(
             title = stringResource(AppR.string.tv_library_sign_in),

@@ -308,6 +308,8 @@ internal fun AppLauncherShortcutEffect(
 
         NPLogger.i("NERI-App", "Handling launcher shortcut: action=${request.action}, hasItems=${PlayerManager.hasItems()}")
         launcherShortcutMainTabRoute(request.action)?.let { route ->
+            // 播放页盖着时不收起来，就看不到要打开的那一页
+            nowPlaying.show = false
             latestNavigateToMainTab(route)
             latestOnLauncherShortcutRequestConsumed(request)
             return@LaunchedEffect

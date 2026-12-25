@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -90,6 +91,7 @@ private fun Modifier.firstItemFirst(): Modifier {
 
 @Composable
 private fun TvPaneList(panes: List<TvPane>, selected: String, current: FocusRequester, onSelect: (String) -> Unit) = LazyColumn(
+    state = rememberPaneState(panes, selected),
     modifier = Modifier.width(PaneListWidth + TvMetrics.edge).fillMaxHeight().tvTabRow(current),
     contentPadding = PaddingValues(start = TvMetrics.edge - 14.dp, end = 14.dp, top = TvMetrics.top, bottom = 32.dp),
     verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -123,26 +125,30 @@ private fun TvPaneList(panes: List<TvPane>, selected: String, current: FocusRequ
 }
 
 @Composable
-private fun TvPaneRow(panes: List<TvPane>, selected: String, current: FocusRequester, onSelect: (String) -> Unit) {
+private fun TvPaneRow(panes: List<TvPane>, selected: String, current: FocusRequester, onSelect: (String) -> Unit) = LazyRow(
+    state = rememberPaneState(panes, selected),
+    modifier = Modifier.fillMaxWidth().tvTabRow(current),
+    contentPadding = PaddingValues(start = TvMetrics.edge - 8.dp, end = TvMetrics.edge, top = 4.dp, bottom = 6.dp),
+    horizontalArrangement = Arrangement.spacedBy(6.dp)
+) {
+    items(panes, key = { it.key }) { pane ->
+        TvTab(
+            text = pane.label,
+            selected = pane.key == selected,
+            onSelect = { onSelect(pane.key) },
+            modifier = if (pane.key == selected) Modifier.focusRequester(current) else Modifier,
+            focusKey = "pane/${pane.key}"
+        )
+    }
+}
+
+/** 选中的分类要一直排得出来，不然焦点找不到它，会停到别的分类上把选中项换掉 */
+@Composable
+private fun rememberPaneState(panes: List<TvPane>, selected: String): LazyListState {
     val state = rememberLazyListState()
     LaunchedEffect(selected) {
         val index = panes.indexOfFirst { it.key == selected }
         if (index >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == index }) state.scrollToItem(index)
     }
-    LazyRow(
-        state = state,
-        modifier = Modifier.fillMaxWidth().tvTabRow(current),
-        contentPadding = PaddingValues(start = TvMetrics.edge - 8.dp, end = TvMetrics.edge, top = 4.dp, bottom = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        items(panes, key = { it.key }) { pane ->
-            TvTab(
-                text = pane.label,
-                selected = pane.key == selected,
-                onSelect = { onSelect(pane.key) },
-                modifier = if (pane.key == selected) Modifier.focusRequester(current) else Modifier,
-                focusKey = "pane/${pane.key}"
-            )
-        }
-    }
+    return state
 }

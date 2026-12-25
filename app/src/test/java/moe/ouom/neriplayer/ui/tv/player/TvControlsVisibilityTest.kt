@@ -21,7 +21,7 @@ class TvControlsVisibilityTest {
     @Test
     fun anArrowKeyWakesTheHiddenButtonsAndDoesNothingElse() {
         assertTrue(press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT))
-        assertEquals(5L, controls.lastKeyAt)
+        assertEquals(5L, controls.lastUsedAt)
         controls.shown = true
         assertFalse(press(AndroidKeyEvent.KEYCODE_DPAD_RIGHT))
     }
@@ -29,7 +29,7 @@ class TvControlsVisibilityTest {
     @Test
     fun playbackVolumeAndBackKeysKeepTheirOwnMeaning() {
         listOf(AndroidKeyEvent.KEYCODE_MEDIA_NEXT, AndroidKeyEvent.KEYCODE_VOLUME_UP, AndroidKeyEvent.KEYCODE_BACK).forEach { assertFalse(press(it)) }
-        assertEquals(0L, controls.lastKeyAt)
+        assertEquals(0L, controls.lastUsedAt)
     }
 
     @Test

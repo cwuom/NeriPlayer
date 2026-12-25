@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -60,9 +61,14 @@ import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvCoverCard
 import moe.ouom.neriplayer.ui.tv.component.TvLoading
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
+import moe.ouom.neriplayer.ui.tv.component.TvMore
 import moe.ouom.neriplayer.ui.tv.component.TvNotice
+import moe.ouom.neriplayer.ui.tv.component.TvRetryMore
 import moe.ouom.neriplayer.ui.tv.component.TvSectionSpec
 import moe.ouom.neriplayer.ui.tv.component.TvShelf
+import moe.ouom.neriplayer.ui.tv.component.nearEnd
+import moe.ouom.neriplayer.ui.tv.component.rememberTvPaging
+import moe.ouom.neriplayer.ui.tv.component.tvScrollSection
 import moe.ouom.neriplayer.ui.tv.library.TvLibraryCard
 import moe.ouom.neriplayer.ui.tv.library.TvLibraryItem
 import moe.ouom.neriplayer.ui.tv.library.TvLibrarySection
@@ -138,6 +144,8 @@ internal fun TvHomePage(state: TvAppState, hero: Boolean = true) {
     val retry = { if (!loading) ui.refresh(vm) }
     if (!hero && failed && recents == null && library.isEmpty()) return TvHomeEmpty(offline, loading, ui, onRetry = retry)
     val listState = rememberLazyListState()
+    val more = ui.continuation(vm, shown = online.isNotEmpty())
+    val paging = rememberTvPaging("home", online.size, more, listState::nearEnd)
     val top = with(LocalDensity.current) { TvMetrics.top.toPx() }
     CompositionLocalProvider(LocalBringIntoViewSpec provides remember(top) { TvSectionSpec(top) }) {
         LazyColumn(
@@ -150,15 +158,29 @@ internal fun TvHomePage(state: TvAppState, hero: Boolean = true) {
             if (recents != null) item(key = recents.key) { TvHomeShelfRow(recents) }
             // 自己的歌单和专辑排在在线推荐前面：推荐后到时接在下面，不会把正在看的一排顶走
             if (library.isNotEmpty()) item(key = "library") { TvLibraryShelf(library) }
-            items(online, key = { it.key }) { TvHomeShelfRow(it) }
+            itemsIndexed(online, key = { _, shelf -> shelf.key }) { index, shelf -> TvHomeShelfRow(shelf, with(paging) { Modifier.landing(index) }) }
+            if (paging.stalled && more.available) item(key = "retry_more") {
+                TvRetryMore(paging, online.size, more, Modifier.tvScrollSection().padding(start = TvMetrics.edge - 10.dp, bottom = 16.dp))
+            }
             if (loading && !failed && modules.wantsOnline(ui.internationalizationEnabled)) item(key = "loading") { TvLoading(Modifier.height(180.dp)) }
             if (failed && !offline && modules.wantsOnline(ui.internationalizationEnabled)) item(key = "failed") { TvHomeEmpty(offline = false, loading, ui, Modifier.height(260.dp), retry) }
         }
     }
 }
 
-private fun HomeUiState.refresh(vm: HomeViewModel) =
-    if (internationalizationEnabled) vm.refreshYtMusicHome() else vm.refreshNeteaseHome()
+private fun HomeUiState.refresh(vm: HomeViewModel) = when {
+    !internationalizationEnabled -> vm.refreshNeteaseHome()
+    youTubeHomeLoadMoreError != null -> vm.retryYouTubeHomeContinuation()
+    else -> vm.refreshYtMusicHome()
+}
+
+/** YouTube 的推荐分好几次给，后面几次没取到时前面的照样看，在最下面重试 */
+private fun HomeUiState.continuation(vm: HomeViewModel, shown: Boolean) = TvMore(
+    available = shown && internationalizationEnabled && (loadingMoreYouTubeHome || youTubeHomeLoadMoreError != null),
+    loading = ytMusicHomeShelves.loading || loadingMoreYouTubeHome,
+    load = vm::retryYouTubeHomeContinuation,
+    error = youTubeHomeLoadMoreError
+)
 
 /** 有歌的本地歌单在前，再接本机专辑 */
 @Composable
@@ -189,16 +211,16 @@ private fun TvHomeEmpty(offline: Boolean, retrying: Boolean, ui: HomeUiState, mo
 }
 
 @Composable
-private fun TvHomeShelfRow(shelf: TvHomeShelf) {
+private fun TvHomeShelfRow(shelf: TvHomeShelf, modifier: Modifier = Modifier) {
     val tv = LocalTv.current
     when (shelf) {
-        is TvHomeShelf.Collections -> TvShelf(shelf.title.asText()) {
+        is TvHomeShelf.Collections -> TvShelf(shelf.title.asText(), modifier) {
             itemsIndexed(shelf.items, key = { _, item -> item.key }) { index, item ->
                 TvCollectionCard(item, shelf.subtitles[index], focusKey = "${shelf.key}/${item.key}", onClick = { tv.open(item) })
             }
         }
-        is TvHomeShelf.SongRow -> TvSongShelf(shelf)
-        is TvHomeShelf.Mixed -> TvMixedShelf(shelf)
+        is TvHomeShelf.SongRow -> TvSongShelf(shelf, modifier)
+        is TvHomeShelf.Mixed -> TvMixedShelf(shelf, modifier)
     }
 }
 
@@ -214,11 +236,11 @@ internal fun TvCollectionCard(collection: TvCollection, subtitle: String?, focus
 )
 
 @Composable
-private fun TvSongShelf(shelf: TvHomeShelf.SongRow) {
+private fun TvSongShelf(shelf: TvHomeShelf.SongRow, modifier: Modifier) {
     val tv = LocalTv.current
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val keys = remember(shelf.songs) { uniqueSongKeys(shelf.songs) }
-    TvShelf(shelf.title.asText()) {
+    TvShelf(shelf.title.asText(), modifier) {
         itemsIndexed(shelf.songs, key = { index, _ -> keys[index] }) { index, song ->
             TvCoverCard(
                 title = song.displayName(),
@@ -233,10 +255,10 @@ private fun TvSongShelf(shelf: TvHomeShelf.SongRow) {
 }
 
 @Composable
-private fun TvMixedShelf(shelf: TvHomeShelf.Mixed) {
+private fun TvMixedShelf(shelf: TvHomeShelf.Mixed, modifier: Modifier) {
     val tv = LocalTv.current
     val entries = remember(shelf) { shelf.shelf.entries.filter { it !is InternationalHomeEntry.Artist } }
-    TvShelf(shelf.title.asText()) {
+    TvShelf(shelf.title.asText(), modifier) {
         itemsIndexed(entries, key = { index, _ -> "${shelf.key}/$index" }) { index, entry ->
             TvCoverCard(
                 title = entry.item.title,
@@ -323,12 +345,12 @@ private fun biliShelf(key: String, title: Int, videos: List<BiliVideoItem>): TvH
     TvHomeShelf.SongRow(key, TvShelfTitle(title), videos.map(BiliVideoItem::toTvSong), videos)
 
 internal fun HomeUiState.isLoadingFeed(): Boolean = !homeSourceReady ||
-    if (internationalizationEnabled) ytMusicHomeShelves.loading
+    if (internationalizationEnabled) ytMusicHomeShelves.loading || loadingMoreYouTubeHome
     else playlistSections.any { it.section.loading } || trendingSongSections.any { it.section.loading } ||
         radarSongSections.any { it.section.loading } || radarPlaylists.loading ||
         biliMusicHomeEnabled && (biliMusicRank.loading || biliMusicHot.loading)
 
-private fun HomeUiState.firstFeedError(): UiText? = if (internationalizationEnabled) ytMusicHomeShelves.error else
+private fun HomeUiState.firstFeedError(): UiText? = if (internationalizationEnabled) youTubeHomeLoadMoreError ?: ytMusicHomeShelves.error else
     playlistSections.firstNotNullOfOrNull { it.section.error }
         ?: trendingSongSections.firstNotNullOfOrNull { it.section.error }
         ?: biliMusicRank.error

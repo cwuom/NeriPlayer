@@ -20,6 +20,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -71,7 +73,7 @@ internal fun keyScrollDistance(offset: Float, size: Float, containerSize: Float)
 internal fun Modifier.keyScrollPastEnds(state: ScrollState): Modifier {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val steps = remember(state) { KeyScrollSteps(state) }
+    val steps = remember(state, scope) { KeyScrollSteps(state, scope) }
     return onKeyEvent { event ->
         val direction = when (event.key) {
             Key.DirectionUp -> FocusDirection.Up
@@ -80,19 +82,23 @@ internal fun Modifier.keyScrollPastEnds(state: ScrollState): Modifier {
         }
         if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
         if (focus.moveFocus(direction)) return@onKeyEvent true
-        val target = steps.next(if (direction == FocusDirection.Up) -KeyScrollStep else KeyScrollStep)
-        scope.launch { state.animateScrollTo(target, NeriMotion.spring(stiffness = Spring.StiffnessMediumLow)) }
+        steps.scroll(if (direction == FocusDirection.Up) -KeyScrollStep else KeyScrollStep)
         true
     }
 }
 
-/** 连按或按住时从上一次的目标接着往前算，不然新的一步会打断上一步，按得越快走得越慢 */
-private class KeyScrollSteps(private val state: ScrollState) {
+/**
+ * 连按或按住时从上一次的目标接着往前算，不然新的一步会打断上一步，按得越快走得越慢
+ *
+ * 只接自己滚的那一次。页面也会为了露出选中项自己滚，那时旧的目标早就不对了
+ */
+private class KeyScrollSteps(private val state: ScrollState, private val scope: CoroutineScope) {
     private var target = 0
+    private var scrolling: Job? = null
 
-    fun next(screens: Float): Int {
-        val from = if (state.isScrollInProgress) target else state.value
+    fun scroll(screens: Float) {
+        val from = if (scrolling?.isActive == true) target else state.value
         target = (from + state.viewportSize * screens).roundToInt().coerceIn(0, state.maxValue)
-        return target
+        scrolling = scope.launch { state.animateScrollTo(target, NeriMotion.spring(stiffness = Spring.StiffnessMediumLow)) }
     }
 }

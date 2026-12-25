@@ -16,6 +16,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -89,18 +90,29 @@ internal class TvSeekState {
     fun take(): Long? = preview.also { preview = null }
 }
 
+/** 停手片刻后跳过去。没等到就离开了播放页也要跳，除非已经在放别的歌：[state] 换了就是换了歌 */
+@Composable
+internal fun TvSeekCommit(state: TvSeekState, stillPlaying: () -> Boolean, seek: (Long) -> Unit) {
+    val commit by rememberUpdatedState(seek)
+    LaunchedEffect(state, state.revision) {
+        if (state.preview == null) return@LaunchedEffect
+        delay(SeekCommitDelayMillis)
+        state.take()?.let(commit)
+    }
+    DisposableEffect(state) {
+        onDispose { state.take()?.let { if (stillPlaying()) commit(it) } }
+    }
+}
+
 /** 进度条：停在上面按左右键快退快进，触摸屏上也能点和拖 */
 @Composable
 internal fun TvSeekBar(song: SongItem?, modifier: Modifier = Modifier, stacked: Boolean = false) {
     val position by PlayerManager.playbackPositionFlow.collectAsStateWithLifecycle()
     val known by PlayerManager.playbackDurationFlow.collectAsStateWithLifecycle()
     val duration = known.takeIf { it > 0L } ?: song?.durationMs ?: 0L
-    val state = remember(song?.stableKey()) { TvSeekState() }
-    LaunchedEffect(state, state.revision) {
-        if (state.preview == null) return@LaunchedEffect
-        delay(SeekCommitDelayMillis)
-        state.take()?.let(PlayerManager::seekTo)
-    }
+    val songKey = song?.stableKey()
+    val state = remember(songKey) { TvSeekState() }
+    TvSeekCommit(state, stillPlaying = { PlayerManager.currentSongFlow.value?.stableKey() == songKey }, seek = PlayerManager::seekTo)
     val shown = state.preview ?: position
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         // 地方窄时时间放到进度条下面，进度条才够长

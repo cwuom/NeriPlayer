@@ -34,7 +34,8 @@ internal class TvSearchState(
     val songs: List<SongItem> = emptyList(),
     val searching: Boolean = false,
     val error: UiText? = null,
-    val more: TvMore = TvMore(available = false, loading = false, load = {})
+    val more: TvMore = TvMore(available = false, loading = false, load = {}),
+    val offline: Boolean = false
 )
 
 /** 平台搜到的内容；电视上还没有页面能打开的那几种不列出来 */
@@ -73,17 +74,22 @@ internal fun tvModResults(items: ModItems): List<TvSearchResult> =
 @Immutable
 internal class TvSearchKind(val key: String, @StringRes val labelRes: Int, val selected: Boolean, val select: () -> Unit)
 
-internal fun tvSearchKinds(source: SearchSource, ui: ExploreUiState, vm: ExploreViewModel): List<TvSearchKind> = when (source) {
+internal fun tvSearchKinds(source: SearchSource, ui: ExploreUiState, vm: ExploreViewModel, hideVideos: Boolean): List<TvSearchKind> = when (source) {
     SearchSource.NETEASE -> NeteaseExploreSearchType.entries.map { type ->
         TvSearchKind(type.name, neteaseKindLabel(type), type == ui.selectedNeteaseSearchType) { vm.setNeteaseSearchType(type) }
     }
     SearchSource.BILIBILI -> BilibiliExploreSearchType.entries.map { type ->
         TvSearchKind(type.name, biliKindLabel(type), type == ui.selectedBilibiliSearchType) { vm.setBilibiliSearchType(type) }
     }
-    SearchSource.YOUTUBE_MUSIC -> (YouTubeExploreSearchType.entries - YouTubeExploreSearchType.CREATOR).map { type ->
+    SearchSource.YOUTUBE_MUSIC -> tvYouTubeKinds(hideVideos).map { type ->
         TvSearchKind(type.name, youTubeKindLabel(type), type == ui.selectedYouTubeMusicSearchType) { vm.setYouTubeMusicSearchType(type) }
     }
     else -> emptyList()
+}
+
+/** 创作者在电视上没有页面能打开；用户不想看音乐视频时，视频这一类搜不到东西 */
+internal fun tvYouTubeKinds(hideVideos: Boolean): List<YouTubeExploreSearchType> = YouTubeExploreSearchType.entries.filterNot {
+    it == YouTubeExploreSearchType.CREATOR || hideVideos && it == YouTubeExploreSearchType.VIDEO
 }
 
 private fun neteaseKindLabel(type: NeteaseExploreSearchType) = when (type) {

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.tv.component
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -23,9 +26,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.i18n.asString
 
-/** 一个列表的翻页情况；[loading] 指正在取下一页 */
-internal class TvMore(val available: Boolean, val loading: Boolean, val load: () -> Unit)
+/** 一个列表的翻页情况；[loading] 指正在取，不管取的是哪一页。[error] 是没取到的原因，有的平台不给 */
+internal class TvMore(val available: Boolean, val loading: Boolean, val load: () -> Unit, val error: UiText? = null)
 
 /**
  * 滚到底自动取下一页，没取到就停下来等人按重试
@@ -52,8 +57,9 @@ internal class TvPaging {
         ask(count, load)
     }
 
-    /** 取完以后还是这么多条，就是没取到 */
-    fun settle(count: Int) {
+    /** 平台说失败了，或者取完以后还是这么多条，都是没取到 */
+    fun settle(count: Int, failed: Boolean) {
+        if (failed) askedAt = count
         stalled = askedAt == count
     }
 
@@ -71,8 +77,9 @@ internal class TvPaging {
 internal fun rememberTvPaging(key: Any?, count: Int, more: TvMore, nearEnd: () -> Boolean): TvPaging {
     val paging = remember(key) { TvPaging() }
     val load by rememberUpdatedState(more.load)
-    LaunchedEffect(paging, more.available, more.loading, count) {
-        if (!more.loading) paging.settle(count)
+    val failed = more.error != null
+    LaunchedEffect(paging, more.available, more.loading, count, failed) {
+        if (!more.loading) paging.settle(count, failed)
         paging.land(count)
         if (!more.available || more.loading || paging.stalled) return@LaunchedEffect
         snapshotFlow(nearEnd).first { it }
@@ -82,14 +89,19 @@ internal fun rememberTvPaging(key: Any?, count: Int, more: TvMore, nearEnd: () -
 }
 
 @Composable
-internal fun TvRetryMore(paging: TvPaging, count: Int, more: TvMore) =
+internal fun TvRetryMore(paging: TvPaging, count: Int, more: TvMore, modifier: Modifier = Modifier) = Row(
+    modifier = modifier.padding(start = 10.dp, top = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(16.dp)
+) {
     TvButton(
         text = stringResource(AppR.string.home_feed_retry),
         onClick = { paging.retry(count, more.load) },
-        modifier = Modifier.padding(start = 10.dp, top = 6.dp),
         icon = Icons.Rounded.Refresh,
         focusKey = "retry_more"
     )
+    if (more.error != null) TvLine(more.error.asString(), TvText.label, alpha = 0.7f)
+}
 
 internal fun LazyListState.nearEnd(): Boolean = layoutInfo.let { info ->
     info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - LoadMoreDistance

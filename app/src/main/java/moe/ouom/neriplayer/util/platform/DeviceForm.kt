@@ -140,7 +140,10 @@ internal object DeviceInterface {
 internal fun rememberAppInterface(): AppInterface {
     val context = LocalContext.current
     val choice by DeviceInterface.choice(context).collectAsStateWithLifecycle()
-    val detected = remember(context) { defaultInterface(readDeviceTraits(context)) }
+    // 插上车载底座这类变化不会重建页面，界面类型变了要重新认一次
+    val configuration = LocalConfiguration.current
+    val uiModeType = configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
+    val detected = remember(context, uiModeType, configuration.touchscreen) { defaultInterface(readDeviceTraits(context)) }
     return (choice ?: InterfaceChoice.Auto).resolve(detected)
 }
 

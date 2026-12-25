@@ -56,7 +56,7 @@ internal fun ColumnScope.TvSongMenu(song: SongItem, tv: TvEnvironment) {
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         TvOptionRow(stringResource(AppR.string.tv_play_now), icon = Icons.Rounded.PlayArrow, onClick = {
             tv.panels.close()
-            tv.playback.playSongPreservingQueueAndOpenNowPlaying(song)
+            tv.playSingle(song)
         })
         TvOptionRow(stringResource(AppR.string.tv_play_next), icon = Icons.AutoMirrored.Rounded.PlaylistPlay, onClick = {
             tv.playback.addSongToQueueNextFromSearch(song)
@@ -70,12 +70,12 @@ internal fun ColumnScope.TvSongMenu(song: SongItem, tv: TvEnvironment) {
             title = stringResource(if (favorite) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add),
             icon = if (favorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
             onClick = {
-                scope.launchLocalPlaylistMutation("toggleFavoriteFromTv") {
+                scope.launchLocalPlaylistMutation("toggleFavoriteFromTv", onResult = { tv.tell(tv.context.getString(tvFavoriteMessage(it))) }) {
                     // 以按下时的收藏夹为准，面板上的状态可能还没刷新
-                    val added = isTvFavorite(repo.playlists.value, song, tv.context)
-                    if (added) repo.removeFromFavorites(song) else repo.addToFavorites(song)
+                    val remove = isTvFavorite(repo.playlists.value, song, tv.context)
+                    if (remove) repo.removeFromFavorites(song) else repo.addToFavorites(song)
+                    !remove
                 }
-                tv.tell(tv.context.getString(if (favorite) CoreCommonR.string.favorite_removed else CoreCommonR.string.favorite_added))
             }
         )
         if (!local) TvOptionRow(stringResource(CoreCommonR.string.download_to_local), icon = Icons.Rounded.Download, onClick = {
@@ -85,6 +85,13 @@ internal fun ColumnScope.TvSongMenu(song: SongItem, tv: TvEnvironment) {
         })
     }
 }
+
+/** [result] 里是收藏后的状态；没写进去就不能说已经收藏 */
+@StringRes
+internal fun tvFavoriteMessage(result: Result<Boolean>): Int = result.fold(
+    onSuccess = { added -> if (added) CoreCommonR.string.favorite_added else CoreCommonR.string.favorite_removed },
+    onFailure = { CoreCommonR.string.server_action_failed }
+)
 
 internal fun isTvFavorite(playlists: List<LocalPlaylist>, song: SongItem, context: Context): Boolean =
     FavoritesPlaylist.firstOrNull(playlists, context)?.songs?.any { FavoritesPlaylist.matchesSong(it, song) } == true

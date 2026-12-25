@@ -82,7 +82,12 @@ internal fun TvWelcomePage(car: Boolean, accepted: Boolean, onAccept: () -> Unit
     val panels = remember { TvPanelState() }
     var leaving by rememberSaveable { mutableStateOf(accepted) }
     val finish = rememberTvWelcomeFinish(onFailed = { leaving = false })
-    LaunchedEffect(accepted, leaving) { if (accepted && leaving) finish() }
+    LaunchedEffect(accepted, leaving) {
+        if (!accepted || !leaving) return@LaunchedEffect
+        // 不取走的话一直算在等，保存失败以后按钮就按不动了
+        consent.takeAnswer()
+        finish()
+    }
     NeriTheme(followSystemDark = false, forceDark = true, dynamicColor = false, seedColorHex = ThemeDefaults.DEFAULT_SEED_COLOR_HEX) {
         TvWelcomeCanvas(car) {
             TvPanelHost(panels, Modifier.fillMaxSize()) {

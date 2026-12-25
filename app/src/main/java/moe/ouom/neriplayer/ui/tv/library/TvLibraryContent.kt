@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
+import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.screen.local.displayArtist
 import moe.ouom.neriplayer.ui.screen.local.displayTitle
@@ -161,7 +162,7 @@ private fun rememberTvServerAlbums(offlineMode: Boolean): TvLibraryContent {
         loading = ui.accountsLoading || sections.any { it.loading },
         error = (ui.accountsError ?: sections.firstNotNullOfOrNull { it.error })?.let { stringResource(it) },
         retry = vm::refresh,
-        more = sections.more(vm)
+        more = sections.more(offlineMode, vm::loadMore)
     )
 }
 
@@ -179,12 +180,16 @@ private fun rememberTvModPlaylists(source: ModSourceEntry): TvLibraryContent {
     )
 }
 
-/** 几台服务器一起翻页，还有下一页的才去取 */
-internal fun List<ServerExploreSection>.more(vm: ServerExploreViewModel) = TvMore(
-    available = any { it.page.hasMore },
-    loading = any { it.loading },
-    load = { forEach { if (it.page.hasMore) vm.loadMore(it.profile.id) } }
-)
+/** 几台服务器一起翻页，还有下一页的才去取。有一台还取得到就接着翻，剩下的全都没取到才算失败 */
+internal fun List<ServerExploreSection>.more(offlineMode: Boolean, loadMore: (serverId: String) -> Unit): TvMore {
+    val waiting = filter { it.page.hasMore }
+    return TvMore(
+        available = !offlineMode && waiting.isNotEmpty(),
+        loading = any { it.loading },
+        load = { waiting.forEach { loadMore(it.profile.id) } },
+        error = waiting.firstOrNull()?.error?.takeIf { waiting.all { it.error != null } }?.let { UiText.Resource(it) }
+    )
+}
 
 /** 上一次没取到时接着取那一页，模组页面自己不会从失败里继续 */
 internal fun ModBrowseViewModel.loadNext() = if (state.value.error != null) retry() else loadMore()

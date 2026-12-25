@@ -140,7 +140,11 @@ private fun TvCollectionPlay(collection: TvCollection, content: TvCollectionCont
         icon = Icons.Rounded.PlayArrow,
         focusKey = "play_all",
         modifier = modifier,
-        onClick = { tv.playCollection(collection, content, 0) }
+        onClick = {
+            // 上一次点过随机播放的话，这里要按歌单原来的顺序放
+            PlayerManager.setShuffle(false)
+            tv.playCollection(collection, content, 0, askForPart = false)
+        }
     )
 }
 
@@ -190,13 +194,13 @@ private fun TvEnvironment.playCollection(
     collection: TvCollection,
     content: TvCollectionContent,
     index: Int,
-    askForPart: Boolean = index > 0
+    askForPart: Boolean
 ) {
     val videos = content.videos
     when {
         videos == null -> play(content.songs, index, collection.sourceRoute)
         askForPart -> playBili(videos, index, collection.sourceRoute)
-        else -> playback.playBiliAudioAndOpenNowPlayingWithSource(videos, index, collection.sourceRoute)
+        else -> playVideos(videos, index, collection.sourceRoute)
     }
 }
 

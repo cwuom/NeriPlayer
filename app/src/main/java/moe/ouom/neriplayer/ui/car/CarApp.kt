@@ -65,6 +65,7 @@ import moe.ouom.neriplayer.ui.tv.shell.TvPageEntry
 import moe.ouom.neriplayer.ui.tv.shell.TvPageHost
 import moe.ouom.neriplayer.ui.tv.shell.TvSection
 import moe.ouom.neriplayer.ui.tv.shell.rememberTvNavigator
+import moe.ouom.neriplayer.ui.tv.shell.rememberTvPageStates
 import moe.ouom.neriplayer.ui.tv.shell.tvSectionOf
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
@@ -92,12 +93,14 @@ internal fun CarApp(
     val environment = remember(context, playback) { TvEnvironment(context, scope, navigator, panels, playback) { view = CarView.Lyrics } }
     SideEffect { environment.offlineMode = state.offlineMode }
     shortcuts { route ->
+        panels.close()
         view = CarView.Pages
         navigator.select(tvSectionOf(route))
     }
     // 从通知或桌面快捷方式要求打开播放页时换成歌词
     LaunchedEffect(state.nowPlaying.show) {
         if (!state.nowPlaying.show) return@LaunchedEffect
+        panels.close()
         view = CarView.Lyrics
         state.nowPlaying.show = false
     }
@@ -209,6 +212,8 @@ private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: 
     val navigator = environment.navigator
     val bar = remember { FocusRequester() }
     var barFocused by remember { mutableStateOf(false) }
+    // 看歌词和队列时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
+    val pages = rememberTvPageStates()
     BackHandler(enabled = !navigation.canGoBack && navigator.section != TvSection.Home) { navigator.select(TvSection.Home) }
     BackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {
@@ -228,7 +233,7 @@ private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: 
         )
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
             when (navigation.view) {
-                CarView.Pages -> TvPageHost(navigator, bar, entry, 0, { environment.panels.content != null }, Modifier.fillMaxSize()) {
+                CarView.Pages -> TvPageHost(navigator, bar, entry, 0, { environment.panels.content != null }, Modifier.fillMaxSize(), pages) {
                     TvPageContent(it, navigation.state)
                 }
                 CarView.Lyrics -> TvPlayerLyrics(navigation.state.visual.song, Modifier.fillMaxSize().padding(horizontal = 24.dp))
