@@ -14,9 +14,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
@@ -38,6 +40,9 @@ import moe.ouom.neriplayer.ui.playback.visual.resolveCoverSeedWarmupDelayMillis
 import moe.ouom.neriplayer.ui.playback.visual.resolveLoadedPlaybackCoverSeed
 import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedPage
 import moe.ouom.neriplayer.ui.screen.mod.page.PageSongPlayer
+import moe.ouom.neriplayer.ui.theme.AppSeedPalettes
+import moe.ouom.neriplayer.ui.theme.biasCoverSeedTowardBlue
+import moe.ouom.neriplayer.ui.theme.seedColorOf
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -353,6 +358,11 @@ internal fun rememberAppPlaybackVisual(coverArtRefreshToken: Int): AppPlaybackVi
  * 按当前封面预热取色样本并更新动态主题种子色
  * 播放页、动态取色和离线模式在协程内实时读取，与键一起决定何时重启
  */
+/** 趁还在后台把整套配色算好，换色那一帧只管换 */
+private suspend fun preparePalette(coverSeedHex: String) = withContext(Dispatchers.Default) {
+    AppSeedPalettes.prepare(seedColorOf(biasCoverSeedTowardBlue(coverSeedHex)))
+}
+
 @Composable
 internal fun PlaybackCoverSeedEffect(
     visual: AppPlaybackVisual,
@@ -426,6 +436,7 @@ internal fun PlaybackCoverSeedEffect(
         }
 
         val loadedSample = CoverArtColorCache.preload(context, playbackVisualCoverUrl, offlineModeState.value)
+            ?.also { preparePalette(it.seedHex) }
         currentCoroutineContext().ensureActive()
         if (
             latestPlaybackVisualCoverUrl == playbackVisualCoverUrl &&

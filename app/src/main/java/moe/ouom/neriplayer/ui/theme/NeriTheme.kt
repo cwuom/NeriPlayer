@@ -63,7 +63,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.toColorInt
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.rememberDynamicColorScheme
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 
 // Material 标题层级用 Medium 字重, 大标题栏与歌名更有分量, 正文保持默认
@@ -119,10 +118,7 @@ fun NeriTheme(
     }
 
     val useSystemDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    // 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃
-    val seed = remember(seedColorHex) {
-        Color(("#${ThemeDefaults.sanitizeSeedColorHex(seedColorHex)}").toColorInt())
-    }
+    val seed = remember(seedColorHex) { seedColorOf(seedColorHex) }
     // 黑白灰封面的色相不可信, 按调色风格硬补色度会染成紫色
     val effectivePaletteStyle = resolveSeedPaletteStyle(seed, paletteStyle)
     val accentColorScheme: ColorScheme = if (useSystemDynamicColor) {
@@ -130,12 +126,9 @@ fun NeriTheme(
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
     } else {
-        rememberDynamicColorScheme(
-            seedColor = seed,
-            isDark = isDark,
-            style = effectivePaletteStyle,
-            specVersion = colorSpec
-        )
+        remember(seed, isDark, paletteStyle, colorSpec) {
+            AppSeedPalettes.scheme(seed, SeedPaletteVariant(isDark, paletteStyle, colorSpec))
+        }
     }
     val monochromePalette = !useSystemDynamicColor && effectivePaletteStyle == PaletteStyle.Monochrome
     val targetColorScheme = remember(accentColorScheme, uiStyle, isDark, neutralSurfaces) {
@@ -182,6 +175,10 @@ fun NeriTheme(
         }
     }
 }
+
+/** 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃 */
+internal fun seedColorOf(hex: String): Color =
+    Color("#${ThemeDefaults.sanitizeSeedColorHex(hex)}".toColorInt())
 
 private const val AchromaticSeedChromaThreshold = 0.06f
 
