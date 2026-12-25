@@ -145,6 +145,7 @@ private fun OutputCard(context: SettingsCardContext) {
         onCheckedChange = actions.onPlaybackHighResolutionOutputEnabledChange,
         icon = Icons.Outlined.HighQuality
     )
+    AutoSettingsSwitchItems(context.preferences, context.scope, AutoSettingsKeys.COMPATIBLE_PLAYBACK_ENABLED)
     SettingSwitchRow(
         key = AutoSettingsKeys.PLAYBACK_VOLUME_NORMALIZATION_ENABLED,
         checked = normalize,

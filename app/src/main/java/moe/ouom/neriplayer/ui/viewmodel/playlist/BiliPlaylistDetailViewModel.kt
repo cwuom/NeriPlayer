@@ -291,6 +291,7 @@ class BiliPlaylistDetailViewModel internal constructor(
     private var currentOwner: Any? = null
     private var currentOfflineMode: Boolean = false
     private var archivePage: Int = 1
+    private var nextPageFailed = false
     @Volatile private var loadGeneration: Long = 0L
     private var contentJob: Job? = null
     private var moreJob: Job? = null
@@ -309,6 +310,7 @@ class BiliPlaylistDetailViewModel internal constructor(
         currentOwner = owner
         currentOfflineMode = offlineMode
         archivePage = 1
+        nextPageFailed = false
 
         _uiState.value = BiliPlaylistDetailUiState(
             loading = true,
@@ -327,6 +329,14 @@ class BiliPlaylistDetailViewModel internal constructor(
         (uiState.value.header ?: currentPlaylist)?.let {
             start(it, forceRefresh = true, owner = currentOwner, offlineMode = currentOfflineMode)
         }
+    }
+
+    /** 下一页没取到时只重取那一页，已经列出来的视频都留着；开头那次就没取到的整个重来 */
+    fun retryMoreVideos() {
+        if (!nextPageFailed) return retry()
+        nextPageFailed = false
+        _uiState.update { it.copy(error = null) }
+        loadMoreVideos()
     }
 
     fun refresh() {
@@ -445,6 +455,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                     "load more archives failed: mediaId=${header.mediaId}, kind=${header.kind}, page=$nextPage",
                     error
                 )
+                if (isCurrentLoad(header, generation)) nextPageFailed = true
                 blockContent(header, generation, playlistLoadFailure(error))
             }
         }

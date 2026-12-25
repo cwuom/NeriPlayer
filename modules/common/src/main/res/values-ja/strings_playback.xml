@@ -186,4 +186,10 @@
     <string name="dlna_device_options">機器オプションを開く</string>
     <string name="dlna_remove_manual_device">手動追加の機器を削除</string>
     <string name="player_queue_refused_by_mod">Modがキューのすべての曲の再生を拒否しました</string>
+    <string name="no_sound_title">音が出ませんか？</string>
+    <string name="no_sound_offer">この端末では、システムの音声デコードに互換性の問題がある可能性があります。アプリ側でデコードする互換再生モードをお試しください。電池の消費が少し増えることがあります。</string>
+    <string name="no_sound_try">互換再生を試す</string>
+    <string name="no_sound_already_on">互換再生モードはオンになっています。それでも音が出ない場合は、メディアの音量と出力先を確認するか、別の曲をお試しください。</string>
+    <string name="no_sound_turn_off">互換再生をオフにする</string>
+    <string name="no_sound_no_effect">現在の再生には互換再生モードの効果がありません。メディアの音量と出力先を確認してください。</string>
 </resources>

@@ -163,6 +163,9 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
+- **TVs and TV boxes**: on Android TV, Google TV, and projectors the app switches to a separate TV interface, and the arrow, OK, and Back buttons reach everything. The app opens with the focus on the play button, so one press starts the music. Left and Right switch the pages at the top, and the common options are under Settings. Hold OK or press Menu for more actions on a song; the play, pause, skip, and fast-forward buttons control playback directly. To sign in to NetEase Cloud Music or Bilibili, scan the code on the TV with your phone
+- **Android head units**: cars get their own interface. The player always stays in view, buttons and text are larger, and one tap skips a song, opens the lyrics, or changes the list. Arrow keys and knobs work as well
+- **Changing the interface**: the app picks the phone, TV, or car interface by itself. If it guesses wrong, or you want every option of the phone interface, change it under Settings → Theme and display → Interface. On a TV or in the car it is under Settings → Interface
 - The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together
@@ -424,6 +427,7 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 ### Audio output
 
 - 32-bit high-resolution output bypasses loudness leveling, channel balance, audio visualization, and in-app playback speed. Turn it off when you need those features.
+- If a song plays without sound, open More on the player page and tap "No sound?" to switch to compatible playback: the app decodes AAC, MP3, Opus, and Vorbis itself instead of using the phone's decoder, which may use slightly more battery. You can also turn it on or off under Settings → Playback.
 - Karaoke needs an arm64 processor and about 3 GB of memory or more. It supports mono and stereo audio at 44.1, 48, 88.2, 96, 176.4, and 192 kHz, and plays the original for anything else. Some vocals can remain in the accompaniment, and results vary between songs.
 - On older ARM64 devices without LSE, tap Download once in karaoke or generated word timing after upgrading to get the shared [compatible runtime](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) (about 2.8 MB). Installed models of the same version are reused. For offline import, select this ZIP alongside the karaoke files or the lyric timing offline pack.
 - Generated word timing needs a 64-bit processor, and only songs up to 15 minutes are processed. Online songs that are not fully cached are loaded once more in the lowest quality, which is deleted after listening. On a metered network this is skipped and the song has to be fully cached first; the same goes for songs from music servers and audio relayed by a listen-together room. Cantonese lyrics are matched by their Mandarin reading, so they are less accurate. Lines that cannot be matched stay line-synced.
@@ -432,7 +436,8 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 ### Bluetooth car
 
 - AVRCP has no lyric field, so car lyrics are sent through the track title field. Refresh rate and artwork depend on the phone OS and head unit.
-- Android Auto uses its standard in-car UI; no standalone Android Automotive OS build is provided.
+- Android Auto uses its standard in-car UI.
+- There is no separate build for Android Automotive OS, where the car itself runs Android. Install the same package; the library can also be browsed and played from the media center of the car. Whether third-party apps can be installed is up to the car maker, and so far this has only been tried on the official emulator.
 - Car projection hosts such as CarLife mixed casting on OPPO Car+ read the system media session to fill the in-car card and to control playback. The card's favorite button appears only for songs that can be favorited directly. The host's lyric panel, play mode button and media app entry depend on its certified app list and cannot be enabled from the app side.
 
 ### Lyrics

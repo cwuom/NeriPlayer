@@ -10,7 +10,6 @@ import androidx.media3.common.util.ParsableByteArray
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
 import androidx.media3.extractor.DefaultExtractorInput
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.media3.extractor.DiscardingTrackOutput
 import androidx.media3.extractor.Extractor
 import androidx.media3.extractor.ExtractorInput
@@ -22,6 +21,7 @@ import java.io.Closeable
 import java.io.EOFException
 import java.io.IOException
 import java.nio.ByteBuffer
+import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
 
 /**
  * 从头到尾顺序读出一个文件里第一条音轨的压缩数据包。
@@ -83,7 +83,7 @@ internal class AudioSampleReader(private val source: DataSource, private val uri
     }
 
     private fun recognize(): Extractor =
-        DefaultExtractorsFactory().createExtractors(uri, source.responseHeaders).firstOrNull(::accepts)
+        PlaybackExtractorsFactory().createExtractors(uri, source.responseHeaders).firstOrNull(::accepts)
             ?: throw IOException("Unrecognized audio container")
 
     private fun accepts(candidate: Extractor): Boolean = try {

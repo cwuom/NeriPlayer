@@ -262,6 +262,7 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(primary)
             setTextColor(onPrimary)
+            outlineWhenFocused(onSurface)
             setOnClickListener { startQrLogin() }
         }
         webFallbackButton = MaterialButton(this).apply {
@@ -270,9 +271,9 @@ class NeteaseQrLoginActivity : ComponentActivity() {
             minHeight = 50.dp()
             insetTop = 0
             insetBottom = 0
-            strokeWidth = 0
             backgroundTintList = ColorStateList.valueOf(ColorUtils.blendARGB(surface, primary, 0.10f))
             setTextColor(primary)
+            outlineWhenFocused(onSurface)
             setOnClickListener { openWebFallback() }
         }
 

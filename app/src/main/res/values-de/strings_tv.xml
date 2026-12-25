@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Aktuelle Wiedergabe</string>
+    <string name="tv_play_now">Jetzt abspielen</string>
+    <string name="tv_play_next">Als Nächstes abspielen</string>
+    <string name="tv_added_next">Wird als Nächstes abgespielt</string>
+    <string name="tv_add_to_queue">Zur Warteschlange hinzufügen</string>
+    <string name="tv_added_queue">Zur Warteschlange hinzugefügt</string>
+    <string name="tv_favorite_failed">Favoriten konnten nicht aktualisiert werden. Versuche es noch einmal</string>
+    <string name="tv_bili_parts">Teil auswählen</string>
+    <string name="tv_collection_empty">Hier sind noch keine Songs</string>
+    <string name="tv_library_sign_in">Melde dich an, um deine Playlists zu sehen</string>
+    <string name="tv_library_sign_in_hint">Öffne die Einstellungen und scanne den Code mit dem Handy</string>
+    <string name="tv_library_no_local">Noch keine lokale Musik</string>
+    <string name="tv_library_no_local_hint">Kopiere Songs auf dieses Gerät oder stecke einen USB-Stick ein und suche dann</string>
+    <string name="tv_scan_device">Nach Musik suchen</string>
+    <string name="tv_scan_device_desc">Findet Songs auf diesem Gerät und auf angeschlossenen USB-Sticks</string>
+    <string name="tv_scanning">Suche läuft… %1$d gefunden</string>
+    <string name="tv_scan_none">Auf diesem Gerät wurden keine Songs gefunden</string>
+    <string name="tv_scan_nothing_new">Alles ist bereits in deiner Mediathek</string>
+    <string name="tv_search_hint">Songs, Künstler und Playlists suchen</string>
+    <string name="tv_search_voice">Mit Sprache suchen</string>
+    <string name="tv_search_empty">Wähle das Suchfeld und gib ein, was du hören möchtest</string>
+    <string name="tv_search_clear">Suchverlauf löschen</string>
+    <string name="tv_search_unsupported">Diese Quelle lässt sich nicht durchsuchen</string>
+    <string name="tv_off">Aus</string>
+    <string name="tv_settings_quality">Klangqualität</string>
+    <string name="tv_settings_interface">Oberfläche</string>
+    <string name="tv_interface">Oberfläche</string>
+    <string name="tv_interface_desc">Automatisch wählt die passende für dieses Gerät. Mods, Sicherungsdateien und andere selten genutzte Optionen findest du in der Oberfläche für Smartphone und Tablet</string>
+    <string name="tv_signed_in">Angemeldet</string>
+    <string name="tv_sign_in_scan">Anmelden</string>
+    <string name="tv_open_player">Player öffnen</string>
+    <string name="tv_start_title">Spiel etwas ab</string>
+    <string name="tv_start_ready">Ein Tastendruck genügt</string>
+    <string name="tv_start_empty">Melde dich in den Einstellungen an oder suche dort nach Musik</string>
+    <string name="tv_shuffle_favorites">Favoriten zufällig abspielen</string>
+    <string name="tv_shuffle_local">Lokale Titel zufällig abspielen</string>
+    <string name="tv_form_check">Bitte Eingaben prüfen</string>
+    <string name="tv_interface_touch">Smartphone und Tablet</string>
+    <string name="tv_interface_tv">Fernseher</string>
+    <string name="tv_interface_car">Auto</string>
+    <plurals name="tv_scan_added">
+        <item quantity="one">%1$d Song zur Mediathek hinzugefügt</item>
+        <item quantity="other">%1$d Songs zur Mediathek hinzugefügt</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d Minute</item>
+        <item quantity="other">%1$d Minuten</item>
+    </plurals>
+</resources>

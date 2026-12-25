@@ -96,6 +96,9 @@ fun deriveCodecLabel(mimeType: String?): String? {
         "audio/mpeg",
         "audio/mp3" -> "MP3"
         "audio/webm" -> "OPUS"
+        "audio/ape",
+        "audio/x-ape",
+        "audio/x-monkeys-audio" -> "APE"
         "application/vnd.apple.mpegurl",
         "application/x-mpegurl",
         "audio/mpegurl" -> "HLS"

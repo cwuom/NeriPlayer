@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.navigation
 
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutAction
 
+import android.content.Intent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -35,6 +36,14 @@ class LauncherShortcutsTest {
     fun `unknown shortcut action is ignored`() {
         assertNull(launcherShortcutActionFromIntentAction(null))
         assertNull(launcherShortcutActionFromIntentAction("android.intent.action.MAIN"))
+    }
+
+    @Test
+    fun `the system settings button opens the settings tab`() {
+        val action = launcherShortcutActionFromIntentAction(Intent.ACTION_APPLICATION_PREFERENCES)
+
+        assertEquals(LauncherShortcutAction.OpenSettings, action)
+        assertEquals(Destinations.Settings.route, action?.let(::launcherShortcutMainTabRoute))
     }
 
     @Test

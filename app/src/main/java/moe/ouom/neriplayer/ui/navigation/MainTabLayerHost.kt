@@ -53,6 +53,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -67,6 +68,7 @@ import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.ui.component.focus.rememberPageInputMode
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassNavigationHandoff
 import moe.ouom.neriplayer.ui.effect.glass.ADVANCED_GLASS_MAIN_TAB_TRANSITION_DURATION_MS
 import moe.ouom.neriplayer.ui.effect.glass.DRAWER_NAVIGATION_CLOSE_DURATION_MS
@@ -458,6 +460,7 @@ private fun MainTabPageLayer(
             LocalAdvancedGlassNavigationOwner provides page.glassOwner,
             LocalMainTabSceneRestored provides page.restored,
             LocalPageOnScreen provides onScreen,
+            LocalInputModeManager provides rememberPageInputMode { !onScreen },
             // 隐藏页面仍收数据，切回来就是最新的；只有正在显示的页面才算在前台
             LocalLifecycleOwner provides rememberLifecycleOwner(
                 maxLifecycle = if (onScreen) Lifecycle.State.RESUMED else Lifecycle.State.STARTED

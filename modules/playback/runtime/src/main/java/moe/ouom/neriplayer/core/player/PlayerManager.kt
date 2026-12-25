@@ -1160,6 +1160,7 @@ object PlayerManager {
 
     internal fun ensureInitialized() = initialization.ensureInitializedImpl()
     internal fun updateAudioOffloadPreferences(reason: String) = audioOffload.updateAudioOffloadPreferences(reason)
+    internal fun applyCompatiblePlayback() = audioOffload.applyCompatiblePlayback()
     internal fun handleUsbExclusivePlaybackSettingChanged(enabled: Boolean) = audioRouteControl.handleUsbExclusivePlaybackSettingChanged(enabled)
     internal fun cancelUsbExclusiveRecovery(reason: String) = audioRouteControl.cancelUsbExclusiveRecovery(reason)
     fun updateUsbExclusiveForegroundState(foreground: Boolean, reason: String) {

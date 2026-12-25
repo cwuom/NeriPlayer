@@ -62,7 +62,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     PlaybackTransitions(Playback, "playback_fade_in", "playback_crossfade_next"),
     PlaybackOutput(
         Playback,
-        "playback_high_resolution_output_enabled", "playback_volume_normalization_enabled",
+        "playback_high_resolution_output_enabled", "compatible_playback_enabled", "playback_volume_normalization_enabled",
         "playback_loudness_max_boost_db", "manual:playback_loudness_source_offsets", "playback_volume_balance"
     ),
     PlaybackOtherApps(

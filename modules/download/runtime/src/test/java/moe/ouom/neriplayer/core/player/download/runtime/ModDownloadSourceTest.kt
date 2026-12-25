@@ -45,8 +45,11 @@ class ModDownloadSourceTest {
         private fun stream(url: String) = ModStream(url, candidateUrls = listOf("$url/spare"), quality = "exhigh", sourceName = "m", cacheKey = "k", origin = "com.example.demo")
     }
 
-    private fun url(mods: ModAudioProvider?, resolve: suspend () -> ResolvedDownloadSource?) =
-        runBlocking { resolvePlatformSongWithMods(song, "exhigh", mods, resolve)?.url }
+    private fun url(
+        mods: ModAudioProvider?,
+        alternate: suspend () -> ResolvedDownloadSource? = { null },
+        resolve: suspend () -> ResolvedDownloadSource?
+    ) = runBlocking { resolvePlatformSongWithMods(song, "exhigh", mods, alternate, resolve)?.url }
 
     @Test
     fun platformStaysFirstUnlessTheUserPrefersTheMod() {
@@ -58,10 +61,24 @@ class ModDownloadSourceTest {
     @Test
     fun refusedSongsGoToTheModAndKeepTheReasonOtherwise() {
         val refuse: suspend () -> ResolvedDownloadSource? = { throw DownloadSourceUnavailableException("refused") }
-        assertEquals("https://mod", url(Mods(after = "https://mod"), refuse))
+        assertEquals("https://mod", url(Mods(after = "https://mod"), resolve = refuse))
         assertEquals("https://mod", url(Mods(after = "https://mod")) { null })
         assertNull(url(Mods()) { null })
-        assertThrows(DownloadSourceUnavailableException::class.java) { url(Mods(), refuse) }
+        assertThrows(DownloadSourceUnavailableException::class.java) { url(Mods(), resolve = refuse) }
+    }
+
+    @Test
+    fun theVideoIsTheLastResortAfterARefusal() {
+        val video: suspend () -> ResolvedDownloadSource? = { ResolvedDownloadSource("https://video") }
+        val unwanted: suspend () -> ResolvedDownloadSource? = { error("must not search for a video") }
+        val refusal = DownloadSourceUnavailableException("preview", DownloadFailureReason.PREVIEW_ONLY)
+        assertEquals("https://video", url(null, video) { throw refusal })
+        assertEquals("https://video", url(Mods(), video) { throw refusal })
+        assertEquals("https://mod", url(Mods(after = "https://mod"), unwanted) { throw refusal })
+        assertEquals("https://platform", url(null, unwanted) { platform })
+        assertNull("a failed request is tried again, not replaced", url(null, unwanted) { null })
+        val kept = assertThrows(DownloadSourceUnavailableException::class.java) { url(null) { throw refusal } }
+        assertEquals(DownloadFailureReason.PREVIEW_ONLY, kept.failureReason)
     }
 
     @Test

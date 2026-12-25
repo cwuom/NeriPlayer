@@ -244,6 +244,15 @@ abstract class PlaybackSettingsSection protected constructor() {
         descriptionRes = CoreCommonR.string.settings_playback_high_resolution_output_desc
     )
 
+    @AutoSetting(order = 124)
+    val compatiblePlaybackEnabled = autoSwitchSetting(
+        key = "compatible_playback_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_compatible_playback,
+        descriptionRes = CoreCommonR.string.settings_compatible_playback_desc,
+        icon = AutoSettingIcon.Tune
+    )
+
     @AutoSetting(
         key = "playback_volume_balance",
         type = SettingValueType.Float,

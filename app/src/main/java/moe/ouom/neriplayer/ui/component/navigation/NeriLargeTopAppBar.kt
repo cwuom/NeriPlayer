@@ -12,15 +12,16 @@ import androidx.compose.material3.TopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import moe.ouom.neriplayer.util.platform.isCarUiMode
+import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 private val ShortCarWindowHeight = 400.dp
 private val ShortWindowHeight = 480.dp
@@ -29,7 +30,7 @@ private val CompactTitleRowHeight = 48.dp
 /** 横屏手机、分屏和矮车机上，大标题栏会占去近一半高度 */
 @Composable
 internal fun useCompactHeader(): Boolean {
-    val shortHeight = if (isCarUiMode(LocalConfiguration.current.uiMode)) ShortCarWindowHeight else ShortWindowHeight
+    val shortHeight = if (isCarUiMode(rememberLayoutUiMode())) ShortCarWindowHeight else ShortWindowHeight
     return with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() <= shortHeight }
 }
 
@@ -50,9 +51,13 @@ internal fun NeriLargeTopAppBar(
     LargeTopAppBar(
         title = {
             if (isExpandedTitleSlot()) {
-                Box(Modifier.keepCollapsedFraction(scrollBehavior.state, expandedHeight - collapsedHeight)) { title() }
+                Box(
+                    Modifier
+                        .keepCollapsedFraction(scrollBehavior.state, expandedHeight - collapsedHeight)
+                        .focusProperties { if (scrollBehavior.state.showsCollapsedTitle()) canFocus = false }
+                ) { title() }
             } else {
-                title()
+                Box(Modifier.focusProperties { if (!scrollBehavior.state.showsCollapsedTitle()) canFocus = false }) { title() }
             }
         },
         modifier = modifier,
@@ -68,6 +73,10 @@ internal fun NeriLargeTopAppBar(
         )
     )
 }
+
+/** 两个槽位的标题一直都在，看不见的那个不能接住遥控器或键盘的焦点 */
+@OptIn(ExperimentalMaterial3Api::class)
+private fun TopAppBarState.showsCollapsedTitle(): Boolean = collapsedFraction >= 0.5f
 
 /** 大标题栏会把同一个标题放进展开和收起两个槽位，展开槽用的是更大的字号 */
 @Composable

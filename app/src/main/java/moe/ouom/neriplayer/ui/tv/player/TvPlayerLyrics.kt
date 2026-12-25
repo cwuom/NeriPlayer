@@ -1,0 +1,152 @@
+package moe.ouom.neriplayer.ui.tv.player
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.coerceIn
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.collectPlaybackPosition
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LoadedLyricsState
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsLoadRequest
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.NowPlayingLyricsRefreshVersions
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.RunningLyricAligner
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricOffset
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingLyricsLoadOwner
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberNowPlayingWordAlignment
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.rememberWordTimedLyrics
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.rememberReaderScriptLyrics
+import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
+import moe.ouom.neriplayer.ui.tv.component.TvText
+
+private const val LyricBaseSizeSp = 30f
+
+/** 播放页的歌词：方向键不会停在上面；触摸屏上可以自己滑，点一句跳到那里 */
+@Composable
+internal fun TvPlayerLyrics(song: SongItem?, modifier: Modifier = Modifier) {
+    val repo = AppContainer.settingsRepo
+    val source = LocalNowPlayingPlaybackSource.current
+    val touch = LocalTvSpace.current.touch
+    val lyrics = rememberTvLyrics(song)
+    val position by source.playbackPositionFlow.collectPlaybackPosition()
+    val playing by source.isPlayingFlow.collectAsStateWithLifecycle()
+    val sound by source.playbackSoundStateFlow.collectAsStateWithLifecycle()
+    val showTranslation by repo.showLyricTranslationFlow.collectAsStateWithLifecycle(initialValue = true)
+    val usePhonetic by repo.lyricTranslationUsePhoneticFlow.collectAsStateWithLifecycle(initialValue = false)
+    val scale by repo.lyricFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
+    Box(modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup(), contentAlignment = Alignment.Center) {
+        when {
+            lyrics.state.lyrics.isNotEmpty() -> {
+                val phonetic = usePhonetic && lyrics.state.phoneticLyrics.isNotEmpty()
+                AdvancedLyricsView(
+                    lyrics = lyrics.state.lyrics,
+                    currentTimeMs = position,
+                    modifier = Modifier.fillMaxSize(),
+                    textColor = MaterialTheme.colorScheme.onSurface,
+                    lyricFontScale = scale,
+                    baseFontSizeSp = LyricBaseSizeSp,
+                    lyricOffsetMs = lyrics.offsetMs,
+                    rawLyrics = lyrics.state.rawLyrics,
+                    rawTranslatedLyrics = if (phonetic) lyrics.state.rawPhoneticLyrics else lyrics.state.rawTranslatedLyrics,
+                    translatedLyrics = if (phonetic) lyrics.state.phoneticLyrics else lyrics.state.translatedLyrics,
+                    showLyricTranslation = showTranslation || phonetic,
+                    showPhoneticAsTranslation = phonetic,
+                    // 电视芯片普遍偏弱，不做逐行模糊
+                    lyricBlurEnabled = false,
+                    isPlaying = playing,
+                    userScrollEnabled = touch,
+                    // 叠加发光只在深色背景上看得见，浅色背景上字会变成白的
+                    useAdditiveBlend = MaterialTheme.colorScheme.background.luminance() < 0.5f,
+                    onSeekTo = { if (touch) PlayerManager.seekTo(it) },
+                    playbackSpeed = sound.speed,
+                    offset = 150.dp,
+                    playedLyricViewportFraction = 0.36f,
+                    topFadeLength = 70.dp,
+                    bottomFadeLength = 110.dp
+                )
+            }
+            lyrics.state.plainLyrics.isNotEmpty() -> TvPlainLyrics(lyrics.state.plainLyrics)
+            else -> Text(
+                stringResource(CoreCommonR.string.lyrics_no_lyrics), style = TvText.section,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** 没有时间轴的歌词按播放进度慢慢往上走 */
+@Composable
+private fun TvPlainLyrics(lines: List<LyricEntry>) {
+    val state = rememberLazyListState()
+    val position by PlayerManager.playbackPositionFlow.collectAsStateWithLifecycle()
+    val duration by PlayerManager.playbackDurationFlow.collectAsStateWithLifecycle()
+    val target = tvPlainLyricIndex(position, duration, lines.size)
+    LaunchedEffect(target) { state.animateScrollToItem(target) }
+    LazyColumn(
+        state = state,
+        userScrollEnabled = false,
+        contentPadding = PaddingValues(top = 40.dp, bottom = 300.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize()
+    ) {
+        items(lines.size) { index ->
+            Text(lines[index].text, style = TvText.page.copy(fontWeight = FontWeight.Normal), color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f))
+        }
+    }
+}
+
+internal fun tvPlainLyricIndex(position: Long, duration: Long, lines: Int): Int =
+    if (duration <= 0L || lines == 0) 0 else (position.toFloat() / duration * lines).toInt().minus(1).coerceIn(0, lines - 1)
+
+private class TvLyrics(val state: LoadedLyricsState, val offsetMs: Long)
+
+/** 和手机播放页走同一套取词、逐词对齐和简繁转换 */
+@Composable
+private fun rememberTvLyrics(song: SongItem?): TvLyrics {
+    val context = LocalContext.current
+    val repo = AppContainer.settingsRepo
+    val source = LocalNowPlayingPlaybackSource.current
+    val mediaUrl by source.currentMediaUrlFlow.collectAsStateWithLifecycle()
+    val wordTimed by repo.preferWordTimedLyricsFlow.collectAsStateWithLifecycle(initialValue = source.preferWordTimedLyrics)
+    val defaultSource by repo.defaultLyricSourceFlow.collectAsStateWithLifecycle(initialValue = source.defaultLyricSource)
+    val revision by source.lyricsPreferenceRevisionFlow.collectAsStateWithLifecycle()
+    val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
+    val downloadedLyrics by ManagedDownloadStorage.lyricsRefreshVersion.collectAsStateWithLifecycle()
+    val owner = rememberNowPlayingLyricsLoadOwner(
+        request = NowPlayingLyricsLoadRequest(context, song, mediaUrl, wordTimed, defaultSource, cachedPreferredLyrics = null),
+        versions = NowPlayingLyricsRefreshVersions(revision, downloads, downloadedLyrics),
+        stages = source.lyricsStages
+    )
+    val loaded = owner.state
+    val offset = rememberNowPlayingLyricOffset(
+        repo, song, loaded.preferredSource, isBiliCcSubtitleLyrics = source.isBiliCcSubtitleLyricsActive(song)
+    )
+    val alignment = rememberNowPlayingWordAlignment(song, loaded.lyrics, offset, RunningLyricAligner)
+    return TvLyrics(rememberReaderScriptLyrics(rememberWordTimedLyrics(loaded, alignment)), offset)
+}

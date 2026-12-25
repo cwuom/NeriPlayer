@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.playbackLogReference
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
+import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.naming.boundManagedDownloadFileName
 import moe.ouom.neriplayer.core.player.download.AUDIO_DOWNLOAD_TAG
@@ -68,7 +69,10 @@ internal class AudioDownloadAttemptPreparation(
                     song = song,
                     preferredQuality = downloadAudioQuality.biliQuality
                 )
-                else -> resolvePlatformSongWithMods(song, downloadAudioQuality.neteaseQuality) {
+                else -> resolvePlatformSongWithMods(
+                    song, downloadAudioQuality.neteaseQuality,
+                    alternate = { resolveNeteaseReplacement(song, downloadAudioQuality.biliQuality) }
+                ) {
                     AudioDownloadSourceResolver.resolveNetease(
                         songId = song.id,
                         preferredQuality = downloadAudioQuality.neteaseQuality
@@ -117,7 +121,7 @@ internal class AudioDownloadAttemptPreparation(
                 "下载来源长度提示: file=$fileName, sourceExpected=$sourceExpectedBytes"
             )
         }
-        val request = buildDownloadRequest(song, url).withContentId(resolved.contentId)
+        val request = buildDownloadRequest(song, resolved).withContentId(resolved.contentId)
         val transportKind = AudioDownloadTransferPolicy.resolveDownloadTransportKind(
             streamType = resolved.streamType,
             request = request
@@ -215,24 +219,6 @@ internal class AudioDownloadAttemptPreparation(
         )
     }
 
-    private fun buildDownloadRequest(song: SongItem, url: String): Request {
-        return when {
-            AudioDownloadSourceResolver.isBiliSource(song) -> {
-                buildBiliAudioDownloadRequest(url, DownloadHosts.credentials.biliCookies())
-            }
-            isYouTubeMusicSong(song) -> {
-                val auth = DownloadHosts.credentials.youtubeAuth().normalized()
-                Request.Builder().url(url).apply {
-                    auth.buildYouTubeStreamRequestHeaders(
-                        refererOrigin = auth.origin.ifBlank { YOUTUBE_MUSIC_ORIGIN },
-                        streamUrl = url
-                    ).forEach { (name, value) -> header(name, value) }
-                }.build()
-            }
-            else -> Request.Builder().url(url).build()
-        }
-    }
-
     private fun prepareWorkingFile(
         context: Context,
         songKey: String,
@@ -283,5 +269,29 @@ internal class AudioDownloadAttemptPreparation(
             }
             currentWorkingFile
         }
+    }
+}
+
+/** 换成 B 站音源的网易云歌曲也要带 B 站的请求头，否则服务器会拒绝 */
+internal fun buildDownloadRequest(
+    song: SongItem,
+    source: ResolvedDownloadSource,
+    credentials: () -> DownloadCredentials = { DownloadHosts.credentials }
+): Request {
+    val url = source.url
+    return when {
+        source.fromBili || AudioDownloadSourceResolver.isBiliSource(song) -> {
+            buildBiliAudioDownloadRequest(url, credentials().biliCookies())
+        }
+        isYouTubeMusicSong(song) -> {
+            val auth = credentials().youtubeAuth().normalized()
+            Request.Builder().url(url).apply {
+                auth.buildYouTubeStreamRequestHeaders(
+                    refererOrigin = auth.origin.ifBlank { YOUTUBE_MUSIC_ORIGIN },
+                    streamUrl = url
+                ).forEach { (name, value) -> header(name, value) }
+            }.build()
+        }
+        else -> Request.Builder().url(url).build()
     }
 }

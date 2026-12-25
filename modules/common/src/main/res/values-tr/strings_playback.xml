@@ -187,4 +187,10 @@
     <string name="dlna_device_options">Cihaz seçeneklerini aç</string>
     <string name="dlna_remove_manual_device">Elle eklenen cihazı kaldır</string>
     <string name="player_queue_refused_by_mod">Bir mod sıradaki tüm şarkıları reddetti</string>
+    <string name="no_sound_title">Ses gelmiyor mu?</string>
+    <string name="no_sound_offer">Bu cihazda sistemin ses kodu çözme özelliğiyle ilgili bir uyumluluk sorunu olabilir. Şarkıların kodunu uygulamanın çözdüğü uyumlu oynatmayı deneyebilirsiniz. Biraz daha fazla pil kullanabilir.</string>
+    <string name="no_sound_try">Uyumlu oynatmayı dene</string>
+    <string name="no_sound_already_on">Uyumlu oynatma açık. Hâlâ ses yoksa medya ses düzeyini ve çıkış cihazını kontrol edin veya başka bir şarkı deneyin.</string>
+    <string name="no_sound_turn_off">Uyumlu oynatmayı kapat</string>
+    <string name="no_sound_no_effect">Uyumlu oynatma şu anki oynatmada bir şey değiştirmez. Medya ses düzeyini ve çıkış cihazını kontrol edin.</string>
 </resources>

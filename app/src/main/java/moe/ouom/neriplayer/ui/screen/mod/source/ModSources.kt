@@ -43,7 +43,11 @@ internal data class ModSourceEntry(
     /** [place] 是媒体库还是探索页。返回 null 时由应用来画 */
     fun pageAt(place: String): ModPageLink? = page ?: places[place]
 
-    fun supports(vararg any: String): Boolean = any.any(methods::contains)
+    /** 模组的页面放在那里时，也算能做这件事 */
+    fun supports(vararg any: String): Boolean = any.any { it in methods || it in places.keys.map(PLACE_METHODS::get) }
+
+    /** 应用自己能向音源要到内容。只有模组页面的不算，不画模组页面的界面用它来判断 */
+    fun answers(method: String): Boolean = page == null && method in methods
 }
 
 /** 这个音源现在需不需要用户去登录 */
@@ -65,7 +69,7 @@ internal fun modSources(mods: List<InstalledMod>, names: LxSourceNames): List<Mo
         mod.contributions.source?.let {
             val places = placesOf(mod)
             ModSourceEntry(
-                mod.id, it.name, it.methods.toSet() + places.keys.map(PLACE_METHODS::getValue), mod.accountName, login = loginOf(mod), icon = it.icon,
+                mod.id, it.name, it.methods.toSet(), mod.accountName, login = loginOf(mod), icon = it.icon,
                 // 脚本把同一个写了两遍时只留一个，列表按编号认，重复了会出错
                 kinds = it.kinds.distinctBy(ModListKind::id), tags = it.tags.distinctBy(ModSourceTag::id), owner = mod.contentOwner, places = places
             )

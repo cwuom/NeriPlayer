@@ -140,6 +140,9 @@ internal class ServerExploreViewModel(
 
     fun refresh(id: String) = load(id, force = true)
 
+    /** Repeats what failed: without accounts there are no sections, so refreshing them would do nothing. */
+    fun retry() = if (state.value.accountsError != null) reloadAccounts() else refresh()
+
     fun retry(id: String) {
         val section = state.value.sections.firstOrNull { it.profile.id == id } ?: return
         load(id, more = section.failedMore, force = true)

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Now playing</string>
+    <string name="tv_play_now">Play now</string>
+    <string name="tv_play_next">Play next</string>
+    <string name="tv_added_next">Plays next</string>
+    <string name="tv_add_to_queue">Add to queue</string>
+    <string name="tv_added_queue">Added to the queue</string>
+    <string name="tv_favorite_failed">Couldn\'t update favorites. Try again</string>
+    <string name="tv_bili_parts">Choose a part</string>
+    <string name="tv_collection_empty">No songs here yet</string>
+    <string name="tv_library_sign_in">Sign in to see your playlists</string>
+    <string name="tv_library_sign_in_hint">Open Settings and scan the code with your phone</string>
+    <string name="tv_library_no_local">No local music yet</string>
+    <string name="tv_library_no_local_hint">Copy songs to this device or plug in a USB drive, then scan</string>
+    <string name="tv_scan_device">Scan for music</string>
+    <string name="tv_scan_device_desc">Finds songs on this device and on connected USB drives</string>
+    <string name="tv_scanning">Scanning… %1$d found</string>
+    <string name="tv_scan_none">No songs found on this device</string>
+    <string name="tv_scan_nothing_new">Everything is already in your library</string>
+    <string name="tv_search_hint">Search songs, artists and playlists</string>
+    <string name="tv_search_voice">Search by voice</string>
+    <string name="tv_search_empty">Select the search box and type what you want to hear</string>
+    <string name="tv_search_clear">Clear search history</string>
+    <string name="tv_search_unsupported">This source can\'t be searched</string>
+    <string name="tv_off">Off</string>
+    <string name="tv_settings_quality">Sound quality</string>
+    <string name="tv_settings_interface">Interface</string>
+    <string name="tv_interface">Interface</string>
+    <string name="tv_interface_desc">Auto picks the one that fits this device. Mods, file backups and other rarely used options are in the phone and tablet interface</string>
+    <string name="tv_signed_in">Signed in</string>
+    <string name="tv_sign_in_scan">Sign in</string>
+    <string name="tv_open_player">Open player</string>
+    <string name="tv_start_title">Play something</string>
+    <string name="tv_start_ready">Start with one button</string>
+    <string name="tv_start_empty">Sign in or scan for music in Settings to begin</string>
+    <string name="tv_shuffle_favorites">Shuffle favorites</string>
+    <string name="tv_shuffle_local">Shuffle local songs</string>
+    <string name="tv_form_check">Check what you entered</string>
+    <string name="tv_interface_touch">Phone and tablet</string>
+    <string name="tv_interface_tv">TV</string>
+    <string name="tv_interface_car">Car</string>
+    <plurals name="tv_scan_added">
+        <item quantity="one">Added %1$d song to your library</item>
+        <item quantity="other">Added %1$d songs to your library</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d minute</item>
+        <item quantity="other">%1$d minutes</item>
+    </plurals>
+</resources>

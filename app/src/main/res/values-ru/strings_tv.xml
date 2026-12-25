@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Сейчас играет</string>
+    <string name="tv_play_now">Включить сейчас</string>
+    <string name="tv_play_next">Включить следующим</string>
+    <string name="tv_added_next">Будет играть следующим</string>
+    <string name="tv_add_to_queue">Добавить в очередь</string>
+    <string name="tv_added_queue">Добавлено в очередь</string>
+    <string name="tv_favorite_failed">Не удалось обновить избранное. Попробуйте ещё раз</string>
+    <string name="tv_bili_parts">Выберите часть</string>
+    <string name="tv_collection_empty">Здесь пока нет песен</string>
+    <string name="tv_library_sign_in">Войдите, чтобы увидеть свои плейлисты</string>
+    <string name="tv_library_sign_in_hint">Откройте настройки и отсканируйте код телефоном</string>
+    <string name="tv_library_no_local">Локальной музыки пока нет</string>
+    <string name="tv_library_no_local_hint">Скопируйте песни на это устройство или вставьте флешку и запустите поиск</string>
+    <string name="tv_scan_device">Найти музыку</string>
+    <string name="tv_scan_device_desc">Ищет песни на этом устройстве и подключённых флешках</string>
+    <string name="tv_scanning">Поиск… найдено: %1$d</string>
+    <string name="tv_scan_none">На этом устройстве песен не найдено</string>
+    <string name="tv_scan_nothing_new">Всё уже есть в медиатеке</string>
+    <string name="tv_search_hint">Поиск песен, исполнителей и плейлистов</string>
+    <string name="tv_search_voice">Голосовой поиск</string>
+    <string name="tv_search_empty">Выберите поле поиска и введите, что хотите послушать</string>
+    <string name="tv_search_clear">Очистить историю поиска</string>
+    <string name="tv_search_unsupported">Этот источник не поддерживает поиск</string>
+    <string name="tv_off">Выкл.</string>
+    <string name="tv_settings_quality">Качество звука</string>
+    <string name="tv_settings_interface">Интерфейс</string>
+    <string name="tv_interface">Интерфейс</string>
+    <string name="tv_interface_desc">В режиме «Авто» выбирается подходящий для этого устройства. Моды, файлы резервных копий и другие редкие настройки находятся в интерфейсе для телефона и планшета</string>
+    <string name="tv_signed_in">Вход выполнен</string>
+    <string name="tv_sign_in_scan">Войти</string>
+    <string name="tv_open_player">Открыть плеер</string>
+    <string name="tv_start_title">Включите что-нибудь</string>
+    <string name="tv_start_ready">Достаточно одной кнопки</string>
+    <string name="tv_start_empty">Войдите в аккаунт или найдите музыку в настройках</string>
+    <string name="tv_shuffle_favorites">Избранное вперемешку</string>
+    <string name="tv_shuffle_local">Локальные треки вперемешку</string>
+    <string name="tv_form_check">Проверьте введённые данные</string>
+    <string name="tv_interface_touch">Телефон и планшет</string>
+    <string name="tv_interface_tv">Телевизор</string>
+    <string name="tv_interface_car">Автомобиль</string>
+    <plurals name="tv_scan_added">
+        <item quantity="one">В медиатеку добавлена %1$d песня</item>
+        <item quantity="few">В медиатеку добавлены %1$d песни</item>
+        <item quantity="many">В медиатеку добавлено %1$d песен</item>
+        <item quantity="other">В медиатеку добавлено %1$d песни</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d минута</item>
+        <item quantity="few">%1$d минуты</item>
+        <item quantity="many">%1$d минут</item>
+        <item quantity="other">%1$d минуты</item>
+    </plurals>
+</resources>
