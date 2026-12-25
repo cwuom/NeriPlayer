@@ -127,6 +127,36 @@ class RetainingImageDiskCacheEmbeddedUrlTest {
     }
 
     @Test
+    fun `a row cover stored for one song before the update is found by its address`() {
+        val delegate = realCache()
+        val before = "playlist-row-cover|netease:42|root=1|revision=0|cover=$url|$url"
+        val now = "playlist-row-cover|shared|root=1|$url"
+        write(track(delegate), before)
+        val disk = track(delegate)
+
+        requireNotNull(disk.openSnapshot(now)).use {
+            assertEquals("data:$before", disk.fileSystem.source(it.data).buffer().use { source -> source.readUtf8() })
+        }
+        assertNull(disk.openSnapshot("playlist-row-cover|shared|root=1|${url}b"))
+        assertNull("只有列表封面这样找", disk.openSnapshot("netease:42|data=$url"))
+        assertTrue(delegate.remove(before))
+        assertNull(disk.openSnapshot(now))
+    }
+
+    @Test
+    fun `a row cover stored under the legacy address of a server is found too`() {
+        val current = "https://current.test/cover"
+        val legacy = "https://legacy.test/cover"
+        val delegate = realCache()
+        val disk = RetainingImageDiskCache(delegate, File(temporary.root, "row-aliases")) {
+            if (it == current) listOf(legacy) else emptyList()
+        }
+        write(disk, "playlist-row-cover|server:1|root=1|revision=0|cover=$legacy|$legacy")
+
+        requireNotNull(disk.openSnapshot("playlist-row-cover|shared|root=1|$current")).close()
+    }
+
+    @Test
     fun `clearing an evicted surface key removes its unretained URL bytes and reports success`() = runTest {
         val delegate = realCache()
         val disk = track(delegate)

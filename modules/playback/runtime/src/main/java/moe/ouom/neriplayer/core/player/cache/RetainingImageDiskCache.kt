@@ -26,7 +26,16 @@ class RetainingImageDiskCache(
             registry.record(alias)
             return snapshot
         }
-        return null
+        return snapshotOfAnotherRow(key)
+    }
+
+    /** 以前列表里每首歌各存一份封面。没有按 URL 存过的原图离线时只剩那一份，按图片地址找回来 */
+    private fun snapshotOfAnotherRow(key: String): DiskCache.Snapshot? {
+        if (!key.startsWith(PLAYLIST_ROW_PREFIX)) return null
+        val url = embeddedRemoteCoverUrl(key) ?: return null
+        return (listOf(url) + fallbackKeys(url)).distinct().asSequence()
+            .flatMap(registry::rowsShowing)
+            .firstNotNullOfOrNull(delegate::openSnapshot)
     }
 
     @Synchronized
@@ -158,6 +167,11 @@ private class ImageCacheKeyRegistry(private val file: File) {
 
     @Synchronized
     fun keys(): Set<String> = knownKeys.toSet()
+
+    @Synchronized
+    fun rowsShowing(url: String): List<String> = knownKeys.filter { key ->
+        key.startsWith(PLAYLIST_ROW_PREFIX) && key.endsWith("|$url") && embeddedRemoteCoverUrl(key) == url
+    }
 
     @Synchronized
     fun record(key: String) {
