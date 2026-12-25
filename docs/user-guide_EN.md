@@ -251,6 +251,7 @@ See [Using mods](#using-mods) for how to use them and what to look out for.
 - Folder and album pages sort like playlists: by file name, title, duration, play count and more. In multi-select you can drag songs or move them to a position, and you can save or import a custom order. Each page remembers its own.
 - After the first import the library updates itself when the app starts, when you open Folders, or when the system media library changes: new audio files are added, edited tags are re-read, and entries whose files are gone are removed. Songs you left out and songs or folders you removed do not come back, and other playlists and the files themselves are untouched. Turn it off under Settings → General → Auto-update local music.
 - Artist grouping, sharing, and playlist management.
+- **Auto-sync remote sources into a local playlist**: Tap the sync icon in any custom local playlist (or choose **Auto-sync sources** from the playlist's overflow menu in Library) to link one or more signed-in NetEase playlists and Bilibili favorite folders. Entries stay updated automatically as tracks are added or removed in the source platforms (when opening the playlist, returning to the app, or via periodic background sync). Manually added songs are preserved, and an incomplete or failed fetch never deletes existing tracks. When unlinking a source, you can choose to keep its songs or remove tracks synced exclusively from that source.
 
 When online, tap a desktop-synced Bilibili multipart video in My Favorites or a local playlist to choose which part to play.
 

@@ -41,11 +41,15 @@ import moe.ouom.neriplayer.data.local.database.dao.DownloadBatchDao
 import moe.ouom.neriplayer.data.local.database.dao.ManagedLibraryItemDao
 import moe.ouom.neriplayer.data.local.database.dao.ManagedDownloadArtifactDao
 import moe.ouom.neriplayer.data.local.database.dao.PlatformPlaylistCacheDao
+import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
 import moe.ouom.neriplayer.data.local.database.dao.TrackInsightDao
 import moe.ouom.neriplayer.data.local.database.entity.FavoritePlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.FavoritePlaylistSongEntity
 import moe.ouom.neriplayer.data.local.database.entity.stats.TrafficStatsBucketEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlayHistoryEntity
 import moe.ouom.neriplayer.data.local.database.entity.stats.PlaylistUsageCounterShardEntity
@@ -97,8 +101,9 @@ import moe.ouom.neriplayer.data.local.database.migration.download.DownloadFinali
 import moe.ouom.neriplayer.data.local.database.migration.download.DownloadBatchMigration
 import moe.ouom.neriplayer.data.local.database.migration.download.DownloadRecoveryCursorMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.TrackInsightMigration
+import moe.ouom.neriplayer.data.local.database.migration.library.PlaylistSourceSyncMigration
 
-private const val NERI_USER_DATA_FINAL_VERSION = 25
+private const val NERI_USER_DATA_FINAL_VERSION = 26
 
 @TypeConverters(PlaybackHourTotalsCodec::class)
 @Database(
@@ -147,7 +152,10 @@ private const val NERI_USER_DATA_FINAL_VERSION = 25
         ManagedLibraryItemEntity::class,
         PlatformPlaylistCacheEntity::class,
         PlatformPlaylistCacheTrackEntity::class,
-        PlatformPlaylistCacheTrackArtistEntity::class
+        PlatformPlaylistCacheTrackArtistEntity::class,
+        LocalPlaylistSyncConfigEntity::class,
+        LocalPlaylistSyncSourceEntity::class,
+        LocalPlaylistSyncManagedTrackEntity::class
     ],
     version = NERI_USER_DATA_FINAL_VERSION,
     exportSchema = true
@@ -187,6 +195,8 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
     abstract fun managedDownloadArtifactDao(): ManagedDownloadArtifactDao
 
     abstract fun platformPlaylistCacheDao(): PlatformPlaylistCacheDao
+
+    abstract fun playlistSourceSyncDao(): PlaylistSourceSyncDao
 
     companion object {
         const val DATABASE_NAME = "neri_user_data.db"
@@ -257,7 +267,8 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
             MIGRATION_21_22,
             MIGRATION_22_23,
             MIGRATION_23_24,
-            MIGRATION_24_25
+            MIGRATION_24_25,
+            MIGRATION_25_26
         )
 
         private fun checkMainProcess(context: Context) {
@@ -293,6 +304,7 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
         val MIGRATION_22_23: Migration = PlaybackListeningIntervalMigration
         val MIGRATION_23_24: Migration = PlaybackHourTotalsMigration
         val MIGRATION_24_25: Migration = TrackInsightMigration
+        val MIGRATION_25_26: Migration = PlaylistSourceSyncMigration
 
         const val FINAL_DB_VERSION = NERI_USER_DATA_FINAL_VERSION
     }

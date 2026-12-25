@@ -52,6 +52,7 @@
         <item quantity="other">นำเข้าเพลงที่สแกน %1$d เพลง</item>
     </plurals>
     <string name="playlist_history_action_import_backup">นำเข้าจากข้อมูลสำรอง</string>
+    <string name="playlist_history_action_sync_sources">ซิงก์แหล่งข้อมูลภายนอกแล้ว (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">แก้ไขเพลย์ลิสต์</string>
     <string name="playlist_history_action_undo">เลิกทำการเปลี่ยนแปลง</string>
     <string name="playlist_history_action_undo_named">เลิกทำ: %1$s</string>

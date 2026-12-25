@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">ซิงก์แหล่งข้อมูลอัตโนมัติ</string>
+    <string name="playlist_source_sync_description">Songs from linked NetEase playlists and Bilibili favorites stay in sync automatically. Manually added songs are preserved.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Bilibili Favorites</string>
+    <string name="playlist_source_sync_status_idle">Not synced yet</string>
+    <string name="playlist_source_sync_status_success">Synced</string>
+    <string name="playlist_source_sync_status_auth_required">Sign in required</string>
+    <string name="playlist_source_sync_status_incomplete">Incomplete fetch (songs kept)</string>
+    <string name="playlist_source_sync_status_not_found">Source unavailable</string>
+    <string name="playlist_source_sync_status_network_error">Network error</string>
+    <string name="playlist_source_sync_status_failed">Sync failed</string>
+    <string name="playlist_source_sync_offline_notice">You are offline. Reconnect to sync remote sources.</string>
+    <string name="playlist_source_sync_in_progress">Sync already in progress</string>
+    <string name="playlist_source_sync_result_failed">Sync failed for %1$d source(s). Existing songs were kept.</string>
+    <string name="playlist_source_sync_result_partial">Added %1$d, removed %2$d; %3$d source(s) failed</string>
+    <string name="playlist_source_sync_result_up_to_date">Already up to date</string>
+    <string name="playlist_source_sync_result_updated">Synced: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Syncing linked sources…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">Checking %1$d linked source(s)</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d linked source(s) need attention</string>
+    <string name="playlist_source_sync_banner_error_subtitle">Existing songs were kept safely. Retry or manage sources.</string>
+    <string name="playlist_source_sync_retry">ลองใหม่</string>
+    <string name="playlist_source_sync_manage_short">จัดการ</string>
+    <string name="playlist_source_sync_picker_title">เลือกแหล่งข้อมูล</string>
+    <string name="playlist_source_sync_search_hint">Search playlists or folders</string>
+    <string name="playlist_source_sync_picker_confirm">บันทึก (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Sign in to this platform first to choose playlists or favorites.</string>
+    <string name="playlist_source_sync_picker_empty">No matching playlists or folders</string>
+    <string name="playlist_source_sync_add_sources">แก้ไขแหล่งข้อมูล</string>
+    <string name="playlist_source_sync_syncing">กำลังซิงก์…</string>
+    <string name="playlist_source_sync_now">ซิงก์ตอนนี้</string>
+    <string name="playlist_source_sync_auto_toggle">ซิงก์อัตโนมัติ</string>
+    <string name="playlist_source_sync_last_synced">Last synced: %1$s</string>
+    <string name="playlist_source_sync_never_synced">Never synced yet</string>
+    <string name="playlist_source_sync_empty_title">No linked sources yet</string>
+    <string name="playlist_source_sync_empty_subtitle">Link NetEase playlists and Bilibili favorite folders to keep them merged in this local playlist.</string>
+    <string name="playlist_source_sync_select_sources">เลือกแหล่งข้อมูล</string>
+    <string name="playlist_source_sync_remove_source">Unlink source</string>
+    <string name="playlist_source_sync_remove_title">Unlink source?</string>
+    <string name="playlist_source_sync_remove_message">Stop syncing "%1$s" into this playlist. Choose whether to keep or remove songs synced exclusively from this source.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Unlink &amp; keep songs</string>
+    <string name="playlist_source_sync_remove_with_songs">Unlink &amp; remove its songs</string>
+    <string name="playlist_source_sync_card_error">ซิงก์ผิดพลาด</string>
+    <string name="playlist_source_sync_card_badge">Auto-sync · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="other">ลบ %1$d เพลงที่ซิงก์จากแหล่งนี้แล้ว</item>
+    </plurals>
+</resources>

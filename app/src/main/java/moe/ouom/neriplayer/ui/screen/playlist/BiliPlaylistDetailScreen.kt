@@ -87,6 +87,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
+import moe.ouom.neriplayer.platform.bilibili.favorite.toCanonicalBiliSongItem
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
@@ -949,16 +950,5 @@ fun BiliPlaylistDetailScreen(
 }
 
 /** 补全过的视频带着换上的歌名、歌手和封面，从这里播放、下载或收藏都用它们 */
-private fun BiliVideoItem.toSongItem(): SongItem = AppContainer.onlineSongInfo.applyTo(
-    SongItem(
-        id = this.id,
-        name = this.title,
-        artist = this.uploader,
-        album = buildBiliSongAlbum(bvid = bvid),
-        albumId = 0L,
-        durationMs = this.durationSec * 1000L,
-        coverUrl = this.coverUrl,
-        channelId = "bilibili",
-        audioId = this.id.toString()
-    )
-)
+private fun BiliVideoItem.toSongItem(): SongItem =
+    AppContainer.onlineSongInfo.applyTo(toCanonicalBiliSongItem())

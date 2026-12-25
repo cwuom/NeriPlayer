@@ -60,6 +60,7 @@
         <item quantity="other">%1$d canciones escaneadas importadas</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Importado de copia</string>
+    <string name="playlist_history_action_sync_sources">Fuentes externas sincronizadas (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Lista editada</string>
     <string name="playlist_history_action_undo">Se deshizo un cambio</string>
     <string name="playlist_history_action_undo_named">Deshecho: %1$s</string>

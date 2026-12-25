@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">多源自動同步</string>
+    <string name="playlist_source_sync_description">自動將所選網易雲歌單與 B 站收藏夾合併同步到此本地歌單，條目隨來源增減；手動加入的歌曲會被保留。</string>
+    <string name="playlist_source_sync_platform_netease">網易雲音樂</string>
+    <string name="playlist_source_sync_platform_bilibili">B 站收藏夾</string>
+    <string name="playlist_source_sync_status_idle">尚未同步</string>
+    <string name="playlist_source_sync_status_success">已同步</string>
+    <string name="playlist_source_sync_status_auth_required">需要登入或重新授權</string>
+    <string name="playlist_source_sync_status_incomplete">同步不完整（已保留原曲目）</string>
+    <string name="playlist_source_sync_status_not_found">來源歌單或收藏夾不可用</string>
+    <string name="playlist_source_sync_status_network_error">網路異常</string>
+    <string name="playlist_source_sync_status_failed">同步失敗</string>
+    <string name="playlist_source_sync_offline_notice">目前處於離線模式，連線後可同步遠端來源。</string>
+    <string name="playlist_source_sync_in_progress">正在同步中，請稍候</string>
+    <string name="playlist_source_sync_result_failed">%1$d 個來源同步失敗，已保留原有歌曲</string>
+    <string name="playlist_source_sync_result_partial">新增 %1$d 首，移除 %2$d 首；%3$d 個來源同步失敗</string>
+    <string name="playlist_source_sync_result_up_to_date">已是最新，無需更新</string>
+    <string name="playlist_source_sync_result_updated">同步完成：新增 %1$d 首，移除 %2$d 首</string>
+    <string name="playlist_source_sync_banner_syncing_title">正在同步關聯來源…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">正在檢查 %1$d 個關聯來源的曲目變化</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d 個關聯來源同步異常</string>
+    <string name="playlist_source_sync_banner_error_subtitle">已保留原有歌曲，可重試或檢視來源狀態</string>
+    <string name="playlist_source_sync_retry">重試</string>
+    <string name="playlist_source_sync_manage_short">管理</string>
+    <string name="playlist_source_sync_picker_title">選擇同步來源</string>
+    <string name="playlist_source_sync_search_hint">搜尋歌單或收藏夾</string>
+    <string name="playlist_source_sync_picker_confirm">儲存並同步 (%1$d)</string>
+    <string name="playlist_source_sync_login_required">請先登入該平台帳號，再選擇歌單或收藏夾。</string>
+    <string name="playlist_source_sync_picker_empty">找不到符合的歌單或收藏夾</string>
+    <string name="playlist_source_sync_add_sources">編輯同步來源</string>
+    <string name="playlist_source_sync_syncing">同步中…</string>
+    <string name="playlist_source_sync_now">立即同步</string>
+    <string name="playlist_source_sync_auto_toggle">自動同步</string>
+    <string name="playlist_source_sync_last_synced">上次同步：%1$s</string>
+    <string name="playlist_source_sync_never_synced">尚未同步</string>
+    <string name="playlist_source_sync_empty_title">尚未綁定同步來源</string>
+    <string name="playlist_source_sync_empty_subtitle">選擇網易雲歌單與 B 站收藏夾，自動合併並跟隨來源增減曲目。</string>
+    <string name="playlist_source_sync_select_sources">選擇同步來源</string>
+    <string name="playlist_source_sync_remove_source">取消關聯</string>
+    <string name="playlist_source_sync_remove_title">取消關聯同步來源？</string>
+    <string name="playlist_source_sync_remove_message">停止同步「%1$s」到此本地歌單。請選擇是否保留僅由該來源同步的歌曲。</string>
+    <string name="playlist_source_sync_remove_keep_songs">僅取消同步（保留歌曲）</string>
+    <string name="playlist_source_sync_remove_with_songs">取消同步並移除該來源歌曲</string>
+    <string name="playlist_source_sync_card_error">同步異常</string>
+    <string name="playlist_source_sync_card_badge">自動同步 %1$d 個來源</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="other">已移除該來源同步的 %1$d 首歌曲</item>
+    </plurals>
+</resources>

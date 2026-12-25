@@ -55,6 +55,7 @@
         <item quantity="other">扫描导入 %1$d 首</item>
     </plurals>
     <string name="playlist_history_action_import_backup">从备份导入</string>
+    <string name="playlist_history_action_sync_sources">同步远端来源（+%1$d / -%2$d）</string>
     <string name="playlist_history_action_edit">编辑歌单</string>
     <string name="playlist_history_action_undo">撤销了一步操作</string>
     <string name="playlist_history_action_undo_named">撤销：%1$s</string>

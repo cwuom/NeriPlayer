@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -98,7 +99,15 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
 import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteSync
 import moe.ouom.neriplayer.data.local.playlist.favorites.SubsonicServerFavorites
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncManager
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncRepository
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncWorkHost
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncWorkHosts
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import moe.ouom.neriplayer.data.traffic.hasLikelyInternetAccess
+import moe.ouom.neriplayer.platform.bilibili.favorite.BiliFavoriteFolderSourceFetcher
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSourceFetcher
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.network.weblogin.ForegroundWebLoginGuard
@@ -554,6 +563,33 @@ object AppContainer {
         LocalLibraryAutoRefresh(application, scope, settingsRepo.localLibraryAutoRefreshEnabledFlow)
     }
 
+    val playlistSourceSyncRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PlaylistSourceSyncRepository(
+            moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase.getInstance(application)
+                .playlistSourceSyncDao()
+        )
+    }
+
+    val playlistSourceSyncManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PlaylistSourceSyncManager(
+            context = application,
+            scope = scope,
+            syncRepo = playlistSourceSyncRepo,
+            localPlaylistRepo = { LocalPlaylistRepository.getInstance(application) },
+            neteaseFetcher = NeteasePlaylistSourceFetcher(
+                client = neteaseClient,
+                cookieRepo = neteaseCookieRepo,
+                cacheRepo = neteasePlaylistCacheRepo
+            ),
+            biliFetcher = BiliFavoriteFolderSourceFetcher(
+                client = biliClient,
+                cookieRepo = biliCookieRepo,
+                cacheRepo = biliFavoriteFolderCacheRepo
+            ),
+            isOffline = { !application.hasLikelyInternetAccess() }
+        )
+    }
+
     val favoriteAutoDownload by lazy {
         FavoriteAutoDownload(
             context = application,
@@ -757,9 +793,19 @@ object AppContainer {
         moe.ouom.neriplayer.data.local.database.maintenance.LegacyJsonCleanupRequests.bind(
             moe.ouom.neriplayer.core.startup.LegacyJsonCleanupScheduler::schedule
         )
+        PlaylistSourceSyncWorkHosts.bind(object : PlaylistSourceSyncWorkHost {
+            override suspend fun runPeriodicSync(): Boolean {
+                playlistSourceSyncManager.syncAllAutoEnabled(reason = "periodic")
+                return true
+            }
+        })
         mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
+        scope.launch {
+            runCatching { playlistSourceSyncManager.refreshPeriodicSchedule() }
+                .onFailure { error -> NPLogger.w("AppContainer", "Failed to refresh playlist source sync schedule", error) }
+        }
         // 打开歌单和开始播放时直接就要用，先读进来
         onlineSongInfo
         warmBiliVideoSkipRepository()
@@ -767,6 +813,7 @@ object AppContainer {
         warmBiliCookieRepository()
         startCookieObserver()
         scope.launch { serverFavoriteSync.observe() }
+        startBiliCookieObserver()
         startYouTubeAuthObserver()
         startSettingsObserver()
         warmYouTubePlaybackOnAppStart()
@@ -838,7 +885,20 @@ object AppContainer {
                     NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${neteaseClient.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
                     if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
                         scope.launch { neteaseFavoriteSync.refresh() }
+                        playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.NETEASE_PLAYLIST)
                     }
+                }
+            }
+            .collect()
+    }
+
+    private fun startBiliCookieObserver() = scope.launch {
+        biliCookieRepo.cookieFlow
+            .map { cookies -> !cookies["SESSDATA"].isNullOrBlank() }
+            .distinctUntilChanged()
+            .onEach { loggedIn ->
+                if (loggedIn) {
+                    playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER)
                 }
             }
             .collect()
