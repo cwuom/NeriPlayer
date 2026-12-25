@@ -51,6 +51,18 @@ class NeriAppNavigationPresentationTest {
         assertEquals(permanent + Destinations.Debug, appMainTabItems(false, true).map { it.first })
         assertEquals(listOf(Destinations.Home) + permanent + Destinations.Debug,
             appMainTabItems(true, true).map { it.first })
+        assertEquals(
+            listOf(Destinations.Library, Destinations.Settings),
+            appMainTabItems(showHomeTab = false, devModeEnabled = false, showExploreTab = false).map { it.first }
+        )
+    }
+
+    @Test
+    fun `local music only hides home and an unread setting holds it back`() {
+        assertEquals(false, homeAvailabilityFor(localOnly = true, homeAvailable = true))
+        assertEquals(true, homeAvailabilityFor(localOnly = false, homeAvailable = true))
+        assertNull(homeAvailabilityFor(localOnly = null, homeAvailable = true))
+        assertEquals(false, homeAvailabilityFor(localOnly = null, homeAvailable = false))
     }
 
     @Test

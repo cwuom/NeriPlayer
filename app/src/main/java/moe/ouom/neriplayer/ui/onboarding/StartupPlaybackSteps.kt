@@ -432,6 +432,16 @@ private fun StartupOptionGroup(
     }
 }
 
+@Composable
+internal fun StartupLocalOnlyOption(localOnly: Boolean, onLocalOnlyChange: (Boolean) -> Unit) {
+    StartupSwitchOptionGroup(
+        title = stringResource(CoreCommonR.string.settings_local_only_mode),
+        description = stringResource(CoreCommonR.string.settings_local_only_mode_desc),
+        checked = localOnly,
+        onCheckedChange = onLocalOnlyChange
+    )
+}
+
 /** 整张卡片都能点, 读屏按开关朗读 */
 @Composable
 private fun StartupSwitchOptionGroup(

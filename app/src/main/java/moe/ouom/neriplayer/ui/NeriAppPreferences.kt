@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueDiagnostics
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeUsageSnapshot
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.isSettingsHomeStartAvailable
 
 /**
@@ -284,8 +285,12 @@ internal data class AppHomeAvailability(
     val usageSnapshot: HomeUsageSnapshot,
     val hasRecentUsage: Boolean,
     val available: Boolean?,
-    val showHomeTab: Boolean
-)
+    val showHomeTab: Boolean,
+    /** 只听本地音乐时首页和探索都不显示，null 表示还没读到这个设置 */
+    val exploreAvailable: Boolean? = true
+) {
+    val showExploreTab: Boolean get() = exploreAvailable != false
+}
 
 @Composable
 internal fun rememberAppHomeAvailability(
@@ -314,11 +319,22 @@ internal fun rememberAppHomeAvailability(
         internationalizationEnabled, activeInternationalLayout,
         homeHasRecentUsage.takeIf { homeUsageSnapshot.isLoaded }, domesticHomeAvailable
     )
-    val homeAvailable = if (nativeAvailable == false) rememberHomeHeldByMods() else nativeAvailable
+    val localOnly = rememberLocalOnlySetting()
+    val homeAvailable = homeAvailabilityFor(
+        localOnly, if (nativeAvailable == false) rememberHomeHeldByMods() else nativeAvailable
+    )
     return AppHomeAvailability(
         usageSnapshot = homeUsageSnapshot,
         hasRecentUsage = homeHasRecentUsage,
         available = homeAvailable,
-        showHomeTab = homeAvailable != false
+        showHomeTab = homeAvailable != false,
+        exploreAvailable = localOnly?.not()
     )
+}
+
+/** 设置还没读到时先当作没定，免得先联网取一遍推荐再收起来 */
+internal fun homeAvailabilityFor(localOnly: Boolean?, homeAvailable: Boolean?): Boolean? = when (localOnly) {
+    true -> false
+    false -> homeAvailable
+    null -> homeAvailable.takeIf { it == false }
 }

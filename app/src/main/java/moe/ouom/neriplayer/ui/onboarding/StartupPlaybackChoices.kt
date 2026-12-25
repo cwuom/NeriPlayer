@@ -25,13 +25,15 @@ internal class StartupPlaybackChoices private constructor(
     fontScales: State<LyricFontScales>,
     immersive: State<Boolean>,
     switchesSource: State<Boolean>,
-    fallsBackToLocal: State<Boolean>
+    fallsBackToLocal: State<Boolean>,
+    localOnly: State<Boolean>
 ) {
     val layout: PlaybackControlLayoutPreferences by layout
     val fontScales: LyricFontScales by fontScales
     val immersive: Boolean by immersive
     val switchesSource: Boolean by switchesSource
     val fallsBackToLocal: Boolean by fallsBackToLocal
+    val localOnly: Boolean by localOnly
 
     fun changeLayout(preferences: PlaybackControlLayoutPreferences) {
         scope.launch { repo.setPlaybackControlLayoutPreferences(preferences) }
@@ -53,6 +55,10 @@ internal class StartupPlaybackChoices private constructor(
         scope.launch { repo.setNeteasePlaybackSourceFallback(enabled) }
     }
 
+    fun changeLocalOnly(enabled: Boolean) {
+        scope.launch { repo.setLocalOnlyMode(enabled) }
+    }
+
     companion object {
         @Composable
         fun remember(repo: SettingsRepository): StartupPlaybackChoices {
@@ -63,8 +69,9 @@ internal class StartupPlaybackChoices private constructor(
             val immersive = repo.nowPlayingImmersiveModeFlow.collectAsStateWithLifecycle(initialValue = false)
             val switchesSource = repo.neteaseAutoSourceSwitchFlow.collectAsStateWithLifecycle(initialValue = false)
             val fallsBackToLocal = repo.neteaseLocalSourceFallbackFlow.collectAsStateWithLifecycle(initialValue = false)
+            val localOnly = repo.localOnlyModeFlow.collectAsStateWithLifecycle(initialValue = false)
             return remember(repo) {
-                StartupPlaybackChoices(repo, scope, layout, fontScales, immersive, switchesSource, fallsBackToLocal)
+                StartupPlaybackChoices(repo, scope, layout, fontScales, immersive, switchesSource, fallsBackToLocal, localOnly)
             }
         }
     }

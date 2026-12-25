@@ -52,6 +52,9 @@ class SettingsHomeStartPresentationTest {
         assertEquals("explore", effectiveSettingsStartDestination("home", false))
         assertEquals("home", effectiveSettingsStartDestination("home", true))
         assertEquals("library", effectiveSettingsStartDestination("library", false))
+        assertEquals("library", effectiveSettingsStartDestination("home", false, exploreAvailable = false))
+        assertEquals("library", effectiveSettingsStartDestination("explore", false, exploreAvailable = false))
+        assertEquals("settings", effectiveSettingsStartDestination("settings", false, exploreAvailable = false))
     }
 
     @Test

@@ -204,7 +204,7 @@ fun Preferences.toBootstrapSettingsSnapshot(): BootstrapSettingsSnapshot {
         bypassProxy = this[SettingsKeys.BYPASS_PROXY] ?: true,
         proxyEndpoint = valueOf(AutoSettingsSchema.network.proxyEndpoint),
         dohEndpoint = valueOf(AutoSettingsSchema.network.dohEndpoint),
-        youtubeEnabled = this[SettingsKeys.YOUTUBE_ENABLED] ?: true,
+        youtubeEnabled = (this[SettingsKeys.YOUTUBE_ENABLED] ?: true) && this[SettingsKeys.LOCAL_ONLY_MODE] != true,
         preferHighRefreshRate = valueOf(AutoSettingsSchema.general.preferHighRefreshRate),
         downloadDirectoryUri = this[SettingsKeys.DOWNLOAD_DIRECTORY_URI],
         downloadDirectoryLabel = this[SettingsKeys.DOWNLOAD_DIRECTORY_LABEL],

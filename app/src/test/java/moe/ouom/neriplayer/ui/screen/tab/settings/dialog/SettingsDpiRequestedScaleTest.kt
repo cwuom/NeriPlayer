@@ -154,6 +154,7 @@ class SettingsDpiRequestedScaleTest {
                             showDefaultStartDestinationDialog = false,
                             onShowDefaultStartDestinationDialogChange = {},
                             homeStartAvailable = true,
+                            exploreStartAvailable = true,
                             effectiveDefaultStartDestination = "home",
                             onDefaultStartDestinationChange = {},
                             showColorPickerDialog = false,

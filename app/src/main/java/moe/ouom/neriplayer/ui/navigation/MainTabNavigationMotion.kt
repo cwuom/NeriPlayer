@@ -533,14 +533,23 @@ private fun debugNavigationDurationMs(direction: Int): Int {
     }
 }
 
+/** 只听本地音乐时没有探索页，桌面快捷方式之类要去探索的都改去 [fallback] */
+internal fun shownMainTabRoute(route: String, showExploreTab: Boolean, fallback: String): String =
+    if (route == Destinations.Explore.route && !showExploreTab) fallback else route
+
 internal fun resolveMainStartDestination(
     preferredRoute: String?,
     showHomeTab: Boolean,
-    devModeEnabled: Boolean
+    devModeEnabled: Boolean,
+    showExploreTab: Boolean = true
 ): String {
-    val fallback = if (showHomeTab) Destinations.Home.route else Destinations.Explore.route
+    val fallback = when {
+        showHomeTab -> Destinations.Home.route
+        showExploreTab -> Destinations.Explore.route
+        else -> Destinations.Library.route
+    }
     return when (preferredRoute) {
-        Destinations.Explore.route,
+        Destinations.Explore.route -> if (showExploreTab) preferredRoute else fallback
         Destinations.Library.route,
         Destinations.Settings.route -> preferredRoute
         Destinations.Home.route -> if (showHomeTab) Destinations.Home.route else fallback

@@ -59,10 +59,14 @@ internal fun resolveAppNavigationVisibility(
     return AppNavigationVisibility(destination, currentRoute, routes, owners)
 }
 
-internal fun appMainTabItems(showHomeTab: Boolean, devModeEnabled: Boolean): List<Pair<Destinations, ImageVector>> =
+internal fun appMainTabItems(
+    showHomeTab: Boolean,
+    devModeEnabled: Boolean,
+    showExploreTab: Boolean = true
+): List<Pair<Destinations, ImageVector>> =
     buildList {
         if (showHomeTab) add(Destinations.Home to Icons.Outlined.Home)
-        add(Destinations.Explore to Icons.Outlined.Search)
+        if (showExploreTab) add(Destinations.Explore to Icons.Outlined.Search)
         add(Destinations.Library to Icons.Outlined.LibraryMusic)
         add(Destinations.Settings to Icons.Outlined.Settings)
         if (devModeEnabled) add(Destinations.Debug to Icons.Outlined.BugReport)

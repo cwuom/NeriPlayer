@@ -30,22 +30,28 @@ internal fun startupHomeAvailability(
 internal fun resolvedStartupGraphRoute(
     preferredRoute: String?,
     homeAvailable: Boolean?,
-    devModeEnabled: Boolean
+    devModeEnabled: Boolean,
+    exploreAvailable: Boolean? = true
 ): String? {
     if (preferredRoute == null) return null
-    val route = resolveMainStartDestination(preferredRoute, homeAvailable != false, devModeEnabled)
-    return route.takeUnless { it == Destinations.Home.route && homeAvailable == null }
+    val route = resolveMainStartDestination(
+        preferredRoute, homeAvailable != false, devModeEnabled, exploreAvailable != false
+    )
+    return route.takeUnless {
+        it == Destinations.Home.route && homeAvailable == null || it == Destinations.Explore.route && exploreAvailable == null
+    }
 }
 
 @Composable
 internal fun rememberStartupGraphRoute(
     preferredRoute: String?,
     homeAvailable: Boolean?,
-    devModeEnabled: Boolean
+    devModeEnabled: Boolean,
+    exploreAvailable: Boolean? = true
 ): String? {
     var savedRoute by rememberSaveable { mutableStateOf<String?>(null) }
     savedRoute?.let { return it }
-    val route = resolvedStartupGraphRoute(preferredRoute, homeAvailable, devModeEnabled) ?: return null
+    val route = resolvedStartupGraphRoute(preferredRoute, homeAvailable, devModeEnabled, exploreAvailable) ?: return null
     SideEffect { savedRoute = route }
     return route
 }
@@ -57,10 +63,11 @@ internal fun rememberStartupNavigationRoutes(
     configured: String?,
     snapshot: StartDestinationSnapshot?,
     homeAvailable: Boolean?,
-    devModeEnabled: Boolean
+    devModeEnabled: Boolean,
+    exploreAvailable: Boolean? = true
 ): StartupNavigationRoutes? {
     val preferred = configured ?: snapshot?.startDestination
-    val root = rememberStartupGraphRoute(preferred, homeAvailable, devModeEnabled) ?: return null
+    val root = rememberStartupGraphRoute(preferred, homeAvailable, devModeEnabled, exploreAvailable) ?: return null
     return StartupNavigationRoutes(root, preferred ?: root)
 }
 
@@ -71,7 +78,8 @@ internal fun AppStartupDestinationEffect(
     showHomeTab: Boolean,
     effectiveStartDestination: String,
     defaultStartDestination: String?,
-    navHostStartDestination: String
+    navHostStartDestination: String,
+    showExploreTab: Boolean = true
 ) {
     var awaitingPersistedStartDestination by rememberSaveable {
         mutableStateOf(defaultStartDestination == null)
@@ -82,7 +90,8 @@ internal fun AppStartupDestinationEffect(
         effectiveStartDestination = effectiveStartDestination,
         defaultStartDestination = defaultStartDestination,
         navHostStartDestination = navHostStartDestination,
-        awaitingPersistedStartDestination = awaitingPersistedStartDestination
+        awaitingPersistedStartDestination = awaitingPersistedStartDestination,
+        showExploreTab = showExploreTab
     )
     AppStartupDestinationNavigationEffect(
         AppStartupDestinationNavigationOwner(navController, input) {
@@ -97,8 +106,13 @@ internal data class AppStartupDestinationInput(
     val effectiveStartDestination: String,
     val defaultStartDestination: String?,
     val navHostStartDestination: String,
-    val awaitingPersistedStartDestination: Boolean
-)
+    val awaitingPersistedStartDestination: Boolean,
+    val showExploreTab: Boolean = true
+) {
+    val currentTabHidden: Boolean
+        get() = !showHomeTab && currentRoute == Destinations.Home.route ||
+            !showExploreTab && currentRoute == Destinations.Explore.route
+}
 
 internal data class AppStartupDestinationDecision(
     val route: String?,
@@ -118,8 +132,7 @@ internal fun appStartupDestinationDecision(input: AppStartupDestinationInput): A
     )
     val route = when {
         shouldApplyPersistedRoute -> resolvedPersistedRoute
-        !input.showHomeTab && input.currentRoute == Destinations.Home.route ->
-            input.effectiveStartDestination
+        input.currentTabHidden -> input.effectiveStartDestination
         else -> null
     }
     return AppStartupDestinationDecision(

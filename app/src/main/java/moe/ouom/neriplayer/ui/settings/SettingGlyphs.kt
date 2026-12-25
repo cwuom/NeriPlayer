@@ -77,6 +77,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -173,6 +174,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "app_update_delta_enabled" -> g(Icons.Rounded.Compress, Teal)
     "internationalization_enabled", "content_region" -> g(Icons.Rounded.Language, Teal)
     "language" -> g(Icons.Rounded.Translate, Blue)
+    "local_only_mode" -> g(Icons.Rounded.PhoneAndroid, Blue)
     "youtube_enabled" -> g(Icons.Rounded.SmartDisplay, Red)
     "bili_skip_segment_prompt_enabled" -> g(Icons.Rounded.FastForward, Pink)
     // theme

@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.tab.home.InternationalHomeKind
 import moe.ouom.neriplayer.ui.screen.tab.home.labelRes
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
@@ -39,8 +40,16 @@ internal fun isSettingsHomeStartAvailable(
 
 internal fun effectiveSettingsStartDestination(
     configured: String,
-    homeAvailable: Boolean
-): String = if (!homeAvailable && configured == "home") "explore" else configured
+    homeAvailable: Boolean,
+    exploreAvailable: Boolean = true
+): String {
+    val fallback = if (exploreAvailable) "explore" else "library"
+    return when (configured) {
+        "home" -> if (homeAvailable) configured else fallback
+        "explore" -> fallback
+        else -> configured
+    }
+}
 
 private val settingsStartDestinationLabels = mapOf(
     "explore" to AppR.string.nav_explore,
@@ -54,7 +63,8 @@ internal fun settingsStartDestinationLabelRes(destination: String): Int =
 internal data class SettingsHomeStartPresentation(
     val available: Boolean,
     val destination: String,
-    val destinationLabel: String
+    val destinationLabel: String,
+    val exploreAvailable: Boolean = true
 )
 
 @Composable
@@ -65,7 +75,8 @@ internal fun rememberSettingsHomeStartPresentation(
     international: Boolean,
     hasRecentUsage: Boolean
 ): SettingsHomeStartPresentation {
-    val available = isSettingsHomeStartAvailable(
+    val localOnly = rememberLocalOnlySetting() == true
+    val available = !localOnly && (isSettingsHomeStartAvailable(
         cards.showHomeTrendingCard,
         cards.showHomeRadarCard,
         cards.showHomeRecommendedCard,
@@ -74,11 +85,12 @@ internal fun rememberSettingsHomeStartPresentation(
         cards.showHomeBilibiliCard,
         showPodcast = cards.showHomePodcastCard,
         internationalLayout = cards.internationalLayout.takeIf { international }
-    ) || rememberHomeHeldByMods() == true
-    val destination = effectiveSettingsStartDestination(configuredDestination, available)
+    ) || rememberHomeHeldByMods() == true)
+    val destination = effectiveSettingsStartDestination(configuredDestination, available, exploreAvailable = !localOnly)
     return SettingsHomeStartPresentation(
         available = available,
         destination = destination,
-        destinationLabel = resources.getString(settingsStartDestinationLabelRes(destination))
+        destinationLabel = resources.getString(settingsStartDestinationLabelRes(destination)),
+        exploreAvailable = !localOnly
     )
 }

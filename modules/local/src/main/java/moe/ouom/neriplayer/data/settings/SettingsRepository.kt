@@ -35,6 +35,8 @@ import moe.ouom.neriplayer.platform.youtube.settings.YouTubePlaybackSourcePrefer
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.settings.appearance.AdvancedBlurQualityPreference
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
+import moe.ouom.neriplayer.data.settings.appearance.normalizeHex
+import moe.ouom.neriplayer.data.settings.appearance.parseColorPalette
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentBuildDimensity
 import moe.ouom.neriplayer.data.settings.appearance.isCurrentDeviceEntryLevelBlurDevice
@@ -887,8 +889,14 @@ class SettingsRepository(private val context: Context) {
     /** 旧版本只看系统语言 */
     private fun previouslyInternational(): Boolean = DeviceLocale.read(context).language != "zh"
 
+    val localOnlyModeFlow: Flow<Boolean> =
+        settingFlow(AutoSettingsSchema.general.localOnlyMode)
+
+    /** 只听本地音乐时 YouTube 一起关掉，用户自己的开关不动，退出后还是原来的样子 */
     val youtubeEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.youtubeEnabled)
+        combine(settingFlow(AutoSettingsSchema.general.youtubeEnabled), localOnlyModeFlow) { enabled, localOnly ->
+            enabled && !localOnly
+        }.distinctUntilChanged()
 
     suspend fun setUiStyle(value: UiStyle) {
         context.dataStore.edit { it[SettingsKeys.UI_STYLE] = value.storageValue }
@@ -1952,6 +1960,10 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
+    suspend fun setLocalOnlyMode(enabled: Boolean) {
+        setSetting(AutoSettingsSchema.general.localOnlyMode, enabled)
+    }
+
     suspend fun setYouTubeEnabled(enabled: Boolean) {
         setSetting(AutoSettingsSchema.general.youtubeEnabled, enabled)
     }
@@ -1980,19 +1992,4 @@ fun Preferences.toInternationalHomeLayout(): InternationalHomeLayout {
             InternationalHomeFeedKindIds.DEFAULT_ORDER
         )
     )
-}
-
-private val HEX_COLOR_REGEX = Regex("^[0-9A-F]{6}$")
-
-private fun normalizeHex(candidate: String): String? {
-    val normalized = candidate.trim().removePrefix("#").uppercase(Locale.ROOT)
-    return normalized.takeIf { HEX_COLOR_REGEX.matches(it) }
-}
-
-private fun parseColorPalette(raw: String?): List<String> {
-    if (raw.isNullOrBlank()) return ThemeDefaults.PRESET_COLORS
-    val parsed = raw.split(',')
-        .mapNotNull(::normalizeHex)
-        .distinct()
-    return parsed.ifEmpty { ThemeDefaults.PRESET_COLORS }
 }

@@ -97,6 +97,27 @@ class AppStartupDestinationDecisionTest {
     }
 
     @Test
+    fun hiddenExploreTabLeadsToTheLibrary() {
+        val onExplore = input(
+            currentRoute = Destinations.Explore.route,
+            defaultStartDestination = Destinations.Explore.route,
+            effectiveStartDestination = Destinations.Library.route,
+            awaiting = false,
+            showHomeTab = false
+        )
+        assertEquals(null, appStartupDestinationDecision(onExplore).route)
+        assertEquals(Destinations.Library.route, appStartupDestinationDecision(onExplore.copy(showExploreTab = false)).route)
+    }
+
+    @Test
+    fun savedExploreStartWaitsUntilItIsKnownToBeShown() {
+        assertEquals(null, resolvedStartupGraphRoute("explore", null, devModeEnabled = false, exploreAvailable = null))
+        assertEquals("explore", resolvedStartupGraphRoute("explore", null, devModeEnabled = false, exploreAvailable = true))
+        assertEquals("library", resolvedStartupGraphRoute("explore", false, devModeEnabled = false, exploreAvailable = false))
+        assertEquals("library", resolvedStartupGraphRoute("home", false, devModeEnabled = false, exploreAvailable = false))
+    }
+
+    @Test
     fun dispatchKeepsResolutionAndNavigationInTheSameDecision() {
         val events = mutableListOf<String>()
         AppStartupDestinationDecision(

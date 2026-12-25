@@ -14,6 +14,8 @@
     <string name="content_region_international">Другие страны</string>
     <string name="settings_youtube_enabled">Включить YouTube</string>
     <string name="settings_youtube_enabled_desc">Выключите, чтобы скрыть YouTube и не слать ему запросы</string>
+    <string name="settings_local_only_mode">Только локальная музыка</string>
+    <string name="settings_local_only_mode_desc">Остаются только «Медиатека» и «Настройки» и музыка на этом устройстве. «Главная», «Обзор», YouTube и вкладки других платформ скрыты, рекомендации не загружаются</string>
     <string name="home_netease_daily_songs">Подборка дня</string>
     <string name="home_netease_private_fm">Личное радио</string>
     <string name="home_daily_card_subtitle">Треков для вас: %1$d · обновление ежедневно в 6:00</string>

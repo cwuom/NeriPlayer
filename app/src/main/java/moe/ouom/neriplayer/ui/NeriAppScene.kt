@@ -139,7 +139,8 @@ internal fun NeriAppScene(
                 showHomeTab = showHomeTab,
                 effectiveStartDestination = effectiveStartDestination,
                 defaultStartDestination = prefs.defaultStartDestination,
-                navHostStartDestination = navHostStartDestination
+                navHostStartDestination = navHostStartDestination,
+                showExploreTab = bottomBarItems.any { (tab, _) -> tab == Destinations.Explore }
             )
 
             // 播放层退场结束前，底层重建的页面也不能抢走系统返回

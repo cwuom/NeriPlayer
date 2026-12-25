@@ -15,6 +15,8 @@
     <string name="content_region_international">海外</string>
     <string name="settings_youtube_enabled">启用 YouTube</string>
     <string name="settings_youtube_enabled_desc">关闭后隐藏 YouTube 并停止相关请求</string>
+    <string name="settings_local_only_mode">只听本地音乐</string>
+    <string name="settings_local_only_mode_desc">只保留媒体库和设置，播放这台设备上的音乐。首页、探索、YouTube 和各平台的媒体库标签都会隐藏，也不再加载推荐</string>
     <string name="home_netease_daily_songs">每日推荐</string>
     <string name="home_netease_private_fm">私人漫游</string>
     <string name="home_daily_card_subtitle">为你挑了 %1$d 首 · 每天 6:00 更新</string>

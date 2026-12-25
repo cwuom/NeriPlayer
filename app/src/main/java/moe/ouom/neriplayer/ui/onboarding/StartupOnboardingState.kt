@@ -106,7 +106,7 @@ internal class StartupOnboardingState(
             StartupStep.Motion -> motion.confirm()
             StartupStep.Privacy -> if (!consent.accepted) return consent.agree()
             StartupStep.Permissions -> if (permissions.warnBeforeLeaving()) return
-            StartupStep.Platforms -> if (nothingConnected.value) {
+            StartupStep.Platforms -> if (nothingConnected.value && !playback.localOnly) {
                 leavingUnconnectedTo = target
                 return
             }
