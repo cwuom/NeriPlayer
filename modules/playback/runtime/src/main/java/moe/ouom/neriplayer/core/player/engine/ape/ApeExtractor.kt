@@ -91,6 +91,9 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
     private var truncated = false
     private var decodedAny = false
 
+    /** 要播放的位置往后都解不出，已经回到第一帧接着找 */
+    private var wrapped = false
+
     /** 下一段 PCM 的位置；[from] 之前的是跳转后不需要的部分 */
     private var block = 0L
     private var from = 0L
@@ -103,8 +106,11 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
             return Extractor.RESULT_CONTINUE
         }
         if (truncated || frame == header.frameCount) {
-            if (!decodedAny) throw malformed("no frame can be decoded")
-            return Extractor.RESULT_END_OF_INPUT
+            if (decodedAny) return Extractor.RESULT_END_OF_INPUT
+            if (wrapped || header.frameOf(from) == 0) throw malformed("no frame can be decoded")
+            wrapped = true
+            openFrame(0)
+            return Extractor.RESULT_CONTINUE
         }
         val ahead = header.readStart(frame) + filled - input.position
         if (ahead !in 0..MAX_SKIP_BYTES) {
@@ -120,8 +126,13 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
 
     private fun startAt(first: Long) {
         from = first
-        frame = header.frameOf(first)
-        block = header.firstBlock(frame)
+        wrapped = false
+        openFrame(header.frameOf(first))
+    }
+
+    private fun openFrame(index: Int) {
+        frame = index
+        block = header.firstBlock(index)
         state = State.READING
         filled = 0
         truncated = false
@@ -153,7 +164,7 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
         if (state == State.DECODING) {
             val size = decoder.decode(pcm)
             if (size <= 0) return onDamaged()
-            val skippedDamage = !decodedAny && frame > header.frameOf(from)
+            val skippedDamage = !decodedAny && frame != header.frameOf(from)
             decodedAny = true
             if (skippedDamage) startAt(from) else emit(size / bytesPerBlock)
         } else {
@@ -174,8 +185,8 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
     }
 
     /**
-     * 坏掉的一帧用静音补齐，后面的照常播放。还没解出过任何一段时先不出静音，接着试后面的帧：
-     * 解得出就回到开头重来，全都解不出说明整个文件读不了，这时报错而不是放一整首静音。
+     * 坏掉的一帧用静音补齐，后面的照常播放。还没解出过任何一段时先不出静音，接着试后面的帧，再试前面的：
+     * 解得出就回到要播放的位置重来，全都解不出说明整个文件读不了，这时报错而不是放一整首静音。
      */
     private fun onDamaged() {
         NPLogger.w(TAG, "第 ${frame + 1}/${header.frameCount} 帧从 ${header.timeUs(block) / 1000} 毫秒起损坏: truncated=$truncated, playable=$decodedAny")

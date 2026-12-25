@@ -172,6 +172,25 @@ class ApeExtractorTest {
     }
 
     @Test
+    fun startingInADamagedEndIsSilentWhenAnEarlierFrameCanBePlayed() {
+        val playback = Playback(song, FakeDecoder(damaged = mapOf(2 to 0, 3 to 0)))
+        playback.step()
+        playback.seek(2_500_000L)
+        playback.finish()
+        assertEquals(List(10_000) { 0 }, playback.output.blocks())
+        assertEquals(2_500_000L, playback.output.samples.first().timeUs)
+    }
+
+    @Test
+    fun startingLateInAFileThatCannotBeDecodedIsReportedToo() {
+        val playback = Playback(song, FakeDecoder(damaged = (0..3).associateWith { 0 }))
+        playback.step()
+        playback.seek(2_500_000L)
+        assertThrows(ParserException::class.java) { playback.finish() }
+        assertTrue(playback.output.samples.isEmpty())
+    }
+
+    @Test
     fun aFileThatWasCutOffPlaysUpToTheCut() {
         val bytes = song.bytes()
         val playback = Playback(bytes.copyOf(76 + 16 + 44 + 4_001 + 1_500), FakeDecoder(damaged = mapOf(1 to 4_608)))
