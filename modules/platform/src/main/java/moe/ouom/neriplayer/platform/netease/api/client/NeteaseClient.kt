@@ -31,10 +31,16 @@ import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddT
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseFollowedArtistsParams
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobble
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SONG_ALREADY_LIKED_CODE
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobbleIdentity
+import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseDesktopLikeRequest
+import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseDesktopLikeRefused
+import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseLikeAnswered
 import moe.ouom.neriplayer.common.json.JsonUtil.jsonQuote
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
+import moe.ouom.neriplayer.network.http.isConnectionNeverMade
 import moe.ouom.neriplayer.network.http.isTransientHttp2StreamReset
 import moe.ouom.neriplayer.common.io.readBytesLimited
 import kotlinx.coroutines.Dispatchers
@@ -86,9 +92,14 @@ private const val PRIVATE_PLAYLIST = "10"
 
 class NeteaseClient internal constructor(
     private val commentCheckToken: suspend () -> String,
-    private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore()
+    private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore(),
+    private val deviceName: () -> String = { NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME }
 ) {
-    constructor(commentCheckToken: suspend () -> String) : this(commentCheckToken, NeteaseRequestSessionStore())
+    /** [deviceName] 要和听歌打卡传的一致，网易云才会把两者当作同一台设备 */
+    constructor(
+        deviceName: () -> String = { NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME },
+        commentCheckToken: suspend () -> String
+    ) : this(commentCheckToken, NeteaseRequestSessionStore(), deviceName)
 
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
@@ -969,7 +980,11 @@ class NeteaseClient internal constructor(
         }
 
         fun setLiked(songId: Long, liked: Boolean) {
-            validate { writeFavorite("/radio/like", buildSongLikeParams(songId, liked)) }
+            validate {
+                val response = JSONObject(requestSongLike(session, buildSongLikeParams(songId, liked), once))
+                val alreadyLiked = liked && response.optInt("code") == NETEASE_SONG_ALREADY_LIKED_CODE
+                if (!alreadyLiked) requireFavoriteSaved(response)
+            }
         }
 
         fun setPlaylistSubscribed(playlistId: Long, subscribed: Boolean) {
@@ -989,8 +1004,10 @@ class NeteaseClient internal constructor(
             validate { writeFavorite("/playlist/manipulate/tracks", params) }
         }
 
-        private fun writeFavorite(path: String, params: Map<String, Any>): JSONObject {
-            val response = JSONObject(requestFavoriteEndpoint(session, path, params, once))
+        private fun writeFavorite(path: String, params: Map<String, Any>): JSONObject =
+            requireFavoriteSaved(JSONObject(requestFavoriteEndpoint(session, path, params, once)))
+
+        private fun requireFavoriteSaved(response: JSONObject): JSONObject {
             if (response.optInt("code") != 200) {
                 throw neteaseApiFailureOrNull(response) ?: IOException("NetEase favorite response has no code")
             }
@@ -1023,21 +1040,55 @@ class NeteaseClient internal constructor(
 
     internal fun createSongLiker(once: Boolean = false): (Long) -> String {
         val session = sessionStore.currentSession()
+        // 发出去却没拿到答复的歌曲可能已经写进去了，再试时不能走网页端
+        val answered = mutableMapOf<Long, Boolean>()
         return { songId ->
             if (!session.hasLogin() || sessionStore.currentSession() !== session) {
                 "{\"code\":301}"
             } else {
-                requestForSession(
-                    session = session,
-                    url = "https://music.163.com/weapi/radio/like",
-                    params = buildSongLikeParams(songId),
-                    mode = CryptoMode.WEAPI,
-                    method = "POST",
-                    usePersistedCookies = true,
-                    once = once
-                )
+                val webAllowed = answered[songId] != false
+                answered[songId] = false
+                requestSongLike(session, buildSongLikeParams(songId), once, webAllowed).also {
+                    answered[songId] = isNeteaseLikeAnswered(it)
+                }
             }
         }
+    }
+
+    /**
+     * 先走桌面端接口，它不认或连不上时再用原来的网页端接口。
+     * 已经喜欢过的歌曲在桌面端再发一次只会回 502，在网页端被拒绝却会一起取消，所以可能写进去过的歌曲
+     * 要把 [webAllowed] 设为 false。
+     */
+    private fun requestSongLike(
+        session: NeteaseRequestSession,
+        params: Map<String, Any>,
+        once: Boolean,
+        webAllowed: Boolean = true
+    ): String {
+        val identity = NeteaseScrobbleIdentity(
+            musicU = session.persistedCookiesSnapshot()["MUSIC_U"].orEmpty(),
+            sessionCookies = session.requestCookiesForUrl(neteaseMainUrl),
+            deviceName = deviceName()
+        )
+        val request = buildNeteaseDesktopLikeRequest(identity, params, System.currentTimeMillis())
+        // 会话的 CookieJar 会混进网页端的 os=pc / appver，和加密正文里的身份对不上
+        // Cookie 是手工放进请求头的，跟着重定向走会把登录凭据带到别的地址
+        val client = (if (once) session.onceClient else session.okHttpClient).newBuilder()
+            .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
+        val response = try {
+            client.newCall(request).execute().use { answer ->
+                if (webAllowed && isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
+            }
+        } catch (error: IOException) {
+            if (!webAllowed || !error.isConnectionNeverMade()) throw error
+            null
+        }
+        if (response != null && !(webAllowed && isNeteaseDesktopLikeRefused(response))) return response
+        // 等待期间可能换了账号，不能再往原来的账号写一次
+        check(sessionStore.currentSession() === session) { "NetEase account changed" }
+        NPLogger.i("NERI-NeteaseClient", "Desktop like not accepted, trying the web endpoint")
+        return requestFavoriteEndpoint(session, "/radio/like", params, once)
     }
 
     private fun buildSongLikeParams(

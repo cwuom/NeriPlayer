@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SONG_ALREADY_LIKED_CODE
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.LinkedHashSet
 
@@ -200,6 +201,7 @@ internal fun addNeteaseLikedSong(
     } else {
         raw
     }
+    if (parseNeteaseCode(response) == NETEASE_SONG_ALREADY_LIKED_CODE) return NeteasePlaylistAddOutcome.Ok
     val outcome = parseNeteasePlaylistAddOutcome(response)
     if (outcome != NeteasePlaylistAddOutcome.Ok) {
         NPLogger.w("LocalPlaylistRepo", "likeSong returned $outcome for songId=$songId")

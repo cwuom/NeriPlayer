@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.network.http
 
+import java.net.ConnectException
+import java.net.UnknownHostException
 import java.util.Collections
 import java.util.IdentityHashMap
 
@@ -16,6 +18,13 @@ fun Throwable.isTransientHttp2StreamReset(): Boolean {
     }
     return false
 }
+
+/**
+ * 一次也没连上，请求没有发出去，换个地址再发不会重复。
+ * OkHttp 自动重连过的话，之前那次失败记在 suppressed 里，那次可能已经发出去了。
+ */
+fun Throwable.isConnectionNeverMade(): Boolean =
+    (listOf(this) + suppressed).all { it is UnknownHostException || it is ConnectException }
 
 private fun Throwable.matchesTransientHttp2StreamReset(): Boolean {
     val message = message.orEmpty()

@@ -150,6 +150,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeInnertubeHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.shouldApplyYouTubeRequestAuth
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureDisabledException
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
+import moe.ouom.neriplayer.common.device.deviceDisplayName
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.comments.CommentMemoryCache
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
@@ -508,7 +509,7 @@ object AppContainer {
 
     // 网络客户端
     val neteaseClient by lazy {
-        NeteaseClient {
+        NeteaseClient(deviceName = { deviceDisplayName(applicationContext) }) {
             NeteaseYdDeviceTokenProvider(applicationContext)
                 .getCommentToken()
         }.also { client ->
