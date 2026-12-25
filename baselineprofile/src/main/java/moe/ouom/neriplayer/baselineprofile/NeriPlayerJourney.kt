@@ -107,9 +107,10 @@ internal fun MacrobenchmarkScope.browseMainTabs() {
 
 /** 依次打开几个设置页并上下滑动。 */
 internal fun MacrobenchmarkScope.browseSettingsPages() {
-    val settings = device.findObject(By.desc(navigationLabels[3])) ?: error("settings tab not found")
-    settings.click()
+    // 选中的标签只剩文字、没有描述，找不到说明已经停在设置页
+    device.findObject(By.desc(navigationLabels[3]))?.click()
     device.waitForIdle()
+    var opened = 0
     settingsPageLabels.forEach { label ->
         // 入口可能在首屏之外或随版本调整，找不到就跳过
         val entry = device.findObject(By.text(label)) ?: return@forEach
@@ -120,7 +121,9 @@ internal fun MacrobenchmarkScope.browseSettingsPages() {
         device.pressBack()
         check(device.wait(Until.hasObject(By.text(label)), UI_TIMEOUT_MS)) { "settings home did not return" }
         device.waitForIdle()
+        opened++
     }
+    check(opened > 0) { "no settings page could be opened" }
 }
 
 /** 停在歌单里滑动并连着切歌：列表行、迷你播放器和换歌后的主题取色都在这条路径上。 */
