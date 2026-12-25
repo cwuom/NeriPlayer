@@ -109,7 +109,8 @@ internal fun AppMainTabRoute(
             onOpenYouTubePlaylist = detail::navigateToYouTubeMusicPlaylist,
             onOpenYouTubeCreator = detail::navigateToYouTubeMusicCreator,
             onBiliUploaderClick = detail::navigateToBiliUploader,
-            offlineMode = offlineMode,
+            // 和首页一样，收起后留在后面的搜索框不能又自己搜起来
+            offlineMode = offlineMode || !home.showExploreTab,
             onSongClick = playback::playSongsAndOpenNowPlaying,
             onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
             neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,
