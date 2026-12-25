@@ -55,11 +55,13 @@ class NeteaseFavoriteSync(
     private data class Snapshot(
         val session: NeteaseClient.FavoriteSession,
         val account: Long,
-        val ids: Set<Long>
-    )
-
-    // 每次打开的 FavoriteSession 都是新对象，按账号记录才能在多次同步之间生效
-    private data class AccountSongs(val account: Long, val ids: Set<Long>)
+        val ids: Set<Long>,
+        // 网易云已接受、但 ids 里还没读到的歌曲：红心照常亮着，但不能当作云端已有
+        val pending: Set<Long> = emptySet()
+    ) {
+        val visibleIds: Set<Long>
+            get() = ids + pending
+    }
 
     private data class SkippedRequests(val account: Long, val requests: NeteaseFavoriteChanges)
 
@@ -68,12 +70,13 @@ class NeteaseFavoriteSync(
     // 每次回到前台都会自动同步，没有成功过的请求只在手动同步时重试；由 mutex 保护
     private var skippedRequests: SkippedRequests? = null
 
-    // 网易云已接受、但还没在云端收藏里读到的歌曲，留给之后的同步确认；由 mutex 保护
-    private var acceptedSongs: AccountSongs? = null
+    // 网易云已接受、但还没在云端收藏里读到的歌曲，留给之后的同步确认；由 mutex 保护。
+    // 每次打开的 FavoriteSession 都是新对象，按账号记录才能在多次同步之间生效
+    private val acceptedSongs = mutableMapOf<Long, Set<Long>>()
     private val snapshot = MutableStateFlow<Snapshot?>(null)
 
     val favorites = snapshot.map {
-        it?.takeIf { value -> value.session.isCurrent }?.let { value -> FavoriteState(value.account, value.ids) }
+        it?.takeIf { value -> value.session.isCurrent }?.let { value -> FavoriteState(value.account, value.visibleIds) }
     }
 
     fun invalidateAccount() {
@@ -85,7 +88,7 @@ class NeteaseFavoriteSync(
             if (settings.favoriteTargetFlow.first() != target) {
                 settings.setFavoriteTarget(target)
                 snapshot.value = null
-                acceptedSongs = null
+                acceptedSongs.clear()
             }
         }
     }
@@ -94,9 +97,7 @@ class NeteaseFavoriteSync(
     suspend fun refresh(retrySkipped: Boolean = false): NeteaseFavoriteSyncResult =
         perform<NeteaseFavoriteSyncResult>({ NeteaseFavoriteSyncResult.Failed }) {
             val target = settings.favoriteTargetFlow.first()
-            if (target == FavoriteTarget.LOCAL) return@perform NeteaseFavoriteSyncResult.Synced()
-            val current = loadSnapshot()
-            if (target == FavoriteTarget.BOTH) reconcile(current, retrySkipped) else NeteaseFavoriteSyncResult.Synced()
+            if (target == FavoriteTarget.LOCAL) NeteaseFavoriteSyncResult.Synced() else synchronize(target, retrySkipped)
         }
 
     suspend fun setLiked(
@@ -116,10 +117,7 @@ class NeteaseFavoriteSync(
         if (repository != null && shared != null && !like && id in localSongs(repository)) {
             settings.setSharedNeteaseFavoriteIds(current.account, shared + id)
         }
-        if ((id in current.ids) != like) {
-            writeLiked(current, id, like)
-            publish(current.copy(ids = if (like) current.ids + id else current.ids - id))
-        }
+        if ((id in current.visibleIds) != like) publish(writeLiked(current, id, like))
         skippedRequests = skippedRequests?.let {
             it.copy(requests = it.requests.withoutRequestsIn(it.requests.requestsFor(setOf(id))))
         }
@@ -129,17 +127,21 @@ class NeteaseFavoriteSync(
             val savedLocally = id in localSongs(repository).keys
             check(savedLocally == like) { "Could not update local favorite" }
             // 没有在云端收藏里确认过的歌曲不能记为两边共有，否则下次同步读不到它时会删掉本地收藏
-            val confirmed = like && id !in acceptedSongs.idsFor(current.account)
+            val confirmed = like && id !in acceptedIds(current.account)
             settings.setSharedNeteaseFavoriteIds(current.account, if (confirmed) shared + id else shared - id)
         }
         NeteaseFavoriteWriteResult.Saved
     }
 
-    private suspend fun writeLiked(current: Snapshot, id: Long, like: Boolean) {
+    private suspend fun writeLiked(current: Snapshot, id: Long, like: Boolean): Snapshot {
         val unconfirmed = like && likeSong(client(), current.session, id)
         if (!like) current.session.setLiked(id, false)
-        val accepted = acceptedSongs.idsFor(current.account)
-        acceptedSongs = AccountSongs(current.account, if (unconfirmed) accepted + id else accepted - id)
+        fun Set<Long>.withSong(included: Boolean) = if (included) this + id else this - id
+        acceptedSongs[current.account] = acceptedIds(current.account).withSong(unconfirmed)
+        return current.copy(
+            ids = current.ids.withSong(like && !unconfirmed),
+            pending = current.pending.withSong(unconfirmed)
+        )
     }
 
     private suspend fun <T> perform(onFailure: (Exception) -> T, action: suspend () -> T): T = withContext(Dispatchers.IO) {
@@ -162,15 +164,22 @@ class NeteaseFavoriteSync(
             return checkNotNull(active?.takeIf { it.account == expectedAccount })
         }
         if (active != null) return active
-        val loaded = loadSnapshot()
-        if (target == FavoriteTarget.BOTH) reconcile(loaded, retrySkipped = false)
-        return checkNotNull(snapshot.value?.takeIf { it.session.isCurrent && it.account == loaded.account })
+        synchronize(target, retrySkipped = false)
+        return checkNotNull(snapshot.value?.takeIf { it.session.isCurrent })
+    }
+
+    private suspend fun synchronize(target: FavoriteTarget, retrySkipped: Boolean): NeteaseFavoriteSyncResult.Synced {
+        val current = loadSnapshot()
+        if (target == FavoriteTarget.BOTH) return reconcile(current, retrySkipped)
+        takeConfirmed(current)
+        return NeteaseFavoriteSyncResult.Synced()
     }
 
     private fun loadSnapshot(): Snapshot {
         val session = client().openFavoriteSession() ?: error("NetEase login required")
         val account = session.accountId()
-        return Snapshot(session, account, session.likedIds(account)).also(::publish)
+        val ids = session.likedIds(account)
+        return Snapshot(session, account, ids, pending = acceptedIds(account) - ids).also(::publish)
     }
 
     private fun publish(value: Snapshot) {
@@ -191,10 +200,8 @@ class NeteaseFavoriteSync(
         val repository = requireLocalFavorites()
         val local = localSongs(repository)
         val shared = settings.sharedNeteaseFavoriteIds(current.account).toMutableSet()
-        val accepted = acceptedSongs.idsFor(current.account)
         // 已接受的歌曲在云端出现后算两边共有，这样期间在本地取消的收藏才会同步到网易云
-        shared += accepted intersect current.ids
-        acceptedSongs = AccountSongs(current.account, accepted - current.ids)
+        shared += takeConfirmed(current)
         val planned = planNeteaseFavoriteChanges(local.keys, current.ids, shared)
         val ignored = skippedRequests?.takeIf { !retrySkipped && it.account == current.account }?.requests
         val changes = if (ignored == null) planned else planned.withoutRequestsIn(ignored)
@@ -244,8 +251,9 @@ class NeteaseFavoriteSync(
             skippedRequests = SkippedRequests(current.account, planned.requestsFor(stillIgnored + report.skipped))
             withContext(NonCancellable) {
                 if (current.session.isCurrent) {
-                    publish(current.copy(ids = remote.toSet()))
                     val localIds = localSongs(repository).keys
+                    val pending = acceptedIds(current.account) intersect (localIds - remote)
+                    publish(current.copy(ids = remote.toSet(), pending = pending))
                     val confirmed = (shared intersect (localIds + remote)) + (localIds intersect remote)
                     settings.setSharedNeteaseFavoriteIds(current.account, confirmed)
                 }
@@ -271,13 +279,13 @@ class NeteaseFavoriteSync(
         val result = checkNotNull(addLikedSongs(client(), current.session, ids.toList())) {
             "NetEase liked playlist unavailable"
         }
-        val accepted = acceptedSongs.idsFor(current.account) + result.addedIds
-        acceptedSongs = AccountSongs(current.account, accepted)
+        val accepted = acceptedIds(current.account) + result.addedIds
+        acceptedSongs[current.account] = accepted
         check(result.rejections.values.none { it.code in NETEASE_LOGIN_REQUIRED_CODES }) { "NetEase login required" }
         // 以重新读到的收藏为准：没生效的歌曲一旦记为两边共有，下次同步会把本地收藏当成已取消而删掉
         val confirmed = ids intersect current.session.likedIds(current.account)
         remote += confirmed
-        acceptedSongs = AccountSongs(current.account, accepted - confirmed)
+        acceptedSongs[current.account] = accepted - confirmed
         report.recordAdded(ids, confirmed, result)
         val (lost, throttled) = result.interruptions.entries.partition { it.value.isNetworkFailure }
         // 响应丢失但云端已保存的歌曲不算失败
@@ -287,6 +295,12 @@ class NeteaseFavoriteSync(
         return throttled.isNotEmpty()
     }
 
-    private fun AccountSongs?.idsFor(account: Long): Set<Long> =
-        this?.takeIf { it.account == account }?.ids.orEmpty()
+    private fun acceptedIds(account: Long): Set<Long> = acceptedSongs[account].orEmpty()
+
+    /** 取出待确认歌曲里这次已经在云端读到的，之后不再等待它们 */
+    private fun takeConfirmed(current: Snapshot): Set<Long> {
+        val accepted = acceptedIds(current.account)
+        acceptedSongs[current.account] = accepted - current.ids
+        return accepted intersect current.ids
+    }
 }

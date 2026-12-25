@@ -36,11 +36,16 @@ suspend fun likeNeteaseSong(
     NPLogger.i("NeteaseSongLike", "Like needs web verification, adding to the liked playlist: song=$songId")
     val playlistId = resolveLikedNeteasePlaylistId(client) ?: throw rejected
     val addVerified = client.createVerifiedPlaylistAdder(playlistId, once) ?: throw rejected
-    // 添加请求绑定创建它时登录的账号，之后换号会自行拒绝，所以只需在这里确认一次
-    check(session.isCurrent) { "NetEase account changed" }
-    requireAdded(JSONObject(addVerified(listOf(songId)) ?: throw rejected))
+    // 添加请求绑定的是创建它时登录的账号，要确认和这次收藏是同一个
+    session.requireCurrent()
+    val response = addVerified(listOf(songId)) ?: throw rejected
+    // 等待响应时换了账号，歌曲进的是原来的账号，不能当作现在的账号收藏成功
+    session.requireCurrent()
+    requireAdded(JSONObject(response))
     return true
 }
+
+private fun NeteaseClient.FavoriteSession.requireCurrent() = check(isCurrent) { "NetEase account changed" }
 
 private fun requireAdded(response: JSONObject) {
     val code = response.optInt("code")

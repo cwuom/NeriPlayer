@@ -22,6 +22,7 @@ class NeteaseSongLikeTest {
     private val needsVerification = """{"code":524,"message":"当前环境异常，已取消喜欢"}"""
     private val answers = mutableMapOf(like to needsVerification, add to """{"code":200}""")
     private val requests = mutableListOf<String>()
+    private var whileAdding: () -> Unit = {}
     private var tokenCalls = 0
     private var token: () -> String = { "test-check-token" }
     private var likedPlaylist: () -> String = { """{"code":200,"playlistId":91}""" }
@@ -91,11 +92,19 @@ class NeteaseSongLikeTest {
     @Test
     fun `nothing is added after the account changed`() {
         token = { signIn(client, "other-account"); "test-check-token" }
-        assertRefused(301, null)
+        assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
 
         likedPlaylist = { signIn(client, "third-account"); """{"code":200,"playlistId":91}""" }
         assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
         assertEquals(listOf(like, like), requests)
+    }
+
+    @Test
+    fun `an answer that arrives after the account changed is not a success`() {
+        whileAdding = { signIn(client, "other-account") }
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
+        assertEquals(listOf(like, add), requests)
     }
 
     private suspend fun like(songId: Long): Boolean =
@@ -113,6 +122,7 @@ class NeteaseSongLikeTest {
         session.setOkHttpClientForTest(session.okHttpClient.newBuilder().addInterceptor { chain ->
             val path = chain.request().url.encodedPath
             requests += path
+            if (path == add) whileAdding()
             Response.Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)

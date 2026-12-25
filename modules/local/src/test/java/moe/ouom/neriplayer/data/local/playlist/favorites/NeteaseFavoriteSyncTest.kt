@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.playlist.favorites
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -33,6 +34,7 @@ class NeteaseFavoriteSyncTest {
     }
     private var unlike: (Long) -> Unit = { remote -= it }
     private var readRemote: () -> Set<Long> = { remote.toSet() }
+    private var account = 9L
 
     /** 返回 true 表示改走了加歌单，云端收藏里还没确认 */
     private var like: (Long) -> Boolean = { id -> !remote.add(id) }
@@ -322,11 +324,66 @@ class NeteaseFavoriteSyncTest {
         assertEquals(emptySet<Long>(), shared)
         sync.refresh()
         assertEquals("NetEase still does not show it", setOf(1L), localIds())
+        assertEquals("the heart stays lit", setOf(1L), sync.favorites.first()?.ids)
 
         remote += 1L
         sync.refresh()
         assertEquals(setOf(1L), localIds())
         assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `tapping a like NetEase does not show yet takes it back`() = runBlocking {
+        for (target in listOf(FavoriteTarget.NETEASE, FavoriteTarget.BOTH)) {
+            setLocal()
+            unlikeRequests.clear()
+            like = { true }
+            add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+            val sync = sync(target)
+            sync.setLiked(song(1L), like = true, expectedAccount = null)
+            sync.refresh()
+            assertEquals(setOf(1L), sync.favorites.first()?.ids)
+
+            sync.setLiked(song(1L), like = false, expectedAccount = 9L)
+
+            assertEquals(listOf(1L), unlikeRequests)
+            assertEquals(emptySet<Long>(), sync.favorites.first()?.ids)
+            assertEquals(emptySet<Long>(), localIds())
+        }
+    }
+
+    @Test
+    fun `a like seen once is not kept lit after it was removed elsewhere`() = runBlocking {
+        setLocal()
+        like = { true }
+        val sync = sync(FavoriteTarget.NETEASE)
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+        remote += 1L
+        sync.refresh()
+        assertEquals(setOf(1L), sync.favorites.first()?.ids)
+
+        remote -= 1L
+        sync.refresh()
+
+        assertEquals(emptySet<Long>(), sync.favorites.first()?.ids)
+    }
+
+    @Test
+    fun `syncing another account keeps the likes the first one is waiting for`() = runBlocking {
+        setLocal()
+        like = { true }
+        val sync = sync()
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+        setLocal()
+        account = 8L
+        sync.refresh()
+
+        account = 9L
+        remote += 1L
+        sync.refresh()
+
+        assertEquals("taken back on this device meanwhile", listOf(1L), unlikeRequests)
+        assertEquals(emptySet<Long>(), localIds())
     }
 
     @Test
@@ -406,7 +463,7 @@ class NeteaseFavoriteSyncTest {
         mock(NeteaseClient.FavoriteSession::class.java) { call ->
             when (call.method.name) {
                 "isCurrent" -> true
-                "accountId" -> 9L
+                "accountId" -> account
                 "likedIds" -> readRemote()
                 "setLiked" -> {
                     val id = call.getArgument<Long>(0)
