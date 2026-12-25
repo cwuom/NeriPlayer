@@ -125,7 +125,9 @@ import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLrcExporter
 import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
+import moe.ouom.neriplayer.ui.component.lyrics.rememberAttachedLyricLrcExporter
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
@@ -338,6 +340,9 @@ fun LyricsScreen(
         }
     }
 
+    val effectiveLrcExporter = rememberAttachedLyricLrcExporter(LocalLyricLrcExporter.current) { message ->
+        scope.launch { snackbarHostState.showNeriSnackbar(message) }
+    }
     lyricShareInitialLine?.let { initialLine ->
         val song = currentSong
         if (song != null) {
@@ -349,11 +354,8 @@ fun LyricsScreen(
                 initialLine = initialLine,
                 queue = queue,
                 onDismiss = { lyricShareInitialLine = null },
-                onShowMessage = { message ->
-                    scope.launch {
-                        snackbarHostState.showNeriSnackbar(message)
-                    }
-                }
+                onShowMessage = { message -> scope.launch { snackbarHostState.showNeriSnackbar(message) } },
+                lrcExporter = effectiveLrcExporter
             )
         }
     }

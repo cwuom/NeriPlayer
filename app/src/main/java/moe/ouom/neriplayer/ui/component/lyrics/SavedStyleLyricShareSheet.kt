@@ -28,7 +28,8 @@ fun SavedStyleLyricShareSheet(
     onShowMessage: (String) -> Unit,
     settings: SettingsRepository = AppContainer.settingsRepo,
     exportLyrics: List<LyricEntry> = lyrics,
-    lyricOffsetMs: Long = 0L
+    lyricOffsetMs: Long = 0L,
+    lrcExporter: LyricLrcExporter? = null
 ) {
     val saved: LyricCardStyle? by settings.lyricCardStyleFlow.collectAsStateWithLifecycle(initialValue = null)
     // 读到上次的样式再打开，否则会先闪一下默认样式
@@ -44,6 +45,7 @@ fun SavedStyleLyricShareSheet(
         translatedLyrics = translatedLyrics,
         onShowMessage = onShowMessage,
         exportLyrics = exportLyrics,
-        lyricOffsetMs = lyricOffsetMs
+        lyricOffsetMs = lyricOffsetMs,
+        lrcExporter = lrcExporter
     )
 }

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -185,6 +186,95 @@ class LyricShareSheetComposeTest {
         } finally {
             output.delete()
         }
+    }
+
+    @Test
+    fun `hoisted export completes after activity recreation closes the conditional sheet`() {
+        var requestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.CreateDocument)
+                requestCode = code
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val source = listOf(
+            LyricEntry("风", 1500, 2000, listOf(WordTiming(1500, 2000, 1))),
+            LyricEntry("云", 2500, 3000, listOf(WordTiming(2500, 3000, 1)))
+        )
+        val restorationTester = StateRestorationTester(composeRule)
+        var openSheet: (() -> Unit)? = null
+        restorationTester.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                // Plain remember mirrors NowPlayingScreen / LyricsScreen resetting the sheet to closed on recreation.
+                var sheetOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
+                openSheet = { sheetOpen = true }
+                val exporter = rememberLyricLrcExporter { messages += it }
+                if (sheetOpen) {
+                    LyricShareSheet(
+                        song = song(), lyrics = source, initialLine = source.first(), queue = emptyList(),
+                        cardStyle = LyricCardStyle(), onCardStyleChange = {}, onDismiss = { sheetOpen = false },
+                        exportLyrics = source, lyricOffsetMs = 500, onShowMessage = { messages += it },
+                        lrcExporter = exporter
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+            .assertIsDisplayed().performClick()
+        composeRule.runOnIdle { assertNotNull(requestCode) }
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+            .assertDoesNotExist()
+        val output = File.createTempFile("restored-lyrics", ".lrc", context.cacheDir)
+        try {
+            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(output)) }
+            composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
+            assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
+            assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
+        } finally {
+            output.delete()
+        }
+    }
+
+    @Test
+    fun `failed export reports error without dismissing the sheet and allows retry`() {
+        var requestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.CreateDocument)
+                requestCode = code
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val source = listOf(LyricEntry("风", 1500, 2000, listOf(WordTiming(1500, 2000, 1))))
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                LyricShareSheet(
+                    song = song(), lyrics = source, initialLine = source.first(), queue = emptyList(),
+                    cardStyle = LyricCardStyle(), onCardStyleChange = {}, onDismiss = { dismissCount++ },
+                    exportLyrics = source, onShowMessage = { messages += it }
+                )
+            }
+        }
+        val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+        export.performClick()
+        // Directory URI fails openOutputStream with IOException.
+        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(context.cacheDir)) }
+        composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
+        assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_failed)), messages)
+        assertEquals(0, dismissCount)
+        export.assertIsEnabled()
     }
 
     @Test

@@ -119,7 +119,8 @@ fun LyricShareSheet(
     translatedLyrics: List<LyricEntry> = emptyList(),
     onShowMessage: (String) -> Unit = {},
     exportLyrics: List<LyricEntry> = lyrics,
-    lyricOffsetMs: Long = 0L
+    lyricOffsetMs: Long = 0L,
+    lrcExporter: LyricLrcExporter? = null
 ) {
     val context = LocalContext.current
     val mods = LocalSongMenuMods.current
@@ -181,7 +182,13 @@ fun LyricShareSheet(
                     onSelectionChange = { selectedKeys = it },
                     exportAction = {
                         if (exportLyrics.hasWordTimedEntries()) {
-                            LyricLrcExport(song, exportLyrics, lyricOffsetMs, onShowMessage, onDismiss)
+                            LyricLrcExportButton(
+                                exporter = lrcExporter ?: rememberLyricLrcExporter(onShowMessage),
+                                song = song,
+                                lyrics = exportLyrics,
+                                offsetMs = lyricOffsetMs,
+                                onSuccess = onDismiss
+                            )
                         }
                     },
                     actions = {
