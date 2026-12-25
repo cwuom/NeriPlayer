@@ -121,6 +121,8 @@
     <string name="settings_playback_loudness_offset_local">Local and Subsonic</string>
     <string name="settings_playback_high_resolution_output">32-bit High-resolution Output</string>
     <string name="settings_playback_high_resolution_output_desc">Higher precision without effects. Restart required.</string>
+    <string name="settings_compatible_playback">Compatible playback</string>
+    <string name="settings_compatible_playback_desc">Decode songs in the app instead of using the phone\'s decoder. Try it when songs are silent. May use slightly more battery.</string>
     <string name="settings_playback_volume_balance">Channel balance</string>
     <string name="settings_playback_volume_balance_desc">Adjust the left and right channel balance</string>
     <string name="settings_playback_volume_balance_center">Current: center</string>

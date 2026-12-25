@@ -115,6 +115,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
 import moe.ouom.neriplayer.ui.screen.mod.source.ModRadioAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
+import moe.ouom.neriplayer.ui.screen.nowplaying.sound.NoSoundAction
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NowPlayingNeteasePlaylistOwner
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.canCollectToNeteasePlaylist
@@ -244,6 +245,7 @@ internal fun MoreOptionsMainContent(
                 DislikeSongAction(originalSong)
                 DislikeArtistAction(originalSong)
             }
+            NoSoundAction(currentPlaybackAudioInfo)
         }
         ModMenuActions(originalSong, onDismissSheet)
         ModCards(ModCardPlaces.PLAYER, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), ModSubject.Song(originalSong), offlineMode)

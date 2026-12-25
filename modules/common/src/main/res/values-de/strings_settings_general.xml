@@ -120,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Lokal und Subsonic</string>
     <string name="settings_playback_high_resolution_output">32-Bit-Ausgabe in hoher Auflösung</string>
     <string name="settings_playback_high_resolution_output_desc">Höhere Präzision ohne Effekte. Neustart nötig.</string>
+    <string name="settings_compatible_playback">Kompatible Wiedergabe</string>
+    <string name="settings_compatible_playback_desc">Titel in der App statt mit dem Decoder des Telefons dekodieren. Hilft, wenn Titel stumm bleiben. Kann etwas mehr Akku verbrauchen.</string>
     <string name="settings_playback_volume_balance">Kanalbalance</string>
     <string name="settings_playback_volume_balance_desc">Balance zwischen links und rechts anpassen</string>
     <string name="settings_playback_volume_balance_center">Aktuell: Mitte</string>

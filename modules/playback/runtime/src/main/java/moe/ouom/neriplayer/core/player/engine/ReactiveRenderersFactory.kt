@@ -67,6 +67,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
  * - 注入 TeeAudioProcessor 将 PCM 能量送入 AudioReactive, 供可视化/背景特效使用
  * - 仅对 FLAC/ALAC 优先使用内置 FFmpeg, 避免部分设备的平台解码器将有效比特流过早标记为结束,
  *   或像 c2.qti.alac.sw.decoder 那样声明支持却在送入数据时解码失败
+ * - 打开兼容播放模式后, 常见的有损格式也改用内置 FFmpeg, 不再经过手机自带的解码器
  */
 @UnstableApi
 class ReactiveRenderersFactory(
@@ -82,23 +83,14 @@ class ReactiveRenderersFactory(
     }
 
     init {
-        val ffmpegPreferredMimeTypes = FFMPEG_PREFERRED_AUDIO_MIME_TYPES.filterTo(linkedSetOf()) { mimeType ->
-            runCatching {
-                FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mimeType)
-            }.getOrElse { error ->
-                NPLogger.w(
-                    "NERI-Player",
-                    "FFmpeg $mimeType decoder probe failed; keep platform decoder",
-                    error
-                )
-                false
-            }
-        }
+        val ffmpegPreferredMimeTypes = FFMPEG_PREFERRED_AUDIO_MIME_TYPES.decodableByFfmpeg()
         if (ffmpegPreferredMimeTypes.isNotEmpty()) {
             setMediaCodecSelector(
                 FfmpegPreferredMediaCodecSelector(
                     delegate = MediaCodecSelector.DEFAULT,
-                    ffmpegPreferredMimeTypes = ffmpegPreferredMimeTypes
+                    ffmpegPreferredMimeTypes = ffmpegPreferredMimeTypes,
+                    compatibleMimeTypes = COMPATIBLE_PLAYBACK_MIME_TYPES.decodableByFfmpeg(),
+                    compatiblePlayback = { PlayerManager.playerPreferences.output.compatiblePlaybackEnabled }
                 )
             )
             NPLogger.i(
@@ -227,16 +219,35 @@ internal class FfmpegPcm16AudioSink(
 
 internal val FFMPEG_PREFERRED_AUDIO_MIME_TYPES = listOf(MimeTypes.AUDIO_FLAC, MimeTypes.AUDIO_ALAC)
 
+internal val COMPATIBLE_PLAYBACK_MIME_TYPES =
+    listOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_VORBIS)
+
+@UnstableApi
+private fun List<String>.decodableByFfmpeg(): Set<String> = filterTo(linkedSetOf()) { mimeType ->
+    runCatching {
+        FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mimeType)
+    }.getOrElse { error ->
+        NPLogger.w(
+            "NERI-Player",
+            "FFmpeg $mimeType decoder probe failed; keep platform decoder",
+            error
+        )
+        false
+    }
+}
+
 @UnstableApi
 internal class FfmpegPreferredMediaCodecSelector(
     private val delegate: MediaCodecSelector,
-    private val ffmpegPreferredMimeTypes: Set<String>
+    private val ffmpegPreferredMimeTypes: Set<String>,
+    private val compatibleMimeTypes: Set<String> = emptySet(),
+    private val compatiblePlayback: () -> Boolean = { false }
 ) : MediaCodecSelector {
     override fun getDecoderInfos(
         mimeType: String,
         requiresSecureDecoder: Boolean,
         requiresTunnelingDecoder: Boolean
-    ) = if (ffmpegPreferredMimeTypes.any { it.equals(mimeType, ignoreCase = true) }) {
+    ) = if (usesFfmpeg(mimeType)) {
         emptyList()
     } else {
         delegate.getDecoderInfos(
@@ -245,4 +256,8 @@ internal class FfmpegPreferredMediaCodecSelector(
             requiresTunnelingDecoder
         )
     }
+
+    private fun usesFfmpeg(mimeType: String): Boolean =
+        ffmpegPreferredMimeTypes.any { it.equals(mimeType, ignoreCase = true) } ||
+            compatiblePlayback() && compatibleMimeTypes.any { it.equals(mimeType, ignoreCase = true) }
 }

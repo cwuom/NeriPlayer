@@ -120,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Локальные и Subsonic</string>
     <string name="settings_playback_high_resolution_output">32-битный вывод высокого разрешения</string>
     <string name="settings_playback_high_resolution_output_desc">Точнее без эффектов. Нужен перезапуск.</string>
+    <string name="settings_compatible_playback">Совместимое воспроизведение</string>
+    <string name="settings_compatible_playback_desc">Декодировать треки в приложении, а не декодером телефона. Попробуйте, если нет звука. Может немного увеличить расход заряда.</string>
     <string name="settings_playback_volume_balance">Баланс каналов</string>
     <string name="settings_playback_volume_balance_desc">Баланс левого и правого каналов</string>
     <string name="settings_playback_volume_balance_center">Сейчас: по центру</string>

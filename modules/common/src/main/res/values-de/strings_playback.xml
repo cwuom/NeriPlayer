@@ -187,4 +187,10 @@
     <string name="dlna_device_options">Geräteoptionen öffnen</string>
     <string name="dlna_remove_manual_device">Manuelles Gerät entfernen</string>
     <string name="player_queue_refused_by_mod">Eine Mod hat jeden Song in der Warteschlange abgelehnt</string>
+    <string name="no_sound_title">Kein Ton?</string>
+    <string name="no_sound_offer">Auf diesem Gerät gibt es möglicherweise ein Problem mit der Audiodekodierung des Systems. Du kannst die kompatible Wiedergabe ausprobieren: Die App dekodiert die Titel dann selbst, was etwas mehr Akku verbrauchen kann.</string>
+    <string name="no_sound_try">Kompatible Wiedergabe testen</string>
+    <string name="no_sound_already_on">Die kompatible Wiedergabe ist aktiv, die App dekodiert die Titel selbst. Wenn weiterhin kein Ton zu hören ist, prüfe die Medienlautstärke und das Ausgabegerät oder versuche einen anderen Titel.</string>
+    <string name="no_sound_turn_off">Kompatible Wiedergabe ausschalten</string>
+    <string name="no_sound_no_effect">Die aktuelle Wiedergabe nutzt den Decoder des Telefons nicht, daher ändert die kompatible Wiedergabe nichts. Prüfe die Medienlautstärke und das Ausgabegerät.</string>
 </resources>

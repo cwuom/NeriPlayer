@@ -68,6 +68,14 @@ class OffloadTrackSelectorTest {
         }
     }
 
+    @Test
+    fun changingTheDecoderChoiceSelectsAgainEvenWhenNothingElseChanged() {
+        checkRoutes("other", aac) { selector, _, modes ->
+            selector.onDecoderChoiceChanged()
+            assertEquals(listOf(true, true), modes)
+        }
+    }
+
     private fun checkRoutes(
         model: String,
         format: Format,

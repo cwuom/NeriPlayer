@@ -72,6 +72,13 @@ internal class PlaybackAudioOffload(
         }
     }
 
+    /** 本来就没用芯片解码的歌，卸载设置不会变，要另外让 Media3 重新选解码器，正在放的歌才会马上换过去 */
+    fun applyCompatiblePlayback() {
+        if (!engine.isPlayerInitialized()) return
+        updateAudioOffloadPreferences("compatible_playback")
+        (engine.player.trackSelector as? OffloadTrackSelector)?.onDecoderChoiceChanged()
+    }
+
     fun updateAudioOffloadPreferences(reason: String) {
         if (!engine.isPlayerInitialized()) return
         val pcmRequirements = pcmAudioRequirements(
@@ -89,6 +96,7 @@ internal class PlaybackAudioOffload(
             karaokeActive = Karaoke.needsPcm,
             audioChainActive = AudioChain.needsPcm,
             liveSoundActive = LiveSound.wanted,
+            compatiblePlaybackEnabled = playerPreferences.output.compatiblePlaybackEnabled,
         )
         val requiresPcmProcessing = pcmRequirements.isNotEmpty()
         if (!engine.recordPcmAudioProcessingRequirement(requiresPcmProcessing)) return

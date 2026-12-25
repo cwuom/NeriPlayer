@@ -120,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Lokal dan Subsonic</string>
     <string name="settings_playback_high_resolution_output">Output resolusi tinggi 32-bit</string>
     <string name="settings_playback_high_resolution_output_desc">Presisi lebih tinggi tanpa efek. Perlu mulai ulang.</string>
+    <string name="settings_compatible_playback">Pemutaran kompatibel</string>
+    <string name="settings_compatible_playback_desc">Mendekode lagu di aplikasi, bukan dengan dekoder ponsel. Coba saat tidak ada suara. Mungkin memakai baterai sedikit lebih banyak.</string>
     <string name="settings_playback_volume_balance">Keseimbangan kanal</string>
     <string name="settings_playback_volume_balance_desc">Atur keseimbangan kanal kiri dan kanan</string>
     <string name="settings_playback_volume_balance_center">Saat ini: tengah</string>

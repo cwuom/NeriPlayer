@@ -127,10 +127,11 @@ return runCatchingNonCancellation {
 2. 通过 `pcmAudioRequirements` 统一返回原因。
 3. 为该原因补测试。
 
-现有原因包括 `AUDIO_EFFECTS` 和 `OFFLOAD_STALL_FALLBACK`：
+现有原因包括 `AUDIO_EFFECTS`、`OFFLOAD_STALL_FALLBACK` 和 `COMPATIBLE_PLAYBACK`：
 
 - `AUDIO_EFFECTS`：由调用方传入的 `audioEffectsActive` 表示音效是否真正生效。
 - `OFFLOAD_STALL_FALLBACK`：本次播放会话发生卸载无声恢复后保持 PCM，不能只按用户设置重算来清除。
+- `COMPATIBLE_PLAYBACK`：用户打开兼容播放模式后一直保持 PCM；AAC、MP3、Opus 和 Vorbis 同时改由内置 FFmpeg 解码。
 
 ## JSON 对象数组映射 / JSON object array mapping
 

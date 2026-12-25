@@ -58,6 +58,32 @@ class FfmpegPreferredMediaCodecSelectorTest {
             delegate.requests
         )
     }
+
+    @Test
+    fun `compatible playback sends lossy formats to FFmpeg only while it is on`() {
+        var compatible = true
+        val delegate = RecordingMediaCodecSelector()
+        val selector = FfmpegPreferredMediaCodecSelector(
+            delegate = delegate,
+            ffmpegPreferredMimeTypes = FFMPEG_PREFERRED_AUDIO_MIME_TYPES.toSet(),
+            compatibleMimeTypes = COMPATIBLE_PLAYBACK_MIME_TYPES.toSet(),
+            compatiblePlayback = { compatible }
+        )
+
+        for (mimeType in COMPATIBLE_PLAYBACK_MIME_TYPES) {
+            assertTrue(selector.getDecoderInfos(mimeType, false, false).isEmpty())
+        }
+        assertTrue(delegate.requests.isEmpty())
+
+        selector.getDecoderInfos(MimeTypes.AUDIO_E_AC3_JOC, false, false)
+        compatible = false
+        COMPATIBLE_PLAYBACK_MIME_TYPES.forEach { selector.getDecoderInfos(it, false, false) }
+
+        assertEquals(
+            listOf(MimeTypes.AUDIO_E_AC3_JOC) + COMPATIBLE_PLAYBACK_MIME_TYPES,
+            delegate.requests.map { it.mimeType }
+        )
+    }
 }
 
 private class RecordingMediaCodecSelector : MediaCodecSelector {

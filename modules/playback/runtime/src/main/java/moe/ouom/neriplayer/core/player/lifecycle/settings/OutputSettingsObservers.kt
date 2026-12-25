@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 
 internal class OutputSettingsObservers(
@@ -63,6 +64,18 @@ internal class OutputSettingsObservers(
                 port.applyAudioFocusPolicy()
             }
         }
+        observeCompatiblePlayback()
+    }
+
+    private fun observeCompatiblePlayback() {
+        runtimeSession.ioScope.launch {
+            settingsRepo().settingFlow(AutoSettingsSchema.playback.compatiblePlaybackEnabled).collect { enabled ->
+                val previous = playerPreferences.updateOutput { it.copy(compatiblePlaybackEnabled = enabled) }
+                if (previous.compatiblePlaybackEnabled != enabled) {
+                    runtimeSession.mainScope.launch { port.applyCompatiblePlayback() }
+                }
+            }
+        }
     }
 }
 
@@ -72,4 +85,5 @@ internal interface OutputSettingsObserversPort {
     fun clearUsbExclusiveInterruptedPlaybackIntent(reason: String)
     fun isUsbExclusiveNativePlaybackStable(): Boolean
     fun applyAudioFocusPolicy()
+    fun applyCompatiblePlayback()
 }

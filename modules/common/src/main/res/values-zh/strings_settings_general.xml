@@ -121,6 +121,8 @@
     <string name="settings_playback_loudness_offset_local">本地与 Subsonic</string>
     <string name="settings_playback_high_resolution_output">32-bit 高解析输出</string>
     <string name="settings_playback_high_resolution_output_desc">高精度系统输出；会绕过音效，重启生效</string>
+    <string name="settings_compatible_playback">兼容播放模式</string>
+    <string name="settings_compatible_playback_desc">由应用自己解码，不使用手机自带的解码器。播放没有声音时可以打开，可能略微增加耗电</string>
     <string name="settings_playback_volume_balance">声道平衡</string>
     <string name="settings_playback_volume_balance_desc">调整左右声道音量比例</string>
     <string name="settings_playback_volume_balance_center">当前：居中</string>

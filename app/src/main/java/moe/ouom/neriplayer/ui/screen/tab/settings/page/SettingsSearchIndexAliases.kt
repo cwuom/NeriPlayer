@@ -349,6 +349,9 @@ private val SettingSearchAliases = mapOf(
     "playback_volume_normalization_enabled" to listOf("normalization", "loudness", "yinliang yizhi"),
     "playback_loudness_max_boost_db" to listOf("replaygain", "loudness", "boost", "zuida tisheng"),
     "playback_high_resolution_output_enabled" to listOf("32 bit", "float", "hires", "gao jiexi"),
+    "compatible_playback_enabled" to listOf(
+        "no sound", "silent", "compatibility", "ffmpeg", "没有声音", "无声", "解码", "meiyou shengyin", "jianrong"
+    ),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),
     "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "changyinpin"),

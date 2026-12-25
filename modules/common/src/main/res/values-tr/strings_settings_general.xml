@@ -120,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Yerel ve Subsonic</string>
     <string name="settings_playback_high_resolution_output">32-bit yüksek çözünürlüklü çıkış</string>
     <string name="settings_playback_high_resolution_output_desc">Efektsiz, daha yüksek hassasiyet. Yeniden başlatma gerekir.</string>
+    <string name="settings_compatible_playback">Uyumlu oynatma</string>
+    <string name="settings_compatible_playback_desc">Şarkıların kodunu telefonun çözücüsü yerine uygulama çözer. Ses gelmediğinde deneyin. Biraz daha fazla pil kullanabilir.</string>
     <string name="settings_playback_volume_balance">Kanal dengesi</string>
     <string name="settings_playback_volume_balance_desc">Sol ve sağ kanal dengesini ayarlayın</string>
     <string name="settings_playback_volume_balance_center">Mevcut: ortada</string>

@@ -187,4 +187,10 @@
     <string name="dlna_device_options">Abrir opções do dispositivo</string>
     <string name="dlna_remove_manual_device">Remover dispositivo manual</string>
     <string name="player_queue_refused_by_mod">Um mod recusou todas as músicas da fila</string>
+    <string name="no_sound_title">Sem som?</string>
+    <string name="no_sound_offer">Este dispositivo pode ter um problema com a decodificação de áudio do sistema. Você pode experimentar a reprodução compatível, que decodifica as músicas no app e pode gastar um pouco mais de bateria.</string>
+    <string name="no_sound_try">Testar reprodução compatível</string>
+    <string name="no_sound_already_on">A reprodução compatível está ativada e o app decodifica as músicas. Se ainda não houver som, verifique o volume de mídia e o dispositivo de saída ou tente outra música.</string>
+    <string name="no_sound_turn_off">Desativar reprodução compatível</string>
+    <string name="no_sound_no_effect">A reprodução atual não usa o decodificador do telefone, então a reprodução compatível não muda nada. Verifique o volume de mídia e o dispositivo de saída.</string>
 </resources>

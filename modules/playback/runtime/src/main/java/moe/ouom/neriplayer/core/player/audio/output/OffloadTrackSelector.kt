@@ -19,4 +19,6 @@ internal class OffloadTrackSelector(
         // 系统报告相同的能力时，Media3 不会主动为已选中的音轨重查卸载限制
         if (offload.exclusionsChanged(previous)) invalidate()
     }
+
+    fun onDecoderChoiceChanged() = invalidate()
 }

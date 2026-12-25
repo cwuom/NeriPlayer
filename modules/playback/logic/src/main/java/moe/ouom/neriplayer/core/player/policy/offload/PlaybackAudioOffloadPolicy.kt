@@ -15,6 +15,7 @@ enum class PcmAudioRequirement {
     AUDIO_REACTIVE,
     LISTEN_TOGETHER_RATE,
     OFFLOAD_STALL_FALLBACK,
+    COMPATIBLE_PLAYBACK,
     KARAOKE,
     AUDIO_CHAIN,
     LIVE_SOUND,
@@ -35,6 +36,7 @@ fun pcmAudioRequirements(
     karaokeActive: Boolean = false,
     audioChainActive: Boolean = false,
     liveSoundActive: Boolean = false,
+    compatiblePlaybackEnabled: Boolean = false,
 ): Set<PcmAudioRequirement> = buildSet {
     addSourceRequirements(audioSource, usbExclusivePlaybackEnabled)
     addPlaybackParameterRequirements(playbackSpeed, playbackPitch)
@@ -42,6 +44,7 @@ fun pcmAudioRequirements(
     addOutputRequirements(highResolutionOutputEnabled, audioReactiveActive, listenTogetherPlaybackRate)
     // 部分设备的 offload sink 会吞下压缩流却不出声, 本次会话内保持 PCM 管线
     if (offloadStallFallbackActive) add(PcmAudioRequirement.OFFLOAD_STALL_FALLBACK)
+    if (compatiblePlaybackEnabled) add(PcmAudioRequirement.COMPATIBLE_PLAYBACK)
     if (karaokeActive) add(PcmAudioRequirement.KARAOKE)
     if (audioChainActive) add(PcmAudioRequirement.AUDIO_CHAIN)
     if (liveSoundActive) add(PcmAudioRequirement.LIVE_SOUND)

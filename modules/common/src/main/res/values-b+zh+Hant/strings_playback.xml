@@ -186,4 +186,10 @@
     <string name="dlna_device_options">開啟裝置選項</string>
     <string name="dlna_remove_manual_device">刪除手動裝置</string>
     <string name="player_queue_refused_by_mod">模組拒絕了播放佇列中的每一首歌曲</string>
+    <string name="no_sound_title">播放沒有聲音？</string>
+    <string name="no_sound_offer">目前裝置可能有系統音訊解碼的相容性問題。可以嘗試切換為相容播放模式，由應用程式自行解碼，此模式可能略微增加耗電量。</string>
+    <string name="no_sound_try">嘗試相容播放</string>
+    <string name="no_sound_already_on">相容播放模式已經開啟，歌曲由應用程式自行解碼。如果還是沒有聲音，請檢查媒體音量和聲音輸出裝置，或換一首歌試試。</string>
+    <string name="no_sound_turn_off">關閉相容播放</string>
+    <string name="no_sound_no_effect">目前播放沒有用到手機內建的解碼器，相容播放模式對它不起作用。請檢查媒體音量和聲音輸出裝置。</string>
 </resources>

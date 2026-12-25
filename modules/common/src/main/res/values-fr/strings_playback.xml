@@ -187,4 +187,10 @@
     <string name="dlna_device_options">Options de l’appareil</string>
     <string name="dlna_remove_manual_device">Retirer l’appareil ajouté</string>
     <string name="player_queue_refused_by_mod">Un mod a refusé tous les titres de la file</string>
+    <string name="no_sound_title">Pas de son ?</string>
+    <string name="no_sound_offer">Cet appareil a peut-être un problème de compatibilité avec le décodage audio du système. Vous pouvez essayer la lecture compatible, qui décode les titres dans l\'application et peut consommer un peu plus de batterie.</string>
+    <string name="no_sound_try">Essayer la lecture compatible</string>
+    <string name="no_sound_already_on">La lecture compatible est activée : l\'application décode les titres. S\'il n\'y a toujours pas de son, vérifiez le volume multimédia et l\'appareil de sortie, ou essayez un autre titre.</string>
+    <string name="no_sound_turn_off">Désactiver la lecture compatible</string>
+    <string name="no_sound_no_effect">La lecture en cours n\'utilise pas le décodeur du téléphone, la lecture compatible n\'y change donc rien. Vérifiez le volume multimédia et l\'appareil de sortie.</string>
 </resources>
