@@ -120,17 +120,22 @@ class PodcastDetailViewModel(
         val state = uiState.value
         if (detail.value.changingSubscription) return
         val subscribe = !state.subscribed
+        val requester = repository.account
         detail.update { it.copy(changingSubscription = true) }
         viewModelScope.launch {
             val result = runCatchingNonCancellation { repository.setSubscribed(state.radio, subscribe) }
                 .logFailure(TAG) { "change subscription failed: id=$radioId" }
-                .onSuccess {
-                    subscriptionChanges++
-                    if (subscribe) readState.markRead(listOf(state.radio)) else readState.forget(radioId)
-                }
-            detail.update { it.copy(changingSubscription = false, subscribed = if (result.isSuccess) subscribe else it.subscribed) }
+                .onSuccess { if (repository.account == requester) subscriptionChanged(state.radio, subscribe) }
+            detail.update { it.copy(changingSubscription = false) }
             result.exceptionOrNull()?.let { onFailed(failureReason(it)) }
         }
+    }
+
+    /** 等结果时换了账号就不用调用，那是上一个账号的订阅 */
+    private fun subscriptionChanged(radio: NeteasePodcastRadio, subscribed: Boolean) {
+        subscriptionChanges++
+        if (subscribed) readState.markRead(listOf(radio)) else readState.forget(radioId)
+        detail.update { it.copy(subscribed = subscribed) }
     }
 
     private fun openPrograms(keepItems: Boolean) {

@@ -480,6 +480,18 @@ class PodcastViewModelsTest {
     }
 
     @Test
+    fun `a subscription that finishes after switching accounts is not the new account's`() = test {
+        val vm = detailOf(1L)
+        requests.answer = { call -> if (call.startsWith("subscribe:")) requests.account = "b"; OK }
+        vm.toggleSubscription(onSignedOut = {}, onFailed = { throw AssertionError("$it") })
+        runCurrent()
+        assertEquals(listOf("subscribe:1"), requests.calls)
+        assertFalse(vm.uiState.value.subscribed)
+        assertFalse("the button can be used again", vm.uiState.value.changingSubscription)
+        assertNull("nothing is marked for the new account", readState.seen.value[1L])
+    }
+
+    @Test
     fun `unsubscribing forgets what was read`() = test {
         requests.answer = answerDetail(subscribed = true)
         val library = library()

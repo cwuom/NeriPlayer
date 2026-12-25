@@ -124,6 +124,23 @@ class PodcastPagesTest {
     }
 
     @Test
+    fun `going offline while skipping repeats leaves the rest for later`() = runTest {
+        val pages = pages()
+        pages.open { offset -> asked += offset; if (offset == 30) pages.offline = true; page(if (offset == 60) 2 else 1) }
+        runCurrent()
+        pages.loadMore()
+        runCurrent()
+        assertEquals("the page after the repeat is not asked for", listOf(0, 30), asked)
+        assertEquals(PodcastListState(listOf(1), hasMore = true), pages.state.value)
+
+        pages.offline = false
+        pages.loadMore()
+        runCurrent()
+        assertEquals(listOf(0, 30, 60), asked)
+        assertEquals(listOf(1, 2), pages.state.value.items)
+    }
+
+    @Test
     fun `nothing happens before a source is opened`() = runTest {
         val pages = pages()
         pages.loadMore()

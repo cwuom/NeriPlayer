@@ -84,14 +84,14 @@ internal class PodcastPages<T>(
         }
     }
 
-    /** 整页都是见过的内容时接着往下取，不然列表没有变长，就不会再触发加载 */
+    /** 整页都是见过的内容时接着往下取，不然列表没有变长，就不会再触发加载。等的时候离线了就先停下，剩下的联网以后再取 */
     private suspend fun nextPage(source: suspend (Int) -> NeteasePodcastPage<T>, known: List<T>): NeteasePodcastPage<T> {
         val seen = known.mapTo(HashSet(), key)
         repeat(MAX_EMPTY_PAGES) {
             val page = source(offset)
             offset += pageSize
             val fresh = page.items.filter { seen.add(key(it)) }
-            if (fresh.isNotEmpty() || !page.hasMore) return NeteasePodcastPage(fresh, page.hasMore)
+            if (fresh.isNotEmpty() || !page.hasMore || offline) return NeteasePodcastPage(fresh, page.hasMore)
         }
         return NeteasePodcastPage()
     }
