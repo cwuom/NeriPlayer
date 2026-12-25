@@ -30,7 +30,7 @@ NeriPlayer aşağıdaki açık kaynaklı projeleri kullanır veya referans alır
 ## Oynatma ve ses
 
 - [AndroidX Media3](https://github.com/androidx/media): oynatmanın çekirdeği; LAN Birlikte Dinle için aşamalı oynatma ve perdeyi koruyan hız düzeltmesi de sağlar
-- [FFmpeg](https://github.com/FFmpeg/FFmpeg): Media3 uzantısı üzerinden FLAC ve ALAC için öncelikli kod çözücü
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg): Media3 uzantısı üzerinden FLAC ve ALAC için öncelikli kod çözücü, ayrıca APE için kod çözücü
 - [libusb](https://github.com/libusb/libusb): USB özel çıkışı için cihaz erişimi
 - [TagLib](https://github.com/taglib/taglib) ve [Kyant0/taglib](https://github.com/Kyant0/taglib): ses etiketlerini ve kapak resimlerini okuyup yazar; ikincisi Android sarmalayıcısıdır
 - [ExecuTorch](https://github.com/pytorch/executorch): karaoke vokal ayırma ve söz hizalama modellerini cihaz üzerinde çalıştırır

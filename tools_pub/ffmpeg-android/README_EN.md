@@ -1,0 +1,24 @@
+# Rebuilding the FFmpeg decoder library
+
+The app uses `app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar`: the FFmpeg extension of Media3 1.8.0 with a trimmed FFmpeg. The script here rebuilds its `libffmpegJNI.so` and leaves the rest of the AAR alone.
+
+It needs NDK r27 (27.0.12077973) and a network connection. All four processor types are built at the same time, which takes a few minutes:
+
+```bash
+tools_pub/ffmpeg-android/build.sh ~/Library/Android/sdk/ndk/27.0.12077973
+```
+
+A second argument sets the working directory. Running the script again there reuses the downloaded sources and the finished FFmpeg. After changing `DECODERS` or other build options, use an empty directory.
+
+## Contents
+
+- FFmpeg 6.0.1 with the decoders listed as `DECODERS` in `build.sh`. The options are those of the script that comes with Media3. No GPL parts are enabled, so the license is LGPL 2.1 or later.
+- `libavcodec/apedec.c` comes from FFmpeg 7.1, because the one in 6.0 decodes some 24-bit APE files wrongly.
+- `ffmpeg_jni.cc` comes unchanged from Media3 1.8.0.
+- `neri_ape_jni.cc` is the native part of `FfmpegApeDecoder`.
+
+## Checks
+
+`ApeExtractorInstrumentedTest` decodes several APE files on a device with the built library and compares every byte with the result of FFmpeg on a computer. `FfmpegFlacDecoderAvailabilityTest` checks that the earlier decoders are still there.
+
+The library must be aligned to 16 KB: in the output of `llvm-readelf -lW`, the last column of every `LOAD` line should be `0x4000`.

@@ -123,6 +123,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 - 独立门禁与聚合门禁范围和阈值相同，受检方法 CRAP 大于 9 即失败。
 - 库源码文件少于 2000 行，每个生产目录最多 16 个直接 Kotlin/Java 文件。
 - FFmpeg AAR 由应用打包，`lib_neri.so` 由 `:native` AAR 提供并随 app 打包。
+- FFmpeg AAR 里的 native 库用 [`tools_pub/ffmpeg-android`](../tools_pub/ffmpeg-android/README.md) 重新编译。
 - 播放服务和 Kotlin 实现由 `:playback:runtime` 维护，app 通过 `core/di/player`、`core/di/ltw` 等接口组装。
 
 扩展规则见 [贡献指南](../CONTRIBUTING.md#项目结构与当前实现--project-layout) 与 [质量说明](../tools_pub/quality/README.md)。
@@ -223,6 +224,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 ### 播放核心
 
 - 播放核心基于 Media3 ExoPlayer，由 `PlayerManager` 统一管理。
+- `PlaybackExtractorsFactory` 在 Media3 能读的格式之外加上 Monkey's Audio（.ape，3.81 及以后的版本，单声道或立体声，8、16、24 位）。`ApeExtractor` 边读边用内置 FFmpeg 解成 PCM：一帧 APE 最长有二十几秒，交给播放器的解码环节就要整帧排队，占用上百 MB 内存。跳转从所在帧的开头解起，丢掉目标位置之前的部分；坏掉的一帧用静音补齐。
 - `AudioPlayerService` 提供前台播放服务、媒体通知、MediaSession 和基础传输控制。
 - 播放器按 `playback/`、`url/`、`resolver/`、`service/`、`effects/`、`lifecycle/`、`watchdog/`、`usb/`、`dlna/` 等职责分包。
 - 共享歌曲与播放状态契约由 `:model` 维护。

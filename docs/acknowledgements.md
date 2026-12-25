@@ -30,7 +30,7 @@ NeriPlayer 参考或使用了以下开源项目，感谢它们的作者和贡献
 ## 播放与音频
 
 - [AndroidX Media3](https://github.com/androidx/media)：播放核心，也为局域网一起听提供渐进式播放和保持音高的变速校正
-- [FFmpeg](https://github.com/FFmpeg/FFmpeg)：通过 Media3 扩展优先解码 FLAC 与 ALAC
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg)：通过 Media3 扩展优先解码 FLAC 与 ALAC，也用来解码 APE
 - [libusb](https://github.com/libusb/libusb)：USB 独占输出的设备访问
 - [TagLib](https://github.com/taglib/taglib) 与 [Kyant0/taglib](https://github.com/Kyant0/taglib)：读写音频文件的标签与封面，后者提供 Android 封装
 - [ExecuTorch](https://github.com/pytorch/executorch)：在本机运行卡拉 OK 的人声分离模型和歌词的逐词对齐模型

@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.audio.focus.PlayerManagerSystemMixedPlayb
 import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
 import moe.ouom.neriplayer.core.player.audio.output.OffloadTrackSelector
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
+import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.engine.datasource.CacheReadTrafficDataSource
 import moe.ouom.neriplayer.core.player.engine.datasource.ConditionalHttpDataSourceFactory
@@ -95,8 +96,7 @@ internal class PlaybackEngineFactory(
             conditionalFactory
         )
 
-        val extractorsFactory = androidx.media3.extractor.DefaultExtractorsFactory()
-            .setConstantBitrateSeekingEnabled(true)
+        val extractorsFactory = PlaybackExtractorsFactory()
         fun mediaSources(data: DataSource.Factory) = OwnedMediaSourceFactory(data) { dataSources ->
             DefaultMediaSourceFactory(dataSources, extractorsFactory).setLoadErrorHandlingPolicy(ServerMediaLoadErrorPolicy())
         }
