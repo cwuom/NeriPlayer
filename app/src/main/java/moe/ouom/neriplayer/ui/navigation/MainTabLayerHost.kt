@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
@@ -76,6 +77,7 @@ import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import moe.ouom.neriplayer.ui.theme.HeldPalette
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 @Immutable
@@ -112,6 +114,7 @@ internal fun resolveMainTabLayerSceneOffsetFraction(
 }
 
 private const val MAIN_TAB_HIDDEN_SCALE = 0.94f
+private const val DARK_SURFACE_LUMINANCE = 0.5f
 
 internal fun shouldUseMainTabScaleTransition(smallestScreenWidthDp: Int): Boolean =
     smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP
@@ -372,11 +375,14 @@ internal fun MainTabLayerHost(
     MainTabPrewarmEffect(pool, retention) { !transitionState.switching && isQuiet() }
 }
 
-/** 这些值一变，每个标签页都要整体重算 */
+/**
+ * 这些值一变，每个标签页都要整体重算。只换颜色不算在内：藏着的页面由 [HeldPalette] 停在旧配色，
+ * 不然每切一首歌都要把它们拆掉重搭；明暗切换会连带图片和状态栏一起变，仍然重搭
+ */
 @Composable
 private fun rememberMainTabAppearance(): Any =
     listOf(
-        MaterialTheme.colorScheme,
+        MaterialTheme.colorScheme.surface.luminance() < DARK_SURFACE_LUMINANCE,
         NeriDesign.tokens,
         LocalConfiguration.current,
         LocalDensity.current,
@@ -455,9 +461,10 @@ private fun MainTabPageLayer(
             // 隐藏页面仍收数据，切回来就是最新的；只有正在显示的页面才算在前台
             LocalLifecycleOwner provides rememberLifecycleOwner(
                 maxLifecycle = if (onScreen) Lifecycle.State.RESUMED else Lifecycle.State.STARTED
-            ),
-            content = content
-        )
+            )
+        ) {
+            HeldPalette(visible = onScreen, content = content)
+        }
     }
 }
 

@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -46,6 +47,7 @@ class MainTabPageRetentionComposeTest {
 
     private var selected by mutableStateOf(HOME)
     private var dark by mutableStateOf(false)
+    private var accent by mutableStateOf(Color.Red)
     private var quiet = true
     private lateinit var transition: MainTabLayerTransitionState
     private val probes = mutableMapOf<String, PageProbe>()
@@ -102,6 +104,24 @@ class MainTabPageRetentionComposeTest {
     }
 
     @Test
+    fun `a new song colour leaves hidden pages alone until they are shown`() {
+        show(MainTabRetention(keepsHiddenPages = true, prewarmRoutes = listOf(HOME, EXPLORE)))
+        idleFor(5_000L)
+        val builtAhead = probe(EXPLORE).compositions
+
+        composeRule.runOnIdle { accent = Color.Blue }
+        idleFor(5_000L)
+        assertEquals("正在看的页面要跟上新颜色", Color.Blue, probe(HOME).primary)
+        assertEquals("换歌不该拆掉藏着的页面", 0, probe(EXPLORE).disposals)
+        assertEquals(1, probe(EXPLORE).instances)
+        assertEquals("藏着的页面不该为新颜色重算", builtAhead, probe(EXPLORE).compositions)
+
+        switchTo(EXPLORE)
+        assertEquals("切过去就要换上新颜色", Color.Blue, probe(EXPLORE).primary)
+        assertEquals(1, probe(EXPLORE).instances)
+    }
+
+    @Test
     fun `unvisited pages are built ahead only while nobody touches the screen`() {
         quiet = false
         show(MainTabRetention(keepsHiddenPages = true, prewarmRoutes = listOf(HOME, EXPLORE)))
@@ -142,7 +162,7 @@ class MainTabPageRetentionComposeTest {
 
     private fun show(retention: MainTabRetention) {
         composeRule.setContent {
-            MaterialTheme(if (dark) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(if (dark) darkColorScheme() else lightColorScheme(primary = accent)) {
                 transition = rememberMainTabLayerTransitionState(HOME)
                 MainTabLayerHost(
                     selectedRoute = selected,
@@ -188,8 +208,12 @@ class MainTabPageRetentionComposeTest {
 
     @Composable
     private fun PageBody(probe: PageProbe) {
-        SideEffect { probe.compositions++ }
-        Text(MaterialTheme.colorScheme.primary.toString())
+        val primary = MaterialTheme.colorScheme.primary
+        SideEffect {
+            probe.compositions++
+            probe.primary = primary
+        }
+        Text(primary.toString())
     }
 
     @Composable
@@ -207,6 +231,7 @@ class MainTabPageRetentionComposeTest {
         var disposals = 0
         var compositions = 0
         var onScreen = false
+        var primary = Color.Unspecified
         val restoredOnFirstFrame = mutableListOf<Boolean>()
         lateinit var owner: LifecycleOwner
         lateinit var saved: androidx.compose.runtime.MutableState<Int>
