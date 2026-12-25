@@ -29,7 +29,7 @@ class NoSoundHelpTest {
         for (codec in listOf(null, "AAC", "MP3", "OPUS")) {
             assertEquals(NoSoundHelp.OFFER, noSoundHelp(compatiblePlayback = false, casting = false, codecLabel = codec))
         }
-        for (codec in listOf("FLAC", "alac")) {
+        for (codec in listOf("FLAC", "alac", "APE")) {
             assertEquals(NoSoundHelp.NO_EFFECT, noSoundHelp(compatiblePlayback = false, casting = false, codecLabel = codec))
         }
         assertEquals(NoSoundHelp.NO_EFFECT, noSoundHelp(compatiblePlayback = false, casting = true, codecLabel = "MP3"))

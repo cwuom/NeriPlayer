@@ -24,8 +24,8 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal enum class NoSoundHelp { OFFER, ALREADY_ON, NO_EFFECT }
 
-/** 这两种格式一直由内置 FFmpeg 解码，换成兼容播放也是同一个解码器 */
-private val AlwaysDecodedByApp = setOf("FLAC", "ALAC")
+/** 这些格式一直由内置 FFmpeg 解码，换成兼容播放也是同一个解码器 */
+private val AlwaysDecodedByApp = setOf("FLAC", "ALAC", "APE")
 
 internal fun noSoundHelp(compatiblePlayback: Boolean, casting: Boolean, codecLabel: String?): NoSoundHelp = when {
     compatiblePlayback -> NoSoundHelp.ALREADY_ON
