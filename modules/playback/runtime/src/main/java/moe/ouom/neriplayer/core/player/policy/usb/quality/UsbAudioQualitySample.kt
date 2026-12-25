@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.usb.transport.outputFrameBytes
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRuntimeMetrics
 
 private const val AUDIBLE_OUTPUT_PEAK_MIN = 0.0001f
+private const val ISO_INTERVALS_PER_SECOND_FULL_SPEED = 1_000
 
 internal fun UsbExclusiveRuntimeMetrics.isActiveUsbQualityOutput(handle: Long): Boolean =
     handle > 0L && source == "player_pcm" && running == true
@@ -13,7 +14,7 @@ internal fun UsbExclusiveRuntimeMetrics.toQualityState(handle: Long): UsbExclusi
     UsbExclusiveAudioQualityRecoveryState(
         handle = handle,
         completedTransfers = completedTransfers ?: -1L,
-        isoPacketErrors = isoPacketErrors.counterOrZero(),
+        lostIsoMs = lostIsoMilliseconds(isoPacketErrors.counterOrZero(), intervalsPerSecond),
         isoPacketErrorTransfers = isoPacketErrorTransfers.counterOrZero(),
         isoPacketErrorScore = isoPacketErrorScore.counterOrZero(),
         playerSignalBytes = playerSignalBytes.counterOrZero(),
@@ -22,11 +23,17 @@ internal fun UsbExclusiveRuntimeMetrics.toQualityState(handle: Long): UsbExclusi
         playerZeroFillBytes = playerZeroFillBytes.counterOrZero()
     )
 
+/** 高速下 1 ms 有 8 个包，按包数比较会把 1 ms 的干扰当成一连串错误；没有报告间隔时一个包算 1 ms */
+internal fun lostIsoMilliseconds(failedPackets: Long, intervalsPerSecond: Int?): Long {
+    val intervals = intervalsPerSecond?.takeIf { it > ISO_INTERVALS_PER_SECOND_FULL_SPEED } ?: return failedPackets
+    return (failedPackets * 1_000L + intervals - 1L) / intervals
+}
+
 private fun Long?.counterOrZero(): Long = this ?: 0L
 private fun Int?.counterOrZero(): Int = this ?: 0
 
 private fun UsbExclusiveAudioQualityRecoveryState.runtimeCounters(): LongArray = longArrayOf(
-    completedTransfers, isoPacketErrors, isoPacketErrorTransfers, isoPacketErrorScore.toLong(),
+    completedTransfers, lostIsoMs, isoPacketErrorTransfers, isoPacketErrorScore.toLong(),
     playerSignalBytes, playerDroppedBytes, playerUnderrunBytes, playerZeroFillBytes
 )
 

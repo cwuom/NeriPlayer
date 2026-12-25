@@ -159,10 +159,7 @@ internal fun String.usbRuntimeMetrics(): UsbExclusiveRuntimeMetrics {
         }
     }
 
-    val transportRunning = booleanV2Field(
-        "transportRunning",
-        required = reportVersion >= 2
-    )
+    val transportRunning = booleanV2Field("transportRunning", required = reportVersion >= 2)
     val feedbackReady = booleanV2Field(
         "feedbackReady",
         required = reportVersion >= 2
@@ -237,6 +234,7 @@ internal fun String.usbRuntimeMetrics(): UsbExclusiveRuntimeMetrics {
     val lastTransferBytes = longField("lastTransferBytes")
     val completedTransfers = longField("completedTransfers")
     val inFlightTransfers = intField("inFlight")
+    val intervalsPerSecond = intField("intervalsPerSecond")
     val isoPacketErrors = longField("isoPacketErrors")
     val isoPacketErrorTransfers = longField("isoPacketErrorTransfers")
     val isoPacketErrorScore = intField("isoPacketErrorScore")
@@ -420,6 +418,7 @@ internal fun String.usbRuntimeMetrics(): UsbExclusiveRuntimeMetrics {
         lastTransferBytes = lastTransferBytes,
         completedTransfers = completedTransfers,
         inFlightTransfers = inFlightTransfers,
+        intervalsPerSecond = intervalsPerSecond,
         isoPacketErrors = isoPacketErrors,
         isoPacketErrorTransfers = isoPacketErrorTransfers,
         isoPacketErrorScore = isoPacketErrorScore,
@@ -739,6 +738,13 @@ internal val UsbExclusiveErrorCode.requiresFreshNativeOpen: Boolean
         UsbExclusiveErrorCode.NativeInternalError -> true
         else -> false
     }
+
+private const val NO_COMPATIBLE_FORMAT_PREFIX = "no_compatible_usb_audio_format"
+
+/** DAC 还连着，只是没有合适的格式；读描述符时设备已经断开的不算 */
+internal fun String.isUsbFormatMismatch(): Boolean =
+    startsWith(NO_COMPATIBLE_FORMAT_PREFIX, ignoreCase = true) &&
+        usbExclusiveErrorCode() != UsbExclusiveErrorCode.DeviceDetached
 
 internal val UsbExclusiveErrorCode.allowsAlternativeOutputRetry: Boolean
     get() = when (this) {

@@ -51,6 +51,7 @@ import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
+import moe.ouom.neriplayer.core.player.usb.device.isSystemUsbAudioRoutingAbsent
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.session.isUsbActivationClockRejection
@@ -705,9 +706,13 @@ internal class UsbExclusiveAudioSink(
             inputEncoding = inputFormat.pcmEncoding
         )
         if (openedHandle == 0L) {
-            val openError = UsbExclusiveSessionController.state.value.lastError
-                ?.takeUnless { it.isBlank() || it == "none" }
-                ?: "native_open_failed"
+            val openError = (
+                UsbExclusiveSessionController.state.value.lastError
+                    ?.takeUnless { it.isBlank() || it == "none" }
+                    ?: "native_open_failed"
+                ).heldWithoutSystemUsbOutput {
+                    isSystemUsbAudioRoutingAbsent(context, host.usbExclusivePreferences.selectedDeviceKey)
+                }
             if (isTransientUsbExclusiveOpenGate(openError)) {
                 holdSystemFallbackForTransientOpenGate(openError, inputFormat)
                 return

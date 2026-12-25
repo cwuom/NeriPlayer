@@ -116,6 +116,16 @@ class UsbExclusiveSessionOpenGateTest {
     }
 
     @Test
+    fun `an unsupported format leaves the dac open for the next song`() {
+        val gate = UsbExclusiveSessionOpenGate()
+        gate.recordNativeOpenFailure("no_compatible_usb_audio_format:uac1={} uac2={rate_unsupported}", nowMs = 1_000L)
+        assertNull(gate.error(1_000L, 0))
+
+        gate.recordNativeOpenFailure("no_compatible_usb_audio_format:uac1={LIBUSB_ERROR_NO_DEVICE}", nowMs = 1_000L)
+        assertTrue(gate.error(1_000L, 0).orEmpty().endsWith("remainingMs=18000"))
+    }
+
+    @Test
     fun `fresh open request is retained only for active player session`() {
         val gate = UsbExclusiveSessionOpenGate()
         gate.requireFreshOpen("output_changed")

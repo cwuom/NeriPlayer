@@ -112,6 +112,27 @@ class UsbExclusiveFallbackPolicyTest {
     }
 
     @Test
+    fun `a dac without a matching format plays through the system`() {
+        listOf(
+            "no_compatible_usb_audio_format:uac1={} uac2={iface=2/alt=1:subslot_mismatch_3}",
+            "no_compatible_usb_audio_format:uac2={iface=1/alt=1:async_feedback_scheduler_unavailable}"
+        ).forEach { reason ->
+            assertFalse(reason, shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))
+        }
+    }
+
+    @Test
+    fun `losing the dac while its formats are read still stops playback`() {
+        listOf(
+            "no_compatible_usb_audio_format:uac1={LIBUSB_ERROR_NO_DEVICE} uac2={}",
+            "no_selected_system_usb_audio_output",
+            "no_system_usb_output:no_compatible_usb_audio_format:uac1={}"
+        ).forEach { reason ->
+            assertTrue(reason, shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))
+        }
+    }
+
+    @Test
     fun `format compatibility fallback remains available`() {
         assertFalse(
             shouldSuppressSystemFallbackForUsbExclusiveFailure(

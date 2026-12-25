@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.policy.usb
 
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbFormatMismatch
 import moe.ouom.neriplayer.core.player.usb.transport.suppressesSystemFallbackPlayback
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 
@@ -32,6 +33,8 @@ internal fun shouldSuppressSystemFallbackForUsbExclusiveFailure(
     if (!usbExclusivePlaybackEnabled) return false
     val normalizedReason = reason.trim().lowercase()
     if (normalizedReason.isEmpty()) return true
+    // 系统混音器会转换格式，DAC 不收这首歌的格式时照样能出声
+    if (normalizedReason.isUsbFormatMismatch()) return false
     if (reason.usbExclusiveErrorCode().suppressesSystemFallbackPlayback) return true
     return hasBlockedSystemFallbackPrefix(normalizedReason) ||
         normalizedReason == "usb_device_detached" ||
