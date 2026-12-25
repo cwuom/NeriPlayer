@@ -55,7 +55,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
@@ -132,7 +132,8 @@ internal fun RemoteSongCollectionScreen(
     val autoKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(false)
     val background by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsStateWithLifecycle(null)
     val presenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    val sourceSongs = rememberModPlaylist(collection.shown, collection.songs)
+    val arranged = rememberArrangedPlaylist(collection.shown, collection.songs)
+    val sourceSongs = arranged.items
     val displaySnapshot by produceState<Pair<List<SongItem>, List<SongItem>>?>(
         null, sourceSongs, playlists, queue, currentSong
     ) {
@@ -188,7 +189,8 @@ internal fun RemoteSongCollectionScreen(
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
     val playAll = rememberCollectionPlayAll(
-        collection, ready = displaySnapshot?.first === sourceSongs, onFailed = { scope.launch { snackbar.showSnackbar(it) } }, play = ::play
+        collection, ready = arranged.settled && displaySnapshot?.first === sourceSongs,
+        onFailed = { scope.launch { snackbar.showSnackbar(it) } }, play = ::play
     )
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
