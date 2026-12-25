@@ -170,6 +170,29 @@ class RemoteSongCollectionScreenTest {
         rule.runOnIdle { assertEquals("the button still works", listOf(0), played) }
     }
 
+    /** 漫游电台自己往后补歌，不是用户放了别的 */
+    @Test
+    fun playingAllIsNotCalledOffWhenTheQueueOnlyGrows() {
+        val queue = mutableStateOf(songs.take(1))
+        lateinit var playAll: CollectionPlayAll
+        val page = RemoteSongCollection(
+            "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = {}, playsWhole = true
+        )
+        rule.setContent {
+            playAll = rememberCollectionPlayAll(page, ready = true, queue = queue.value, onFailed = {}) { played += 0 }
+        }
+        rule.runOnIdle { playAll.start(false) }
+        queue.value = songs
+        rule.runOnIdle { assertEquals("the station only added songs", true, playAll.busy) }
+
+        rule.runOnIdle { playAll.cancel() }
+        queue.value = emptyList()
+        rule.runOnIdle { playAll.start(false) }
+        rule.runOnIdle { assertEquals(true, playAll.busy) }
+        queue.value = songs
+        rule.runOnIdle { assertEquals("something was played into an empty queue", false, playAll.busy) }
+    }
+
     @Test
     fun playingAllStartsWhenAModLeavesTheListAsItWas() {
         val queues = playPagedPodcast(FakeListMods { items, _ -> items.take(1) })

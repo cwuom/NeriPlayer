@@ -11,6 +11,12 @@ import moe.ouom.neriplayer.data.model.SongItem
 /** “播放全部”和“随机播放”。[busy] 时正在取后面几页，用户改点了这里别的歌就 [cancel]，取完以后不会再抢过去 */
 internal class CollectionPlayAll(val busy: Boolean, val start: (shuffled: Boolean) -> Unit, val cancel: () -> Unit)
 
+/** 点了以后等着播的那一次，[queued] 是当时队列里有哪些歌 */
+private class PendingPlay(val shuffled: Boolean, private val queued: Set<Long>) {
+    /** 漫游电台会往后补歌，用户也可能加几首，原来的都还在就不算换了队列 */
+    fun replacedBy(songs: Set<Long>): Boolean = if (queued.isEmpty()) songs.isNotEmpty() else !songs.containsAll(queued)
+}
+
 /**
  * [RemoteSongCollection.playsWhole] 的列表还没翻到底时，先把后面几页取完再 [play]，队列里才是整个列表。
  *
@@ -25,28 +31,28 @@ internal fun rememberCollectionPlayAll(
     onFailed: (String) -> Unit,
     play: (shuffled: Boolean) -> Unit
 ): CollectionPlayAll {
-    var waiting by remember(collection.key) { mutableStateOf<Boolean?>(null) }
-    val shuffled = waiting
+    var waiting by remember(collection.key) { mutableStateOf<PendingPlay?>(null) }
+    val pending = waiting
     val loading = collection.loading
     val loadMore = collection.onLoadMore
     // 只看有哪些歌，播放中补全歌曲信息或打乱顺序都不算换了队列
     val queued = remember(queue) { queue.mapTo(HashSet()) { it.id } }
-    LaunchedEffect(queued) { waiting = null }
+    LaunchedEffect(queued) { if (waiting?.replacedBy(queued) == true) waiting = null }
     val incomplete = collection.playsWhole && (loading || loadMore != null)
-    LaunchedEffect(shuffled, collection.songs.size, loading, incomplete, ready) {
+    LaunchedEffect(pending, collection.songs.size, loading, incomplete, ready) {
         when {
-            shuffled == null -> Unit
+            pending == null -> Unit
             incomplete -> if (!loading) loadMore?.invoke()
             ready -> {
                 waiting = null
-                play(shuffled)
+                play(pending.shuffled)
                 collection.error?.let(onFailed)
             }
         }
     }
     return CollectionPlayAll(
-        busy = shuffled != null,
-        start = { if (incomplete || (collection.playsWhole && !ready)) waiting = it else { waiting = null; play(it) } },
+        busy = pending != null,
+        start = { if (incomplete || (collection.playsWhole && !ready)) waiting = PendingPlay(it, queued) else { waiting = null; play(it) } },
         cancel = { waiting = null }
     )
 }

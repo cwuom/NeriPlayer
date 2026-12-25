@@ -59,15 +59,19 @@ private fun playlistArranger(): Arranger? {
     return rememberAnswering(mods, ModHook.LoadPlaylist).takeIf { it.isNotEmpty() }?.let { Arranger(mods.lists, it) }
 }
 
-private class Arranged<T>(val from: List<T>, val items: List<T>)
+/** 问模组的一次。和现在要问的不相等时，之前的答案已经过时 */
+private data class Question<T>(val title: String, val by: Arranger, val items: List<T>)
+
+private class Arranged<T>(val question: Question<T>, val items: List<T>)
 
 /** 歌单内容变了而模组还没重新答完时，仍显示上一次排好的，不来回闪 */
 @Composable
 private fun <T : Any> rememberArranged(playlist: ShownPlaylist, by: Arranger, items: List<T>, arrange: suspend () -> List<T>): ArrangedList<T> {
     var arranged by remember(playlist.source, playlist.id) { mutableStateOf<Arranged<T>?>(null) }
-    LaunchedEffect(playlist.source, playlist.id, playlist.title, by, items) {
-        arranged = Arranged(items, withContext(Dispatchers.Default) { arrange() })
+    val question = Question(playlist.title, by, items)
+    LaunchedEffect(playlist.source, playlist.id, question) {
+        arranged = Arranged(question, withContext(Dispatchers.Default) { arrange() })
     }
     val shown = arranged ?: return ArrangedList(items, settled = false)
-    return ArrangedList(if (shown.from === items || items.isNotEmpty()) shown.items else items, settled = shown.from == items)
+    return ArrangedList(if (shown.question.items === items || items.isNotEmpty()) shown.items else items, settled = shown.question == question)
 }
