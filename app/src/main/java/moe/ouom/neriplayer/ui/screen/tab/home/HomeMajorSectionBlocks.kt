@@ -133,7 +133,7 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
  * 渲染 Bilibili 音乐大模块（版权音乐榜与音乐分区热门）。
  */
 internal fun LazyGridScope.addHomeBiliMusicBlock(env: HomeMajorSectionEnv) {
-    if (!env.showBiliMusic) return
+    if (!env.showBiliMusic || !env.showOnlineFeeds) return
     addBiliMusicRankSection(
         registerKey = env.registerKey,
         state = env.ui.biliMusicRank,
