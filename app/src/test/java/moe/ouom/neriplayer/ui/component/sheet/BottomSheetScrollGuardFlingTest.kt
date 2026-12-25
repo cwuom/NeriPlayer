@@ -28,6 +28,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -112,12 +113,12 @@ class BottomSheetScrollGuardFlingTest {
     private fun showList() {
         val sheet = object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (source == NestedScrollSource.UserInput) draggedIntoSheet += available.y
+                if (source == NestedScrollSource.UserInput) draggedIntoSheet += abs(available.y)
                 return Offset.Zero
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                flungIntoSheet += available.y
+                flungIntoSheet += abs(available.y)
                 return Velocity.Zero
             }
         }
