@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
@@ -48,6 +49,11 @@ internal fun PodcastDetailScreen(
     )
 ) {
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
+    // 切到别的标签再回来时，这一页没有销毁，上面不会再问一遍
+    LifecycleResumeEffect(vm, offlineMode) {
+        vm.resume(offlineMode)
+        onPauseOrDispose { }
+    }
     val state by vm.uiState.collectAsStateWithLifecycle()
     val programs by vm.programs.collectAsStateWithLifecycle()
     val radio = state.radio

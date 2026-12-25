@@ -62,9 +62,17 @@ class PodcastDiscoverViewModel(
     /** 第一次能联网时取一遍，之后留着，除非用户刷新 */
     fun enter(offlineMode: Boolean) {
         hotPages.offline = offlineMode
+        if (offlineMode) stopSearch()
         if (offlineMode || opened) return
         opened = true
         refresh()
+    }
+
+    /** 没搜完就离线了，不再往下搜。词也清掉，重新联网时界面传来同一个词才会再搜一次 */
+    private fun stopSearch() {
+        if (searchJob?.isActive != true) return
+        searchJob?.cancel()
+        _search.update { it.copy(query = "", searching = false) }
     }
 
     fun refresh() {
@@ -96,7 +104,7 @@ class PodcastDiscoverViewModel(
 
     fun search(query: String) {
         val previous = _search.value
-        if (previous.query == query) return
+        if (hotPages.offline || previous.query == query) return
         searchJob?.cancel()
         val keyword = query.trim()
         if (keyword.isEmpty()) {

@@ -73,6 +73,11 @@ class PodcastDetailViewModel(
         if (!fresh || hasNewEpisodes()) refresh()
     }
 
+    /** 一直开着的页面重新露出来时调用。只在有新的一期或换了账号时重新取，翻到后面的列表不会过一会儿就回到开头 */
+    fun resume(offlineMode: Boolean) {
+        if (hasNewEpisodes() || account != repository.account) enter(offlineMode)
+    }
+
     private fun subscription(): NeteasePodcastRadio? = repository.subscriptions.value?.firstOrNull { it.id == radioId }
 
     /** 订阅列表里的期数比已经取到的多。这时列表标着有更新，没过期也要重新取，不然点进来看不到新的一期 */

@@ -56,7 +56,7 @@ internal fun PodcastDiscoverList(
     // 输入框直接用本地状态，等 ViewModel 传回来会打断输入法
     var query by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
-    LaunchedEffect(vm, query, offlineMode) { if (!offlineMode) vm.search(query) }
+    LaunchedEffect(vm, query, offlineMode) { vm.search(query) }
     val opener = LocalPodcastOpener.current
     val open: (NeteasePodcastRadio) -> Unit = { opener?.open?.invoke(it) }
     PodcastList(listState) {
@@ -122,6 +122,7 @@ private fun LazyListScope.searchResults(
     val error = search.error
     val empty = search.radios.isEmpty() && search.programs.isEmpty()
     when {
+        offlineMode -> if (empty) podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
         error != null -> item(key = "podcast-error") { PodcastError(error.asString(), onRetry) }
         search.searching && empty -> item(key = "podcast-loading") { PodcastLoading() }
         empty && search.query.isNotBlank() -> podcastMessage(CoreCommonR.string.podcast_search_empty)

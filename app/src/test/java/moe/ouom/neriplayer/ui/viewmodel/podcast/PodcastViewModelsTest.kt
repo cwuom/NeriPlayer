@@ -235,6 +235,36 @@ class PodcastViewModelsTest {
     }
 
     @Test
+    fun `going offline drops a search that has not finished and coming back runs it`() = test {
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else if (call.startsWith("search")) foundEpisodes(5L) else radios(1L) }
+        fun searches() = requests.calls.count { it.startsWith("search") }
+        val vm = discover()
+        vm.enter(offlineMode = false)
+        vm.search("night")
+        advanceTimeBy(200)
+        vm.enter(offlineMode = true)
+        vm.search("night sky")
+        advanceTimeBy(1_000)
+        runCurrent()
+        assertEquals(0, searches())
+        assertFalse(vm.search.value.searching)
+
+        vm.enter(offlineMode = false)
+        vm.search("night")
+        advanceTimeBy(401)
+        runCurrent()
+        assertEquals(2, searches())
+
+        vm.enter(offlineMode = true)
+        assertEquals("finished results stay", listOf(1L), vm.search.value.radios.map { it.id })
+        vm.enter(offlineMode = false)
+        vm.search("night")
+        advanceTimeBy(401)
+        runCurrent()
+        assertEquals("nothing left to do", 2, searches())
+    }
+
+    @Test
     fun `one working search is enough and a full failure can be retried`() = test {
         requests.answer = { call -> if (call.startsWith("search radios")) REJECTED else foundEpisodes(5L) }
         val vm = discover()
@@ -345,6 +375,40 @@ class PodcastViewModelsTest {
         vm.enter(offlineMode = false)
         runCurrent()
         assertEquals("already fetched", 2, loads())
+    }
+
+    @Test
+    fun `a podcast that stayed open only asks again when there is something new`() = test {
+        fun loads() = requests.calls.count { it.startsWith("programs") }
+        requests.answer = answerDetail(subscribed = true, episodes = 10)
+        val library = library()
+        library.enter(offlineMode = false)
+        runCurrent()
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        now += 10 * 60_000L
+        vm.resume(offlineMode = false)
+        runCurrent()
+        assertEquals("a long list keeps its place", 1, loads())
+
+        requests.answer = answerDetail(subscribed = true, episodes = 12)
+        library.refresh()
+        runCurrent()
+        vm.resume(offlineMode = true)
+        runCurrent()
+        assertEquals("offline", 1, loads())
+        vm.resume(offlineMode = false)
+        runCurrent()
+        assertEquals(2, loads())
+        assertEquals(mapOf(2L to 2), library.uiState.value.unread)
+
+        signIn("b")
+        requests.answer = answerDetail(subscribed = false)
+        runCurrent()
+        vm.resume(offlineMode = false)
+        runCurrent()
+        assertEquals("another account", 3, loads())
     }
 
     @Test

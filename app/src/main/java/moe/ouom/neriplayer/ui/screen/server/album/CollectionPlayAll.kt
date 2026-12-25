@@ -40,7 +40,7 @@ internal fun rememberCollectionPlayAll(
     }
     return CollectionPlayAll(
         busy = shuffled != null,
-        start = { if (incomplete) waiting = it else { waiting = null; play(it) } },
+        start = { if (incomplete || (collection.playsWhole && !ready)) waiting = it else { waiting = null; play(it) } },
         cancel = { waiting = null }
     )
 }

@@ -117,6 +117,35 @@ class RemoteSongCollectionScreenTest {
     }
 
     @Test
+    fun playingAllAlsoWaitsWhenTheLastPageIsAlreadyHere() {
+        val answer = CountDownLatch(1)
+        val queues = ArrayList<List<SongItem>>()
+        val mods = FakeListMods { items, _ ->
+            if (items.size == songs.size) answer.await(10, TimeUnit.SECONDS)
+            items.reversed()
+        }
+        fun collection(songs: List<SongItem>) = RemoteSongCollection(
+            "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, playsWhole = true
+        )
+        val page = mutableStateOf(collection(songs.take(2)))
+        rule.setContent {
+            mods.Provide { MaterialTheme { RemoteSongCollectionScreen(page.value, {}, { queue, _ -> queues += queue }, false) } }
+        }
+        rule.waitUntil(5_000) { mods.asked.size == 1 }
+        rule.waitForIdle()
+        page.value = collection(songs)
+        rule.waitForIdle()
+        rule.waitUntil(5_000) { mods.asked.size == 2 }
+        rule.onNodeWithText(context.getString(playlistPlayLabelRes(shuffleEnabled = false))).performClick()
+        rule.waitForIdle()
+        assertEquals("the mod has not answered for the whole list", 0, queues.size)
+
+        answer.countDown()
+        rule.waitUntil(5_000) { queues.isNotEmpty() }
+        assertEquals(songs.reversed().map { it.id }, queues.single().map { it.id })
+    }
+
+    @Test
     fun playingAllStartsWhenAModLeavesTheListAsItWas() {
         val queues = playPagedPodcast(FakeListMods { items, _ -> items.take(1) })
         rule.waitUntil(5_000) { queues.isNotEmpty() }
