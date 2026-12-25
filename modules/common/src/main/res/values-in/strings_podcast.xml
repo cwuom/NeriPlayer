@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">Podcast</string>
+    <string name="podcast_tab">Podcast NetEase</string>
     <string name="podcast_subscriptions">Langganan</string>
     <string name="podcast_discover">Jelajahi</string>
     <string name="podcast_search_subscriptions">Cari di langganan</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">Semua</string>
     <string name="podcast_recommended">Podcast rekomendasi</string>
     <string name="podcast_hot">Podcast populer</string>
+    <string name="podcast_shows">Podcast</string>
     <string name="podcast_episodes">Episode</string>
     <string name="podcast_subscriptions_empty">Belum ada langganan. Temukan podcast di Jelajahi</string>
     <string name="podcast_sign_in_hint">Login ke NetEase untuk melihat langganan Anda</string>

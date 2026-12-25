@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">ポッドキャスト</string>
+    <string name="podcast_tab">NetEaseのポッドキャスト</string>
     <string name="podcast_subscriptions">登録中</string>
     <string name="podcast_discover">見つける</string>
     <string name="podcast_search_subscriptions">登録した番組を検索</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">すべて</string>
     <string name="podcast_recommended">おすすめのポッドキャスト</string>
     <string name="podcast_hot">人気のポッドキャスト</string>
+    <string name="podcast_shows">ポッドキャスト</string>
     <string name="podcast_episodes">エピソード</string>
     <string name="podcast_subscriptions_empty">まだ登録した番組はありません。「見つける」で探してみましょう</string>
     <string name="podcast_sign_in_hint">NetEaseにログインすると登録した番組が表示されます</string>

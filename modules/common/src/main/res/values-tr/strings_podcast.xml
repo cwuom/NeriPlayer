@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">Podcast\'ler</string>
+    <string name="podcast_tab">NetEase podcast\'leri</string>
     <string name="podcast_subscriptions">Abonelikler</string>
     <string name="podcast_discover">Keşfet</string>
     <string name="podcast_search_subscriptions">Aboneliklerde ara</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">Tümü</string>
     <string name="podcast_recommended">Önerilen podcast\'ler</string>
     <string name="podcast_hot">Popüler podcast\'ler</string>
+    <string name="podcast_shows">Podcast\'ler</string>
     <string name="podcast_episodes">Bölümler</string>
     <string name="podcast_subscriptions_empty">Henüz abonelik yok. Keşfet bölümünden podcast bulun</string>
     <string name="podcast_sign_in_hint">Aboneliklerinizi görmek için NetEase\'te oturum açın</string>

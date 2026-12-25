@@ -81,7 +81,7 @@ const sections = await neri.ui.homeSections()
 | `radar` | 雷达 | 中国大陆 |
 | `trending` | 热力与榜单 | 中国大陆 |
 | `recommended` | 推荐歌单 | 中国大陆 |
-| `podcast` | 播客 | 中国大陆 |
+| `podcast` | 网易云播客 | 中国大陆 |
 | `bilibili` | 哔哩哔哩音乐 | 中国大陆 |
 | `spotlight` | 今日精选 | 其他地区 |
 | `feed` | 为你推荐 | 其他地区 |

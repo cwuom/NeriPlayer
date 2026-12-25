@@ -68,9 +68,9 @@
     <string name="settings_home_trending_visible">急上昇とチャートの表示項目</string>
     <string name="settings_home_radar_visible">レーダーの表示項目</string>
     <string name="settings_home_recommended_visible">おすすめプレイリストの表示項目</string>
-    <string name="settings_home_podcast_order">ポッドキャストの項目</string>
+    <string name="settings_home_podcast_order">NetEaseのポッドキャストの項目</string>
     <string name="settings_home_podcast_order_desc">おすすめ、人気のポッドキャスト</string>
-    <string name="settings_home_podcast_visible">ポッドキャストの表示項目</string>
+    <string name="settings_home_podcast_visible">NetEaseのポッドキャストの表示項目</string>
     <string name="settings_home_sub_section_expand">%1$sの項目を展開</string>
     <string name="settings_home_sub_section_collapse">%1$sの項目を折りたたむ</string>
     <string name="settings_personalization_playback_controls_section">再生画面の操作</string>

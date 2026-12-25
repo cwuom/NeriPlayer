@@ -68,9 +68,9 @@
     <string name="settings_home_trending_visible">급상승 및 차트 항목</string>
     <string name="settings_home_radar_visible">레이더 항목</string>
     <string name="settings_home_recommended_visible">추천 재생목록 항목</string>
-    <string name="settings_home_podcast_order">팟캐스트 하위 섹션</string>
+    <string name="settings_home_podcast_order">NetEase 팟캐스트 하위 섹션</string>
     <string name="settings_home_podcast_order_desc">추천 및 인기 팟캐스트</string>
-    <string name="settings_home_podcast_visible">팟캐스트 항목</string>
+    <string name="settings_home_podcast_visible">NetEase 팟캐스트 항목</string>
     <string name="settings_home_sub_section_expand">%1$s 하위 섹션 펼치기</string>
     <string name="settings_home_sub_section_collapse">%1$s 하위 섹션 접기</string>
     <string name="settings_personalization_playback_controls_section">지금 재생 중 컨트롤</string>

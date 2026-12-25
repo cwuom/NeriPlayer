@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">Podcast</string>
+    <string name="podcast_tab">網易雲 Podcast</string>
     <string name="podcast_subscriptions">我的訂閱</string>
     <string name="podcast_discover">探索</string>
     <string name="podcast_search_subscriptions">搜尋訂閱的 Podcast</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">全部</string>
     <string name="podcast_recommended">推薦 Podcast</string>
     <string name="podcast_hot">熱門 Podcast</string>
+    <string name="podcast_shows">Podcast</string>
     <string name="podcast_episodes">單集</string>
     <string name="podcast_subscriptions_empty">還沒有訂閱 Podcast，到「探索」裡找找看</string>
     <string name="podcast_sign_in_hint">登入網易雲音樂後，這裡會顯示訂閱的 Podcast</string>

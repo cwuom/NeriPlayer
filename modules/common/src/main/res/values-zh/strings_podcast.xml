@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">播客</string>
+    <string name="podcast_tab">网易云播客</string>
     <string name="podcast_subscriptions">我的订阅</string>
     <string name="podcast_discover">发现</string>
     <string name="podcast_search_subscriptions">搜索订阅的播客</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">全部</string>
     <string name="podcast_recommended">推荐播客</string>
     <string name="podcast_hot">热门播客</string>
+    <string name="podcast_shows">播客</string>
     <string name="podcast_episodes">单集</string>
     <string name="podcast_subscriptions_empty">还没有订阅播客，去“发现”里找找看</string>
     <string name="podcast_sign_in_hint">登录网易云音乐后，这里会显示订阅的播客</string>

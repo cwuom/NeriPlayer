@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">Подкасты</string>
+    <string name="podcast_tab">Подкасты NetEase</string>
     <string name="podcast_subscriptions">Подписки</string>
     <string name="podcast_discover">Обзор</string>
     <string name="podcast_search_subscriptions">Поиск в подписках</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">Все</string>
     <string name="podcast_recommended">Рекомендуемые подкасты</string>
     <string name="podcast_hot">Популярные подкасты</string>
+    <string name="podcast_shows">Подкасты</string>
     <string name="podcast_episodes">Выпуски</string>
     <string name="podcast_subscriptions_empty">Подписок пока нет. Найдите подкасты в разделе «Обзор»</string>
     <string name="podcast_sign_in_hint">Войдите в NetEase, чтобы увидеть подписки</string>

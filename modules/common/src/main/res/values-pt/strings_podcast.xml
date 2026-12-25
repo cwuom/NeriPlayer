@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">Podcasts</string>
+    <string name="podcast_tab">Podcasts NetEase</string>
     <string name="podcast_subscriptions">Inscrições</string>
     <string name="podcast_discover">Descobrir</string>
     <string name="podcast_search_subscriptions">Buscar nas inscrições</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">Todos</string>
     <string name="podcast_recommended">Podcasts recomendados</string>
     <string name="podcast_hot">Podcasts populares</string>
+    <string name="podcast_shows">Podcasts</string>
     <string name="podcast_episodes">Episódios</string>
     <string name="podcast_subscriptions_empty">Nenhuma inscrição ainda. Encontre podcasts em Descobrir</string>
     <string name="podcast_sign_in_hint">Entre na NetEase para ver suas inscrições</string>

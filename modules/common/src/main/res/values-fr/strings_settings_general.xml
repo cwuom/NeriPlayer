@@ -68,9 +68,9 @@
     <string name="settings_home_trending_visible">Éléments Tendances</string>
     <string name="settings_home_radar_visible">Éléments Radar</string>
     <string name="settings_home_recommended_visible">Éléments recommandés</string>
-    <string name="settings_home_podcast_order">Sous-sections Podcasts</string>
+    <string name="settings_home_podcast_order">Sous-sections Podcasts NetEase</string>
     <string name="settings_home_podcast_order_desc">Podcasts recommandés et populaires</string>
-    <string name="settings_home_podcast_visible">Éléments Podcasts</string>
+    <string name="settings_home_podcast_visible">Éléments Podcasts NetEase</string>
     <string name="settings_home_sub_section_expand">Développer %1$s</string>
     <string name="settings_home_sub_section_collapse">Réduire %1$s</string>
     <string name="settings_personalization_playback_controls_section">Commandes de lecture</string>

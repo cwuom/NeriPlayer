@@ -108,7 +108,7 @@ private fun LazyListScope.searchResults(
     onPlay: (Int) -> Unit
 ) {
     if (search.radios.isNotEmpty()) {
-        item(key = "podcast-found-title") { PodcastSectionTitle(CoreCommonR.string.podcast_tab) }
+        item(key = "podcast-found-title") { PodcastSectionTitle(CoreCommonR.string.podcast_shows) }
         items(search.radios, key = { "podcast:${it.id}" }, contentType = { "podcast" }) { radio ->
             PodcastRadioRow(radio, offlineMode, { open(radio) })
         }

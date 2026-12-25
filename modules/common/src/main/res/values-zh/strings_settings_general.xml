@@ -69,9 +69,9 @@
     <string name="settings_home_trending_visible">热力与榜单显示项</string>
     <string name="settings_home_radar_visible">私人雷达显示项</string>
     <string name="settings_home_recommended_visible">推荐歌单显示项</string>
-    <string name="settings_home_podcast_order">播客子栏目</string>
+    <string name="settings_home_podcast_order">网易云播客子栏目</string>
     <string name="settings_home_podcast_order_desc">调整推荐播客与热门播客的顺序</string>
-    <string name="settings_home_podcast_visible">播客显示项</string>
+    <string name="settings_home_podcast_visible">网易云播客显示项</string>
     <string name="settings_home_sub_section_expand">展开%1$s子栏目</string>
     <string name="settings_home_sub_section_collapse">收起%1$s子栏目</string>
     <string name="settings_personalization_playback_controls_section">播放页控制</string>

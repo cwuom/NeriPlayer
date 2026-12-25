@@ -68,9 +68,9 @@
     <string name="settings_home_trending_visible">Voci di Tendenze e classifiche</string>
     <string name="settings_home_radar_visible">Voci Radar</string>
     <string name="settings_home_recommended_visible">Voci playlist consigliate</string>
-    <string name="settings_home_podcast_order">Sottosezioni Podcast</string>
+    <string name="settings_home_podcast_order">Sottosezioni Podcast NetEase</string>
     <string name="settings_home_podcast_order_desc">Podcast consigliati e popolari</string>
-    <string name="settings_home_podcast_visible">Voci podcast</string>
+    <string name="settings_home_podcast_visible">Voci podcast NetEase</string>
     <string name="settings_home_sub_section_expand">Espandi sottosezioni di %1$s</string>
     <string name="settings_home_sub_section_collapse">Comprimi sottosezioni di %1$s</string>
     <string name="settings_personalization_playback_controls_section">Controlli di In riproduzione</string>

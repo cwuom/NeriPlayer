@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="podcast_tab">팟캐스트</string>
+    <string name="podcast_tab">NetEase 팟캐스트</string>
     <string name="podcast_subscriptions">구독</string>
     <string name="podcast_discover">둘러보기</string>
     <string name="podcast_search_subscriptions">구독한 팟캐스트 검색</string>
@@ -9,6 +9,7 @@
     <string name="podcast_all_categories">전체</string>
     <string name="podcast_recommended">추천 팟캐스트</string>
     <string name="podcast_hot">인기 팟캐스트</string>
+    <string name="podcast_shows">팟캐스트</string>
     <string name="podcast_episodes">에피소드</string>
     <string name="podcast_subscriptions_empty">아직 구독한 팟캐스트가 없습니다. 둘러보기에서 찾아보세요</string>
     <string name="podcast_sign_in_hint">NetEase에 로그인하면 구독한 팟캐스트가 표시됩니다</string>

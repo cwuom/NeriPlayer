@@ -68,9 +68,9 @@
     <string name="settings_home_trending_visible">Itens de Em alta e rankings</string>
     <string name="settings_home_radar_visible">Itens do Radar</string>
     <string name="settings_home_recommended_visible">Itens de playlists recomendadas</string>
-    <string name="settings_home_podcast_order">Subseções de Podcasts</string>
+    <string name="settings_home_podcast_order">Subseções de Podcasts NetEase</string>
     <string name="settings_home_podcast_order_desc">Podcasts recomendados e populares</string>
-    <string name="settings_home_podcast_visible">Itens de podcasts</string>
+    <string name="settings_home_podcast_visible">Itens de podcasts NetEase</string>
     <string name="settings_home_sub_section_expand">Expandir subseções de %1$s</string>
     <string name="settings_home_sub_section_collapse">Recolher subseções de %1$s</string>
     <string name="settings_personalization_playback_controls_section">Controles de Tocando agora</string>
