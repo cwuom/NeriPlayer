@@ -185,10 +185,19 @@ data class NeteaseSearchArtistResult(
     val albumSize: Int
 )
 
+data class BiliSearchVideoMeta(
+    val titleHtml: String = "",
+    val playCount: Long? = null,
+    val danmakuCount: Long? = null
+)
+
 sealed class ExploreSearchResult {
     abstract val stableKey: String
 
-    data class Song(val song: SongItem) : ExploreSearchResult() {
+    data class Song(
+        val song: SongItem,
+        val biliMeta: BiliSearchVideoMeta? = null
+    ) : ExploreSearchResult() {
         override val stableKey: String = listOfNotNull(
             "song",
             song.channelId,
@@ -1550,10 +1559,20 @@ internal suspend fun BiliClient.fetchExplorePage(
 }
 
 private fun SearchVideoPage.toExplorePage(rankBy: String? = null): ExploreSearchFetchResult {
-    val songs = items.distinctBy { it.aid }.map { it.toSongItem() }
+    val distinctItems = items.distinctBy { it.aid }
+    val songs = distinctItems.map { it.toSongItem() }
+    val metaByAid = distinctItems.associate { item ->
+        item.aid to BiliSearchVideoMeta(
+            titleHtml = item.titleHtml,
+            playCount = item.play,
+            danmakuCount = item.danmaku
+        )
+    }
     val ordered = if (rankBy == null) songs else rankExploreSongSearchResults(rankBy, songs)
     return ExploreSearchFetchResult(
-        items = ordered.map(ExploreSearchResult::Song),
+        items = ordered.map { song ->
+            ExploreSearchResult.Song(song = song, biliMeta = metaByAid[song.id])
+        },
         page = page,
         hasMore = page < numPages && songs.isNotEmpty()
     )

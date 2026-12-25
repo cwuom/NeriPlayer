@@ -12,7 +12,8 @@ data class SearchVideoItem(
     val coverUrl: String,
     val durationSec: Int,
     val play: Long?,
-    val pubdate: Long?
+    val pubdate: Long?,
+    val danmaku: Long? = null
 )
 
 data class SearchVideoPage(

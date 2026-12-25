@@ -83,6 +83,7 @@ import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliSeriesArchivePa
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderContentPage
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderProfile
 import moe.ouom.neriplayer.platform.bilibili.api.parser.parseBiliUploaderVideoPage
+import moe.ouom.neriplayer.platform.bilibili.api.search.plainBiliSearchText
 import moe.ouom.neriplayer.platform.bilibili.api.stream.prioritizeBiliStreamUrls
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -116,7 +117,6 @@ class BiliClient(
 
         // 搜索 (WBI)
         private const val SEARCH_TYPE_URL = "https://api.bilibili.com/x/web-interface/wbi/search/type"
-        private val SEARCH_HIGHLIGHT = Regex("""(?i)</?em\b[^>]*>""")
 
         // 点赞近况
         private const val HAS_LIKE_URL = "https://api.bilibili.com/x/web-interface/archive/has/like"
@@ -443,14 +443,15 @@ class BiliClient(
             val aid = it.optLong("aid")
             val bvid = it.searchString("bvid").ifBlank { BiliVideoIdCodec.aidToBvid(aid) }
             val titleHtml = it.searchString("title")
-            val titlePlain = plainSearchText(titleHtml)
+            val titlePlain = plainBiliSearchText(titleHtml)
             if (aid <= 0L || titlePlain.isBlank()) continue
-            val author = plainSearchText(it.searchString("author"))
+            val author = plainBiliSearchText(it.searchString("author"))
             val mid = it.optLong("mid")
             val cover = normalizeCoverUrl(it.searchString("pic"))
             val durationSec = parseDurationToSeconds(it.optString("duration"))
             val play = it.optLongOrNull("play")
             val pubdate = it.optLongOrNull("pubdate")
+            val danmaku = it.optLongOrNull("video_review") ?: it.optLongOrNull("danmaku")
 
             items += SearchVideoItem(
                 aid = aid,
@@ -462,7 +463,8 @@ class BiliClient(
                 coverUrl = cover,
                 durationSec = durationSec,
                 play = play,
-                pubdate = pubdate
+                pubdate = pubdate,
+                danmaku = danmaku
             )
         }
         SearchVideoPage(
@@ -486,14 +488,14 @@ class BiliClient(
                     val item = results.optJSONObject(index) ?: continue
                     if (item.optString("type") != "bili_user") continue
                     val mid = item.optLong("mid")
-                    val name = plainSearchText(item.searchString("uname"))
+                    val name = plainBiliSearchText(item.searchString("uname"))
                     if (mid <= 0L || name.isBlank()) continue
                     add(
                         UploaderProfile(
                             mid = mid,
                             name = name,
                             faceUrl = normalizeCoverUrl(item.searchString("upic")),
-                            sign = plainSearchText(item.searchString("usign")),
+                            sign = plainBiliSearchText(item.searchString("usign")),
                             topPhotoUrl = ""
                         )
                     )
@@ -507,16 +509,6 @@ class BiliClient(
         }
 
     private fun JSONObject.searchString(key: String): String = (opt(key) as? String).orEmpty()
-
-    private fun plainSearchText(raw: String): String = raw.replace(SEARCH_HIGHLIGHT, "")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-        .replace("&#39;", "'")
-        .replace("&#x27;", "'", ignoreCase = true)
-        .replace("&nbsp;", "\u00a0")
-        .replace("&amp;", "&")
 
     // UP 主空间 //
 

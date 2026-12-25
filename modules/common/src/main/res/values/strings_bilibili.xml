@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">You can also change this from More options</string>
     <string name="settings_bili_cc_subtitle_ai_only">AI subtitle fallback</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">Uses auto-generated subtitles when there are no others</string>
+    <string name="bili_danmaku_count">%1$s bullet comments</string>
 </resources>
