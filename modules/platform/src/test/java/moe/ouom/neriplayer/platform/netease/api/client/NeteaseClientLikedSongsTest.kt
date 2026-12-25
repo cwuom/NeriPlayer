@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.netease.api.client
 
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.platform.netease.playlist.parseNeteaseLikedPlaylistId
+import okhttp3.CookieJar
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Protocol
 import okhttp3.Request
@@ -238,8 +239,8 @@ class NeteaseClientLikedSongsTest {
         assertSame(capturedSession, client.sessionStoreForTest().currentSession())
         assertEquals(200, JSONObject(likeSong(42L)).getInt("code"))
         assertEquals(1, requests.size)
-        assertEquals("/weapi/radio/like", requests.single().url.encodedPath)
-        assertEquals("rotated-csrf", requests.single().url.queryParameter("csrf_token"))
+        assertEquals("/eapi/radio/like", requests.single().url.encodedPath)
+        assertTrue("__csrf=rotated-csrf" in requests.single().header("Cookie").orEmpty())
     }
 
     @Test
@@ -293,6 +294,30 @@ class NeteaseClientLikedSongsTest {
 
         assertEquals(524, error.code)
         assertEquals("environment check failed", error.serverMessage)
+    }
+
+    @Test
+    fun `likes leave as one desktop client without the web session cookies`() {
+        val client = NeteaseClient { error("Comment token is outside this test") }
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+        val account = client.sessionStoreForTest().currentSession()
+        val requests = mutableListOf<Request>()
+        account.setOkHttpClientForTest(account.okHttpClient.newBuilder().addInterceptor { chain ->
+            requests += chain.request()
+            assertSame("the session jar would add the web client's version", CookieJar.NO_COOKIES, chain.cookieJar)
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"code":200}""".toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val session = checkNotNull(client.openFavoriteSession())
+
+        session.setLiked(42L, true)
+        session.setLiked(42L, false)
+        client.createSongLiker()(43L)
+
+        assertEquals(List(3) { "/eapi/radio/like" }, requests.map { it.url.encodedPath })
+        val devices = requests.map { it.header("Cookie").orEmpty().substringAfter("deviceId=", "").substringBefore(';') }
+        assertEquals(1, devices.distinct().size)
+        assertTrue(devices.first().isNotEmpty())
     }
 
     @Test

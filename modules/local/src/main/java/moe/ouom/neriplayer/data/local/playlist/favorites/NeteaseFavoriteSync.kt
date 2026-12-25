@@ -42,7 +42,7 @@ class NeteaseFavoriteSync(
             addToPlaylist = session::addToPlaylist
         )
     },
-    private val likeSong: suspend (NeteaseClient, NeteaseClient.FavoriteSession, Long) -> Boolean =
+    private val likeSong: suspend (NeteaseClient, NeteaseClient.FavoriteSession, Long) -> Unit =
         { client, session, id -> likeNeteaseSong(client, session, id) },
     private val local: () -> LocalPlaylistRepository
 ) {
@@ -144,8 +144,15 @@ class NeteaseFavoriteSync(
     }
 
     private suspend fun writeLiked(current: Snapshot, id: Long, like: Boolean): Snapshot {
-        val unconfirmed = like && likeSong(client(), current.session, id) && !isListedByNetease(current, id)
-        if (!like) current.session.setLiked(id, false)
+        if (like) {
+            likeSong(client(), current.session, id)
+            // 已经接受就先亮起红心，不等重新读取
+            publish(current.copy(pending = current.pending + id))
+        } else {
+            current.session.setLiked(id, false)
+        }
+        // 接口回成功但没有写进去的歌曲一旦记为两边共有，下次同步会当成在网易云取消了而删掉本地收藏
+        val unconfirmed = like && !isListedByNetease(current, id)
         fun Set<Long>.withSong(included: Boolean) = if (included) this + id else this - id
         acceptedSongs[current.account] = acceptedIds(current.account).withSong(unconfirmed)
         return current.copy(
@@ -154,7 +161,7 @@ class NeteaseFavoriteSync(
         )
     }
 
-    /** 歌曲已经加进歌单，读取失败不算收藏失败，留给之后的同步确认 */
+    /** 网易云已经接受，读取失败不算收藏失败，留给之后的同步确认 */
     private fun isListedByNetease(current: Snapshot, id: Long): Boolean = try {
         id in current.session.likedIds(current.account)
     } catch (error: Exception) {

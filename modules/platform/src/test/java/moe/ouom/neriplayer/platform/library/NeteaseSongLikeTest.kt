@@ -9,18 +9,17 @@ import okhttp3.Protocol
 import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.spy
 
 class NeteaseSongLikeTest {
-    private val like = "/weapi/radio/like"
+    private val like = "/eapi/radio/like"
+    private val webLike = "/weapi/radio/like"
     private val add = "/weapi/playlist/manipulate/tracks"
     private val needsVerification = """{"code":524,"message":"当前环境异常，已取消喜欢"}"""
-    private val answers = mutableMapOf(like to needsVerification, add to """{"code":200}""")
+    private val answers = mutableMapOf(like to needsVerification, webLike to needsVerification, add to """{"code":200}""")
     private val requests = mutableListOf<String>()
     private var whileAdding: () -> Unit = {}
     private var tokenCalls = 0
@@ -35,15 +34,36 @@ class NeteaseSongLikeTest {
     fun `an accepted like needs no verification`() = runBlocking {
         answers[like] = """{"code":200}"""
 
-        assertFalse(like(4L))
+        like(4L)
         assertEquals(listOf(like), requests)
         assertEquals(0, tokenCalls)
     }
 
     @Test
+    fun `the web endpoint still likes a song the desktop client was refused`() = runBlocking {
+        for (refusal in listOf(needsVerification, """{"code":-460,"message":"检测到您的网络环境存在风险"}""", "not json")) {
+            requests.clear()
+            answers[like] = refusal
+            answers[webLike] = """{"code":200}"""
+
+            like(4L)
+            assertEquals(refusal, listOf(like, webLike), requests)
+        }
+        assertEquals(0, tokenCalls)
+    }
+
+    @Test
+    fun `a song that is already liked is never sent to the web endpoint`() = runBlocking {
+        answers[like] = """{"code":502}"""
+
+        like(4L)
+        assertEquals("a refusal there would take the like back", listOf(like), requests)
+    }
+
+    @Test
     fun `a like that needs verification is added to the liked playlist with a token`() = runBlocking {
-        assertTrue(like(4L))
-        assertEquals(listOf(like, add), requests)
+        like(4L)
+        assertEquals(listOf(like, webLike, add), requests)
         assertEquals(1, tokenCalls)
     }
 
@@ -51,7 +71,8 @@ class NeteaseSongLikeTest {
     fun `a song already in the liked playlist counts as liked`() = runBlocking {
         answers[add] = """{"code":502,"message":"歌单内歌曲重复"}"""
 
-        assertTrue(like(4L))
+        like(4L)
+        assertEquals(listOf(like, webLike, add), requests)
     }
 
     @Test
@@ -59,7 +80,7 @@ class NeteaseSongLikeTest {
         answers[add] = """{"code":505,"message":"歌单已满"}"""
 
         assertRefused(505, "歌单已满")
-        assertEquals(listOf(like, add), requests)
+        assertEquals(listOf(like, webLike, add), requests)
     }
 
     @Test
@@ -77,7 +98,7 @@ class NeteaseSongLikeTest {
         assertRefused(524, "当前环境异常，已取消喜欢")
         likedPlaylist = { """{"code":503}""" }
         assertRefused(524, "当前环境异常，已取消喜欢")
-        assertEquals(listOf(like, like, like), requests)
+        assertEquals(listOf(like, webLike, like, webLike, like, webLike), requests)
     }
 
     @Test
@@ -96,7 +117,7 @@ class NeteaseSongLikeTest {
 
         likedPlaylist = { signIn(client, "third-account"); """{"code":200,"playlistId":91}""" }
         assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
-        assertEquals(listOf(like, like), requests)
+        assertEquals(listOf(like, webLike, like, webLike), requests)
     }
 
     @Test
@@ -104,10 +125,10 @@ class NeteaseSongLikeTest {
         whileAdding = { signIn(client, "other-account") }
 
         assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
-        assertEquals(listOf(like, add), requests)
+        assertEquals(listOf(like, webLike, add), requests)
     }
 
-    private suspend fun like(songId: Long): Boolean =
+    private suspend fun like(songId: Long) =
         likeNeteaseSong(client, checkNotNull(client.openFavoriteSession()), songId)
 
     private fun assertRefused(code: Int, message: String?) {

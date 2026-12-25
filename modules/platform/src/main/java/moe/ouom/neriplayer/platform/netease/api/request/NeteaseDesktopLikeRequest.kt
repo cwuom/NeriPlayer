@@ -1,0 +1,52 @@
+package moe.ouom.neriplayer.platform.netease.api.request
+
+import java.nio.charset.StandardCharsets
+import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
+import okhttp3.FormBody
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Request
+import org.json.JSONObject
+
+private const val NETEASE_DESKTOP_LIKE_URL = "https://interface.music.163.com/eapi/radio/like"
+private const val NETEASE_DESKTOP_LIKE_REFERER = "https://music.163.com"
+
+/** 歌曲已经是想要的状态，和成功一样看待 */
+internal const val NETEASE_SONG_ALREADY_LIKED_CODE = 502
+
+/** 不接受这次的客户端身份或接口本身，和歌曲、登录、限流都无关 */
+private val DESKTOP_LIKE_REFUSED_CODES = setOf(-1, 400, 404, -460, -461, -462, 524)
+
+/**
+ * 以桌面客户端的身份喜欢或取消喜欢一首歌。
+ *
+ * 网页端的红心接口对一部分歌曲固定回 524“当前环境异常，已取消喜欢”，与登录和网络无关；
+ * 桌面端接口不受影响，做法参照 missuo/kumone 的 MusicClient.eapi。系统、版本和设备号在 Cookie
+ * 与加密正文里必须是同一份；设备号和听歌打卡用同一个，重启后不变，账号里也不会多出一台陌生设备。
+ */
+internal fun buildNeteaseDesktopLikeRequest(
+    identity: NeteaseScrobbleIdentity,
+    params: Map<String, Any>,
+    nowMs: Long
+): Request {
+    // 没开听歌打卡的人没有同意过上报设备名，这里不带
+    val header = buildNeteaseDeviceNameHeader(identity, nowMs, requestSuffix = (nowMs % 1_000L).toInt()) + ("mobilename" to "")
+    val payload = params.mapValues { it.value.toString() } + mapOf("header" to header, "e_r" to false)
+    val url = NETEASE_DESKTOP_LIKE_URL.toHttpUrl()
+    val form = FormBody.Builder(StandardCharsets.UTF_8).apply {
+        NeteaseCrypto.eApiEncrypt(url.encodedPath, payload).forEach { (name, value) -> add(name, value) }
+    }.build()
+    return Request.Builder()
+        .url(url)
+        .header("User-Agent", NETEASE_CLIENT_LOG_USER_AGENT)
+        .header("Referer", NETEASE_DESKTOP_LIKE_REFERER)
+        .header("Cookie", neteaseEapiCookieHeader(header))
+        .post(form)
+        .build()
+}
+
+/**
+ * 桌面端这条路没走通，可以再用网页端接口试一次。
+ * 已经喜欢过（502）的不能再试：网页端拒绝时会把原来的喜欢一起取消。
+ */
+internal fun isNeteaseDesktopLikeRefused(response: String): Boolean =
+    runCatching { JSONObject(response).optInt("code", -1) }.getOrDefault(-1) in DESKTOP_LIKE_REFUSED_CODES
