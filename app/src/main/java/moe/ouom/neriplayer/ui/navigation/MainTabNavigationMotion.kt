@@ -24,6 +24,9 @@ private val MAIN_TAB_ROUTES = listOf(
     Destinations.Settings.route,
     Destinations.Debug.route
 )
+
+internal fun isMainTabRoute(route: String?): Boolean = route in MAIN_TAB_ROUTES
+
 private val TRANSPARENT_MAIN_TAB_DETAIL_ROUTES = setOf(
     Destinations.PlaylistDetail.route,
     Destinations.NeteaseAlbumDetail.route,

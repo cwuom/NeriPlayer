@@ -166,6 +166,8 @@ internal fun NeriAppNavigationHost(
 
     val snackbarHostState = remember { SnackbarHostState() }
     val homeHostRuntimeState = rememberHomeHostRuntimeState()
+    // 首页没有留在后面时也要停，它的数据比页面活得久
+    LaunchedEffect(showHomeTab) { if (!showHomeTab) homeHostRuntimeState.stage.pause() }
     val settingsShortcut = rememberSettingsShortcut()
 
     val navigationSceneRenderer = remember(

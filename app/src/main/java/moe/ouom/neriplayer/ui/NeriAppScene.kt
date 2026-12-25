@@ -140,6 +140,7 @@ internal fun NeriAppScene(
                 effectiveStartDestination = effectiveStartDestination,
                 defaultStartDestination = prefs.defaultStartDestination,
                 navHostStartDestination = navHostStartDestination,
+                rootRoute = mainTabs.rootRoute,
                 showExploreTab = bottomBarItems.any { (tab, _) -> tab == Destinations.Explore }
             )
 

@@ -41,6 +41,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import kotlinx.coroutines.launch
@@ -414,7 +416,8 @@ class ExploreViewModel @JvmOverloads constructor(
     application: Application,
     neteaseCookieRepository: () -> NeteaseCookieRepository = { AppContainer.neteaseCookieRepo },
     youtubeEnabledFlow: () -> Flow<Boolean> = { AppContainer.settingsRepo.youtubeEnabledFlow },
-    private val highQualityClient: () -> NeteaseClient = { neteaseClient }
+    private val highQualityClient: () -> NeteaseClient = { neteaseClient },
+    localOnlyModeFlow: () -> Flow<Boolean> = { AppContainer.settingsRepo.localOnlyModeFlow }
 ) : AndroidViewModel(application) {
     private val baseApplication = application
     private val app: Context get() = LanguageManager.applyLanguage(baseApplication)
@@ -455,12 +458,14 @@ class ExploreViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            neteaseRepo.cookieFlow.drop(1).collect {
+            neteaseRepo.cookieFlow.drop(1).collectLatest {
                 if (_uiState.value.selectedSearchSource != SearchSource.NETEASE) {
                     highQualityLoadJob?.cancel()
                     _uiState.value = _uiState.value.copy(playlists = emptyList(), loading = false)
-                    return@collect
+                    return@collectLatest
                 }
+                // 只听本地音乐时没有探索页，等它回来再取
+                localOnlyModeFlow().first { localOnly -> !localOnly }
                 NPLogger.d(TAG, "cookieFlow updated, reload high quality playlists tag=${_uiState.value.selectedTag}")
                 loadHighQuality()
             }

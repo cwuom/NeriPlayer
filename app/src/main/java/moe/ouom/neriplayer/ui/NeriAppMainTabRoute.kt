@@ -82,7 +82,8 @@ internal fun AppMainTabRoute(
             showBilibiliCard = prefs.showHomeBilibiliCard,
             homeUsageEntries = home.usageSnapshot.entries,
             homeUsageLoaded = home.usageSnapshot.isLoaded,
-            offlineMode = offlineMode,
+            // 标签收起后这一页还留在后面，按断网处理，推荐就不会接着加载
+            offlineMode = offlineMode || !showHomeTab,
             runtimeState = homeHostRuntimeState,
             reselectRequests = mainTabReselectDispatcher.requestsFor(Destinations.Home.route),
             onSongClick = playback::playSongsAndOpenNowPlaying,

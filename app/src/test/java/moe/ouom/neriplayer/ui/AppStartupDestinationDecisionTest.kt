@@ -88,12 +88,34 @@ class AppStartupDestinationDecisionTest {
                 effectiveStartDestination = Destinations.Explore.route,
                 awaiting = true,
                 showHomeTab = false
-            )
+            ).copy(rootRoute = Destinations.Library.route)
         )
 
         assertEquals(Destinations.Explore.route, decision.route)
         assertFalse(decision.replaceFallbackRoute)
         assertFalse(decision.clearAwaitingPersistedRoute)
+    }
+
+    @Test
+    fun hiddenTabAtTheBottomOfTheStackIsReplacedBehindTheOpenTab() {
+        val onSettings = input(
+            currentRoute = Destinations.Settings.route,
+            defaultStartDestination = Destinations.Explore.route,
+            effectiveStartDestination = Destinations.Library.route,
+            awaiting = false,
+            showHomeTab = false
+        ).copy(rootRoute = Destinations.Explore.route, showExploreTab = false)
+        val decision = appStartupDestinationDecision(onSettings)
+        assertEquals(Destinations.Library.route to Destinations.Settings.route, decision.route to decision.reopenedRoute)
+        assertTrue(decision.replaceFallbackRoute)
+
+        for (current in listOf(Destinations.Explore.route, Destinations.Library.route)) {
+            val leaving = appStartupDestinationDecision(onSettings.copy(currentRoute = current))
+            assertEquals(Destinations.Library.route to null, leaving.route to leaving.reopenedRoute)
+            assertTrue(leaving.replaceFallbackRoute)
+        }
+        assertEquals(null, appStartupDestinationDecision(onSettings.copy(currentRoute = Destinations.Recent.route)).route)
+        assertEquals(null, appStartupDestinationDecision(onSettings.copy(rootRoute = Destinations.Library.route)).route)
     }
 
     @Test
@@ -104,7 +126,7 @@ class AppStartupDestinationDecisionTest {
             effectiveStartDestination = Destinations.Library.route,
             awaiting = false,
             showHomeTab = false
-        )
+        ).copy(rootRoute = Destinations.Explore.route)
         assertEquals(null, appStartupDestinationDecision(onExplore).route)
         assertEquals(Destinations.Library.route, appStartupDestinationDecision(onExplore.copy(showExploreTab = false)).route)
     }

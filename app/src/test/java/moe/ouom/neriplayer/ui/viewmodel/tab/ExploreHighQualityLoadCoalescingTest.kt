@@ -47,6 +47,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35], application = Application::class)
 class ExploreHighQualityLoadCoalescingTest {
     private val cookies = MutableStateFlow(mapOf("MUSIC_U" to "synthetic-account-a"))
+    private val localOnly = MutableStateFlow(false)
     private val client = mock(NeteaseClient::class.java)
     private val startedRequests = LinkedBlockingQueue<PendingRequest>()
     private val ownedRequests = CopyOnWriteArrayList<PendingRequest>()
@@ -113,6 +114,21 @@ class ExploreHighQualityLoadCoalescingTest {
         vm.applyBrowseDefault(SearchSource.BILIBILI, "demo")
         assertEquals(SearchSource.NETEASE, vm.uiState.value.selectedSearchSource)
         assertTrue(vm.uiState.value.browseSourceSettled)
+    }
+
+    @Test
+    fun `a login made while only local music is shown reloads once Explore is back`(): Unit = runBlocking {
+        val vm = createViewModel()
+        nextRequest().complete(101L)
+        loadedState(vm, 101L)
+
+        localOnly.value = true
+        cookies.value = mapOf("MUSIC_U" to "next-account")
+        assertNull("nothing may be requested while Explore is hidden", startedRequests.poll(300L, TimeUnit.MILLISECONDS))
+
+        localOnly.value = false
+        nextRequest().complete(202L)
+        loadedState(vm, 202L)
     }
 
     @Test
@@ -204,7 +220,8 @@ class ExploreHighQualityLoadCoalescingTest {
         application = ApplicationProvider.getApplicationContext(),
         neteaseCookieRepository = { cookieRepo },
         youtubeEnabledFlow = { MutableStateFlow(false) },
-        highQualityClient = { client }
+        highQualityClient = { client },
+        localOnlyModeFlow = { localOnly }
     ).also {
         viewModel = it
         it.loadHighQuality()
