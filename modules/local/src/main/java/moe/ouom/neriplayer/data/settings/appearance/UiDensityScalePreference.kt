@@ -17,7 +17,8 @@ class UiDensityScaleRange internal constructor(val maximumScale: Float) {
 }
 
 object UiDensityScalePreference {
-    fun forDevice(smallestScreenWidthDp: Int, uiMode: Int): UiDensityScaleRange {
+    /** 很多车机不上报车载模式，横着装的屏幕也允许放到车机那么大 */
+    fun forDevice(smallestScreenWidthDp: Int, uiMode: Int, landscapeDevice: Boolean = false): UiDensityScaleRange {
         val carMode = uiMode and Configuration.UI_MODE_TYPE_MASK == Configuration.UI_MODE_TYPE_CAR
         val maximum = when {
             carMode -> CAR_MAX_UI_DENSITY_SCALE
@@ -29,7 +30,7 @@ object UiDensityScalePreference {
             }
             else -> PHONE_MAX_UI_DENSITY_SCALE
         }
-        return UiDensityScaleRange(maximum)
+        return UiDensityScaleRange(if (landscapeDevice) maxOf(maximum, CAR_MAX_UI_DENSITY_SCALE) else maximum)
     }
 
     fun normalize(scale: Float): Float {

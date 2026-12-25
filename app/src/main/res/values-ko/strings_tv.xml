@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">재생 중</string>
+    <string name="tv_play_now">지금 재생</string>
+    <string name="tv_play_next">다음에 재생</string>
+    <string name="tv_added_next">다음에 재생합니다</string>
+    <string name="tv_add_to_queue">재생목록에 추가</string>
+    <string name="tv_added_queue">재생목록에 추가했습니다</string>
+    <string name="tv_favorite_failed">즐겨찾기를 바꾸지 못했습니다. 다시 시도하세요</string>
+    <string name="tv_bili_parts">재생할 파트 선택</string>
+    <string name="tv_collection_empty">아직 노래가 없습니다</string>
+    <string name="tv_library_sign_in">로그인하면 재생목록이 보입니다</string>
+    <string name="tv_library_sign_in_hint">설정을 열고 휴대전화로 코드를 스캔하세요</string>
+    <string name="tv_library_no_local">아직 기기에 저장된 음악이 없습니다</string>
+    <string name="tv_library_no_local_hint">이 기기에 노래를 복사하거나 USB 메모리를 꽂은 뒤 스캔하세요</string>
+    <string name="tv_scan_device">음악 스캔</string>
+    <string name="tv_scan_device_desc">이 기기와 연결된 USB 메모리에서 노래를 찾습니다</string>
+    <string name="tv_scanning">스캔 중… %1$d곡 찾음</string>
+    <string name="tv_scan_none">이 기기에서 노래를 찾지 못했습니다</string>
+    <string name="tv_scan_nothing_new">찾은 노래가 모두 이미 보관함에 있습니다</string>
+    <string name="tv_search_hint">노래, 아티스트, 재생목록 검색</string>
+    <string name="tv_search_voice">음성으로 검색</string>
+    <string name="tv_search_empty">검색창을 선택하고 듣고 싶은 것을 입력하세요</string>
+    <string name="tv_search_clear">검색 기록 지우기</string>
+    <string name="tv_search_unsupported">이 음원은 검색을 지원하지 않습니다</string>
+    <string name="tv_off">꺼짐</string>
+    <string name="tv_settings_quality">음질</string>
+    <string name="tv_settings_interface">화면</string>
+    <string name="tv_interface">인터페이스</string>
+    <string name="tv_interface_desc">자동은 이 기기에 맞는 것을 선택합니다. 모드, 백업 파일 등 자주 쓰지 않는 기능은 휴대전화 및 태블릿 인터페이스에 있습니다</string>
+    <string name="tv_signed_in">로그인됨</string>
+    <string name="tv_sign_in_scan">로그인</string>
+    <string name="tv_open_player">플레이어 열기</string>
+    <string name="tv_start_title">음악을 들어 보세요</string>
+    <string name="tv_start_ready">버튼 한 번으로 시작하세요</string>
+    <string name="tv_start_empty">설정에서 로그인하거나 음악을 검색하면 재생할 수 있습니다</string>
+    <string name="tv_shuffle_favorites">즐겨찾기 셔플 재생</string>
+    <string name="tv_shuffle_local">로컬 곡 셔플 재생</string>
+    <string name="tv_form_check">입력한 내용을 확인하세요</string>
+    <string name="tv_interface_touch">휴대전화 및 태블릿</string>
+    <string name="tv_interface_tv">TV</string>
+    <string name="tv_interface_car">차량</string>
+    <plurals name="tv_scan_added">
+        <item quantity="other">보관함에 %1$d곡을 추가했습니다</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="other">%1$d분</item>
+    </plurals>
+</resources>

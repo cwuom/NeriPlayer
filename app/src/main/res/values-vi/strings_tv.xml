@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Đang phát</string>
+    <string name="tv_play_now">Phát ngay</string>
+    <string name="tv_play_next">Phát tiếp theo</string>
+    <string name="tv_added_next">Sẽ phát tiếp theo</string>
+    <string name="tv_add_to_queue">Thêm vào hàng đợi</string>
+    <string name="tv_added_queue">Đã thêm vào hàng đợi</string>
+    <string name="tv_favorite_failed">Không cập nhật được mục yêu thích. Hãy thử lại</string>
+    <string name="tv_bili_parts">Chọn một phần</string>
+    <string name="tv_collection_empty">Chưa có bài hát nào ở đây</string>
+    <string name="tv_library_sign_in">Đăng nhập để xem playlist của bạn</string>
+    <string name="tv_library_sign_in_hint">Mở Cài đặt và quét mã bằng điện thoại</string>
+    <string name="tv_library_no_local">Chưa có nhạc trên thiết bị</string>
+    <string name="tv_library_no_local_hint">Chép bài hát vào thiết bị này hoặc cắm USB rồi quét</string>
+    <string name="tv_scan_device">Quét nhạc</string>
+    <string name="tv_scan_device_desc">Tìm bài hát trên thiết bị này và USB đang cắm</string>
+    <string name="tv_scanning">Đang quét… tìm thấy %1$d</string>
+    <string name="tv_scan_none">Không tìm thấy bài hát nào trên thiết bị này</string>
+    <string name="tv_scan_nothing_new">Tất cả đã có trong thư viện</string>
+    <string name="tv_search_hint">Tìm bài hát, nghệ sĩ và playlist</string>
+    <string name="tv_search_voice">Tìm bằng giọng nói</string>
+    <string name="tv_search_empty">Chọn ô tìm kiếm rồi nhập nội dung muốn nghe</string>
+    <string name="tv_search_clear">Xóa lịch sử tìm kiếm</string>
+    <string name="tv_search_unsupported">Nguồn này không hỗ trợ tìm kiếm</string>
+    <string name="tv_off">Tắt</string>
+    <string name="tv_settings_quality">Chất lượng âm thanh</string>
+    <string name="tv_settings_interface">Giao diện</string>
+    <string name="tv_interface">Giao diện</string>
+    <string name="tv_interface_desc">Tự động sẽ chọn giao diện hợp với thiết bị này. Mod, tệp sao lưu và các tùy chọn ít dùng nằm trong giao diện điện thoại và máy tính bảng</string>
+    <string name="tv_signed_in">Đã đăng nhập</string>
+    <string name="tv_sign_in_scan">Đăng nhập</string>
+    <string name="tv_open_player">Mở trình phát</string>
+    <string name="tv_start_title">Nghe gì đó nhé</string>
+    <string name="tv_start_ready">Chỉ cần một nút để bắt đầu</string>
+    <string name="tv_start_empty">Đăng nhập hoặc quét nhạc trong Cài đặt để bắt đầu</string>
+    <string name="tv_shuffle_favorites">Phát ngẫu nhiên mục yêu thích</string>
+    <string name="tv_shuffle_local">Phát ngẫu nhiên nhạc trên máy</string>
+    <string name="tv_form_check">Hãy kiểm tra nội dung đã nhập</string>
+    <string name="tv_interface_touch">Điện thoại và máy tính bảng</string>
+    <string name="tv_interface_tv">TV</string>
+    <string name="tv_interface_car">Ô tô</string>
+    <plurals name="tv_scan_added">
+        <item quantity="other">Đã thêm %1$d bài hát vào thư viện</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="other">%1$d phút</item>
+    </plurals>
+</resources>

@@ -128,7 +128,8 @@ private fun NavigationRailSlot(showNowPlaying: () -> Boolean, content: @Composab
         Modifier
             .width(AppNavigationRailWidth)
             .fillMaxHeight()
-            .focusProperties { canFocus = !covered }
+            // 只在盖住时关掉；平时设成 true 会让侧栏容器自己也能接焦点
+            .focusProperties { if (covered) canFocus = false }
             .pointerInput(covered) {
                 if (covered) {
                     awaitPointerEventScope {

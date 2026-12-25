@@ -1,0 +1,147 @@
+package moe.ouom.neriplayer.ui.tv.component
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateTo
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.focus.focusTrap
+import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+
+/** 从右边滑出的面板，一次只有一个 */
+@Stable
+internal class TvPanelState {
+    var content by mutableStateOf<TvPanelContent?>(null)
+        private set
+
+    fun show(title: String, subtitle: String? = null, body: @Composable ColumnScope.() -> Unit) {
+        content = TvPanelContent(title, subtitle, body)
+    }
+
+    fun close() {
+        content = null
+    }
+}
+
+@Stable
+internal class TvPanelContent(val title: String, val subtitle: String?, val body: @Composable ColumnScope.() -> Unit)
+
+/**
+ * 可能被面板或播放页挡住的一层
+ *
+ * 挡住时方向键进不来；露出来时焦点回到原来那一项
+ */
+@Composable
+internal fun TvFocusLayer(covered: Boolean, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val requester = remember { FocusRequester() }
+    val outer = LocalTvFocusTrail.current
+    val trail = remember(outer) { TvFocusTrail(outer) }
+    var wasCovered by remember { mutableStateOf(false) }
+    LaunchedEffect(covered) {
+        if (covered) {
+            wasCovered = true
+            trail.hold()
+        } else if (wasCovered) {
+            wasCovered = false
+            if (!trail.returnFocus()) requester.requestWhenLaidOut()
+        }
+    }
+    CompositionLocalProvider(LocalTvFocusTrail provides trail) {
+        Box(
+            modifier = modifier
+                .focusRequester(requester)
+                .focusProperties { onEnter = { if (covered) cancelFocusChange() } }
+                .focusGroup(),
+            content = content
+        )
+    }
+}
+
+/** 盖在 [content] 上的侧边面板；返回键和点空白处都能关掉 */
+@Composable
+internal fun TvPanelHost(state: TvPanelState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val panel = state.content
+    Box(modifier) {
+        TvFocusLayer(covered = panel != null, modifier = Modifier.fillMaxSize(), content = content)
+        if (panel != null) TvSidePanel(panel, state::close)
+    }
+}
+
+private const val PanelEnterMillis = 200
+private val PanelWidth = 360.dp
+
+/** 窄屏上旁边要留一条，点那里就能关掉 */
+private const val PanelMaxFraction = 0.86f
+
+@Composable
+private fun BoxScope.TvSidePanel(panel: TvPanelContent, onClose: () -> Unit) {
+    val window = LocalWindowInfo.current.containerSize
+    val width = minOf(PanelWidth, with(LocalDensity.current) { window.width.toDp() } * PanelMaxFraction)
+    val shown = remember { Animatable(0f) }
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(PanelEnterMillis)) }
+    LaunchedEffect(panel) { requester.requestWhenLaidOut() }
+    BackHandler(onBack = onClose)
+    Box(
+        Modifier
+            .matchParentSize()
+            .graphicsLayer { alpha = shown.value }
+            .background(Color.Black.copy(alpha = 0.55f))
+            .pointerInput(onClose) { detectTapGestures { onClose() } }
+    )
+    CompositionLocalProvider(
+        LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+        LocalTvFocusMemory provides null
+    ) {
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .fillMaxHeight()
+                .width(width)
+                .graphicsLayer { translationX = (1f - shown.value) * size.width }
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, TvPanelShape)
+                .pointerInput(Unit) { detectTapGestures { } }
+                .focusRequester(requester)
+                .focusTrap()
+                .tvKeyboardPadding()
+                .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 16.dp)
+        ) {
+            TvSectionTitle(panel.title, Modifier.padding(horizontal = 12.dp))
+            if (!panel.subtitle.isNullOrBlank()) {
+                TvLine(panel.subtitle, TvText.label, Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), alpha = 0.7f)
+            }
+            Column(Modifier.padding(top = 14.dp).weight(1f), content = panel.body)
+        }
+    }
+}

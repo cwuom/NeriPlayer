@@ -1,0 +1,257 @@
+package moe.ouom.neriplayer.ui.car
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.Lyrics
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.local.media.displayArtist
+import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
+import moe.ouom.neriplayer.ui.tv.component.TvButton
+import moe.ouom.neriplayer.ui.tv.component.TvCover
+import moe.ouom.neriplayer.ui.tv.component.TvIconButton
+import moe.ouom.neriplayer.ui.tv.component.TvLine
+import moe.ouom.neriplayer.ui.tv.component.TvSurface
+import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
+import moe.ouom.neriplayer.ui.tv.component.TvText
+import moe.ouom.neriplayer.ui.tv.home.rememberTvQuickPlay
+import moe.ouom.neriplayer.ui.tv.library.TvScanButton
+import moe.ouom.neriplayer.ui.tv.player.TvSeekBar
+import moe.ouom.neriplayer.ui.tv.player.tvRepeatLabel
+import moe.ouom.neriplayer.ui.tv.shell.LocalTv
+import moe.ouom.neriplayer.ui.tv.shell.TvSection
+
+@Immutable
+internal class CarPlayerActions(val song: SongItem?, val coverUrl: String?, val view: CarView, val onToggle: (CarView) -> Unit)
+
+internal val CarPlayerBarHeight = 236.dp
+private val PlayerShape = RoundedCornerShape(24.dp)
+private val PlaySize = 80.dp
+private val SkipSize = 64.dp
+private val SideSize = 56.dp
+
+/** 封面以外的内容要占这么高，剩下的都给封面 */
+private val PaneFixedHeight = 306.dp
+private val MinCover = 84.dp
+
+/** 横屏时一直停在左边的播放器 */
+@Composable
+internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarPlayerCard(modifier) {
+    val song = actions.song ?: return@CarPlayerCard CarPlayerStart(stacked = true, Modifier.fillMaxSize().padding(16.dp))
+    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+        val cover = (maxHeight - PaneFixedHeight).coerceAtMost(maxWidth)
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.weight(1f))
+            if (cover >= MinCover) {
+                CarCover(actions, cover)
+                Column(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) { CarSongText(song, TextAlign.Center) }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CarCover(actions, MinCover)
+                    Column(Modifier.weight(1f)) { CarSongText(song, TextAlign.Start) }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            TvSeekBar(song, Modifier.fillMaxWidth(), stacked = true)
+            CarTransport(Modifier.padding(top = 2.dp, bottom = 8.dp))
+            CarSideButtons(actions, Modifier.fillMaxWidth())
+        }
+    }
+}
+
+/** 竖屏和方屏时停在最下面的播放器 */
+@Composable
+internal fun CarPlayerBar(actions: CarPlayerActions, modifier: Modifier) = CarPlayerCard(modifier) {
+    val song = actions.song ?: return@CarPlayerCard CarPlayerStart(stacked = false, Modifier.fillMaxSize().padding(16.dp))
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            CarCover(actions, 64.dp)
+            Column(Modifier.weight(1f)) { CarSongText(song, TextAlign.Start) }
+            CarFavoriteButton(song)
+            CarViewButton(actions, CarView.Lyrics)
+            CarViewButton(actions, CarView.Queue)
+        }
+        TvSeekBar(song, Modifier.fillMaxWidth())
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            CarShuffleButton()
+            CarTransport(Modifier)
+            CarRepeatButton()
+        }
+    }
+}
+
+@Composable
+private fun CarPlayerCard(modifier: Modifier, content: @Composable () -> Unit) =
+    Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer, PlayerShape)) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
+    }
+
+/** 还没有歌在放：能随机播放就给一个大按钮，点一下就有声音；什么歌都没有就直接带去登录或扫描 */
+@Composable
+private fun CarPlayerStart(stacked: Boolean, modifier: Modifier) {
+    val tv = LocalTv.current
+    val quick = rememberTvQuickPlay()
+    Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        if (stacked) Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
+        Text(
+            stringResource(if (quick != null) AppR.string.tv_start_ready else AppR.string.tv_start_empty),
+            style = TvText.title, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(vertical = 14.dp)
+        )
+        when {
+            quick != null -> TvButton(
+                stringResource(quick.labelRes), { tv.playShuffled(quick.songs) }, Modifier.fillMaxWidth().height(SkipSize), icon = Icons.Rounded.Shuffle
+            )
+            stacked -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.fillMaxWidth().height(SkipSize)) }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.weight(1f).height(SkipSize)) }
+        }
+    }
+}
+
+@Composable
+private fun CarStartButtons(modifier: Modifier) {
+    val tv = LocalTv.current
+    TvButton(stringResource(CoreCommonR.string.login_title), { tv.navigator.select(TvSection.Settings) }, modifier, icon = Icons.Rounded.AccountCircle)
+    TvScanButton("car/scan", modifier)
+}
+
+/** 点封面和点歌词按钮一样 */
+@Composable
+private fun CarCover(actions: CarPlayerActions, size: Dp) {
+    val label = stringResource(CoreCommonR.string.lyrics_title)
+    TvSurface(
+        onClick = { actions.onToggle(CarView.Lyrics) },
+        shape = RoundedCornerShape(16.dp),
+        colors = TvSurfaceDefaults.card(),
+        focusedScale = 1.03f,
+        modifier = Modifier.size(size).semantics { contentDescription = label }
+    ) { TvCover(actions.coverUrl, size, Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp)) }
+}
+
+@Composable
+private fun CarSongText(song: SongItem, align: TextAlign) {
+    TvLine(song.displayName(), TvText.section, scrolling = true, textAlign = align)
+    TvLine(song.displayArtist(), TvText.body, alpha = 0.72f, textAlign = align)
+}
+
+@Composable
+private fun CarTransport(modifier: Modifier) {
+    val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        TvIconButton(Icons.Rounded.SkipPrevious, stringResource(CoreCommonR.string.player_previous), { PlayerManager.previous() }, size = SkipSize, colors = TvSurfaceDefaults.filled())
+        TvSurface(
+            onClick = { PlayerManager.togglePlayPause() },
+            shape = CircleShape,
+            colors = TvSurfaceDefaults.accent(),
+            focusedScale = 1.06f,
+            modifier = Modifier.size(PlaySize)
+        ) {
+            Icon(
+                imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = stringResource(if (playing) CoreCommonR.string.player_pause else CoreCommonR.string.player_play),
+                modifier = Modifier.size(44.dp)
+            )
+        }
+        TvIconButton(Icons.Rounded.SkipNext, stringResource(CoreCommonR.string.player_next), { PlayerManager.next() }, size = SkipSize, colors = TvSurfaceDefaults.filled())
+    }
+}
+
+@Composable
+private fun CarSideButtons(actions: CarPlayerActions, modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
+    CarFavoriteButton(actions.song)
+    CarShuffleButton()
+    CarViewButton(actions, CarView.Lyrics)
+    CarViewButton(actions, CarView.Queue)
+}
+
+@Composable
+private fun CarViewButton(actions: CarPlayerActions, target: CarView) = TvIconButton(
+    icon = if (target == CarView.Queue) Icons.AutoMirrored.Rounded.QueueMusic else Icons.Rounded.Lyrics,
+    label = stringResource(if (target == CarView.Queue) CoreCommonR.string.playlist_queue else CoreCommonR.string.lyrics_title),
+    onClick = { actions.onToggle(target) },
+    active = actions.view == target,
+    size = SideSize
+)
+
+@Composable
+private fun CarFavoriteButton(song: SongItem?) {
+    val tv = LocalTv.current
+    val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
+    val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
+    val failed = stringResource(AppR.string.tv_favorite_failed)
+    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !tv.offlineMode) { tv.tell(failed) }
+    TvIconButton(
+        icon = if (favorite.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+        label = stringResource(if (favorite.liked) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add),
+        active = favorite.liked,
+        enabled = favorite.enabled && song != null,
+        onClick = { favorite.onRemoteClick?.invoke() ?: PlayerManager.toggleCurrentFavorite() },
+        size = SideSize
+    )
+}
+
+@Composable
+private fun CarShuffleButton() {
+    val shuffle by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
+    TvIconButton(
+        Icons.Rounded.Shuffle, stringResource(CoreCommonR.string.player_shuffle), { PlayerManager.setShuffle(!shuffle) },
+        active = shuffle, size = SideSize
+    )
+}
+
+@Composable
+private fun CarRepeatButton() {
+    val repeat by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
+    TvIconButton(
+        icon = if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
+        label = stringResource(tvRepeatLabel(repeat)),
+        active = repeat != Player.REPEAT_MODE_OFF,
+        onClick = { PlayerManager.cycleRepeatMode() },
+        size = SideSize
+    )
+}

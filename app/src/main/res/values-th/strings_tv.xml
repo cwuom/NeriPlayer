@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">กำลังเล่น</string>
+    <string name="tv_play_now">เล่นเลย</string>
+    <string name="tv_play_next">เล่นถัดไป</string>
+    <string name="tv_added_next">จะเล่นเป็นเพลงถัดไป</string>
+    <string name="tv_add_to_queue">เพิ่มในคิว</string>
+    <string name="tv_added_queue">เพิ่มในคิวแล้ว</string>
+    <string name="tv_favorite_failed">อัปเดตรายการโปรดไม่ได้ ลองอีกครั้ง</string>
+    <string name="tv_bili_parts">เลือกตอนที่จะเล่น</string>
+    <string name="tv_collection_empty">ยังไม่มีเพลงที่นี่</string>
+    <string name="tv_library_sign_in">ลงชื่อเข้าใช้เพื่อดูเพลย์ลิสต์ของคุณ</string>
+    <string name="tv_library_sign_in_hint">เปิดการตั้งค่าแล้วสแกนโค้ดด้วยโทรศัพท์</string>
+    <string name="tv_library_no_local">ยังไม่มีเพลงในเครื่อง</string>
+    <string name="tv_library_no_local_hint">คัดลอกเพลงลงเครื่องนี้หรือเสียบ USB แล้วสแกน</string>
+    <string name="tv_scan_device">สแกนหาเพลง</string>
+    <string name="tv_scan_device_desc">ค้นหาเพลงในเครื่องนี้และ USB ที่เสียบอยู่</string>
+    <string name="tv_scanning">กำลังสแกน… พบ %1$d เพลง</string>
+    <string name="tv_scan_none">ไม่พบเพลงในเครื่องนี้</string>
+    <string name="tv_scan_nothing_new">ทุกเพลงอยู่ในคลังแล้ว</string>
+    <string name="tv_search_hint">ค้นหาเพลง ศิลปิน และเพลย์ลิสต์</string>
+    <string name="tv_search_voice">ค้นหาด้วยเสียง</string>
+    <string name="tv_search_empty">เลือกช่องค้นหาแล้วพิมพ์สิ่งที่อยากฟัง</string>
+    <string name="tv_search_clear">ล้างประวัติการค้นหา</string>
+    <string name="tv_search_unsupported">แหล่งนี้ค้นหาไม่ได้</string>
+    <string name="tv_off">ปิด</string>
+    <string name="tv_settings_quality">คุณภาพเสียง</string>
+    <string name="tv_settings_interface">หน้าจอ</string>
+    <string name="tv_interface">อินเทอร์เฟซ</string>
+    <string name="tv_interface_desc">อัตโนมัติจะเลือกแบบที่เหมาะกับอุปกรณ์นี้ ม็อด ไฟล์สำรอง และตัวเลือกที่ไม่ค่อยได้ใช้อยู่ในอินเทอร์เฟซโทรศัพท์และแท็บเล็ต</string>
+    <string name="tv_signed_in">ลงชื่อเข้าใช้แล้ว</string>
+    <string name="tv_sign_in_scan">ลงชื่อเข้าใช้</string>
+    <string name="tv_open_player">เปิดเครื่องเล่น</string>
+    <string name="tv_start_title">ฟังอะไรสักหน่อย</string>
+    <string name="tv_start_ready">เริ่มได้ด้วยปุ่มเดียว</string>
+    <string name="tv_start_empty">เข้าสู่ระบบหรือสแกนเพลงในการตั้งค่าเพื่อเริ่มฟัง</string>
+    <string name="tv_shuffle_favorites">สุ่มเล่นรายการโปรด</string>
+    <string name="tv_shuffle_local">สุ่มเล่นเพลงในเครื่อง</string>
+    <string name="tv_form_check">โปรดตรวจสอบข้อมูลที่กรอก</string>
+    <string name="tv_interface_touch">โทรศัพท์และแท็บเล็ต</string>
+    <string name="tv_interface_tv">ทีวี</string>
+    <string name="tv_interface_car">รถยนต์</string>
+    <plurals name="tv_scan_added">
+        <item quantity="other">เพิ่ม %1$d เพลงในคลังแล้ว</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="other">%1$d นาที</item>
+    </plurals>
+</resources>

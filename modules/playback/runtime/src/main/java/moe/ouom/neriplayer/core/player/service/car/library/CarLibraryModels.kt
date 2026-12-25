@@ -15,7 +15,9 @@ data class CarLibraryItem(
     val title: String,
     val subtitle: String? = null,
     val description: String? = null,
-    val song: SongItem? = null
+    val song: SongItem? = null,
+    /** 歌单没有自己的封面，用里面第一首歌的 */
+    val coverSong: SongItem? = song
 ) {
     val isBrowsable: Boolean get() = song == null
     val isPlayable: Boolean get() = song != null

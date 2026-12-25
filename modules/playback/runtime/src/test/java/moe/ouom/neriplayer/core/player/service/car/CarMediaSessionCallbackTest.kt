@@ -210,6 +210,18 @@ class CarMediaSessionCallbackTest {
         assertEquals(listOf("SetShuffle(enabled=true)", "SetRepeat(repeatMode=1)"), port.calls)
     }
 
+    @Test
+    fun `fast forward and rewind keys move inside the song while held`() {
+        val port = FakePort()
+        val callback = CarMediaSessionCallback(port)
+
+        repeat(2) { assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.ACTION_DOWN, it)) }
+        assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.ACTION_UP, 0))
+        assertTrue(callback.handleMediaButtonKey(KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.ACTION_DOWN, 0))
+
+        assertEquals(listOf("seekBy:10000", "seekBy:10000", "seekBy:-10000"), port.calls)
+    }
+
     private fun CarMediaSessionCallback.headsetClicks(count: Int) = repeat(count) {
         assertTrue(handleMediaButtonKey(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.ACTION_DOWN, 0))
         assertTrue(handleMediaButtonKey(KeyEvent.KEYCODE_HEADSETHOOK, KeyEvent.ACTION_UP, 0))
@@ -237,6 +249,7 @@ class CarMediaSessionCallbackTest {
         override fun next() { calls += "next" }
         override fun previous() { calls += "previous" }
         override fun seek(positionMs: Long) { calls += "seek:$positionMs" }
+        override fun seekBy(deltaMs: Long) { calls += "seekBy:$deltaMs" }
         override fun customAction(action: String, extras: Bundle?) { calls += action }
         override fun changePlaybackMode(command: CarPlaybackModeCommand) { calls += "$command" }
         var playing = false

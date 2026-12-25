@@ -361,7 +361,8 @@ internal fun AppLauncherShortcutEffect(
                 }
             }
             LauncherShortcutAction.OpenExplore,
-            LauncherShortcutAction.OpenLibrary -> Unit
+            LauncherShortcutAction.OpenLibrary,
+            LauncherShortcutAction.OpenSettings -> Unit
         }
 
         latestOnLauncherShortcutRequestConsumed(request)

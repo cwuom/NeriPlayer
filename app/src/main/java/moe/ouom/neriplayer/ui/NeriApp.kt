@@ -45,32 +45,35 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import coil.Coil
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.startup.player.PlayerStartupAudioFocusRefresher
 import moe.ouom.neriplayer.core.startup.theme.StartupThemeResolver
-import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
+import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
-import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
+import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
+import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
+import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
+import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.theme.NeriTheme
-import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
-import moe.ouom.neriplayer.common.locale.LanguageManager
-import moe.ouom.neriplayer.ui.network.rememberOfflineModeState
-import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
 import moe.ouom.neriplayer.ui.theme.background.CustomBackground
-import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
+import moe.ouom.neriplayer.ui.tv.shell.TvAppHost
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.util.platform.AppInterface
+import moe.ouom.neriplayer.util.platform.rememberAppInterface
 
 private val EmptyLauncherShortcutRequestFlow =
     MutableStateFlow<LauncherShortcutRequest?>(null)
@@ -249,10 +252,7 @@ private fun NeriAppContent(
     val followSystemDark = themeReveal.resolveFollowSystemDark(prefs.storedFollowSystemDark)
     val forceDark = themeReveal.resolveForceDark(prefs.storedForceDark)
     val themeMode = remember(followSystemDark, forceDark) {
-        ThemeMode.fromPreferenceFlags(
-            forceDark = forceDark,
-            followSystemDark = followSystemDark
-        )
+        ThemeMode.fromPreferenceFlags(forceDark = forceDark, followSystemDark = followSystemDark)
     }
     val effectiveBackgroundImageAlpha = resolveEffectiveBackgroundImageAlpha(
         pendingAlpha = pendingBackgroundImageAlphaState.value,
@@ -335,10 +335,13 @@ private fun NeriAppContent(
     }
 
     val themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor)
+    val appInterface = rememberAppInterface()
+    val television = appInterface == AppInterface.Tv
 
     NeriTheme(
-        followSystemDark = followSystemDark,
-        forceDark = forceDark,
+        // 客厅里的大屏幕用浅色太刺眼，电视界面固定深色
+        followSystemDark = followSystemDark && !television,
+        forceDark = forceDark || television,
         dynamicColor = themeSeed.useSystemDynamic,
         seedColorHex = themeSeed.seedHex,
         paletteStyle = themePalette.paletteStyle,
@@ -352,35 +355,54 @@ private fun NeriAppContent(
         // 播放页展开时主界面被完全盖住，换歌取色直接落到目标值，不再逐帧重组看不见的页面
         colorsHidden = { nowPlaying.coversApp(sharedCoverFlight) }
     ) {
-        NeriAppNavigationHost(
+        val sceneTheme = AppSceneTheme(
+            isDark = isDark,
+            themeMode = themeMode,
+            themeModeRequester = themeModeRequester,
+            themeReveal = themeReveal,
+            effectiveBackgroundImageAlpha = effectiveBackgroundImageAlpha,
+            activeCoverSeedHex = themeSeed.activeCoverSeedHex,
+            palette = themePalette,
+            glass = glass,
+            sharedCoverFlight = sharedCoverFlight
+        )
+        val startup = AppStartupSnapshots(
+            theme = initialThemeSnapshot,
+            startDestination = initialStartDestinationSnapshot,
+            playbackPreferences = startupPlaybackPreferences
+        )
+        val globalDialogs = AppGlobalDialogs(
+            trafficRiskRequest = pendingTrafficRiskDownloadRequest,
+            onTrafficRiskRequestHandled = { pendingTrafficRiskDownloadRequest = null },
+            usbBackgroundPrompt = usbBackgroundPrompt,
+            canShow = canShowGlobalDialogs
+        )
+        if (appInterface != AppInterface.Touch) TvAppHost(
+            car = appInterface == AppInterface.Car,
+            prefs = prefs,
+            home = home,
+            nowPlaying = nowPlaying,
+            playback = playback,
+            visual = visual,
+            globalDialogs = globalDialogs,
+            repo = repo,
+            scope = scope,
+            lifecycleResumed = lifecycleResumed,
+            offlineMode = offlineMode,
+            launcherShortcutRequest = launcherShortcutRequest,
+            playbackBootstrapReady = playbackStartup.bootstrapReady,
+            onLauncherShortcutRequestConsumed = onLauncherShortcutRequestConsumed,
+            onLanguageChanged = onLanguageChanged
+        ) else NeriAppNavigationHost(
             prefs = prefs,
             style = style,
             home = home,
             nowPlaying = nowPlaying,
             playback = playback,
             visual = visual,
-            sceneTheme = AppSceneTheme(
-                isDark = isDark,
-                themeMode = themeMode,
-                themeModeRequester = themeModeRequester,
-                themeReveal = themeReveal,
-                effectiveBackgroundImageAlpha = effectiveBackgroundImageAlpha,
-                activeCoverSeedHex = themeSeed.activeCoverSeedHex,
-                palette = themePalette,
-                glass = glass,
-                sharedCoverFlight = sharedCoverFlight
-            ),
-            startup = AppStartupSnapshots(
-                theme = initialThemeSnapshot,
-                startDestination = initialStartDestinationSnapshot,
-                playbackPreferences = startupPlaybackPreferences
-            ),
-            globalDialogs = AppGlobalDialogs(
-                trafficRiskRequest = pendingTrafficRiskDownloadRequest,
-                onTrafficRiskRequestHandled = { pendingTrafficRiskDownloadRequest = null },
-                usbBackgroundPrompt = usbBackgroundPrompt,
-                canShow = canShowGlobalDialogs
-            ),
+            sceneTheme = sceneTheme,
+            startup = startup,
+            globalDialogs = globalDialogs,
             repo = repo,
             scope = scope,
             context = context,

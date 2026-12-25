@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.ui.playback.visual
 
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import moe.ouom.neriplayer.ui.component.focus.focusOverlay
+import moe.ouom.neriplayer.ui.component.focus.rememberPageInputMode
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -111,12 +115,12 @@ internal data class NowPlayingOverlayBackground(
 )
 
 internal fun releaseNowPlayingInputSession(
-    focusManager: FocusManager,
+    focusManager: FocusManager?,
     textToolbar: TextToolbar,
     keyboardController: SoftwareKeyboardController?
 ) {
     // 先结束底层输入会话，再关闭独立的系统选择菜单和键盘
-    focusManager.clearFocus(force = true)
+    focusManager?.clearFocus(force = true)
     textToolbar.hide()
     keyboardController?.hide()
 }
@@ -163,12 +167,15 @@ internal fun AppNowPlayingOverlay(
     val visible = shown()
     val latestOnVisibilityChanged by rememberUpdatedState(onVisibilityChanged)
     val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
     val textToolbar = LocalTextToolbar.current
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(visible) {
         if (visible) {
             dismissState.reset()
-            releaseNowPlayingInputSession(focusManager, textToolbar, keyboardController)
+            // 用旋钮或键盘操作时焦点直接交给播放页，先清掉的话关闭后回不到原来那一项
+            val touching = inputModeManager.inputMode == InputMode.Touch
+            releaseNowPlayingInputSession(focusManager.takeIf { touching }, textToolbar, keyboardController)
         }
     }
     val useContainerMorph = shouldUseNowPlayingContainerMorph(
@@ -203,6 +210,7 @@ internal fun AppNowPlayingOverlay(
                     .fillMaxSize()
                     // phone morphs own the back preview, while tablets keep the default transform
                     .then(if (useContainerMorph) Modifier else Modifier.predictiveDismissTransform(dismissState))
+                    .focusOverlay(visible)
                     .blockUnderlyingTouches()
             ) {
                 NowPlayingBackdrop(
@@ -210,7 +218,10 @@ internal fun AppNowPlayingOverlay(
                 )
                 ModPlayerLayers(ModEffect.SLOT_BACKDROP)
 
-                CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
+                CompositionLocalProvider(
+                    LocalMiniPlayerHeight provides 0.dp,
+                    LocalInputModeManager provides rememberPageInputMode { !shown() }
+                ) {
                     content()
                 }
                 ModPlayerLayers(ModEffect.SLOT_OVERLAY)

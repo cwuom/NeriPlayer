@@ -111,6 +111,7 @@ import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.Usb
@@ -166,6 +167,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "playback_service_idle_shutdown_minutes" -> g(Icons.Rounded.PowerSettingsNew, Red)
     "prefer_high_refresh_rate" -> g(Icons.Rounded.Speed, Orange)
     "hide_tablet_navigation_bar" -> g(Icons.Rounded.Fullscreen, Indigo)
+    "tv_interface" -> g(Icons.Rounded.Tv, Teal)
     "always_record_logs_enabled" -> g(Icons.Rounded.BugReport, Graphite)
     // app updates
     "app_update_check_enabled" -> g(Icons.Rounded.SystemUpdate, Green)
