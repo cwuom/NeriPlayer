@@ -17,7 +17,7 @@
  */
 
 // 国内和其他地区的首页，部分不一样。写在一起就行，现在的首页没有的会被忽略
-const RECOMMENDATIONS = ['radar', 'trending', 'recommended', 'bilibili', 'spotlight', 'feed']
+const RECOMMENDATIONS = ['radar', 'trending', 'recommended', 'podcast', 'bilibili', 'spotlight', 'feed']
 
 function arrange() {
   const hour = new Date().getHours()

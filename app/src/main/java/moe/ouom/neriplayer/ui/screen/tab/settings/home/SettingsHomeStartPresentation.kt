@@ -32,9 +32,10 @@ internal fun isSettingsHomeStartAvailable(
     showContinue: Boolean,
     hasRecentUsage: Boolean,
     showBilibili: Boolean = false,
-    internationalLayout: InternationalHomeLayout? = null
+    internationalLayout: InternationalHomeLayout? = null,
+    showPodcast: Boolean = false
 ): Boolean = internationalLayout?.isHomeAvailable(hasRecentUsage)
-    ?: (showTrending || showRadar || showRecommended || showBilibili || (showContinue && hasRecentUsage))
+    ?: (true in listOf(showTrending, showRadar, showRecommended, showPodcast, showBilibili, showContinue && hasRecentUsage))
 
 internal fun effectiveSettingsStartDestination(
     configured: String,
@@ -71,7 +72,8 @@ internal fun rememberSettingsHomeStartPresentation(
         cards.showHomeContinueCard,
         hasRecentUsage,
         cards.showHomeBilibiliCard,
-        cards.internationalLayout.takeIf { international }
+        showPodcast = cards.showHomePodcastCard,
+        internationalLayout = cards.internationalLayout.takeIf { international }
     ) || rememberHomeHeldByMods() == true
     val destination = effectiveSettingsStartDestination(configuredDestination, available)
     return SettingsHomeStartPresentation(

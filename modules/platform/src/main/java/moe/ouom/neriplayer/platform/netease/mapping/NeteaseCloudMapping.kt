@@ -128,7 +128,7 @@ private fun JSONObject.stringOrNull(key: String): String? {
 }
 
 /** 网易云图片 CDN 支持 ?param=WxH；已有尺寸参数时保持原样。 */
-private fun withNeteaseImageSize(url: String, size: Int): String {
+internal fun withNeteaseImageSize(url: String, size: Int): String {
     if (url.contains("param=")) return url
     val separator = if (url.contains('?')) '&' else '?'
     return "$url${separator}param=${size}y$size"

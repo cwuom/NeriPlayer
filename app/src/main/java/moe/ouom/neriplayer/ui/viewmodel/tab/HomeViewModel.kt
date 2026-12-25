@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
  */
 
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import android.app.Application
@@ -59,6 +60,8 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeCursor
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastFeed
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
 import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.platform.youtube.auth.buildRefreshObserverFingerprint
@@ -239,6 +242,8 @@ data class HomeUiState(
     val trendingSongSections: List<HomeNeteaseSongSectionState> = emptyList(),
     val radarSongSections: List<HomeNeteaseSongSectionState> = emptyList(),
     val radarPlaylists: HomeSectionState<PlaylistSummary> = HomeSectionState(),
+    /** 要显示的播客小模块，已按设置排好序，关掉的不在里面 */
+    val podcastSections: List<HomePodcastSectionState> = emptyList(),
     val ytMusicHomeShelves: HomeSectionState<YouTubeMusicHomeShelf> = HomeSectionState(),
     val biliMusicRank: HomeBiliMusicRankState = HomeBiliMusicRankState(),
     val biliMusicHot: HomeSectionState<BiliMusicHotVideo> = HomeSectionState(),
@@ -292,6 +297,9 @@ class HomeViewModel @JvmOverloads constructor(
     private var homeRecommendationsBootstrapped = false
     private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
     private var radarPlaylistLoadGeneration: Long = 0L
+    private val podcastFeed = HomePodcastFeed(
+        viewModelScope, { hasRecommendLogin }, { it.page(AppContainer.neteasePodcastRepo).items }
+    ) { sections -> _uiState.update { it.copy(podcastSections = sections) } }
     private var biliMusicRankJob: Job? = null
     private var biliMusicHotJob: Job? = null
 
@@ -512,6 +520,15 @@ class HomeViewModel @JvmOverloads constructor(
             }
         }
 
+        viewModelScope.launch {
+            val settingsRepo = AppContainer.settingsRepo
+            combine(
+                settingsRepo.homeCardPodcastFlow, settingsRepo.homePodcastOrderFlow, settingsRepo.homePodcastHiddenFlow
+            ) { shown, order, hidden ->
+                if (shown) resolveVisibleHomeSubSectionIds(HomePodcastSubSectionIds.DEFAULT_ORDER, order, hidden) else emptyList()
+            }.distinctUntilChanged().collect(podcastFeed::show)
+        }
+
         // 登录后自动刷新首页推荐歌单
         viewModelScope.launch {
             var isFirstCookieEmission = true
@@ -607,6 +624,7 @@ class HomeViewModel @JvmOverloads constructor(
         hotSongsJob?.cancel()
         radarSongsJob?.cancel()
         radarPlaylistsJob?.cancel()
+        podcastFeed.cancel()
     }
 
     private fun cancelYouTubeHomeJobs() {
@@ -794,6 +812,7 @@ class HomeViewModel @JvmOverloads constructor(
         refreshRecommend()
         loadHomeRecommendations(force = true)
         refreshRadarPlaylists()
+        podcastFeed.refresh()
         loadBiliMusicHomeCoalesced()
     }
 

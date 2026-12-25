@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">熱度與榜單顯示項</string>
     <string name="settings_home_radar_visible">私人雷達顯示項</string>
     <string name="settings_home_recommended_visible">推薦播放清單顯示項</string>
+    <string name="settings_home_podcast_order">網易雲 Podcast 子區塊</string>
+    <string name="settings_home_podcast_order_desc">調整推薦與熱門 Podcast 的順序</string>
+    <string name="settings_home_podcast_visible">網易雲 Podcast 顯示項</string>
     <string name="settings_home_sub_section_expand">展開%1$s子區塊</string>
     <string name="settings_home_sub_section_collapse">收起%1$s子區塊</string>
     <string name="settings_personalization_playback_controls_section">播放頁控制</string>

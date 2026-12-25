@@ -112,6 +112,7 @@ internal data class AppHomeCardsSettingsState(
     val showHomeRadarCard: Boolean,
     val showHomeRecommendedCard: Boolean,
     val showHomeBilibiliCard: Boolean,
+    val showHomePodcastCard: Boolean = true,
     val majorOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds.DEFAULT_ORDER,
     val trendingOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds.DEFAULT_ORDER,
     val trendingHidden: Set<String> = emptySet(),
@@ -119,6 +120,8 @@ internal data class AppHomeCardsSettingsState(
     val radarHidden: Set<String> = emptySet(),
     val recommendedOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds.DEFAULT_ORDER,
     val recommendedHidden: Set<String> = emptySet(),
+    val podcastOrder: List<String> = moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds.DEFAULT_ORDER,
+    val podcastHidden: Set<String> = emptySet(),
     val internationalLayout: InternationalHomeLayout = InternationalHomeLayout()
 )
 
@@ -338,8 +341,9 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
     }
     val majorFlows = combine(
         baseFlows,
-        repo.homeMajorOrderFlow
-    ) { base, majorOrder -> base.copy(majorOrder = majorOrder) }
+        repo.homeMajorOrderFlow,
+        repo.homeCardPodcastFlow
+    ) { base, majorOrder, podcast -> base.copy(majorOrder = majorOrder, podcast = podcast) }
     val trendingFlows = combine(
         repo.homeTrendingOrderFlow,
         repo.homeTrendingHiddenFlow
@@ -352,18 +356,23 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
         repo.homeRecommendedOrderFlow,
         repo.homeRecommendedHiddenFlow
     ) { order, hidden -> order to hidden }
+    val podcastFlows = combine(
+        repo.homePodcastOrderFlow,
+        repo.homePodcastHiddenFlow
+    ) { order, hidden -> order to hidden }
     return combine(
         majorFlows,
         trendingFlows,
         radarFlows,
-        recommendedFlows,
+        combine(recommendedFlows, podcastFlows, ::Pair),
         repo.internationalHomeLayoutFlow
-    ) { major, trending, radar, recommended, internationalLayout ->
+    ) { major, trending, radar, (recommended, podcast), internationalLayout ->
         AppHomeCardsSettingsState(
             showHomeContinueCard = major.continueEnabled,
             showHomeTrendingCard = major.trending,
             showHomeRadarCard = major.radar,
             showHomeRecommendedCard = major.recommended,
+            showHomePodcastCard = major.podcast,
             showHomeBilibiliCard = major.bilibili,
             majorOrder = major.majorOrder,
             trendingOrder = trending.first,
@@ -372,6 +381,8 @@ private fun homeCardsSettingsFlow(repo: SettingsRepository): Flow<AppHomeCardsSe
             radarHidden = radar.second,
             recommendedOrder = recommended.first,
             recommendedHidden = recommended.second,
+            podcastOrder = podcast.first,
+            podcastHidden = podcast.second,
             internationalLayout = internationalLayout
         )
     }
@@ -383,7 +394,8 @@ private data class HomeMajorVisibility(
     val radar: Boolean,
     val recommended: Boolean,
     val bilibili: Boolean,
-    val majorOrder: List<String>
+    val majorOrder: List<String>,
+    val podcast: Boolean = true
 )
 
 private val HomeMajorDefaultOrder: List<String> =
@@ -531,6 +543,7 @@ internal fun initialAppSettingsRouteState(
             showHomeTrendingCard = true,
             showHomeRadarCard = true,
             showHomeRecommendedCard = true,
+            showHomePodcastCard = true,
             showHomeBilibiliCard = true
         ),
         storage = AppStorageSettingsState(

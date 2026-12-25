@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Inhalte von Trends und Charts</string>
     <string name="settings_home_radar_visible">Inhalte des Radars</string>
     <string name="settings_home_recommended_visible">Inhalte empfohlener Playlists</string>
+    <string name="settings_home_podcast_order">Unterbereiche der NetEase-Podcasts</string>
+    <string name="settings_home_podcast_order_desc">Empfohlene und beliebte Podcasts</string>
+    <string name="settings_home_podcast_visible">Inhalte der NetEase-Podcasts</string>
     <string name="settings_home_sub_section_expand">%1$s-Unterbereiche ausklappen</string>
     <string name="settings_home_sub_section_collapse">%1$s-Unterbereiche einklappen</string>
     <string name="settings_personalization_playback_controls_section">Bedienung der Wiedergabe</string>

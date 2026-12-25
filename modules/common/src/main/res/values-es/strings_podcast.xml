@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">Pódcast de NetEase</string>
+    <string name="podcast_subscriptions">Suscripciones</string>
+    <string name="podcast_discover">Descubrir</string>
+    <string name="podcast_search_subscriptions">Buscar en suscripciones</string>
+    <string name="podcast_search_hint">Buscar pódcast y episodios</string>
+    <string name="podcast_search_empty">No hay pódcast ni episodios coincidentes</string>
+    <string name="podcast_all_categories">Todos</string>
+    <string name="podcast_recommended">Pódcast recomendados</string>
+    <string name="podcast_hot">Pódcast populares</string>
+    <string name="podcast_shows">Pódcast</string>
+    <string name="podcast_episodes">Episodios</string>
+    <string name="podcast_subscriptions_empty">Aún no tienes suscripciones. Busca pódcast en Descubrir</string>
+    <string name="podcast_sign_in_hint">Inicia sesión en NetEase para ver tus suscripciones</string>
+    <string name="podcast_mark_all_read">Marcar todo como leído</string>
+    <string name="podcast_subscribe">Suscribirse</string>
+    <string name="podcast_unsubscribe">Cancelar suscripción</string>
+    <string name="podcast_subscriber_count">%1$s suscriptores</string>
+    <string name="podcast_oldest_first">Más antiguos primero</string>
+    <string name="podcast_newest_first">Más recientes primero</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="one">%d episodio</item>
+        <item quantity="other">%d episodios</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="one">%d nuevo</item>
+        <item quantity="other">%d nuevos</item>
+    </plurals>
+</resources>

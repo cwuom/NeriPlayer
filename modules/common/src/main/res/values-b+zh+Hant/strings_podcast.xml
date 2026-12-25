@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">網易雲 Podcast</string>
+    <string name="podcast_subscriptions">我的訂閱</string>
+    <string name="podcast_discover">探索</string>
+    <string name="podcast_search_subscriptions">搜尋訂閱的 Podcast</string>
+    <string name="podcast_search_hint">搜尋 Podcast 和單集</string>
+    <string name="podcast_search_empty">沒有找到相關的 Podcast 或單集</string>
+    <string name="podcast_all_categories">全部</string>
+    <string name="podcast_recommended">推薦 Podcast</string>
+    <string name="podcast_hot">熱門 Podcast</string>
+    <string name="podcast_shows">Podcast</string>
+    <string name="podcast_episodes">單集</string>
+    <string name="podcast_subscriptions_empty">還沒有訂閱 Podcast，到「探索」裡找找看</string>
+    <string name="podcast_sign_in_hint">登入網易雲音樂後，這裡會顯示訂閱的 Podcast</string>
+    <string name="podcast_mark_all_read">全部標為已讀</string>
+    <string name="podcast_subscribe">訂閱</string>
+    <string name="podcast_unsubscribe">取消訂閱</string>
+    <string name="podcast_subscriber_count">%1$s 人訂閱</string>
+    <string name="podcast_oldest_first">從舊到新</string>
+    <string name="podcast_newest_first">從新到舊</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="other">共 %d 集</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="other">%d 集更新</item>
+    </plurals>
+</resources>

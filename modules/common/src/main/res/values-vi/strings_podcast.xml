@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">Podcast NetEase</string>
+    <string name="podcast_subscriptions">Đã đăng ký</string>
+    <string name="podcast_discover">Khám phá</string>
+    <string name="podcast_search_subscriptions">Tìm trong mục đã đăng ký</string>
+    <string name="podcast_search_hint">Tìm podcast và tập</string>
+    <string name="podcast_search_empty">Không có podcast hoặc tập phù hợp</string>
+    <string name="podcast_all_categories">Tất cả</string>
+    <string name="podcast_recommended">Podcast đề xuất</string>
+    <string name="podcast_hot">Podcast phổ biến</string>
+    <string name="podcast_shows">Podcast</string>
+    <string name="podcast_episodes">Tập</string>
+    <string name="podcast_subscriptions_empty">Chưa đăng ký podcast nào. Hãy tìm trong mục Khám phá</string>
+    <string name="podcast_sign_in_hint">Đăng nhập NetEase để xem các podcast đã đăng ký</string>
+    <string name="podcast_mark_all_read">Đánh dấu tất cả đã đọc</string>
+    <string name="podcast_subscribe">Đăng ký</string>
+    <string name="podcast_unsubscribe">Hủy đăng ký</string>
+    <string name="podcast_subscriber_count">%1$s người đăng ký</string>
+    <string name="podcast_oldest_first">Cũ nhất trước</string>
+    <string name="podcast_newest_first">Mới nhất trước</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="other">%d tập</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="other">%d tập mới</item>
+    </plurals>
+</resources>

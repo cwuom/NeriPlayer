@@ -32,6 +32,7 @@ sealed class LibraryTab(@StringRes val labelResId: Int, override val storageKey:
     data object MY_MUSIC : LibraryTab(CoreCommonR.string.server_my_music, "my_music")
     data object YTMUSIC : LibraryTab(CoreCommonR.string.library_tab_youtube_music, "youtube_music")
     data object NETEASE : LibraryTab(CoreCommonR.string.library_tab_netease, "netease")
+    data object PODCAST : LibraryTab(CoreCommonR.string.podcast_tab, "podcast")
     data object NETEASEALBUM : LibraryTab(CoreCommonR.string.library_tab_netease_album, "netease_album")
     data object BILI : LibraryTab(CoreCommonR.string.library_tab_bilibili, "bilibili")
     data object QQMUSIC : LibraryTab(CoreCommonR.string.library_tab_qqmusic, "qqmusic")
@@ -39,7 +40,7 @@ sealed class LibraryTab(@StringRes val labelResId: Int, override val storageKey:
     data class Mod(val tab: String) : LibraryTab(CoreCommonR.string.mod_source, MOD_TAB_PREFIX + tab)
 
     companion object {
-        val entries: List<LibraryTab> get() = listOf(LOCAL, FAVORITE, MY_MUSIC, YTMUSIC, NETEASE, NETEASEALBUM, BILI, QQMUSIC)
+        val entries: List<LibraryTab> get() = listOf(LOCAL, FAVORITE, MY_MUSIC, YTMUSIC, NETEASE, PODCAST, NETEASEALBUM, BILI, QQMUSIC)
 
         fun of(key: String): LibraryTab? =
             if (key.startsWith(MOD_TAB_PREFIX)) Mod(key.removePrefix(MOD_TAB_PREFIX)) else entries.firstOrNull { it.storageKey == key }
@@ -91,7 +92,8 @@ internal fun libraryTabOrderAfterReorder(
 }
 
 private fun defaultLibraryTabs(isInternational: Boolean): List<LibraryTab> {
-    val platforms = if (isInternational) listOf(LibraryTab.YTMUSIC, LibraryTab.NETEASE) else listOf(LibraryTab.NETEASE, LibraryTab.YTMUSIC)
+    val netease = listOf(LibraryTab.NETEASE, LibraryTab.PODCAST)
+    val platforms = if (isInternational) listOf(LibraryTab.YTMUSIC) + netease else netease + LibraryTab.YTMUSIC
     return listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE) + platforms + listOf(LibraryTab.BILI, LibraryTab.MY_MUSIC)
 }
 

@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import androidx.compose.runtime.CompositionLocalProvider
 import moe.ouom.neriplayer.ui.region.rememberInternationalSetting
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastLibraryTab
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastTabState
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import android.content.Context
 import androidx.compose.foundation.interaction.DragInteraction
@@ -278,6 +280,7 @@ internal fun LibraryTab?.isRefreshable(): Boolean {
     return when (this?.asVisibleLibraryTab()) {
         LibraryTab.BILI,
         LibraryTab.YTMUSIC,
+        LibraryTab.PODCAST,
         LibraryTab.NETEASE -> true
         else -> false
     }
@@ -346,6 +349,7 @@ fun LibraryScreen(
     val pullGate = remember { LibraryPullGate() }
     var serverListState by remember { mutableStateOf<LazyListState?>(null) }
     val modTabs = rememberModTabStates()
+    val podcasts = rememberPodcastTabState(offlineMode)
     // 顶部栏折叠判定和重复点击回顶共用同一份「当前列表」
     fun activeListState(): LazyListState? = when (val tab = orderedTabs.getOrNull(pagerState.currentPage)) {
         LibraryTab.LOCAL -> localListState
@@ -359,6 +363,7 @@ fun LibraryScreen(
         LibraryTab.YTMUSIC -> youtubeMusicListState
         LibraryTab.BILI -> biliListState
         LibraryTab.QQMUSIC -> qqMusicListState
+        LibraryTab.PODCAST -> podcasts.list
         is LibraryTab.Mod -> modTabs.of(tab.tab).list
         LibraryTab.MY_MUSIC -> serverListState
         null -> null
@@ -437,7 +442,8 @@ fun LibraryScreen(
                     tabs = orderedTabs,
                     selectedTabIndex = orderedTabs.indexOf(shownTab),
                     onTabSelected = { index -> tabOrder.open(index, pagerState, scope, onTabChange) },
-                    onReorder = tabOrder.save
+                    onReorder = tabOrder.save,
+                    badged = { it == LibraryTab.PODCAST && podcasts.hasUpdates }
                 )
 
                 LibraryPager(pagerState, tabOrder, onTabChange) { tab, stay ->
@@ -458,9 +464,7 @@ fun LibraryScreen(
                             },
                             onClick = { stay(); onLocalPlaylistClick(it) },
                             onArtistClick = { stay(); onLocalArtistClick(it) },
-                            onRename = { playlistId, newName ->
-                                vm.renameLocalPlaylist(playlistId, newName)
-                            },
+                            onRename = vm::renameLocalPlaylist,
                             onDelete = { playlistIds ->
                                 vm.deleteLocalPlaylists(playlistIds) { result ->
                                     showPlaylistDeleteResultGlobally(
@@ -470,9 +474,7 @@ fun LibraryScreen(
                                     )
                                 }
                             },
-                            onReorder = { order ->
-                                vm.reorderLocalPlaylists(order)
-                            },
+                            onReorder = vm::reorderLocalPlaylists,
                             offlineMode = offlineMode
                         )
 
@@ -540,6 +542,7 @@ fun LibraryScreen(
                         ) }
 
                         LibraryTab.QQMUSIC -> QqMusicPlaylistList(qqMusicListState)
+                        LibraryTab.PODCAST -> PodcastLibraryTab(podcasts, offlineMode, canPull = !offlineMode && topAppBarState.collapsedFraction <= 0.01f)
                         is LibraryTab.Mod -> ModLibraryTab(tab.tab, modTabs.of(tab.tab).list, offlineMode, canPull = !offlineMode && topAppBarState.collapsedFraction <= 0.01f)
                     }
                 }

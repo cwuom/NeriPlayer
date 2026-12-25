@@ -1607,7 +1607,7 @@ declare namespace Neri {
   }
 
   /** 首页的一部分。音源模组放在首页的，编号以 mod: 开头 */
-  type HomeSectionId = 'continue' | 'radar' | 'trending' | 'recommended' | 'bilibili' | 'spotlight' | 'feed' | (string & {})
+  type HomeSectionId = 'continue' | 'radar' | 'trending' | 'recommended' | 'podcast' | 'bilibili' | 'spotlight' | 'feed' | (string & {})
 
   interface HomeSpec {
     /** 首页换成自己的哪一页，还要有 ui.page */

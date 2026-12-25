@@ -55,7 +55,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
-import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
+import moe.ouom.neriplayer.ui.screen.mod.list.rememberArrangedPlaylist
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
@@ -86,6 +86,8 @@ internal class RemoteSongCollection(
     val onRetry: () -> Unit,
     /** 还有下一页时不为空，滚到底部时调用 */
     val onLoadMore: (() -> Unit)? = null,
+    /** 为 true 时，“播放全部”先把后面几页都取完 */
+    val playsWhole: Boolean = false,
     /** 菜单里的“刷新”从头取。分页的来源里，它和“重试没取到的那一页”不是一回事 */
     val onRefresh: () -> Unit = onRetry,
     /** 这个列表能改时不为空，多选以后可以移出。用户确认了才调用 `onAgreed` 退出多选 */
@@ -100,12 +102,16 @@ internal class RemoteSongCollection(
     val menu: @Composable (close: () -> Unit) -> Unit = {},
     /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
     val subject: ModSubject.Collection? = null,
+    /** 歌名下面的一行，返回空时写歌手 */
+    val caption: (SongItem) -> String? = { null },
     /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */
     val serverAlbum: ServerAlbum? = null
 )
 
-/** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面 */
-internal class RemoteCollectionAbout(val meta: List<PlaylistHeroMeta>, val description: String, val songCount: Int? = null)
+/** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面，[summary] 不为空时代替这两项 */
+internal class RemoteCollectionAbout(
+    val meta: List<PlaylistHeroMeta>, val description: String, val songCount: Int? = null, val summary: String? = null
+)
 
 @Composable
 internal fun RemoteSongCollectionScreen(
@@ -126,7 +132,8 @@ internal fun RemoteSongCollectionScreen(
     val autoKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(false)
     val background by AppContainer.settingsRepo.backgroundImageUriFlow.collectAsStateWithLifecycle(null)
     val presenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    val sourceSongs = rememberModPlaylist(collection.shown, collection.songs)
+    val arranged = rememberArrangedPlaylist(collection.shown, collection.songs)
+    val sourceSongs = arranged.items
     val displaySnapshot by produceState<Pair<List<SongItem>, List<SongItem>>?>(
         null, sourceSongs, playlists, queue, currentSong
     ) {
@@ -135,7 +142,9 @@ internal fun RemoteSongCollectionScreen(
             resolveServerDisplaySongs(source, playlists.flatMap { it.songs }, queue, currentSong)
         }
     }
-    val allSongs = displaySnapshot?.takeIf { it.first === sourceSongs }?.second ?: sourceSongs
+    // 模组可能给出内容一样的新列表，这时上面不会重算，所以按内容比较
+    val resolvedSongs = displaySnapshot?.takeIf { it.first == sourceSongs }?.second
+    val allSongs = resolvedSongs ?: sourceSongs
     val location = collection.key
     var showSearch by rememberSaveable(location) { mutableStateOf(false) }
     val inputState = rememberSaveable(location, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -181,6 +190,10 @@ internal fun RemoteSongCollectionScreen(
         )
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
+    val playAll = rememberCollectionPlayAll(
+        collection, ready = arranged.settled && resolvedSongs != null, queue = queue,
+        onFailed = { scope.launch { snackbar.showSnackbar(it) } }, play = ::play
+    )
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun back() {
@@ -191,7 +204,7 @@ internal fun RemoteSongCollectionScreen(
     }
     BackHandler(selectionMode || showSearch, onBack = ::back)
     val songCount = collection.about?.songCount?.takeIf { collection.onLoadMore != null } ?: allSongs.size
-    val albumSummary = songCollectionSummary(albumIndex.durationMs, songCount)
+    val albumSummary = collection.about?.summary ?: songCollectionSummary(albumIndex.durationMs, songCount)
     PlaylistModernDetailFrame(
         header = PlaylistModernDetailHeader(
             key = location, headerKey = "header:$location", title = server?.title ?: collection.title,
@@ -241,12 +254,12 @@ internal fun RemoteSongCollectionScreen(
             ) { Icon(Icons.Outlined.PlaylistRemove, stringResource(CoreCommonR.string.server_playlist_remove_song)) }
         },
         beforeList = {
-            if (collection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (collection.loading || playAll.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         },
         playbackActions = {
             PlaylistModernPlaybackActions(
                 songCount = allSongs.size, shuffleEnabled = shuffle, repeatMode = repeat,
-                onPlayInOrder = { play(false) }, onShufflePlay = { play(true) },
+                onPlayInOrder = { playAll.start(false) }, onShufflePlay = { playAll.start(true) },
                 onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
                 onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
                 onExportToLocalPlaylist = { exportSongs = allSongs },
@@ -261,10 +274,10 @@ internal fun RemoteSongCollectionScreen(
                     current.contains(song), playing, key in downloadedKeys, presenceVersion,
                     onClick = {
                         if (selectionMode) toggleSelection(song)
-                        else albumIndex.queueIndices[key]?.let { playOrExplain(allSongs, it, play = onSongClick) }
+                        else albumIndex.queueIndices[key]?.let { playAll.cancel(); playOrExplain(allSongs, it, play = onSongClick) }
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
-                    onToggleSelection = { toggleSelection(song) }
+                    onToggleSelection = { toggleSelection(song) }, caption = collection.caption(song)
                 ) {
                     if (selectionMode) Spacer(Modifier.size(40.dp))
                     else ServerAlbumSongMenu(

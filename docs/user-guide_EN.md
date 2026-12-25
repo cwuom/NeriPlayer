@@ -125,7 +125,8 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
   - Requires sign-in and a network connection.
   - The entry is hidden when playback falls back to Bilibili or local audio.
 - **Category browsing**: local, favorites, NetEase Cloud Music, YouTube Music, and Bilibili entries. YouTube Music can be disabled entirely, and Bilibili music can be hidden from the home page alone.
-- **Home discovery**: the domestic home shows charts, daily picks, and radar playlists. To choose which types of YouTube Music recommendations appear on the international home, open **Home and library → Your recommendations** and toggle tracks, playlists, albums, or artists. Each home keeps its own layout.
+- **NetEase podcasts**: they have their own tab in the library. **Subscribed** lists what the signed-in account follows and marks how many episodes are new. **Discover** lets you browse by category and search podcasts and episodes without signing in. Episodes play, download and go into playlists like any other song, and subscribing or unsubscribing also changes the NetEase account. Which updates you have already seen is kept on this device only.
+- **Home discovery**: the domestic home shows charts, daily picks, radar playlists, and NetEase podcasts. Parts you do not want can be turned off under **Home and library**. To choose which types of YouTube Music recommendations appear on the international home, open **Home and library → Your recommendations** and toggle tracks, playlists, albums, or artists. Each home keeps its own layout.
 - **Search**: per-platform search, with paging on NetEase Cloud Music, Bilibili, and YouTube Music.
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.

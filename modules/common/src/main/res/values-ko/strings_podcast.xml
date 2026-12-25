@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">NetEase 팟캐스트</string>
+    <string name="podcast_subscriptions">구독</string>
+    <string name="podcast_discover">둘러보기</string>
+    <string name="podcast_search_subscriptions">구독한 팟캐스트 검색</string>
+    <string name="podcast_search_hint">팟캐스트와 에피소드 검색</string>
+    <string name="podcast_search_empty">일치하는 팟캐스트나 에피소드 없음</string>
+    <string name="podcast_all_categories">전체</string>
+    <string name="podcast_recommended">추천 팟캐스트</string>
+    <string name="podcast_hot">인기 팟캐스트</string>
+    <string name="podcast_shows">팟캐스트</string>
+    <string name="podcast_episodes">에피소드</string>
+    <string name="podcast_subscriptions_empty">아직 구독한 팟캐스트가 없습니다. 둘러보기에서 찾아보세요</string>
+    <string name="podcast_sign_in_hint">NetEase에 로그인하면 구독한 팟캐스트가 표시됩니다</string>
+    <string name="podcast_mark_all_read">모두 읽음으로 표시</string>
+    <string name="podcast_subscribe">구독</string>
+    <string name="podcast_unsubscribe">구독 취소</string>
+    <string name="podcast_subscriber_count">구독자 %1$s명</string>
+    <string name="podcast_oldest_first">오래된 순</string>
+    <string name="podcast_newest_first">최신순</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="other">에피소드 %d개</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="other">새 에피소드 %d개</item>
+    </plurals>
+</resources>

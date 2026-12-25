@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Mục Thịnh hành và BXH</string>
     <string name="settings_home_radar_visible">Mục Radar</string>
     <string name="settings_home_recommended_visible">Mục danh sách đề xuất</string>
+    <string name="settings_home_podcast_order">Mục con Podcast NetEase</string>
+    <string name="settings_home_podcast_order_desc">Podcast đề xuất và phổ biến</string>
+    <string name="settings_home_podcast_visible">Mục podcast NetEase</string>
     <string name="settings_home_sub_section_expand">Mở mục con %1$s</string>
     <string name="settings_home_sub_section_collapse">Thu gọn mục con %1$s</string>
     <string name="settings_personalization_playback_controls_section">Điều khiển Đang phát</string>

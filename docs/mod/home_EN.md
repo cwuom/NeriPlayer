@@ -81,6 +81,7 @@ They come in the order the user chose. Parts that are turned off are in the list
 | `radar` | Radar | Mainland China |
 | `trending` | Trending and charts | Mainland China |
 | `recommended` | Recommended playlists | Mainland China |
+| `podcast` | NetEase podcasts | Mainland China |
 | `bilibili` | Bilibili music | Mainland China |
 | `spotlight` | Spotlight | Other regions |
 | `feed` | Your recommendations | Other regions |

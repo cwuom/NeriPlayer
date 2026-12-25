@@ -575,6 +575,17 @@ object AutoSettingsSchema {
         )
 
         @AutoSetting(
+            key = "home_card_podcast",
+            type = SettingValueType.Boolean,
+            defaultBoolean = true,
+            order = 65,
+            ui = SettingUiType.Custom
+        )
+        val homeCardPodcast = autoSetting(
+            titleRes = CoreCommonR.string.podcast_tab
+        )
+
+        @AutoSetting(
             key = "home_card_bilibili",
             type = SettingValueType.Boolean,
             defaultBoolean = true,
@@ -588,7 +599,7 @@ object AutoSettingsSchema {
         @AutoSetting(
             key = "home_major_order",
             type = SettingValueType.String,
-            defaultString = "continue,radar,trending,recommended,bilibili",
+            defaultString = "continue,radar,trending,recommended,podcast,bilibili",
             order = 71,
             ui = SettingUiType.Custom
         )
@@ -664,6 +675,29 @@ object AutoSettingsSchema {
         )
         val homeRecommendedHidden = autoSetting(
             titleRes = CoreCommonR.string.settings_home_recommended_visible
+        )
+
+        @AutoSetting(
+            key = "home_podcast_order",
+            type = SettingValueType.String,
+            defaultString = "podcast_recommended,podcast_hot",
+            order = 82,
+            ui = SettingUiType.Custom
+        )
+        val homePodcastOrder = autoSetting(
+            titleRes = CoreCommonR.string.settings_home_podcast_order,
+            descriptionRes = CoreCommonR.string.settings_home_podcast_order_desc
+        )
+
+        @AutoSetting(
+            key = "home_podcast_hidden",
+            type = SettingValueType.String,
+            defaultString = "",
+            order = 83,
+            ui = SettingUiType.Custom
+        )
+        val homePodcastHidden = autoSetting(
+            titleRes = CoreCommonR.string.settings_home_podcast_visible
         )
 
         @AutoSetting(

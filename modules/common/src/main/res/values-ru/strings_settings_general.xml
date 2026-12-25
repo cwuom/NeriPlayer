@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Пункты трендов и чартов</string>
     <string name="settings_home_radar_visible">Пункты радара</string>
     <string name="settings_home_recommended_visible">Пункты рекомендаций</string>
+    <string name="settings_home_podcast_order">Подразделы подкастов NetEase</string>
+    <string name="settings_home_podcast_order_desc">Рекомендуемые и популярные подкасты</string>
+    <string name="settings_home_podcast_visible">Пункты подкастов NetEase</string>
     <string name="settings_home_sub_section_expand">Развернуть подразделы: %1$s</string>
     <string name="settings_home_sub_section_collapse">Свернуть подразделы: %1$s</string>
     <string name="settings_personalization_playback_controls_section">Управление в плеере</string>

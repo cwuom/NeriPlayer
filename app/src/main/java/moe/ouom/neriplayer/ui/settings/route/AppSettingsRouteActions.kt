@@ -359,18 +359,21 @@ internal class AppHomeSettingsActions(
         HomeMajorSectionIds.TRENDING to repo::setHomeCardTrending,
         HomeMajorSectionIds.RADAR to repo::setHomeCardRadar,
         HomeMajorSectionIds.RECOMMENDED to repo::setHomeCardRecommended,
+        HomeMajorSectionIds.PODCAST to repo::setHomeCardPodcast,
         HomeMajorSectionIds.BILIBILI to repo::setHomeCardBilibili
     )
     private val subVisibility = mapOf(
         HomeMajorSectionIds.TRENDING to repo::setHomeTrendingSubSectionVisible,
         HomeMajorSectionIds.RADAR to repo::setHomeRadarSubSectionVisible,
         HomeMajorSectionIds.RECOMMENDED to repo::setHomeRecommendedSubSectionVisible,
+        HomeMajorSectionIds.PODCAST to repo::setHomePodcastSubSectionVisible,
         InternationalHomeSectionIds.FEED to repo::setInternationalHomeFeedKindVisible
     )
     private val subOrder = mapOf(
         HomeMajorSectionIds.TRENDING to repo::setHomeTrendingOrder,
         HomeMajorSectionIds.RADAR to repo::setHomeRadarOrder,
-        HomeMajorSectionIds.RECOMMENDED to repo::setHomeRecommendedOrder
+        HomeMajorSectionIds.RECOMMENDED to repo::setHomeRecommendedOrder,
+        HomeMajorSectionIds.PODCAST to repo::setHomePodcastOrder
     )
 
     override fun setMajorVisible(id: String, visible: Boolean) {

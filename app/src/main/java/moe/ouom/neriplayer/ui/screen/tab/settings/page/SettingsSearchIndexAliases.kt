@@ -164,6 +164,7 @@ private val SettingSearchAliases = mapOf(
         "high quality",
         "acg"
     ),
+    "home_card_podcast" to listOf("podcast", "radio", "boke", "diantai", "播客", "电台"),
     "library_tab_order" to listOf(
         "library order",
         "tab order",
@@ -235,6 +236,8 @@ private val SettingSearchAliases = mapOf(
         "歌单显示",
         "隐藏"
     ),
+    "home_podcast_order" to listOf("podcast order", "sub section", "reorder", "播客顺序", "子栏目"),
+    "home_podcast_hidden" to listOf("podcast visible", "hidden", "播客显示", "隐藏"),
     "show_cover_source_badge" to listOf("badge", "source", "cover", "biaoshi"),
     "always_use_new_tab_style" to listOf("tab", "bottom bar", "new ui"),
     "ui_style" to listOf("style", "theme", "clean", "apple", "ios", "material", "fengge", "jianjie", "风格", "简洁"),

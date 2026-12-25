@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PlayCircle
+import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Recommend
@@ -222,6 +223,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "home_card_trending" -> g(Icons.Rounded.Whatshot, Orange)
     "home_card_radar" -> g(Icons.Rounded.Radar, Teal)
     "home_card_recommended" -> g(Icons.Rounded.Recommend, Pink)
+    "home_card_podcast" -> g(Icons.Rounded.Podcasts, Purple)
     "home_card_bilibili" -> g(Icons.Rounded.LiveTv, Pink)
     "always_use_new_tab_style" -> g(Icons.Rounded.Tab, Indigo)
     // now playing

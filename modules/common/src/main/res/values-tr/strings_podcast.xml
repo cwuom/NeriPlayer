@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">NetEase podcast\'leri</string>
+    <string name="podcast_subscriptions">Abonelikler</string>
+    <string name="podcast_discover">Keşfet</string>
+    <string name="podcast_search_subscriptions">Aboneliklerde ara</string>
+    <string name="podcast_search_hint">Podcast ve bölüm ara</string>
+    <string name="podcast_search_empty">Eşleşen podcast veya bölüm yok</string>
+    <string name="podcast_all_categories">Tümü</string>
+    <string name="podcast_recommended">Önerilen podcast\'ler</string>
+    <string name="podcast_hot">Popüler podcast\'ler</string>
+    <string name="podcast_shows">Podcast\'ler</string>
+    <string name="podcast_episodes">Bölümler</string>
+    <string name="podcast_subscriptions_empty">Henüz abonelik yok. Keşfet bölümünden podcast bulun</string>
+    <string name="podcast_sign_in_hint">Aboneliklerinizi görmek için NetEase\'te oturum açın</string>
+    <string name="podcast_mark_all_read">Tümünü okundu işaretle</string>
+    <string name="podcast_subscribe">Abone ol</string>
+    <string name="podcast_unsubscribe">Abonelikten çık</string>
+    <string name="podcast_subscriber_count">%1$s abone</string>
+    <string name="podcast_oldest_first">Önce en eski</string>
+    <string name="podcast_newest_first">Önce en yeni</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="one">%d bölüm</item>
+        <item quantity="other">%d bölüm</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="one">%d yeni</item>
+        <item quantity="other">%d yeni</item>
+    </plurals>
+</resources>

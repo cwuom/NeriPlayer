@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="podcast_tab">พอดแคสต์ NetEase</string>
+    <string name="podcast_subscriptions">ที่ติดตาม</string>
+    <string name="podcast_discover">ค้นพบ</string>
+    <string name="podcast_search_subscriptions">ค้นหาในรายการที่ติดตาม</string>
+    <string name="podcast_search_hint">ค้นหาพอดแคสต์และตอน</string>
+    <string name="podcast_search_empty">ไม่พบพอดแคสต์หรือตอนที่ตรงกัน</string>
+    <string name="podcast_all_categories">ทั้งหมด</string>
+    <string name="podcast_recommended">พอดแคสต์แนะนำ</string>
+    <string name="podcast_hot">พอดแคสต์ยอดนิยม</string>
+    <string name="podcast_shows">พอดแคสต์</string>
+    <string name="podcast_episodes">ตอน</string>
+    <string name="podcast_subscriptions_empty">ยังไม่ได้ติดตามพอดแคสต์ ลองหาในค้นพบ</string>
+    <string name="podcast_sign_in_hint">เข้าสู่ระบบ NetEase เพื่อดูพอดแคสต์ที่ติดตาม</string>
+    <string name="podcast_mark_all_read">ทำเครื่องหมายว่าอ่านแล้วทั้งหมด</string>
+    <string name="podcast_subscribe">ติดตาม</string>
+    <string name="podcast_unsubscribe">เลิกติดตาม</string>
+    <string name="podcast_subscriber_count">ผู้ติดตาม %1$s คน</string>
+    <string name="podcast_oldest_first">เก่าสุดก่อน</string>
+    <string name="podcast_newest_first">ใหม่สุดก่อน</string>
+    <plurals name="podcast_episode_count">
+        <item quantity="other">%d ตอน</item>
+    </plurals>
+    <plurals name="podcast_new_episodes">
+        <item quantity="other">ใหม่ %d ตอน</item>
+    </plurals>
+</resources>

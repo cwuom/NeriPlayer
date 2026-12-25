@@ -20,6 +20,7 @@ private val SectionTitles = mapOf(
     HomeMajorSectionIds.TRENDING to CoreCommonR.string.settings_home_card_netease_trending,
     HomeMajorSectionIds.RECOMMENDED to CoreCommonR.string.settings_home_card_netease_recommended,
     HomeMajorSectionIds.BILIBILI to CoreCommonR.string.settings_home_card_bilibili,
+    HomeMajorSectionIds.PODCAST to CoreCommonR.string.podcast_tab,
     InternationalHomeSectionIds.SPOTLIGHT to CoreCommonR.string.international_home_spotlight,
     InternationalHomeSectionIds.FEED to CoreCommonR.string.international_home_feed
 )
@@ -46,7 +47,8 @@ internal class AppModHome(private val settings: SettingsRepository, private val 
         HomeMajorSectionIds.TRENDING to settings.homeCardTrendingFlow,
         HomeMajorSectionIds.RADAR to settings.homeCardRadarFlow,
         HomeMajorSectionIds.RECOMMENDED to settings.homeCardRecommendedFlow,
-        HomeMajorSectionIds.BILIBILI to settings.homeCardBilibiliFlow
+        HomeMajorSectionIds.BILIBILI to settings.homeCardBilibiliFlow,
+        HomeMajorSectionIds.PODCAST to settings.homeCardPodcastFlow
     ).filterOn()
 
     private suspend fun Map<String, Flow<Boolean>>.filterOn(): Set<String> = filter { (_, on) -> on.first() }.keys
