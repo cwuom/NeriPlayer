@@ -1048,8 +1048,8 @@ fun NowPlayingScreen(
         if (song != null) {
             SavedStyleLyricShareSheet(
                 song = song,
-                lyrics = plainLyrics,
-                translatedLyrics = plainTranslatedLyrics,
+                lyrics = plainLyrics, exportLyrics = loadedLyricsState.originalLyrics,
+                translatedLyrics = plainTranslatedLyrics, lyricOffsetMs = totalOffset,
                 initialLine = initialLine,
                 queue = displayedQueue,
                 onDismiss = { lyricShareInitialLine = null },

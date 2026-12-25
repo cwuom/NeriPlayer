@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">Favorisiert</string>
     <string name="lyrics_favorite">Favorisieren</string>
     <string name="lyrics_more_options">Weitere Optionen</string>
+    <string name="lyric_export_lrc">Als LRC exportieren</string>
+    <string name="lyric_export_success">LRC exportiert</string>
+    <string name="lyric_export_failed">LRC konnte nicht exportiert werden</string>
     <string name="lyric_share_selected_lines">Ausgewählte Zeilen: %1$d</string>
     <string name="lyric_share_character_count">Zeichen: %1$d</string>
     <string name="lyric_share_copy_lyrics">Songtext kopieren</string>

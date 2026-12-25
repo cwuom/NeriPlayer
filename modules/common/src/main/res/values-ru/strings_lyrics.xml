@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">В избранном</string>
     <string name="lyrics_favorite">В избранное</string>
     <string name="lyrics_more_options">Другие параметры</string>
+    <string name="lyric_export_lrc">Экспортировать в LRC</string>
+    <string name="lyric_export_success">LRC экспортирован</string>
+    <string name="lyric_export_failed">Не удалось экспортировать LRC</string>
     <string name="lyric_share_selected_lines">Выбрано строк: %1$d</string>
     <string name="lyric_share_character_count">Символов: %1$d</string>
     <string name="lyric_share_copy_lyrics">Копировать текст</string>

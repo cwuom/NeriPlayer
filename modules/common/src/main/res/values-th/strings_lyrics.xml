@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">อยู่ในรายการโปรดแล้ว</string>
     <string name="lyrics_favorite">เพิ่มในรายการโปรด</string>
     <string name="lyrics_more_options">ตัวเลือกเพิ่มเติม</string>
+    <string name="lyric_export_lrc">ส่งออกเป็น LRC</string>
+    <string name="lyric_export_success">ส่งออก LRC แล้ว</string>
+    <string name="lyric_export_failed">ส่งออก LRC ไม่สำเร็จ</string>
     <string name="lyric_share_selected_lines">บรรทัดที่เลือก: %1$d</string>
     <string name="lyric_share_character_count">จำนวนอักขระ: %1$d</string>
     <string name="lyric_share_copy_lyrics">คัดลอกเนื้อเพลง</string>

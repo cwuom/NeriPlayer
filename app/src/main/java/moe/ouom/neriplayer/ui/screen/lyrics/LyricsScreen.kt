@@ -344,8 +344,8 @@ fun LyricsScreen(
             val queue by playbackSource.currentQueueFlow.collectAsStateWithLifecycle()
             SavedStyleLyricShareSheet(
                 song = song,
-                lyrics = plainLyrics,
-                translatedLyrics = plainTranslatedLyrics,
+                lyrics = plainLyrics, exportLyrics = loaded?.takeIf { it.lyrics === lyrics }?.originalLyrics ?: lyrics,
+                translatedLyrics = plainTranslatedLyrics, lyricOffsetMs = lyricOffsetMs,
                 initialLine = initialLine,
                 queue = queue,
                 onDismiss = { lyricShareInitialLine = null },

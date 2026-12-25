@@ -6,6 +6,15 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -36,6 +45,7 @@ import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -127,6 +137,60 @@ class LyricShareSheetComposeTest {
             )
         }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `export uses full original timeline instead of selected or converted sharing text`() {
+        var requestCode: Int? = null
+        var suggestedName: String? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.CreateDocument)
+                requestCode = code
+                suggestedName = input as String
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val source = listOf(
+            LyricEntry("风", 1500, 2000, listOf(WordTiming(1500, 2000, 1))),
+            LyricEntry("云", 2500, 3000, listOf(WordTiming(2500, 3000, 1)))
+        )
+        val shown = source.map { it.copy(text = if (it.text == "风") "風" else "雲", words = null) }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                LyricShareSheet(
+                    song = song(), lyrics = shown, initialLine = shown.first(), queue = emptyList(),
+                    cardStyle = LyricCardStyle(), onCardStyleChange = {}, onDismiss = {},
+                    exportLyrics = source, lyricOffsetMs = 500, onShowMessage = { messages += it }
+                )
+            }
+        }
+        val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+        export.assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertTrue(suggestedName!!.endsWith(".lrc"))
+            registry.dispatchResult(requireNotNull(requestCode), null as Uri?)
+        }
+        export.assertIsEnabled().performClick()
+        val output = File.createTempFile("synthetic-lyrics", ".lrc", context.cacheDir)
+        try {
+            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(output)) }
+            composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
+            assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
+            assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
+        } finally {
+            output.delete()
+        }
+    }
+
+    @Test
+    fun `plain lyrics do not expose a misleading word timed export`() {
+        setSheet()
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc)).assertDoesNotExist()
     }
 
     private fun selectedTitle(count: Int) =
