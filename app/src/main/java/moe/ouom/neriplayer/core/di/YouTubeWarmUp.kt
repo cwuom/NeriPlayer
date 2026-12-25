@@ -1,13 +1,15 @@
 package moe.ouom.neriplayer.core.di
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.transformLatest
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasEffectiveAuth
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
@@ -29,6 +31,7 @@ internal class YouTubeWarmUp {
     }
 
     /** 同意隐私说明、走完引导之前不能联网 */
+    @OptIn(ExperimentalCoroutinesApi::class)
     suspend fun awaitNeeded(
         disclaimerAccepted: Flow<Boolean?>,
         onboardingCompleted: Flow<Boolean?>,
@@ -36,11 +39,14 @@ internal class YouTubeWarmUp {
         listensToYouTube: Flow<Boolean>
     ) {
         awaitStartupSetup(disclaimerAccepted, onboardingCompleted)
-        val opened = flow {
-            combine(appVisible, listensToYouTube) { visible, listens -> visible && listens }.first { it }
-            delay(WARM_UP_AFTER_OPENING_MS)
-            emit(true)
-        }
+        val opened = combine(appVisible, listensToYouTube) { visible, listens -> visible && listens }
+            .distinctUntilChanged()
+            // 还没等够就退到后台时重新计，不在后台联网
+            .transformLatest { ready ->
+                if (!ready) return@transformLatest
+                delay(WARM_UP_AFTER_OPENING_MS)
+                emit(true)
+            }
         merge(opened, searched.filter { it }).first()
     }
 }

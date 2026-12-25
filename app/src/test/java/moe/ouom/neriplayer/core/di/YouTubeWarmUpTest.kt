@@ -58,6 +58,21 @@ class YouTubeWarmUpTest {
     }
 
     @Test
+    fun `leaving the app early starts the wait again`() = runTest {
+        val needed = awaitNeeded()
+        advanceTimeBy(4_000)
+        visible.value = false
+        advanceTimeBy(60_000)
+        assertFalse("the app is in the background", needed.isCompleted)
+
+        visible.value = true
+        advanceTimeBy(4_000)
+        assertFalse(needed.isCompleted)
+        advanceTimeBy(2_000)
+        assertTrue(needed.isCompleted)
+    }
+
+    @Test
     fun `everyone else waits for the first youtube search`() = runTest {
         listens.value = false
         val needed = awaitNeeded()

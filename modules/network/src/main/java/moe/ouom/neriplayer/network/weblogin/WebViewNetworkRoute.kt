@@ -10,17 +10,22 @@ import java.net.Proxy
 import java.net.URI
 import java.util.concurrent.Executor
 import kotlin.coroutines.resume
-import kotlin.coroutines.suspendCoroutine
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.proxy.DynamicProxySelector
 import moe.ouom.neriplayer.network.proxy.NetworkDns
+
+/** 装代理最多等这么久，WebView 不回应时不能让后面的网页一直排队 */
+internal const val WEB_PROXY_INSTALL_TIMEOUT_MS = 10_000L
 
 internal class WebProxyTransitions(
     private val desired: () -> Proxy?,
@@ -28,6 +33,9 @@ internal class WebProxyTransitions(
 ) {
     private val lock = Mutex()
     private var applied: Proxy? = null
+
+    /** 上一次没等到结果，WebView 现在走哪条路说不准，要重新装 */
+    private var uncertain = false
 
     /** 有网页等过代理以后才为 true */
     @Volatile
@@ -37,16 +45,28 @@ internal class WebProxyTransitions(
     suspend fun awaitCurrent(allowSystemDirect: () -> Boolean = { false }): Boolean = lock.withLock {
         used = true
         var target = desired()
-        while (target != applied) {
-            val installed = install(target)
-            if (installed) applied = target
+        while (uncertain || target != applied) {
+            val installed = installInTime(target)
             val latest = desired()
             if (!installed && latest == target) {
-                return@withLock target == Proxy.NO_PROXY && applied == null && allowSystemDirect()
+                return@withLock staysOnSystemRoute(target) && allowSystemDirect()
             }
             target = latest
         }
         true
+    }
+
+    private fun staysOnSystemRoute(target: Proxy?): Boolean =
+        target == Proxy.NO_PROXY && applied == null && !uncertain
+
+    private suspend fun installInTime(target: Proxy?): Boolean {
+        val wasUncertain = uncertain
+        // 超时或中途取消都停在这里，之后装上没装上都不知道
+        uncertain = true
+        val installed = withTimeoutOrNull(WEB_PROXY_INSTALL_TIMEOUT_MS.milliseconds) { install(target) } ?: return false
+        uncertain = wasUncertain && !installed
+        if (installed) applied = target
+        return installed
     }
 }
 
@@ -85,7 +105,7 @@ object WebViewNetworkRoute {
             runCatching {
                 connectivity != null && connectivity.activeNetwork != null && connectivity.defaultProxy == null
             }.getOrDefault(false)
-        }
+        }.also { ready -> if (!ready) NPLogger.w(TAG, "WebView route is not ready") }
     }
 
     private suspend fun install(route: Proxy?): Boolean {
@@ -97,9 +117,9 @@ object WebViewNetworkRoute {
             val controller = ProxyController.getInstance()
             val config = webProxyConfig(route)
             if (config == null) {
-                suspendCoroutine { done -> controller.clearProxyOverride(immediateExecutor) { done.resume(Unit) } }
+                suspendCancellableCoroutine { done -> controller.clearProxyOverride(immediateExecutor) { done.resume(Unit) } }
             } else {
-                suspendCoroutine { done ->
+                suspendCancellableCoroutine { done ->
                     controller.setProxyOverride(config, immediateExecutor) { done.resume(Unit) }
                 }
             }
