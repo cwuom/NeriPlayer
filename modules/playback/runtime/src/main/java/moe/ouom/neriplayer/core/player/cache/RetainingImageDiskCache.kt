@@ -83,8 +83,9 @@ class RetainingImageDiskCache(
     private fun removalCandidates(key: String): List<String> =
         (listOf(key) + legacyAliases(key) + listOfNotNull(embeddedRemoteCoverUrl(key))).distinct()
 
+    /** 只认这个键自己的条目。清理和估算要知道它还在不在，不能拿到同一张图的别的条目 */
     @Synchronized
-    internal fun snapshotForEstimate(key: String): DiskCache.Snapshot? = delegate.openSnapshot(key)
+    internal fun exactSnapshot(key: String): DiskCache.Snapshot? = delegate.openSnapshot(key)
 
     internal fun flushKeys() = registry.flush()
 }

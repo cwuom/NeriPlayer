@@ -26,7 +26,7 @@ internal suspend fun estimateRetainingImageCache(
         for (key in disk.knownKeys()) {
             currentCoroutineContext().ensureActive()
             if (retainedCoverUrls.any { url -> disk.matchesCover(key, url) }) continue
-            disk.snapshotForEstimate(key)?.use { snapshot ->
+            disk.exactSnapshot(key)?.use { snapshot ->
                 bytes += disk.snapshotBytes(snapshot)
             }
         }

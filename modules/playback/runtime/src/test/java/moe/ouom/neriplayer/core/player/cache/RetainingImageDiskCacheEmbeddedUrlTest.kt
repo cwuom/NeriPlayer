@@ -174,6 +174,25 @@ class RetainingImageDiskCacheEmbeddedUrlTest {
     }
 
     @Test
+    fun `clearing an evicted row while another row still shows the cover reports success`() = runTest {
+        val delegate = realCache()
+        val disk = track(delegate)
+        val evicted = "playlist-row-cover|netease:42|root=1|revision=0|cover=$url|$url"
+        val stored = "playlist-row-cover|netease:43|root=1|revision=0|cover=$url|$url"
+        write(disk, evicted)
+        write(disk, stored)
+        write(disk, "https://cover.example/kept")
+        assertTrue(delegate.remove(evicted))
+
+        val result = clearRetainingImageCache(loader(disk), setOf("https://cover.example/kept"))
+
+        assertTrue(result.success)
+        assertNull(delegate.openSnapshot(stored))
+        assertEquals(setOf("https://cover.example/kept"), disk.knownKeys() - evicted)
+        requireNotNull(disk.openSnapshot("https://cover.example/kept")).close()
+    }
+
+    @Test
     fun `clearing a surface key keeps the legacy address a retained cover still uses`() = runTest {
         val current = "https://current.test/cover"
         val legacy = "https://legacy.test/cover"
