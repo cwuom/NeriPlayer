@@ -36,6 +36,8 @@ private val settingsPageLabels: List<Pattern> by lazy {
     listOf("settings_page_now_playing", "settings_page_home_start", "settings_page_accounts").map { localizedLabel(it) }
 }
 
+private val settingsSearchLabel: Pattern by lazy { localizedLabel("settings_search_hint") }
+
 private fun localizedLabel(vararg names: String): Pattern {
     val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
     val packageContext = instrumentationContext.createPackageContext(targetPackage, 0)
@@ -118,7 +120,8 @@ internal fun MacrobenchmarkScope.browseSettingsPages() {
         device.waitForIdle()
         fling(Direction.DOWN)
         fling(Direction.UP)
-        device.pressBack()
+        // 宽屏把设置首页一直放在旁边，它的搜索框还看得见，这时再按返回会离开设置
+        if (!device.hasObject(By.text(settingsSearchLabel))) device.pressBack()
         check(device.wait(Until.hasObject(By.text(label)), UI_TIMEOUT_MS)) { "settings home did not return" }
         device.waitForIdle()
         opened++
