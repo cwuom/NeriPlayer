@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist.favorites
 
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistBatchAddResult
 
 sealed interface NeteaseFavoriteSyncResult {
@@ -16,6 +17,19 @@ sealed interface NeteaseFavoriteSyncResult {
     /** 登录失效、网络异常等原因让整次同步没有完成 */
     data object Failed : NeteaseFavoriteSyncResult
 }
+
+sealed interface NeteaseFavoriteWriteResult {
+    data object Saved : NeteaseFavoriteWriteResult
+
+    /** [reason] 是网易云给出的拒绝原因；登录失效、网络异常等情况为 null */
+    data class Failed(val reason: String?) : NeteaseFavoriteWriteResult
+}
+
+/** 登录失效时网易云只回业务码，提示检查登录比照搬原文更有用 */
+internal fun neteaseFavoriteRejectionReason(error: Exception): String? =
+    (error as? NeteaseApiException)
+        ?.takeIf { it.code !in NETEASE_LOGIN_REQUIRED_CODES }
+        ?.let { it.serverMessage ?: "code ${it.code}" }
 
 /** 记录一次同步里没能处理的歌曲，单首失败不中止其余歌曲 */
 internal class NeteaseFavoriteSyncReport {

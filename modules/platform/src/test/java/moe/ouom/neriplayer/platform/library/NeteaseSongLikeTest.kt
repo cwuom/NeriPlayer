@@ -1,0 +1,135 @@
+package moe.ouom.neriplayer.platform.library
+
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.spy
+
+class NeteaseSongLikeTest {
+    private val like = "/weapi/radio/like"
+    private val add = "/weapi/playlist/manipulate/tracks"
+    private val needsVerification = """{"code":524,"message":"当前环境异常，已取消喜欢"}"""
+    private val answers = mutableMapOf(like to needsVerification, add to """{"code":200}""")
+    private val requests = mutableListOf<String>()
+    private var whileAdding: () -> Unit = {}
+    private var tokenCalls = 0
+    private var token: () -> String = { "test-check-token" }
+    private var likedPlaylist: () -> String = { """{"code":200,"playlistId":91}""" }
+    private val client = spy(NeteaseClient { tokenCalls += 1; token() }).also {
+        doAnswer { likedPlaylist() }.`when`(it).getLikedPlaylistId(0L)
+        signIn(it, "test-account")
+    }
+
+    @Test
+    fun `an accepted like needs no verification`() = runBlocking {
+        answers[like] = """{"code":200}"""
+
+        assertFalse(like(4L))
+        assertEquals(listOf(like), requests)
+        assertEquals(0, tokenCalls)
+    }
+
+    @Test
+    fun `a like that needs verification is added to the liked playlist with a token`() = runBlocking {
+        assertTrue(like(4L))
+        assertEquals(listOf(like, add), requests)
+        assertEquals(1, tokenCalls)
+    }
+
+    @Test
+    fun `a song already in the liked playlist counts as liked`() = runBlocking {
+        answers[add] = """{"code":502,"message":"歌单内歌曲重复"}"""
+
+        assertTrue(like(4L))
+    }
+
+    @Test
+    fun `a refused verified request reports its own reason and is not repeated`() {
+        answers[add] = """{"code":505,"message":"歌单已满"}"""
+
+        assertRefused(505, "歌单已满")
+        assertEquals(listOf(like, add), requests)
+    }
+
+    @Test
+    fun `an answer without a code is a failure`() {
+        answers[add] = "{}"
+
+        assertThrows(IOException::class.java) { runBlocking { like(4L) } }
+    }
+
+    @Test
+    fun `the first refusal is kept when the token or the playlist is unavailable`() {
+        token = { "" }
+        assertRefused(524, "当前环境异常，已取消喜欢")
+        token = { throw IOException("verification unavailable") }
+        assertRefused(524, "当前环境异常，已取消喜欢")
+        likedPlaylist = { """{"code":503}""" }
+        assertRefused(524, "当前环境异常，已取消喜欢")
+        assertEquals(listOf(like, like, like), requests)
+    }
+
+    @Test
+    fun `other refusals are not followed by another request`() {
+        answers[like] = """{"code":405,"message":"操作频繁，请稍候再试"}"""
+
+        assertRefused(405, "操作频繁，请稍候再试")
+        assertEquals(listOf(like), requests)
+        assertEquals(0, tokenCalls)
+    }
+
+    @Test
+    fun `nothing is added after the account changed`() {
+        token = { signIn(client, "other-account"); "test-check-token" }
+        assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
+
+        likedPlaylist = { signIn(client, "third-account"); """{"code":200,"playlistId":91}""" }
+        assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
+        assertEquals(listOf(like, like), requests)
+    }
+
+    @Test
+    fun `an answer that arrives after the account changed is not a success`() {
+        whileAdding = { signIn(client, "other-account") }
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
+        assertEquals(listOf(like, add), requests)
+    }
+
+    private suspend fun like(songId: Long): Boolean =
+        likeNeteaseSong(client, checkNotNull(client.openFavoriteSession()), songId)
+
+    private fun assertRefused(code: Int, message: String?) {
+        val error = assertThrows(NeteaseApiException::class.java) { runBlocking { like(4L) } }
+        assertEquals(code, error.code)
+        assertEquals(message, error.serverMessage)
+    }
+
+    private fun signIn(client: NeteaseClient, account: String) {
+        client.setPersistedCookies(mapOf("MUSIC_U" to account, "__csrf" to "test-csrf"))
+        val session = client.sessionStoreForTest().currentSession()
+        session.setOkHttpClientForTest(session.okHttpClient.newBuilder().addInterceptor { chain ->
+            val path = chain.request().url.encodedPath
+            requests += path
+            if (path == add) whileAdding()
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(answers.getValue(path).toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build())
+    }
+}

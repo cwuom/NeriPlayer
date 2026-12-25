@@ -74,7 +74,10 @@ class NeteaseAccountLibrary(private val client: NeteaseClient, private val pause
         else inSteps(ids, NETEASE_PLAYLIST_ADD_BATCH_SIZE, pauseMs) { session.removeFromPlaylist(playlist, it) }
     }
 
-    override suspend fun setLiked(song: SongItem, liked: Boolean) = ask { session().setLiked(songId(song), liked) }
+    override suspend fun setLiked(song: SongItem, liked: Boolean): Unit = ask {
+        val session = session()
+        if (liked) likeNeteaseSong(client, session, songId(song), once = true) else session.setLiked(songId(song), false)
+    }
 
     private suspend fun songIds(playlist: Long): List<Long> {
         val parsed = parseNeteaseTrackIdsFromPlaylistDetail(client.getPlaylistDetailCancellable(playlist))

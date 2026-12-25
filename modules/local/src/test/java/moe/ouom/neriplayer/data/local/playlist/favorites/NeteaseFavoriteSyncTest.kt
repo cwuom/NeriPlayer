@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.playlist.favorites
 
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -33,6 +34,10 @@ class NeteaseFavoriteSyncTest {
     }
     private var unlike: (Long) -> Unit = { remote -= it }
     private var readRemote: () -> Set<Long> = { remote.toSet() }
+    private var account = 9L
+
+    /** 返回 true 表示改走了加歌单，云端收藏里还没确认 */
+    private var like: (Long) -> Boolean = { id -> !remote.add(id) }
 
     @Test
     fun `one rejected song no longer fails the whole sync`() = runBlocking {
@@ -293,6 +298,214 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `an accepted tap is saved on both sides`() = runBlocking {
+        setLocal()
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = null))
+        assertEquals(setOf(1L), remote)
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), shared)
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = false, expectedAccount = 9L))
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+        assertEquals(emptySet<Long>(), shared)
+    }
+
+    @Test
+    fun `a like added through the playlist is not shared until NetEase shows it`() = runBlocking {
+        setLocal()
+        like = { true }
+        add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = null))
+        assertEquals(emptySet<Long>(), shared)
+        sync.refresh()
+        assertEquals("NetEase still does not show it", setOf(1L), localIds())
+        assertEquals("the heart stays lit", setOf(1L), sync.favorites.first()?.ids)
+
+        remote += 1L
+        sync.refresh()
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `tapping a like NetEase does not show yet takes it back`() = runBlocking {
+        for (target in listOf(FavoriteTarget.NETEASE, FavoriteTarget.BOTH)) {
+            setLocal()
+            unlikeRequests.clear()
+            like = { true }
+            add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+            val sync = sync(target)
+            sync.setLiked(song(1L), like = true, expectedAccount = null)
+            sync.refresh()
+            assertEquals(setOf(1L), sync.favorites.first()?.ids)
+
+            sync.setLiked(song(1L), like = false, expectedAccount = 9L)
+
+            assertEquals(listOf(1L), unlikeRequests)
+            assertEquals(emptySet<Long>(), sync.favorites.first()?.ids)
+            assertEquals(emptySet<Long>(), localIds())
+        }
+    }
+
+    @Test
+    fun `a like seen once is not kept lit after it was removed elsewhere`() = runBlocking {
+        setLocal()
+        like = { true }
+        val sync = sync(FavoriteTarget.NETEASE)
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+        remote += 1L
+        sync.refresh()
+        assertEquals(setOf(1L), sync.favorites.first()?.ids)
+
+        remote -= 1L
+        sync.refresh()
+
+        assertEquals(emptySet<Long>(), sync.favorites.first()?.ids)
+    }
+
+    @Test
+    fun `syncing another account keeps the likes the first one is waiting for`() = runBlocking {
+        setLocal()
+        like = { true }
+        val sync = sync()
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+        setLocal()
+        account = 8L
+        sync.refresh()
+
+        account = 9L
+        remote += 1L
+        sync.refresh()
+
+        assertEquals("taken back on this device meanwhile", listOf(1L), unlikeRequests)
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `liking a song again elsewhere after taking it back here brings it back`() = runBlocking {
+        setLocal()
+        like = { true }
+        val sync = sync()
+        sync.setLiked(song(5L), like = true, expectedAccount = null)
+        sync.setLiked(song(5L), like = false, expectedAccount = null)
+        unlikeRequests.clear()
+
+        remote += 5L
+        details[5L] = """{"id":5,"name":"song-5","ar":[{"name":"artist"}],"dt":1000}"""
+        sync.refresh()
+
+        assertEquals(emptyList<Long>(), unlikeRequests)
+        assertEquals(setOf(5L), localIds())
+    }
+
+    @Test
+    fun `a like added through the playlist is shared once NetEase lists it`() = runBlocking {
+        setLocal()
+        like = { id -> remote += id; true }
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync().setLiked(song(1L), like = true, expectedAccount = null))
+
+        assertEquals(setOf(1L), localIds())
+        assertEquals("removing it on NetEase later removes it here too", setOf(1L), shared)
+    }
+
+    @Test
+    fun `an added like stays saved when it cannot be read back`() = runBlocking {
+        setLocal()
+        var reads = 0
+        readRemote = { if (++reads == 2) error("Could not read NetEase favorites") else remote.toSet() }
+        like = { id -> remote += id; true }
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = null))
+        assertEquals(setOf(1L), localIds())
+        assertEquals(emptySet<Long>(), shared)
+
+        sync.refresh()
+        assertEquals(setOf(1L), shared)
+    }
+
+    @Test
+    fun `an account switch while reading an added like back is not a success`() = runBlocking {
+        for (target in listOf(FavoriteTarget.NETEASE, FavoriteTarget.BOTH)) {
+            setLocal()
+            account = 9L
+            var reads = 0
+            readRemote = {
+                if (++reads == 2) { account = 8L; error("NetEase account changed") }
+                emptySet()
+            }
+            like = { true }
+
+            val result = sync(target).setLiked(song(1L), like = true, expectedAccount = null)
+
+            assertEquals(NeteaseFavoriteWriteResult.Failed(null), result)
+            assertEquals(emptySet<Long>(), localIds())
+        }
+    }
+
+    @Test
+    fun `a like that could not be taken back keeps the local favorite`() = runBlocking {
+        setLocal()
+        like = { true }
+        unlike = { throw IOException("offline") }
+        add = { ids -> NeteasePlaylistBatchAddResult(ids.toSet(), emptySet()) }
+        val sync = sync()
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+
+        val result = sync.setLiked(song(1L), like = false, expectedAccount = null)
+
+        assertEquals(NeteaseFavoriteWriteResult.Failed(null), result)
+        assertEquals(emptySet<Long>(), shared)
+        sync.refresh()
+        assertEquals(setOf(1L), localIds())
+    }
+
+    @Test
+    fun `an account switch during a removal does not lose it`() = runBlocking {
+        setLocal()
+        like = { true }
+        val sync = sync()
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+        setLocal()
+        remote += 1L
+        unlike = { account = 8L; error("NetEase account changed") }
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refresh())
+
+        account = 9L
+        unlike = { remote -= it }
+        sync.refresh()
+
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals("not imported as a new favorite", emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `a refused tap says why and saves nothing`() = runBlocking {
+        val reasons = listOf(
+            NeteaseApiException(524, "当前环境异常，已取消喜欢") to "当前环境异常，已取消喜欢",
+            NeteaseThrottledException(405, null) to "code 405",
+            NeteaseApiException(301, "需要登录") to null,
+            IOException("offline") to null
+        )
+        for ((error, reason) in reasons) {
+            setLocal()
+            like = { throw error }
+
+            val result = sync().setLiked(song(1L), like = true, expectedAccount = null)
+
+            assertEquals(NeteaseFavoriteWriteResult.Failed(reason), result)
+            assertEquals(emptySet<Long>(), localIds())
+            assertEquals(emptySet<Long>(), shared)
+        }
+    }
+
+    @Test
     fun `local only target never contacts NetEase`() = runBlocking {
         setLocal(1L)
 
@@ -322,16 +535,17 @@ class NeteaseFavoriteSyncTest {
                 addRequests += ids
                 add(ids)
             },
+            likeSong = { _, _, id -> like(id) },
             local = { repository }
         )
     }
 
     // 真实的 openFavoriteSession 每次都返回新对象
-    private fun session(): NeteaseClient.FavoriteSession =
+    private fun session(owner: Long = account): NeteaseClient.FavoriteSession =
         mock(NeteaseClient.FavoriteSession::class.java) { call ->
             when (call.method.name) {
-                "isCurrent" -> true
-                "accountId" -> 9L
+                "isCurrent" -> owner == account
+                "accountId" -> owner
                 "likedIds" -> readRemote()
                 "setLiked" -> {
                     val id = call.getArgument<Long>(0)
@@ -373,6 +587,15 @@ class NeteaseFavoriteSyncTest {
                 "awaitInitialized" -> true
                 "addSongsToPlaylist" -> {
                     songs.value = favorites(currentSongs() + call.getArgument<List<SongItem>>(1))
+                    Unit
+                }
+                "addToFavorites" -> {
+                    songs.value = favorites(currentSongs() + call.getArgument<SongItem>(0))
+                    Unit
+                }
+                "removeFromFavorites" -> {
+                    val removed = call.getArgument<SongItem>(0).id
+                    songs.value = favorites(currentSongs().filter { it.id != removed })
                     Unit
                 }
                 else -> error("Unexpected call: ${call.method.name}")
