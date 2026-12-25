@@ -1,0 +1,24 @@
+# 重新编译 FFmpeg 解码库
+
+应用用的是 `app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar`：Media3 1.8.0 的 FFmpeg 扩展，加上精简过的 FFmpeg。这里的脚本重新编译其中的 `libffmpegJNI.so`，AAR 里的其他文件不动。
+
+需要 NDK r27（27.0.12077973）和网络，四种处理器一起编，几分钟完成：
+
+```bash
+tools_pub/ffmpeg-android/build.sh ~/Library/Android/sdk/ndk/27.0.12077973
+```
+
+第二个参数可以指定工作目录，再次编译时会沿用下载好的源码和编好的 FFmpeg。改了 `DECODERS` 等编译选项后要换一个空目录。
+
+## 内容
+
+- FFmpeg 6.0.1，解码器见 `build.sh` 里的 `DECODERS`。编译选项与 Media3 自带的脚本相同，没有启用 GPL 部分，按 LGPL 2.1 或更新版本授权。
+- `libavcodec/apedec.c` 取自 FFmpeg 7.1，6.0 的版本会解错一部分 24 位 APE。
+- `ffmpeg_jni.cc` 取自 Media3 1.8.0，没有改动。
+- `neri_ape_jni.cc` 是 `FfmpegApeDecoder` 的 native 部分。
+
+## 检查
+
+`ApeExtractorInstrumentedTest` 在设备上用编好的库解几个 APE 文件，与电脑上 FFmpeg 的结果逐字节比较；`FfmpegFlacDecoderAvailabilityTest` 检查原有的解码器还在。
+
+库要按 16 KB 对齐，`llvm-readelf -lW` 里每一行 `LOAD` 的最后一列都应该是 `0x4000`。

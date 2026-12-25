@@ -123,6 +123,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 - Independent and aggregate gates share the same scope and threshold. A checked method with a CRAP score above 9 fails.
 - Library source files stay below 2000 lines, with at most 16 direct Kotlin/Java files per production directory.
 - App packages the FFmpeg AAR. `lib_neri.so` comes from the `:native` AAR and is packaged with app.
+- [`tools_pub/ffmpeg-android`](../tools_pub/ffmpeg-android/README_EN.md) rebuilds the native library inside the FFmpeg AAR.
 - `:playback:runtime` owns the playback service and Kotlin implementation. App assembles them through `core/di/player`, `core/di/ltw` and similar interfaces.
 
 For extension rules, see the [contribution guide](../CONTRIBUTING_EN.md#project-layout) and the [quality guide](../tools_pub/quality/README_EN.md).
@@ -223,6 +224,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 ### Playback core
 
 - Playback is based on Media3 ExoPlayer and managed by `PlayerManager`.
+- `PlaybackExtractorsFactory` adds Monkey's Audio to the formats Media3 can read (.ape, version 3.81 and later, mono or stereo, 8, 16 or 24 bit). `ApeExtractor` turns it into PCM with the bundled FFmpeg while reading. One APE frame can be more than 20 seconds long, and the player's own decoding stage would queue whole frames, which takes over a hundred MB of memory. Seeking decodes from the start of the frame and drops what lies before the target. A damaged frame becomes silence.
 - `AudioPlayerService` provides foreground playback, media notifications, MediaSession and basic transport controls.
 - Player code is split by responsibility across `playback/`, `url/`, `resolver/`, `service/`, `effects/`, `lifecycle/`, `watchdog/`, `usb/` and `dlna/`.
 - Shared song and playback state contracts are maintained in `:model`.

@@ -43,6 +43,7 @@ class PlaybackAudioInfoTest {
         assertEquals("AAC", deriveCodecLabel("audio/mp4; codecs=\"mp4a.40.2\""))
         assertEquals("E-AC-3", deriveCodecLabel("audio/eac3"))
         assertEquals("OPUS", deriveCodecLabel("audio/webm"))
+        assertEquals("APE", deriveCodecLabel("audio/x-ape"))
         assertEquals("HLS", deriveCodecLabel("application/vnd.apple.mpegurl"))
     }
 
