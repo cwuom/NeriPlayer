@@ -14,8 +14,8 @@ import moe.ouom.neriplayer.core.player.heartbeat.PlayerManagerPlaybackHeartbeatP
 import moe.ouom.neriplayer.core.player.lifecycle.settings.PlayerManagerOutputSettingsObserversPort
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlayerManagerPlaybackPlayerErrorPort
 import moe.ouom.neriplayer.core.player.lifecycle.engine.PlayerManagerPlaybackPlayerListenerPort
+import moe.ouom.neriplayer.core.player.hold.PlayerManagerHeldPlaybackPort
 import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
-import moe.ouom.neriplayer.core.player.network.PlayerManagerPlaybackNetworkResumePort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalSongAssetWriterPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerPlaybackQueueCommandsPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongCustomMetadataPort
@@ -274,7 +274,7 @@ class PlayerManagerLeafPortsTest {
             val resId = android.R.string.ok
             val expected = player.getLocalizedString(resId)
             assertEquals(expected, PlayerManagerListenTogetherStreamsPort.getLocalizedString(resId))
-            assertEquals(expected, PlayerManagerPlaybackNetworkResumePort.getLocalizedString(resId))
+            assertEquals(expected, PlayerManagerHeldPlaybackPort.getLocalizedString(resId))
             assertEquals(expected, PlayerManagerDlnaPlaybackBridgePort.getLocalizedString(resId))
         } finally {
             player.engine.installForTest(application = previous)

@@ -86,7 +86,7 @@ class PlaybackRuntimeWatchdogTest {
     @Test
     fun `exhausted recovery while offline waits for the network instead of pausing`() = runTest {
         val h = harness()
-        h.port.holdForNetwork = true
+        h.port.holdForLostSource = true
         h.watchdog.overrideForTest {
             copy(recoveryAttempts = 2, lastProgressPositionMs = 30_000L, lastProgressAtElapsedRealtimeMs = CLOCK_OFFSET_MS)
         }

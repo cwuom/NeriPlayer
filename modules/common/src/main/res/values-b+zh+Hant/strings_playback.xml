@@ -109,6 +109,8 @@
     <string name="player_playback_invalid_url">播放位址無效，請重新登入或切換音質後重試</string>
     <string name="player_playback_network_error">網路連線失敗，請檢查網路後重試</string>
     <string name="player_playback_waiting_for_network">網路已中斷，已停在目前位置，恢復後會自動繼續播放</string>
+    <string name="player_playback_waiting_for_storage">記憶卡或隨身碟已中斷連線，已停在目前位置，重新連接後會自動繼續播放</string>
+    <string name="player_playback_local_file_unavailable">無法開啟這首歌的檔案，可能已被移動或刪除，或者記憶卡沒有連接</string>
     <string name="player_playback_failed_with_code">播放失敗：%1$s</string>
     <string name="player_playback_login_required">需要登入後才能播放該歌曲</string>
     <string name="player_netease_preview_only">你存取的是該平台的試聽資源，目前僅可播放部分試聽片段</string>

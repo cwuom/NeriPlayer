@@ -22,6 +22,8 @@ import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsOwner
 import moe.ouom.neriplayer.core.player.audio.effects.AudioOutputRouteMonitor
 import moe.ouom.neriplayer.core.player.audio.focus.PlayerManagerSystemMixedPlaybackPort
 import moe.ouom.neriplayer.core.player.audio.focus.SystemMixedPlaybackGuard
+import moe.ouom.neriplayer.core.player.hold.PlaybackStorageMonitor
+import moe.ouom.neriplayer.core.player.hold.StorageVolumeEvent
 import moe.ouom.neriplayer.core.player.audio.output.OffloadTrackSelector
 import moe.ouom.neriplayer.core.player.audio.output.PlaybackAudioOffload
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
@@ -63,6 +65,7 @@ internal class PlaybackEngineFactory(
         engine.player.addAnalyticsListener(PlaybackDecoderDiagnosticsListener(neteaseInputFormat))
         attachPlaybackAudioOutput(routeMonitor)
         attachSystemMixedPlaybackGuard(app)
+        runtimeSession.startStorageMonitor(PlaybackStorageMonitor(app, port::onStorageVolumeEvent))
         nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
         nowPlaying.publishPlayerPlaybackState(engine.player.playbackState)
         audioOffload.observeAudioOffloadPreferences()
@@ -178,4 +181,5 @@ internal fun shouldEnableFloatPlaybackOutput(highResolutionOutput: Boolean, usbE
 
 internal interface PlaybackEngineFactoryPort {
     fun createPlaybackPlayerListener(): PlaybackPlayerListener
+    fun onStorageVolumeEvent(event: StorageVolumeEvent)
 }

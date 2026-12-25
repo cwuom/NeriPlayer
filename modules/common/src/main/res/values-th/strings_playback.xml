@@ -109,6 +109,8 @@
     <string name="player_playback_invalid_url">ลิงก์หมดอายุ เข้าสู่ระบบอีกครั้งหรือเปลี่ยนคุณภาพเสียง</string>
     <string name="player_playback_network_error">เชื่อมต่อไม่ได้ ตรวจสอบเครือข่ายแล้วลองอีกครั้ง</string>
     <string name="player_playback_waiting_for_network">คุณออฟไลน์อยู่ จะเล่นต่อเมื่อเชื่อมต่ออีกครั้ง</string>
+    <string name="player_playback_waiting_for_storage">การเชื่อมต่อที่เก็บข้อมูลหลุด จะเล่นต่อเมื่อคุณเชื่อมต่ออีกครั้ง</string>
+    <string name="player_playback_local_file_unavailable">เปิดไฟล์ของเพลงนี้ไม่ได้ ไฟล์อาจถูกย้ายหรือลบ หรือที่เก็บข้อมูลไม่ได้เชื่อมต่ออยู่</string>
     <string name="player_playback_failed_with_code">เล่นไม่สำเร็จ: %1$s</string>
     <string name="player_playback_login_required">ต้องเข้าสู่ระบบจึงจะเล่นเพลงนี้ได้</string>
     <string name="player_netease_preview_only">แพลตฟอร์มนี้มีเฉพาะตัวอย่าง</string>

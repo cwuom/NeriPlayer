@@ -63,7 +63,7 @@ internal interface PlaybackRuntimeWatchdogPort : PlaybackWatchdogPort {
     fun isPendingPauseActive(): Boolean
     fun applyAudioFocusPolicyOnMainThread()
     fun releaseTransitionWakeLock(requestToken: Long, reason: String)
-    fun holdPlaybackForNetworkIfOffline(reason: String): Boolean
+    fun holdPlaybackIfSourceLost(reason: String): Boolean
     fun postPlaybackFailedError(errorCode: String)
 
     /** 强制落盘、不淡出、清空输出的安全暂停 */

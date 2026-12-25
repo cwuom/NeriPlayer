@@ -25,8 +25,11 @@ internal interface PlaybackFailureRecoveryPort {
     /** 模组连着拒绝了队列里的每一首歌，要告诉用户为什么停下来 */
     fun reportQueueRefused() = Unit
 
-    /** 断网时停在当前曲目等网络，不让每一首都解析失败后把整个队列跳光 */
-    fun holdForNetwork(reason: String): Boolean = false
+    /**
+     * 断网或者存储卡被拔掉时停在当前曲目等它回来，不让每一首都解析失败后把整个队列跳光。
+     * [canSkip] 表示这首歌还没开始放，队列里有别的能放的歌时可以换过去
+     */
+    fun holdForLostSource(reason: String, canSkip: Boolean): Boolean = false
 
     /** 当前这首歌放不了，告诉模组 */
     fun tellMods(failure: ModFailure, limit: PlaybackLimit?) = Unit
@@ -55,7 +58,7 @@ internal class PlaybackFailureRecoveryOwner(private val port: PlaybackFailureRec
             port.stopPreservingQueue()
             return
         }
-        if (failure == PlaybackResolutionFailure.URL_UNAVAILABLE && port.holdForNetwork(failure.reason)) return
+        if (failure == PlaybackResolutionFailure.URL_UNAVAILABLE && port.holdForLostSource(failure.reason, canSkip = true)) return
         port.recordFailure()
         carryOn(requestToken, told, failure.reason, commandSource, limit)
     }
@@ -101,7 +104,7 @@ internal class PlaybackFailureRecoveryOwner(private val port: PlaybackFailureRec
         }
         recoveryContext.ensureActive()
         if (!canRecover(requestToken)) return
-        if (port.holdForNetwork(reason)) return
+        if (port.holdForLostSource(reason, canSkip = false)) return
         carryOn(requestToken, ModFailure.Playback, reason, commandSource)
     }
 

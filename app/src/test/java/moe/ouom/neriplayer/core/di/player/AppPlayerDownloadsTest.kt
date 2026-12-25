@@ -63,6 +63,22 @@ class AppPlayerDownloadsTest {
     }
 
     @Test
+    fun `a disconnected card turns unreadable downloads into absent ones`() {
+        val absent = PlayerLocalPlaybackResolution.NotIndexed
+        val unreadable = listOf(
+            PlayerLocalPlaybackResolution.TemporarilyUnavailable("no root"),
+            PlayerLocalPlaybackResolution.PermissionLost("no root"),
+            PlayerLocalPlaybackResolution.Missing
+        )
+        unreadable.forEach { resolution ->
+            assertEquals(absent, resolution.whenStorageMissing(absent) { true })
+            assertEquals(resolution, resolution.whenStorageMissing(absent) { false })
+        }
+        val playable = PlayerLocalPlaybackResolution.Playable("file:///storage/emulated/0/a.mp3")
+        assertEquals(playable, playable.whenStorageMissing(absent) { true })
+    }
+
+    @Test
     fun `metadata clear bridge keeps every independent field across all combinations`() {
         repeat(32) { bits ->
             val request = PlayerMetadataClearRequest(

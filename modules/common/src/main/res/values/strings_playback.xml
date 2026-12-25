@@ -115,6 +115,8 @@
     <string name="player_playback_invalid_url">This link expired. Sign in again or change the audio quality.</string>
     <string name="player_playback_network_error">Can\'t connect. Check your network and try again.</string>
     <string name="player_playback_waiting_for_network">You\'re offline. Playback resumes when you reconnect.</string>
+    <string name="player_playback_waiting_for_storage">The storage device was disconnected. Playback resumes when you reconnect it.</string>
+    <string name="player_playback_local_file_unavailable">Can\'t open this song\'s file. It may have been moved or deleted, or its storage is disconnected.</string>
     <string name="player_playback_failed_with_code">Playback failed: %1$s</string>
     <string name="player_playback_login_required">Sign-in is required before this track can be played.</string>
     <string name="player_netease_preview_only">Only a preview is available on this platform</string>

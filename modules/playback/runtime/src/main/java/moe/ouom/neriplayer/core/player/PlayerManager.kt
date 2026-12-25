@@ -485,8 +485,8 @@ object PlayerManager {
     internal val queueCommands get() = queueCommandsOwner
     private val outputSettingsOwner = PlayerManagerPersistenceWiring.createOutputSettingsObservers(engine, runtimeSession, playerPreferences)
     internal val outputSettings get() = outputSettingsOwner
-    private val networkResumeOwner = PlayerManagerPersistenceWiring.createPlaybackNetworkResume(engine, nowPlaying, playbackStatus, playbackResume, playbackAttempt, currentMedia)
-    internal val networkResume get() = networkResumeOwner
+    private val sourceHoldOwner = PlayerManagerPersistenceWiring.createPlaybackSourceHold(engine, runtimeSession, nowPlaying, playbackStatus, playbackResume, playbackAttempt, currentMedia)
+    internal val sourceHold get() = sourceHoldOwner
     private val serverRecoveryOwner = PlayerManagerPersistenceWiring.createServerPlaybackRecovery(playbackStatus, playbackResume, playbackAttempt, currentMedia, playerPreferences, playbackProgressOwner, urlRefresh, statePersistence)
     internal val serverRecovery get() = serverRecoveryOwner
     private val serviceRestart = PlayerManagerPersistenceWiring.createPlaybackServiceRestart(engine, nowPlaying, playbackStatus, playbackResume, playbackAttempt, playbackVolume, playbackStartupWatchdog, statePersistence)
@@ -513,7 +513,7 @@ object PlayerManager {
     private val playbackUrlRefresher = PlayerManagerUrlWiring.createUrlRefresher(
         engine, runtimeSession, nowPlaying, currentMedia, playbackStatus, playbackResume, playbackAttempt,
         playbackProgressOwner, urlRefresh, playbackMediaItems, playbackCacheDescriptors, playbackUrlCache,
-        songUrlResolver, playbackCandidates, playbackStartupWatchdog, neteaseFallbackResolver, networkResume,
+        songUrlResolver, playbackCandidates, playbackStartupWatchdog, neteaseFallbackResolver, sourceHold,
         statePersistence, queueStore
     )
 
@@ -1413,7 +1413,6 @@ object PlayerManager {
         queueCommands.applyRemoteQueueUpdateImpl(queue, currentIndexInQueue)
     internal fun currentListenTogetherShareableStreamUrls(): List<String> = listenTogetherStreams.currentListenTogetherShareableStreamUrls()
     internal fun currentPlaybackRequiresListenTogetherAuthoritativeStream(): Boolean = listenTogetherStreams.currentPlaybackRequiresListenTogetherAuthoritativeStream()
-    internal fun holdPlaybackForNetworkIfOffline(reason: String): Boolean = networkResume.holdPlaybackForNetworkIfOffline(reason)
     internal fun suspendPlaybackForServiceRestart(reason: String) = serviceRestart.suspendPlaybackForServiceRestart(reason)
     internal fun scheduleRestoredLocalSourceValidation(scope: CoroutineScope, onSourceUnavailable: () -> Unit): Job =
         statePersistence.scheduleRestoredLocalSourceValidation(scope, onSourceUnavailable)

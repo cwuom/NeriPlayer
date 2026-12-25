@@ -110,6 +110,8 @@
     <string name="player_playback_invalid_url">Link abgelaufen. Neu anmelden oder Audioqualität ändern.</string>
     <string name="player_playback_network_error">Keine Verbindung. Prüf dein Netz und versuch es erneut.</string>
     <string name="player_playback_waiting_for_network">Du bist offline. Die Wiedergabe läuft bei Verbindung weiter.</string>
+    <string name="player_playback_waiting_for_storage">Der Speicher wurde getrennt. Die Wiedergabe läuft weiter, sobald er wieder verbunden ist.</string>
+    <string name="player_playback_local_file_unavailable">Die Datei dieses Titels lässt sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht, oder der Speicher ist getrennt.</string>
     <string name="player_playback_failed_with_code">Wiedergabe fehlgeschlagen: %1$s</string>
     <string name="player_playback_login_required">Zum Abspielen dieses Songs anmelden.</string>
     <string name="player_netease_preview_only">Auf dieser Plattform nur eine Hörprobe</string>

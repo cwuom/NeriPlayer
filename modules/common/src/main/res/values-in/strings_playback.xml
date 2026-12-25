@@ -109,6 +109,8 @@
     <string name="player_playback_invalid_url">Link ini kedaluwarsa. Login lagi atau ubah kualitas audio.</string>
     <string name="player_playback_network_error">Tidak bisa terhubung. Periksa jaringan dan coba lagi.</string>
     <string name="player_playback_waiting_for_network">Anda offline. Pemutaran berlanjut saat tersambung lagi.</string>
+    <string name="player_playback_waiting_for_storage">Penyimpanan terputus. Pemutaran berlanjut saat Anda menyambungkannya lagi.</string>
+    <string name="player_playback_local_file_unavailable">File lagu ini tidak bisa dibuka. Mungkin sudah dipindahkan atau dihapus, atau penyimpanannya terputus.</string>
     <string name="player_playback_failed_with_code">Pemutaran gagal: %1$s</string>
     <string name="player_playback_login_required">Login diperlukan untuk memutar lagu ini.</string>
     <string name="player_netease_preview_only">Hanya pratinjau yang tersedia di platform ini</string>
