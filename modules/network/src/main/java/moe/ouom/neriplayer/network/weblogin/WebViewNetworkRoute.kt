@@ -29,7 +29,13 @@ internal class WebProxyTransitions(
     private val lock = Mutex()
     private var applied: Proxy? = null
 
+    /** 有网页等过代理以后才为 true */
+    @Volatile
+    var used = false
+        private set
+
     suspend fun awaitCurrent(allowSystemDirect: () -> Boolean = { false }): Boolean = lock.withLock {
+        used = true
         var target = desired()
         while (target != applied) {
             val installed = install(target)
@@ -59,7 +65,13 @@ object WebViewNetworkRoute {
     private val immediateExecutor = Executor { it.run() }
     private val transitions = WebProxyTransitions({ DynamicProxySelector.overrideProxy }, ::install)
 
+    /**
+     * 网络设置变了，让已经打开的网页跟着换
+     *
+     * 装代理要在主线程加载整个 WebView，没用过网页时不值得；每个联网的网页打开前都会自己等 [awaitCurrent]
+     */
     fun refresh(scope: CoroutineScope, context: Context) {
+        if (!transitions.used) return
         scope.launch { awaitCurrent(context) }
     }
 

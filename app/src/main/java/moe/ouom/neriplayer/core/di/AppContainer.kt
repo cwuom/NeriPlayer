@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.platform.youtube.api.auth.hasEffectiveAuth
 import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteaseYdDeviceTokenProvider
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
@@ -49,6 +50,7 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -250,6 +252,13 @@ internal fun handleYouTubeAuthStateChanged(
         youtubeEnabled = youtubeEnabled,
         warmBootstrapAsync = warmBootstrapAsync
     )
+}
+
+/** 同意隐私说明并走完引导后才返回；还没读到结果时继续等 */
+internal suspend fun awaitStartupSetup(disclaimerAccepted: Flow<Boolean?>, onboardingCompleted: Flow<Boolean?>) {
+    combine(disclaimerAccepted, onboardingCompleted) { accepted, completed ->
+        accepted == true && completed == true
+    }.first { it }
 }
 
 /**
@@ -769,7 +778,7 @@ object AppContainer {
         scope.launch { serverFavoriteSync.observe() }
         startYouTubeAuthObserver()
         startSettingsObserver()
-        warmYouTubePlaybackOnAppStart()
+        warmYouTubePlaybackAfterSetup()
     }
 
     private fun warmLocalPlaylistRepository() {
@@ -817,7 +826,6 @@ object AppContainer {
     private fun primeProxySetting() {
         val initialBootstrapSettings = readBootstrapSettingsSnapshotSync(application)
         networkRoute = initialBootstrapSettings.networkRoute().also(NetworkRoute::install)
-        WebViewNetworkRoute.refresh(scope, application)
         YouTubeFeatureGate.update(initialBootstrapSettings.youtubeEnabled)
         ManagedDownloadStorage.primeSettings(
             directoryUri = initialBootstrapSettings.downloadDirectoryUri,
@@ -956,6 +964,15 @@ object AppContainer {
                 }
             }
             .launchIn(scope)
+    }
+
+    /** 预热会连 YouTube，还会打开一个后台网页：没同意隐私说明、没走完引导时不能联网，内存小的设备留到真正播放时再做 */
+    private fun warmYouTubePlaybackAfterSetup() {
+        if (application.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true) return
+        scope.launch {
+            awaitStartupSetup(settingsRepo.disclaimerAcceptedFlow, settingsRepo.startupOnboardingCompletedFlow)
+            warmYouTubePlaybackOnAppStart()
+        }
     }
 
     internal fun warmYouTubePlaybackOnAppStart(

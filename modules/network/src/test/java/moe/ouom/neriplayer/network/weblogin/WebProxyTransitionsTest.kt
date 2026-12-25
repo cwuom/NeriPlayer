@@ -47,6 +47,14 @@ class WebProxyTransitionsTest {
     }
 
     @Test
+    fun `the route counts as used only once a page has asked for it`() = runTest {
+        val route = WebProxyTransitions({ custom }) { true }
+        assertFalse(route.used)
+        route.awaitCurrent()
+        assertTrue(route.used)
+    }
+
+    @Test
     fun `navigation waits for the last requested route when changes overlap`() = runTest {
         var desired: Proxy? = custom
         val pending = CompletableDeferred<Unit>()
