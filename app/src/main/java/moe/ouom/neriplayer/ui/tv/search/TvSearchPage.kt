@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.ui.tv.collection.TvCollection
 import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvCover
 import moe.ouom.neriplayer.ui.tv.component.TvLine
+import moe.ouom.neriplayer.ui.tv.component.TvLoadMoreButton
 import moe.ouom.neriplayer.ui.tv.component.TvLoading
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
 import moe.ouom.neriplayer.ui.tv.component.TvMore
@@ -192,7 +193,7 @@ private fun rememberTvPlatformSearch(source: SearchSource, query: String, attemp
         songs = ui.searchResults,
         searching = ui.searching,
         error = ui.searchError,
-        more = TvMore(ui.searchHasMore && !offlineMode, ui.searching || ui.searchLoadingMore, vm::loadMoreSearchResults, ui.searchLoadMoreError),
+        more = TvMore(ui.searchHasMore && !offlineMode, ui.searching || ui.searchLoadingMore, vm::loadMoreSearchResults, ui.searchLoadMoreError, ui.searchPage),
         offline = offlineMode
     )
 }
@@ -212,7 +213,7 @@ private fun rememberTvModSearch(tab: String, query: String, attempt: Int, offlin
         songs = state.songs,
         searching = state.loading,
         error = state.error,
-        more = TvMore(state.hasMore && !offlineMode, state.loading, vm::loadNext, state.error),
+        more = TvMore(state.hasMore && !offlineMode, state.loading, vm::loadNext, state.error, state.page),
         offline = offlineMode
     )
 }
@@ -244,7 +245,7 @@ private fun rememberTvServerSearch(query: String, attempt: Int, offlineMode: Boo
 @Composable
 private fun TvSearchResultList(state: TvSearchState, source: SearchSource, onRetry: () -> Unit) {
     val tv = LocalTv.current
-    if (state.results.isEmpty()) return TvSearchEmpty(state, source, onRetry)
+    if (state.results.isEmpty()) return TvSearchEmpty(state, source, onRetry, onLogin = { tv.navigator.select(TvSection.Settings) })
     val listState = rememberLazyListState()
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val count = state.results.size
@@ -307,9 +308,11 @@ private fun TvCollectionRow(result: TvSearchResult.Collection, modifier: Modifie
     }
 }
 
+/** 还没有能显示的结果。取到的都被模组拿掉时后面可能还有，接着往后取，真的到底了才说没有 */
 @Composable
-private fun TvSearchEmpty(state: TvSearchState, source: SearchSource, onRetry: () -> Unit) {
-    val tv = LocalTv.current
+internal fun TvSearchEmpty(state: TvSearchState, source: SearchSource, onRetry: () -> Unit, onLogin: () -> Unit) {
+    val paging = rememberTvPaging(source.storageKey, count = 0, more = state.more, nearEnd = { true })
+    val error = state.error ?: state.more.error
     val needsLogin = source == SearchSource.NETEASE && state.error != null &&
         !AppContainer.neteaseCookieRepo.withCurrentCookies { it.containsKey("MUSIC_U") }
     when {
@@ -318,18 +321,26 @@ private fun TvSearchEmpty(state: TvSearchState, source: SearchSource, onRetry: (
             message = stringResource(AppR.string.explore_offline_disabled),
             icon = Icons.Rounded.CloudOff
         )
-        state.searching -> TvLoading()
+        state.searching || state.more.loading -> TvLoading()
         needsLogin -> TvNotice(
             title = stringResource(AppR.string.tv_library_sign_in),
             message = state.error.asString(),
             icon = Icons.Rounded.AccountCircle,
-            action = { TvButton(stringResource(CoreCommonR.string.login_title), { tv.navigator.select(TvSection.Settings) }, focusKey = "login") }
+            action = { TvButton(stringResource(CoreCommonR.string.login_title), onLogin, focusKey = "login") }
         )
-        state.error != null -> TvNotice(
+        error != null -> TvNotice(
             title = stringResource(CoreCommonR.string.search_error),
-            message = state.error.asString(),
-            action = { TvButton(stringResource(AppR.string.home_feed_retry), onRetry, focusKey = "retry") }
+            message = error.asString(),
+            action = {
+                val retry = if (state.error != null) onRetry else ({ paging.retry(0, state.more) })
+                TvButton(stringResource(AppR.string.home_feed_retry), retry, focusKey = "retry")
+            }
         )
-        else -> TvNotice(title = stringResource(AppR.string.local_library_search_empty), icon = Icons.Rounded.Search)
+        state.more.available && !paging.waiting -> TvLoading()
+        else -> TvNotice(
+            title = stringResource(AppR.string.local_library_search_empty),
+            icon = Icons.Rounded.Search,
+            action = if (state.more.available) ({ TvLoadMoreButton(paging, 0, state.more) }) else null
+        )
     }
 }

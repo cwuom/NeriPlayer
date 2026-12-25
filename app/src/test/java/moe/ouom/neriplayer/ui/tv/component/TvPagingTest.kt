@@ -30,6 +30,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.i18n.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -49,6 +50,7 @@ class TvPagingTest {
     private var available by mutableStateOf(true)
     private var loading by mutableStateOf(false)
     private var error by mutableStateOf<UiText?>(null)
+    private var page by mutableStateOf<Int?>(null)
     private var requests = 0
     private lateinit var input: InputModeManager
 
@@ -65,7 +67,7 @@ class TvPagingTest {
                     error = null
                     loading = true
                 },
-                error = error
+                error = error, page = page
             )
             val paging = rememberTvPaging("list", count, more, state::nearEnd)
             LazyColumn(state = state) {
@@ -89,6 +91,7 @@ class TvPagingTest {
     private fun finish(added: Int) {
         rule.runOnIdle {
             count += added
+            page = page?.plus(1)
             loading = false
         }
         rule.waitForIdle()
@@ -138,5 +141,49 @@ class TvPagingTest {
         rule.runOnIdle { available = false }
         finish(added = 1)
         assertEquals(2, requests)
+    }
+
+    /** 第一页已经在列表里，正在取第二页 */
+    private fun startCountingPages() {
+        rule.runOnIdle {
+            page = 1
+            loading = false
+            requests = 0
+        }
+        rule.waitForIdle()
+        assertEquals(1, requests)
+    }
+
+    /** 模组把一整页都拿掉了，那一页还是取到了的 */
+    @Test
+    fun aPageWithNothingToShowIsNotAFailure() {
+        startCountingPages()
+        finish(added = 0)
+        assertEquals(2, requests)
+        rule.onNodeWithTag("retry").assertDoesNotExist()
+        rule.runOnIdle { error = UiText.Literal("No connection") }
+        rule.runOnIdle { loading = false }
+        rule.waitForIdle()
+        assertEquals("a real failure still waits", 2, requests)
+        rule.onNodeWithText("No connection").assertExists()
+    }
+
+    @Test
+    fun aRunOfEmptyPagesStopsAndGoesOnWhenAsked() {
+        startCountingPages()
+        repeat(5) { finish(added = 0) }
+        rule.mainClock.advanceTimeBy(3_000)
+        rule.waitForIdle()
+        assertEquals(5, requests)
+        rule.onNodeWithText(rule.activity.getString(CoreCommonR.string.artist_load_more)).assertExists()
+
+        pressRetry()
+        assertEquals(6, requests)
+        finish(added = 0)
+        assertEquals("it goes on by itself again", 7, requests)
+        rule.onNode(isFocusable() and hasAnyAncestor(hasTestTag("retry"))).assertIsFocused()
+        finish(added = 30)
+        rule.onNodeWithTag("song6").assertIsFocused()
+        rule.onNodeWithTag("retry").assertDoesNotExist()
     }
 }
