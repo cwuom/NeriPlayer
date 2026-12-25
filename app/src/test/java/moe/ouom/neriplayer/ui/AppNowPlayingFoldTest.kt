@@ -87,7 +87,9 @@ class AppNowPlayingFoldTest {
         smallestWidth = OUTER_SCREEN
         advance(64)
         visible = false
-        advance(HOST_SWITCH_MS)
+        // 平板的关闭动画只有 250ms，放完马上再打开也要用新的
+        advance(TABLET_CLOSE_MS)
+        composeRule.onNodeWithTag(PLAYER, useUnmergedTree = true).assertDoesNotExist()
 
         visible = true
         advance(64)
@@ -138,5 +140,6 @@ class AppNowPlayingFoldTest {
         const val OUTER_SCREEN = 411
         const val OPEN_MS = 1_600L
         const val HOST_SWITCH_MS = 1_600L
+        const val TABLET_CLOSE_MS = 330L
     }
 }
