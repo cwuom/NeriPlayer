@@ -13,8 +13,8 @@ private const val NETEASE_DESKTOP_LIKE_REFERER = "https://music.163.com"
 /** 歌曲已经是想要的状态，和成功一样看待 */
 internal const val NETEASE_SONG_ALREADY_LIKED_CODE = 502
 
-/** 不接受这次的客户端身份或接口本身，和歌曲、登录、限流都无关 */
-private val DESKTOP_LIKE_REFUSED_CODES = setOf(-1, 400, 404, -460, -461, -462, 524)
+/** 不接受这次的客户端身份或接口本身，和歌曲、登录、限流都无关。400 是歌曲已下架，换接口也没用 */
+private val DESKTOP_LIKE_REFUSED_CODES = setOf(-1, 404, -460, -461, -462, 524)
 
 /**
  * 以桌面客户端的身份喜欢或取消喜欢一首歌。

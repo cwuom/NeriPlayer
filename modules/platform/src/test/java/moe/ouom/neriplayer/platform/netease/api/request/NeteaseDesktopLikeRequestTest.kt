@@ -59,7 +59,7 @@ class NeteaseDesktopLikeRequestTest {
         for (refused in listOf("""{"code":524}""", """{"code":-460}""", """{"code":404}""", "{}", "", "not json")) {
             assertTrue(refused, isNeteaseDesktopLikeRefused(refused))
         }
-        for (final in listOf(200, 301, 401, 405, 502, 505, 512)) {
+        for (final in listOf(200, 301, 400, 401, 405, 502, 505, 512)) {
             assertFalse("$final", isNeteaseDesktopLikeRefused("""{"code":$final}"""))
         }
     }
