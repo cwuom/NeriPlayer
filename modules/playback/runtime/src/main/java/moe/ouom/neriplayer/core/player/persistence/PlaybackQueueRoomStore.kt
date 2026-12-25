@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import moe.ouom.neriplayer.data.model.lyrics.LyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.readLyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.toPersistenceJson
+import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
@@ -225,10 +226,10 @@ private fun PlaybackQueueSongEntity.toPersistedSong(): PersistedSongItem {
         durationMs = durationMs,
         coverUrl = coverUrl,
         mediaUri = mediaUri,
-        matchedLyric = matchedLyric,
-        matchedTranslatedLyric = matchedTranslatedLyric,
-        matchedRomanizedLyric = lyrics.romanized,
-        originalRomanizedLyric = lyrics.originalRomanized,
+        matchedLyric = SyncLyricTexts.share(matchedLyric),
+        matchedTranslatedLyric = SyncLyricTexts.share(matchedTranslatedLyric),
+        matchedRomanizedLyric = SyncLyricTexts.share(lyrics.romanized),
+        originalRomanizedLyric = SyncLyricTexts.share(lyrics.originalRomanized),
         lyricSyncRevision = lyrics.revision,
         lyricSyncEdited = lyrics.edited,
         matchedLyricSource = matchedLyricSource?.let { value ->
@@ -242,8 +243,8 @@ private fun PlaybackQueueSongEntity.toPersistedSong(): PersistedSongItem {
         originalName = originalName,
         originalArtist = originalArtist,
         originalCoverUrl = originalCoverUrl,
-        originalLyric = originalLyric,
-        originalTranslatedLyric = originalTranslatedLyric,
+        originalLyric = SyncLyricTexts.share(originalLyric),
+        originalTranslatedLyric = SyncLyricTexts.share(originalTranslatedLyric),
         localFileName = localFileName,
         localFilePath = localFilePath,
         channelId = channelId,
