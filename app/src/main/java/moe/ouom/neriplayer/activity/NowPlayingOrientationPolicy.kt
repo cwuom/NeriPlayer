@@ -18,9 +18,10 @@ internal data class NowPlayingOrientationState(
 
     fun requestedOrientation(
         smallestScreenWidthDp: Int,
-        uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL
+        uiMode: Int = Configuration.UI_MODE_TYPE_NORMAL,
+        landscapeDevice: Boolean = false
     ): Int = when {
-        !usesPhonePortraitLock(smallestScreenWidthDp, uiMode) -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        !usesPhonePortraitLock(smallestScreenWidthDp, uiMode, landscapeDevice) -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         playerOpen && !portraitRequested -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
         else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     }

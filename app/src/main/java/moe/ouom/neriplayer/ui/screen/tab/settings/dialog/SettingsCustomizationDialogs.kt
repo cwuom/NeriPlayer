@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.dialog
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -63,7 +64,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -73,7 +73,6 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.graphics.toColorInt
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
-import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.ui.component.settings.ThemeColorPicker
 import moe.ouom.neriplayer.ui.component.settings.ThemeColorPickerColor
 import moe.ouom.neriplayer.ui.component.settings.rememberThemeColorPickerState
@@ -322,8 +321,7 @@ internal fun DpiSettingDialog(
     onDismiss: () -> Unit,
     onApply: (Float) -> Unit
 ) {
-    val configuration = LocalConfiguration.current
-    val scaleRange = UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode)
+    val scaleRange = rememberUiDensityScaleRange()
     var sliderValue by remember(currentScale, scaleRange.maximumScale) {
         mutableFloatStateOf(scaleRange.normalize(currentScale))
     }

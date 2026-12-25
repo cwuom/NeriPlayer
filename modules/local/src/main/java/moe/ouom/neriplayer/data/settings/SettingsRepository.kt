@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.data.settings
  * Created: 2025/8/8
  */
 
+import moe.ouom.neriplayer.common.device.isLandscapeDevice
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import kotlinx.coroutines.flow.onEach
@@ -574,7 +575,7 @@ class SettingsRepository(private val context: Context) {
 
     private fun normalizeUiDensityScale(scale: Float): Float {
         val configuration = context.resources.configuration
-        return UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode)
+        return UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode, context.isLandscapeDevice())
             .normalize(scale)
     }
 

@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Sedang diputar</string>
+    <string name="tv_play_now">Putar sekarang</string>
+    <string name="tv_play_next">Putar berikutnya</string>
+    <string name="tv_added_next">Diputar berikutnya</string>
+    <string name="tv_add_to_queue">Tambahkan ke antrean</string>
+    <string name="tv_added_queue">Ditambahkan ke antrean</string>
+    <string name="tv_favorite_failed">Favorit tidak bisa diperbarui. Coba lagi</string>
+    <string name="tv_bili_parts">Pilih bagian</string>
+    <string name="tv_collection_empty">Belum ada lagu di sini</string>
+    <string name="tv_library_sign_in">Masuk untuk melihat playlist kamu</string>
+    <string name="tv_library_sign_in_hint">Buka Setelan dan pindai kode dengan ponsel</string>
+    <string name="tv_library_no_local">Belum ada musik lokal</string>
+    <string name="tv_library_no_local_hint">Salin lagu ke perangkat ini atau pasang USB, lalu pindai</string>
+    <string name="tv_scan_device">Pindai musik</string>
+    <string name="tv_scan_device_desc">Mencari lagu di perangkat ini dan USB yang terpasang</string>
+    <string name="tv_scanning">Memindai… %1$d ditemukan</string>
+    <string name="tv_scan_none">Tidak ada lagu di perangkat ini</string>
+    <string name="tv_scan_nothing_new">Semuanya sudah ada di koleksi</string>
+    <string name="tv_search_hint">Cari lagu, artis, dan playlist</string>
+    <string name="tv_search_voice">Cari dengan suara</string>
+    <string name="tv_search_empty">Pilih kotak pencarian, lalu ketik yang ingin didengar</string>
+    <string name="tv_search_clear">Hapus riwayat pencarian</string>
+    <string name="tv_search_unsupported">Sumber ini tidak bisa dicari</string>
+    <string name="tv_off">Nonaktif</string>
+    <string name="tv_settings_quality">Kualitas suara</string>
+    <string name="tv_settings_interface">Tampilan</string>
+    <string name="tv_interface">Antarmuka</string>
+    <string name="tv_interface_desc">Otomatis memilih yang cocok untuk perangkat ini. Mod, file cadangan, dan opsi yang jarang dipakai ada di antarmuka ponsel dan tablet</string>
+    <string name="tv_signed_in">Sudah masuk</string>
+    <string name="tv_sign_in_scan">Masuk</string>
+    <string name="tv_open_player">Buka pemutar</string>
+    <string name="tv_start_title">Putar sesuatu</string>
+    <string name="tv_start_ready">Mulai dengan satu tombol</string>
+    <string name="tv_start_empty">Masuk atau pindai musik di Setelan untuk memulai</string>
+    <string name="tv_shuffle_favorites">Acak favorit</string>
+    <string name="tv_shuffle_local">Acak lagu lokal</string>
+    <string name="tv_form_check">Periksa isian Anda</string>
+    <string name="tv_interface_touch">Ponsel dan tablet</string>
+    <string name="tv_interface_tv">TV</string>
+    <string name="tv_interface_car">Mobil</string>
+    <plurals name="tv_scan_added">
+        <item quantity="other">%1$d lagu ditambahkan ke koleksi</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="other">%1$d menit</item>
+    </plurals>
+</resources>

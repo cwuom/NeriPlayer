@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Şimdi çalıyor</string>
+    <string name="tv_play_now">Şimdi çal</string>
+    <string name="tv_play_next">Sırada çal</string>
+    <string name="tv_added_next">Sırada bu çalacak</string>
+    <string name="tv_add_to_queue">Kuyruğa ekle</string>
+    <string name="tv_added_queue">Kuyruğa eklendi</string>
+    <string name="tv_favorite_failed">Favoriler güncellenemedi. Yeniden dene</string>
+    <string name="tv_bili_parts">Bir bölüm seç</string>
+    <string name="tv_collection_empty">Burada henüz şarkı yok</string>
+    <string name="tv_library_sign_in">Listelerini görmek için giriş yap</string>
+    <string name="tv_library_sign_in_hint">Ayarları aç ve kodu telefonunla tara</string>
+    <string name="tv_library_no_local">Henüz yerel müzik yok</string>
+    <string name="tv_library_no_local_hint">Şarkıları bu cihaza kopyala veya bir USB bellek tak, sonra tara</string>
+    <string name="tv_scan_device">Müzik tara</string>
+    <string name="tv_scan_device_desc">Bu cihazdaki ve takılı USB belleklerdeki şarkıları bulur</string>
+    <string name="tv_scanning">Taranıyor… %1$d bulundu</string>
+    <string name="tv_scan_none">Bu cihazda şarkı bulunamadı</string>
+    <string name="tv_scan_nothing_new">Hepsi zaten kitaplığında</string>
+    <string name="tv_search_hint">Şarkı, sanatçı ve liste ara</string>
+    <string name="tv_search_voice">Sesle ara</string>
+    <string name="tv_search_empty">Arama kutusunu seçip dinlemek istediğinizi yazın</string>
+    <string name="tv_search_clear">Arama geçmişini temizle</string>
+    <string name="tv_search_unsupported">Bu kaynakta arama yapılamıyor</string>
+    <string name="tv_off">Kapalı</string>
+    <string name="tv_settings_quality">Ses kalitesi</string>
+    <string name="tv_settings_interface">Arayüz</string>
+    <string name="tv_interface">Arayüz</string>
+    <string name="tv_interface_desc">Otomatik, bu cihaza uygun olanı seçer. Modlar, yedek dosyaları ve az kullanılan diğer seçenekler telefon ve tablet arayüzündedir</string>
+    <string name="tv_signed_in">Giriş yapıldı</string>
+    <string name="tv_sign_in_scan">Giriş yap</string>
+    <string name="tv_open_player">Oynatıcıyı aç</string>
+    <string name="tv_start_title">Bir şeyler çal</string>
+    <string name="tv_start_ready">Tek tuşla başlayın</string>
+    <string name="tv_start_empty">Başlamak için Ayarlar’dan oturum açın veya müzik tarayın</string>
+    <string name="tv_shuffle_favorites">Favorileri karışık çal</string>
+    <string name="tv_shuffle_local">Yerel şarkıları karışık çal</string>
+    <string name="tv_form_check">Girdiğiniz bilgileri kontrol edin</string>
+    <string name="tv_interface_touch">Telefon ve tablet</string>
+    <string name="tv_interface_tv">TV</string>
+    <string name="tv_interface_car">Araç</string>
+    <plurals name="tv_scan_added">
+        <item quantity="one">Kitaplığına %1$d şarkı eklendi</item>
+        <item quantity="other">Kitaplığına %1$d şarkı eklendi</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d dakika</item>
+        <item quantity="other">%1$d dakika</item>
+    </plurals>
+</resources>

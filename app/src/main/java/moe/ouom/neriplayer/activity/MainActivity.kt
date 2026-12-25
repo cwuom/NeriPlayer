@@ -23,6 +23,10 @@ package moe.ouom.neriplayer.activity
  * Created: 2025/8/8
  */
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.layout.BoxScope
+import moe.ouom.neriplayer.common.device.isLandscapeDevice
 import moe.ouom.neriplayer.core.download.MobileDataDownloadInterruptionRequest
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.content.ClipboardManager
@@ -84,7 +88,6 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
@@ -155,6 +158,8 @@ import moe.ouom.neriplayer.data.ltw.invite.parseListenTogetherInvite
 import moe.ouom.neriplayer.data.ltw.invite.resolveListenTogetherInviteJoinBaseUrl
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
 import moe.ouom.neriplayer.navigation.launcherShortcutActionFromIntentAction
+import moe.ouom.neriplayer.ui.component.focus.focusRing
+import moe.ouom.neriplayer.ui.component.focus.rememberKeyScrollSpec
 import moe.ouom.neriplayer.ui.dialog.MobileDataDownloadInterruptionDialog
 import moe.ouom.neriplayer.ui.dialog.startupDebugBuildWarningPrompt
 import moe.ouom.neriplayer.ui.dialog.startupPreviewThemePrompt
@@ -172,14 +177,18 @@ import moe.ouom.neriplayer.ui.dialog.StoragePermissionPromptState
 import moe.ouom.neriplayer.ui.dialog.StoragePermissionStartupAudit
 import moe.ouom.neriplayer.ui.dialog.offerFromEvent
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.ProvideLaidOutWindowInfo
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.onboarding.StartupOnboardingScreen
+import moe.ouom.neriplayer.ui.tv.welcome.TvWelcomePage
 import moe.ouom.neriplayer.ui.screen.safemode.SafeModeScreen
 import moe.ouom.neriplayer.ui.screen.safemode.safeModeReason
 import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
+import moe.ouom.neriplayer.util.platform.AppInterface
+import moe.ouom.neriplayer.util.platform.rememberAppInterface
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
@@ -193,7 +202,7 @@ import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
 import moe.ouom.neriplayer.util.platform.applyOnePlusHighDensityDisplayCorrection
 import moe.ouom.neriplayer.util.platform.WindowRefreshRateController
 import moe.ouom.neriplayer.util.platform.applyPreferredHighRefreshRate
-import moe.ouom.neriplayer.util.platform.isCarUiMode
+import moe.ouom.neriplayer.util.platform.usesPhonePortraitLock
 import moe.ouom.neriplayer.util.platform.orientationPolicySmallestWidthDp
 import moe.ouom.neriplayer.util.platform.resolveOnePlusHighDensityUiScale
 import java.util.concurrent.atomic.AtomicBoolean
@@ -224,9 +233,7 @@ internal fun AppUiDensityRoot(
 ) {
     val baseContext = LocalContext.current
     val baseDensity = LocalDensity.current
-    val configuration = LocalConfiguration.current
-    val appliedScale = UiDensityScalePreference
-        .forDevice(configuration.smallestScreenWidthDp, configuration.uiMode).normalize(userScale)
+    val appliedScale = rememberUiDensityScaleRange().normalize(userScale)
     val scaledDensity = remember(baseDensity, appliedScale) {
         Density(
             density = baseDensity.density * appliedScale,
@@ -546,21 +553,35 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                 }
 
                 NeriTheme(useDark = useDark, useDynamic = dynamicColor) {
-                    StartupStageHost(
-                        startup = startup,
-                        startupLoadingStartedAtMs = startupLoadingStartedAtMs,
-                        startupContentReady = startupContentReady,
-                        disclaimerAccepted = disclaimerAccepted,
-                        startupOnboardingCompleted = startupOnboardingCompleted,
-                        startupSettingsReadTimedOut = startupSettingsReadTimedOut,
-                        pendingDisclaimerAccepted = pendingDisclaimerAccepted,
-                        onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
-                        useDark = useDark,
-                        nowPlayingVisibleState = nowPlayingVisibleState,
-                        onLanguageChanged = { selectedAppLanguage = it }
-                    )
+                    FocusRingRoot {
+                        StartupStageHost(
+                            startup = startup,
+                            startupLoadingStartedAtMs = startupLoadingStartedAtMs,
+                            startupContentReady = startupContentReady,
+                            disclaimerAccepted = disclaimerAccepted,
+                            startupOnboardingCompleted = startupOnboardingCompleted,
+                            startupSettingsReadTimedOut = startupSettingsReadTimedOut,
+                            pendingDisclaimerAccepted = pendingDisclaimerAccepted,
+                            onPendingDisclaimerAcceptedChange = { pendingDisclaimerAccepted = it },
+                            useDark = useDark,
+                            nowPlayingVisibleState = nowPlayingVisibleState,
+                            onLanguageChanged = { selectedAppLanguage = it }
+                        )
+                    }
                 }
             }
+        }
+    }
+
+    /** 旋钮、遥控器和键盘都靠它看出焦点在哪；电视和车机界面自己画焦点 */
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun FocusRingRoot(content: @Composable BoxScope.() -> Unit) {
+        val touch = rememberAppInterface() == AppInterface.Touch
+        val ring = if (touch) Modifier.focusRing() else Modifier
+        val scroll = if (!touch) LocalBringIntoViewSpec.current else rememberKeyScrollSpec()
+        CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
+            Box(Modifier.fillMaxSize().then(ring), propagateMinConstraints = true, content = content)
         }
     }
 
@@ -915,25 +936,31 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         onLanguageChanged: (LanguageManager.Language) -> Unit
     ) {
         val scope = rememberCoroutineScope()
+        val acceptDisclaimer: () -> Unit = {
+            onPendingDisclaimerAcceptedChange(true)
+            scope.launch {
+                runCatching {
+                    settingsRepository.setDisclaimerAccepted(
+                        true
+                    )
+                }.onFailure { error ->
+                    onPendingDisclaimerAcceptedChange(false)
+                    NPLogger.e(
+                        "MainActivity",
+                        "accept disclaimer failed",
+                        error
+                    )
+                }
+            }
+        }
+        val appInterface = rememberAppInterface()
+        if (appInterface != AppInterface.Touch) {
+            TvWelcomePage(appInterface == AppInterface.Car, disclaimerAccepted, acceptDisclaimer, onLanguageChanged)
+            return
+        }
         StartupOnboardingScreen(
             disclaimerAccepted = disclaimerAccepted,
-            onAcceptDisclaimer = {
-                onPendingDisclaimerAcceptedChange(true)
-                scope.launch {
-                    runCatching {
-                        settingsRepository.setDisclaimerAccepted(
-                            true
-                        )
-                    }.onFailure { error ->
-                        onPendingDisclaimerAcceptedChange(false)
-                        NPLogger.e(
-                            "MainActivity",
-                            "accept disclaimer failed",
-                            error
-                        )
-                    }
-                }
-            },
+            onAcceptDisclaimer = acceptDisclaimer,
             initialUiStyle = initialUiStyle,
             onLanguageChanged = onLanguageChanged
         )
@@ -1164,8 +1191,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     nowPlayingOrientationState.onPlayerOpenChanged(open)
                 applyNowPlayingOrientation()
             },
-            // 车机横屏返回应直接收起播放页，不能等待一次不会发生的旋转
-            onPhoneLandscapeBack = if (isCarUiMode(LocalConfiguration.current.uiMode)) null else ::returnPlayerToPortrait,
+            // 只有手机会转回竖屏；车机和横着装的屏幕应直接收起播放页，不能等待一次不会发生的旋转
+            onPhoneLandscapeBack = if (rememberUsesPhonePortraitLock()) ::returnPlayerToPortrait else null,
             onGlobalDialogVisibilityChanged = {
                 appGlobalDialogVisible = it
             },
@@ -1185,7 +1212,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val debugBuildWarningPending = startupDebugBuildWarningPrompt(
             canShowDialog = startupDialogsAvailable
         )
-        val previewThemePromptPending = startupPreviewThemePrompt(
+        // 电视和车机界面有自己的样子，不问手机界面换不换新样式
+        val previewThemePromptPending = rememberAppInterface() == AppInterface.Touch && startupPreviewThemePrompt(
             canShowDialog = startupDialogsAvailable && !debugBuildWarningPending
         )
         StartupSyncUpgradePrompt(
@@ -1323,6 +1351,12 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         applyNowPlayingOrientation()
     }
 
+    @Composable
+    private fun rememberUsesPhonePortraitLock(): Boolean {
+        val configuration = LocalConfiguration.current
+        return remember(configuration) { usesPhonePortraitLock() }
+    }
+
     private fun returnPlayerToPortrait() {
         nowPlayingOrientationState = nowPlayingOrientationState.returnToPortrait()
         applyNowPlayingOrientation()
@@ -1333,7 +1367,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         val orientation = resolveActivityOrientation(
             policyOrientation = nowPlayingOrientationState.requestedOrientation(
                 orientationPolicySmallestWidthDp(),
-                resources.configuration.uiMode
+                resources.configuration.uiMode,
+                isLandscapeDevice()
             ),
             temporaryOrientation = temporaryOrientation
         )

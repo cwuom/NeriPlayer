@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">Reproduciendo</string>
+    <string name="tv_play_now">Reproducir ahora</string>
+    <string name="tv_play_next">Reproducir a continuación</string>
+    <string name="tv_added_next">Sonará a continuación</string>
+    <string name="tv_add_to_queue">Añadir a la cola</string>
+    <string name="tv_added_queue">Añadida a la cola</string>
+    <string name="tv_favorite_failed">No se pudieron actualizar los favoritos. Inténtalo de nuevo</string>
+    <string name="tv_bili_parts">Elige una parte</string>
+    <string name="tv_collection_empty">Todavía no hay canciones</string>
+    <string name="tv_library_sign_in">Inicia sesión para ver tus listas</string>
+    <string name="tv_library_sign_in_hint">Abre Ajustes y escanea el código con el móvil</string>
+    <string name="tv_library_no_local">Todavía no hay música local</string>
+    <string name="tv_library_no_local_hint">Copia canciones a este dispositivo o conecta un USB y busca</string>
+    <string name="tv_scan_device">Buscar música</string>
+    <string name="tv_scan_device_desc">Busca canciones en este dispositivo y en los USB conectados</string>
+    <string name="tv_scanning">Buscando… %1$d encontradas</string>
+    <string name="tv_scan_none">No se encontraron canciones en este dispositivo</string>
+    <string name="tv_scan_nothing_new">Todo está ya en tu biblioteca</string>
+    <string name="tv_search_hint">Busca canciones, artistas y listas</string>
+    <string name="tv_search_voice">Buscar por voz</string>
+    <string name="tv_search_empty">Selecciona el cuadro de búsqueda y escribe lo que quieres escuchar</string>
+    <string name="tv_search_clear">Borrar el historial de búsqueda</string>
+    <string name="tv_search_unsupported">Esta fuente no permite buscar</string>
+    <string name="tv_off">Desactivado</string>
+    <string name="tv_settings_quality">Calidad de sonido</string>
+    <string name="tv_settings_interface">Interfaz</string>
+    <string name="tv_interface">Interfaz</string>
+    <string name="tv_interface_desc">Automático elige la adecuada para este dispositivo. Los mods, las copias en archivo y otras opciones poco usadas están en la interfaz de teléfono y tableta</string>
+    <string name="tv_signed_in">Sesión iniciada</string>
+    <string name="tv_sign_in_scan">Iniciar sesión</string>
+    <string name="tv_open_player">Abrir reproductor</string>
+    <string name="tv_start_title">Pon algo de música</string>
+    <string name="tv_start_ready">Empieza con un solo botón</string>
+    <string name="tv_start_empty">Inicia sesión o busca música en Ajustes para empezar</string>
+    <string name="tv_shuffle_favorites">Favoritos en aleatorio</string>
+    <string name="tv_shuffle_local">Canciones locales en aleatorio</string>
+    <string name="tv_form_check">Revisa los datos introducidos</string>
+    <string name="tv_interface_touch">Teléfono y tableta</string>
+    <string name="tv_interface_tv">TV</string>
+    <string name="tv_interface_car">Coche</string>
+    <plurals name="tv_scan_added">
+        <item quantity="one">Se añadió %1$d canción a tu biblioteca</item>
+        <item quantity="many">Se añadieron %1$d de canciones a tu biblioteca</item>
+        <item quantity="other">Se añadieron %1$d canciones a tu biblioteca</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="one">%1$d minuto</item>
+        <item quantity="many">%1$d de minutos</item>
+        <item quantity="other">%1$d minutos</item>
+    </plurals>
+</resources>

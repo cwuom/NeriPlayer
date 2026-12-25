@@ -6,6 +6,8 @@ https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are
 including those of the desktop app: its browser preview (pnpm dev in NeriPlayer-Desktop) with the
 demo songs, version 26.12.31510. The home pages there are drawn by the app's own home screen in a test,
 with demo songs, a plain status bar and the Christmas look of the bundled Festivals mod.
+The TV and car screens (tv-*, car-*) come from the Android TV 14 and Android Automotive 15 emulators,
+offline and with demo songs; the bars of the car's own system are cut off. The frames around them are drawn here.
 The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page),
 those of the mods from mods.py.
 
@@ -20,6 +22,7 @@ OUT = Path(__file__).resolve().parent
 SHOTS = OUT / "shots"
 STILL = "@media (prefers-reduced-motion:reduce){*{animation:none!important}.move{display:none}}"
 EDGE = (128, 128, 140, 110)  # readable on GitHub's light and dark pages
+BEZEL = 11  # frame around the TV and car screens
 
 # Panels to cut out for the sound picture; both languages wrap text differently.
 KARAOKE = {"zh": (0.361, 0.669), "en": (0.358, 0.666)}
@@ -205,6 +208,40 @@ def desktop(lang):
         40, f"desktop-more-{lang}")
 
 
+def screen(name, width, stand=False):
+    """A screen from shots/ in a thin black frame, for a TV with a small stand below."""
+    image = Image.open(SHOTS / f"{name}.webp").convert("RGB")
+    image = image.resize((width - 2 * BEZEL, round(image.height * (width - 2 * BEZEL) / image.width)), Image.LANCZOS)
+    frame = Image.new("RGB", (width, image.height + 2 * BEZEL), "#08080a")
+    frame.paste(image, (BEZEL, BEZEL))
+    frame = rounded(frame, 12 if stand else 22)
+    if not stand:
+        return frame
+    scale, foot, height = 4, round(width * 0.22), 26
+    legs = Image.new("RGBA", (foot * scale, height * scale), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(legs)
+    draw.rectangle((foot * scale * 0.42, 0, foot * scale * 0.58, height * scale * 0.8), fill="#3c3c44")
+    draw.rounded_rectangle((0, height * scale * 0.72, foot * scale - 1, height * scale - 1), 3 * scale, fill="#55555f")
+    result = Image.new("RGBA", (width, frame.height + height - 1), (0, 0, 0, 0))
+    result.alpha_composite(legs.resize((foot, height), Image.LANCZOS), ((width - foot) // 2, frame.height - 1))
+    result.alpha_composite(frame)
+    return result
+
+
+def tv(lang):
+    row([screen("tv-player-1280", 780, True), screen(f"tv-home-{lang}-1280", 780, True)], 40, f"tv-{lang}")
+
+
+def car(lang):
+    """A usual screen above an ultra-wide one, beside an upright one; the widths make both sides equally tall."""
+    gap = 32
+    usual, wide = (screen(f"car-{name}-{lang}-1280", 973) for name in ("lyrics", "wide"))
+    left = Image.new("RGBA", (usual.width, usual.height + gap + wide.height), (0, 0, 0, 0))
+    left.alpha_composite(usual)
+    left.alpha_composite(wide, (0, usual.height + gap))
+    row([left, screen(f"car-portrait-{lang}-840", 595)], gap, f"car-{lang}")
+
+
 def main(source):
     for lang in ("zh", "en"):
         sources(lang)
@@ -244,6 +281,8 @@ def main(source):
                                 ("mat-set", "light"), ("mat-albums", "dark"))
         ], 27, f"themes-{lang}")
         desktop(lang)
+        tv(lang)
+        car(lang)
 
 
 if __name__ == "__main__":

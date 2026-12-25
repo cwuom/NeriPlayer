@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -113,6 +114,36 @@ class BiliUploaderDetailViewModelPagingTest {
         advanceUntilIdle()
         assertEquals(listOf(1L, 2L), viewModel.uiState.value.collections.map { it.id })
         assertFalse(viewModel.uiState.value.contentsLoadingMore)
+    }
+
+    @Test
+    fun `a retried page takes the failure away`() = runTest {
+        val (viewModel, client) = fixture()
+        viewModel.start(summary(1))
+        advanceUntilIdle()
+        var broken = true
+        doAnswer { if (broken) throw IOException("offline") else videoPage(1, 2) }.`when`(client).getUploaderVideos(1, 2)
+        doAnswer { if (broken) throw IOException("offline") else contentPage(1, 2) }.`when`(client).getUploaderContents(1, 2)
+        viewModel.loadMoreVideos()
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.error)
+        assertTrue(viewModel.uiState.value.videosHasMore)
+
+        broken = false
+        viewModel.loadMoreVideos()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.error)
+        assertEquals(listOf("BV1-1", "BV1-2"), viewModel.uiState.value.videos.map { it.bvid })
+
+        broken = true
+        viewModel.loadMoreContents()
+        advanceUntilIdle()
+        assertNotNull(viewModel.uiState.value.error)
+        broken = false
+        viewModel.loadMoreContents()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.error)
+        assertEquals(listOf(1L, 2L), viewModel.uiState.value.collections.map { it.id })
     }
 
     @Test

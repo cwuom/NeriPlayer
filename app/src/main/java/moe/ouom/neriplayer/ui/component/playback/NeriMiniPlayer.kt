@@ -114,6 +114,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 object NeriMiniPlayerDefaults {
     val Height = 64.dp
@@ -868,7 +869,7 @@ fun NeriMiniPlayer(
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     // 窄窗口优先保留歌曲文字，切歌仍可使用原来的左右滑动
                     val showSkipControls = shouldShowMiniPlayerSkipControls(
-                        config.smallestScreenWidthDp, maxWidth, config.uiMode
+                        config.smallestScreenWidthDp, maxWidth, rememberLayoutUiMode()
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

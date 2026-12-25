@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">再生中</string>
+    <string name="tv_play_now">今すぐ再生</string>
+    <string name="tv_play_next">次に再生</string>
+    <string name="tv_added_next">次に再生します</string>
+    <string name="tv_add_to_queue">再生キューに追加</string>
+    <string name="tv_added_queue">再生キューに追加しました</string>
+    <string name="tv_favorite_failed">お気に入りを更新できませんでした。もう一度お試しください</string>
+    <string name="tv_bili_parts">再生するパートを選択</string>
+    <string name="tv_collection_empty">まだ曲がありません</string>
+    <string name="tv_library_sign_in">ログインするとプレイリストが表示されます</string>
+    <string name="tv_library_sign_in_hint">設定を開き、スマートフォンでコードを読み取ってください</string>
+    <string name="tv_library_no_local">端末内の曲はまだありません</string>
+    <string name="tv_library_no_local_hint">この端末に曲をコピーするかUSBメモリを挿して、スキャンしてください</string>
+    <string name="tv_scan_device">曲をスキャン</string>
+    <string name="tv_scan_device_desc">この端末と接続中のUSBメモリから曲を探します</string>
+    <string name="tv_scanning">スキャン中… %1$d曲見つかりました</string>
+    <string name="tv_scan_none">この端末に曲は見つかりませんでした</string>
+    <string name="tv_scan_nothing_new">見つかった曲はすべてライブラリにあります</string>
+    <string name="tv_search_hint">曲、アーティスト、プレイリストを検索</string>
+    <string name="tv_search_voice">音声で検索</string>
+    <string name="tv_search_empty">検索ボックスを選んで聴きたいものを入力してください</string>
+    <string name="tv_search_clear">検索履歴を消去</string>
+    <string name="tv_search_unsupported">この音源は検索に対応していません</string>
+    <string name="tv_off">オフ</string>
+    <string name="tv_settings_quality">音質</string>
+    <string name="tv_settings_interface">画面</string>
+    <string name="tv_interface">画面の種類</string>
+    <string name="tv_interface_desc">自動ではこの端末に合うものを選びます。モジュールやバックアップファイルなど、あまり使わない機能はスマホとタブレットの画面にあります</string>
+    <string name="tv_signed_in">ログイン済み</string>
+    <string name="tv_sign_in_scan">ログイン</string>
+    <string name="tv_open_player">プレーヤーを開く</string>
+    <string name="tv_start_title">何か聴きましょう</string>
+    <string name="tv_start_ready">ボタンひとつで再生できます</string>
+    <string name="tv_start_empty">設定でログインするか音楽をスキャンすると再生できます</string>
+    <string name="tv_shuffle_favorites">お気に入りをシャッフル</string>
+    <string name="tv_shuffle_local">ローカル曲をシャッフル</string>
+    <string name="tv_form_check">入力内容を確認してください</string>
+    <string name="tv_interface_touch">スマホとタブレット</string>
+    <string name="tv_interface_tv">テレビ</string>
+    <string name="tv_interface_car">車載</string>
+    <plurals name="tv_scan_added">
+        <item quantity="other">%1$d曲をライブラリに追加しました</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="other">%1$d分</item>
+    </plurals>
+</resources>

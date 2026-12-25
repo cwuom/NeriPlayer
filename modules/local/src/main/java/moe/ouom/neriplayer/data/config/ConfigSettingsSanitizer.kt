@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.config
 
+import moe.ouom.neriplayer.common.device.isLandscapeDevice
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.data.model.config.TypedPreferenceSnapshot
@@ -59,7 +60,7 @@ internal class ConfigSettingsSanitizer(private val context: Context) {
     private val floatSettingNormalizers = FLOAT_SETTING_NORMALIZERS +
         (SettingsKeys.UI_DENSITY_SCALE.name to { scale: Float ->
             val configuration = context.resources.configuration
-            UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode)
+            UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode, context.isLandscapeDevice())
                 .normalize(scale)
         })
 

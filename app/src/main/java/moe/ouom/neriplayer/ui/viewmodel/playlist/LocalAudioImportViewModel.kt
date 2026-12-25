@@ -15,9 +15,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -61,6 +63,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
         const val TAG = "LocalAudioImportVM"
         const val HYDRATION_BATCH_SIZE = 32
         const val HYDRATION_PARALLELISM = 8
+        const val METADATA_WAIT_MS = 120_000L
     }
 
     private val app = application
@@ -68,6 +71,9 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
 
     private val _previewState = MutableStateFlow(LocalScanPreviewState())
     val previewState: StateFlow<LocalScanPreviewState> = _previewState
+
+    private val _importingDevice = MutableStateFlow(false)
+    val importingDevice: StateFlow<Boolean> = _importingDevice
 
     private var scanJob: Job? = null
     private var hydrationJob: Job? = null
@@ -263,6 +269,37 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
             val added = scan?.let { libraryRefresh()?.importScan(it.folderUri, it.songs, songs, import) } ?: import()
             LocalAudioImportUiResult(added.addedCount, failedCount = 0, addedSongs = added.addedSongs)
         }
+    }
+
+    /**
+     * 扫描整台设备并把找到的歌全部导入，中途离开页面也会做完
+     *
+     * 没有歌可以导入时只调用 [onScanned]
+     */
+    fun importDevice(onScanned: (LocalAudioImportResult) -> Unit, onImported: (LocalAudioImportUiResult) -> Unit) {
+        if (_importingDevice.value) return
+        _importingDevice.value = true
+        scan(folderUri = null) { result ->
+            onScanned(result)
+            if (result.completed && result.songs.isNotEmpty()) importScanned(result.songs, onImported) else finishDeviceImport()
+        }
+        scanJob?.invokeOnCompletion { cause -> if (cause != null) _importingDevice.value = false }
+    }
+
+    private fun importScanned(found: List<SongItem>, onImported: (LocalAudioImportUiResult) -> Unit) {
+        viewModelScope.launch {
+            // 歌名、歌手在扫描之后才补齐，等补完再写进本地库
+            withTimeoutOrNull(METADATA_WAIT_MS) { previewState.first { it.metadataPendingKeys.isEmpty() } }
+            importSongs(previewState.value.songs.ifEmpty { found }) { imported ->
+                onImported(imported)
+                finishDeviceImport()
+            }
+        }
+    }
+
+    private fun finishDeviceImport() {
+        clearPreview()
+        _importingDevice.value = false
     }
 
     fun createPlaylist(name: String, songs: List<SongItem>, onResult: (LocalAudioImportUiResult) -> Unit) {

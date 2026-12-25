@@ -193,6 +193,37 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Landscape Now Playing uses spacious two-pane layouts and always shows the full lyrics pane, without swipe switching of lyric styles.
 - Quality, playback speed, codec, and audio spec (bit depth, sample rate, bitrate) share one row below the progress bar, each following its own setting.
 
+### Three interfaces
+
+- `rememberAppInterface()` decides which one is drawn: phone and tablet (`ui/screen`), TV (`ui/tv`), or car (`ui/car`). "Interface" in the settings can fix one of them. The choice describes this device only and is left out of sync and backups.
+- Auto first looks at the TV mode, Leanback, and automotive features reported by the system. Many boxes and aftermarket head units report an ordinary tablet, so the hardware decides next: no touchscreen means a TV; a touchscreen mounted sideways without a battery means a car. Computers and ChromeOS are neither.
+- TV and car share the pages and controls in `ui/tv` and differ only in the frame, the player, and the sizing rules. Both share nothing with the touch interface except the playback, account, and download layers.
+
+### TV interface
+
+- The window is always laid out as 540dp high, whatever density the system reports, so 720p, 1080p, and 4K show the same amount of content. 4:3 and upright screens follow a minimum width instead. The interface is always dark and keeps clear of the edges a TV may cut off.
+- Focus rules: moving Left or Right in the top bar switches the page. The row that takes the focus moves to the top as a whole (`TvSectionSpec`). While a panel is open, the arrow keys stay inside it, and closing it returns to the previous item (`TvFocusTrail`). When the focused control of a page disappears by itself, focus returns to that page (`TvPageEntry`).
+- Back closes a panel, leaves a detail page, moves to the top bar, returns to Home, then exits.
+
+### Car interface
+
+- On a landscape screen the player always stays on the left. On square and upright screens it stays at the bottom. No button of the player is smaller than 56dp.
+- `carDensity()` derives the size from the pixels of the screen and ignores the reported density. Aftermarket units report almost anything there, and buttons could end up twice as large on screens of the same size.
+- Everything works by touch and by keys. The focus shows while arrow keys or a knob are used and hides on the first touch.
+- The media center of the car reads the library through `CarMediaBrowserService`. The root holds playlists, recent plays, local files, and the queue, which goes last while it is empty. The settings button there opens the settings of the app.
+
+### Keyboard on TV and in the car
+
+- A text field is an ordinary button until it is pressed. Then `TvTextInput` takes its place and opens the keyboard. Done, Up, Down, Back, and closing the keyboard all finish the input, and the focus returns to that button.
+- The window neither resizes nor pans for the keyboard (`TvKeyboardHost`), and the input method is asked not to cover the whole screen. Only the column under the keyboard gives up height (`tvKeyboardPadding`).
+- Some cars hide the system bar while the keyboard is open, which changes the insets several times. `TvSteadyFrame` holds the interface at its previous place and size while typing.
+
+### Keys in the touch interface
+
+- A screen mounted sideways is not locked to portrait. `isLandscapeDevice()` looks at the shape of the unrotated screen.
+- `focusRing()` draws the focus frame while keys are used and hides it on the first touch. Up and Down leave a single-line field for the control next to it (`singleLineFieldFocus`).
+- Other tabs stay in memory but take no part in the focus search (`rememberPageInputMode`). The player takes the focus when it opens and hands it back when it closes (`focusOverlay`, `focusUnderlay`).
+
 ### Foldables
 
 - The fully unfolded inner screen uses the tablet layout and the cover screen uses the phone layout. The current tab and an open Now Playing page survive folding and unfolding.

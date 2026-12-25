@@ -311,6 +311,8 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: 'New', params: {
 
 Tabs line up with the music sources of mods. The user can drag them to another place and hide the whole section in Settings. A tab that is not selected does not load and costs nothing.
 
+The TV and car interfaces do not draw pages of mods, so their library has no such tabs. When your source has `playlists`, its playlists are listed there all the same.
+
 When your mod has a source, the app already draws a page for it. To draw it yourself, write `source: true`:
 
 ```js

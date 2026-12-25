@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
+import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassHost
 import moe.ouom.neriplayer.ui.navigation.AppStartupDestinationEffect
@@ -278,6 +279,7 @@ internal fun AppMainNavigationLayer(
 ) {
     Box(
         Modifier.fillMaxSize()
+            .focusUnderlay { nowPlaying.show }
             .nowPlayingBackdropRecede(sharedCoverFlight)
             .drawNowPlayingUnderlay(
                 flight = sharedCoverFlight,

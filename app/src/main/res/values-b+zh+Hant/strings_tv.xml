@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tv_now_playing">正在播放</string>
+    <string name="tv_play_now">立即播放</string>
+    <string name="tv_play_next">下一首播放</string>
+    <string name="tv_added_next">下一首就播放它</string>
+    <string name="tv_add_to_queue">加入播放佇列</string>
+    <string name="tv_added_queue">已加入播放佇列</string>
+    <string name="tv_favorite_failed">收藏沒有成功，請再試一次</string>
+    <string name="tv_bili_parts">選擇要播放的分P</string>
+    <string name="tv_collection_empty">這裡還沒有歌曲</string>
+    <string name="tv_library_sign_in">登入後就能看到你的歌單</string>
+    <string name="tv_library_sign_in_hint">在設定裡用手機掃碼登入</string>
+    <string name="tv_library_no_local">還沒有本地音樂</string>
+    <string name="tv_library_no_local_hint">把歌曲複製到這台裝置，或插上隨身碟，然後掃描</string>
+    <string name="tv_scan_device">掃描本機音樂</string>
+    <string name="tv_scan_device_desc">尋找這台裝置和已插入的隨身碟裡的歌曲</string>
+    <string name="tv_scanning">正在掃描，已找到 %1$d 首</string>
+    <string name="tv_scan_none">這台裝置上沒有找到歌曲</string>
+    <string name="tv_scan_nothing_new">找到的歌曲都已經在媒體庫裡了</string>
+    <string name="tv_search_hint">搜尋歌曲、歌手和歌單</string>
+    <string name="tv_search_voice">語音搜尋</string>
+    <string name="tv_search_empty">選取搜尋框，輸入想聽的內容</string>
+    <string name="tv_search_clear">清除搜尋記錄</string>
+    <string name="tv_search_unsupported">這個音源不支援搜尋</string>
+    <string name="tv_off">關</string>
+    <string name="tv_settings_quality">音質</string>
+    <string name="tv_settings_interface">介面</string>
+    <string name="tv_interface">介面</string>
+    <string name="tv_interface_desc">自動時依這台裝置來選。模組、備份檔案等不常用的功能在手機和平板介面裡</string>
+    <string name="tv_signed_in">已登入</string>
+    <string name="tv_sign_in_scan">登入</string>
+    <string name="tv_open_player">開啟播放頁</string>
+    <string name="tv_start_title">想聽點什麼</string>
+    <string name="tv_start_ready">按一下就開始播放</string>
+    <string name="tv_start_empty">在設定裡登入帳號或掃描音樂後就能播放</string>
+    <string name="tv_shuffle_favorites">隨機播放收藏</string>
+    <string name="tv_shuffle_local">隨機播放本地歌曲</string>
+    <string name="tv_form_check">請檢查填寫的內容</string>
+    <string name="tv_interface_touch">手機和平板</string>
+    <string name="tv_interface_tv">電視</string>
+    <string name="tv_interface_car">車機</string>
+    <plurals name="tv_scan_added">
+        <item quantity="other">已把 %1$d 首歌加入媒體庫</item>
+    </plurals>
+    <plurals name="tv_minutes">
+        <item quantity="other">%1$d 分鐘</item>
+    </plurals>
+</resources>

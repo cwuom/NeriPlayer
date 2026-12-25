@@ -170,7 +170,7 @@ internal fun SettingsNeteaseAuthDialogs(
 
 }
 
-private fun parseCookieMap(json: String): Map<String, String> {
+internal fun parseCookieMap(json: String): Map<String, String> {
     return JSONObject(json).let { obj ->
         val keys = obj.keys()
         val result = linkedMapOf<String, String>()
