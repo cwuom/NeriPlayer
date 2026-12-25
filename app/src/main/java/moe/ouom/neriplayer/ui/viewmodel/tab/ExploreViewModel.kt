@@ -1372,6 +1372,7 @@ class ExploreViewModel @JvmOverloads constructor(
 
     private fun searchYouTubeMusic(keyword: String, matchQuery: String, requestVersion: Long) {
         if (!youtubeEnabled) return
+        AppContainer.youTubeWarmUp.onSearch()
         val searchType = _uiState.value.selectedYouTubeMusicSearchType
         searchJob = viewModelScope.launch {
             try {

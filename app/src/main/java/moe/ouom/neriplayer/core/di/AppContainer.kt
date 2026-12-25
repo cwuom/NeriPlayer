@@ -38,7 +38,6 @@ import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
  */
 
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasEffectiveAuth
-import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteaseYdDeviceTokenProvider
 import android.app.ActivityManager
@@ -50,7 +49,6 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -87,6 +85,7 @@ import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstr
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.AppVisibility
 import moe.ouom.neriplayer.core.mod.builtInPlatforms
 import moe.ouom.neriplayer.core.mod.isVpnActive
 import moe.ouom.neriplayer.core.mod.source.ModCommentRepository
@@ -254,13 +253,6 @@ internal fun handleYouTubeAuthStateChanged(
     )
 }
 
-/** 同意隐私说明并走完引导后才返回；还没读到结果时继续等 */
-internal suspend fun awaitStartupSetup(disclaimerAccepted: Flow<Boolean?>, onboardingCompleted: Flow<Boolean?>) {
-    combine(disclaimerAccepted, onboardingCompleted) { accepted, completed ->
-        accepted == true && completed == true
-    }.first { it }
-}
-
 /**
  * 未登录也要预热
  *
@@ -275,26 +267,6 @@ internal fun warmYouTubePlaybackIfEnabled(
     if (youtubeEnabled && backgroundWarmupAllowed && !ForegroundWebLoginGuard.isActive) {
         warmBootstrapAsync()
     }
-}
-
-private data class YouTubeAuthWarmBootstrapKey(
-    val hasEffectiveAuth: Boolean,
-    val authorization: String,
-    val xGoogAuthUser: String,
-    val origin: String,
-    val userAgent: String,
-)
-
-private fun moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle.toWarmBootstrapKey():
-    YouTubeAuthWarmBootstrapKey {
-    val normalized = normalized()
-    return YouTubeAuthWarmBootstrapKey(
-        hasEffectiveAuth = normalized.hasEffectiveAuth(),
-        authorization = normalized.authorization,
-        xGoogAuthUser = normalized.xGoogAuthUser,
-        origin = normalized.origin,
-        userAgent = normalized.userAgent
-    )
 }
 
 /** 同步启动缓存时重读基础设置和启动页，避免延迟的旧发射覆盖新选择 */
@@ -338,6 +310,7 @@ object AppContainer {
     val neteaseCookieRepo by lazy { NeteaseCookieRepository(application) }
     val biliCookieRepo by lazy { BiliCookieRepository(application) }
     val youtubeAuthRepo by lazy { YouTubeAuthRepository(application) }
+    internal val youTubeWarmUp = YouTubeWarmUp()
     internal val youtubeAuthAutoRefreshManager by lazy {
         YouTubeAuthAutoRefreshManager(
             httpClientProvider = { sharedOkHttpClient },
@@ -778,7 +751,7 @@ object AppContainer {
         scope.launch { serverFavoriteSync.observe() }
         startYouTubeAuthObserver()
         startSettingsObserver()
-        warmYouTubePlaybackAfterSetup()
+        warmYouTubePlaybackWhenNeeded()
     }
 
     private fun warmLocalPlaylistRepository() {
@@ -867,7 +840,7 @@ object AppContainer {
     private fun startYouTubeAuthObserver() = scope.launch {
         youtubeAuthRepo.authFlow
             .drop(1)
-            .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
+            .distinctUntilChangedBy { bundle -> bundle.toWarmUpKey() }
             .onEach { bundle ->
                 NPLogger.i("AppContainer", "YouTube auth changed: featureEnabled=${YouTubeFeatureGate.isEnabled()}, cookies=${bundle.cookies.size}")
                 if (!YouTubeFeatureGate.isEnabled()) {
@@ -966,11 +939,19 @@ object AppContainer {
             .launchIn(scope)
     }
 
-    /** 预热会连 YouTube，还会打开一个后台网页：没同意隐私说明、没走完引导时不能联网，内存小的设备留到真正播放时再做 */
-    private fun warmYouTubePlaybackAfterSetup() {
+    /** 内存小的设备留到真正播放时再做 */
+    private fun warmYouTubePlaybackWhenNeeded() {
         if (application.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true) return
+        val appVisible = AppVisibility(application).visible
         scope.launch {
-            awaitStartupSetup(settingsRepo.disclaimerAcceptedFlow, settingsRepo.startupOnboardingCompletedFlow)
+            youTubeWarmUp.awaitNeeded(
+                settingsRepo.disclaimerAcceptedFlow,
+                settingsRepo.startupOnboardingCompletedFlow,
+                appVisible,
+                combine(settingsRepo.internationalizationEnabledFlow, youtubeAuthRepo.authFlow) { international, auth ->
+                    international || auth.hasEffectiveAuth()
+                }
+            )
             warmYouTubePlaybackOnAppStart()
         }
     }

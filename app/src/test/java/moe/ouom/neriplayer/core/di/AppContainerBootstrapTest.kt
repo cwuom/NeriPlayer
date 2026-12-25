@@ -1,11 +1,5 @@
 package moe.ouom.neriplayer.core.di
 
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.async
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.network.weblogin.ForegroundWebLoginGuard
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
@@ -185,25 +179,6 @@ class AppContainerBootstrapTest {
         )
 
         assertTrue(steps.isEmpty())
-    }
-
-    @OptIn(ExperimentalCoroutinesApi::class)
-    @Test
-    fun `nothing connects before the privacy notice and the setup are done`() = runTest {
-        val accepted = MutableStateFlow<Boolean?>(null)
-        val completed = MutableStateFlow<Boolean?>(null)
-        val setup = async(start = CoroutineStart.UNDISPATCHED) { awaitStartupSetup(accepted, completed) }
-
-        for ((acceptedNow, completedNow) in listOf(false to false, false to true, null to true, true to false)) {
-            accepted.value = acceptedNow
-            completed.value = completedNow
-            runCurrent()
-            assertFalse("accepted=$acceptedNow completed=$completedNow", setup.isCompleted)
-        }
-
-        completed.value = true
-        runCurrent()
-        assertTrue(setup.isCompleted)
     }
 
     @Test
