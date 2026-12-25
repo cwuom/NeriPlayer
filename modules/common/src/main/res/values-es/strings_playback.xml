@@ -110,7 +110,7 @@
     <string name="player_playback_invalid_url">El enlace caducó. Inicia sesión o cambia la calidad.</string>
     <string name="player_playback_network_error">No se puede conectar. Revisa tu red y reinténtalo.</string>
     <string name="player_playback_waiting_for_network">Sin conexión. Se reanudará al reconectar.</string>
-    <string name="player_playback_waiting_for_storage">Se desconectó el almacenamiento. Se reanudará cuando lo vuelvas a conectar.</string>
+    <string name="player_playback_waiting_for_storage">Se desconectó el almacenamiento. Se reanudará si lo vuelves a conectar en 30 minutos.</string>
     <string name="player_playback_local_file_unavailable">No se puede abrir el archivo de esta canción. Quizá se movió o eliminó, o el almacenamiento está desconectado.</string>
     <string name="player_playback_failed_with_code">Error de reproducción: %1$s</string>
     <string name="player_playback_login_required">Inicia sesión para reproducir esta canción.</string>

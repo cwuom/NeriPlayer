@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.policy.network
  * 断网后停在原处等网络回来；窗口之外不再自动出声，
  * 免得几个小时后网络恢复时突然开始播放
  */
+/** 改这个时间时，player_playback_waiting_for_storage 里写的分钟数要一起改 */
 const val PLAYBACK_NETWORK_RESUME_WINDOW_MS = 30L * 60L * 1000L
 
 data class PlaybackNetworkResumeRequest(

@@ -109,7 +109,7 @@
     <string name="player_playback_invalid_url">Liên kết đã hết hạn. Đăng nhập lại hoặc đổi chất lượng.</string>
     <string name="player_playback_network_error">Không kết nối được. Kiểm tra mạng và thử lại.</string>
     <string name="player_playback_waiting_for_network">Bạn đang ngoại tuyến. Sẽ phát tiếp khi có mạng.</string>
-    <string name="player_playback_waiting_for_storage">Đã ngắt kết nối bộ nhớ. Sẽ phát tiếp khi bạn kết nối lại.</string>
+    <string name="player_playback_waiting_for_storage">Đã ngắt kết nối bộ nhớ. Sẽ phát tiếp nếu bạn kết nối lại trong vòng 30 phút.</string>
     <string name="player_playback_local_file_unavailable">Không mở được tệp của bài hát này. Tệp có thể đã bị di chuyển hoặc xóa, hoặc bộ nhớ chưa được kết nối.</string>
     <string name="player_playback_failed_with_code">Phát thất bại: %1$s</string>
     <string name="player_playback_login_required">Cần đăng nhập để phát bài này.</string>

@@ -4,11 +4,13 @@ import android.app.Application
 import android.os.Environment
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
+import java.nio.file.Files
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -66,6 +68,29 @@ class LocalSongVolumeTest {
         listOf(null, "", "/storage/emulated/0/Music/a.mp3", "content://media/external/audio/media/7", "https://example.com/a.mp3",
             "content://com.android.externalstorage.documents/tree/primary%3AMusic")
             .forEach { reference -> assertFalse("$reference", isOnMissingStorageVolume(context, reference)) }
+    }
+
+    @Test
+    fun `an open file is found by its volume and name, however the volume is mounted`() {
+        val open = listOf("/dev/binder", "socket:[12]", "/storage/emulated/0/Music/a.mp3", "/mnt/media_rw/1234-5678/Music/b.mp3")
+        assertTrue(isFileOpenOnVolume(CARD, "b.mp3", open))
+        assertTrue(isFileOpenOnVolume("$CARD/", null, open))
+        assertFalse("another file on the card", isFileOpenOnVolume(CARD, "a.mp3", open))
+        assertFalse("another volume", isFileOpenOnVolume("/storage/ABCD-1234", "b.mp3", open))
+    }
+
+    @Test
+    fun `open files are read from the descriptor links`() {
+        val folder = Files.createTempDirectory("descriptors")
+        try {
+            val link = runCatching { Files.createSymbolicLink(folder.resolve("7"), File("$CARD/Music/b.mp3").toPath()) }
+            assumeTrue("symbolic links are not allowed here", link.isSuccess)
+            Files.createFile(folder.resolve("8"))
+            assertEquals(listOf(File("$CARD/Music/b.mp3").path), openFilePaths(folder.toFile()))
+        } finally {
+            folder.toFile().deleteRecursively()
+        }
+        assertEquals(emptyList<String>(), openFilePaths(folder.toFile()))
     }
 
     private fun song(path: String?, mediaUri: String?) = SongItem(

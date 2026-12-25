@@ -110,7 +110,7 @@
     <string name="player_playback_invalid_url">Lien expiré. Reconnectez-vous ou changez la qualité.</string>
     <string name="player_playback_network_error">Connexion impossible. Vérifiez le réseau et réessayez.</string>
     <string name="player_playback_waiting_for_network">Hors ligne. La lecture reprendra à la reconnexion.</string>
-    <string name="player_playback_waiting_for_storage">Stockage déconnecté. La lecture reprendra quand vous le reconnecterez.</string>
+    <string name="player_playback_waiting_for_storage">Stockage déconnecté. La lecture reprendra si vous le reconnectez dans les 30 minutes.</string>
     <string name="player_playback_local_file_unavailable">Impossible d\'ouvrir le fichier de ce titre. Il a peut-être été déplacé ou supprimé, ou le stockage est déconnecté.</string>
     <string name="player_playback_failed_with_code">Échec de la lecture : %1$s</string>
     <string name="player_playback_login_required">Connexion requise pour lire ce titre.</string>

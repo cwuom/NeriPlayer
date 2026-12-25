@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.hold
 
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 
@@ -18,4 +19,6 @@ internal object PlayerManagerHeldPlaybackPort : HeldPlaybackPort {
     override fun getLocalizedString(resId: Int): String = PlayerManager.getLocalizedString(resId)
 
     override fun isLocalRoomControlRestricted(): Boolean = PlayerManager.isLocalRoomControlRestricted()
+
+    override fun isRoomAudioActive(): Boolean = LanPlaybackBinding.externalAudio
 }

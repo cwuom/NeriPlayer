@@ -7,6 +7,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.policy.network.PLAYBACK_NETWORK_RESUME_WINDOW_MS
 import moe.ouom.neriplayer.core.player.policy.network.PlaybackNetworkResumeRequest
 import moe.ouom.neriplayer.data.local.library.isPathInside
 import moe.ouom.neriplayer.data.local.library.localPlaybackFilePath
@@ -16,9 +17,11 @@ import moe.ouom.neriplayer.data.model.SongItem
 
 private const val TAG = "NERI-StorageHold"
 
-/** 存储卡重新挂上以后，媒体库和文件授权还要过一会儿才读得到文件 */
+/** 存储卡重新挂上以后，媒体库和文件授权还要过一会儿才读得到文件。歌多的卡要扫描很久，后面放慢了接着等 */
 private const val SOURCE_POLL_INTERVAL_MS = 500L
 private const val SOURCE_POLL_ATTEMPTS = 40
+private const val SLOW_SOURCE_POLL_INTERVAL_MS = 5_000L
+private const val SLOW_SOURCE_POLL_ATTEMPTS = (PLAYBACK_NETWORK_RESUME_WINDOW_MS / SLOW_SOURCE_POLL_INTERVAL_MS).toInt()
 
 /** 存储卷变化。[path] 是卷的根，例如 /storage/1234-5678 */
 internal sealed interface StorageVolumeEvent {
@@ -35,6 +38,8 @@ internal interface PlaybackStorageHoldPort {
     val playingUrl: String?
     val queue: List<SongItem>
     fun isVolumeMounted(root: String): Boolean
+    /** 看不出 [song] 的路径时，看它的文件是不是正从 [volumeRoot] 打开着 */
+    fun isOpenOnVolume(song: SongItem, volumeRoot: String): Boolean
     suspend fun isSourceReadable(song: SongItem): Boolean
     /** 暂停时播放器仍占着文件，交还它，之后点播放从 [positionMs] 继续 */
     fun rememberPosition(song: SongItem, positionMs: Long)
@@ -82,7 +87,12 @@ internal class PlaybackStorageHold(
         // 弹出、卸载、移除会接连通知几次，处理过第一次就没有打开的文件了
         if (activePending() != null || !held.sourceOpen) return
         val song = port.currentSong ?: return
-        if (sourcePath(song)?.let { isPathInside(it, path) } != true) return
+        if (!isSourceInside(song, path)) return
+        held.releaseBehindRoom()?.let { positionMs ->
+            port.rememberPosition(song, positionMs)
+            NPLogger.i(TAG, "released the local player behind a room: id=${song.id}, positionMs=$positionMs")
+            return
+        }
         if (held.playbackRequested) {
             hold(song, path.trimEnd('/'), "storage_ejected")
             return
@@ -107,28 +117,40 @@ internal class PlaybackStorageHold(
         if (!isPathInside(waiting.volumeRoot, path) || waitingForSource?.isActive == true) return
         val song = port.currentSong ?: return
         waitingForSource = scope().launch {
-            if (awaitReadable(song) && waiting === activePending()) {
+            if (awaitReadable(song, waiting)) {
                 pending = null
                 held.resume(waiting.request)
             }
         }
     }
 
-    private suspend fun awaitReadable(song: SongItem): Boolean {
-        repeat(SOURCE_POLL_ATTEMPTS) {
-            if (port.isSourceReadable(song)) return true
-            delay(SOURCE_POLL_INTERVAL_MS.milliseconds)
+    /** 等到能读为止；等待期间不再算数（换了歌、点了播放、等得太久）就返回 false */
+    private suspend fun awaitReadable(song: SongItem, waiting: Pending): Boolean {
+        repeat(SOURCE_POLL_ATTEMPTS + SLOW_SOURCE_POLL_ATTEMPTS) { attempt ->
+            val readable = port.isSourceReadable(song)
+            if (waiting !== activePending()) return false
+            if (readable) return true
+            if (attempt == SOURCE_POLL_ATTEMPTS) {
+                NPLogger.w(TAG, "storage is back but the song is still not readable: id=${song.id}")
+            }
+            delay((if (attempt < SOURCE_POLL_ATTEMPTS) SOURCE_POLL_INTERVAL_MS else SLOW_SOURCE_POLL_INTERVAL_MS).milliseconds)
         }
-        NPLogger.w(TAG, "storage is back but the song is still not readable: id=${song.id}")
         return false
     }
 
-    /** 在线播放时歌曲自己的本地路径不算数；看不出路径的播放地址（媒体库编号）才用歌曲记下的路径 */
-    private fun sourcePath(song: SongItem): String? {
-        val url = port.playingUrl
-        if (url != null && (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true))) return null
-        return localPlaybackFilePath(url) ?: localSongFilePath(song)
+    private fun isSourceInside(song: SongItem, volumeRoot: String): Boolean {
+        if (isPlayingOnline()) return false
+        val path = sourcePath(song) ?: return port.isOpenOnVolume(song, volumeRoot)
+        return isPathInside(path, volumeRoot)
     }
+
+    private fun isPlayingOnline(): Boolean = port.playingUrl.orEmpty().let { url ->
+        url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
+    }
+
+    /** 在线播放时歌曲自己的本地路径不算数；看不出路径的播放地址（媒体库编号）才用歌曲记下的路径 */
+    private fun sourcePath(song: SongItem): String? =
+        if (isPlayingOnline()) null else localPlaybackFilePath(port.playingUrl) ?: localSongFilePath(song)
 
     private fun hasPlayableElsewhere(missingRoot: String): Boolean {
         val mounted = HashMap<String, Boolean>().apply { put(missingRoot, false) }

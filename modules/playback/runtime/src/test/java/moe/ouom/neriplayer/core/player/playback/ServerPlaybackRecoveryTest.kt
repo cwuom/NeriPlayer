@@ -88,6 +88,30 @@ class ServerPlaybackRecoveryTest {
     fun `URL failure without a seek preserves the original resume position`() = preservesPosition(null)
 
     @Test
+    fun `a seek made before the retry replaces the remembered position`() {
+        val key = AppQueueSongIdentity.stableKey(song)
+        FakeExoPlayer().installInto(manager) {
+            runTest {
+                Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+                manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+                manager.engine.installForTest(initialized = true)
+                manager.seekTo(90_000L)
+                assertNull("an ordinary seek remembers nothing", manager.urlRefresh.serverRecoveryPosition)
+
+                manager.urlRefresh.rememberServerRecoveryPosition(key, 42_000L)
+                for (positionMs in listOf(90_000L, 0L)) {
+                    manager.seekTo(positionMs)
+                    assertEquals(positionMs, manager.serverRecovery.resolveManualResumeWithServerRecovery(song, false).resumePositionMs)
+                }
+
+                manager.urlRefresh.rememberServerRecoveryPosition("another song", 42_000L)
+                manager.seekTo(90_000L)
+                assertEquals("another song" to 42_000L, manager.urlRefresh.serverRecoveryPosition)
+            }
+        }
+    }
+
+    @Test
     fun `server recovery port stops playback without removing the queue`() {
         FakeExoPlayer().installInto(manager) {
             runTest {

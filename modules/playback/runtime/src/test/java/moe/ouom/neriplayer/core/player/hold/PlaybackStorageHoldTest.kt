@@ -69,16 +69,68 @@ class PlaybackStorageHoldTest {
     }
 
     @Test
-    fun `a card that never gives the song back does not start anything later`() = holdTest {
+    fun `a large card that needs minutes for its scan still continues`() = holdTest {
+        play(cardSong(1))
+        hold.onVolumeEvent(StorageVolumeEvent.Ejecting(CARD))
+        port.readable = false
+        hold.onVolumeEvent(StorageVolumeEvent.Mounted(CARD))
+        scope.advanceTimeBy(5 * 60_000)
+        assertEquals(1, transport.commands.size)
+
+        port.readable = true
+        scope.advanceTimeBy(6_000)
+        assertEquals("play:LOCAL:42000", transport.commands.last())
+    }
+
+    @Test
+    fun `a card that gives the song back too late does not start anything`() = holdTest {
         play(cardSong(1))
         hold.onVolumeEvent(StorageVolumeEvent.Ejecting(CARD))
         port.readable = false
         hold.onVolumeEvent(StorageVolumeEvent.Mounted(CARD))
         scope.advanceTimeBy(60_000)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(PLAYBACK_NETWORK_RESUME_WINDOW_MS + 1))
         port.readable = true
         scope.advanceTimeBy(60_000)
 
         assertEquals(1, transport.commands.size)
+    }
+
+    @Test
+    fun `a media library song without a path is recognised by the file that is open`() = holdTest {
+        val song = song(5, null).copy(mediaUri = "content://media/external/audio/media/5")
+        play(song, url = song.mediaUri)
+        hold.onVolumeEvent(StorageVolumeEvent.Ejecting(CARD))
+        assertTrue("nothing of this song is open on the card", transport.commands.isEmpty())
+
+        port.openOn = CARD
+        hold.onVolumeEvent(StorageVolumeEvent.Ejecting(CARD))
+        assertEquals(5L to 42_000L, port.remembered)
+        port.mounted += CARD
+        hold.onVolumeEvent(StorageVolumeEvent.Mounted(CARD))
+        scope.runCurrent()
+        assertEquals("play:LOCAL:42000", transport.commands.last())
+    }
+
+    @Test
+    fun `a room that took over the audio is not paused, only the local file is released`() = holdTest {
+        play(cardSong(1))
+        resume.updateResumeRequested(false)
+        transport.roomAudio = true
+
+        hold.onVolumeEvent(StorageVolumeEvent.Ejecting(CARD))
+
+        assertTrue(transport.commands.isEmpty())
+        assertTrue(transport.notices.isEmpty())
+        assertEquals(1, fake.commands.count { it == "stop" })
+        assertEquals(1L to 42_000L, port.remembered)
+    }
+
+    @Test
+    fun `the message names the time the player really waits`() {
+        val text = ApplicationProvider.getApplicationContext<Application>()
+            .getString(CoreCommonR.string.player_playback_waiting_for_storage)
+        assertTrue(text, "${PLAYBACK_NETWORK_RESUME_WINDOW_MS / 60_000}" in text)
     }
 
     @Test
@@ -232,6 +284,7 @@ class PlaybackStorageHoldTest {
         val commands = mutableListOf<String>()
         val notices = mutableListOf<Int>()
         var roomRestricted = false
+        var roomAudio = false
 
         override fun pauseImpl(forcePersist: Boolean, commandSource: PlaybackCommandSource, allowFadeOut: Boolean, debugReason: String, flushPlayerOutput: Boolean) {
             commands += "pause:${onPause(debugReason)}:$commandSource:flush=$flushPlayerOutput"
@@ -244,6 +297,7 @@ class PlaybackStorageHoldTest {
         override fun postPlayerEvent(event: PlayerEvent) = assertTrue(event is PlayerEvent.ShowNotice)
         override fun getLocalizedString(resId: Int): String = "text".also { notices += resId }
         override fun isLocalRoomControlRestricted(): Boolean = roomRestricted
+        override fun isRoomAudioActive(): Boolean = roomAudio
     }
 
     private class FakeStoragePort : PlaybackStorageHoldPort {
@@ -252,9 +306,11 @@ class PlaybackStorageHoldTest {
         override var queue: List<SongItem> = emptyList()
         val mounted = mutableSetOf<String>()
         var readable = true
+        var openOn: String? = null
         var remembered: Pair<Long, Long>? = null
 
         override fun isVolumeMounted(root: String): Boolean = root in mounted
+        override fun isOpenOnVolume(song: SongItem, volumeRoot: String): Boolean = openOn == volumeRoot
         override suspend fun isSourceReadable(song: SongItem): Boolean = readable
         override fun rememberPosition(song: SongItem, positionMs: Long) {
             remembered = song.id to positionMs

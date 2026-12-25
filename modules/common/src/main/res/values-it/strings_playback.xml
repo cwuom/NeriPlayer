@@ -110,7 +110,7 @@
     <string name="player_playback_invalid_url">Link scaduto. Accedi di nuovo o cambia la qualità audio.</string>
     <string name="player_playback_network_error">Connessione non riuscita. Controlla la rete e riprova.</string>
     <string name="player_playback_waiting_for_network">Sei offline. La riproduzione riprende quando ti riconnetti.</string>
-    <string name="player_playback_waiting_for_storage">Memoria scollegata. La riproduzione riprende quando la ricolleghi.</string>
+    <string name="player_playback_waiting_for_storage">Memoria scollegata. La riproduzione riprende se la ricolleghi entro 30 minuti.</string>
     <string name="player_playback_local_file_unavailable">Impossibile aprire il file di questo brano. Forse è stato spostato o eliminato, oppure la memoria è scollegata.</string>
     <string name="player_playback_failed_with_code">Riproduzione non riuscita: %1$s</string>
     <string name="player_playback_login_required">Devi accedere per riprodurre questo brano.</string>

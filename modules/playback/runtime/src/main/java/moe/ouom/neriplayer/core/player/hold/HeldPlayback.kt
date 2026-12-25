@@ -69,6 +69,17 @@ internal class HeldPlayback(
         )
     }
 
+    /**
+     * 局域网一起听接管声音以后，本机播放器只是停在后面。这时按暂停处理会停掉整个房间，
+     * 所以只松开它占着的文件，返回停下的位置；没有房间时什么也不做，返回 null
+     */
+    fun releaseBehindRoom(): Long? {
+        if (!port.isRoomAudioActive()) return null
+        val positionMs = positionMs()
+        engine.player.stop()
+        return positionMs
+    }
+
     fun canResume(request: PlaybackNetworkResumeRequest): Boolean = shouldResumePlaybackAfterNetworkRestored(
         request = request,
         nowElapsedMs = SystemClock.elapsedRealtime(),
@@ -98,4 +109,5 @@ internal interface HeldPlaybackPort {
     fun postPlayerEvent(event: PlayerEvent)
     fun getLocalizedString(resId: Int): String
     fun isLocalRoomControlRestricted(): Boolean
+    fun isRoomAudioActive(): Boolean
 }

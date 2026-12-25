@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
+import moe.ouom.neriplayer.data.local.library.isFileOpenOnVolume
 import moe.ouom.neriplayer.data.local.library.isStorageVolumeMounted
 import moe.ouom.neriplayer.data.model.SongItem
 
@@ -19,6 +20,8 @@ internal object PlayerManagerStorageHoldPort : PlaybackStorageHoldPort {
     override val queue: List<SongItem> get() = PlayerManager.currentPlaylist
 
     override fun isVolumeMounted(root: String): Boolean = isStorageVolumeMounted(PlayerManager.application, root)
+
+    override fun isOpenOnVolume(song: SongItem, volumeRoot: String): Boolean = isFileOpenOnVolume(volumeRoot, song.localFileName)
 
     override suspend fun isSourceReadable(song: SongItem): Boolean {
         val playing = playingUrl
