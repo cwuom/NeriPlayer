@@ -120,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">ローカルとSubsonic</string>
     <string name="settings_playback_high_resolution_output">32ビット高解像度出力</string>
     <string name="settings_playback_high_resolution_output_desc">効果なしでより高精度に。再起動が必要です。</string>
+    <string name="settings_compatible_playback">互換再生モード</string>
+    <string name="settings_compatible_playback_desc">一般的な形式を、端末のデコーダーを使わずアプリでデコードします。音が出ないときにお試しください。電池の消費が少し増えることがあります。</string>
     <string name="settings_playback_volume_balance">左右のバランス</string>
     <string name="settings_playback_volume_balance_desc">左右の音量バランスを調整します</string>
     <string name="settings_playback_volume_balance_center">現在：中央</string>

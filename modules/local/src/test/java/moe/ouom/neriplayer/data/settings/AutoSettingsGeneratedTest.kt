@@ -301,6 +301,10 @@ class AutoSettingsGeneratedTest {
             "high resolution output should be exportable",
             "playback_high_resolution_output_enabled" in booleanKeyNames
         )
+        assertTrue(
+            "compatible playback should be exportable",
+            "compatible_playback_enabled" in booleanKeyNames
+        )
         listOf(
             "playback_loudness_max_boost_db",
             "playback_loudness_offset_netease_db",
@@ -605,8 +609,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(58, settings.size)
-        assertEquals(58, settings.map { it.keyName }.toSet().size)
+        assertEquals(59, settings.size)
+        assertEquals(59, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui

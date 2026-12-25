@@ -82,6 +82,14 @@ class PlaybackAudioOffloadPolicyTest {
     }
 
     @Test
+    fun `compatible playback keeps local audio on pcm`() {
+        assertEquals(
+            setOf(PcmAudioRequirement.COMPATIBLE_PLAYBACK),
+            resolvePcmRequirements(compatiblePlaybackEnabled = true)
+        )
+    }
+
+    @Test
     fun `karaoke keeps local audio on pcm`() {
         assertEquals(setOf(PcmAudioRequirement.KARAOKE), resolvePcmRequirements(karaokeActive = true))
     }
@@ -205,9 +213,11 @@ class PlaybackAudioOffloadPolicyTest {
         karaokeActive: Boolean = false,
         audioChainActive: Boolean = false,
         liveSoundActive: Boolean = false,
+        compatiblePlaybackEnabled: Boolean = false,
     ): Set<PcmAudioRequirement> {
         return pcmAudioRequirements(
             liveSoundActive = liveSoundActive,
+            compatiblePlaybackEnabled = compatiblePlaybackEnabled,
             karaokeActive = karaokeActive,
             audioChainActive = audioChainActive,
             offloadStallFallbackActive = offloadStallFallbackActive,

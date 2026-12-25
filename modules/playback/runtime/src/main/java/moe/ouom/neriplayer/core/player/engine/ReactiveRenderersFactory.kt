@@ -44,7 +44,10 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -67,6 +70,7 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
  * - 注入 TeeAudioProcessor 将 PCM 能量送入 AudioReactive, 供可视化/背景特效使用
  * - 仅对 FLAC/ALAC 优先使用内置 FFmpeg, 避免部分设备的平台解码器将有效比特流过早标记为结束,
  *   或像 c2.qti.alac.sw.decoder 那样声明支持却在送入数据时解码失败
+ * - 打开兼容播放模式后, 常见的有损格式也改用内置 FFmpeg, 不再经过手机自带的解码器
  */
 @UnstableApi
 class ReactiveRenderersFactory(
@@ -82,23 +86,14 @@ class ReactiveRenderersFactory(
     }
 
     init {
-        val ffmpegPreferredMimeTypes = FFMPEG_PREFERRED_AUDIO_MIME_TYPES.filterTo(linkedSetOf()) { mimeType ->
-            runCatching {
-                FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mimeType)
-            }.getOrElse { error ->
-                NPLogger.w(
-                    "NERI-Player",
-                    "FFmpeg $mimeType decoder probe failed; keep platform decoder",
-                    error
-                )
-                false
-            }
-        }
+        val ffmpegPreferredMimeTypes = FFMPEG_PREFERRED_AUDIO_MIME_TYPES.decodableByFfmpeg()
         if (ffmpegPreferredMimeTypes.isNotEmpty()) {
             setMediaCodecSelector(
                 FfmpegPreferredMediaCodecSelector(
                     delegate = MediaCodecSelector.DEFAULT,
-                    ffmpegPreferredMimeTypes = ffmpegPreferredMimeTypes
+                    ffmpegPreferredMimeTypes = ffmpegPreferredMimeTypes,
+                    compatibleMimeTypes = COMPATIBLE_PLAYBACK_MIME_TYPES.decodableByFfmpeg(),
+                    compatiblePlayback = { PlayerManager.playerPreferences.output.compatiblePlaybackEnabled }
                 )
             )
             NPLogger.i(
@@ -133,6 +128,12 @@ class ReactiveRenderersFactory(
             eventListener,
             out
         )
+        val platformRendererIndex = out.indexOfFirst { it is MediaCodecAudioRenderer }
+        if (platformRendererIndex >= 0) {
+            out[platformRendererIndex] = PlatformAudioRenderer(
+                context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink
+            )
+        }
         val ffmpegRendererIndex = out.indexOfFirst { it is FfmpegAudioRenderer }
         if (ffmpegRendererIndex >= 0) {
             out[ffmpegRendererIndex] = FfmpegAudioRenderer(
@@ -227,16 +228,65 @@ internal class FfmpegPcm16AudioSink(
 
 internal val FFMPEG_PREFERRED_AUDIO_MIME_TYPES = listOf(MimeTypes.AUDIO_FLAC, MimeTypes.AUDIO_ALAC)
 
+internal val COMPATIBLE_PLAYBACK_MIME_TYPES =
+    listOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_VORBIS)
+
+@UnstableApi
+private fun List<String>.decodableByFfmpeg(): Set<String> = filterTo(linkedSetOf()) { mimeType ->
+    runCatching {
+        FfmpegLibrary.isAvailable() && FfmpegLibrary.supportsFormat(mimeType)
+    }.getOrElse { error ->
+        NPLogger.w(
+            "NERI-Player",
+            "FFmpeg $mimeType decoder probe failed; keep platform decoder",
+            error
+        )
+        false
+    }
+}
+
+/** 选择器只看得到 MIME，分不清同一种 MIME 里内置 FFmpeg 解不了的格式，所以在知道完整格式的地方再选一次 */
+@UnstableApi
+private class PlatformAudioRenderer(
+    context: Context,
+    codecAdapterFactory: MediaCodecAdapter.Factory,
+    selector: MediaCodecSelector,
+    enableDecoderFallback: Boolean,
+    eventHandler: Handler,
+    eventListener: AudioRendererEventListener,
+    audioSink: AudioSink
+) : MediaCodecAudioRenderer(
+    context, codecAdapterFactory, selector, enableDecoderFallback, eventHandler, eventListener, audioSink
+) {
+    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
+        super.supportsFormat(mediaCodecSelector.forFormat(format), format)
+
+    override fun getDecoderInfos(
+        mediaCodecSelector: MediaCodecSelector,
+        format: Format,
+        requiresSecureDecoder: Boolean
+    ): List<MediaCodecInfo> = super.getDecoderInfos(mediaCodecSelector.forFormat(format), format, requiresSecureDecoder)
+}
+
+/** xHE-AAC 的 MIME 和普通 AAC 一样，但只有手机自带的解码器能解 */
+@UnstableApi
+internal fun MediaCodecSelector.forFormat(format: Format): MediaCodecSelector =
+    if (format.codecs?.trim().equals(XHE_AAC_CODEC, ignoreCase = true)) MediaCodecSelector.DEFAULT else this
+
+private const val XHE_AAC_CODEC = "mp4a.40.42"
+
 @UnstableApi
 internal class FfmpegPreferredMediaCodecSelector(
     private val delegate: MediaCodecSelector,
-    private val ffmpegPreferredMimeTypes: Set<String>
+    private val ffmpegPreferredMimeTypes: Set<String>,
+    private val compatibleMimeTypes: Set<String> = emptySet(),
+    private val compatiblePlayback: () -> Boolean = { false }
 ) : MediaCodecSelector {
     override fun getDecoderInfos(
         mimeType: String,
         requiresSecureDecoder: Boolean,
         requiresTunnelingDecoder: Boolean
-    ) = if (ffmpegPreferredMimeTypes.any { it.equals(mimeType, ignoreCase = true) }) {
+    ) = if (usesFfmpeg(mimeType)) {
         emptyList()
     } else {
         delegate.getDecoderInfos(
@@ -245,4 +295,8 @@ internal class FfmpegPreferredMediaCodecSelector(
             requiresTunnelingDecoder
         )
     }
+
+    private fun usesFfmpeg(mimeType: String): Boolean =
+        ffmpegPreferredMimeTypes.any { it.equals(mimeType, ignoreCase = true) } ||
+            compatiblePlayback() && compatibleMimeTypes.any { it.equals(mimeType, ignoreCase = true) }
 }
