@@ -58,14 +58,6 @@ class NeriAppNavigationPresentationTest {
     }
 
     @Test
-    fun `local music only hides home and an unread setting holds it back`() {
-        assertEquals(false, homeAvailabilityFor(localOnly = true, homeAvailable = true))
-        assertEquals(true, homeAvailabilityFor(localOnly = false, homeAvailable = true))
-        assertNull(homeAvailabilityFor(localOnly = null, homeAvailable = true))
-        assertEquals(false, homeAvailabilityFor(localOnly = null, homeAvailable = false))
-    }
-
-    @Test
     fun `cover blur takes priority and audio analysis follows the dynamic background`() {
         assertEquals(NowPlayingBackgroundMode(false, false), backgroundMode(false, false, true))
         assertEquals(NowPlayingBackgroundMode(false, false), backgroundMode(true, true, true))

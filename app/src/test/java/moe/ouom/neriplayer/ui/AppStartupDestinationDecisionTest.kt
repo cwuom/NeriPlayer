@@ -133,7 +133,6 @@ class AppStartupDestinationDecisionTest {
 
     @Test
     fun savedExploreStartWaitsUntilItIsKnownToBeShown() {
-        assertEquals(null, resolvedStartupGraphRoute("explore", null, devModeEnabled = false, exploreAvailable = null))
         assertEquals("explore", resolvedStartupGraphRoute("explore", null, devModeEnabled = false, exploreAvailable = true))
         assertEquals("library", resolvedStartupGraphRoute("explore", false, devModeEnabled = false, exploreAvailable = false))
         assertEquals("library", resolvedStartupGraphRoute("home", false, devModeEnabled = false, exploreAvailable = false))

@@ -75,7 +75,7 @@ internal fun rememberSettingsHomeStartPresentation(
     international: Boolean,
     hasRecentUsage: Boolean
 ): SettingsHomeStartPresentation {
-    val localOnly = rememberLocalOnlySetting() == true
+    val localOnly = rememberLocalOnlySetting()
     val available = !localOnly && (isSettingsHomeStartAvailable(
         cards.showHomeTrendingCard,
         cards.showHomeRadarCard,

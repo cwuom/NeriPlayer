@@ -32,15 +32,13 @@ internal fun resolvedStartupGraphRoute(
     preferredRoute: String?,
     homeAvailable: Boolean?,
     devModeEnabled: Boolean,
-    exploreAvailable: Boolean? = true
+    exploreAvailable: Boolean = true
 ): String? {
     if (preferredRoute == null) return null
     val route = resolveMainStartDestination(
-        preferredRoute, homeAvailable != false, devModeEnabled, exploreAvailable != false
+        preferredRoute, homeAvailable != false, devModeEnabled, exploreAvailable
     )
-    return route.takeUnless {
-        it == Destinations.Home.route && homeAvailable == null || it == Destinations.Explore.route && exploreAvailable == null
-    }
+    return route.takeUnless { it == Destinations.Home.route && homeAvailable == null }
 }
 
 @Composable
@@ -48,7 +46,7 @@ internal fun rememberStartupGraphRoute(
     preferredRoute: String?,
     homeAvailable: Boolean?,
     devModeEnabled: Boolean,
-    exploreAvailable: Boolean? = true
+    exploreAvailable: Boolean = true
 ): String? {
     var savedRoute by rememberSaveable { mutableStateOf<String?>(null) }
     savedRoute?.let { return it }
@@ -65,7 +63,7 @@ internal fun rememberStartupNavigationRoutes(
     snapshot: StartDestinationSnapshot?,
     homeAvailable: Boolean?,
     devModeEnabled: Boolean,
-    exploreAvailable: Boolean? = true
+    exploreAvailable: Boolean = true
 ): StartupNavigationRoutes? {
     val preferred = configured ?: snapshot?.startDestination
     val root = rememberStartupGraphRoute(preferred, homeAvailable, devModeEnabled, exploreAvailable) ?: return null

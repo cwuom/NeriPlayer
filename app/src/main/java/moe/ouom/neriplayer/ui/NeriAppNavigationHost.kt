@@ -109,7 +109,7 @@ internal fun NeriAppNavigationHost(
     val showHomeTab = home.showHomeTab
     // 恢复导航栈时保留原起点，避免启动页偏好变化后 popUpTo 找不到栈内目标
     val routes = rememberStartupNavigationRoutes(
-        prefs.defaultStartDestination, startup.startDestination, home.available, prefs.devModeEnabled, home.exploreAvailable
+        prefs.defaultStartDestination, startup.startDestination, home.available, prefs.devModeEnabled, home.showExploreTab
     ) ?: return
     val navHostStartDestination = routes.graphRoot
     val currentDefaultStartDestination = routes.preferred

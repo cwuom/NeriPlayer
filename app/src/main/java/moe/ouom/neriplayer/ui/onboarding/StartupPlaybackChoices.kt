@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -26,14 +27,17 @@ internal class StartupPlaybackChoices private constructor(
     immersive: State<Boolean>,
     switchesSource: State<Boolean>,
     fallsBackToLocal: State<Boolean>,
-    localOnly: State<Boolean>
+    private val savedLocalOnly: State<Boolean>
 ) {
     val layout: PlaybackControlLayoutPreferences by layout
     val fontScales: LyricFontScales by fontScales
     val immersive: Boolean by immersive
     val switchesSource: Boolean by switchesSource
     val fallsBackToLocal: Boolean by fallsBackToLocal
-    val localOnly: Boolean by localOnly
+    private var chosenLocalOnly by mutableStateOf<Boolean?>(null)
+
+    /** 点下去就算数，不等写进设置，否则马上点下一步还会被问要不要登录 */
+    val localOnly: Boolean get() = chosenLocalOnly ?: savedLocalOnly.value
 
     fun changeLayout(preferences: PlaybackControlLayoutPreferences) {
         scope.launch { repo.setPlaybackControlLayoutPreferences(preferences) }
@@ -56,6 +60,7 @@ internal class StartupPlaybackChoices private constructor(
     }
 
     fun changeLocalOnly(enabled: Boolean) {
+        chosenLocalOnly = enabled
         scope.launch { repo.setLocalOnlyMode(enabled) }
     }
 

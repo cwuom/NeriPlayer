@@ -3,19 +3,16 @@ package moe.ouom.neriplayer.ui.region
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.onEach
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.settings.bootstrap.readBootstrapSettingsSnapshotSync
 
-/** 上次读到的设置，再次进入页面时先用它，免得在线平台的标签先出现再收起来 */
-@Volatile
-private var lastLocalOnly: Boolean? = null
-
-/** 用户是否只听本地音乐，null 表示还没读出来 */
+/** 用户是否只听本地音乐。第一帧就要知道，免得在线平台的标签先出现再收起来，所以先用启动快照里的 */
 @Composable
-internal fun rememberLocalOnlySetting(): Boolean? {
-    val settings = AppContainer.settingsRepo
-    val localOnly by remember(settings) { settings.localOnlyModeFlow.onEach { lastLocalOnly = it } }
-        .collectAsStateWithLifecycle(initialValue = remember { lastLocalOnly })
+internal fun rememberLocalOnlySetting(): Boolean {
+    val context = LocalContext.current
+    val saved = remember { readBootstrapSettingsSnapshotSync(context).localOnlyMode }
+    val localOnly by AppContainer.settingsRepo.localOnlyModeFlow.collectAsStateWithLifecycle(initialValue = saved)
     return localOnly
 }

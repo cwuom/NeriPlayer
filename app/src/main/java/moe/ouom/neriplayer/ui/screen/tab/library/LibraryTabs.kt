@@ -142,9 +142,9 @@ internal fun rememberLibraryTabOrder(international: Boolean?): LibraryTabOrder {
     return remember(international, isInternational, youtubeEnabled, localOnly, customOrder, modTabs, signedOutTabs) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(
-                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly == true
+                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly
             ),
-            loaded = listOf(international, localOnly, customOrder, signedOutTabs, modTabs).none { it == null },
+            loaded = listOf(international, customOrder, signedOutTabs, modTabs).none { it == null },
             customized = !customOrder.isNullOrEmpty(),
             save = { reordered ->
                 val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered, installedMods())

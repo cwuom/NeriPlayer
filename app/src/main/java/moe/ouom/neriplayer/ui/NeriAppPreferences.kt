@@ -286,11 +286,9 @@ internal data class AppHomeAvailability(
     val hasRecentUsage: Boolean,
     val available: Boolean?,
     val showHomeTab: Boolean,
-    /** 只听本地音乐时首页和探索都不显示，null 表示还没读到这个设置 */
-    val exploreAvailable: Boolean? = true
-) {
-    val showExploreTab: Boolean get() = exploreAvailable != false
-}
+    /** 只听本地音乐时首页和探索都不显示 */
+    val showExploreTab: Boolean = true
+)
 
 @Composable
 internal fun rememberAppHomeAvailability(
@@ -320,21 +318,17 @@ internal fun rememberAppHomeAvailability(
         homeHasRecentUsage.takeIf { homeUsageSnapshot.isLoaded }, domesticHomeAvailable
     )
     val localOnly = rememberLocalOnlySetting()
-    val homeAvailable = homeAvailabilityFor(
-        localOnly, if (nativeAvailable == false) rememberHomeHeldByMods() else nativeAvailable
-    )
+    val homeAvailable = when {
+        // 收起首页以后也不用再问模组有没有首页内容，那一问可能会联网
+        localOnly -> false
+        nativeAvailable == false -> rememberHomeHeldByMods()
+        else -> nativeAvailable
+    }
     return AppHomeAvailability(
         usageSnapshot = homeUsageSnapshot,
         hasRecentUsage = homeHasRecentUsage,
         available = homeAvailable,
         showHomeTab = homeAvailable != false,
-        exploreAvailable = localOnly?.not()
+        showExploreTab = !localOnly
     )
-}
-
-/** 设置还没读到时先当作没定，免得先联网取一遍推荐再收起来 */
-internal fun homeAvailabilityFor(localOnly: Boolean?, homeAvailable: Boolean?): Boolean? = when (localOnly) {
-    true -> false
-    false -> homeAvailable
-    null -> homeAvailable.takeIf { it == false }
 }
