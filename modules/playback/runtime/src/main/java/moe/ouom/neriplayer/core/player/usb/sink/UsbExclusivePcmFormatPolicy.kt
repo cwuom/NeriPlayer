@@ -37,11 +37,11 @@ internal fun nativeFormatWarningMessageResId(reason: String): Int? = when {
 }
 
 /**
- * 系统里没有这台 DAC 的输出时（例如关掉了 USB 音频转接），退回系统播放只会从手机扬声器出声，
+ * 系统里没有这台 DAC 的输出时（例如关掉了 USB 音频转接，或只列出了别的 USB 设备），退回系统播放会从手机扬声器出声，
  * 改成会停住播放的原因
  */
-internal inline fun String.heldWithoutSystemUsbOutput(isSystemOutputAbsent: () -> Boolean): String =
-    if (isUsbFormatMismatch() && isSystemOutputAbsent()) "no_system_usb_output:$this" else this
+internal inline fun String.heldWithoutSystemUsbOutput(hasSystemOutput: () -> Boolean): String =
+    if (isUsbFormatMismatch() && !hasSystemOutput()) "no_system_usb_output:$this" else this
 
 internal fun pcmFrameBytes(encoding: Int, channels: Int): Int {
     val bytesPerSample = when (encoding) {

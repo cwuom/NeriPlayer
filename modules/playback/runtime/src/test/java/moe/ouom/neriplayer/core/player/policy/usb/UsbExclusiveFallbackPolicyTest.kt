@@ -125,6 +125,8 @@ class UsbExclusiveFallbackPolicyTest {
     fun `losing the dac while its formats are read still stops playback`() {
         listOf(
             "no_compatible_usb_audio_format:uac1={LIBUSB_ERROR_NO_DEVICE} uac2={}",
+            "no_compatible_usb_audio_format:uac1={active_config_failed:LIBUSB_ERROR_IO} uac2={active_config_failed:LIBUSB_ERROR_IO}",
+            "no_compatible_usb_audio_format:uac1={invalid_libusb_device} uac2={invalid_libusb_device}",
             "no_selected_system_usb_audio_output",
             "no_system_usb_output:no_compatible_usb_audio_format:uac1={}"
         ).forEach { reason ->

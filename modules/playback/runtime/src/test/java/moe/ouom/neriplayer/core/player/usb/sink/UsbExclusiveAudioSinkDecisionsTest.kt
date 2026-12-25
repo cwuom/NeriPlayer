@@ -237,11 +237,11 @@ class UsbExclusiveAudioSinkDecisionsTest {
     @Test
     fun `a dac the system cannot reach is held instead of playing from the phone speaker`() {
         val mismatch = "no_compatible_usb_audio_format:uac1={} uac2={}"
-        assertEquals(mismatch, mismatch.heldWithoutSystemUsbOutput { false })
-        val held = mismatch.heldWithoutSystemUsbOutput { true }
+        assertEquals(mismatch, mismatch.heldWithoutSystemUsbOutput { true })
+        val held = mismatch.heldWithoutSystemUsbOutput { false }
         assertTrue(shouldSuppressSystemFallbackForUsbExclusiveFailure(true, held))
         assertNull(nativeFormatWarningMessageResId(held))
-        assertEquals("native_open_failed", "native_open_failed".heldWithoutSystemUsbOutput { true })
+        assertEquals("native_open_failed", "native_open_failed".heldWithoutSystemUsbOutput { false })
     }
 
     private fun legacyFullQueueReport(): String =

@@ -42,6 +42,20 @@ internal fun hasNoUsbAudioDevice(context: Context): Boolean = runCatching {
 internal fun hasPermittedUsbAudioOutput(
     context: Context,
     selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+): Boolean = hasSelectedUsbOutput(context, selectedDeviceKey) { audioManager, usbManager ->
+    isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
+}
+
+/** 系统自己能不能从选中的 DAC 出声；查不到时按不能算，免得改从手机扬声器放出来 */
+internal fun hasSystemUsbAudioOutput(
+    context: Context,
+    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+): Boolean = hasSelectedUsbOutput(context, selectedDeviceKey) { _, _ -> false }
+
+private fun hasSelectedUsbOutput(
+    context: Context,
+    selectedDeviceKey: String,
+    whenSystemListsNone: (AudioManager, UsbManager) -> Boolean
 ): Boolean {
     val appContext = context.applicationContext ?: context
     val usbManager = appContext.usbServiceOrNull()
@@ -51,7 +65,7 @@ internal fun hasPermittedUsbAudioOutput(
     val audioManager = appContext.audioServiceOrNull()
         ?: return false
     val outputs = audioManager.systemUsbOutputs() ?: return false
-    if (outputs.isEmpty()) return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
+    if (outputs.isEmpty()) return whenSystemListsNone(audioManager, usbManager)
     val host = readUsbDeviceInfo { devices.outputHost(target.usbExclusiveDeviceKey()) } ?: return false
     return selectSystemUsbOutput(outputs, selectedDeviceKey, host).device != null
 }

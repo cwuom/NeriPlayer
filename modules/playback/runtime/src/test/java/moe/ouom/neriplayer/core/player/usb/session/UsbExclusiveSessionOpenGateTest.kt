@@ -123,6 +123,10 @@ class UsbExclusiveSessionOpenGateTest {
 
         gate.recordNativeOpenFailure("no_compatible_usb_audio_format:uac1={LIBUSB_ERROR_NO_DEVICE}", nowMs = 1_000L)
         assertTrue(gate.error(1_000L, 0).orEmpty().endsWith("remainingMs=18000"))
+
+        val unread = UsbExclusiveSessionOpenGate()
+        unread.recordNativeOpenFailure("no_compatible_usb_audio_format:uac1={active_config_failed:LIBUSB_ERROR_IO}", nowMs = 1_000L)
+        assertTrue(unread.error(1_000L, 0).orEmpty().endsWith("remainingMs=18000"))
     }
 
     @Test

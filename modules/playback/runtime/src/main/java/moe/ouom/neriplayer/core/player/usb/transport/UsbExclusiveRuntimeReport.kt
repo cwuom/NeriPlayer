@@ -741,9 +741,13 @@ internal val UsbExclusiveErrorCode.requiresFreshNativeOpen: Boolean
 
 private const val NO_COMPATIBLE_FORMAT_PREFIX = "no_compatible_usb_audio_format"
 
-/** DAC 还连着，只是没有合适的格式；读描述符时设备已经断开的不算 */
+/** 没读到设备配置，说不上有没有合适的格式 */
+private val UNREAD_CONFIG_REASONS = listOf("active_config_failed", "invalid_libusb_device")
+
+/** 看过 DAC 的全部格式，没有合适的；设备已经断开或配置没读出来的不算 */
 internal fun String.isUsbFormatMismatch(): Boolean =
     startsWith(NO_COMPATIBLE_FORMAT_PREFIX, ignoreCase = true) &&
+        UNREAD_CONFIG_REASONS.none { contains(it, ignoreCase = true) } &&
         usbExclusiveErrorCode() != UsbExclusiveErrorCode.DeviceDetached
 
 internal val UsbExclusiveErrorCode.allowsAlternativeOutputRetry: Boolean

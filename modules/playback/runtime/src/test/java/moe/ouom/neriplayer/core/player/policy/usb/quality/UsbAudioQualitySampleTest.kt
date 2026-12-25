@@ -46,6 +46,8 @@ class UsbAudioQualitySampleTest {
         val fullSpeed = UsbExclusiveRuntimeMetrics(isoPacketErrors = 4, intervalsPerSecond = 1_000)
         assertEquals(4L, fullSpeed.toQualityState(7).lostIsoMs)
         assertEquals(4L, fullSpeed.copy(intervalsPerSecond = null).toQualityState(7).lostIsoMs)
+        assertEquals(4L, fullSpeed.copy(intervalsPerSecond = 0).toQualityState(7).lostIsoMs)
+        assertEquals(4L, fullSpeed.copy(isoPacketErrors = 2, intervalsPerSecond = 500).toQualityState(7).lostIsoMs)
         assertEquals(1L, fullSpeed.copy(intervalsPerSecond = 8_000).toQualityState(7).lostIsoMs)
         assertEquals(2L, fullSpeed.copy(isoPacketErrors = 9, intervalsPerSecond = 8_000).toQualityState(7).lostIsoMs)
     }
