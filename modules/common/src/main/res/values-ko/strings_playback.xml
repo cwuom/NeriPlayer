@@ -189,7 +189,7 @@
     <string name="no_sound_title">소리가 나지 않나요?</string>
     <string name="no_sound_offer">이 기기의 시스템 오디오 디코딩에 호환성 문제가 있을 수 있습니다. 앱에서 직접 디코딩하는 호환 재생 모드를 사용해 보세요. 배터리를 조금 더 사용할 수 있습니다.</string>
     <string name="no_sound_try">호환 재생 사용해 보기</string>
-    <string name="no_sound_already_on">호환 재생 모드가 켜져 있어 앱에서 노래를 디코딩하고 있습니다. 그래도 소리가 나지 않으면 미디어 음량과 출력 기기를 확인하거나 다른 노래를 재생해 보세요.</string>
+    <string name="no_sound_already_on">호환 재생 모드가 켜져 있습니다. 그래도 소리가 나지 않으면 미디어 음량과 출력 기기를 확인하거나 다른 노래를 재생해 보세요.</string>
     <string name="no_sound_turn_off">호환 재생 끄기</string>
-    <string name="no_sound_no_effect">지금 재생에는 휴대전화의 디코더를 사용하지 않으므로 호환 재생 모드가 효과가 없습니다. 미디어 음량과 출력 기기를 확인해 주세요.</string>
+    <string name="no_sound_no_effect">지금 재생에는 호환 재생 모드가 효과가 없습니다. 미디어 음량과 출력 기기를 확인해 주세요.</string>
 </resources>

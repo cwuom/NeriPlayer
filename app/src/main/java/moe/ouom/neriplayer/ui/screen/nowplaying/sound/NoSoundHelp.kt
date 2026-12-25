@@ -24,13 +24,13 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 internal enum class NoSoundHelp { OFFER, ALREADY_ON, NO_EFFECT }
 
-/** 这些格式一直由内置 FFmpeg 解码，换成兼容播放也是同一个解码器 */
-private val AlwaysDecodedByApp = setOf("FLAC", "ALAC", "APE")
+/** 兼容播放不改变这些格式的解码方式：前三种一直由应用自己解码，后面的内置 FFmpeg 解不了 */
+private val UnaffectedCodecs = setOf("FLAC", "ALAC", "APE", "E-AC-3", "EAC3-JOC", "AC3", "AC4")
 
-internal fun noSoundHelp(compatiblePlayback: Boolean, casting: Boolean, codecLabel: String?): NoSoundHelp = when {
+/** [playedElsewhere] 指投送和局域网一起听，声音不是从主播放器出来的，换它的解码器没有用 */
+internal fun noSoundHelp(compatiblePlayback: Boolean, playedElsewhere: Boolean, codecLabel: String?): NoSoundHelp = when {
     compatiblePlayback -> NoSoundHelp.ALREADY_ON
-    // 投送时由远端设备解码，本机换解码器没有用
-    casting || codecLabel?.uppercase() in AlwaysDecodedByApp -> NoSoundHelp.NO_EFFECT
+    playedElsewhere || codecLabel?.uppercase() in UnaffectedCodecs -> NoSoundHelp.NO_EFFECT
     else -> NoSoundHelp.OFFER
 }
 
@@ -42,18 +42,21 @@ internal fun NoSoundAction(audioInfo: PlaybackAudioInfo?) {
     val compatible by remember(repo) { repo.settingFlow(setting) }.collectAsStateWithLifecycle(setting.defaultValue)
     val casting = rememberNowPlayingAudioOutput().isCastingActive
     val scope = rememberStorageSafeScope()
-    var showDialog by remember { mutableStateOf(false) }
+    // 点下按钮后开关马上就变，弹窗收起前不能跟着换一套文字，所以打开时就定下来
+    var help by remember { mutableStateOf<NoSoundHelp?>(null) }
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.no_sound_title),
         icon = Icons.AutoMirrored.Outlined.VolumeOff,
-        onClick = { showDialog = true }
+        onClick = {
+            val inLanRoom = AppContainer.lanListenTogether.state.value.active
+            help = noSoundHelp(compatible, casting || inLanRoom, audioInfo?.codecLabel)
+        }
     )
-    if (!showDialog) return
+    val shownHelp = help ?: return
     NoSoundDialog(
-        // 点下按钮后开关马上就变，弹窗收起前不能跟着换一套文字
-        help = remember { noSoundHelp(compatible, casting, audioInfo?.codecLabel) },
+        help = shownHelp,
         onCompatiblePlaybackChange = { enabled -> scope.launch { repo.setSetting(setting, enabled) } },
-        onDismiss = { showDialog = false }
+        onDismiss = { help = null }
     )
 }
 

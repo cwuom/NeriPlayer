@@ -198,7 +198,7 @@
     <string name="no_sound_title">No sound?</string>
     <string name="no_sound_offer">This phone may have a problem with system audio decoding. You can try compatible playback, which decodes songs in the app and may use slightly more battery.</string>
     <string name="no_sound_try">Try compatible playback</string>
-    <string name="no_sound_already_on">Compatible playback is on, so songs are decoded in the app. If there is still no sound, check the media volume and the output device, or try another song.</string>
+    <string name="no_sound_already_on">Compatible playback is on. If there is still no sound, check the media volume and the output device, or try another song.</string>
     <string name="no_sound_turn_off">Turn off compatible playback</string>
-    <string name="no_sound_no_effect">This song does not use the phone\'s decoder, so compatible playback makes no difference. Check the media volume and the output device.</string>
+    <string name="no_sound_no_effect">Compatible playback makes no difference to what is playing now. Check the media volume and the output device.</string>
 </resources>

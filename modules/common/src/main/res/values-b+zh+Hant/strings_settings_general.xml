@@ -121,7 +121,7 @@
     <string name="settings_playback_high_resolution_output">32-bit 高解析度輸出</string>
     <string name="settings_playback_high_resolution_output_desc">高精度系統輸出；會繞過音效，重新啟動生效</string>
     <string name="settings_compatible_playback">相容播放模式</string>
-    <string name="settings_compatible_playback_desc">由應用程式自行解碼，不使用手機內建的解碼器。播放沒有聲音時可以開啟，可能略微增加耗電</string>
+    <string name="settings_compatible_playback_desc">常見格式由應用程式自行解碼，不使用手機內建的解碼器。播放沒有聲音時可以開啟，可能略微增加耗電</string>
     <string name="settings_playback_volume_balance">聲道平衡</string>
     <string name="settings_playback_volume_balance_desc">調整左右聲道音量比例</string>
     <string name="settings_playback_volume_balance_center">目前：居中</string>

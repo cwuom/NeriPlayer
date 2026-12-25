@@ -121,7 +121,7 @@
     <string name="settings_playback_high_resolution_output">Saída de alta resolução 32 bits</string>
     <string name="settings_playback_high_resolution_output_desc">Mais precisão sem efeitos. Requer reinício.</string>
     <string name="settings_compatible_playback">Reprodução compatível</string>
-    <string name="settings_compatible_playback_desc">Decodifica as músicas no app em vez de usar o decodificador do telefone. Experimente quando não houver som. Pode gastar um pouco mais de bateria.</string>
+    <string name="settings_compatible_playback_desc">Decodifica os formatos comuns no app em vez de usar o decodificador do telefone. Experimente quando não houver som. Pode gastar um pouco mais de bateria.</string>
     <string name="settings_playback_volume_balance">Balanço dos canais</string>
     <string name="settings_playback_volume_balance_desc">Ajusta o balanço entre esquerda e direita</string>
     <string name="settings_playback_volume_balance_center">Atual: centro</string>

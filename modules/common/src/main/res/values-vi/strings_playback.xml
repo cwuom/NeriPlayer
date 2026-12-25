@@ -189,7 +189,7 @@
     <string name="no_sound_title">Không có tiếng?</string>
     <string name="no_sound_offer">Thiết bị này có thể gặp vấn đề tương thích khi hệ thống giải mã âm thanh. Bạn có thể thử chế độ phát tương thích: ứng dụng tự giải mã bài hát và có thể tốn pin hơn một chút.</string>
     <string name="no_sound_try">Thử phát tương thích</string>
-    <string name="no_sound_already_on">Chế độ phát tương thích đang bật, ứng dụng tự giải mã bài hát. Nếu vẫn không có tiếng, hãy kiểm tra âm lượng nội dung đa phương tiện và thiết bị đầu ra, hoặc thử bài hát khác.</string>
+    <string name="no_sound_already_on">Chế độ phát tương thích đang bật. Nếu vẫn không có tiếng, hãy kiểm tra âm lượng nội dung đa phương tiện và thiết bị đầu ra, hoặc thử bài hát khác.</string>
     <string name="no_sound_turn_off">Tắt phát tương thích</string>
-    <string name="no_sound_no_effect">Nội dung đang phát không dùng bộ giải mã của điện thoại nên chế độ phát tương thích không có tác dụng. Hãy kiểm tra âm lượng nội dung đa phương tiện và thiết bị đầu ra.</string>
+    <string name="no_sound_no_effect">Chế độ phát tương thích không có tác dụng với nội dung đang phát. Hãy kiểm tra âm lượng nội dung đa phương tiện và thiết bị đầu ra.</string>
 </resources>

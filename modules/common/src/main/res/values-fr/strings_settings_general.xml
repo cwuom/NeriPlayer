@@ -121,7 +121,7 @@
     <string name="settings_playback_high_resolution_output">Sortie haute résolution 32 bits</string>
     <string name="settings_playback_high_resolution_output_desc">Plus de précision sans effets. Redémarrage requis.</string>
     <string name="settings_compatible_playback">Lecture compatible</string>
-    <string name="settings_compatible_playback_desc">Décode les titres dans l\'application au lieu d\'utiliser le décodeur du téléphone. À essayer en l\'absence de son. Peut consommer un peu plus de batterie.</string>
+    <string name="settings_compatible_playback_desc">Décode les formats courants dans l\'application au lieu d\'utiliser le décodeur du téléphone. À essayer en l\'absence de son. Peut consommer un peu plus de batterie.</string>
     <string name="settings_playback_volume_balance">Balance des canaux</string>
     <string name="settings_playback_volume_balance_desc">Régler la balance gauche-droite</string>
     <string name="settings_playback_volume_balance_center">Actuel : centre</string>

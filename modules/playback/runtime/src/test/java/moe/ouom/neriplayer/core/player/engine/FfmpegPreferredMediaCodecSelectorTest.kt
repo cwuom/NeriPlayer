@@ -1,9 +1,11 @@
 package moe.ouom.neriplayer.core.player.engine
 
+import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,6 +85,22 @@ class FfmpegPreferredMediaCodecSelectorTest {
             listOf(MimeTypes.AUDIO_E_AC3_JOC) + COMPATIBLE_PLAYBACK_MIME_TYPES,
             delegate.requests.map { it.mimeType }
         )
+    }
+
+    @Test
+    fun `an AAC variant FFmpeg cannot decode stays with the platform decoder`() {
+        val selector = FfmpegPreferredMediaCodecSelector(
+            delegate = RecordingMediaCodecSelector(),
+            ffmpegPreferredMimeTypes = emptySet(),
+            compatibleMimeTypes = COMPATIBLE_PLAYBACK_MIME_TYPES.toSet(),
+            compatiblePlayback = { true }
+        )
+        fun aac(codecs: String?) = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setCodecs(codecs).build()
+
+        assertSame(MediaCodecSelector.DEFAULT, selector.forFormat(aac("mp4a.40.42")))
+        for (codecs in listOf(null, "mp4a.40.2", "mp4a.40.5", "mp4a.40.29")) {
+            assertSame(codecs, selector, selector.forFormat(aac(codecs)))
+        }
     }
 }
 

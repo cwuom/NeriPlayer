@@ -190,7 +190,7 @@
     <string name="no_sound_title">Pas de son ?</string>
     <string name="no_sound_offer">Cet appareil a peut-être un problème de compatibilité avec le décodage audio du système. Vous pouvez essayer la lecture compatible, qui décode les titres dans l\'application et peut consommer un peu plus de batterie.</string>
     <string name="no_sound_try">Essayer la lecture compatible</string>
-    <string name="no_sound_already_on">La lecture compatible est activée : l\'application décode les titres. S\'il n\'y a toujours pas de son, vérifiez le volume multimédia et l\'appareil de sortie, ou essayez un autre titre.</string>
+    <string name="no_sound_already_on">La lecture compatible est activée. S\'il n\'y a toujours pas de son, vérifiez le volume multimédia et l\'appareil de sortie, ou essayez un autre titre.</string>
     <string name="no_sound_turn_off">Désactiver la lecture compatible</string>
-    <string name="no_sound_no_effect">La lecture en cours n\'utilise pas le décodeur du téléphone, la lecture compatible n\'y change donc rien. Vérifiez le volume multimédia et l\'appareil de sortie.</string>
+    <string name="no_sound_no_effect">La lecture compatible ne change rien à la lecture en cours. Vérifiez le volume multimédia et l\'appareil de sortie.</string>
 </resources>

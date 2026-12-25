@@ -190,7 +190,7 @@
     <string name="no_sound_title">Non si sente nulla?</string>
     <string name="no_sound_offer">Questo dispositivo potrebbe avere un problema con la decodifica audio di sistema. Puoi provare la riproduzione compatibile, che decodifica i brani nell\'app e può consumare un po\' più di batteria.</string>
     <string name="no_sound_try">Prova la riproduzione compatibile</string>
-    <string name="no_sound_already_on">La riproduzione compatibile è attiva e l\'app decodifica i brani. Se non si sente ancora nulla, controlla il volume multimediale e il dispositivo di uscita, oppure prova un altro brano.</string>
+    <string name="no_sound_already_on">La riproduzione compatibile è attiva. Se non si sente ancora nulla, controlla il volume multimediale e il dispositivo di uscita, oppure prova un altro brano.</string>
     <string name="no_sound_turn_off">Disattiva la riproduzione compatibile</string>
-    <string name="no_sound_no_effect">La riproduzione attuale non usa il decoder del telefono, quindi la riproduzione compatibile non cambia nulla. Controlla il volume multimediale e il dispositivo di uscita.</string>
+    <string name="no_sound_no_effect">La riproduzione compatibile non cambia nulla per la riproduzione attuale. Controlla il volume multimediale e il dispositivo di uscita.</string>
 </resources>

@@ -27,13 +27,13 @@ class NoSoundHelpTest {
     @Test
     fun `compatible playback is only offered where it changes the decoder`() {
         for (codec in listOf(null, "AAC", "MP3", "OPUS")) {
-            assertEquals(NoSoundHelp.OFFER, noSoundHelp(compatiblePlayback = false, casting = false, codecLabel = codec))
+            assertEquals(NoSoundHelp.OFFER, noSoundHelp(compatiblePlayback = false, playedElsewhere = false, codecLabel = codec))
         }
-        for (codec in listOf("FLAC", "alac", "APE")) {
-            assertEquals(NoSoundHelp.NO_EFFECT, noSoundHelp(compatiblePlayback = false, casting = false, codecLabel = codec))
+        for (codec in listOf("FLAC", "alac", "APE", "E-AC-3", "EAC3-JOC")) {
+            assertEquals(NoSoundHelp.NO_EFFECT, noSoundHelp(compatiblePlayback = false, playedElsewhere = false, codecLabel = codec))
         }
-        assertEquals(NoSoundHelp.NO_EFFECT, noSoundHelp(compatiblePlayback = false, casting = true, codecLabel = "MP3"))
-        assertEquals(NoSoundHelp.ALREADY_ON, noSoundHelp(compatiblePlayback = true, casting = false, codecLabel = "FLAC"))
+        assertEquals(NoSoundHelp.NO_EFFECT, noSoundHelp(compatiblePlayback = false, playedElsewhere = true, codecLabel = "MP3"))
+        assertEquals(NoSoundHelp.ALREADY_ON, noSoundHelp(compatiblePlayback = true, playedElsewhere = false, codecLabel = "FLAC"))
     }
 
     @Test

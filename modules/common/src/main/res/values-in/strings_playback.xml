@@ -189,7 +189,7 @@
     <string name="no_sound_title">Tidak ada suara?</string>
     <string name="no_sound_offer">Perangkat ini mungkin punya masalah kompatibilitas pada dekode audio sistem. Anda bisa mencoba pemutaran kompatibel, yang mendekode lagu di aplikasi dan mungkin memakai baterai sedikit lebih banyak.</string>
     <string name="no_sound_try">Coba pemutaran kompatibel</string>
-    <string name="no_sound_already_on">Pemutaran kompatibel aktif, lagu didekode oleh aplikasi. Jika masih tidak ada suara, periksa volume media dan perangkat output, atau coba lagu lain.</string>
+    <string name="no_sound_already_on">Pemutaran kompatibel aktif. Jika masih tidak ada suara, periksa volume media dan perangkat output, atau coba lagu lain.</string>
     <string name="no_sound_turn_off">Matikan pemutaran kompatibel</string>
-    <string name="no_sound_no_effect">Pemutaran saat ini tidak memakai dekoder ponsel, jadi pemutaran kompatibel tidak berpengaruh. Periksa volume media dan perangkat output.</string>
+    <string name="no_sound_no_effect">Pemutaran kompatibel tidak berpengaruh pada pemutaran saat ini. Periksa volume media dan perangkat output.</string>
 </resources>

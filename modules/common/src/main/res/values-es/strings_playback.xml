@@ -190,7 +190,7 @@
     <string name="no_sound_title">¿No se oye nada?</string>
     <string name="no_sound_offer">Es posible que este dispositivo tenga un problema con la decodificación de audio del sistema. Puedes probar la reproducción compatible, que decodifica las canciones en la app y puede gastar un poco más de batería.</string>
     <string name="no_sound_try">Probar reproducción compatible</string>
-    <string name="no_sound_already_on">La reproducción compatible está activada y la app decodifica las canciones. Si sigue sin oírse nada, comprueba el volumen multimedia y el dispositivo de salida, o prueba con otra canción.</string>
+    <string name="no_sound_already_on">La reproducción compatible está activada. Si sigue sin oírse nada, comprueba el volumen multimedia y el dispositivo de salida, o prueba con otra canción.</string>
     <string name="no_sound_turn_off">Desactivar reproducción compatible</string>
-    <string name="no_sound_no_effect">La reproducción actual no usa el decodificador del teléfono, así que la reproducción compatible no cambia nada. Comprueba el volumen multimedia y el dispositivo de salida.</string>
+    <string name="no_sound_no_effect">La reproducción compatible no cambia nada en lo que suena ahora. Comprueba el volumen multimedia y el dispositivo de salida.</string>
 </resources>

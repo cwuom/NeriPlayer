@@ -121,7 +121,7 @@
     <string name="settings_playback_high_resolution_output">Đầu ra độ phân giải cao 32-bit</string>
     <string name="settings_playback_high_resolution_output_desc">Độ chính xác cao hơn khi không dùng hiệu ứng. Cần khởi động lại.</string>
     <string name="settings_compatible_playback">Phát tương thích</string>
-    <string name="settings_compatible_playback_desc">Giải mã bài hát ngay trong ứng dụng thay vì dùng bộ giải mã của điện thoại. Hãy thử khi không có tiếng. Có thể tốn pin hơn một chút.</string>
+    <string name="settings_compatible_playback_desc">Giải mã các định dạng phổ biến ngay trong ứng dụng thay vì dùng bộ giải mã của điện thoại. Hãy thử khi không có tiếng. Có thể tốn pin hơn một chút.</string>
     <string name="settings_playback_volume_balance">Cân bằng kênh</string>
     <string name="settings_playback_volume_balance_desc">Chỉnh cân bằng kênh trái và phải</string>
     <string name="settings_playback_volume_balance_center">Hiện tại: giữa</string>

@@ -44,7 +44,10 @@ import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
+import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
+import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -125,6 +128,12 @@ class ReactiveRenderersFactory(
             eventListener,
             out
         )
+        val platformRendererIndex = out.indexOfFirst { it is MediaCodecAudioRenderer }
+        if (platformRendererIndex >= 0) {
+            out[platformRendererIndex] = PlatformAudioRenderer(
+                context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink
+            )
+        }
         val ffmpegRendererIndex = out.indexOfFirst { it is FfmpegAudioRenderer }
         if (ffmpegRendererIndex >= 0) {
             out[ffmpegRendererIndex] = FfmpegAudioRenderer(
@@ -235,6 +244,36 @@ private fun List<String>.decodableByFfmpeg(): Set<String> = filterTo(linkedSetOf
         false
     }
 }
+
+/** 选择器只看得到 MIME，分不清同一种 MIME 里内置 FFmpeg 解不了的格式，所以在知道完整格式的地方再选一次 */
+@UnstableApi
+private class PlatformAudioRenderer(
+    context: Context,
+    codecAdapterFactory: MediaCodecAdapter.Factory,
+    selector: MediaCodecSelector,
+    enableDecoderFallback: Boolean,
+    eventHandler: Handler,
+    eventListener: AudioRendererEventListener,
+    audioSink: AudioSink
+) : MediaCodecAudioRenderer(
+    context, codecAdapterFactory, selector, enableDecoderFallback, eventHandler, eventListener, audioSink
+) {
+    override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
+        super.supportsFormat(mediaCodecSelector.forFormat(format), format)
+
+    override fun getDecoderInfos(
+        mediaCodecSelector: MediaCodecSelector,
+        format: Format,
+        requiresSecureDecoder: Boolean
+    ): List<MediaCodecInfo> = super.getDecoderInfos(mediaCodecSelector.forFormat(format), format, requiresSecureDecoder)
+}
+
+/** xHE-AAC 的 MIME 和普通 AAC 一样，但只有手机自带的解码器能解 */
+@UnstableApi
+internal fun MediaCodecSelector.forFormat(format: Format): MediaCodecSelector =
+    if (format.codecs?.trim().equals(XHE_AAC_CODEC, ignoreCase = true)) MediaCodecSelector.DEFAULT else this
+
+private const val XHE_AAC_CODEC = "mp4a.40.42"
 
 @UnstableApi
 internal class FfmpegPreferredMediaCodecSelector(

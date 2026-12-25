@@ -48,17 +48,24 @@ class CompatiblePlaybackInstrumentedTest {
     private fun assertSwitches(asset: String) {
         onMain { start(asset) }
         assertFalse("一开始应该用系统解码器", nextDecoder().isFfmpeg())
-        val before = awaitPositionPast(500L)
+        val before = awaitPositionPast(3_000L)
 
         setCompatible(true)
         onMain { selector.onDecoderChoiceChanged() }
         assertTrue("打开后应该换成内置 FFmpeg", nextDecoder().isFfmpeg())
-        val during = awaitPositionPast(before + 500L)
+        val during = assertContinuesFrom(before)
 
         setCompatible(false)
         onMain { selector.onDecoderChoiceChanged() }
         assertFalse("关闭后应该换回系统解码器", nextDecoder().isFfmpeg())
-        awaitPositionPast(during + 500L)
+        assertContinuesFrom(during)
+    }
+
+    /** 换好解码器时就该在原来的位置附近，从头放起的话这里会小得多 */
+    private fun assertContinuesFrom(before: Long): Long {
+        val resumed = position()
+        assertTrue("从 $before ms 跳到了 $resumed ms", resumed in before - 100L..before + 3_000L)
+        return awaitPositionPast(resumed + 500L)
     }
 
     private fun start(asset: String) {
@@ -103,13 +110,17 @@ class CompatiblePlaybackInstrumentedTest {
 
     private fun awaitPositionPast(targetMs: Long): Long {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        var position = 0L
         while (System.nanoTime() < deadline) {
-            onMain { position = player.currentPosition }
-            if (position >= targetMs) return position
+            position().let { if (it >= targetMs) return it }
             Thread.sleep(50)
         }
-        throw AssertionError("播放停在 $position ms，没有到 $targetMs ms")
+        throw AssertionError("播放停在 ${position()} ms，没有到 $targetMs ms")
+    }
+
+    private fun position(): Long {
+        var position = 0L
+        onMain { position = player.currentPosition }
+        return position
     }
 
     private fun onMain(block: () -> Unit) = instrumentation.runOnMainSync(block)

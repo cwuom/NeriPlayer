@@ -121,7 +121,7 @@
     <string name="settings_playback_high_resolution_output">เอาต์พุตความละเอียดสูง 32 บิต</string>
     <string name="settings_playback_high_resolution_output_desc">แม่นยำขึ้นเมื่อไม่ใช้เอฟเฟกต์ ต้องรีสตาร์ท</string>
     <string name="settings_compatible_playback">โหมดเล่นแบบเข้ากันได้</string>
-    <string name="settings_compatible_playback_desc">ถอดรหัสเพลงในแอปแทนการใช้ตัวถอดรหัสของโทรศัพท์ ลองเปิดเมื่อไม่มีเสียง อาจใช้แบตเตอรี่เพิ่มขึ้นเล็กน้อย</string>
+    <string name="settings_compatible_playback_desc">ถอดรหัสรูปแบบเสียงทั่วไปในแอปแทนการใช้ตัวถอดรหัสของโทรศัพท์ ลองเปิดเมื่อไม่มีเสียง อาจใช้แบตเตอรี่เพิ่มขึ้นเล็กน้อย</string>
     <string name="settings_playback_volume_balance">สมดุลแชนเนล</string>
     <string name="settings_playback_volume_balance_desc">ปรับสมดุลแชนเนลซ้ายและขวา</string>
     <string name="settings_playback_volume_balance_center">ปัจจุบัน: กึ่งกลาง</string>
