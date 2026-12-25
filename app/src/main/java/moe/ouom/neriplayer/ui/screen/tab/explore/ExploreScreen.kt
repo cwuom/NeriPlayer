@@ -1021,7 +1021,8 @@ fun ExploreScreen(
                                             val songListIndex =
                                                 searchSongIndexByKey[song.stableKey()] ?: index
                                             val isFavoriteSong = favoriteSongLookup.contains(song)
-                                            SongRow(
+                                            ExploreSearchSongRow(
+                                                biliMeta = item.biliMeta,
                                                 state = ExploreSongRowState(
                                                     index = index + 1,
                                                     song = song,

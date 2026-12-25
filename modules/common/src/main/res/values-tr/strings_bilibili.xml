@@ -6,4 +6,5 @@
     <string name="settings_bili_cc_subtitle_language_desc">Bunu Diğer seçenekler\'den de değiştirebilirsiniz</string>
     <string name="settings_bili_cc_subtitle_ai_only">Yedek olarak yapay zeka altyazısı</string>
     <string name="settings_bili_cc_subtitle_ai_only_desc">Başka altyazı yoksa otomatik oluşturulanları kullanır</string>
+    <string name="bili_danmaku_count">%1$s kayan yorum</string>
 </resources>

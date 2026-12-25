@@ -15,7 +15,7 @@ class BiliClientExploreSearchTest {
             json(
                 """
                 {"code":0,"data":{"page":2,"numPages":3,"result":[
-                  {"type":"video","aid":170001,"title":"<em>Mili</em> &amp; Co","author":"<em>UP</em>"},
+                  {"type":"video","aid":170001,"title":"<em>Mili</em> &amp; Co","author":"<em>UP</em>","play":31000,"video_review":2},
                   {"type":"video","aid":0,"title":"missing identity"},
                   {"type":"video","aid":9,"title":null}
                 ]}}
@@ -36,6 +36,8 @@ class BiliClientExploreSearchTest {
         assertEquals("Mili & Co", song.titlePlain)
         assertEquals("UP", song.author)
         assertEquals("BV17x411w7KC", song.bvid)
+        assertEquals(31000L, song.play)
+        assertEquals(2L, song.danmaku)
         assertEquals(music, video)
     }
 

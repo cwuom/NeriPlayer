@@ -445,9 +445,9 @@ internal class ExploreSongRowActions(
 )
 
 @Composable
-private fun SongRowMoreButton(state: ExploreSongRowState, actions: ExploreSongRowActions) {
+internal fun SongRowMoreButton(state: ExploreSongRowState, actions: ExploreSongRowActions, modifier: Modifier = Modifier) {
     var showMoreMenu by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier) {
         HapticIconButton(onClick = { showMoreMenu = true }) {
             Icon(
                 imageVector = Icons.Filled.MoreVert,

@@ -102,7 +102,7 @@ internal fun isPredefinedEffectSupportUsable(support: Int?): Boolean =
     support == Vibrator.VIBRATION_EFFECT_SUPPORT_YES ||
         support == Vibrator.VIBRATION_EFFECT_SUPPORT_UNKNOWN
 
-private fun hapticClick(
+internal fun hapticClick(
     context: Context,
     effect: HapticFeedbackEffect,
     onClick: () -> Unit
