@@ -114,10 +114,12 @@ class NeteaseFavoriteSync(
         val current = resolveSnapshotForWrite(target, expectedAccount)
         val repository = if (target == FavoriteTarget.BOTH) requireLocalFavorites() else null
         val shared = repository?.let { settings.sharedNeteaseFavoriteIds(current.account) }
-        if (repository != null && shared != null && !like && id in localSongs(repository)) {
-            settings.setSharedNeteaseFavoriteIds(current.account, shared + id)
+        // 取消前先记为两边共有：中途意外退出时，下次同步会接着移除本地收藏
+        val before = shared?.takeIf { !like && repository != null && id in localSongs(repository) }
+        if (before != null) settings.setSharedNeteaseFavoriteIds(current.account, before + id)
+        if ((id in current.visibleIds) != like) {
+            publish(restoringShared(current.account, before) { writeLiked(current, id, like) })
         }
-        if ((id in current.visibleIds) != like) publish(writeLiked(current, id, like))
         skippedRequests = skippedRequests?.let {
             it.copy(requests = it.requests.withoutRequestsIn(it.requests.requestsFor(setOf(id))))
         }
@@ -133,8 +135,16 @@ class NeteaseFavoriteSync(
         NeteaseFavoriteWriteResult.Saved
     }
 
+    /** [write] 失败时恢复 [shared]，否则下次同步读不到这首歌时会删掉没能取消的本地收藏 */
+    private suspend fun <T> restoringShared(account: Long, shared: Set<Long>?, write: suspend () -> T): T = try {
+        write()
+    } catch (error: Exception) {
+        if (shared != null) withContext(NonCancellable) { settings.setSharedNeteaseFavoriteIds(account, shared) }
+        throw error
+    }
+
     private suspend fun writeLiked(current: Snapshot, id: Long, like: Boolean): Snapshot {
-        val unconfirmed = like && likeSong(client(), current.session, id)
+        val unconfirmed = like && likeSong(client(), current.session, id) && !isListedByNetease(current, id)
         if (!like) current.session.setLiked(id, false)
         fun Set<Long>.withSong(included: Boolean) = if (included) this + id else this - id
         acceptedSongs[current.account] = acceptedIds(current.account).withSong(unconfirmed)
@@ -142,6 +152,14 @@ class NeteaseFavoriteSync(
             ids = current.ids.withSong(like && !unconfirmed),
             pending = current.pending.withSong(unconfirmed)
         )
+    }
+
+    /** 歌曲已经加进歌单，读取失败不算收藏失败，留给之后的同步确认 */
+    private fun isListedByNetease(current: Snapshot, id: Long): Boolean = try {
+        id in current.session.likedIds(current.account)
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "Could not read the added favorite back: song=$id", error)
+        false
     }
 
     private suspend fun <T> perform(onFailure: (Exception) -> T, action: suspend () -> T): T = withContext(Dispatchers.IO) {
@@ -171,7 +189,7 @@ class NeteaseFavoriteSync(
     private suspend fun synchronize(target: FavoriteTarget, retrySkipped: Boolean): NeteaseFavoriteSyncResult.Synced {
         val current = loadSnapshot()
         if (target == FavoriteTarget.BOTH) return reconcile(current, retrySkipped)
-        takeConfirmed(current)
+        forgetConfirmed(current)
         return NeteaseFavoriteSyncResult.Synced()
     }
 
@@ -201,7 +219,7 @@ class NeteaseFavoriteSync(
         val local = localSongs(repository)
         val shared = settings.sharedNeteaseFavoriteIds(current.account).toMutableSet()
         // 已接受的歌曲在云端出现后算两边共有，这样期间在本地取消的收藏才会同步到网易云
-        shared += takeConfirmed(current)
+        shared += acceptedIds(current.account) intersect current.ids
         val planned = planNeteaseFavoriteChanges(local.keys, current.ids, shared)
         val ignored = skippedRequests?.takeIf { !retrySkipped && it.account == current.account }?.requests
         val changes = if (ignored == null) planned else planned.withoutRequestsIn(ignored)
@@ -256,6 +274,8 @@ class NeteaseFavoriteSync(
                     publish(current.copy(ids = remote.toSet(), pending = pending))
                     val confirmed = (shared intersect (localIds + remote)) + (localIds intersect remote)
                     settings.setSharedNeteaseFavoriteIds(current.account, confirmed)
+                    // 共有关系保存后才能忘掉：中途换账号时留着它们，换回来还能继续取消
+                    forgetConfirmed(current)
                 }
             }
         }
@@ -297,10 +317,8 @@ class NeteaseFavoriteSync(
 
     private fun acceptedIds(account: Long): Set<Long> = acceptedSongs[account].orEmpty()
 
-    /** 取出待确认歌曲里这次已经在云端读到的，之后不再等待它们 */
-    private fun takeConfirmed(current: Snapshot): Set<Long> {
-        val accepted = acceptedIds(current.account)
-        acceptedSongs[current.account] = accepted - current.ids
-        return accepted intersect current.ids
+    /** 不再等待这次已经在云端读到的歌曲 */
+    private fun forgetConfirmed(current: Snapshot) {
+        acceptedSongs[current.account] = acceptedIds(current.account) - current.ids
     }
 }
