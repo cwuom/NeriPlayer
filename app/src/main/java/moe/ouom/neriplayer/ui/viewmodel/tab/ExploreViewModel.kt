@@ -432,6 +432,7 @@ class ExploreViewModel @JvmOverloads constructor(
     private var highQualityLoadCookies: Map<String, String>? = null
     private var searchJob: Job? = null
     private var searchMoreJob: Job? = null
+    private var highQualityInterrupted = false
     private val modSearchWords = ModSearchWords { source, query -> AppContainer.mods.lists.query(source, query) }
     private var ytMusicPlaylistsJob: Job? = null
     private var ytMusicPlaylistsPending = false
@@ -470,6 +471,7 @@ class ExploreViewModel @JvmOverloads constructor(
                 loadHighQuality()
             }
         }
+        viewModelScope.launch { localOnlyModeFlow().collect(::onLocalOnlyChanged) }
         viewModelScope.launch {
             youtubeEnabledFlow().collect { enabled ->
                 youtubeEnabled = enabled
@@ -477,6 +479,19 @@ class ExploreViewModel @JvmOverloads constructor(
                     disableYouTubeSource()
                 }
             }
+        }
+    }
+
+    /** 探索页收起时停下正在进行的请求，被打断的歌单等它回来再取 */
+    private fun onLocalOnlyChanged(localOnly: Boolean) {
+        if (localOnly) {
+            highQualityInterrupted = _uiState.value.loading
+            highQualityLoadJob?.cancel()
+            _uiState.value = _uiState.value.copy(loading = false)
+            if (searchJob?.isActive == true || searchMoreJob?.isActive == true) clearSearch()
+        } else if (highQualityInterrupted) {
+            highQualityInterrupted = false
+            loadHighQuality()
         }
     }
 

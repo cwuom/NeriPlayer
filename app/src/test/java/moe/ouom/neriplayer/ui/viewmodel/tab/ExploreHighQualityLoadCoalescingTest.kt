@@ -132,6 +132,25 @@ class ExploreHighQualityLoadCoalescingTest {
     }
 
     @Test
+    fun `hiding Explore stops the running request and showing it again starts over`(): Unit = runBlocking {
+        val vm = createViewModel()
+        val interrupted = nextRequest()
+        val job = checkNotNull(vm.highQualityLoadJobForTest())
+
+        localOnly.value = true
+        withTimeout(5_000L) { vm.uiState.first { !it.loading } }
+        assertTrue(job.isCancelled)
+        interrupted.complete(101L)
+        job.join()
+        assertTrue(vm.uiState.value.playlists.isEmpty())
+        assertTrue(startedRequests.isEmpty())
+
+        localOnly.value = false
+        nextRequest().complete(202L)
+        loadedState(vm, 202L)
+    }
+
+    @Test
     fun `same category entry requests retain the running response without cancelling or restarting it`(): Unit = runBlocking {
         val vm = createViewModel()
         val original = nextRequest()
