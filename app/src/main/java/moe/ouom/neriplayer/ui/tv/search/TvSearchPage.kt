@@ -236,7 +236,7 @@ private fun rememberTvServerSearch(query: String, attempt: Int, offlineMode: Boo
         songs = songs,
         searching = ui.accountsLoading || ui.sections.any { it.loading },
         error = (ui.accountsError ?: ui.sections.firstNotNullOfOrNull { it.error })?.let { UiText.Resource(it) },
-        more = ui.sections.more(offlineMode, vm::loadMore),
+        more = ui.sections.more(offlineMode, vm::loadMore, vm::retry),
         offline = offlineMode
     )
 }

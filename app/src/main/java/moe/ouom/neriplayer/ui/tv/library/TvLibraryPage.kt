@@ -81,6 +81,10 @@ internal fun tvLibraryTabs(youtubeEnabled: Boolean, serverEnabled: Boolean, inte
         platforms.filter { it != TvLibraryTab.YouTube || youtubeEnabled } + listOfNotNull(TvLibraryTab.Server.takeIf { serverEnabled })
 }
 
+/** 这里不画模组自己的页面，音源自己列得出歌单的才占一个分类 */
+internal fun tvModSections(mods: List<ModSourceEntry>): List<TvLibrarySection> =
+    mods.filter { it.answers("playlists") }.map { TvLibrarySection("mod:${it.id}", mod = it) }
+
 /** 分类里的一项：内置的，或者某个模组音源 */
 @Immutable
 internal data class TvLibrarySection(val key: String, val tab: TvLibraryTab? = null, val mod: ModSourceEntry? = null) {
@@ -112,7 +116,7 @@ internal fun TvLibraryPage() {
     val mods = rememberModSources("playlists").orEmpty()
     val tabs = remember(youtubeEnabled, serverEnabled, international, mods) {
         tvLibraryTabs(youtubeEnabled, serverEnabled, international).map { TvLibrarySection(it.name, tab = it) } +
-            mods.map { TvLibrarySection("mod:${it.id}", mod = it) }
+            tvModSections(mods)
     }
     var wanted by rememberSaveable { mutableStateOf(TvLibraryTab.Playlists.name) }
     val selected = tabs.firstOrNull { it.key == wanted } ?: tabs.first()

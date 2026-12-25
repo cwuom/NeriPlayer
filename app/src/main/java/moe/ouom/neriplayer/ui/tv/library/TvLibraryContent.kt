@@ -162,7 +162,7 @@ private fun rememberTvServerAlbums(offlineMode: Boolean): TvLibraryContent {
         loading = ui.accountsLoading || sections.any { it.loading },
         error = (ui.accountsError ?: sections.firstNotNullOfOrNull { it.error })?.let { stringResource(it) },
         retry = vm::retry,
-        more = sections.more(offlineMode, vm::loadMore)
+        more = sections.more(offlineMode, vm::loadMore, vm::retry)
     )
 }
 
@@ -180,14 +180,20 @@ private fun rememberTvModPlaylists(source: ModSourceEntry): TvLibraryContent {
     )
 }
 
-/** 几台服务器一起翻页，还有下一页的才去取。有一台还取得到就接着翻，剩下的全都没取到才算失败 */
-internal fun List<ServerExploreSection>.more(offlineMode: Boolean, loadMore: (serverId: String) -> Unit): TvMore {
-    val waiting = filter { it.page.hasMore }
+/**
+ * 几台服务器一起翻页，还有下一页的才去取，坏掉的那台不会拖住别的
+ *
+ * 别的都取完以后，没取到的才算失败，一页都没取到过的也在内。这时按重试只找它们，断在哪一页就从哪一页接着取
+ */
+internal fun List<ServerExploreSection>.more(
+    offlineMode: Boolean, loadMore: (serverId: String) -> Unit, retry: (serverId: String) -> Unit
+): TvMore {
+    val (failed, working) = filter { it.page.hasMore || it.error != null }.partition { it.error != null }
     return TvMore(
-        available = !offlineMode && waiting.isNotEmpty(),
+        available = !offlineMode && (working.isNotEmpty() || failed.isNotEmpty()),
         loading = any { it.loading },
-        load = { waiting.forEach { loadMore(it.profile.id) } },
-        error = waiting.firstOrNull()?.error?.takeIf { waiting.all { it.error != null } }?.let { UiText.Resource(it) }
+        load = { if (working.isNotEmpty()) working.forEach { loadMore(it.profile.id) } else failed.forEach { retry(it.profile.id) } },
+        error = failed.firstOrNull()?.error?.takeIf { working.isEmpty() }?.let { UiText.Resource(it) }
     )
 }
 
