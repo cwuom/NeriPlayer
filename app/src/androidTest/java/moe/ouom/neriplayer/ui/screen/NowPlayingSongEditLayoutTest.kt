@@ -328,6 +328,8 @@ class NowPlayingSongEditLayoutTest {
                         object : NestedScrollConnection {
                             override fun onPostScroll(consumed: Offset, available: Offset,
                                 source: NestedScrollSource): Offset {
+                                // 和真实的 ModalBottomSheet 一样只跟手指走，惯性剩下的位移它不理会
+                                if (source != NestedScrollSource.UserInput) return Offset.Zero
                                 if (available.y != 0f) parentMotionCount++
                                 return available
                             }

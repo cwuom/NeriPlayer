@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.SheetState
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -31,6 +36,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** 防误拖只该拦住手指拖出来的位移；惯性滑到头就要停，否则列表会一直算在滚动 */
+@OptIn(ExperimentalMaterial3Api::class)
 @RunWith(AndroidJUnit4::class)
 class BottomSheetScrollGuardFlingTest {
 
@@ -64,6 +70,31 @@ class BottomSheetScrollGuardFlingTest {
         assertEquals(0f, flungIntoSheet, 0f)
     }
 
+    @Test
+    fun `a real sheet does not move while the list flings past its ends`() {
+        lateinit var sheet: SheetState
+        composeRule.setContent {
+            sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(onDismissRequest = {}, sheetState = sheet) { GuardedList() }
+        }
+        composeRule.waitForIdle()
+        val resting = sheet.requireOffset()
+
+        listOf<TouchInjectionScope.() -> Unit>(
+            { swipeUp(durationMillis = 60) }, { swipeDown(durationMillis = 60) }, { swipeDown(durationMillis = 60) }
+        ).forEach { swipe ->
+            composeRule.mainClock.autoAdvance = false
+            composeRule.onNodeWithTag(List).performTouchInput(swipe)
+            repeat(SettleFrames) {
+                composeRule.mainClock.advanceTimeByFrame()
+                assertEquals("列表滑过头时弹窗不能跟着动", resting, sheet.requireOffset(), 0f)
+            }
+            composeRule.mainClock.autoAdvance = true
+            composeRule.waitForIdle()
+        }
+        assertTrue(sheet.isVisible)
+    }
+
     private fun flingTo(end: () -> Int, swipe: TouchInjectionScope.() -> Unit) {
         composeRule.mainClock.autoAdvance = false
         composeRule.onNodeWithTag(List).performTouchInput(swipe)
@@ -91,16 +122,20 @@ class BottomSheetScrollGuardFlingTest {
             }
         }
         composeRule.setContent {
-            Box(Modifier.nestedScroll(sheet)) {
-                Column(Modifier.height(400.dp).testTag(List).bottomSheetScrollGuard().verticalScroll(scroll)) {
-                    Spacer(Modifier.fillMaxWidth().height(1200.dp))
-                }
-            }
+            Box(Modifier.nestedScroll(sheet)) { GuardedList() }
         }
         composeRule.waitForIdle()
     }
 
+    @Composable
+    private fun GuardedList() {
+        Column(Modifier.height(400.dp).testTag(List).bottomSheetScrollGuard().verticalScroll(scroll)) {
+            Spacer(Modifier.fillMaxWidth().height(1200.dp))
+        }
+    }
+
     private companion object {
         const val List = "list"
+        const val SettleFrames = 90
     }
 }
