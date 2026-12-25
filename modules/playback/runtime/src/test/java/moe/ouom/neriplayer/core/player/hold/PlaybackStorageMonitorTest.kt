@@ -22,6 +22,7 @@ class PlaybackStorageMonitorTest {
 
     @Test
     fun `card broadcasts reach the player only while it listens`() {
+        shadowOf(application).grantPermissions("${application.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION")
         send(Intent.ACTION_MEDIA_EJECT)
         monitor.start()
         monitor.start()

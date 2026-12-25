@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowEnvironment
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28, 36], manifest = Config.NONE)
+@Config(sdk = [28, 35], manifest = Config.NONE)
 class LocalSongVolumeTest {
     private val context = ApplicationProvider.getApplicationContext<Application>()
 
