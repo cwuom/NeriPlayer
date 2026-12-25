@@ -36,9 +36,11 @@ import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SONG_ALREADY_LIK
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobbleIdentity
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseDesktopLikeRequest
 import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseDesktopLikeRefused
+import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseLikeAnswered
 import moe.ouom.neriplayer.common.json.JsonUtil.jsonQuote
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
+import moe.ouom.neriplayer.network.http.isConnectionNeverMade
 import moe.ouom.neriplayer.network.http.isTransientHttp2StreamReset
 import moe.ouom.neriplayer.common.io.readBytesLimited
 import kotlinx.coroutines.Dispatchers
@@ -1038,17 +1040,32 @@ class NeteaseClient internal constructor(
 
     internal fun createSongLiker(once: Boolean = false): (Long) -> String {
         val session = sessionStore.currentSession()
+        // 发出去却没拿到答复的歌曲可能已经写进去了，再试时不能走网页端
+        val answered = mutableMapOf<Long, Boolean>()
         return { songId ->
             if (!session.hasLogin() || sessionStore.currentSession() !== session) {
                 "{\"code\":301}"
             } else {
-                requestSongLike(session, buildSongLikeParams(songId), once)
+                val webAllowed = answered[songId] != false
+                answered[songId] = false
+                requestSongLike(session, buildSongLikeParams(songId), once, webAllowed).also {
+                    answered[songId] = isNeteaseLikeAnswered(it)
+                }
             }
         }
     }
 
-    /** 先走桌面端接口，它不认时再用原来的网页端接口，结果不会比只有网页端时差 */
-    private fun requestSongLike(session: NeteaseRequestSession, params: Map<String, Any>, once: Boolean): String {
+    /**
+     * 先走桌面端接口，它不认或连不上时再用原来的网页端接口。
+     * 已经喜欢过的歌曲在桌面端再发一次只会回 502，在网页端被拒绝却会一起取消，所以可能写进去过的歌曲
+     * 要把 [webAllowed] 设为 false。
+     */
+    private fun requestSongLike(
+        session: NeteaseRequestSession,
+        params: Map<String, Any>,
+        once: Boolean,
+        webAllowed: Boolean = true
+    ): String {
         val identity = NeteaseScrobbleIdentity(
             musicU = session.persistedCookiesSnapshot()["MUSIC_U"].orEmpty(),
             sessionCookies = session.requestCookiesForUrl(neteaseMainUrl),
@@ -1059,11 +1076,18 @@ class NeteaseClient internal constructor(
         // Cookie 是手工放进请求头的，跟着重定向走会把登录凭据带到别的地址
         val client = (if (once) session.onceClient else session.okHttpClient).newBuilder()
             .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
-        val response = client.newCall(request).execute().use { answer ->
-            if (isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
+        val response = try {
+            client.newCall(request).execute().use { answer ->
+                if (webAllowed && isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
+            }
+        } catch (error: IOException) {
+            if (!webAllowed || !error.isConnectionNeverMade()) throw error
+            null
         }
-        if (response != null && !isNeteaseDesktopLikeRefused(response)) return response
-        NPLogger.i("NERI-NeteaseClient", "Desktop like refused, trying the web endpoint")
+        if (response != null && !(webAllowed && isNeteaseDesktopLikeRefused(response))) return response
+        // 等待期间可能换了账号，不能再往原来的账号写一次
+        check(sessionStore.currentSession() === session) { "NetEase account changed" }
+        NPLogger.i("NERI-NeteaseClient", "Desktop like not accepted, trying the web endpoint")
         return requestFavoriteEndpoint(session, "/radio/like", params, once)
     }
 

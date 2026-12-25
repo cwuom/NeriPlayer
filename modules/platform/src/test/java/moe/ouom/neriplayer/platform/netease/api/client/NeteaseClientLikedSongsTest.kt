@@ -244,6 +244,34 @@ class NeteaseClientLikedSongsTest {
     }
 
     @Test
+    fun `a song whose like got no clear answer stays away from the web endpoint`() {
+        val refused = """{"code":524}"""
+        val cases = listOf(
+            "invalid" to listOf("/eapi/radio/like", "/eapi/radio/like"),
+            null to listOf("/eapi/radio/like", "/eapi/radio/like"),
+            """{"code":405}""" to listOf("/eapi/radio/like", "/eapi/radio/like", "/weapi/radio/like")
+        )
+        for ((first, expected) in cases) {
+            val client = NeteaseClient { error("Comment token is outside this test") }
+            client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+            val account = client.sessionStoreForTest().currentSession()
+            val paths = mutableListOf<String>()
+            account.setOkHttpClientForTest(account.okHttpClient.newBuilder().addInterceptor { chain ->
+                paths += chain.request().url.encodedPath
+                val answer = if (paths.size > 1) refused else first ?: throw IOException("timeout")
+                Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                    .body(answer.toResponseBody("application/json".toMediaType())).build()
+            }.build())
+            val likeSong = client.createSongLiker()
+
+            runCatching { likeSong(42L) }
+
+            assertEquals(refused, likeSong(42L))
+            assertEquals("$first", expected, paths)
+        }
+    }
+
+    @Test
     fun `changes that must not happen twice are sent without a second try`() {
         val client = NeteaseClient { error("Comment token is outside this test") }
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))

@@ -52,6 +52,12 @@ internal fun buildNeteaseDesktopLikeRequest(
  * 已经喜欢过（502）的和看不懂的回应都不能再试：歌曲可能已经写进去了，网页端拒绝时会把它一起取消。
  */
 internal fun isNeteaseDesktopLikeRefused(response: String): Boolean =
-    runCatching { JSONObject(response).optInt("code") }.getOrDefault(0) in DESKTOP_LIKE_REFUSED_CODES
+    likeAnswerCode(response) in DESKTOP_LIKE_REFUSED_CODES
 
 internal fun isNeteaseDesktopLikeRefused(httpCode: Int): Boolean = httpCode in DESKTOP_LIKE_REFUSED_HTTP_CODES
+
+/** 网易云给了明确的答复，不管接受还是拒绝 */
+internal fun isNeteaseLikeAnswered(response: String): Boolean = likeAnswerCode(response) != 0
+
+private fun likeAnswerCode(response: String): Int =
+    runCatching { JSONObject(response).optInt("code") }.getOrDefault(0)

@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.platform.library
 
 import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
@@ -22,6 +25,7 @@ class NeteaseSongLikeTest {
     private val answers = mutableMapOf(like to needsVerification, webLike to needsVerification, add to """{"code":200}""")
     private val requests = mutableListOf<String>()
     private var likeStatus = 200
+    private var whileLiking: () -> Unit = {}
     private var whileAdding: () -> Unit = {}
     private var tokenCalls = 0
     private var token: () -> String = { "test-check-token" }
@@ -63,6 +67,37 @@ class NeteaseSongLikeTest {
             like(4L)
             assertEquals("$status", listOf(like, webLike), requests)
         }
+    }
+
+    @Test
+    fun `the web endpoint takes over when the desktop one cannot be reached`() = runBlocking {
+        answers[webLike] = """{"code":200}"""
+        for (unreachable in listOf(UnknownHostException("interface.music.163.com"), ConnectException("refused"))) {
+            requests.clear()
+            whileLiking = { throw unreachable }
+
+            like(4L)
+            assertEquals("$unreachable", listOf(like, webLike), requests)
+        }
+    }
+
+    @Test
+    fun `a like that broke off on the way is not sent to the web endpoint`() {
+        val reconnectFailed = ConnectException("refused").apply { addSuppressed(IOException("stream was reset")) }
+        for (brokenOff in listOf(SocketTimeoutException("timeout"), reconnectFailed)) {
+            whileLiking = { throw brokenOff }
+
+            assertThrows(IOException::class.java) { runBlocking { like(4L) } }
+        }
+        assertEquals(List(2) { like }, requests)
+    }
+
+    @Test
+    fun `a refused like is not sent to the web endpoint after the account changed`() {
+        whileLiking = { signIn(client, "other-account") }
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { like(4L) } }
+        assertEquals("the old account must not be changed", listOf(like), requests)
     }
 
     @Test
@@ -169,6 +204,7 @@ class NeteaseSongLikeTest {
         session.setOkHttpClientForTest(session.okHttpClient.newBuilder().addInterceptor { chain ->
             val path = chain.request().url.encodedPath
             requests += path
+            if (path == like) whileLiking()
             if (path == add) whileAdding()
             Response.Builder()
                 .request(chain.request())
