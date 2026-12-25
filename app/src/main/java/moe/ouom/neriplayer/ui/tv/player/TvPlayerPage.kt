@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.tv.player
 
 import android.os.SystemClock
+import android.view.KeyEvent as AndroidKeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
@@ -136,7 +137,7 @@ internal class TvControlsVisibility(private val now: () -> Long = SystemClock::u
         private set
 
     fun onKey(event: KeyEvent): Boolean {
-        if (event.key == Key.Back || event.key == Key.Escape || event.nativeKeyEvent.isMediaSessionKey()) return false
+        if (event.key == Key.Back || event.key == Key.Escape || event.nativeKeyEvent.keyCode in SoundKeys) return false
         val waking = !shown
         if (event.type == KeyEventType.KeyDown) lastKeyAt = now()
         // 按下时叫醒按钮，抬起时 shown 已经变回来，不会再吃掉一次
@@ -144,8 +145,22 @@ internal class TvControlsVisibility(private val now: () -> Long = SystemClock::u
     }
 }
 
-private fun android.view.KeyEvent.isMediaSessionKey(): Boolean =
-    android.view.KeyEvent.isMediaSessionKey(keyCode) || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_UP || keyCode == android.view.KeyEvent.KEYCODE_VOLUME_DOWN
+/** 播放和音量键不叫醒按钮。系统自带的判断要安卓 12 才能用，更老的电视上调用会闪退 */
+internal val SoundKeys = setOf(
+    AndroidKeyEvent.KEYCODE_MEDIA_PLAY,
+    AndroidKeyEvent.KEYCODE_MEDIA_PAUSE,
+    AndroidKeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+    AndroidKeyEvent.KEYCODE_HEADSETHOOK,
+    AndroidKeyEvent.KEYCODE_MEDIA_STOP,
+    AndroidKeyEvent.KEYCODE_MEDIA_NEXT,
+    AndroidKeyEvent.KEYCODE_MEDIA_PREVIOUS,
+    AndroidKeyEvent.KEYCODE_MEDIA_REWIND,
+    AndroidKeyEvent.KEYCODE_MEDIA_RECORD,
+    AndroidKeyEvent.KEYCODE_MEDIA_FAST_FORWARD,
+    AndroidKeyEvent.KEYCODE_VOLUME_UP,
+    AndroidKeyEvent.KEYCODE_VOLUME_DOWN,
+    AndroidKeyEvent.KEYCODE_VOLUME_MUTE
+)
 
 /** 封面先缩小再模糊，铺满屏幕也不用实时算 */
 @Composable

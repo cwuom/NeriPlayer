@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.tv.component
 
 import android.view.inputmethod.EditorInfo
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -127,7 +128,7 @@ internal fun TvSteadyFrame(modifier: Modifier, content: @Composable (IntSize) ->
         // 宽度变了说明是转屏或分屏，不是键盘引起的
         val held = frame.size?.takeIf { steady && it.width == now.width }
         val size = held ?: now
-        BoxWithConstraints(
+        Box(
             Modifier.layout { measurable, _ ->
                 val body = measurable.measure(Constraints.fixed(size.width, size.height))
                 layout(now.width, now.height) { placeSteady(body, frame, held != null) }

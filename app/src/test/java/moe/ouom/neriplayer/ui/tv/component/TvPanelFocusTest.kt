@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
 @RunWith(AndroidJUnit4::class)
-@Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land")
+@Config(application = Application::class, sdk = [28, 35], qualifiers = "w960dp-h540dp-land")
 class TvPanelFocusTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()

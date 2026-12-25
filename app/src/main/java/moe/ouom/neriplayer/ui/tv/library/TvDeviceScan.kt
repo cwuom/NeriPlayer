@@ -16,6 +16,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -42,6 +43,7 @@ internal class TvDeviceScan(val running: Boolean, val found: Int, val start: () 
 @Composable
 internal fun rememberTvDeviceScan(viewModel: LocalAudioImportViewModel = viewModel()): TvDeviceScan {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val preview by viewModel.previewState.collectAsStateWithLifecycle()
     var importing by rememberSaveable { mutableStateOf(false) }
     val scope = rememberStorageSafeScope()
@@ -52,7 +54,7 @@ internal fun rememberTvDeviceScan(viewModel: LocalAudioImportViewModel = viewMod
             if (!result.completed || result.songs.isEmpty()) {
                 importing = false
                 viewModel.clearPreview()
-                if (result.completed) AppFeedback.showToast(context, context.getString(AppR.string.tv_scan_none))
+                if (result.completed) AppFeedback.showToast(context, resources.getString(AppR.string.tv_scan_none))
                 return@scan
             }
             scope.launch {
@@ -69,7 +71,7 @@ internal fun rememberTvDeviceScan(viewModel: LocalAudioImportViewModel = viewMod
     }
 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) scan() else AppFeedback.showToast(context, context.getString(CoreCommonR.string.download_scan_permission_required))
+        if (granted) scan() else AppFeedback.showToast(context, resources.getString(CoreCommonR.string.download_scan_permission_required))
     }
     return TvDeviceScan(
         running = importing,
