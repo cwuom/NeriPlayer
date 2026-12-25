@@ -8,9 +8,17 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.local.library.isFileOpenOnVolume
 import moe.ouom.neriplayer.data.local.library.isStorageVolumeMounted
+import moe.ouom.neriplayer.data.local.library.isStorageVolumeNamed
+import moe.ouom.neriplayer.data.local.library.mediaStoreVolumeName
 import moe.ouom.neriplayer.data.model.SongItem
 
 internal object PlayerManagerStorageHoldPort : PlaybackStorageHoldPort {
+    private val playingVolume = PlayingSongVolume { url ->
+        withContext(Dispatchers.IO) { mediaStoreVolumeName(PlayerManager.application, url) }
+    }
+
+    suspend fun followPlayingSong() = playingVolume.follow(PlayerManager.currentMedia.mediaUrl)
+
     override val currentSong: SongItem? get() = PlayerManager.currentSongFlow.value
 
     /** 切歌解析途中这里还是上一首的地址，不能当成现在这首的 */
@@ -21,7 +29,9 @@ internal object PlayerManagerStorageHoldPort : PlaybackStorageHoldPort {
 
     override fun isVolumeMounted(root: String): Boolean = isStorageVolumeMounted(PlayerManager.application, root)
 
-    override fun isOpenOnVolume(song: SongItem, volumeRoot: String): Boolean = isFileOpenOnVolume(volumeRoot, song.localFileName)
+    override fun isPlayingFromVolume(song: SongItem, volumeRoot: String): Boolean =
+        playingVolume.nameOf(playingUrl)?.let { isStorageVolumeNamed(volumeRoot, it) }
+            ?: isFileOpenOnVolume(volumeRoot, song.localFileName)
 
     override suspend fun isSourceReadable(song: SongItem): Boolean {
         val playing = playingUrl

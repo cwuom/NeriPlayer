@@ -38,8 +38,8 @@ internal interface PlaybackStorageHoldPort {
     val playingUrl: String?
     val queue: List<SongItem>
     fun isVolumeMounted(root: String): Boolean
-    /** 看不出 [song] 的路径时，看它的文件是不是正从 [volumeRoot] 打开着 */
-    fun isOpenOnVolume(song: SongItem, volumeRoot: String): Boolean
+    /** 看不出 [song] 的路径时，正在放的文件是不是在 [volumeRoot] 上 */
+    fun isPlayingFromVolume(song: SongItem, volumeRoot: String): Boolean
     suspend fun isSourceReadable(song: SongItem): Boolean
     /** 暂停时播放器仍占着文件，交还它，之后点播放从 [positionMs] 继续 */
     fun rememberPosition(song: SongItem, positionMs: Long)
@@ -140,7 +140,7 @@ internal class PlaybackStorageHold(
 
     private fun isSourceInside(song: SongItem, volumeRoot: String): Boolean {
         if (isPlayingOnline()) return false
-        val path = sourcePath(song) ?: return port.isOpenOnVolume(song, volumeRoot)
+        val path = sourcePath(song) ?: return port.isPlayingFromVolume(song, volumeRoot)
         return isPathInside(path, volumeRoot)
     }
 

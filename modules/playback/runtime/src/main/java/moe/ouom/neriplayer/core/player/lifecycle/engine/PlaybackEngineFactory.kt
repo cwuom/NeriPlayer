@@ -66,6 +66,7 @@ internal class PlaybackEngineFactory(
         attachPlaybackAudioOutput(routeMonitor)
         attachSystemMixedPlaybackGuard(app)
         runtimeSession.startStorageMonitor(PlaybackStorageMonitor(app, port::onStorageVolumeEvent))
+        runtimeSession.mainScope.launch { port.followPlayingSongVolume() }
         nowPlaying.publishPlayWhenReady(engine.player.playWhenReady)
         nowPlaying.publishPlayerPlaybackState(engine.player.playbackState)
         audioOffload.observeAudioOffloadPreferences()
@@ -182,4 +183,5 @@ internal fun shouldEnableFloatPlaybackOutput(highResolutionOutput: Boolean, usbE
 internal interface PlaybackEngineFactoryPort {
     fun createPlaybackPlayerListener(): PlaybackPlayerListener
     fun onStorageVolumeEvent(event: StorageVolumeEvent)
+    suspend fun followPlayingSongVolume()
 }

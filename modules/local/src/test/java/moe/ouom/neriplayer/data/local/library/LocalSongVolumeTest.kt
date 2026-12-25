@@ -1,7 +1,14 @@
 package moe.ouom.neriplayer.data.local.library
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Build
 import android.os.Environment
+import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import java.io.File
 import java.nio.file.Files
@@ -13,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowEnvironment
@@ -77,6 +85,29 @@ class LocalSongVolumeTest {
         assertTrue(isFileOpenOnVolume("$CARD/", null, open))
         assertFalse("another file on the card", isFileOpenOnVolume(CARD, "a.mp3", open))
         assertFalse("another volume", isFileOpenOnVolume("/storage/ABCD-1234", "b.mp3", open))
+        assertTrue(isFileOpenOnVolume(CARD, "c.mp3", listOf("/mnt/user/0/1234-5678/c.mp3")))
+        assertTrue("a drive outside /storage", isFileOpenOnVolume("/mnt/usb_storage/USB_DISK1", "c.mp3", listOf("/mnt/usb_storage/USB_DISK1/c.mp3")))
+        assertFalse(
+            "a folder named like the card",
+            isFileOpenOnVolume(CARD, "b.mp3", listOf("/storage/emulated/0/Music/1234-5678/b.mp3", "/mnt/user/0/emulated/0/1234-5678/b.mp3"))
+        )
+    }
+
+    @Test
+    fun `the media library names the volume of its songs`() {
+        val provider = Robolectric.setupContentProvider(MediaLibrary::class.java, MediaStore.AUTHORITY)
+        val song = "content://media/external/audio/media/7"
+        // Android 10 起才有这一列，更早的系统能直接看到文件路径
+        val expected = "1234-5678".takeIf { Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q }
+        assertEquals(expected, mediaStoreVolumeName(context, song))
+        assertNull(mediaStoreVolumeName(context, documentUri("Neri%2Fb.mp3")))
+        assertNull(mediaStoreVolumeName(context, "$CARD/a.mp3"))
+        provider.volume = null
+        assertNull("the card is gone", mediaStoreVolumeName(context, song))
+
+        assertTrue(isStorageVolumeNamed("/storage/1A2B-3C4D/", "1a2b-3c4d"))
+        assertFalse(isStorageVolumeNamed(CARD, "external_primary"))
+        assertFalse(isStorageVolumeNamed(CARD, null))
     }
 
     @Test
@@ -102,6 +133,25 @@ class LocalSongVolumeTest {
         "content://com.android.externalstorage.documents/tree/1234-5678%3ANeri/document/1234-5678%3A$name"
 
     private fun treeUri(folder: String) = "content://com.android.externalstorage.documents/tree/1234-5678%3A$folder"
+
+    class MediaLibrary : ContentProvider() {
+        var volume: String? = "1234-5678"
+
+        override fun onCreate(): Boolean = true
+
+        override fun query(uri: Uri, projection: Array<String>?, selection: String?, selectionArgs: Array<String>?, sortOrder: String?): Cursor {
+            val columns = projection.orEmpty()
+            return MatrixCursor(columns).apply {
+                val name = volume ?: return@apply
+                addRow(columns.map { column -> name.takeIf { column == MediaStore.MediaColumns.VOLUME_NAME } })
+            }
+        }
+
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<String>?): Int = 0
+    }
 
     private companion object {
         const val CARD = "/storage/1234-5678"

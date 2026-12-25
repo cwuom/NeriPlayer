@@ -1,11 +1,18 @@
 package moe.ouom.neriplayer.data.local.library
 
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
 import android.os.storage.StorageManager
 import java.io.File
 import java.nio.file.Files
+import moe.ouom.neriplayer.data.local.media.inspection.queryContentInfo
+import moe.ouom.neriplayer.data.local.media.isMediaStoreUri
 import moe.ouom.neriplayer.data.model.SongItem
+
+/** 同一个卷有好几个挂载位置，卷名都紧跟在后面；路径中间重名的普通文件夹不算 */
+private val VOLUME_MOUNT_POINT =
+    Regex("^/(?:storage|mnt/media_rw|mnt/(?:user|runtime|pass_through|installer|androidwritable)/[^/]+)/([^/]+)/")
 
 /** 歌曲文件的真实路径；云盘、MediaStore 编号这类推不出路径的引用返回 null */
 fun localSongFilePath(song: SongItem, primaryRoot: String = primaryStorageRoot): String? =
@@ -25,16 +32,21 @@ fun isPathInside(path: String, directory: String): Boolean {
     return path.equals(root, ignoreCase = true) || path.startsWith("$root/", ignoreCase = true)
 }
 
-/**
- * 应用现在是不是从 [volumeRoot] 打开着名叫 [fileName] 的文件。媒体库编号看不出歌在哪个卷上，只能看实际打开了什么；
- * 同一个卷可能写成 /storage/1234-5678，也可能是 /mnt/media_rw/1234-5678，所以只比卷名
- */
-fun isFileOpenOnVolume(volumeRoot: String, fileName: String?, openFiles: List<String> = openFilePaths()): Boolean {
-    val volume = "/${volumeRoot.trimEnd('/').substringAfterLast('/')}/"
-    return openFiles.any { path ->
-        path.contains(volume, ignoreCase = true) && (fileName.isNullOrBlank() || path.endsWith("/$fileName"))
+/** 媒体库里的卷名是小写的编号，例如 1234-5678，内部存储是 external_primary */
+fun isStorageVolumeNamed(volumeRoot: String, name: String?): Boolean =
+    volumeRoot.trimEnd('/').substringAfterLast('/').equals(name, ignoreCase = true)
+
+/** 系统媒体库记着的卷名；[reference] 不是媒体库编号或者查不到时返回 null。要等系统媒体库回答，不能在主线程调用 */
+fun mediaStoreVolumeName(context: Context, reference: String): String? =
+    Uri.parse(reference).takeIf(::isMediaStoreUri)?.let { queryContentInfo(context, it).volumeName }
+
+/** 应用现在是不是从 [volumeRoot] 打开着名叫 [fileName] 的文件。问不到媒体库时，只能看实际打开了什么 */
+fun isFileOpenOnVolume(volumeRoot: String, fileName: String?, openFiles: List<String> = openFilePaths()): Boolean =
+    openFiles.any { path ->
+        val onVolume = isPathInside(path, volumeRoot) ||
+            isStorageVolumeNamed(volumeRoot, VOLUME_MOUNT_POINT.find(path)?.groupValues?.get(1))
+        onVolume && (fileName.isNullOrBlank() || path.endsWith("/$fileName"))
     }
-}
 
 internal fun openFilePaths(descriptors: File = File("/proc/self/fd")): List<String> =
     descriptors.listFiles().orEmpty().mapNotNull { descriptor ->

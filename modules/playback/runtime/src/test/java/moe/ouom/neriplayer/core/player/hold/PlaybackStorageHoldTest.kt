@@ -97,7 +97,7 @@ class PlaybackStorageHoldTest {
     }
 
     @Test
-    fun `a media library song without a path is recognised by the file that is open`() = holdTest {
+    fun `a media library song without a path is recognised by the volume it plays from`() = holdTest {
         val song = song(5, null).copy(mediaUri = "content://media/external/audio/media/5")
         play(song, url = song.mediaUri)
         hold.onVolumeEvent(StorageVolumeEvent.Ejecting(CARD))
@@ -310,7 +310,7 @@ class PlaybackStorageHoldTest {
         var remembered: Pair<Long, Long>? = null
 
         override fun isVolumeMounted(root: String): Boolean = root in mounted
-        override fun isOpenOnVolume(song: SongItem, volumeRoot: String): Boolean = openOn == volumeRoot
+        override fun isPlayingFromVolume(song: SongItem, volumeRoot: String): Boolean = openOn == volumeRoot
         override suspend fun isSourceReadable(song: SongItem): Boolean = readable
         override fun rememberPosition(song: SongItem, positionMs: Long) {
             remembered = song.id to positionMs
