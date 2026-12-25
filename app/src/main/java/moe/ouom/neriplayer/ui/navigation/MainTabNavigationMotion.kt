@@ -546,19 +546,19 @@ internal fun resolveMainStartDestination(
     devModeEnabled: Boolean,
     showExploreTab: Boolean = true
 ): String {
-    val fallback = when {
-        showHomeTab -> Destinations.Home.route
-        showExploreTab -> Destinations.Explore.route
-        else -> Destinations.Library.route
+    val shown = when (preferredRoute) {
+        Destinations.Home.route -> showHomeTab
+        Destinations.Explore.route -> showExploreTab
+        Destinations.Debug.route -> devModeEnabled
+        else -> isMainTabRoute(preferredRoute)
     }
-    return when (preferredRoute) {
-        Destinations.Explore.route -> if (showExploreTab) preferredRoute else fallback
-        Destinations.Library.route,
-        Destinations.Settings.route -> preferredRoute
-        Destinations.Home.route -> if (showHomeTab) Destinations.Home.route else fallback
-        Destinations.Debug.route -> if (devModeEnabled) Destinations.Debug.route else fallback
-        else -> fallback
-    }
+    return preferredRoute.takeIf { shown } ?: firstShownMainTabRoute(showHomeTab, showExploreTab)
+}
+
+private fun firstShownMainTabRoute(showHomeTab: Boolean, showExploreTab: Boolean): String = when {
+    showHomeTab -> Destinations.Home.route
+    showExploreTab -> Destinations.Explore.route
+    else -> Destinations.Library.route
 }
 
 internal fun shouldApplyPersistedStartupDestination(

@@ -67,6 +67,42 @@ internal data class SettingsHomeStartPresentation(
     val exploreAvailable: Boolean = true
 )
 
+/** 首页还有没有自带的内容可看；全关了时返回 null，要再问模组。收起首页以后不必问，那一问可能会联网 */
+internal fun AppHomeCardsSettingsState.homeStartAvailability(
+    localOnly: Boolean,
+    international: Boolean,
+    hasRecentUsage: Boolean
+): Boolean? {
+    if (localOnly) return false
+    val available = isSettingsHomeStartAvailable(
+        showHomeTrendingCard,
+        showHomeRadarCard,
+        showHomeRecommendedCard,
+        showHomeContinueCard,
+        hasRecentUsage,
+        showHomeBilibiliCard,
+        showPodcast = showHomePodcastCard,
+        internationalLayout = internationalLayout.takeIf { international }
+    )
+    return if (available) true else null
+}
+
+internal fun settingsHomeStartPresentation(
+    resources: Resources,
+    configuredDestination: String,
+    homeAvailable: Boolean,
+    localOnly: Boolean
+): SettingsHomeStartPresentation {
+    val exploreAvailable = !localOnly
+    val destination = effectiveSettingsStartDestination(configuredDestination, homeAvailable, exploreAvailable)
+    return SettingsHomeStartPresentation(
+        available = homeAvailable,
+        destination = destination,
+        destinationLabel = resources.getString(settingsStartDestinationLabelRes(destination)),
+        exploreAvailable = exploreAvailable
+    )
+}
+
 @Composable
 internal fun rememberSettingsHomeStartPresentation(
     resources: Resources,
@@ -76,21 +112,7 @@ internal fun rememberSettingsHomeStartPresentation(
     hasRecentUsage: Boolean
 ): SettingsHomeStartPresentation {
     val localOnly = rememberLocalOnlySetting()
-    val available = !localOnly && (isSettingsHomeStartAvailable(
-        cards.showHomeTrendingCard,
-        cards.showHomeRadarCard,
-        cards.showHomeRecommendedCard,
-        cards.showHomeContinueCard,
-        hasRecentUsage,
-        cards.showHomeBilibiliCard,
-        showPodcast = cards.showHomePodcastCard,
-        internationalLayout = cards.internationalLayout.takeIf { international }
-    ) || rememberHomeHeldByMods() == true)
-    val destination = effectiveSettingsStartDestination(configuredDestination, available, exploreAvailable = !localOnly)
-    return SettingsHomeStartPresentation(
-        available = available,
-        destination = destination,
-        destinationLabel = resources.getString(settingsStartDestinationLabelRes(destination)),
-        exploreAvailable = !localOnly
-    )
+    val available = cards.homeStartAvailability(localOnly, international, hasRecentUsage)
+        ?: (rememberHomeHeldByMods() == true)
+    return settingsHomeStartPresentation(resources, configuredDestination, available, localOnly)
 }

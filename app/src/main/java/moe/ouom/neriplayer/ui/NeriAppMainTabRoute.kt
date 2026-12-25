@@ -82,8 +82,7 @@ internal fun AppMainTabRoute(
             showBilibiliCard = prefs.showHomeBilibiliCard,
             homeUsageEntries = home.usageSnapshot.entries,
             homeUsageLoaded = home.usageSnapshot.isLoaded,
-            // 标签收起后这一页还留在后面，按断网处理，推荐就不会接着加载
-            offlineMode = offlineMode || !showHomeTab,
+            offlineMode = home.homeOffline(offlineMode),
             runtimeState = homeHostRuntimeState,
             reselectRequests = mainTabReselectDispatcher.requestsFor(Destinations.Home.route),
             onSongClick = playback::playSongsAndOpenNowPlaying,
@@ -109,8 +108,7 @@ internal fun AppMainTabRoute(
             onOpenYouTubePlaylist = detail::navigateToYouTubeMusicPlaylist,
             onOpenYouTubeCreator = detail::navigateToYouTubeMusicCreator,
             onBiliUploaderClick = detail::navigateToBiliUploader,
-            // 和首页一样，收起后留在后面的搜索框不能又自己搜起来
-            offlineMode = offlineMode || !home.showExploreTab,
+            offlineMode = home.exploreOffline(offlineMode),
             onSongClick = playback::playSongsAndOpenNowPlaying,
             onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
             neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,

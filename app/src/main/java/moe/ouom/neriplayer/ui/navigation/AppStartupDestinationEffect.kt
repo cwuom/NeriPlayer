@@ -117,6 +117,15 @@ internal data class AppStartupDestinationInput(
     /** 藏起来的标签留在栈底，返回键就会一直退回它、又被送走，永远退不出应用 */
     val rootTabHidden: Boolean get() = isHidden(rootRoute) && isMainTabRoute(currentRoute)
 
+    /** 设置里存着的起始页，还没读到时为 null */
+    val persistedRoute: String? get() = effectiveStartDestination.takeIf { defaultStartDestination != null }
+
+    val persistedRouteSettled: Boolean get() = defaultStartDestination != null && currentRoute != null
+
+    /** 只有栈底藏起来时，把栈底换成 [route] 以后要回到用户正看着的标签 */
+    fun reopenedAfter(route: String?): String? =
+        currentRoute.takeIf { rootTabHidden && !currentTabHidden && it != route }
+
     private fun isHidden(route: String?): Boolean =
         !showHomeTab && route == Destinations.Home.route || !showExploreTab && route == Destinations.Explore.route
 }
@@ -130,28 +139,25 @@ internal data class AppStartupDestinationDecision(
 )
 
 internal fun appStartupDestinationDecision(input: AppStartupDestinationInput): AppStartupDestinationDecision {
-    val resolvedPersistedRoute = input.effectiveStartDestination.takeIf {
-        input.defaultStartDestination != null
-    }
     val shouldApplyPersistedRoute = shouldApplyPersistedStartupDestination(
         awaitingPersistedRoute = input.awaitingPersistedStartDestination,
         currentRoute = input.currentRoute,
         initialFallbackRoute = input.navHostStartDestination,
-        resolvedPersistedRoute = resolvedPersistedRoute
+        resolvedPersistedRoute = input.persistedRoute
     )
-    val route = when {
-        shouldApplyPersistedRoute -> resolvedPersistedRoute
-        input.rootTabHidden || input.currentTabHidden -> input.effectiveStartDestination
-        else -> null
+    if (shouldApplyPersistedRoute) {
+        return AppStartupDestinationDecision(
+            route = input.persistedRoute,
+            replaceFallbackRoute = true,
+            clearAwaitingPersistedRoute = input.persistedRouteSettled
+        )
     }
+    val route = input.effectiveStartDestination.takeIf { input.rootTabHidden || input.currentTabHidden }
     return AppStartupDestinationDecision(
         route = route,
-        replaceFallbackRoute = shouldApplyPersistedRoute || input.rootTabHidden,
-        clearAwaitingPersistedRoute =
-            input.defaultStartDestination != null && input.currentRoute != null,
-        reopenedRoute = input.currentRoute.takeIf {
-            !shouldApplyPersistedRoute && input.rootTabHidden && !input.currentTabHidden && it != route
-        }
+        replaceFallbackRoute = input.rootTabHidden,
+        clearAwaitingPersistedRoute = input.persistedRouteSettled,
+        reopenedRoute = input.reopenedAfter(route)
     )
 }
 

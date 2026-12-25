@@ -288,7 +288,13 @@ internal data class AppHomeAvailability(
     val showHomeTab: Boolean,
     /** 只听本地音乐时首页和探索都不显示 */
     val showExploreTab: Boolean = true
-)
+) {
+    /** 标签收起后这一页还留在后面，按断网处理，推荐就不会接着加载 */
+    fun homeOffline(offlineMode: Boolean): Boolean = offlineMode || !showHomeTab
+
+    /** 和首页一样，收起后留在后面的搜索框不能又自己搜起来 */
+    fun exploreOffline(offlineMode: Boolean): Boolean = offlineMode || !showExploreTab
+}
 
 @Composable
 internal fun rememberAppHomeAvailability(

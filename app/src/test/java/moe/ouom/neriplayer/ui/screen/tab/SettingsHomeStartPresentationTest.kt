@@ -1,16 +1,23 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
+import android.content.res.Resources
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.effectiveSettingsStartDestination
+import moe.ouom.neriplayer.ui.screen.tab.settings.home.SettingsHomeStartPresentation
+import moe.ouom.neriplayer.ui.screen.tab.settings.home.homeStartAvailability
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.isSettingsHomeStartAvailable
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.internationalHomeSectionTitles
+import moe.ouom.neriplayer.ui.screen.tab.settings.home.settingsHomeStartPresentation
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.settingsStartDestinationLabelRes
+import moe.ouom.neriplayer.ui.settings.route.AppHomeCardsSettingsState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.R as AppR
 
 class SettingsHomeStartPresentationTest {
@@ -45,6 +52,32 @@ class SettingsHomeStartPresentationTest {
         assertTrue(isSettingsHomeStartAvailable(false, false, false, false, true, false, continueOnly))
         assertFalse(isSettingsHomeStartAvailable(true, true, true, true, false, true, continueOnly))
         assertFalse(isSettingsHomeStartAvailable(true, true, true, true, true, true, none))
+    }
+
+    @Test
+    fun `mods are asked only when home has nothing of its own and is not hidden`() {
+        val cards = AppHomeCardsSettingsState(true, false, false, false, false, showHomePodcastCard = false)
+        assertEquals(true, cards.homeStartAvailability(localOnly = false, international = false, hasRecentUsage = true))
+        assertEquals(null, cards.homeStartAvailability(localOnly = false, international = false, hasRecentUsage = false))
+        assertEquals(true, cards.homeStartAvailability(localOnly = false, international = true, hasRecentUsage = false))
+        for (international in listOf(false, true)) {
+            assertEquals(false, cards.homeStartAvailability(localOnly = true, international, hasRecentUsage = true))
+        }
+    }
+
+    @Test
+    fun `local music only starts at the library`() {
+        val resources = mock(Resources::class.java)
+        `when`(resources.getString(AppR.string.nav_library)).thenReturn("Library")
+        `when`(resources.getString(AppR.string.nav_home)).thenReturn("Home")
+        assertEquals(
+            SettingsHomeStartPresentation(false, "library", "Library", exploreAvailable = false),
+            settingsHomeStartPresentation(resources, "home", homeAvailable = false, localOnly = true)
+        )
+        assertEquals(
+            SettingsHomeStartPresentation(true, "home", "Home", exploreAvailable = true),
+            settingsHomeStartPresentation(resources, "home", homeAvailable = true, localOnly = false)
+        )
     }
 
     @Test
