@@ -31,6 +31,12 @@ class SettingsHomeStartPresentationTest {
     }
 
     @Test
+    fun `podcasts alone keep home available until their own switch is disabled`() {
+        assertTrue(isSettingsHomeStartAvailable(false, false, false, false, false, showPodcast = true))
+        assertFalse(isSettingsHomeStartAvailable(false, false, false, false, false, showPodcast = false))
+    }
+
+    @Test
     fun `international availability follows its own sections and local history`() {
         val layout = InternationalHomeLayout()
         val continueOnly = layout.copy(hidden = setOf(InternationalHomeSectionIds.SPOTLIGHT, InternationalHomeSectionIds.FEED))

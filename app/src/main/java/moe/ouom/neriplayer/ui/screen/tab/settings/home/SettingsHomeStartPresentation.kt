@@ -35,7 +35,7 @@ internal fun isSettingsHomeStartAvailable(
     internationalLayout: InternationalHomeLayout? = null,
     showPodcast: Boolean = false
 ): Boolean = internationalLayout?.isHomeAvailable(hasRecentUsage)
-    ?: (showTrending || showRadar || showRecommended || showPodcast || showBilibili || (showContinue && hasRecentUsage))
+    ?: (true in listOf(showTrending, showRadar, showRecommended, showPodcast, showBilibili, showContinue && hasRecentUsage))
 
 internal fun effectiveSettingsStartDestination(
     configured: String,
