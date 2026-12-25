@@ -86,10 +86,12 @@ internal class ApeHeaderReader(private val input: ExtractorInput) {
         table.skipBytes(4)
         val starts = LongArray(frames)
         starts[0] = first
+        var high = start
         for (frame in 1 until frames) {
-            var next = start + table.readLittleEndianUnsignedInt()
-            while (next <= starts[frame - 1]) next += 1L shl 32
-            starts[frame] = next
+            val low = table.readLittleEndianUnsignedInt()
+            if (high + low <= starts[frame - 1]) high += 1L shl 32
+            if (high + low <= starts[frame - 1]) throw malformed("frame $frame starts before the previous one")
+            starts[frame] = high + low
         }
         return starts
     }
@@ -140,7 +142,10 @@ internal class ApeHeaderReader(private val input: ExtractorInput) {
             input.peekFully(bytes.data, 0, BEGIN_BYTES)
             while (bytes.readUnsignedInt24() == ID3) {
                 bytes.skipBytes(3)
-                input.advancePeekPosition(bytes.readSynchSafeInt())
+                val tagBytes = bytes.readSynchSafeInt()
+                // 预读的内容都留在内存里，标签大得离谱时不再找下去
+                if (input.peekPosition - input.position + tagBytes > MAX_HEADER_BYTES) break
+                input.advancePeekPosition(tagBytes)
                 input.peekFully(bytes.data, 0, BEGIN_BYTES)
                 bytes.position = 0
             }

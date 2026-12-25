@@ -14,7 +14,7 @@ internal interface ApeDecoder : Closeable {
     fun decode(output: ByteArray): Int
 
     companion object {
-        /** FFmpeg 每次最多交出这么多 */
+        /** 每次最多取这么多，和 FFmpeg 平时一次解的一样多 */
         const val MAX_BLOCKS = 4608
     }
 }

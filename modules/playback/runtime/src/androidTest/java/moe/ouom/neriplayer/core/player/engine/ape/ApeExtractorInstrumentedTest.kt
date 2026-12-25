@@ -33,7 +33,10 @@ class ApeExtractorInstrumentedTest {
             "ape-8bit-mono.ape" to "5f7c6dfe2aaef96757e8e51a15e18963",
             "ape-24bit.ape" to "8c81ab5ab71b0da2cdf37868f9c3181c",
             "ape-insane.ape" to "438e0420647091b5055d2dc6a9e35ec7",
-            "ape-3970.ape" to "e5c626cc9c6b87be03a50f25b76f4110"
+            "ape-3970.ape" to "e5c626cc9c6b87be03a50f25b76f4110",
+            // 3.93 以前的文件 FFmpeg 一次解出整帧，比播放器一次取的多
+            "ape-3920.ape" to "039b7074e4c7da5af9416979340fc243",
+            "ape-3880.ape" to "5d3a6c8ccc9a10bad06cde6e7c70239b"
         )
         assertEquals(expected, expected.mapValues { (asset, _) -> md5(Playback(asset).use { it.play() }) })
     }

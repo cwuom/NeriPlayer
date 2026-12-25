@@ -2,6 +2,7 @@
 // 一帧 APE 有好几秒，Media3 自带的接口要一次解完整帧，内存和等待都太长，这里改成一小段一小段地取
 #include <jni.h>
 
+#include <algorithm>
 #include <cstdint>
 #include <cstring>
 
@@ -29,6 +30,8 @@ struct Decoder {
     AVFrame* frame;
     uint8_t* pcm;
     unsigned int pcmCapacity;
+    int pcmSize;
+    int pcmRead;
     int bytesPerSample;
 };
 
@@ -115,6 +118,7 @@ APE_FUNC(jboolean, nativeBegin, jlong handle, jbyteArray data, jint size, jint s
         return JNI_FALSE;
     }
     avcodec_flush_buffers(decoder->context);
+    decoder->pcmSize = decoder->pcmRead = 0;
     AVPacket* packet = decoder->packet;
     av_packet_unref(packet);
     if (av_new_packet(packet, size + kPacketHeaderSize) != 0) {
@@ -128,24 +132,39 @@ APE_FUNC(jboolean, nativeBegin, jlong handle, jbyteArray data, jint size, jint s
     return result == 0 ? JNI_TRUE : JNI_FALSE;
 }
 
-/** 返回写进 [output] 的字节数；这一帧取完时是 0，数据损坏或放不下时是 -1 */
-APE_FUNC(jint, nativeDecode, jlong handle, jbyteArray output) {
-    Decoder* decoder = decoderFrom(handle);
-    if (decoder == nullptr || output == nullptr) {
-        return -1;
-    }
-    const int result = avcodec_receive_frame(decoder->context, decoder->frame);
+/** 让 FFmpeg 再解一段，返回值和 nativeDecode 一样 */
+int decodeMore(Decoder& decoder) {
+    decoder.pcmSize = decoder.pcmRead = 0;
+    const int result = avcodec_receive_frame(decoder.context, decoder.frame);
     if (result == AVERROR(EAGAIN) || result == AVERROR_EOF) {
         return 0;
     }
     if (result != 0) {
         return -1;
     }
-    const jsize size = interleave(*decoder);
-    av_frame_unref(decoder->frame);
-    if (size < 0 || size > env->GetArrayLength(output)) {
+    const int size = interleave(decoder);
+    av_frame_unref(decoder.frame);
+    decoder.pcmSize = size > 0 ? size : 0;
+    return size;
+}
+
+/**
+ * 返回写进 [output] 的字节数，这一帧取完时是 0，数据损坏时是 -1
+ * 3.93 以前的文件 FFmpeg 只能一次解完整帧，[output] 放不下的留到下次再取
+ */
+APE_FUNC(jint, nativeDecode, jlong handle, jbyteArray output) {
+    Decoder* decoder = decoderFrom(handle);
+    if (decoder == nullptr || output == nullptr) {
         return -1;
     }
-    env->SetByteArrayRegion(output, 0, size, reinterpret_cast<const jbyte*>(decoder->pcm));
+    if (decoder->pcmRead == decoder->pcmSize) {
+        const int decoded = decodeMore(*decoder);
+        if (decoded <= 0) {
+            return decoded;
+        }
+    }
+    const jsize size = std::min<jsize>(decoder->pcmSize - decoder->pcmRead, env->GetArrayLength(output));
+    env->SetByteArrayRegion(output, 0, size, reinterpret_cast<const jbyte*>(decoder->pcm + decoder->pcmRead));
+    decoder->pcmRead += size;
     return size;
 }

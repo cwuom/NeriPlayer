@@ -13,12 +13,14 @@ DECODERS=(vorbis opus flac alac pcm_mulaw pcm_alaw mp3 amrnb amrwb aac ac3 eac3 
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 AAR="$HERE/../../app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar"
-NDK=${1:?需要 NDK 目录}
+# 后面会换目录，相对路径先换成完整的
+NDK=$(cd "${1:?需要 NDK 目录}" && pwd)
 WORK=${2:-$(mktemp -d)}
+mkdir -p "$WORK"
+WORK=$(cd "$WORK" && pwd)
 TOOLS=$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
 
-mkdir -p "$WORK"
 cd "$WORK"
 if [ ! -d ffmpeg ]; then
   git clone -q --depth 1 -b "$FFMPEG_TAG" https://github.com/FFmpeg/FFmpeg.git ffmpeg

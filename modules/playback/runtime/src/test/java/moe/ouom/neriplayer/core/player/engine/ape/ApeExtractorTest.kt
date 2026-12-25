@@ -213,6 +213,9 @@ class ApeExtractorTest {
             "帧数比表长" to song.bytes().also { it[64] = 100 },
             "没有帧" to song.bytes().also { it[64] = 0 },
             "表的位置越界" to song.bytes().also { it[15] = 0x7F },
+            "第一帧排在别的帧后面" to song.bytes().also { it.fill(-1, 16, 24) },
+            // 每一项都要补高位，逐项从头补会算上几千亿次
+            "一百万个相同的位置" to ApeTestFile(List(1_000_000) { 0 }).bytes(),
             "不是 APE" to ByteArray(200)
         )
         for ((what, bytes) in broken) {
@@ -231,6 +234,14 @@ class ApeExtractorTest {
         assertTrue(ApeExtractor().sniff(input(song.bytes())))
         assertFalse(ApeExtractor().sniff(input("RIFF0000WAVEfmt ".toByteArray())))
         assertThrows(EOFException::class.java) { ApeExtractor().sniff(input("MAC".toByteArray())) }
+    }
+
+    @Test
+    fun anAbsurdlyLargeTagIsNotReadIntoMemory() {
+        val tag = byteArrayOf('I'.code.toByte(), 'D'.code.toByte(), '3'.code.toByte(), 4, 0, 0, 0x7F, 0x7F, 0x7F, 0x7F)
+        val input = input(tag, length = 1L shl 30)
+        assertFalse(ApeExtractor().sniff(input))
+        assertEquals(tag.size.toLong(), input.peekPosition)
     }
 
     @Test
