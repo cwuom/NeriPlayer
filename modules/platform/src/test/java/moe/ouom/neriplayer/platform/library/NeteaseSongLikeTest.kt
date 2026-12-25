@@ -21,6 +21,7 @@ class NeteaseSongLikeTest {
     private val needsVerification = """{"code":524,"message":"当前环境异常，已取消喜欢"}"""
     private val answers = mutableMapOf(like to needsVerification, webLike to needsVerification, add to """{"code":200}""")
     private val requests = mutableListOf<String>()
+    private var likeStatus = 200
     private var whileAdding: () -> Unit = {}
     private var tokenCalls = 0
     private var token: () -> String = { "test-check-token" }
@@ -41,7 +42,7 @@ class NeteaseSongLikeTest {
 
     @Test
     fun `the web endpoint still likes a song the desktop client was refused`() = runBlocking {
-        for (refusal in listOf(needsVerification, """{"code":-460,"message":"检测到您的网络环境存在风险"}""", "not json")) {
+        for (refusal in listOf(needsVerification, """{"code":-460,"message":"检测到您的网络环境存在风险"}""")) {
             requests.clear()
             answers[like] = refusal
             answers[webLike] = """{"code":200}"""
@@ -50,6 +51,31 @@ class NeteaseSongLikeTest {
             assertEquals(refusal, listOf(like, webLike), requests)
         }
         assertEquals(0, tokenCalls)
+    }
+
+    @Test
+    fun `the web endpoint takes over when the desktop one answers with an HTTP refusal`() = runBlocking {
+        for (status in listOf(400, 403, 404)) {
+            requests.clear()
+            likeStatus = status
+            answers[webLike] = """{"code":200}"""
+
+            like(4L)
+            assertEquals("$status", listOf(like, webLike), requests)
+        }
+    }
+
+    @Test
+    fun `a like that may already be saved is not sent again`() {
+        for (unreadable in listOf("not json", "{}")) {
+            answers[like] = unreadable
+            assertThrows(Exception::class.java) { runBlocking { like(4L) } }
+        }
+        for (status in listOf(302, 429, 500)) {
+            likeStatus = status
+            assertThrows(IOException::class.java) { runBlocking { like(4L) } }
+        }
+        assertEquals(List(5) { like }, requests)
     }
 
     @Test
@@ -147,7 +173,7 @@ class NeteaseSongLikeTest {
             Response.Builder()
                 .request(chain.request())
                 .protocol(Protocol.HTTP_1_1)
-                .code(200)
+                .code(if (path == like) likeStatus else 200)
                 .message("OK")
                 .body(answers.getValue(path).toResponseBody("application/json".toMediaType()))
                 .build()

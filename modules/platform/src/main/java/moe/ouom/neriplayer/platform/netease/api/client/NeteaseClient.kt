@@ -980,7 +980,8 @@ class NeteaseClient internal constructor(
         fun setLiked(songId: Long, liked: Boolean) {
             validate {
                 val response = JSONObject(requestSongLike(session, buildSongLikeParams(songId, liked), once))
-                if (response.optInt("code") != NETEASE_SONG_ALREADY_LIKED_CODE) requireFavoriteSaved(response)
+                val alreadyLiked = liked && response.optInt("code") == NETEASE_SONG_ALREADY_LIKED_CODE
+                if (!alreadyLiked) requireFavoriteSaved(response)
             }
         }
 
@@ -1055,9 +1056,13 @@ class NeteaseClient internal constructor(
         )
         val request = buildNeteaseDesktopLikeRequest(identity, params, System.currentTimeMillis())
         // 会话的 CookieJar 会混进网页端的 os=pc / appver，和加密正文里的身份对不上
-        val client = (if (once) session.onceClient else session.okHttpClient).newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
-        val response = executeRequest(client, request)
-        if (!isNeteaseDesktopLikeRefused(response)) return response
+        // Cookie 是手工放进请求头的，跟着重定向走会把登录凭据带到别的地址
+        val client = (if (once) session.onceClient else session.okHttpClient).newBuilder()
+            .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
+        val response = client.newCall(request).execute().use { answer ->
+            if (isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
+        }
+        if (response != null && !isNeteaseDesktopLikeRefused(response)) return response
         NPLogger.i("NERI-NeteaseClient", "Desktop like refused, trying the web endpoint")
         return requestFavoriteEndpoint(session, "/radio/like", params, once)
     }

@@ -305,6 +305,7 @@ class NeteaseClientLikedSongsTest {
         account.setOkHttpClientForTest(account.okHttpClient.newBuilder().addInterceptor { chain ->
             requests += chain.request()
             assertSame("the session jar would add the web client's version", CookieJar.NO_COOKIES, chain.cookieJar)
+            assertFalse("the sign-in must not follow a redirect elsewhere", chain.followRedirects)
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
                 .body("""{"code":200}""".toResponseBody("application/json".toMediaType())).build()
         }.build())
@@ -318,6 +319,16 @@ class NeteaseClientLikedSongsTest {
         val devices = requests.map { it.header("Cookie").orEmpty().substringAfter("deviceId=", "").substringBefore(';') }
         assertEquals(1, devices.distinct().size)
         assertTrue(devices.first().isNotEmpty())
+    }
+
+    @Test
+    fun `a song that is already liked counts as liked but not as taken back`() {
+        val session = favoriteSession("""{"code":502}""")
+
+        session.setLiked(42L, true)
+        val error = assertThrows(NeteaseApiException::class.java) { session.setLiked(42L, false) }
+
+        assertEquals(502, error.code)
     }
 
     @Test

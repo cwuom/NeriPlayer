@@ -56,12 +56,16 @@ class NeteaseDesktopLikeRequestTest {
 
     @Test
     fun `only answers that refuse the client itself are worth asking the web endpoint`() {
-        for (refused in listOf("""{"code":524}""", """{"code":-460}""", """{"code":404}""", "{}", "", "not json")) {
+        for (refused in listOf("""{"code":524}""", """{"code":-460}""", """{"code":404}""")) {
             assertTrue(refused, isNeteaseDesktopLikeRefused(refused))
+        }
+        for (unknown in listOf("{}", "", "not json")) {
+            assertFalse("the like may already be saved: $unknown", isNeteaseDesktopLikeRefused(unknown))
         }
         for (final in listOf(200, 301, 400, 401, 405, 502, 505, 512)) {
             assertFalse("$final", isNeteaseDesktopLikeRefused("""{"code":$final}"""))
         }
+        assertEquals(listOf(400, 403, 404), listOf(200, 302, 400, 403, 404, 408, 429, 500, 503).filter(::isNeteaseDesktopLikeRefused))
     }
 
     private fun cookies(request: Request): Map<String, String> =

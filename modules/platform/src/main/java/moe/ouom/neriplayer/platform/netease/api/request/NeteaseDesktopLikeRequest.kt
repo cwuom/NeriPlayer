@@ -10,11 +10,14 @@ import org.json.JSONObject
 private const val NETEASE_DESKTOP_LIKE_URL = "https://interface.music.163.com/eapi/radio/like"
 private const val NETEASE_DESKTOP_LIKE_REFERER = "https://music.163.com"
 
-/** 歌曲已经是想要的状态，和成功一样看待 */
+/** 喜欢一首已经喜欢过的歌曲，和成功一样看待；取消喜欢时含义不明，不能这样算 */
 internal const val NETEASE_SONG_ALREADY_LIKED_CODE = 502
 
 /** 不接受这次的客户端身份或接口本身，和歌曲、登录、限流都无关。400 是歌曲已下架，换接口也没用 */
-private val DESKTOP_LIKE_REFUSED_CODES = setOf(-1, 404, -460, -461, -462, 524)
+private val DESKTOP_LIKE_REFUSED_CODES = setOf(404, -460, -461, -462, 524)
+
+/** 接口在处理之前就拒绝了，喜欢还没写进去。其他 HTTP 错误说不准，不能再发一次 */
+private val DESKTOP_LIKE_REFUSED_HTTP_CODES = setOf(400, 403, 404)
 
 /**
  * 以桌面客户端的身份喜欢或取消喜欢一首歌。
@@ -45,8 +48,10 @@ internal fun buildNeteaseDesktopLikeRequest(
 }
 
 /**
- * 桌面端这条路没走通，可以再用网页端接口试一次。
- * 已经喜欢过（502）的不能再试：网页端拒绝时会把原来的喜欢一起取消。
+ * 桌面端明确没有接受，可以再用网页端接口试一次。
+ * 已经喜欢过（502）的和看不懂的回应都不能再试：歌曲可能已经写进去了，网页端拒绝时会把它一起取消。
  */
 internal fun isNeteaseDesktopLikeRefused(response: String): Boolean =
-    runCatching { JSONObject(response).optInt("code", -1) }.getOrDefault(-1) in DESKTOP_LIKE_REFUSED_CODES
+    runCatching { JSONObject(response).optInt("code") }.getOrDefault(0) in DESKTOP_LIKE_REFUSED_CODES
+
+internal fun isNeteaseDesktopLikeRefused(httpCode: Int): Boolean = httpCode in DESKTOP_LIKE_REFUSED_HTTP_CODES

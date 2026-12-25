@@ -194,6 +194,13 @@ class NeteasePlaylistSyncRequestsTest {
     }
 
     @Test
+    fun `like fallback counts a song that is already liked as added`() {
+        val client = mock(NeteaseClient::class.java)
+
+        assertEquals(NeteasePlaylistAddOutcome.Ok, addNeteaseLikedSong(client, 1L) { """{"code":502}""" })
+    }
+
+    @Test
     fun `like fallback preserves an unknown result when session retry fails`() {
         val client = loggedInClient()
         `when`(client.likeSong(1L)).thenReturn("""{"code":301}""")
