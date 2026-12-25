@@ -275,6 +275,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 - Playback lowers the quality automatically when permission, a playable result or a full track is unavailable.
 - If the track is still unplayable, a Bilibili source or local audio is matched automatically, according to settings.
+- When the platform refuses a download, the same setting saves the matched Bilibili source instead. Clips and compilations, whose length does not fit the song, are not saved.
 
 ### Karaoke
 

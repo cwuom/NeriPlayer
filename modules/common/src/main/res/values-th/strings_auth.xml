@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">ไม่พบคุกกี้ที่ใช้ได้</string>
     <string name="auth_cookie_empty">คุกกี้ว่างเปล่า</string>
     <string name="settings_netease_auto_source_switch">สลับแหล่ง NetEase อัตโนมัติ</string>
-    <string name="settings_netease_auto_source_switch_desc">เล่นเพลงจาก Bilibili เมื่อ NetEase ไม่มีฉบับเต็ม</string>
+    <string name="settings_netease_auto_source_switch_desc">เล่นและดาวน์โหลดเพลงจาก Bilibili เมื่อ NetEase ไม่มีฉบับเต็ม</string>
     <string name="settings_netease_local_source_fallback">ใช้ไฟล์เสียงในเครื่องสำรอง</string>
     <string name="settings_netease_local_source_fallback_desc">ใช้ไฟล์ที่ตรงกันในอุปกรณ์ก่อน เมื่อ NetEase ไม่มีฉบับเต็ม</string>
     <string name="settings_youtube_playback_source">แหล่งเล่น YouTube</string>

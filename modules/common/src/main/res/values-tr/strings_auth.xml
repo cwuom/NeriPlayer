@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">Geçerli çerez bulunamadı</string>
     <string name="auth_cookie_empty">Çerez boş</string>
     <string name="settings_netease_auto_source_switch">NetEase otomatik kaynak değiştirme</string>
-    <string name="settings_netease_auto_source_switch_desc">NetEase\'te tam sürüm yoksa şarkıyı Bilibili\'den çalar</string>
+    <string name="settings_netease_auto_source_switch_desc">NetEase\'te tam sürüm yoksa şarkıyı Bilibili\'den çalar ve indirir</string>
     <string name="settings_netease_local_source_fallback">Yerel ses yedeği</string>
     <string name="settings_netease_local_source_fallback_desc">NetEase\'te tam sürüm yoksa cihazdaki eşleşen dosyayı tercih eder</string>
     <string name="settings_youtube_playback_source">YouTube çalma kaynağı</string>

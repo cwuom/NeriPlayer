@@ -41,7 +41,7 @@
     <string name="auth_cookie_invalid">No valid cookie found</string>
     <string name="auth_cookie_empty">Cookie is empty</string>
     <string name="settings_netease_auto_source_switch">NetEase auto source switch</string>
-    <string name="settings_netease_auto_source_switch_desc">Plays the song from Bilibili when NetEase has no full version</string>
+    <string name="settings_netease_auto_source_switch_desc">Plays and downloads the song from Bilibili when NetEase has no full version</string>
     <string name="settings_netease_local_source_fallback">Local audio fallback</string>
     <string name="settings_netease_local_source_fallback_desc">Prefers a matching file on this device when NetEase has no full version</string>
     <string name="settings_youtube_playback_source">YouTube playback source</string>
