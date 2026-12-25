@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,9 +20,12 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -29,6 +33,7 @@ import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeMajorSectionEnv
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -40,6 +45,7 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.fo
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.foundEpisodes
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radio
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radios
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastListViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
@@ -238,6 +244,74 @@ class PodcastScreensTest {
         assertEquals(emptyList<String>(), requests.calls)
     }
 
+    @Test
+    fun playingAllFetchesTheRestFirst() {
+        showDetail({ call ->
+            when (call) {
+                "programs:1:0:newest" -> episodes(*LongArray(40) { it + 1L }, more = true)
+                "programs:1:100:newest" -> episodes(41L, 42L, more = true)
+                "programs:1:200:newest" -> episodes(43L)
+                else -> detail(radio(1L))
+            }
+        })
+        assertEquals("only the first page is loaded so far", 1, requests.calls.count { it.startsWith("programs") })
+        playAll()
+        assertEquals(List(43) { it + 1001L } to 0, played.single())
+    }
+
+    @Test
+    fun playingAllUsesWhatIsThereWhenTheRestFails() {
+        showDetail({ call ->
+            when (call) {
+                "programs:1:0:newest" -> episodes(*LongArray(40) { it + 1L }, more = true)
+                "programs:1:100:newest" -> FakePodcastRequests.REJECTED
+                else -> detail(radio(1L))
+            }
+        })
+        playAll()
+        assertEquals(List(40) { it + 1001L } to 0, played.single())
+    }
+
+    @Test
+    fun goingOfflineKeepsTheEpisodesAndAsksForNothing() {
+        val offline = mutableStateOf(false)
+        requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, more = call.contains(":0:")) else detail(radio(1L)) }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState) { 0L }
+        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm) }
+        offline.value = true
+        rule.waitForIdle()
+        val before = requests.calls.size
+        vm.refresh()
+        playAll()
+        assertEquals(before, requests.calls.size)
+        assertEquals(listOf(1005L, 1006L) to 0, played.single())
+    }
+
+    private fun playAll() {
+        rule.onNodeWithText(text(playlistPlayLabelRes(shuffleEnabled = false))).performClick()
+        rule.waitUntil(5_000) { played.isNotEmpty() }
+    }
+
+    @Test
+    fun theLibraryChecksForUpdatesEachTimeItIsShown() {
+        requests.account = "a"
+        requests.answer = browse
+        var now = 0L
+        val library = PodcastLibraryViewModel(repository, readState, MutableStateFlow(requests.account)) { now }
+        val page = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        page.lifecycle.currentState = Lifecycle.State.RESUMED
+        show { CompositionLocalProvider(LocalLifecycleOwner provides page) { rememberPodcastTabState(offlineMode = false, library) } }
+        assertEquals(listOf("subscriptions"), requests.calls)
+        // 切到别的标签页只会停下，页面还在
+        rule.runOnIdle { page.lifecycle.currentState = Lifecycle.State.STARTED }
+        now += 31 * 60_000L
+        rule.waitForIdle()
+        assertEquals("nobody is looking", 1, requests.calls.size)
+        rule.runOnIdle { page.lifecycle.currentState = Lifecycle.State.RESUMED }
+        rule.waitForIdle()
+        assertEquals(2, requests.calls.size)
+    }
+
     private fun homeEnv(vararg states: HomePodcastSectionState, online: Boolean = true) = HomeMajorSectionEnv(
         ui = HomeUiState(podcastSections = states.toList()), showContinue = false, showTrending = false, showRadar = false,
         showRecommended = false, showBiliMusic = false, showOnlineFeeds = online, continueListState = LazyListState(),
@@ -261,17 +335,32 @@ class PodcastScreensTest {
         assertEquals("offline there is nothing to open", 0, count(text(CoreCommonR.string.podcast_hot)))
     }
 
-    @Test
-    fun theFullListLoadsRetriesAndOpens() {
-        var working = false
+    private fun showHomeList(source: HomePodcastSource, offline: MutableState<Boolean> = mutableStateOf(false)) {
+        val vm = HomePodcastListViewModel(source, repository) { 0L }
         show {
             val grid = remember { LazyGridState() }
-            HomePodcastListScreen(HomePodcastSource.HOT, {}, { opened += it.id }, grid, offlineMode = false) {
-                if (working) listOf(radio(1L), radio(2L)) else throw IOException("down")
-            }
+            HomePodcastListScreen(source, {}, { opened += it.id }, grid, offline.value, vm)
         }
+    }
+
+    @Test
+    fun scrollingTheFullListLoadsMoreAndAFailureStaysBelowIt() {
+        requests.answer = { call -> if (call == "hot:all:0") radios(1L, 2L, more = true) else FakePodcastRequests.REJECTED }
+        showHomeList(HomePodcastSource.HOT)
+        assertEquals(1, count("Podcast 2"))
+        requests.answer = { radios(3L) }
+        tap(text(CoreCommonR.string.server_retry))
+        assertEquals(listOf("hot:all:0", "hot:all:30", "hot:all:30"), requests.calls)
+        rule.onNodeWithText("Podcast 3", useUnmergedTree = true).performClick()
+        assertEquals(listOf(3L), opened)
+    }
+
+    @Test
+    fun theFullListLoadsRetriesAndOpens() {
+        requests.answer = { FakePodcastRequests.REJECTED }
+        showHomeList(HomePodcastSource.HOT)
         rule.onNodeWithText(text(CoreCommonR.string.podcast_hot)).assertIsDisplayed()
-        working = true
+        requests.answer = { radios(1L, 2L) }
         tap(text(CoreCommonR.string.server_retry))
         rule.onNodeWithText("Podcast 2", useUnmergedTree = true).performClick()
         assertEquals(listOf(2L), opened)
@@ -280,10 +369,8 @@ class PodcastScreensTest {
     @Test
     fun theFullListSaysWhenThereIsNothingOrNoNetwork() {
         val offline = mutableStateOf(true)
-        show {
-            val grid = remember { LazyGridState() }
-            HomePodcastListScreen(HomePodcastSource.RECOMMENDED, {}, {}, grid, offline.value) { emptyList() }
-        }
+        requests.answer = { radios() }
+        showHomeList(HomePodcastSource.RECOMMENDED, offline)
         rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertIsDisplayed()
         offline.value = false
         rule.waitForIdle()

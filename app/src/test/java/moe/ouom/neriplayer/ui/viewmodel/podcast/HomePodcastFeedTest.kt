@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource.HOT
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource.RECOMMENDED
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -108,18 +109,20 @@ class HomePodcastFeedTest {
     }
 
     @Test
-    fun `the shelf is short and the full list has no repeats`() = runTest {
+    fun `the shelf is short without repeats and only the popular list has more pages`() = runTest {
         val feed = feed()
-        answer = { (1L..30L).toList() }
+        answer = { listOf(1L) + (1L..30L) }
         feed.show(listOf(HomePodcastSubSectionIds.HOT))
         feed.refresh()
         runCurrent()
         assertEquals((1L..12L).toList(), ids().getValue(HOT))
 
-        val requests = FakePodcastRequests().apply { answer = { FakePodcastRequests.radios(1L, 1L, 2L) } }
+        val requests = FakePodcastRequests().apply { answer = { FakePodcastRequests.radios(1L, 2L, more = true) } }
         val repository = NeteasePodcastRepository(requests, StandardTestDispatcher(testScheduler))
-        assertEquals(listOf(1L, 2L), HOT.load(repository).map { it.id })
-        assertEquals(listOf(1L, 2L), RECOMMENDED.load(repository).map { it.id })
-        assertEquals(listOf("hot:all:0", "recommended"), requests.calls)
+        assertEquals(listOf(1L, 2L), HOT.page(repository, offset = 30).items.map { it.id })
+        assertTrue(HOT.page(repository).hasMore)
+        assertEquals(listOf(1L, 2L), RECOMMENDED.page(repository).items.map { it.id })
+        assertFalse(RECOMMENDED.page(repository).hasMore)
+        assertEquals(listOf("hot:all:30", "hot:all:0", "recommended", "recommended"), requests.calls)
     }
 }

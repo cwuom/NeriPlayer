@@ -24,16 +24,23 @@ class PodcastReadStateRepository(private val prefs: SharedPreferences) {
     /** 播客编号对应已经看过的期数 */
     val seen: StateFlow<Map<Long, Int>> = seenCounts.asStateFlow()
 
-    /** 订阅列表取到以后对一遍：新订阅的从现在算起，不再订阅的忘掉，节目被删减过的跟着降下来 */
+    /**
+     * 订阅列表取到以后对一遍：新订阅的从现在算起，节目被删减过的跟着降下来。
+     * 列表里没有的也留着，它们可能是另一个账号订阅的，换回去时更新提示还在
+     */
     @Synchronized
     fun sync(subscriptions: List<NeteasePodcastRadio>) = save(
-        subscriptions.associate { radio -> radio.id to minOf(seenCounts.value[radio.id] ?: radio.programCount, radio.programCount) }
+        seenCounts.value + subscriptions.associate { radio -> radio.id to minOf(seenCounts.value[radio.id] ?: radio.programCount, radio.programCount) }
     )
 
     @Synchronized
     fun markRead(radios: List<NeteasePodcastRadio>) = save(
         seenCounts.value + radios.associate { it.id to maxOf(it.programCount, seenCounts.value[it.id] ?: 0) }
     )
+
+    /** 取消订阅时调用，以后再订阅就重新从那时算起 */
+    @Synchronized
+    fun forget(radioId: Long) = save(seenCounts.value - radioId)
 
     private fun save(next: Map<Long, Int>) {
         if (next == seenCounts.value) return

@@ -86,6 +86,8 @@ internal class RemoteSongCollection(
     val onRetry: () -> Unit,
     /** 还有下一页时不为空，滚到底部时调用 */
     val onLoadMore: (() -> Unit)? = null,
+    /** 为 true 时，“播放全部”先把后面几页都取完 */
+    val playsWhole: Boolean = false,
     /** 菜单里的“刷新”从头取。分页的来源里，它和“重试没取到的那一页”不是一回事 */
     val onRefresh: () -> Unit = onRetry,
     /** 这个列表能改时不为空，多选以后可以移出。用户确认了才调用 `onAgreed` 退出多选 */
@@ -185,6 +187,9 @@ internal fun RemoteSongCollectionScreen(
         )
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
+    val playAll = rememberCollectionPlayAll(
+        collection, ready = displaySnapshot?.first === sourceSongs, onFailed = { scope.launch { snackbar.showSnackbar(it) } }, play = ::play
+    )
     val focusManager = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun back() {
@@ -245,12 +250,12 @@ internal fun RemoteSongCollectionScreen(
             ) { Icon(Icons.Outlined.PlaylistRemove, stringResource(CoreCommonR.string.server_playlist_remove_song)) }
         },
         beforeList = {
-            if (collection.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (collection.loading || playAll.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         },
         playbackActions = {
             PlaylistModernPlaybackActions(
                 songCount = allSongs.size, shuffleEnabled = shuffle, repeatMode = repeat,
-                onPlayInOrder = { play(false) }, onShufflePlay = { play(true) },
+                onPlayInOrder = { playAll.start(false) }, onShufflePlay = { playAll.start(true) },
                 onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
                 onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
                 onExportToLocalPlaylist = { exportSongs = allSongs },
@@ -265,7 +270,7 @@ internal fun RemoteSongCollectionScreen(
                     current.contains(song), playing, key in downloadedKeys, presenceVersion,
                     onClick = {
                         if (selectionMode) toggleSelection(song)
-                        else albumIndex.queueIndices[key]?.let { playOrExplain(allSongs, it, play = onSongClick) }
+                        else albumIndex.queueIndices[key]?.let { playAll.cancel(); playOrExplain(allSongs, it, play = onSongClick) }
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
                     onToggleSelection = { toggleSelection(song) }, caption = collection.caption(song)

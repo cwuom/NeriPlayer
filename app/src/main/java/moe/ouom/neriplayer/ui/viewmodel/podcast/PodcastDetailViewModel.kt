@@ -23,9 +23,6 @@ import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val TAG = "PodcastDetailVM"
 
-/** 隔这么久再打开同一档播客就重新取，新的一期才会出现 */
-private const val PROGRAMS_STALE_MS = 5 * 60 * 1000L
-
 data class PodcastDetailUiState(
     val radio: NeteasePodcastRadio,
     val subscribed: Boolean = false,
@@ -54,22 +51,29 @@ class PodcastDetailViewModel(
 
     private var refreshedAt: Long? = null
 
+    /** 订阅或取消成功过几次。比它早发出的详情请求晚回来时，里面的订阅状态已经过时 */
+    private var subscriptionChanges = 0
+
     /** 每次打开这一页时调用。打开就算看过了更新 */
     fun enter(offlineMode: Boolean) {
         repository.subscriptions.value?.firstOrNull { it.id == radioId }?.let { readState.markRead(listOf(it)) }
-        val fresh = refreshedAt?.let { now() - it < PROGRAMS_STALE_MS } == true
-        if (!offlineMode && !fresh) refresh()
+        pages.offline = offlineMode
+        val fresh = refreshedAt?.let { now() - it < PODCAST_STALE_MS } == true
+        if (!fresh) refresh()
     }
 
     fun refresh() {
+        if (pages.offline) return
         refreshedAt = now()
+        val changes = subscriptionChanges
         viewModelScope.launch {
             // 介绍取不到也不影响听节目
             runCatchingNonCancellation { repository.radio(radioId) }
                 .logFailure(TAG) { "load podcast failed: id=$radioId" }
                 .onSuccess { radio ->
-                    detail.update { it.copy(radio = radio, subscribed = radio.subscribed) }
-                    if (uiState.value.subscribed || radio.subscribed) readState.markRead(listOf(radio))
+                    val subscribed = if (changes == subscriptionChanges) radio.subscribed else detail.value.subscribed
+                    detail.update { it.copy(radio = radio, subscribed = subscribed) }
+                    if (uiState.value.subscribed || subscribed) readState.markRead(listOf(radio))
                 }
         }
         openPrograms(keepItems = true)
@@ -80,7 +84,7 @@ class PodcastDetailViewModel(
     fun retry() = pages.retry()
 
     fun setOldestFirst(oldestFirst: Boolean) {
-        if (detail.value.oldestFirst == oldestFirst) return
+        if (pages.offline || detail.value.oldestFirst == oldestFirst) return
         detail.update { it.copy(oldestFirst = oldestFirst) }
         openPrograms(keepItems = false)
     }
@@ -95,7 +99,10 @@ class PodcastDetailViewModel(
         viewModelScope.launch {
             val result = runCatchingNonCancellation { repository.setSubscribed(state.radio, subscribe) }
                 .logFailure(TAG) { "change subscription failed: id=$radioId" }
-                .onSuccess { if (subscribe) readState.markRead(listOf(state.radio)) }
+                .onSuccess {
+                    subscriptionChanges++
+                    if (subscribe) readState.markRead(listOf(state.radio)) else readState.forget(radioId)
+                }
             detail.update { it.copy(changingSubscription = false, subscribed = if (result.isSuccess) subscribe else it.subscribed) }
             result.exceptionOrNull()?.let { onFailed(failureReason(it)) }
         }

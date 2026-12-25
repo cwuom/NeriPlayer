@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -63,10 +64,13 @@ internal class PodcastTabState(
     val hasUpdates: Boolean get() = state.unread.isNotEmpty()
 }
 
-/** 打开媒体库就取一遍订阅，标签上才知道有没有更新 */
+/** 每次看到媒体库都问一遍该不该取订阅，标签上才知道有没有更新。标签页切走以后不会销毁，所以不能只在第一次显示时问 */
 @Composable
 internal fun rememberPodcastTabState(offlineMode: Boolean, vm: PodcastLibraryViewModel = viewModel()): PodcastTabState {
-    LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
+    LifecycleResumeEffect(vm, offlineMode) {
+        vm.enter(offlineMode)
+        onPauseOrDispose { }
+    }
     val chosen = rememberSaveable { mutableStateOf<Boolean?>(null) }
     val subscriptions = rememberLazyListState()
     val discover = rememberLazyListState()

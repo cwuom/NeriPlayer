@@ -18,6 +18,9 @@ private const val TAG = "PodcastPages"
 /** 连着几页都没有新内容就算到底了 */
 private const val MAX_EMPTY_PAGES = 3
 
+/** 隔这么久再打开同一页就重新取，新的内容才会出现 */
+internal const val PODCAST_STALE_MS = 5 * 60 * 1000L
+
 /** 翻页列表的状态。[hasMore] 为 true 时滚到底部可以接着取 */
 data class PodcastListState<T>(
     val items: List<T> = emptyList(),
@@ -42,6 +45,9 @@ internal class PodcastPages<T>(
     private val list = MutableStateFlow(PodcastListState<T>())
     val state: StateFlow<PodcastListState<T>> = list.asStateFlow()
 
+    /** 离线时不再往下取，也不重试 */
+    var offline = false
+
     private var fetch: (suspend (offset: Int) -> NeteasePodcastPage<T>)? = null
     private var offset = 0
     private var job: Job? = null
@@ -56,18 +62,15 @@ internal class PodcastPages<T>(
     }
 
     fun loadMore() {
-        if (job?.isActive != true && list.value.hasMore) load(replace = false)
+        if (idle && list.value.hasMore) load(replace = false)
     }
 
     /** 重试没取到的那一页 */
     fun retry() {
-        if (job?.isActive != true && list.value.error != null) load(replace = offset == 0)
+        if (idle && list.value.error != null) load(replace = offset == 0)
     }
 
-    fun cancel() {
-        job?.cancel()
-        list.update { it.copy(loading = false, refreshing = false) }
-    }
+    private val idle: Boolean get() = !offline && job?.isActive != true
 
     private fun load(replace: Boolean) {
         val source = fetch ?: return

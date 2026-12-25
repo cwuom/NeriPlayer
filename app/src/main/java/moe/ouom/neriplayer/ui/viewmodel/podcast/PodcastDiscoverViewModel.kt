@@ -61,12 +61,14 @@ class PodcastDiscoverViewModel(
 
     /** 第一次能联网时取一遍，之后留着，除非用户刷新 */
     fun enter(offlineMode: Boolean) {
+        hotPages.offline = offlineMode
         if (offlineMode || opened) return
         opened = true
         refresh()
     }
 
     fun refresh() {
+        if (hotPages.offline) return
         browseJob?.cancel()
         browseJob = viewModelScope.launch {
             // 分类和推荐取不到时不占地方，热门的错误足够说明网络有问题
@@ -83,7 +85,7 @@ class PodcastDiscoverViewModel(
     }
 
     fun selectCategory(id: Long?) {
-        if (_uiState.value.categoryId == id) return
+        if (hotPages.offline || _uiState.value.categoryId == id) return
         _uiState.update { it.copy(categoryId = id) }
         openHot(keepItems = false)
     }
@@ -111,7 +113,7 @@ class PodcastDiscoverViewModel(
 
     fun retrySearch() {
         val keyword = _search.value.query.trim()
-        if (keyword.isEmpty()) return
+        if (hotPages.offline || keyword.isEmpty()) return
         searchJob?.cancel()
         _search.update { it.copy(searching = true, error = null) }
         searchJob = viewModelScope.launch { runSearch(keyword) }

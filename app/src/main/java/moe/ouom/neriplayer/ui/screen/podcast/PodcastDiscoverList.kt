@@ -79,7 +79,7 @@ private fun LazyListScope.browse(
     open: (NeteasePodcastRadio) -> Unit,
     vm: PodcastDiscoverViewModel
 ) {
-    if (state.categories.isNotEmpty()) item(key = "podcast-categories") {
+    if (state.categories.isNotEmpty() && !offlineMode) item(key = "podcast-categories") {
         PodcastCategoryRow(state.categories, state.categoryId, vm::selectCategory)
     }
     // 推荐不分类，选了分类以后就不显示
@@ -95,7 +95,7 @@ private fun LazyListScope.browse(
     when {
         error != null -> item(key = "podcast-error") { PodcastError(error.asString(), vm::retryHot) }
         hot.loading && !(hot.refreshing && hot.items.isNotEmpty()) -> item(key = "podcast-loading") { PodcastLoading() }
-        hot.hasMore -> item(key = "podcast-more:${hot.items.size}") { LaunchedEffect(hot.items.size) { vm.loadMoreHot() } }
+        hot.hasMore && !offlineMode -> item(key = "podcast-more:${hot.items.size}") { LaunchedEffect(hot.items.size) { vm.loadMoreHot() } }
         hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_empty)
     }
 }

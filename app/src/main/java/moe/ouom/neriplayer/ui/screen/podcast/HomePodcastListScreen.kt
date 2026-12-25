@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridItemSpanScope
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -19,24 +22,21 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.ui.component.control.PullToRefreshBox
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
-import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
-import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
@@ -44,7 +44,9 @@ import moe.ouom.neriplayer.ui.screen.tab.home.homeGridSpec
 import moe.ouom.neriplayer.ui.screen.tab.home.isHomeTabletLayout
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastListViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 
 /** 首页播客小模块的完整列表 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,19 +57,13 @@ internal fun HomePodcastListScreen(
     onOpen: (NeteasePodcastRadio) -> Unit,
     gridState: LazyGridState,
     offlineMode: Boolean,
-    load: suspend (HomePodcastSource) -> List<NeteasePodcastRadio> = { it.load(AppContainer.neteasePodcastRepo) }
+    vm: HomePodcastListViewModel = viewModel(
+        key = "home-podcasts:${source.sectionId}",
+        factory = viewModelFactory { initializer { HomePodcastListViewModel(source) } }
+    )
 ) {
-    var radios by remember(source) { mutableStateOf<List<NeteasePodcastRadio>>(emptyList()) }
-    var loading by remember(source) { mutableStateOf(!offlineMode) }
-    var error by remember(source) { mutableStateOf<UiText?>(null) }
-    var attempt by remember(source) { mutableIntStateOf(0) }
-    LaunchedEffect(source, attempt, offlineMode) {
-        loading = !offlineMode
-        error = null
-        if (offlineMode) return@LaunchedEffect
-        runCatchingNonCancellation { load(source) }.onSuccess { radios = it }.onFailure { error = failureReason(it) }
-        loading = false
-    }
+    LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
+    val list by vm.radios.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
             title = { Text(stringResource(source.titleRes)) },
@@ -80,15 +76,15 @@ internal fun HomePodcastListScreen(
             colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent, scrolledContainerColor = Color.Transparent)
         )
         PullToRefreshBox(
-            isRefreshing = loading && radios.isNotEmpty(),
-            onRefresh = { if (!offlineMode) attempt++ },
+            isRefreshing = list.refreshing && list.items.isNotEmpty(),
+            onRefresh = vm::refresh,
             modifier = Modifier.fillMaxSize()
         ) {
-            val failure = error
+            val failure = list.error
             when {
-                failure != null -> PodcastError(failure.asString()) { attempt++ }
-                radios.isNotEmpty() -> PodcastGrid(radios, gridState, offlineMode, onOpen)
-                loading -> PodcastLoading()
+                list.items.isNotEmpty() -> PodcastGrid(list, gridState, offlineMode, onOpen, vm::loadMore, vm::retry)
+                failure != null -> PodcastError(failure.asString(), vm::retry)
+                list.loading -> PodcastLoading()
                 else -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Text(
                         stringResource(if (offlineMode) CoreCommonR.string.home_section_offline_unavailable else CoreCommonR.string.home_section_empty),
@@ -103,7 +99,12 @@ internal fun HomePodcastListScreen(
 
 @Composable
 private fun PodcastGrid(
-    radios: List<NeteasePodcastRadio>, gridState: LazyGridState, offlineMode: Boolean, onOpen: (NeteasePodcastRadio) -> Unit
+    list: PodcastListState<NeteasePodcastRadio>,
+    gridState: LazyGridState,
+    offlineMode: Boolean,
+    onOpen: (NeteasePodcastRadio) -> Unit,
+    onLoadMore: () -> Unit,
+    onRetry: () -> Unit
 ) {
     // 与首页网格同一套列宽和间距
     val spec = homeGridSpec(tabletLayout = isHomeTabletLayout(currentWindowWidthDp()), clean = NeriDesign.isClean)
@@ -116,6 +117,22 @@ private fun PodcastGrid(
         horizontalArrangement = Arrangement.spacedBy(spec.spacing),
         modifier = Modifier.fillMaxSize()
     ) {
-        items(radios, key = { it.id }) { radio -> PodcastCard(radio, offlineMode, { onOpen(radio) }) }
+        items(list.items, key = { it.id }) { radio -> PodcastCard(radio, offlineMode, { onOpen(radio) }) }
+        listEnd(list, offlineMode, onLoadMore, onRetry)
+    }
+}
+
+/** 列表后面的一项：没取到时可以重试，还有下一页时滚到这里就接着取 */
+private fun LazyGridScope.listEnd(
+    list: PodcastListState<NeteasePodcastRadio>, offlineMode: Boolean, onLoadMore: () -> Unit, onRetry: () -> Unit
+) {
+    val wholeRow: LazyGridItemSpanScope.() -> GridItemSpan = { GridItemSpan(maxLineSpan) }
+    val error = list.error
+    when {
+        error != null -> item(key = "podcast-error", span = wholeRow) { PodcastError(error.asString(), onRetry) }
+        list.loading && !list.refreshing -> item(key = "podcast-loading", span = wholeRow) { PodcastLoading() }
+        list.hasMore && !offlineMode -> item(key = "podcast-more:${list.items.size}", span = wholeRow) {
+            LaunchedEffect(list.items.size) { onLoadMore() }
+        }
     }
 }

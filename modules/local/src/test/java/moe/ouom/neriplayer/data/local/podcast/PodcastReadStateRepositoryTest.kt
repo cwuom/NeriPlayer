@@ -51,9 +51,17 @@ class PodcastReadStateRepositoryTest {
     @Test
     fun aPodcastSubscribedAgainStartsOver() {
         repository.sync(listOf(radio(1, 100)))
-        repository.sync(emptyList())
+        repository.forget(1)
         repository.sync(listOf(radio(1, 150)))
         assertEquals(emptyMap<Long, Int>(), unread(radio(1, 150)))
+    }
+
+    @Test
+    fun anotherAccountDoesNotClearTheUpdates() {
+        repository.sync(listOf(radio(1, 100)))
+        repository.sync(listOf(radio(2, 5)))
+        repository.sync(listOf(radio(1, 104)))
+        assertEquals("back on the first account", mapOf(1L to 4), unread(radio(1, 104)))
     }
 
     @Test

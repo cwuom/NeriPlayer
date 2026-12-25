@@ -5,8 +5,11 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -336,6 +339,97 @@ class PodcastViewModelsTest {
         assertEquals("unsubscribe:3", requests.calls.last())
         assertEquals(1, failures.size)
         assertTrue("still subscribed", vm.uiState.value.subscribed)
+    }
+
+    @Test
+    fun `details that were asked for before subscribing do not undo it`() = test {
+        val waiting = ArrayDeque<Runnable>()
+        val network = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        }
+        requests.answer = answerDetail()
+        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState) { now }.also { open += it }
+        vm.enter(offlineMode = false)
+        runCurrent()
+        val details = waiting.removeFirst()
+        waiting.clear()
+        vm.toggleSubscription(onSignedOut = { error("signed in") }, onFailed = { error("accepted") })
+        runCurrent()
+        waiting.removeFirst().run()
+        runCurrent()
+        assertTrue(vm.uiState.value.subscribed)
+
+        details.run()
+        runCurrent()
+        assertEquals("About", vm.uiState.value.radio.description)
+        assertTrue("the answer is older than the subscription", vm.uiState.value.subscribed)
+
+        vm.refresh()
+        runCurrent()
+        waiting.removeFirst().run()
+        runCurrent()
+        assertFalse("a newer answer counts again", vm.uiState.value.subscribed)
+    }
+
+    @Test
+    fun `unsubscribing forgets what was read`() = test {
+        requests.answer = answerDetail(subscribed = true)
+        val library = library()
+        library.enter(offlineMode = false)
+        val vm = detailOf(1L)
+        runCurrent()
+        assertEquals(setOf(1L, 2L), readState.seen.value.keys)
+        vm.toggleSubscription(onSignedOut = { error("signed in") }, onFailed = { error("accepted") })
+        runCurrent()
+        assertEquals(setOf(2L), readState.seen.value.keys)
+    }
+
+    @Test
+    fun `offline an open podcast and the discover page send nothing more`() = test {
+        requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, more = true) else radios(1L, more = true) }
+        val vm = detailOf(1L)
+        val discover = discover()
+        vm.enter(offlineMode = false)
+        discover.enter(offlineMode = false)
+        runCurrent()
+        val before = requests.calls.size
+        vm.enter(offlineMode = true)
+        vm.refresh()
+        vm.loadMore()
+        vm.setOldestFirst(true)
+        discover.enter(offlineMode = true)
+        discover.refresh()
+        discover.loadMoreHot()
+        discover.selectCategory(3L)
+        runCurrent()
+        assertEquals(before, requests.calls.size)
+        assertEquals("the list stays", 1, vm.programs.value.items.size)
+        assertFalse(vm.uiState.value.oldestFirst)
+        assertNull(discover.uiState.value.categoryId)
+    }
+
+    @Test
+    fun `the full popular list goes on past the first page and is kept for five minutes`() = test {
+        requests.answer = { call -> if (call == "hot:all:0") radios(1L, 2L, more = true) else radios(3L) }
+        val vm = HomePodcastListViewModel(HomePodcastSource.HOT, repository) { now }.also { open += it }
+        vm.enter(offlineMode = true)
+        runCurrent()
+        assertEquals(emptyList<String>(), requests.calls)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        vm.loadMore()
+        runCurrent()
+        assertEquals(listOf("hot:all:0", "hot:all:30"), requests.calls)
+
+        now += 4 * 60_000L
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("coming back from a podcast", listOf(1L, 2L, 3L), vm.radios.value.items.map { it.id })
+        assertEquals(2, requests.calls.size)
+        now += 2 * 60_000L
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(3, requests.calls.size)
     }
 
     @Test

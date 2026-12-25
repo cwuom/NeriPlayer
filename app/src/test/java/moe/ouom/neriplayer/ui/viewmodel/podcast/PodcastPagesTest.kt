@@ -89,18 +89,38 @@ class PodcastPagesTest {
     }
 
     @Test
-    fun `refreshing can leave the old list on screen and stopping clears the progress`() = runTest {
+    fun `refreshing can leave the old list on screen`() = runTest {
         val pages = pages()
         pages.open { page(1) }
         runCurrent()
         val answer = CompletableDeferred<Unit>()
         pages.open(keepItems = true) { answer.await(); page(2) }
         assertEquals(PodcastListState(listOf(1), loading = true, refreshing = true), pages.state.value)
-        pages.cancel()
-        assertEquals(PodcastListState(listOf(1)), pages.state.value)
 
         pages.open { answer.await(); page(3) }
         assertEquals("another source starts empty", emptyList<Int>(), pages.state.value.items)
+    }
+
+    @Test
+    fun `offline neither asks for the next page nor tries again`() = runTest {
+        val pages = pages()
+        var broken = false
+        pages.open { offset -> asked += offset; if (broken) throw IOException("offline") else page(offset + 1) }
+        runCurrent()
+        pages.offline = true
+        pages.loadMore()
+        runCurrent()
+        assertEquals(listOf(0), asked)
+        assertTrue("the rest is still there for later", pages.state.value.hasMore)
+
+        pages.offline = false
+        broken = true
+        pages.loadMore()
+        runCurrent()
+        pages.offline = true
+        pages.retry()
+        runCurrent()
+        assertEquals(listOf(0, 30), asked)
     }
 
     @Test

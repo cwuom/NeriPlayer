@@ -6,6 +6,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
@@ -22,11 +23,11 @@ enum class HomePodcastSource(val sectionId: String, val titleRes: Int) {
     RECOMMENDED(HomePodcastSubSectionIds.RECOMMENDED, CoreCommonR.string.podcast_recommended),
     HOT(HomePodcastSubSectionIds.HOT, CoreCommonR.string.podcast_hot);
 
-    /** 这个小模块的完整列表 */
-    internal suspend fun load(repository: NeteasePodcastRepository): List<NeteasePodcastRadio> = when (this) {
-        RECOMMENDED -> repository.recommended()
-        HOT -> repository.hot().items
-    }.distinctBy { it.id }
+    /** 从 [offset] 开始的一页。推荐只有一页 */
+    internal suspend fun page(repository: NeteasePodcastRepository, offset: Int = 0): NeteasePodcastPage<NeteasePodcastRadio> = when (this) {
+        RECOMMENDED -> NeteasePodcastPage(repository.recommended())
+        HOT -> repository.hot(offset = offset)
+    }
 }
 
 data class HomePodcastSectionState(
@@ -83,7 +84,7 @@ internal class HomePodcastFeed(
         jobs[source]?.cancel()
         states[source] = HomeSectionState(items = states[source]?.items.orEmpty(), loading = true)
         jobs[source] = scope.launch {
-            states[source] = runCatchingNonCancellation { load(source).take(HOME_PODCAST_LIMIT) }
+            states[source] = runCatchingNonCancellation { load(source).distinctBy { it.id }.take(HOME_PODCAST_LIMIT) }
                 .logFailure(TAG) { "load $source failed" }
                 .fold({ HomeSectionState(items = it) }, { homeNeteaseFailureSection(it, hasLogin()) })
             publishShown()

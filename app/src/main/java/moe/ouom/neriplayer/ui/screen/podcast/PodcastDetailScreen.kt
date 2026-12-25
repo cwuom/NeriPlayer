@@ -54,6 +54,7 @@ internal fun PodcastDetailScreen(
     val songs = remember(programs.items) { programs.items.map { it.toSongItem() } }
     val captions = rememberPodcastCaptions(programs.items)
     val key = "netease-podcast:${radio.id}"
+    val offlineHint = stringResource(CoreCommonR.string.home_section_offline_unavailable)
     RemoteSongCollectionScreen(
         RemoteSongCollection(
             key = key,
@@ -63,10 +64,11 @@ internal fun PodcastDetailScreen(
             songs = songs,
             loading = programs.loading,
             error = programs.error?.asString()
-                ?: stringResource(CoreCommonR.string.home_section_offline_unavailable).takeIf { offlineMode && songs.isEmpty() },
+                ?: offlineHint.takeIf { offlineMode && songs.isEmpty() },
             onRetry = vm::retry,
-            onLoadMore = if (programs.hasMore) vm::loadMore else null,
-            onRefresh = vm::refresh,
+            onLoadMore = if (programs.hasMore && !offlineMode) vm::loadMore else null,
+            playsWhole = true,
+            onRefresh = { if (offlineMode) AppFeedback.showToast(message = offlineHint) else vm.refresh() },
             shown = ShownPlaylist("netease-podcast", radio.id.toString(), radio.name),
             about = podcastAbout(radio),
             actions = { PodcastSubscribeButton(vm, state.subscribed, enabled = !offlineMode && !state.changingSubscription) },

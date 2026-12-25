@@ -298,7 +298,7 @@ class HomeViewModel @JvmOverloads constructor(
     private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
     private var radarPlaylistLoadGeneration: Long = 0L
     private val podcastFeed = HomePodcastFeed(
-        viewModelScope, { hasRecommendLogin }, { it.load(AppContainer.neteasePodcastRepo) }
+        viewModelScope, { hasRecommendLogin }, { it.page(AppContainer.neteasePodcastRepo).items }
     ) { sections -> _uiState.update { it.copy(podcastSections = sections) } }
     private var biliMusicRankJob: Job? = null
     private var biliMusicHotJob: Job? = null
