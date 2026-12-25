@@ -51,7 +51,7 @@ import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
-import moe.ouom.neriplayer.core.player.usb.device.hasSystemUsbAudioOutput
+import moe.ouom.neriplayer.core.player.usb.device.systemUsbAudioOutput
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.session.isUsbActivationClockRejection
@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRuntimeMetrics
 import moe.ouom.neriplayer.core.player.usb.transport.isRecoverableTransportFailure
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbFormatMismatch
 import moe.ouom.neriplayer.core.player.usb.transport.requiresFreshNativeOpen
 import moe.ouom.neriplayer.core.player.usb.transport.usbRuntimeMetrics
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
@@ -711,7 +712,8 @@ internal class UsbExclusiveAudioSink(
                     ?.takeUnless { it.isBlank() || it == "none" }
                     ?: "native_open_failed"
                 ).heldWithoutSystemUsbOutput {
-                    hasSystemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
+                    compatibility.systemUsbOutput = systemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
+                    compatibility.systemUsbOutput != null
                 }
             if (isTransientUsbExclusiveOpenGate(openError)) {
                 holdSystemFallbackForTransientOpenGate(openError, inputFormat)
@@ -813,6 +815,7 @@ internal class UsbExclusiveAudioSink(
             return
         }
         closeNative()
+        if (!reportedFallbackReason.isUsbFormatMismatch()) compatibility.systemUsbOutput = null
         compatibility.applyToFallback(volume)
         compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
         compressedOutput.watchSystemWrite {
