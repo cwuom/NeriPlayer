@@ -50,8 +50,12 @@ class PaletteFadeBudgetTest {
 
         budget.newPalette(dark = true)
         change(40)
-        assertTrue("the fade lasts until the next palette", budget.fades)
+        assertTrue(budget.fades)
 
+        budget.newPalette(dark = true)
+        assertTrue("cover colors arriving on the way do not end it", budget.fades)
+
+        budget.arrived()
         budget.newPalette(dark = true)
         assertFalse(budget.fades)
     }

@@ -36,11 +36,16 @@ internal class PaletteFadeBudget(private val nanoTime: () -> Long) {
     val fades: Boolean
         get() = switchesBrightness || affordsFade
 
-    /** 换了一套配色，[dark] 是新配色的明暗 */
+    /** 换了一套配色，[dark] 是新配色的明暗。明暗还在渐变时来了封面取色，剩下的一段也要走完 */
     fun newPalette(dark: Boolean) {
-        switchesBrightness = this.dark?.let { it != dark } ?: false
+        if (this.dark?.let { it != dark } == true) switchesBrightness = true
         this.dark = dark
         paletteChanges()
+    }
+
+    /** 显示的颜色已经到了目标值 */
+    fun arrived() {
+        switchesBrightness = false
     }
 
     /** 新颜色马上要传下去。第一次组合是在搭界面，不算换色 */

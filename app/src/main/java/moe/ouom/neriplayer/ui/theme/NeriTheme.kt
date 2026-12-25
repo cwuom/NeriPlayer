@@ -250,6 +250,7 @@ private fun animateColorScheme(target: ColorScheme, isDark: Boolean, hidden: () 
     val shown = produceState(initialValue = target, target, skip) {
         val start = value
         if (skip || start === target) {
+            budget.arrived()
             value = target
             previousFrame = AnimationConstants.UnspecifiedTime
             return@produceState
@@ -264,6 +265,7 @@ private fun animateColorScheme(target: ColorScheme, isDark: Boolean, hidden: () 
             previousFrame = lastFrameTimeNanos
             val fraction = value
             if (fraction >= 1f || !budget.fades) {
+                budget.arrived()
                 budget.paletteChanges()
                 this@produceState.value = target
                 cancelAnimation()
