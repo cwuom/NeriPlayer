@@ -36,13 +36,10 @@ internal fun shouldSuppressSystemFallbackForUsbExclusiveFailure(
     // 系统混音器会转换格式，DAC 不收这首歌的格式时照样能出声
     if (normalizedReason.isUsbFormatMismatch()) return false
     if (reason.usbExclusiveErrorCode().suppressesSystemFallbackPlayback) return true
-    return hasBlockedSystemFallbackPrefix(normalizedReason) ||
-        normalizedReason == "usb_device_detached" ||
-        hasBlockedSystemFallbackFragment(normalizedReason)
+    return blocksSystemFallback(normalizedReason)
 }
 
-private fun hasBlockedSystemFallbackPrefix(reason: String): Boolean =
-    SYSTEM_FALLBACK_BLOCKED_PREFIXES.any(reason::startsWith)
-
-private fun hasBlockedSystemFallbackFragment(reason: String): Boolean =
-    SYSTEM_FALLBACK_BLOCKED_FRAGMENTS.any(reason::contains)
+private fun blocksSystemFallback(reason: String): Boolean =
+    reason == "usb_device_detached" ||
+        SYSTEM_FALLBACK_BLOCKED_PREFIXES.any(reason::startsWith) ||
+        SYSTEM_FALLBACK_BLOCKED_FRAGMENTS.any(reason::contains)
