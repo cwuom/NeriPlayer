@@ -431,6 +431,25 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `an account switch while reading an added like back is not a success`() = runBlocking {
+        for (target in listOf(FavoriteTarget.NETEASE, FavoriteTarget.BOTH)) {
+            setLocal()
+            account = 9L
+            var reads = 0
+            readRemote = {
+                if (++reads == 2) { account = 8L; error("NetEase account changed") }
+                emptySet()
+            }
+            like = { true }
+
+            val result = sync(target).setLiked(song(1L), like = true, expectedAccount = null)
+
+            assertEquals(NeteaseFavoriteWriteResult.Failed(null), result)
+            assertEquals(emptySet<Long>(), localIds())
+        }
+    }
+
+    @Test
     fun `a like that could not be taken back keeps the local favorite`() = runBlocking {
         setLocal()
         like = { true }

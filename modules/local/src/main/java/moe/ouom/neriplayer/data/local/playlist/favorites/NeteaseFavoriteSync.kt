@@ -158,6 +158,8 @@ class NeteaseFavoriteSync(
     private fun isListedByNetease(current: Snapshot, id: Long): Boolean = try {
         id in current.session.likedIds(current.account)
     } catch (error: Exception) {
+        // 换了账号就不是读取失败：歌曲进的是原来的账号，不能当作现在的账号收藏成功
+        if (!current.session.isCurrent) throw error
         NPLogger.w(TAG, "Could not read the added favorite back: song=$id", error)
         false
     }
