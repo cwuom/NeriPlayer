@@ -227,7 +227,7 @@ private fun rememberTvServerSearch(query: String, attempt: Int, offlineMode: Boo
     LaunchedEffect(vm, attempt) {
         if (offlineMode) return@LaunchedEffect
         val state = vm.state.value
-        if (state.accountsError != null) vm.reloadAccounts() else if (state.sections.any { it.error != null }) vm.refresh()
+        if (state.accountsError != null || state.sections.any { it.error != null }) vm.retry()
     }
     val ui by vm.state.collectAsStateWithLifecycle()
     val songs = remember(ui.sections) { ui.sections.flatMap { it.page.songs } }

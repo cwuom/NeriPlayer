@@ -161,7 +161,7 @@ private fun rememberTvServerAlbums(offlineMode: Boolean): TvLibraryContent {
         items = sections.flatMap { section -> section.page.albums.map { TvLibraryItem(TvCollection.Server(it), it.artist.ifBlank { null }) } },
         loading = ui.accountsLoading || sections.any { it.loading },
         error = (ui.accountsError ?: sections.firstNotNullOfOrNull { it.error })?.let { stringResource(it) },
-        retry = vm::refresh,
+        retry = vm::retry,
         more = sections.more(offlineMode, vm::loadMore)
     )
 }
