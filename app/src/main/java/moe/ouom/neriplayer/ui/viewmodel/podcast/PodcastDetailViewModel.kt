@@ -50,14 +50,22 @@ class PodcastDetailViewModel(
     val programs: StateFlow<PodcastListState<NeteasePodcastProgram>> = pages.state
 
     private var refreshedAt: Long? = null
+    private var account = repository.account
 
-    /** 订阅或取消成功过几次。比它早发出的详情请求晚回来时，里面的订阅状态已经过时 */
+    /** 订阅状态变过几次，换账号也算。比它早发出的详情请求晚回来时，里面的订阅状态已经过时 */
     private var subscriptionChanges = 0
 
     /** 每次打开这一页时调用。打开就算看过了更新 */
     fun enter(offlineMode: Boolean) {
         repository.subscriptions.value?.firstOrNull { it.id == radioId }?.let { readState.markRead(listOf(it)) }
         pages.offline = offlineMode
+        if (account != repository.account) {
+            // 换了账号，之前的订阅状态不是这个账号的
+            account = repository.account
+            subscriptionChanges++
+            refreshedAt = null
+            detail.update { it.copy(subscribed = false) }
+        }
         val fresh = refreshedAt?.let { now() - it < PODCAST_STALE_MS } == true
         if (!fresh) refresh()
     }

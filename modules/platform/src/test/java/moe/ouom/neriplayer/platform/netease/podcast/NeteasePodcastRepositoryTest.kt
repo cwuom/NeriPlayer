@@ -114,6 +114,23 @@ class NeteasePodcastRepositoryTest {
         assertEquals("the refresh did not wipe the new one", listOf(9L, 1L), ids())
     }
 
+    @Test
+    fun `a waiting change is not sent for another account`() = runTest(dispatcher) {
+        requests.account = "a"
+        val answer = CompletableDeferred<Unit>()
+        requests.subscriptions = { answer.await(); page(1L..1L) }
+        launch { repository.refreshSubscriptions() }
+        runCurrent()
+        var result: Result<Unit>? = null
+        launch { result = runCatching { repository.setSubscribed(NeteasePodcastRadio(1L, "Kept"), subscribed = false) } }
+        runCurrent()
+        requests.account = "b"
+        answer.complete(Unit)
+        runCurrent()
+        assertTrue(result?.isFailure == true)
+        assertEquals(emptyList<Any>(), requests.changes)
+    }
+
     private fun ids() = repository.subscriptions.value?.map { it.id }
 
     private fun page(ids: LongRange, more: Boolean = false) =

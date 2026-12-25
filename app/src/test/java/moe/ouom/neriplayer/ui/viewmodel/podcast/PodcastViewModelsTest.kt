@@ -372,6 +372,22 @@ class PodcastViewModelsTest {
     }
 
     @Test
+    fun `another account asks again for its own subscription state`() = test {
+        requests.answer = answerDetail(subscribed = true)
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertTrue(vm.uiState.value.subscribed)
+
+        requests.account = "b"
+        requests.answer = answerDetail(subscribed = false)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(4, requests.calls.size)
+        assertFalse(vm.uiState.value.subscribed)
+    }
+
+    @Test
     fun `unsubscribing forgets what was read`() = test {
         requests.answer = answerDetail(subscribed = true)
         val library = library()

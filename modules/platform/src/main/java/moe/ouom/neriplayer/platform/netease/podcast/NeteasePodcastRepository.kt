@@ -62,7 +62,10 @@ class NeteasePodcastRepository(
     // 刷新和订阅排队进行，刷新晚回来时不会把刚订阅的盖掉
     private val subscriptionLock = Mutex()
 
-    val signedIn: Boolean get() = requests.account != null
+    /** 登录身份的指纹，没登录时为 null */
+    val account: String? get() = requests.account
+
+    val signedIn: Boolean get() = account != null
 
     suspend fun categories(): List<NeteasePodcastCategory> = io { NeteasePodcastMapping.categories(requests.categories()) }
 
@@ -119,11 +122,18 @@ class NeteasePodcastRepository(
         if (requests.account != owner) loadedSubscriptions.value = null
     }
 
-    suspend fun setSubscribed(radio: NeteasePodcastRadio, subscribed: Boolean) = subscriptionLock.withLock {
-        io { NeteasePodcastMapping.requireSuccess(requests.setSubscribed(radio.id, subscribed)) }
-        loadedSubscriptions.update { radios ->
-            val others = radios?.filterNot { it.id == radio.id }
-            if (subscribed) others?.let { listOf(radio) + it } else others
+    /** 排队时换了账号就不再发出去，免得改到新账号的订阅 */
+    suspend fun setSubscribed(radio: NeteasePodcastRadio, subscribed: Boolean) {
+        val account = requests.account
+        subscriptionLock.withLock {
+            io {
+                check(requests.account == account) { "登录的账号已经换了，没有更改订阅" }
+                NeteasePodcastMapping.requireSuccess(requests.setSubscribed(radio.id, subscribed))
+            }
+            loadedSubscriptions.update { radios ->
+                val others = radios?.filterNot { it.id == radio.id }
+                if (subscribed) others?.let { listOf(radio) + it } else others
+            }
         }
     }
 

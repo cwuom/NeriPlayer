@@ -80,21 +80,16 @@ class RemoteSongCollectionScreenTest {
         assertEquals(0, shown("详情"))
     }
 
-    @Test
-    fun playingAllWaitsUntilAModHasArrangedTheLastPage() {
-        val answer = CountDownLatch(1)
+    /** 两页的播客：点了播放以后才给第二页。返回放出来的队列 */
+    private fun playPagedPodcast(mods: FakeListMods): List<List<SongItem>> {
         val queues = ArrayList<List<SongItem>>()
         val page = mutableStateOf<RemoteSongCollection?>(null)
         fun collection(songs: List<SongItem>, onLoadMore: (() -> Unit)?) = RemoteSongCollection(
             "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = onLoadMore, playsWhole = true
         )
-        // 屏幕很高，滚到底的那一项也会来取，所以等点了播放才给下一页
+        // 屏幕很高，滚到底的那一项也会来取
         var pressed = false
         page.value = collection(songs.take(2)) { if (pressed) page.value = collection(songs, onLoadMore = null) }
-        val mods = FakeListMods { items, _ ->
-            if (items.size == songs.size) answer.await(10, TimeUnit.SECONDS)
-            items.reversed()
-        }
         rule.setContent {
             mods.Provide { MaterialTheme { RemoteSongCollectionScreen(page.value!!, {}, { queue, _ -> queues += queue }, false) } }
         }
@@ -104,11 +99,28 @@ class RemoteSongCollectionScreenTest {
         rule.onNodeWithText(context.getString(playlistPlayLabelRes(shuffleEnabled = false))).performClick()
         rule.waitUntil(5_000) { mods.asked.size == 2 }
         rule.waitForIdle()
+        return queues
+    }
+
+    @Test
+    fun playingAllWaitsUntilAModHasArrangedTheLastPage() {
+        val answer = CountDownLatch(1)
+        val queues = playPagedPodcast(FakeListMods { items, _ ->
+            if (items.size == songs.size) answer.await(10, TimeUnit.SECONDS)
+            items.reversed()
+        })
         assertEquals("the last page is not in the list yet", 0, queues.size)
 
         answer.countDown()
         rule.waitUntil(5_000) { queues.isNotEmpty() }
         assertEquals(songs.reversed().map { it.id }, queues.single().map { it.id })
+    }
+
+    @Test
+    fun playingAllStartsWhenAModLeavesTheListAsItWas() {
+        val queues = playPagedPodcast(FakeListMods { items, _ -> items.take(1) })
+        rule.waitUntil(5_000) { queues.isNotEmpty() }
+        assertEquals(listOf(songs.first().id), queues.single().map { it.id })
     }
 
     @Test

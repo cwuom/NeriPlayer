@@ -142,7 +142,9 @@ internal fun RemoteSongCollectionScreen(
             resolveServerDisplaySongs(source, playlists.flatMap { it.songs }, queue, currentSong)
         }
     }
-    val allSongs = displaySnapshot?.takeIf { it.first === sourceSongs }?.second ?: sourceSongs
+    // 模组可能给出内容一样的新列表，这时上面不会重算，所以按内容比较
+    val resolvedSongs = displaySnapshot?.takeIf { it.first == sourceSongs }?.second
+    val allSongs = resolvedSongs ?: sourceSongs
     val location = collection.key
     var showSearch by rememberSaveable(location) { mutableStateOf(false) }
     val inputState = rememberSaveable(location, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
@@ -189,7 +191,7 @@ internal fun RemoteSongCollectionScreen(
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
     val playAll = rememberCollectionPlayAll(
-        collection, ready = arranged.settled && displaySnapshot?.first === sourceSongs,
+        collection, ready = arranged.settled && resolvedSongs != null,
         onFailed = { scope.launch { snackbar.showSnackbar(it) } }, play = ::play
     )
     val focusManager = LocalFocusManager.current
