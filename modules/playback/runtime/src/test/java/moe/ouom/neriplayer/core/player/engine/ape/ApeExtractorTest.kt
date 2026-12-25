@@ -153,8 +153,22 @@ class ApeExtractorTest {
 
     @Test
     fun aFileThatCannotBeDecodedAtAllIsReported() {
-        val playback = Playback(song, FakeDecoder(damaged = mapOf(0 to 0)))
+        val playback = Playback(song, FakeDecoder(damaged = (0..3).associateWith { 0 }))
         assertThrows(ParserException::class.java) { playback.finish() }
+        assertTrue(playback.output.samples.isEmpty())
+    }
+
+    @Test
+    fun aDamagedStartIsSilentWhenALaterFrameCanBePlayed() {
+        for (first in listOf(0, 5_000, 12_345)) {
+            val playback = Playback(song, FakeDecoder(damaged = mapOf(0 to 0, 1 to 0)))
+            playback.step()
+            playback.seek(first * 100L)
+            playback.finish()
+            val expected = (first until 35_000).map { if (it < 20_000) 0 else it }
+            assertEquals("$first", expected, playback.output.blocks())
+            assertEquals(first * 100L, playback.output.samples.first().timeUs)
+        }
     }
 
     @Test

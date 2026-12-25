@@ -102,7 +102,10 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
             emit()
             return Extractor.RESULT_CONTINUE
         }
-        if (truncated || frame == header.frameCount) return Extractor.RESULT_END_OF_INPUT
+        if (truncated || frame == header.frameCount) {
+            if (!decodedAny) throw malformed("no frame can be decoded")
+            return Extractor.RESULT_END_OF_INPUT
+        }
         val ahead = header.readStart(frame) + filled - input.position
         if (ahead !in 0..MAX_SKIP_BYTES) {
             seekPosition.position = input.position + ahead
@@ -113,9 +116,11 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
         return Extractor.RESULT_CONTINUE
     }
 
-    fun seek(timeUs: Long) {
-        from = header.blockAt(timeUs)
-        frame = header.frameOf(from)
+    fun seek(timeUs: Long) = startAt(header.blockAt(timeUs))
+
+    private fun startAt(first: Long) {
+        from = first
+        frame = header.frameOf(first)
         block = header.firstBlock(frame)
         state = State.READING
         filled = 0
@@ -148,8 +153,9 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
         if (state == State.DECODING) {
             val size = decoder.decode(pcm)
             if (size <= 0) return onDamaged()
+            val skippedDamage = !decodedAny && frame > header.frameOf(from)
             decodedAny = true
-            emit(size / bytesPerBlock)
+            if (skippedDamage) startAt(from) else emit(size / bytesPerBlock)
         } else {
             pcm.fill(if (header.format.bitsPerSample == 8) SILENCE_8_BIT else 0)
             emit(minOf(frameEnd() - block, ApeDecoder.MAX_BLOCKS.toLong()).toInt())
@@ -167,11 +173,13 @@ private class ApeSong(private val header: ApeHeader, private val decoder: ApeDec
         if (block >= frameEnd()) nextFrame()
     }
 
-    /** 坏掉的一帧用静音补齐，后面的照常播放；一段都没解出来过说明整个文件都读不了 */
+    /**
+     * 坏掉的一帧用静音补齐，后面的照常播放。还没解出过任何一段时先不出静音，接着试后面的帧：
+     * 解得出就回到开头重来，全都解不出说明整个文件读不了，这时报错而不是放一整首静音。
+     */
     private fun onDamaged() {
-        if (!decodedAny) throw malformed("frame $frame cannot be decoded")
-        NPLogger.w(TAG, "第 ${frame + 1}/${header.frameCount} 帧损坏，从 ${header.timeUs(block) / 1000} 毫秒起用静音代替: truncated=$truncated")
-        if (truncated) nextFrame() else state = State.DAMAGED
+        NPLogger.w(TAG, "第 ${frame + 1}/${header.frameCount} 帧从 ${header.timeUs(block) / 1000} 毫秒起损坏: truncated=$truncated, playable=$decodedAny")
+        if (truncated || !decodedAny) nextFrame() else state = State.DAMAGED
     }
 
     private fun frameEnd(): Long = header.firstBlock(frame) + header.blocks(frame)
