@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
@@ -310,6 +311,25 @@ class PodcastScreensTest {
         rule.runOnIdle { page.lifecycle.currentState = Lifecycle.State.RESUMED }
         rule.waitForIdle()
         assertEquals(2, requests.calls.size)
+    }
+
+    @Test
+    fun goingOfflineStopsTheLibraryEvenWhenAnotherTabIsShown() {
+        requests.account = "a"
+        requests.answer = { awaitCancellation() }
+        val offline = mutableStateOf(false)
+        val library = PodcastLibraryViewModel(repository, readState, MutableStateFlow(requests.account)) { 0L }
+        val page = object : LifecycleOwner { override val lifecycle = LifecycleRegistry(this) }
+        page.lifecycle.currentState = Lifecycle.State.RESUMED
+        show { CompositionLocalProvider(LocalLifecycleOwner provides page) { rememberPodcastTabState(offline.value, library) } }
+        rule.runOnIdle { page.lifecycle.currentState = Lifecycle.State.STARTED }
+        assertEquals(true, library.uiState.value.refreshing)
+        offline.value = true
+        rule.waitForIdle()
+        assertEquals(false, library.uiState.value.refreshing)
+        offline.value = false
+        rule.waitForIdle()
+        assertEquals("nobody is looking", 1, requests.calls.size)
     }
 
     private fun homeEnv(vararg states: HomePodcastSectionState, online: Boolean = true) = HomeMajorSectionEnv(

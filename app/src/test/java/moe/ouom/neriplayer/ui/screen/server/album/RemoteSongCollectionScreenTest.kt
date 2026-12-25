@@ -145,6 +145,31 @@ class RemoteSongCollectionScreenTest {
         assertEquals(songs.reversed().map { it.id }, queues.single().map { it.id })
     }
 
+    /** 等着取完一个列表的时候，在别的页面放了别的歌 */
+    @Test
+    fun playingAllGivesUpWhenSomethingElseIsPlayed() {
+        fun collection(onLoadMore: (() -> Unit)?) = RemoteSongCollection(
+            "netease-podcast:1", "播客", "", null, songs, loading = false, error = null, onRetry = {}, onLoadMore = onLoadMore, playsWhole = true
+        )
+        val page = mutableStateOf(collection {})
+        val queue = mutableStateOf(songs.take(1))
+        lateinit var playAll: CollectionPlayAll
+        rule.setContent {
+            playAll = rememberCollectionPlayAll(page.value, ready = true, queue = queue.value, onFailed = {}) { played += 0 }
+        }
+        rule.runOnIdle { playAll.start(false) }
+        queue.value = songs.take(1).map { it.copy(name = "补全以后的名字") }
+        rule.runOnIdle { assertEquals("the same song is still playing", true, playAll.busy) }
+
+        queue.value = songs.takeLast(1)
+        rule.runOnIdle { assertEquals(false, playAll.busy) }
+        page.value = collection(onLoadMore = null)
+        rule.runOnIdle { assertEquals(emptyList<Int>(), played) }
+
+        rule.runOnIdle { playAll.start(false) }
+        rule.runOnIdle { assertEquals("the button still works", listOf(0), played) }
+    }
+
     @Test
     fun playingAllStartsWhenAModLeavesTheListAsItWas() {
         val queues = playPagedPodcast(FakeListMods { items, _ -> items.take(1) })

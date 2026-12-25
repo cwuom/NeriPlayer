@@ -71,6 +71,8 @@ internal fun rememberPodcastTabState(offlineMode: Boolean, vm: PodcastLibraryVie
         vm.enter(offlineMode)
         onPauseOrDispose { }
     }
+    // 离线要马上停下没取完的，不等切回媒体库
+    LaunchedEffect(vm, offlineMode) { if (offlineMode) vm.enter(offlineMode = true) }
     val chosen = rememberSaveable { mutableStateOf<Boolean?>(null) }
     val subscriptions = rememberLazyListState()
     val discover = rememberLazyListState()

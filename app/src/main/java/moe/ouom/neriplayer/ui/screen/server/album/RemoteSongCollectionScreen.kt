@@ -191,7 +191,7 @@ internal fun RemoteSongCollectionScreen(
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
     val playAll = rememberCollectionPlayAll(
-        collection, ready = arranged.settled && resolvedSongs != null,
+        collection, ready = arranged.settled && resolvedSongs != null, queue = queue,
         onFailed = { scope.launch { snackbar.showSnackbar(it) } }, play = ::play
     )
     val focusManager = LocalFocusManager.current
