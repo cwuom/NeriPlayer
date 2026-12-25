@@ -99,18 +99,19 @@ class NeteasePodcastRepository(
     /** 重新取全部订阅。中途换了账号时结果作废，没登录时清空 */
     suspend fun refreshSubscriptions() = subscriptionLock.withLock {
         val account = requests.account
-        val radios = if (account == null) null else io { allSubscriptions() }
+        val radios = if (account == null) null else allSubscriptions()
         if (requests.account == account) {
             owner = account
             loadedSubscriptions.value = radios
         }
     }
 
+    /** 每一页单独切换线程，页与页之间才能取消。离线或换了账号以后不再取剩下的 */
     private suspend fun allSubscriptions(): List<NeteasePodcastRadio> {
         val radios = LinkedHashMap<Long, NeteasePodcastRadio>()
         repeat(MAX_SUBSCRIPTION_PAGES) { page ->
             val offset = page * SUBSCRIPTION_PAGE_SIZE
-            val result = NeteasePodcastMapping.radios(requests.subscriptions(SUBSCRIPTION_PAGE_SIZE, offset), offset)
+            val result = io { NeteasePodcastMapping.radios(requests.subscriptions(SUBSCRIPTION_PAGE_SIZE, offset), offset) }
             result.items.forEach { radios.putIfAbsent(it.id, it) }
             if (!result.hasMore || result.items.isEmpty()) return radios.values.toList()
         }

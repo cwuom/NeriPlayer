@@ -320,6 +320,34 @@ class PodcastViewModelsTest {
     }
 
     @Test
+    fun `a new episode in the library is fetched even right after the podcast was opened`() = test {
+        fun loads() = requests.calls.count { it.startsWith("programs") }
+        requests.answer = answerDetail(subscribed = true, episodes = 10)
+        val library = library()
+        library.enter(offlineMode = false)
+        runCurrent()
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("nothing new", 1, loads())
+
+        requests.answer = answerDetail(subscribed = true, episodes = 11)
+        library.refresh()
+        runCurrent()
+        vm.enter(offlineMode = true)
+        runCurrent()
+        assertEquals("offline", 1, loads())
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals(2, loads())
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("already fetched", 2, loads())
+    }
+
+    @Test
     fun `subscribing shows up in the library and a refusal puts the button back`() = test {
         requests.answer = answerDetail()
         val library = library()

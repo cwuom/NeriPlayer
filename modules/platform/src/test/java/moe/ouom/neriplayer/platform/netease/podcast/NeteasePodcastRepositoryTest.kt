@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.netease.podcast
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -42,6 +43,23 @@ class NeteasePodcastRepositoryTest {
         repository.refreshSubscriptions()
         assertEquals(listOf(1L, 2L), ids())
         assertEquals(20, calls)
+    }
+
+    @Test
+    fun `cancelling stops before the next page and lets the next refresh in`() = runTest(dispatcher) {
+        requests.account = "a"
+        var calls = 0
+        var refresh: Job? = null
+        // 真实的请求是阻塞的，取消时那一页还是会回来
+        requests.subscriptions = { calls++; refresh?.cancel(); page(1L..2L, more = true) }
+        refresh = launch { repository.refreshSubscriptions() }
+        refresh.join()
+        assertEquals(1, calls)
+        assertNull(ids())
+
+        requests.subscriptions = { page(3L..3L) }
+        repository.refreshSubscriptions()
+        assertEquals(listOf(3L), ids())
     }
 
     @Test

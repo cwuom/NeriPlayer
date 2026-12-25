@@ -50,6 +50,9 @@ class PodcastDetailViewModel(
     val programs: StateFlow<PodcastListState<NeteasePodcastProgram>> = pages.state
 
     private var refreshedAt: Long? = null
+
+    /** 上次取节目时订阅列表里写的期数 */
+    private var refreshedCount = 0
     private var account = repository.account
 
     /** 订阅状态变过几次，换账号也算。比它早发出的详情请求晚回来时，里面的订阅状态已经过时 */
@@ -57,7 +60,7 @@ class PodcastDetailViewModel(
 
     /** 每次打开这一页时调用。打开就算看过了更新 */
     fun enter(offlineMode: Boolean) {
-        repository.subscriptions.value?.firstOrNull { it.id == radioId }?.let { readState.markRead(listOf(it)) }
+        subscription()?.let { readState.markRead(listOf(it)) }
         pages.offline = offlineMode
         if (account != repository.account) {
             // 换了账号，之前的订阅状态不是这个账号的
@@ -67,12 +70,21 @@ class PodcastDetailViewModel(
             detail.update { it.copy(subscribed = false) }
         }
         val fresh = refreshedAt?.let { now() - it < PODCAST_STALE_MS } == true
-        if (!fresh) refresh()
+        if (!fresh || hasNewEpisodes()) refresh()
+    }
+
+    private fun subscription(): NeteasePodcastRadio? = repository.subscriptions.value?.firstOrNull { it.id == radioId }
+
+    /** 订阅列表里的期数比已经取到的多。这时列表标着有更新，没过期也要重新取，不然点进来看不到新的一期 */
+    private fun hasNewEpisodes(): Boolean {
+        val known = maxOf(refreshedCount, detail.value.radio.programCount)
+        return (subscription()?.programCount ?: 0) > known
     }
 
     fun refresh() {
         if (pages.offline) return
         refreshedAt = now()
+        refreshedCount = subscription()?.programCount ?: 0
         val changes = subscriptionChanges
         viewModelScope.launch {
             // 介绍取不到也不影响听节目
