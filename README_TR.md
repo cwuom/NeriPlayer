@@ -100,7 +100,7 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 </tr>
 </table>
 
-<p><a href="#kurulum">Nasıl kurulur</a> &nbsp;·&nbsp; <a href="#şarkı-sözü-sayfası-kelimeler-tek-tek-aydınlanır-çeviri-hemen-altında">Şarkı sözü sayfası</a> &nbsp;·&nbsp; <a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a></p>
+<p><a href="#kurulum">Nasıl kurulur</a> &nbsp;·&nbsp; <a href="#şarkı-sözü-sayfası-kelimeler-tek-tek-aydınlanır-çeviri-hemen-altında">Şarkı sözü sayfası</a> &nbsp;·&nbsp; <a href="#her-yerdeki-şarkılar-yan-yana">Birçok kaynak, tek kuyruk</a> &nbsp;·&nbsp; <a href="#bir-klasör-seçin-telefondaki-şarkılar-düzenlensin">Yerel kütüphane</a> &nbsp;·&nbsp; <a href="#çalma-listeleri-istediğiniz-sırada">Liste sırası</a> &nbsp;·&nbsp; <a href="#televizyonda-ve-araçta-ikisine-de-ayrı-bir-arayüz">TV ve araç</a></p>
 
 <p><sub>Ses yalnızca telefonunuzda işlenir, hiçbir yere yüklenmez.</sub></p>
 
@@ -127,7 +127,7 @@ Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emot
 2. İndirilen dosyayı açın. Android bu kaynaktan uygulama yüklemeye izin verilip verilmeyeceğini sorarsa izin verin.
 3. Uygulamayı başlatın ve kurulumu izleyin: dili ve görünümü seçin, kullandığınız platformları bağlayın ve dinlemeye başlayın. Platformları atlayıp daha sonra da bağlayabilirsiniz.
 
-Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde, katlanabilir cihazlarda, televizyonlarda ve Android araç ekranlarında çalışır. Bu dosya yüklenmezse cihazınıza uygun olanı seçin:
+Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde, katlanabilir cihazlarda, [televizyonlarda ve Android araç ekranlarında](#televizyonda-ve-araçta-ikisine-de-ayrı-bir-arayüz) çalışır. Bu dosya yüklenmezse cihazınıza uygun olanı seçin:
 
 | Cihazınız | Dosya adında arayacağınız |
 | :--- | :--- |
@@ -318,6 +318,22 @@ Senkronizasyonu açtığınızda çalma listeleri, favoriler, son çalınanlar v
 - **Rahat okunan sözler**: oynatıcının bir yanında kapak, diğer yanında büyük sözler vardır. Sözlerde kelime zamanlaması varsa kelime kelime aydınlanır. **Desktop Lyrics** açıkken sözler diğer pencerelerin üstünde durur
 - **Oynatıcıya dönmeden**: klavyenizdeki medya tuşlarıyla şarkı geçebilirsiniz. Pencereyi kapattığınızda müzik varsayılan olarak sistem tepsisinde çalmaya devam eder. Kendi tuş bileşimleriniz için **Settings → Shortcuts** altında genel kısayolları açın
 
+### Televizyonda ve araçta: ikisine de ayrı bir arayüz
+
+Kurulan dosya aynıdır. Uygulama televizyonda veya Android araç ekranında çalıştığını anlayınca uygun arayüze kendisi geçer.
+
+<img src="docs/images/readme/tv-en.webp" width="100%" alt="TV arayüzü. Solda büyük kapağın yanında sözlerin kelime kelime aydınlandığı, altında çevirisi olan oynatıcı, duraklatma düğmesi seçili. Sağda üstte çalan şarkıyı, altta kütüphanedeki albümleri gösteren ana sayfa" />
+
+- **Televizyonda kumanda yeter**: uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Seçtiğiniz yer aydınlanır, koltuktan rahatça görünür
+- **Yazmadan giriş yapın**: NetEase Cloud Music ve Bilibili için televizyondaki kodu telefonunuzla okutmanız yeterlidir
+
+<img src="docs/images/readme/car-en.webp" width="100%" alt="Üç farklı biçimde araç ekranı. Yatay ekranda solda oynatıcı, sağda kelime kelime aydınlanan sözler; alttaki çok geniş ekranda sağda kütüphane; dikey ekranda albümler ve altta oynatıcı" />
+
+- **Araçta oynatıcı hep görünür**: listelere bakarken veya sözleri okurken şarkı geçme ve duraklatma düğmeleri kaybolmaz. Düğmeler ve yazılar daha büyüktür, tek dokunuş yeter
+- **Yatay, dikey ve çok geniş ekranlara uyar**: oynatıcı yatay ekranda solda, dikey ekranda altta durur
+
+Araca başka uygulama kurulup kurulamayacağına üretici karar verir. Uygulama cihazı yanlış tanırsa ayarlardaki Arayüz bölümünden değiştirebilirsiniz.
+
 ### Hafif, akıcı ve güvenilir
 
 İndirme boyutu yaklaşık 23 MB'tır. Karaoke ve kelime zamanlaması modelleri yalnızca kullandığınızda indirilir. Reklam yoktur, analiz veya çökme raporu SDK'sı da yoktur.
@@ -360,8 +376,6 @@ Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama g
 - **İndirmeler**: her platformdaki şarkıları seçtiğiniz klasöre kaydeder, çevrimdışı dinlersiniz
 - **Uyku zamanlayıcısı**: geri sayar veya şarkı ya da liste bitince durur
 - **Widget'lar ve Android Auto**: uygulamayı açmadan şarkı değiştirir, araçta oynatmayı yönetirsiniz
-- **Televizyonda**: TV veya TV kutusunda kumandayla kullanılan ayrı bir arayüz açılır
-- **Android araç ekranında**: Daha büyük düğmeleri ve hep görünen oynatıcısı olan ayrı bir arayüz açılır
 - **Oynatma istatistikleri**: en çok kimi ve ne zaman dinlediğinizi görürsünüz
 - **Yorumlar**: NetEase Cloud Music ve Bilibili yorumları şarkının yanında
 
