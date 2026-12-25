@@ -125,7 +125,7 @@ private fun TvSeekTrack(position: Long, duration: Long, state: TvSeekState, modi
     val latest = rememberUpdatedState(position)
     val scheme = MaterialTheme.colorScheme
     val touch = LocalTvSpace.current.touch
-    val height by animateDpAsState(if (focused) 12.dp else if (touch) 10.dp else 5.dp, label = "tv_seek_height")
+    val height by animateDpAsState(if (focused) 14.dp else if (touch) 8.dp else 5.dp, label = "tv_seek_height")
     val fraction = if (duration > 0L) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
     val label = stringResource(CoreCommonR.string.mini_player_progress)
     Canvas(
@@ -162,6 +162,9 @@ private fun TvSeekTrack(position: Long, duration: Long, state: TvSeekState, modi
         val width = size.width - stroke
         drawLine(scheme.onSurface.copy(alpha = 0.22f), Offset(inset, y), Offset(inset + width, y), stroke, StrokeCap.Round)
         if (fraction > 0f) drawLine(scheme.onSurface, Offset(inset, y), Offset(inset + width * fraction, y), stroke, StrokeCap.Round)
-        if (focused || touch) drawCircle(scheme.onSurface, radius = 11.dp.toPx(), center = Offset(inset + width * fraction, y))
+        val thumb = Offset(inset + width * fraction, y)
+        // 触摸屏上圆点一直在，拿到焦点时要再大一圈才看得出来
+        if (focused) drawCircle(scheme.onSurface.copy(alpha = 0.24f), radius = 20.dp.toPx(), center = thumb)
+        if (focused || touch) drawCircle(scheme.onSurface, radius = (if (focused && touch) 13.dp else 11.dp).toPx(), center = thumb)
     }
 }

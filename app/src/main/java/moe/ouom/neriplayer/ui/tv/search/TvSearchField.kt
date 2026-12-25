@@ -4,6 +4,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +29,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -150,13 +153,23 @@ internal fun TvSearchHistory(words: List<String>, onPick: (String) -> Unit, onCl
     if (words.isEmpty()) return TvNotice(title = stringResource(AppR.string.tv_search_empty), icon = Icons.Rounded.Search)
     Column(Modifier.fillMaxSize().padding(start = TvMetrics.edge, end = TvMetrics.edge, top = 20.dp)) {
         TvSectionTitle(stringResource(CoreCommonR.string.search_history))
+        val first = remember { FocusRequester() }
         FlowRow(
-            modifier = Modifier.padding(top = 12.dp),
+            modifier = Modifier.padding(top = 12.dp).historyFocus(first),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            words.forEach { word -> TvButton(word, onClick = { onPick(word) }, focusKey = "history/$word", modifier = Modifier.widthIn(max = 320.dp)) }
+            words.forEachIndexed { index, word ->
+                val entry = if (index == 0) Modifier.focusRequester(first) else Modifier
+                TvButton(word, onClick = { onPick(word) }, focusKey = "history/$word", modifier = entry.widthIn(max = 320.dp))
+            }
             TvIconButton(Icons.Rounded.Delete, stringResource(AppR.string.tv_search_clear), onClear, size = 44.dp, focusKey = "history_clear")
         }
     }
 }
+
+/** 往下走进来先到第一个词，免得正好落在清空按钮上；走到最右边就停住，不跳回上面的话筒 */
+internal fun Modifier.historyFocus(first: FocusRequester): Modifier = focusProperties {
+    onEnter = { if (requestedFocusDirection == FocusDirection.Down) first.requestFocus() }
+    onExit = { if (requestedFocusDirection == FocusDirection.Right) cancelFocusChange() }
+}.focusGroup()

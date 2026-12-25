@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,17 +62,22 @@ import moe.ouom.neriplayer.ui.tv.collection.TvCollection
 import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvCover
 import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvLoadMoreEffect
 import moe.ouom.neriplayer.ui.tv.component.TvLoading
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
+import moe.ouom.neriplayer.ui.tv.component.TvMore
 import moe.ouom.neriplayer.ui.tv.component.TvNotice
+import moe.ouom.neriplayer.ui.tv.component.TvRetryMore
 import moe.ouom.neriplayer.ui.tv.component.TvSongRow
 import moe.ouom.neriplayer.ui.tv.component.TvSurface
 import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
 import moe.ouom.neriplayer.ui.tv.component.TvTab
 import moe.ouom.neriplayer.ui.tv.component.TvText
+import moe.ouom.neriplayer.ui.tv.component.nearEnd
+import moe.ouom.neriplayer.ui.tv.component.rememberTvPaging
 import moe.ouom.neriplayer.ui.tv.component.tvKeyboardPadding
 import moe.ouom.neriplayer.ui.tv.component.tvTabRow
+import moe.ouom.neriplayer.ui.tv.library.loadNext
+import moe.ouom.neriplayer.ui.tv.library.more
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.tv.shell.TvEnvironment
 import moe.ouom.neriplayer.ui.tv.shell.TvSection
@@ -93,16 +100,27 @@ internal fun TvSearchPage() {
     val source = sources.firstOrNull { it.storageKey == sourceKey } ?: sources.first()
     var text by rememberSaveable { mutableStateOf("") }
     var query by rememberSaveable { mutableStateOf("") }
+    // 每按一次搜索或重试加一，没搜到时用同一个词也能再搜
+    var attempt by rememberSaveable { mutableIntStateOf(0) }
+    var searched by rememberSaveable { mutableStateOf("") }
     val history = rememberTvSearchHistory()
     LaunchedEffect(vm, source) { if (!source.browsesItself) vm.setSearchSource(source) }
     LaunchedEffect(
-        vm, query, source, ui.selectedSearchSource, ui.selectedNeteaseSearchType, ui.selectedBilibiliSearchType, ui.selectedYouTubeMusicSearchType
+        vm, query, attempt, source, ui.selectedSearchSource, ui.selectedNeteaseSearchType, ui.selectedBilibiliSearchType, ui.selectedYouTubeMusicSearchType
     ) {
-        if (!source.browsesItself && ui.selectedSearchSource == source) vm.search(query)
+        if (source.browsesItself || ui.selectedSearchSource != source) return@LaunchedEffect
+        val wanted = listOf(
+            attempt, source.storageKey, ui.selectedNeteaseSearchType, ui.selectedBilibiliSearchType, ui.selectedYouTubeMusicSearchType, query
+        ).joinToString("|")
+        // 从歌单返回时结果都还在，再搜一遍会丢掉翻过的页和停留的位置
+        if (wanted == searched && vm.uiState.value.searchItems.isNotEmpty()) return@LaunchedEffect
+        searched = wanted
+        vm.search(query)
     }
     fun submit(words: String) {
         text = words
         query = words.trim()
+        attempt++
         if (query.isNotEmpty()) history.record(query)
     }
     // 键盘弹出时只有下面的结果变矮，输入框和分类不动
@@ -112,8 +130,8 @@ internal fun TvSearchPage() {
         if (query.isEmpty()) {
             TvSearchHistory(history.words, onPick = ::submit, onClear = history.clear)
         } else {
-            val results = rememberTvSearchState(source, query, ui, vm, tv.offlineMode)
-            key(source.storageKey) { TvSearchResultList(results, source) }
+            val results = rememberTvSearchState(source, query, attempt, ui, vm, tv.offlineMode)
+            key(source.storageKey) { TvSearchResultList(results, source, onRetry = { attempt++ }) }
         }
     }
 }
@@ -156,43 +174,46 @@ private fun TvSearchTabs(sources: List<SearchSource>, selected: SearchSource, on
 
 @Composable
 private fun rememberTvSearchState(
-    source: SearchSource, query: String, ui: ExploreUiState, vm: ExploreViewModel, offlineMode: Boolean
+    source: SearchSource, query: String, attempt: Int, ui: ExploreUiState, vm: ExploreViewModel, offlineMode: Boolean
 ): TvSearchState = when (source) {
-    is SearchSource.Mod -> rememberTvModSearch(source.tab, query)
-    SearchSource.MUSIC_SERVER -> rememberTvServerSearch(query, offlineMode)
+    is SearchSource.Mod -> rememberTvModSearch(source.tab, query, attempt)
+    SearchSource.MUSIC_SERVER -> rememberTvServerSearch(query, attempt, offlineMode)
     else -> TvSearchState(
         results = remember(ui.searchItems, ui.searchResults) { tvSearchResults(ui.searchItems, ui.searchResults) },
         songs = ui.searchResults,
         searching = ui.searching,
         error = ui.searchError,
-        hasMore = ui.searchHasMore && !ui.searchLoadingMore,
-        loadMore = vm::loadMoreSearchResults
+        more = TvMore(ui.searchHasMore, ui.searchLoadingMore, vm::loadMoreSearchResults)
     )
 }
 
 @Composable
-private fun rememberTvModSearch(tab: String, query: String): TvSearchState {
+private fun rememberTvModSearch(tab: String, query: String, attempt: Int): TvSearchState {
     val source = rememberModTab(tab, *ModExploreMethods)?.firstOrNull { it.supports("search") }
         ?: return TvSearchState(error = UiText.Resource(AppR.string.tv_search_unsupported))
     val vm: ModBrowseViewModel = viewModel(key = "tv_mod_search:$tab")
     LaunchedEffect(vm, source.owner, query) { vm.show(ModBrowseRequest.Search(source.id, query, source.kinds.firstOrNull()), source.owner) }
+    LaunchedEffect(vm, attempt) { if (vm.state.value.error != null) vm.retry() }
     val state = vm.shownTo(source.owner)
     return TvSearchState(
         results = remember(state.items) { tvModResults(state.items) },
         songs = state.songs,
         searching = state.loading,
         error = state.error,
-        hasMore = state.hasMore && !state.loading,
-        loadMore = vm::loadMore
+        more = TvMore(state.hasMore, state.loading, vm::loadNext)
     )
 }
 
 @Composable
-private fun rememberTvServerSearch(query: String, offlineMode: Boolean): TvSearchState {
+private fun rememberTvServerSearch(query: String, attempt: Int, offlineMode: Boolean): TvSearchState {
     val vm: ServerExploreViewModel = viewModel(key = "tv_server_search")
     DisposableEffect(vm, query, offlineMode) {
         vm.setContext(query, active = !offlineMode)
         onDispose { vm.setContext(query, active = false) }
+    }
+    LaunchedEffect(vm, attempt) {
+        val state = vm.state.value
+        if (state.accountsError != null) vm.reloadAccounts() else if (state.sections.any { it.error != null }) vm.refresh()
     }
     val ui by vm.state.collectAsStateWithLifecycle()
     val songs = remember(ui.sections) { ui.sections.flatMap { it.page.songs } }
@@ -201,36 +222,39 @@ private fun rememberTvServerSearch(query: String, offlineMode: Boolean): TvSearc
         songs = songs,
         searching = ui.accountsLoading || ui.sections.any { it.loading },
         error = (ui.accountsError ?: ui.sections.firstNotNullOfOrNull { it.error })?.let { UiText.Resource(it) },
-        hasMore = ui.sections.any { it.page.hasMore && !it.loading },
-        loadMore = { ui.sections.filter { it.page.hasMore }.forEach { vm.loadMore(it.profile.id) } }
+        more = ui.sections.more(vm)
     )
 }
 
 @Composable
-private fun TvSearchResultList(state: TvSearchState, source: SearchSource) {
+private fun TvSearchResultList(state: TvSearchState, source: SearchSource, onRetry: () -> Unit) {
     val tv = LocalTv.current
-    if (state.results.isEmpty()) return TvSearchEmpty(state, source)
+    if (state.results.isEmpty()) return TvSearchEmpty(state, source, onRetry)
     val listState = rememberLazyListState()
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
-    TvLoadMoreEffect(listState, state.hasMore, state.loadMore)
+    val count = state.results.size
+    val paging = rememberTvPaging(state.results.first().key, count, state.more, listState::nearEnd)
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize().focusRestorer(),
         contentPadding = PaddingValues(start = TvMetrics.edge - 10.dp, end = TvMetrics.edge, top = 12.dp, bottom = 40.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        items(state.results, key = { it.key }) { result ->
+        itemsIndexed(state.results, key = { _, result -> result.key }) { index, result ->
+            val landing = with(paging) { Modifier.landing(index) }
             when (result) {
                 is TvSearchResult.Song -> TvSongRow(
                     song = result.song,
                     coverUrl = rememberOnlineSongRowCoverUrl(result.song, downloads),
+                    modifier = landing,
                     focusKey = result.key,
                     onClick = { tv.playSearchResult(state.songs, result) },
                     onLongClick = { tv.showSongMenu(result.song) }
                 )
-                is TvSearchResult.Collection -> TvCollectionRow(result, onClick = { tv.open(result.collection) })
+                is TvSearchResult.Collection -> TvCollectionRow(result, landing, onClick = { tv.open(result.collection) })
             }
         }
+        if (paging.stalled && state.more.available) item(key = "retry_more") { TvRetryMore(paging, count, state.more) }
     }
 }
 
@@ -240,10 +264,10 @@ private fun TvEnvironment.playSearchResult(songs: List<SongItem>, result: TvSear
 }
 
 @Composable
-private fun TvCollectionRow(result: TvSearchResult.Collection, onClick: () -> Unit) = TvSurface(
+private fun TvCollectionRow(result: TvSearchResult.Collection, modifier: Modifier, onClick: () -> Unit) = TvSurface(
     onClick = onClick,
     shape = TvMetrics.rowShape,
-    modifier = Modifier.fillMaxWidth(),
+    modifier = modifier.fillMaxWidth(),
     focusKey = result.key,
     colors = TvSurfaceDefaults.quiet(),
     focusedScale = 1.02f,
@@ -269,7 +293,7 @@ private fun TvCollectionRow(result: TvSearchResult.Collection, onClick: () -> Un
 }
 
 @Composable
-private fun TvSearchEmpty(state: TvSearchState, source: SearchSource) {
+private fun TvSearchEmpty(state: TvSearchState, source: SearchSource, onRetry: () -> Unit) {
     val tv = LocalTv.current
     val needsLogin = source == SearchSource.NETEASE && state.error != null &&
         !AppContainer.neteaseCookieRepo.withCurrentCookies { it.containsKey("MUSIC_U") }
@@ -281,7 +305,11 @@ private fun TvSearchEmpty(state: TvSearchState, source: SearchSource) {
             icon = Icons.Rounded.AccountCircle,
             action = { TvButton(stringResource(CoreCommonR.string.login_title), { tv.navigator.select(TvSection.Settings) }, focusKey = "login") }
         )
-        state.error != null -> TvNotice(title = stringResource(CoreCommonR.string.search_error), message = state.error.asString())
+        state.error != null -> TvNotice(
+            title = stringResource(CoreCommonR.string.search_error),
+            message = state.error.asString(),
+            action = { TvButton(stringResource(AppR.string.home_feed_retry), onRetry, focusKey = "retry") }
+        )
         else -> TvNotice(title = stringResource(AppR.string.local_library_search_empty), icon = Icons.Rounded.Search)
     }
 }

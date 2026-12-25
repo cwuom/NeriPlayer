@@ -48,12 +48,15 @@ import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvCover
 import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvLoadMoreEffect
 import moe.ouom.neriplayer.ui.tv.component.TvLoading
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
+import moe.ouom.neriplayer.ui.tv.component.TvMore
 import moe.ouom.neriplayer.ui.tv.component.TvNotice
+import moe.ouom.neriplayer.ui.tv.component.TvRetryMore
 import moe.ouom.neriplayer.ui.tv.component.TvSongRow
 import moe.ouom.neriplayer.ui.tv.component.TvText
+import moe.ouom.neriplayer.ui.tv.component.nearEnd
+import moe.ouom.neriplayer.ui.tv.component.rememberTvPaging
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.tv.shell.TvEnvironment
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
@@ -91,7 +94,7 @@ private fun TvCollectionBody(collection: TvCollection, source: TvCollectionSourc
     val tv = LocalTv.current
     val content = source.content
     when {
-        content.songs.isNotEmpty() -> TvCollectionSongs(collection, content, source.loadMore)
+        content.songs.isNotEmpty() -> TvCollectionSongs(collection, content, source.more)
         content.loading -> TvLoading()
         content.error != null -> TvNotice(
             title = stringResource(AppR.string.playlist_error_title),
@@ -198,14 +201,15 @@ private fun TvEnvironment.playCollection(
 }
 
 @Composable
-private fun TvCollectionSongs(collection: TvCollection, content: TvCollectionContent, onLoadMore: () -> Unit) {
+private fun TvCollectionSongs(collection: TvCollection, content: TvCollectionContent, more: TvMore) {
     val tv = LocalTv.current
     val state = rememberLazyListState()
     val playing by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
     val playingKey = remember(playing) { playing?.stableKey() }
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val songKeys = remember(content.songs) { uniqueSongKeys(content.songs) }
-    TvLoadMoreEffect(state, content.hasMore, onLoadMore)
+    val count = content.songs.size
+    val paging = rememberTvPaging(collection.key, count, more, state::nearEnd)
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().focusRestorer(),
@@ -218,11 +222,13 @@ private fun TvCollectionSongs(collection: TvCollection, content: TvCollectionCon
                 coverUrl = rememberOnlineSongRowCoverUrl(song, downloads),
                 index = index + 1,
                 playing = playingKey != null && song.stableKey() == playingKey,
+                modifier = with(paging) { Modifier.landing(index) },
                 focusKey = songKeys[index],
                 onClick = { tv.playCollection(collection, content, index, askForPart = true) },
                 onLongClick = { tv.showSongMenu(song) }
             )
         }
+        if (paging.stalled && more.available) item(key = "retry_more") { TvRetryMore(paging, count, more) }
     }
 }
 

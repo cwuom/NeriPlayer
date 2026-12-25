@@ -7,8 +7,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -25,14 +26,12 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRestorer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -41,8 +40,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.filter
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -57,9 +54,13 @@ import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvCoverCard
 import moe.ouom.neriplayer.ui.tv.component.TvLoading
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
+import moe.ouom.neriplayer.ui.tv.component.TvMore
 import moe.ouom.neriplayer.ui.tv.component.TvNotice
 import moe.ouom.neriplayer.ui.tv.component.TvPane
+import moe.ouom.neriplayer.ui.tv.component.TvRetryMore
 import moe.ouom.neriplayer.ui.tv.component.TvSplitPage
+import moe.ouom.neriplayer.ui.tv.component.nearEnd
+import moe.ouom.neriplayer.ui.tv.component.rememberTvPaging
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.tv.shell.TvSection
 
@@ -99,7 +100,7 @@ internal class TvLibraryContent(
     val needsLogin: Boolean = false,
     val canScan: Boolean = false,
     val retry: (() -> Unit)? = null,
-    val loadMore: (() -> Unit)? = null
+    val more: TvMore = TvMore(available = false, loading = false, load = {})
 )
 
 @Composable
@@ -127,11 +128,8 @@ internal fun TvLibraryPage() {
 private fun TvLibraryGrid(tabKey: String, content: TvLibraryContent, start: Dp) {
     if (content.items.isEmpty()) return TvLibraryEmpty(content)
     val state = rememberLazyGridState()
-    LaunchedEffect(state, content.loadMore != null) {
-        if (content.loadMore == null) return@LaunchedEffect
-        snapshotFlow { state.layoutInfo.let { (it.visibleItemsInfo.lastOrNull()?.index ?: 0) >= it.totalItemsCount - LoadMoreCells } }
-            .distinctUntilChanged().filter { it }.collect { content.loadMore.invoke() }
-    }
+    val count = content.items.size
+    val paging = rememberTvPaging(tabKey, count, content.more, state::nearEnd)
     LazyVerticalGrid(
         columns = GridCells.Adaptive(TvMetrics.cardWidth - 16.dp),
         state = state,
@@ -140,8 +138,11 @@ private fun TvLibraryGrid(tabKey: String, content: TvLibraryContent, start: Dp) 
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        items(content.items, key = { it.collection.key }) { item ->
-            TvLibraryCard(item, focusKey = "$tabKey/${item.collection.key}", modifier = Modifier.fillMaxWidth())
+        itemsIndexed(content.items, key = { _, item -> item.collection.key }) { index, item ->
+            TvLibraryCard(item, focusKey = "$tabKey/${item.collection.key}", modifier = with(paging) { Modifier.fillMaxWidth().landing(index) })
+        }
+        if (paging.stalled && content.more.available) item(key = "retry_more", span = { GridItemSpan(maxLineSpan) }) {
+            TvRetryMore(paging, count, content.more)
         }
     }
 }
@@ -161,7 +162,6 @@ internal fun TvLibraryCard(item: TvLibraryItem, focusKey: String, modifier: Modi
     )
 }
 
-private const val LoadMoreCells = 12
 
 @Composable
 private fun TvLibraryEmpty(content: TvLibraryContent) {

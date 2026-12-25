@@ -31,6 +31,8 @@ import moe.ouom.neriplayer.ui.screen.history.rememberRecentSongs
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModContentOwner
 import moe.ouom.neriplayer.ui.screen.mod.source.shownTo
 import moe.ouom.neriplayer.ui.screen.playlist.rememberDisplayedLocalPlaylist
+import moe.ouom.neriplayer.ui.tv.component.TvMore
+import moe.ouom.neriplayer.ui.tv.library.loadNext
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.artist.BiliUploaderDetailViewModel
@@ -58,11 +60,14 @@ internal data class TvCollectionContent(
     /** 歌单里实际有多少首；分页加载时比 [songs] 多 */
     val total: Int = songs.size,
     /** 只有 B 站的歌单有，播放前要看有没有分段 */
-    val videos: List<BiliVideoItem>? = null,
-    val hasMore: Boolean = false
+    val videos: List<BiliVideoItem>? = null
 )
 
-internal class TvCollectionSource(val content: TvCollectionContent, val retry: () -> Unit = {}, val loadMore: () -> Unit = {})
+internal class TvCollectionSource(
+    val content: TvCollectionContent,
+    val retry: () -> Unit = {},
+    val more: TvMore = TvMore(available = false, loading = false, load = {})
+)
 
 @Composable
 internal fun rememberTvCollection(collection: TvCollection, offlineMode: Boolean): TvCollectionSource = when (collection) {
@@ -149,11 +154,10 @@ private fun rememberTvBili(playlist: BiliPlaylist, offlineMode: Boolean): TvColl
             loading = ui.loading,
             error = ui.error?.let(::playlistLoadErrorText),
             total = maxOf(ui.header?.count ?: 0, songs.size),
-            videos = ui.videos,
-            hasMore = ui.hasMore && !ui.loadingMore
+            videos = ui.videos
         ),
         retry = vm::retry,
-        loadMore = vm::loadMoreVideos
+        more = TvMore(ui.hasMore, ui.loadingMore, vm::loadMoreVideos)
     )
 }
 
@@ -220,11 +224,10 @@ private fun rememberTvNeteaseArtist(collection: TvCollection.NeteaseArtist): TvC
             songs = ui.songs,
             coverUrl = collection.coverUrl ?: ui.songs.firstOrNull()?.coverUrl,
             loading = ui.loading,
-            error = ui.error,
-            hasMore = ui.songsHasMore && !ui.songsLoadingMore
+            error = ui.error
         ),
         retry = vm::retry,
-        loadMore = vm::loadMoreSongs
+        more = TvMore(ui.songsHasMore, ui.songsLoadingMore, vm::loadMoreSongs)
     )
 }
 
@@ -239,11 +242,10 @@ private fun rememberTvBiliUploader(collection: TvCollection.BiliUploader): TvCol
             songs = remember(videos) { videos.map(BiliVideoItem::toTvSong) },
             loading = ui.loading,
             error = ui.error,
-            videos = videos,
-            hasMore = ui.videosHasMore && !ui.videosLoadingMore
+            videos = videos
         ),
         retry = vm::retry,
-        loadMore = vm::loadMoreVideos
+        more = TvMore(ui.videosHasMore, ui.videosLoadingMore, vm::loadMoreVideos)
     )
 }
 
@@ -260,11 +262,10 @@ private fun rememberTvMod(key: String, modId: String, request: ModBrowseRequest)
             title = (state.playlist?.title ?: state.album?.title)?.ifBlank { null },
             loading = state.loading || state.request == null,
             error = state.error,
-            total = maxOf(state.playlist?.songCount ?: state.album?.songCount ?: 0, state.songs.size),
-            hasMore = state.hasMore && !state.loading
+            total = maxOf(state.playlist?.songCount ?: state.album?.songCount ?: 0, state.songs.size)
         ),
         retry = vm::retry,
-        loadMore = vm::loadMore
+        more = TvMore(state.hasMore, state.loading, vm::loadNext)
     )
 }
 

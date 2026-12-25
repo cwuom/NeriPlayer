@@ -128,6 +128,9 @@ internal class TvPageEntry {
         private set
     var barFocused = false
 
+    /** 焦点在页面和导航栏之外，比如车机一直显示着的播放器 */
+    var outside = false
+
     fun stayInBar() {
         active = false
         inBar = true
@@ -140,7 +143,7 @@ internal class TvPageEntry {
     /** 拿着焦点的控件自己消失了（比如重试按钮变成加载中），系统会把焦点丢到导航栏 */
     suspend fun lostByItself(covered: () -> Boolean): Boolean {
         repeat(LostFocusFrames) { withFrameNanos { } }
-        return !inBar && !covered()
+        return !inBar && !outside && !covered()
     }
 
     suspend fun run(memory: TvFocusMemory, content: FocusRequester, bar: FocusRequester) {

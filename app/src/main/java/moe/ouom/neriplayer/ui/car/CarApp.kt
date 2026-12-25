@@ -170,22 +170,25 @@ private class CarNavigation(val state: TvAppState, val environment: TvEnvironmen
 private fun CarShell(state: TvAppState, environment: TvEnvironment, view: CarView, onView: (CarView) -> Unit, wide: Boolean) {
     val navigation = CarNavigation(state, environment, view, onView)
     val content = remember { FocusRequester() }
-    // 点过屏幕再转旋钮时焦点从头开始，先到正在看的内容，而不是左边的播放器
-    val contentFirst = Modifier.focusProperties {
-        onEnter = { if (requestedFocusDirection != FocusDirection.Enter) content.requestFocus() }
-    }.focusGroup()
+    val entry = remember { TvPageEntry() }
+    val player = Modifier.onFocusChanged { entry.outside = it.hasFocus }
     if (wide) {
-        Row(contentFirst.fillMaxSize().padding(start = 12.dp, top = 8.dp, bottom = 10.dp)) {
-            CarPlayerPane(navigation.playerActions(), Modifier.fillMaxHeight().width(carPlayerWidth()))
-            CarContent(navigation, Modifier.weight(1f).fillMaxHeight().focusRequester(content).focusGroup())
+        Row(Modifier.contentFirst(content).fillMaxSize().padding(start = 12.dp, top = 8.dp, bottom = 10.dp)) {
+            CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth()))
+            CarContent(navigation, entry, Modifier.weight(1f).fillMaxHeight().focusRequester(content).focusGroup())
         }
     } else {
-        Column(contentFirst.fillMaxSize().padding(top = 8.dp)) {
-            CarContent(navigation, Modifier.weight(1f).fillMaxWidth().focusRequester(content).focusGroup())
-            CarPlayerBar(navigation.playerActions(), Modifier.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+        Column(Modifier.contentFirst(content).fillMaxSize().padding(top = 8.dp)) {
+            CarContent(navigation, entry, Modifier.weight(1f).fillMaxWidth().focusRequester(content).focusGroup())
+            CarPlayerBar(navigation.playerActions(), player.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
         }
     }
 }
+
+/** 点过屏幕再转旋钮，或者拿着焦点的按钮消失时，焦点从头开始：先到正在看的内容，而不是旁边的播放器 */
+internal fun Modifier.contentFirst(content: FocusRequester): Modifier = focusProperties {
+    onEnter = { if (requestedFocusDirection != FocusDirection.Enter) content.requestFocus() }
+}.focusGroup()
 
 private fun CarNavigation.playerActions() = CarPlayerActions(
     song = state.visual.song,
@@ -201,12 +204,11 @@ private fun carPlayerWidth(): Dp {
 }
 
 @Composable
-private fun CarContent(navigation: CarNavigation, modifier: Modifier) {
+private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: Modifier) {
     val environment = navigation.environment
     val navigator = environment.navigator
     val bar = remember { FocusRequester() }
     var barFocused by remember { mutableStateOf(false) }
-    val entry = remember { TvPageEntry() }
     BackHandler(enabled = !navigation.canGoBack && navigator.section != TvSection.Home) { navigator.select(TvSection.Home) }
     BackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {

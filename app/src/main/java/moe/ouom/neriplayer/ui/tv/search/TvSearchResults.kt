@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.mod.audio.ModItems
 import moe.ouom.neriplayer.mod.source.ModTargetKind
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.tv.collection.TvCollection
+import moe.ouom.neriplayer.ui.tv.component.TvMore
 import moe.ouom.neriplayer.ui.viewmodel.tab.BilibiliExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreUiState
@@ -33,8 +34,7 @@ internal class TvSearchState(
     val songs: List<SongItem> = emptyList(),
     val searching: Boolean = false,
     val error: UiText? = null,
-    val hasMore: Boolean = false,
-    val loadMore: () -> Unit = {}
+    val more: TvMore = TvMore(available = false, loading = false, load = {})
 )
 
 /** 平台搜到的内容；电视上还没有页面能打开的那几种不列出来 */

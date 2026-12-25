@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.car
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,8 +37,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -84,7 +90,8 @@ private val MinCover = 84.dp
 @Composable
 internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarPlayerCard(modifier) {
     val song = actions.song ?: return@CarPlayerCard CarPlayerStart(stacked = true, Modifier.fillMaxSize().padding(16.dp))
-    BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    val play = remember { FocusRequester() }
+    BoxWithConstraints(Modifier.playFirst(play).fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
         val cover = (maxHeight - PaneFixedHeight).coerceAtMost(maxWidth)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
@@ -99,7 +106,7 @@ internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarP
             }
             Spacer(Modifier.weight(1f))
             TvSeekBar(song, Modifier.fillMaxWidth(), stacked = true)
-            CarTransport(Modifier.padding(top = 2.dp, bottom = 8.dp))
+            CarTransport(play, Modifier.padding(top = 2.dp, bottom = 8.dp))
             CarSideButtons(actions, Modifier.fillMaxWidth())
         }
     }
@@ -109,7 +116,8 @@ internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarP
 @Composable
 internal fun CarPlayerBar(actions: CarPlayerActions, modifier: Modifier) = CarPlayerCard(modifier) {
     val song = actions.song ?: return@CarPlayerCard CarPlayerStart(stacked = false, Modifier.fillMaxSize().padding(16.dp))
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
+    val play = remember { FocusRequester() }
+    Column(Modifier.playFirst(play).fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             CarCover(actions, 64.dp)
             Column(Modifier.weight(1f)) { CarSongText(song, TextAlign.Start) }
@@ -120,11 +128,18 @@ internal fun CarPlayerBar(actions: CarPlayerActions, modifier: Modifier) = CarPl
         TvSeekBar(song, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             CarShuffleButton()
-            CarTransport(Modifier)
+            CarTransport(play, Modifier)
             CarRepeatButton()
         }
     }
 }
+
+/** 从页面走进播放器先到播放键：停在进度条上的话，再按左右就变成快进快退了 */
+internal fun Modifier.playFirst(play: FocusRequester): Modifier = focusProperties {
+    onEnter = { if (requestedFocusDirection in ArrowDirections) play.requestFocus() }
+}.focusGroup()
+
+private val ArrowDirections = setOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
 
 @Composable
 private fun CarPlayerCard(modifier: Modifier, content: @Composable () -> Unit) =
@@ -180,7 +195,7 @@ private fun CarSongText(song: SongItem, align: TextAlign) {
 }
 
 @Composable
-private fun CarTransport(modifier: Modifier) {
+private fun CarTransport(play: FocusRequester, modifier: Modifier) {
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         TvIconButton(Icons.Rounded.SkipPrevious, stringResource(CoreCommonR.string.player_previous), { PlayerManager.previous() }, size = SkipSize, colors = TvSurfaceDefaults.filled())
@@ -189,7 +204,7 @@ private fun CarTransport(modifier: Modifier) {
             shape = CircleShape,
             colors = TvSurfaceDefaults.accent(),
             focusedScale = 1.06f,
-            modifier = Modifier.size(PlaySize)
+            modifier = Modifier.focusRequester(play).size(PlaySize)
         ) {
             Icon(
                 imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
@@ -204,7 +219,7 @@ private fun CarTransport(modifier: Modifier) {
 @Composable
 private fun CarSideButtons(actions: CarPlayerActions, modifier: Modifier) = Row(modifier, horizontalArrangement = Arrangement.SpaceBetween) {
     CarFavoriteButton(actions.song)
-    CarShuffleButton()
+    CarPlayModeButton()
     CarViewButton(actions, CarView.Lyrics)
     CarViewButton(actions, CarView.Queue)
 }
@@ -254,4 +269,59 @@ private fun CarRepeatButton() {
         onClick = { PlayerManager.cycleRepeatMode() },
         size = SideSize
     )
+}
+
+/** 随机和循环合成一个按钮，横屏的播放器放不下五个大按钮；单曲循环最影响听歌，开着时优先显示 */
+internal enum class CarPlayMode {
+    Plain, Shuffle, RepeatAll, RepeatOne;
+
+    val next: CarPlayMode get() = entries[(ordinal + 1) % entries.size]
+
+    companion object {
+        fun of(shuffle: Boolean, repeat: Int): CarPlayMode = when {
+            repeat == Player.REPEAT_MODE_ONE -> RepeatOne
+            shuffle -> Shuffle
+            repeat == Player.REPEAT_MODE_ALL -> RepeatAll
+            else -> Plain
+        }
+    }
+}
+
+@Composable
+private fun CarPlayModeButton() {
+    val tv = LocalTv.current
+    val shuffle by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
+    val repeat by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
+    val mode = CarPlayMode.of(shuffle, repeat)
+    val following = stringResource(mode.next.label)
+    TvIconButton(
+        icon = when (mode) {
+            CarPlayMode.Plain, CarPlayMode.Shuffle -> Icons.Rounded.Shuffle
+            CarPlayMode.RepeatAll -> Icons.Rounded.Repeat
+            CarPlayMode.RepeatOne -> Icons.Rounded.RepeatOne
+        },
+        label = stringResource(mode.label),
+        active = mode != CarPlayMode.Plain,
+        onClick = {
+            stepPlayMode(shuffle, repeat, PlayerManager::setShuffle, PlayerManager::cycleRepeatMode)
+            tv.tell(following)
+        },
+        size = SideSize
+    )
+}
+
+private val CarPlayMode.label: Int
+    get() = when (this) {
+        CarPlayMode.Plain -> tvRepeatLabel(Player.REPEAT_MODE_OFF)
+        CarPlayMode.Shuffle -> CoreCommonR.string.player_shuffle
+        CarPlayMode.RepeatAll -> tvRepeatLabel(Player.REPEAT_MODE_ALL)
+        CarPlayMode.RepeatOne -> tvRepeatLabel(Player.REPEAT_MODE_ONE)
+    }
+
+/** 循环方式只能一档一档换：关闭、全部、单曲 */
+internal fun stepPlayMode(shuffle: Boolean, repeat: Int, setShuffle: (Boolean) -> Unit, cycleRepeat: () -> Unit) {
+    val mode = CarPlayMode.of(shuffle, repeat)
+    if (mode == CarPlayMode.Plain) return setShuffle(true)
+    if (shuffle) setShuffle(false)
+    if (mode != CarPlayMode.Shuffle || repeat == Player.REPEAT_MODE_OFF) cycleRepeat()
 }

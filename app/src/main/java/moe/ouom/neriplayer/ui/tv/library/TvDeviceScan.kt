@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.ui.tv.library
 
 import android.Manifest
-import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -11,9 +11,6 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -21,15 +18,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.playlist.showLocalAudioScanResult
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.tv.component.TvButton
-import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalAudioImportUiResult
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalAudioImportViewModel
 
 @Immutable
@@ -45,31 +39,14 @@ internal fun rememberTvDeviceScan(viewModel: LocalAudioImportViewModel = viewMod
     val context = LocalContext.current
     val resources = LocalResources.current
     val preview by viewModel.previewState.collectAsStateWithLifecycle()
-    var importing by rememberSaveable { mutableStateOf(false) }
-    val scope = rememberStorageSafeScope()
-    fun scan() {
-        importing = true
-        viewModel.scan(folderUri = null) { result ->
+    val importing by viewModel.importingDevice.collectAsStateWithLifecycle()
+    fun scan() = viewModel.importDevice(
+        onScanned = { result ->
             showLocalAudioScanResult(context, result)
-            if (!result.completed || result.songs.isEmpty()) {
-                importing = false
-                viewModel.clearPreview()
-                if (result.completed) AppFeedback.showToast(context, resources.getString(AppR.string.tv_scan_none))
-                return@scan
-            }
-            scope.launch {
-                // 歌名、歌手在扫描之后才补齐，等补完再写进本地库
-                withTimeoutOrNull(MetadataWaitMillis) { viewModel.previewState.first { it.metadataPendingKeys.isEmpty() } }
-                val songs = viewModel.previewState.value.songs.ifEmpty { result.songs }
-                viewModel.importSongs(songs) { imported ->
-                    importing = false
-                    viewModel.clearPreview()
-                    AppFeedback.showToast(context, tvScanMessage(context, imported.importedCount))
-                }
-            }
-        }
-    }
-
+            if (result.completed && result.songs.isEmpty()) AppFeedback.showToast(context, resources.getString(AppR.string.tv_scan_none))
+        },
+        onImported = { AppFeedback.showToast(context, tvScanMessage(context.resources, it)) }
+    )
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) scan() else AppFeedback.showToast(context, resources.getString(CoreCommonR.string.download_scan_permission_required))
     }
@@ -96,11 +73,11 @@ internal fun TvScanButton(focusKey: String, modifier: Modifier = Modifier) {
     )
 }
 
-private const val MetadataWaitMillis = 120_000L
-
-private fun tvScanMessage(context: Context, count: Int): String =
-    if (count == 0) context.getString(AppR.string.tv_scan_nothing_new)
-    else context.resources.getQuantityString(AppR.plurals.tv_scan_added, count, count)
+internal fun tvScanMessage(resources: Resources, result: LocalAudioImportUiResult): String = when {
+    result.failedCount > 0 -> resources.getQuantityString(AppR.plurals.local_playlist_import_audio_failed, result.failedCount, result.failedCount)
+    result.importedCount == 0 -> resources.getString(AppR.string.tv_scan_nothing_new)
+    else -> resources.getQuantityString(AppR.plurals.tv_scan_added, result.importedCount, result.importedCount)
+}
 
 private val audioReadPermission: String
     get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) Manifest.permission.READ_MEDIA_AUDIO

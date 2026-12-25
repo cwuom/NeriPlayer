@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.ui.sync.upgrade.rememberSyncProtocolUpgradeViewModel
 import moe.ouom.neriplayer.ui.tv.component.TvForm
 import moe.ouom.neriplayer.ui.tv.component.TvFormField
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
+import moe.ouom.neriplayer.ui.tv.component.rememberTvFormValues
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.viewmodel.WebDavSyncUiState
 import moe.ouom.neriplayer.ui.viewmodel.WebDavSyncViewModel
@@ -106,6 +107,16 @@ private fun ColumnScope.TvWebDavForm(vm: WebDavSyncViewModel) {
             tv.context, values.getValue(Server), values.getValue(User), values.getValue(Password), values.getValue(Folder)
         )
     }
+    val fields = remember {
+        listOf(
+            TvFormField(Server, CoreCommonR.string.webdav_server_url_label, ui.serverUrl, KeyboardType.Uri, hint = "https://example.com/dav"),
+            TvFormField(User, CoreCommonR.string.webdav_username_label, ui.username, KeyboardType.Email),
+            TvFormField(Password, CoreCommonR.string.webdav_password_label, type = KeyboardType.Password),
+            TvFormField(Folder, CoreCommonR.string.webdav_base_path_label, ui.basePath, KeyboardType.Uri, hint = "backup/neriplayer", required = false)
+        )
+    }
+    // 确认不加密的地址时表单会先收起来，填好的内容要留着
+    val draft = rememberTvFormValues(fields)
     var unsafe by remember { mutableStateOf<Map<String, String>?>(null) }
     unsafe?.let { values ->
         // 不加密的地址会明文发送密码，和手机上一样先问一声
@@ -118,14 +129,8 @@ private fun ColumnScope.TvWebDavForm(vm: WebDavSyncViewModel) {
         }
     }
     TvForm(
-        fields = remember {
-            listOf(
-                TvFormField(Server, CoreCommonR.string.webdav_server_url_label, ui.serverUrl, KeyboardType.Uri, hint = "https://example.com/dav"),
-                TvFormField(User, CoreCommonR.string.webdav_username_label, ui.username, KeyboardType.Email),
-                TvFormField(Password, CoreCommonR.string.webdav_password_label, type = KeyboardType.Password),
-                TvFormField(Folder, CoreCommonR.string.webdav_base_path_label, ui.basePath, KeyboardType.Uri, hint = "backup/neriplayer", required = false)
-            )
-        },
+        fields = fields,
+        values = draft,
         submitLabel = stringResource(CoreCommonR.string.webdav_validate_and_save),
         busy = ui.isValidating,
         message = ui.errorMessage?.resolve(resources)

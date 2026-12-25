@@ -1,0 +1,103 @@
+package moe.ouom.neriplayer.ui.tv.component
+
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.first
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+
+/** 一个列表的翻页情况；[loading] 指正在取下一页 */
+internal class TvMore(val available: Boolean, val loading: Boolean, val load: () -> Unit)
+
+/**
+ * 滚到底自动取下一页，没取到就停下来等人按重试
+ *
+ * 各个平台失败后都还说有下一页，自动再取的话断网时会一直请求
+ */
+@Stable
+internal class TvPaging {
+    private var askedAt = -1
+    private var landingIndex by mutableIntStateOf(-1)
+    private val landing = FocusRequester()
+
+    var stalled by mutableStateOf(false)
+        private set
+
+    fun ask(count: Int, load: () -> Unit) {
+        askedAt = count
+        load()
+    }
+
+    /** 重试按钮在取到新内容后会消失，焦点要接到新来的第一项上 */
+    fun retry(count: Int, load: () -> Unit) {
+        landingIndex = count
+        ask(count, load)
+    }
+
+    /** 取完以后还是这么多条，就是没取到 */
+    fun settle(count: Int) {
+        stalled = askedAt == count
+    }
+
+    suspend fun land(count: Int) {
+        if (landingIndex !in 0..<count) return
+        landing.requestWhenLaidOut()
+        landingIndex = -1
+    }
+
+    fun Modifier.landing(index: Int): Modifier = if (index == landingIndex) focusRequester(landing) else this
+}
+
+/** [key] 换了就是另一份内容，重新算 */
+@Composable
+internal fun rememberTvPaging(key: Any?, count: Int, more: TvMore, nearEnd: () -> Boolean): TvPaging {
+    val paging = remember(key) { TvPaging() }
+    val load by rememberUpdatedState(more.load)
+    LaunchedEffect(paging, more.available, more.loading, count) {
+        if (!more.loading) paging.settle(count)
+        paging.land(count)
+        if (!more.available || more.loading || paging.stalled) return@LaunchedEffect
+        snapshotFlow(nearEnd).first { it }
+        paging.ask(count, load)
+    }
+    return paging
+}
+
+@Composable
+internal fun TvRetryMore(paging: TvPaging, count: Int, more: TvMore) =
+    TvButton(
+        text = stringResource(AppR.string.home_feed_retry),
+        onClick = { paging.retry(count, more.load) },
+        modifier = Modifier.padding(start = 10.dp, top = 6.dp),
+        icon = Icons.Rounded.Refresh,
+        focusKey = "retry_more"
+    )
+
+internal fun LazyListState.nearEnd(): Boolean = layoutInfo.let { info ->
+    info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - LoadMoreDistance
+}
+
+internal fun LazyGridState.nearEnd(): Boolean = layoutInfo.let { info ->
+    info.totalItemsCount > 0 && (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - LoadMoreCells
+}
+
+private const val LoadMoreDistance = 8
+private const val LoadMoreCells = 12

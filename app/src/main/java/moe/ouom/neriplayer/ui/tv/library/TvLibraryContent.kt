@@ -18,7 +18,6 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.history.toSongItem
 import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.ui.screen.local.displayArtist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.artist.buildLocalArtistSummaries
 import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
@@ -26,6 +25,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasLoginCookies
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.screen.local.displayArtist
 import moe.ouom.neriplayer.ui.screen.local.displayTitle
 import moe.ouom.neriplayer.ui.screen.local.localFolderDisplayName
 import moe.ouom.neriplayer.ui.screen.local.rememberLocalSongsCoverUrl
@@ -34,10 +34,12 @@ import moe.ouom.neriplayer.ui.screen.mod.source.ModSourceLogin
 import moe.ouom.neriplayer.ui.screen.mod.source.shownTo
 import moe.ouom.neriplayer.ui.screen.playlist.rememberDisplayedLocalPlaylists
 import moe.ouom.neriplayer.ui.tv.collection.TvCollection
+import moe.ouom.neriplayer.ui.tv.component.TvMore
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseRequest
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModBrowseViewModel
+import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreSection
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerExploreViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.LibraryViewModel
 
@@ -154,13 +156,12 @@ private fun rememberTvServerAlbums(offlineMode: Boolean): TvLibraryContent {
     }
     val ui by vm.state.collectAsStateWithLifecycle()
     val sections = ui.sections
-    val more = sections.filter { it.page.hasMore && !it.loading }
     return TvLibraryContent(
         items = sections.flatMap { section -> section.page.albums.map { TvLibraryItem(TvCollection.Server(it), it.artist.ifBlank { null }) } },
         loading = ui.accountsLoading || sections.any { it.loading },
         error = (ui.accountsError ?: sections.firstNotNullOfOrNull { it.error })?.let { stringResource(it) },
         retry = vm::refresh,
-        loadMore = if (more.isEmpty()) null else ({ more.forEach { vm.loadMore(it.profile.id) } })
+        more = sections.more(vm)
     )
 }
 
@@ -177,3 +178,13 @@ private fun rememberTvModPlaylists(source: ModSourceEntry): TvLibraryContent {
         retry = vm::retry
     )
 }
+
+/** 几台服务器一起翻页，还有下一页的才去取 */
+internal fun List<ServerExploreSection>.more(vm: ServerExploreViewModel) = TvMore(
+    available = any { it.page.hasMore },
+    loading = any { it.loading },
+    load = { forEach { if (it.page.hasMore) vm.loadMore(it.profile.id) } }
+)
+
+/** 上一次没取到时接着取那一页，模组页面自己不会从失败里继续 */
+internal fun ModBrowseViewModel.loadNext() = if (state.value.error != null) retry() else loadMore()

@@ -20,6 +20,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -39,11 +40,15 @@ internal class TvFormField(
     val required: Boolean = true
 )
 
+@Composable
+internal fun rememberTvFormValues(fields: List<TvFormField>): SnapshotStateMap<String, String> =
+    remember { mutableStateMapOf<String, String>().apply { fields.forEach { put(it.key, it.initial) } } }
+
 /**
  * 面板里填的一张表
  *
  * 每一项平时是一行普通选项，按确定键才变成输入框，方向键不会困在输入框里。
- * [message] 放在按钮上面，用来说明哪里没填对
+ * [message] 放在按钮上面，用来说明哪里没填对；表单会暂时换成别的内容时，[values] 要放在外面记着
  */
 @Composable
 internal fun TvForm(
@@ -51,9 +56,9 @@ internal fun TvForm(
     submitLabel: String,
     message: String?,
     busy: Boolean = false,
+    values: SnapshotStateMap<String, String> = rememberTvFormValues(fields),
     onSubmit: (Map<String, String>) -> Unit
 ) {
-    val values = remember { mutableStateMapOf<String, String>().apply { fields.forEach { put(it.key, it.initial) } } }
     var editing by remember { mutableStateOf<String?>(null) }
     val ready = !busy && fields.all { !it.required || !values[it.key].isNullOrBlank() }
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
