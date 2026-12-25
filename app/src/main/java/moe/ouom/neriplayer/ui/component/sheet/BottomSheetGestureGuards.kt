@@ -34,6 +34,8 @@ private fun rememberBottomSheetNestedScrollConnection(
                 available: Offset,
                 source: NestedScrollSource
             ): Offset {
+                // 惯性滑动剩下的位移要如实退回，否则列表以为还没到头，会在原地空转，把下一次点击当成停住滚动
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
                 val shouldPassToParent = shouldPassBottomSheetMotionToParent(
                     availableY = available.y,
                     allowDownwardToParent = currentAllowDownwardToParent()
