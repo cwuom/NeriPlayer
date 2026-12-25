@@ -82,32 +82,42 @@ object NeteasePodcastMapping {
         return NeteasePodcastRadio(
             id = id,
             name = item.text("name") ?: return null,
-            coverUrl = item.text("picUrl")?.let { withNeteaseImageSize(https(it), PODCAST_RADIO_COVER_SIZE) },
-            creatorName = item.optJSONObject("dj")?.text("nickname").orEmpty(),
+            coverUrl = item.image("picUrl")?.let { withNeteaseImageSize(it, PODCAST_RADIO_COVER_SIZE) },
+            creatorName = item.nestedText("dj", "nickname"),
             // 列表接口和详情接口里这个字段的大小写不一样
-            description = item.text("desc") ?: item.text("rcmdText") ?: item.text("rcmdtext").orEmpty(),
-            category = item.text("category").orEmpty(),
-            programCount = item.optInt("programCount", 0).coerceAtLeast(0),
-            subCount = item.optLong("subCount", 0L).coerceAtLeast(0L),
+            description = item.textOrEmpty("desc", "rcmdText", "rcmdtext"),
+            category = item.textOrEmpty("category"),
+            programCount = item.count("programCount").toInt(),
+            subCount = item.count("subCount"),
             subscribed = item.optBoolean("subed", false)
         )
     }
 
     /** 没有音频的一期放不了，也就不列出来 */
     private fun program(item: JSONObject): NeteasePodcastProgram? {
-        val song = item.optJSONObject("mainSong")
-        val songId = song?.positiveLong("id") ?: item.positiveLong("mainTrackId") ?: return null
+        val song = item.optJSONObject("mainSong") ?: JSONObject()
+        val id = item.positiveLong("id") ?: return null
+        val songId = songId(item, song) ?: return null
+        val name = title(item, song) ?: return null
         return NeteasePodcastProgram(
-            id = item.positiveLong("id") ?: return null,
+            id = id,
             songId = songId,
-            name = item.text("name") ?: song?.text("name") ?: return null,
-            radioName = item.optJSONObject("radio")?.text("name") ?: item.optJSONObject("dj")?.text("nickname").orEmpty(),
-            coverUrl = item.text("coverUrl")?.let(::https),
-            durationMs = item.positiveLong("duration") ?: song?.positiveLong("duration") ?: 0L,
-            publishTimeMs = item.positiveLong("createTime") ?: 0L,
-            listenerCount = item.optLong("listenerCount", 0L).coerceAtLeast(0L)
+            name = name,
+            radioName = radioName(item),
+            coverUrl = item.image("coverUrl"),
+            durationMs = duration(item, song),
+            publishTimeMs = item.count("createTime"),
+            listenerCount = item.count("listenerCount")
         )
     }
+
+    private fun songId(item: JSONObject, song: JSONObject): Long? = song.positiveLong("id") ?: item.positiveLong("mainTrackId")
+
+    private fun title(item: JSONObject, song: JSONObject): String? = item.text("name") ?: song.text("name")
+
+    private fun radioName(item: JSONObject): String = item.nestedText("radio", "name").ifEmpty { item.nestedText("dj", "nickname") }
+
+    private fun duration(item: JSONObject, song: JSONObject): Long = item.positiveLong("duration") ?: song.count("duration")
 
     private fun JSONObject.hasMore(consumed: Int, countKey: String): Boolean = when {
         has("hasMore") -> optBoolean("hasMore", false)
@@ -128,6 +138,18 @@ object NeteasePodcastMapping {
 
     /** Android 的 optString 会把 JSON null 变成 "null"，这里只接受真正的字符串 */
     private fun JSONObject.text(key: String): String? = (opt(key) as? String)?.trim()?.ifBlank { null }
+
+    /** 按顺序取第一个有内容的 */
+    private fun JSONObject.textOrEmpty(vararg keys: String): String {
+        for (key in keys) text(key)?.let { return it }
+        return ""
+    }
+
+    private fun JSONObject.nestedText(parent: String, key: String): String = optJSONObject(parent)?.textOrEmpty(key).orEmpty()
+
+    private fun JSONObject.count(key: String): Long = optLong(key, 0L).coerceAtLeast(0L)
+
+    private fun JSONObject.image(key: String): String? = text(key)?.let(::https)
 
     private fun https(url: String): String = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 }

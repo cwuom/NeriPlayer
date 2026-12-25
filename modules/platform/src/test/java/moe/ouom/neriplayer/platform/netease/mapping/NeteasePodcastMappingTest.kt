@@ -92,6 +92,14 @@ class NeteasePodcastMappingTest {
     }
 
     @Test
+    fun `an episode needs an id and a name and can take the name from its song`() {
+        val page = NeteasePodcastMapping.programs(
+            """{"code":200,"programs":[{"name":"No id","mainTrackId":3},{"id":503,"mainTrackId":4},{"id":504,"mainSong":{"id":9004,"name":"From the song"}}]}"""
+        )
+        assertEquals(listOf(504L to "From the song"), page.items.map { it.id to it.name })
+    }
+
+    @Test
     fun `without a flag the total decides whether there is another page`() {
         fun more(offset: Int) = NeteasePodcastMapping.programs(
             """{"code":200,"count":101,"programs":[{"id":1,"name":"A","mainTrackId":2,"dj":{"nickname":"Host"}}]}""", offset
