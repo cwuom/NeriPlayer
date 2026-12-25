@@ -70,6 +70,9 @@ class AppNavigationScaffoldComposeTest {
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private var showNowPlaying by mutableStateOf(false)
+    private var songTitle by mutableStateOf("IME fixture")
+    private var scaffoldCompositions = 0
+    private var contentCompositions = 0
     private val selectedRoutes = mutableListOf<String>()
     private lateinit var composeView: View
     private var observedImeVisible = false
@@ -100,6 +103,18 @@ class AppNavigationScaffoldComposeTest {
             }
             composeRule.runOnIdle { assertEquals(initial, compositions) }
         }
+    }
+
+    @Test
+    fun changingTheSongUpdatesTheMiniPlayerWithoutRecomposingThePage() {
+        showScaffold(UiStyle.Material, hasSong = true)
+        val before = composeRule.runOnIdle { scaffoldCompositions to contentCompositions }
+        assertTrue(before.second > 0)
+
+        composeRule.runOnIdle { songTitle = "Another song" }
+
+        composeRule.onNodeWithText("Another song", useUnmergedTree = true).assertExists()
+        composeRule.runOnIdle { assertEquals(before, scaffoldCompositions to contentCompositions) }
     }
 
     @Test
@@ -288,6 +303,7 @@ class AppNavigationScaffoldComposeTest {
             val imeVisible = WindowInsets.isImeVisible
             val playbackVisible = showNowPlaying
             SideEffect {
+                scaffoldCompositions++
                 composeView = view
                 observedImeVisible = imeVisible
                 observedPlaybackVisible = playbackVisible
@@ -311,10 +327,10 @@ class AppNavigationScaffoldComposeTest {
                             alwaysUseNewTabStyle = false,
                             backgroundImageUri = null
                         ),
-                        miniPlayer = AppMiniPlayerPresentation(
-                            if (hasSong) SongItem(7L, "IME fixture", "Artist", "Album", 1L, 60_000L, null) else null,
+                        miniPlayer = { AppMiniPlayerPresentation(
+                            if (hasSong) SongItem(7L, songTitle, "Artist", "Album", 1L, 60_000L, null) else null,
                             null, null, "ime-fixture", "ime-fixture", false
-                        ),
+                        ) },
                         baseBlurRequested = baseBlurRequested,
                         snackbarHostState = remember { SnackbarHostState() },
                         onMainTabSelected = selectedRoutes::add,
@@ -324,6 +340,7 @@ class AppNavigationScaffoldComposeTest {
                         val (miniPlayerBounds, tabBarBounds) = LocalAppDragBounds.current.value
                         val density = LocalDensity.current.density
                         SideEffect {
+                            contentCompositions++
                             observedLayoutInsets = layoutInsets
                             observedMiniPlayerHeight = miniPlayerHeight
                             observedTabBarBounds = tabBarBounds

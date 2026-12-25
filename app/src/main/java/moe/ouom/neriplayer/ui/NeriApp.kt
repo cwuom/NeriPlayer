@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.startup.player.PlayerStartupAudioFocusRefresher
 import moe.ouom.neriplayer.core.startup.theme.StartupThemeResolver
+import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
 import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapshot
@@ -258,7 +259,7 @@ private fun NeriAppContent(
         pendingAlpha = pendingBackgroundImageAlphaState.value,
         storedAlpha = prefs.backgroundImageAlpha
     )
-    val visual = rememberAppPlaybackVisual(coverArtRefreshToken)
+    val visuals = remember { AppPlaybackVisuals() }
 
     // 全局弹窗门控
     val scope = rememberStorageSafeScope()
@@ -283,9 +284,9 @@ private fun NeriAppContent(
 
     PendingAppearanceWriteEffects(prefs, themeReveal, pendingBackgroundImageAlphaState)
 
-    PlaybackCoverSeedEffect(
-        visual = visual,
-        coverArtRefreshToken = coverArtRefreshToken,
+    AppPlaybackVisualSource(
+        visuals = visuals,
+        coverArtRefreshToken = { coverArtRefreshToken },
         nowPlaying = nowPlaying,
         prefs = prefs,
         offlineModeState = offlineModeState,
@@ -334,23 +335,25 @@ private fun NeriAppContent(
         AppPlaybackActions(nowPlaying, playbackStartup.scheduleAudioServiceStart)
     }
 
-    val themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor)
+    val sceneTheme = AppSceneTheme(
+        isDark = isDark,
+        themeMode = themeMode,
+        themeModeRequester = themeModeRequester,
+        themeReveal = themeReveal,
+        effectiveBackgroundImageAlpha = effectiveBackgroundImageAlpha,
+        palette = themePalette,
+        glass = glass,
+        sharedCoverFlight = sharedCoverFlight
+    )
 
-    NeriTheme(
+    AppPlaybackTheme(
+        visuals = visuals,
+        scene = sceneTheme,
+        uiStyle = style.uiStyle,
         followSystemDark = followSystemDark,
         forceDark = forceDark,
-        dynamicColor = themeSeed.useSystemDynamic,
-        seedColorHex = themeSeed.seedHex,
-        paletteStyle = themePalette.paletteStyle,
-        colorSpec = themePalette.colorSpec,
         systemDark = systemDark,
-        uiStyle = style.uiStyle,
-        liquidGlass = glass.controller.isLiquidGlassEnabled,
-        enhancedEffects = glass.enhancedVisualEffectsActive,
-        // 揭示快照完全遮住界面，颜色直接落到目标值，避免与扩散动画争抢帧
-        animateColors = themeReveal.animatesThemeColors,
-        // 播放页展开时主界面被完全盖住，换歌取色直接落到目标值，不再逐帧重组看不见的页面
-        colorsHidden = { nowPlaying.coversApp(sharedCoverFlight) }
+        nowPlaying = nowPlaying
     ) {
         NeriAppNavigationHost(
             prefs = prefs,
@@ -358,18 +361,8 @@ private fun NeriAppContent(
             home = home,
             nowPlaying = nowPlaying,
             playback = playback,
-            visual = visual,
-            sceneTheme = AppSceneTheme(
-                isDark = isDark,
-                themeMode = themeMode,
-                themeModeRequester = themeModeRequester,
-                themeReveal = themeReveal,
-                effectiveBackgroundImageAlpha = effectiveBackgroundImageAlpha,
-                activeCoverSeedHex = themeSeed.activeCoverSeedHex,
-                palette = themePalette,
-                glass = glass,
-                sharedCoverFlight = sharedCoverFlight
-            ),
+            visuals = visuals,
+            sceneTheme = sceneTheme,
             startup = AppStartupSnapshots(
                 theme = initialThemeSnapshot,
                 startDestination = initialStartDestinationSnapshot,
@@ -398,6 +391,38 @@ private fun NeriAppContent(
         )
         CompositionLocalProvider(LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }, content = themedOverlay)
     }
+}
+
+/** 封面取色只在这里读，换歌时外层不重组；颜色没变的页面也能整个跳过 */
+@Composable
+private fun AppPlaybackTheme(
+    visuals: AppPlaybackVisuals,
+    scene: AppSceneTheme,
+    uiStyle: UiStyle,
+    followSystemDark: Boolean,
+    forceDark: Boolean,
+    systemDark: Boolean,
+    nowPlaying: AppNowPlayingState,
+    content: @Composable () -> Unit
+) {
+    val seed = visuals.themeSeed
+    NeriTheme(
+        followSystemDark = followSystemDark,
+        forceDark = forceDark,
+        dynamicColor = seed.useSystemDynamic,
+        seedColorHex = seed.seedHex,
+        paletteStyle = scene.palette.paletteStyle,
+        colorSpec = scene.palette.colorSpec,
+        systemDark = systemDark,
+        uiStyle = uiStyle,
+        liquidGlass = scene.glass.controller.isLiquidGlassEnabled,
+        enhancedEffects = scene.glass.enhancedVisualEffectsActive,
+        // 揭示快照完全遮住界面，颜色直接落到目标值，避免与扩散动画争抢帧
+        animateColors = scene.themeReveal.animatesThemeColors,
+        // 播放页展开时主界面被完全盖住，换歌取色直接落到目标值，不再逐帧重组看不见的页面
+        colorsHidden = { nowPlaying.coversApp(scene.sharedCoverFlight) },
+        content = content
+    )
 }
 
 /** 背景层单独采样给玻璃效果；内容层的采样由导航脚手架负责 */

@@ -147,14 +147,14 @@ class AppPlaybackNavigationReturnTimingTest {
                                     alwaysUseNewTabStyle = false,
                                     backgroundImageUri = null
                                 ),
-                                miniPlayer = AppMiniPlayerPresentation(
+                                miniPlayer = { AppMiniPlayerPresentation(
                                     song = FixtureSong,
                                     coverUrl = null,
                                     visualCoverUrl = null,
                                     songVisualKey = null,
                                     visualCoverSongKey = null,
                                     enableBlur = false
-                                ),
+                                ) },
                                 baseBlurRequested = false,
                                 snackbarHostState = remember { SnackbarHostState() },
                                 onMainTabSelected = {},

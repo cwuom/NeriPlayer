@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import com.materialkolor.PaletteStyle
@@ -58,6 +59,7 @@ internal fun PendingAppearanceWriteEffects(
 }
 
 /** 玻璃效果的采样层与控制器；液态玻璃和增强特效只在简洁风格且设备允许时启用 */
+@Stable
 internal data class AppGlassEffects(
     val backgroundBackdrop: AdvancedGlassBackdrop,
     val contentBackdrop: AdvancedGlassBackdrop,

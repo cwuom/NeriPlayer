@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -280,6 +281,7 @@ internal fun rememberNeriAppPreferences(
 }
 
 /** 首页卡片与最近使用决定首页标签是否可用；[available] 为 null 表示设置或使用记录仍在读取 */
+@Immutable
 internal data class AppHomeAvailability(
     val usageSnapshot: HomeUsageSnapshot,
     val hasRecentUsage: Boolean,
