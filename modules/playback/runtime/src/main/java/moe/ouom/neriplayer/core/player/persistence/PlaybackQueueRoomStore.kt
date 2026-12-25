@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.dao.PlaybackQueueDao
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.local.database.entity.PLAYBACK_QUEUE_MAIN
 import moe.ouom.neriplayer.data.local.database.entity.PLAYBACK_QUEUE_SHUFFLE_RESTORE
@@ -132,8 +133,7 @@ class PlaybackQueueRoomStore(
             val state = dao.getState() ?: return@withTransaction null
             PlaybackQueueRoomSnapshot(
                 state = PersistedState(
-                    playlist = dao.getSongs(PLAYBACK_QUEUE_MAIN)
-                        .map(PlaybackQueueSongEntity::toPersistedSong),
+                    playlist = dao.readQueue(PLAYBACK_QUEUE_MAIN),
                     index = state.currentIndex,
                     mediaUrl = state.mediaUrl,
                     positionMs = state.positionMs,
@@ -141,8 +141,7 @@ class PlaybackQueueRoomStore(
                     repeatMode = state.repeatMode,
                     shuffleEnabled = state.shuffleEnabled,
                     shuffleRestorePlaylist = if (state.shuffleEnabled == true) {
-                        dao.getSongs(PLAYBACK_QUEUE_SHUFFLE_RESTORE)
-                            .map(PlaybackQueueSongEntity::toPersistedSong)
+                        dao.readQueue(PLAYBACK_QUEUE_SHUFFLE_RESTORE)
                     } else {
                         null
                     },
@@ -151,6 +150,18 @@ class PlaybackQueueRoomStore(
                 updatedAt = state.updatedAt
             )
         }
+    }
+
+    /** 读一页换一页，相同的歌词换页前就合并掉，内存里不会同时有整个队列的原始行 */
+    private suspend fun PlaybackQueueDao.readQueue(queueId: String): List<PersistedSongItem> {
+        val songs = ArrayList<PersistedSongItem>()
+        var afterPosition = -1
+        do {
+            val page = getSongPage(queueId, afterPosition, QUEUE_READ_PAGE_SIZE)
+            page.mapTo(songs, PlaybackQueueSongEntity::toPersistedSong)
+            afterPosition = page.lastOrNull()?.position ?: afterPosition
+        } while (page.size == QUEUE_READ_PAGE_SIZE)
+        return songs
     }
 
     private suspend fun markRoomPrimary(now: Long) {
@@ -167,6 +178,7 @@ class PlaybackQueueRoomStore(
         const val CUTOVER_STATE_METADATA_KEY = "playback_queue_cutover_state"
         const val ROOM_PRIMARY_STATE = "room_primary"
         const val LEGACY_JSON_STATE = "legacy_json"
+        private const val QUEUE_READ_PAGE_SIZE = 100
     }
 }
 

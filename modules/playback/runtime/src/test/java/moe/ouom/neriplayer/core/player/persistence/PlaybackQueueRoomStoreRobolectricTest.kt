@@ -74,6 +74,19 @@ class PlaybackQueueRoomStoreRobolectricTest {
     }
 
     @Test
+    fun `queues longer than one read page keep every song in order`() = runBlocking {
+        val playlist = (1L..200L).map { song(it, null) }
+        val state = PersistedState(
+            playlist = playlist, index = 150,
+            shuffleEnabled = true, shuffleRestorePlaylist = playlist.reversed() + song(201L, null), shuffleRestoreIndex = 49
+        )
+
+        store.replaceSnapshot(state, now = 20L)
+
+        assertEquals(state, store.readIfRoomPrimary())
+    }
+
+    @Test
     fun `main and shuffle queues share lyric text after a restore`() = runBlocking {
         val lyric = "[00:01.00]队列里的同一段歌词\n".repeat(20)
         val edited = song(1L, MusicPlatform.QQ_MUSIC).copy(

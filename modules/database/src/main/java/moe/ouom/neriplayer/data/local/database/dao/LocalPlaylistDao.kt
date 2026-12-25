@@ -61,6 +61,13 @@ interface LocalPlaylistDao {
     )
     suspend fun getMembersForPlaylist(playlistId: Long): List<PlaylistMemberEntity>
 
+    /** 每行都带着整首歌和歌词，大歌单要分页读；从空串开始，按身份键接着往后读 */
+    @Query(
+        "SELECT * FROM playlist_member WHERE playlist_id = :playlistId AND identity_key > :afterIdentityKey " +
+            "ORDER BY identity_key ASC LIMIT :limit"
+    )
+    suspend fun getMemberPage(playlistId: Long, afterIdentityKey: String, limit: Int): List<PlaylistMemberEntity>
+
     @Query(
         "SELECT * FROM playlist_member_token ORDER BY playlist_id ASC, identity_key ASC, " +
             "token_index ASC, device_id ASC, counter ASC"

@@ -18,6 +18,13 @@ interface PlaybackQueueDao {
     )
     suspend fun getSongs(queueId: String): List<PlaybackQueueSongEntity>
 
+    /** 每行都可能带着歌词，长队列要分页读；从 -1 开始，按位置接着往后读 */
+    @Query(
+        "SELECT * FROM playback_queue_song WHERE queue_id = :queueId AND position > :afterPosition " +
+            "ORDER BY position ASC LIMIT :limit"
+    )
+    suspend fun getSongPage(queueId: String, afterPosition: Int, limit: Int): List<PlaybackQueueSongEntity>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertState(state: PlaybackQueueStateEntity)
 

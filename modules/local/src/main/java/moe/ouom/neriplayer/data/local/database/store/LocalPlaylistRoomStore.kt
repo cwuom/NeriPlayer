@@ -12,9 +12,11 @@ import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.LocalPlaylistDao
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
+import moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxStatus
 import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationOutbox
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
@@ -166,10 +168,16 @@ internal class LocalPlaylistRoomStore(
         }
     }
 
-    /** 一次只读一个歌单；成员行自带整首歌，读不懂的那几行才去查歌曲表 */
+    /** 一次只读一个歌单里的一页；成员行自带整首歌，读不懂的那几行才去查歌曲表 */
     private suspend fun readPlaylist(dao: LocalPlaylistDao, playlist: LocalPlaylistEntity): LocalPlaylist {
-        val members = dao.getMembersForPlaylist(playlist.playlistId)
-        val songs = mapper.decodeMembers(members)
+        val members = ArrayList<PlaylistMemberEntity>()
+        val songs = HashMap<String, SongItem>()
+        do {
+            val page = dao.getMemberPage(playlist.playlistId, members.lastOrNull()?.identityKey.orEmpty(), PLAYLIST_READ_PAGE_SIZE)
+            songs.putAll(mapper.decodeMembers(page))
+            // 原文解析完就放掉，几千首歌的原文同时留着比歌单本身还大
+            page.mapTo(members) { it.copy(memberPayloadJson = "") }
+        } while (page.size == PLAYLIST_READ_PAGE_SIZE)
         val tracks = members.map { it.identityKey }.filterNot(songs::containsKey)
             .chunked(PLAYLIST_WRITE_BATCH_SIZE)
             .flatMap { dao.getTracksByIdentityKeys(it) }
@@ -313,6 +321,7 @@ internal class LocalPlaylistRoomStore(
         const val ROOM_PRIMARY_STATE = "room_primary"
         const val LEGACY_JSON_STATE = "legacy_json"
         private const val PLAYLIST_WRITE_BATCH_SIZE = 500
+        private const val PLAYLIST_READ_PAGE_SIZE = 100
         private const val PENDING_OUTBOX_PAGE_SIZE = 256
 
         fun sourceDigest(playlists: List<LocalPlaylist>): String {
