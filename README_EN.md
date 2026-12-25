@@ -140,12 +140,12 @@ The research-relevant parts of NeriPlayer have their own technical documents in 
 2. Open the downloaded file. If Android asks whether to allow apps from this source, choose Allow.
 3. Start the app and follow the setup: pick a language and a look, connect the platforms you use, and play something. You can skip the platforms and connect them later.
 
-You need Android 9 or newer. Phones, tablets, and foldables all work. If that file will not install, pick the one for your device:
+You need Android 9 or newer. Phones, tablets, foldables, TVs, and Android head units all work. If that file will not install, pick the one for your device:
 
 | Your device | Look for this in the file name |
 | :--- | :--- |
 | Phones and tablets from recent years | `arm64-v8a` |
-| Very old 32-bit phones | `armeabi-v7a` |
+| Very old 32-bit phones, many TVs and TV boxes | `armeabi-v7a` |
 | Android emulators on a PC, Chromebooks with an Intel processor | `x86_64`, or `x86` if that fails |
 
 You do not have to come back here for updates: open Settings → About → App updates in the app. To try new features early, see [other builds](./docs/user-guide_EN.md#installing-and-other-builds).
@@ -373,6 +373,8 @@ With eight mods on, starting the app takes no measurably longer than with none, 
 - **Downloads** save songs from each platform to a folder you choose, for listening offline
 - **Sleep timer** counts down, or stops after the current song or playlist
 - **Widgets and Android Auto** let you change songs without opening the app, and control playback from the car
+- **On a TV** or TV box you get a separate interface made for the remote
+- **On an Android head unit** you get a separate interface with larger buttons and a player that stays in view
 - **Playback stats** show who you play most and when you listen
 - **Comments** from NetEase Cloud Music and Bilibili, right beside the song
 

@@ -127,7 +127,7 @@ Diğer belgeler: [müzikte duygu ve doruk noktaları](./docs/research/music-emot
 2. İndirilen dosyayı açın. Android bu kaynaktan uygulama yüklemeye izin verilip verilmeyeceğini sorarsa izin verin.
 3. Uygulamayı başlatın ve kurulumu izleyin: dili ve görünümü seçin, kullandığınız platformları bağlayın ve dinlemeye başlayın. Platformları atlayıp daha sonra da bağlayabilirsiniz.
 
-Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde ve katlanabilir cihazlarda çalışır. Bu dosya yüklenmezse cihazınıza uygun olanı seçin:
+Android 9 veya üzeri gerekir. Telefonlarda, tabletlerde, katlanabilir cihazlarda, televizyonlarda ve Android araç ekranlarında çalışır. Bu dosya yüklenmezse cihazınıza uygun olanı seçin:
 
 | Cihazınız | Dosya adında arayacağınız |
 | :--- | :--- |
@@ -360,6 +360,8 @@ Sekiz mod açıkken uygulamanın açılışında ölçülebilir bir yavaşlama g
 - **İndirmeler**: her platformdaki şarkıları seçtiğiniz klasöre kaydeder, çevrimdışı dinlersiniz
 - **Uyku zamanlayıcısı**: geri sayar veya şarkı ya da liste bitince durur
 - **Widget'lar ve Android Auto**: uygulamayı açmadan şarkı değiştirir, araçta oynatmayı yönetirsiniz
+- **Televizyonda**: TV veya TV kutusunda kumandayla kullanılan ayrı bir arayüz açılır
+- **Android araç ekranında**: Daha büyük düğmeleri ve hep görünen oynatıcısı olan ayrı bir arayüz açılır
 - **Oynatma istatistikleri**: en çok kimi ve ne zaman dinlediğinizi görürsünüz
 - **Yorumlar**: NetEase Cloud Music ve Bilibili yorumları şarkının yanında
 

@@ -153,6 +153,9 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Akışkan arka plan**: Oynatıcı sayfasında sese tepki veren, kapak renkli bir `RuntimeShader` arka planı (Android 13+).
 - **Masaüstü ve araç**: Üç widget boyutu, başlatıcı kısayolları ve Bluetooth araç meta verileri.
 - **Büyük ekranlar**: Tablet yatay modunda tam bir şarkı sözü sütunu sabitlenir; telefon yatay modunda kapak ve şarkı sözleri arasında geçiş yapılır.
+- **TV ve TV kutuları**: Android TV, Google TV ve projektörlerde uygulama ayrı bir TV arayüzüne geçer; yön, OK ve geri tuşlarıyla her yere ulaşılır. Uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Sol ve sağ tuşlar üstteki sayfaları değiştirir. Bir şarkının diğer işlemleri için OK tuşunu basılı tutun veya menü tuşuna basın.
+- **Android araç ekranları**: Araçlar için ayrı bir arayüz vardır. Oynatıcı hep görünür, düğmeler ve yazılar daha büyüktür; tek dokunuşla şarkı değişir, sözler veya liste açılır. Yön tuşları ve düğme de çalışır.
+- **Arayüzü değiştirme**: Uygulama telefon, TV veya araç arayüzünü kendisi seçer. Yanlış seçerse tema ve görünüm ayarlarındaki Arayüz seçeneğinden, TV ve araç arayüzünde ise ayarların Arayüz bölümünden değiştirebilirsiniz.
 
 ### 👥 Birlikte Dinle
 
@@ -416,7 +419,8 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 ### Bluetooth araç
 
 - AVRCP'de şarkı sözü alanı bulunmadığından araç şarkı sözleri parça başlığı alanı üzerinden gönderilir. Yenileme hızı ve kapak görseli telefon işletim sistemine ve araç ünitesine bağlıdır.
-- Android Auto standart araç içi arayüzünü kullanır; bağımsız bir Android Automotive OS derlemesi sağlanmaz.
+- Android Auto standart araç içi arayüzünü kullanır.
+- Android Automotive OS için ayrı bir derleme yoktur; aynı paket kurulur ve kitaplığa aracın medya merkezinden de ulaşılır. Üçüncü taraf uygulamaların kurulup kurulamayacağını araç üreticisi belirler; şimdiye kadar yalnızca resmî öykünücüde denendi.
 
 ### Şarkı Sözleri
 
