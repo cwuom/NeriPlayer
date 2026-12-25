@@ -69,6 +69,23 @@ class DeviceFormTest {
     }
 
     @Test
+    fun `only televisions are always dark`() {
+        for (shown in AppInterface.entries) {
+            val television = shown == AppInterface.Tv
+            assertEquals(!television, shown.followsSystemDark(true))
+            assertFalse(shown.followsSystemDark(false))
+            assertTrue(shown.forcesDark(true))
+            assertEquals(television, shown.forcesDark(false))
+        }
+    }
+
+    @Test
+    fun `each interface knows which one it is`() {
+        assertEquals(listOf(AppInterface.Touch), AppInterface.entries.filter { it.isTouch })
+        assertEquals(listOf(AppInterface.Car), AppInterface.entries.filter { it.isCar })
+    }
+
+    @Test
     fun `the choice overrides the detection and unknown values fall back to it`() {
         for (detected in AppInterface.entries) {
             assertEquals(detected, InterfaceChoice.Auto.resolve(detected))

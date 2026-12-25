@@ -72,7 +72,6 @@ import moe.ouom.neriplayer.ui.theme.background.CustomBackground
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.ui.tv.shell.TvAppHost
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
-import moe.ouom.neriplayer.util.platform.AppInterface
 import moe.ouom.neriplayer.util.platform.rememberAppInterface
 
 private val EmptyLauncherShortcutRequestFlow =
@@ -336,12 +335,10 @@ private fun NeriAppContent(
 
     val themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor)
     val appInterface = rememberAppInterface()
-    val television = appInterface == AppInterface.Tv
 
     NeriTheme(
-        // 客厅里的大屏幕用浅色太刺眼，电视界面固定深色
-        followSystemDark = followSystemDark && !television,
-        forceDark = forceDark || television,
+        followSystemDark = appInterface.followsSystemDark(followSystemDark),
+        forceDark = appInterface.forcesDark(forceDark),
         dynamicColor = themeSeed.useSystemDynamic,
         seedColorHex = themeSeed.seedHex,
         paletteStyle = themePalette.paletteStyle,
@@ -377,8 +374,8 @@ private fun NeriAppContent(
             usbBackgroundPrompt = usbBackgroundPrompt,
             canShow = canShowGlobalDialogs
         )
-        if (appInterface != AppInterface.Touch) TvAppHost(
-            car = appInterface == AppInterface.Car,
+        if (!appInterface.isTouch) TvAppHost(
+            car = appInterface.isCar,
             prefs = prefs,
             home = home,
             nowPlaying = nowPlaying,

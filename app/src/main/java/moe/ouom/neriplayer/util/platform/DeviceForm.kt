@@ -86,7 +86,17 @@ private val TelevisionFeatures = listOf(PackageManager.FEATURE_LEANBACK, "androi
 private val ComputerFeatures = listOf("android.hardware.type.pc", "org.chromium.arc", "org.chromium.arc.device_management")
 
 /** 画哪一套界面 */
-internal enum class AppInterface { Touch, Tv, Car }
+internal enum class AppInterface {
+    Touch, Tv, Car;
+
+    val isTouch: Boolean get() = this == Touch
+    val isCar: Boolean get() = this == Car
+
+    /** 客厅里的大屏幕用浅色太刺眼，电视界面固定深色，不看用户选的和系统的 */
+    fun followsSystemDark(chosen: Boolean): Boolean = chosen && this != Tv
+
+    fun forcesDark(chosen: Boolean): Boolean = chosen || this == Tv
+}
 
 internal fun defaultInterface(traits: DeviceTraits): AppInterface = when {
     isTelevision(traits) -> AppInterface.Tv
