@@ -38,43 +38,37 @@ class OffloadTrackSelectorTest {
 
     @Test
     fun anExistingSelectionLeavesAndRegainsOffloadWithoutAnyCapabilityOrDspChange() {
-        for ((model, format) in listOf("V2505A" to aac, "V1838A" to mp3)) {
-            checkRoutes(model, format) { selector, _, modes ->
+        for (format in listOf(aac, mp3)) {
+            checkRoutes(format) { selector, offload, modes ->
+                selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
+                assertEquals(listOf(true), modes)
+                offload.disable(format)
+                selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.WIRED))
                 selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
                 selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
                 selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.WIRED))
-                assertEquals(listOf(true, false, true), modes)
+                assertEquals(listOf(true, true, false, true), modes)
             }
         }
     }
 
     @Test
     fun theOtherCodecKeepsOffloadWhenOnlyAacIsExcluded() {
-        checkRoutes("V2505A", mp3) { selector, _, modes ->
+        checkRoutes(mp3) { selector, offload, modes ->
             selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
-            assertEquals(listOf(true, true), modes)
-        }
-    }
-
-    @Test
-    fun aPreviousWriteFailureFollowsItsOutputWithoutAPlaybackRestart() {
-        checkRoutes("other", aac) { selector, offload, modes ->
-            selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
-            assertEquals(listOf(true), modes)
             offload.disable(aac)
             selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.WIRED))
             selector.onRouteChanged(AudioEffectsOutput(AudioOutputRoute.SPEAKER))
-            assertEquals(listOf(true, true, false), modes)
+            assertEquals(listOf(true, true, true), modes)
         }
     }
 
     private fun checkRoutes(
-        model: String,
         format: Format,
         exercise: (OffloadTrackSelector, SystemAudioOffload, List<Boolean>) -> Unit
     ) {
         route = AudioOutputRoute.WIRED
-        val policy = SystemAudioOffload({ false }, { route }, 34, model)
+        val policy = SystemAudioOffload({ false }, { route }, 34, "test")
         val selector = OffloadTrackSelector(RuntimeEnvironment.getApplication(), policy) { route = it.route }
         val renderer = mock(RendererCapabilities::class.java)
         val support = AudioOffloadSupport.Builder().setIsFormatSupported(true).build()
