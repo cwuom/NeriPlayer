@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">Cookie valid tidak ditemukan</string>
     <string name="auth_cookie_empty">Cookie kosong</string>
     <string name="settings_netease_auto_source_switch">Ganti sumber otomatis NetEase</string>
-    <string name="settings_netease_auto_source_switch_desc">Memutar lagu dari Bilibili jika NetEase tidak punya versi penuh</string>
+    <string name="settings_netease_auto_source_switch_desc">Memutar dan mengunduh lagu dari Bilibili jika NetEase tidak punya versi penuh</string>
     <string name="settings_netease_local_source_fallback">Cadangan audio lokal</string>
     <string name="settings_netease_local_source_fallback_desc">Utamakan file yang cocok di perangkat jika NetEase tidak punya versi penuh</string>
     <string name="settings_youtube_playback_source">Sumber pemutaran YouTube</string>

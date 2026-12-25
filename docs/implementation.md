@@ -275,6 +275,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 
 - 无权限、无可用播放结果或试听片段时自动降级音质。
 - 仍不可播时，按设置自动匹配 Bilibili 音源或本地音频。
+- 下载被平台拒绝时，同一个设置也会改存匹配到的 Bilibili 音源；时长对不上的片段和合集不存。
 
 ### 卡拉 OK
 

@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">No se encontró una cookie válida</string>
     <string name="auth_cookie_empty">La cookie está vacía</string>
     <string name="settings_netease_auto_source_switch">Cambio automático de fuente de NetEase</string>
-    <string name="settings_netease_auto_source_switch_desc">Reproduce desde Bilibili si NetEase no tiene la versión completa</string>
+    <string name="settings_netease_auto_source_switch_desc">Reproduce y descarga desde Bilibili si NetEase no tiene la versión completa</string>
     <string name="settings_netease_local_source_fallback">Audio local como alternativa</string>
     <string name="settings_netease_local_source_fallback_desc">Prefiere un archivo del dispositivo si NetEase no tiene la versión completa</string>
     <string name="settings_youtube_playback_source">Fuente de reproducción de YouTube</string>

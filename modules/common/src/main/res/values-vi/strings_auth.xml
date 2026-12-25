@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">Không tìm thấy cookie hợp lệ</string>
     <string name="auth_cookie_empty">Cookie trống</string>
     <string name="settings_netease_auto_source_switch">Tự đổi nguồn NetEase</string>
-    <string name="settings_netease_auto_source_switch_desc">Phát bài từ Bilibili khi NetEase không có bản đầy đủ</string>
+    <string name="settings_netease_auto_source_switch_desc">Phát và tải bài từ Bilibili khi NetEase không có bản đầy đủ</string>
     <string name="settings_netease_local_source_fallback">Dự phòng bằng âm thanh cục bộ</string>
     <string name="settings_netease_local_source_fallback_desc">Ưu tiên tệp trùng khớp trên máy khi NetEase không có bản đầy đủ</string>
     <string name="settings_youtube_playback_source">Nguồn phát YouTube</string>

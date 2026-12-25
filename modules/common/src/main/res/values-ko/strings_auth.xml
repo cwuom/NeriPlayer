@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">유효한 쿠키가 없습니다</string>
     <string name="auth_cookie_empty">쿠키가 비어 있습니다</string>
     <string name="settings_netease_auto_source_switch">NetEase 자동 음원 전환</string>
-    <string name="settings_netease_auto_source_switch_desc">NetEase에 전체 버전이 없으면 Bilibili에서 재생</string>
+    <string name="settings_netease_auto_source_switch_desc">NetEase에 전체 버전이 없으면 Bilibili에서 재생 및 다운로드</string>
     <string name="settings_netease_local_source_fallback">로컬 오디오로 대체</string>
     <string name="settings_netease_local_source_fallback_desc">NetEase에 전체 버전이 없으면 기기의 일치하는 파일 우선 사용</string>
     <string name="settings_youtube_playback_source">YouTube 재생 소스</string>
