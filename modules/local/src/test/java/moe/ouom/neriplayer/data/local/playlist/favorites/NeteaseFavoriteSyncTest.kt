@@ -5,6 +5,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -27,6 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
 
 class NeteaseFavoriteSyncTest {
     private val songs = MutableStateFlow(emptyList<LocalPlaylist>())
@@ -42,6 +44,8 @@ class NeteaseFavoriteSyncTest {
     }
     private var unlike: (Long) -> Unit = { remote -= it }
     private var readRemote: () -> Set<Long> = { remote.toSet() }
+    private var onDetails: () -> Unit = {}
+    private var saveHere: () -> Unit = {}
     private var account = 9L
 
     /** 不改 remote 就是网易云说接受了、但云端收藏里还读不到 */
@@ -616,7 +620,138 @@ class NeteaseFavoriteSyncTest {
             assertEquals(wanted, remote)
             assertEquals("only the last state is sent", wanted.size, likes)
             assertTrue(unlikeRequests.isEmpty())
+            assertEquals("a removal that needed no request leaves no mark", wanted, shared)
         }
+    }
+
+    @Test
+    fun `quick taps on a refused song ask NetEase once`() = runBlocking {
+        for (target in listOf(FavoriteTarget.NETEASE, FavoriteTarget.BOTH)) {
+            setLocal()
+            var likes = 0
+            like = { likes++; throw NeteaseThrottledException(405, "操作过于频繁") }
+            val reading = CompletableDeferred<Unit>()
+            val answer = CompletableDeferred<Unit>()
+            readRemote = { reading.complete(Unit); runBlocking { answer.await() }; emptySet() }
+            val sync = sync(target)
+            val refresh = async(Dispatchers.Default) { sync.refresh() }
+            reading.await()
+            val saved = AtomicInteger()
+            val sent = listOf(true, false, true).map { wanted ->
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    sync.setLiked(song(1L), wanted, expectedAccount = null) { saved.incrementAndGet() }
+                }
+            }
+            if (target == FavoriteTarget.BOTH) withTimeout(5_000) { while (saved.get() < 3) delay(1) } else delay(200)
+            answer.complete(Unit)
+            refresh.await()
+
+            assertEquals(1, sent.awaitAll().count { it == NeteaseFavoriteWriteResult.Failed("操作过于频繁") })
+            assertEquals(1, likes)
+        }
+    }
+
+    @Test
+    fun `taps made before NetEase could be read keep their direction`() = runBlocking {
+        details[1L] = """{"id":1,"name":"song-1","ar":[{"name":"artist"}],"dt":1000}"""
+        // 两边都有、还没记为共有的取消，和留着旧记号的收藏，都不能被下次同步改回去
+        for ((wanted, mark) in listOf(false to emptySet(), true to setOf(1L))) {
+            if (wanted) setLocal() else setLocal(1L)
+            remote.clear()
+            if (!wanted) remote += 1L
+            shared = mark
+            val sync = sync()
+            readRemote = { throw IOException("offline") }
+
+            assertEquals(
+                NeteaseFavoriteWriteResult.Failed(null), sync.setLiked(song(1L), wanted, expectedAccount = null)
+            )
+            readRemote = { remote.toSet() }
+            sync.refresh()
+
+            assertEquals(if (wanted) setOf(1L) else emptySet(), localIds())
+            assertEquals(if (wanted) setOf(1L) else emptySet(), remote)
+        }
+    }
+
+    @Test
+    fun `a removal NetEase did not get is not sent to another account`() = runBlocking {
+        setLocal(1L)
+        details[1L] = """{"id":1,"name":"song-1","ar":[{"name":"artist"}],"dt":1000}"""
+        val sync = sync()
+        readRemote = { throw IOException("offline") }
+        sync.setLiked(song(1L), like = false, expectedAccount = null)
+
+        account = 8L
+        remote += 1L
+        readRemote = { remote.toSet() }
+        sync.refresh()
+
+        assertTrue(unlikeRequests.isEmpty())
+        assertEquals(setOf(1L), remote)
+    }
+
+    @Test
+    fun `a like this device could not save does not remove it from NetEase`() = runBlocking {
+        setLocal()
+        details[1L] = """{"id":1,"name":"song-1","ar":[{"name":"artist"}],"dt":1000}"""
+        remote += 1L
+        saveHere = { throw IOException("disk full") }
+        val sync = sync()
+
+        assertEquals(
+            NeteaseFavoriteWriteResult.Failed(null), sync.setLiked(song(1L), like = true, expectedAccount = null)
+        )
+        sync.refresh()
+
+        assertTrue(unlikeRequests.isEmpty())
+        assertEquals(setOf(1L), remote)
+    }
+
+    @Test
+    fun `liking a song again after its removal got no answer sends it again`() = runBlocking {
+        setLocal(1L)
+        remote += 1L
+        shared = setOf(1L)
+        unlike = { remote -= it; throw IOException("no answer") }
+        val sync = sync()
+        sync.refresh()
+        assertEquals(
+            NeteaseFavoriteWriteResult.Failed(null), sync.setLiked(song(1L), like = false, expectedAccount = null)
+        )
+
+        assertEquals(
+            NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = null)
+        )
+        sync.refresh()
+
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), remote)
+    }
+
+    @Test
+    fun `taps made after a sync has made its plan win over the plan`() = runBlocking {
+        // 1 在别处取消了，2 在别处收藏了，按计划本机要删掉 1、加上 2
+        setLocal(1L)
+        remote += 2L
+        shared = setOf(1L)
+        for (id in 1L..2L) details[id] = """{"id":$id,"name":"song-$id","ar":[{"name":"artist"}],"dt":1000}"""
+        val sync = sync()
+        val planned = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Unit>()
+        onDetails = { planned.complete(Unit); runBlocking { answer.await() } }
+        val refresh = async(Dispatchers.Default) { sync.refresh() }
+        planned.await()
+        val taps = listOf(1L to false, 1L to true, 2L to true, 2L to false).map { (id, wanted) ->
+            async(start = CoroutineStart.UNDISPATCHED) { sync.setLiked(song(id), wanted, expectedAccount = null) }
+        }
+        withTimeout(5_000) { localChanges.first { it == taps.size } }
+        answer.complete(Unit)
+        refresh.await()
+        taps.awaitAll()
+
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), remote)
     }
 
     @Test
@@ -729,8 +864,10 @@ class NeteaseFavoriteSyncTest {
         mock(NeteaseClient::class.java) { call ->
             when (call.method.name) {
                 "openFavoriteSession" -> session()
-                "getSongDetailCancellable" ->
+                "getSongDetailCancellable" -> {
+                    onDetails()
                     """{"code":200,"songs":[${call.getArgument<List<Long>>(0).mapNotNull(details::get).joinToString(",")}]}"""
+                }
                 else -> error("Unexpected call: ${call.method.name}")
             }
         }
@@ -758,6 +895,7 @@ class NeteaseFavoriteSyncTest {
                     Unit
                 }
                 "addToFavorites" -> {
+                    saveHere()
                     songs.value = favorites(currentSongs() + call.getArgument<SongItem>(0))
                     localChanges.value++
                     Unit

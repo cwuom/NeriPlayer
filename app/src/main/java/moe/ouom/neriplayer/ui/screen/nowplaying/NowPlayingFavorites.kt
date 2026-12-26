@@ -94,11 +94,12 @@ internal fun rememberNowPlayingFavorite(
     if (!remoteActionsEnabled || song == null || neteaseId == null) return state
     return when (netease.target) {
         FavoriteTarget.LOCAL -> state
-        FavoriteTarget.BOTH -> rememberFavoriteOnBothSides(song, state, netease) { reason ->
-            localOverride = null
-            onRemoteFailure(reason)
+        // 两边都存时红心只看本机，点下去就亮，网易云在后台跟上
+        FavoriteTarget.BOTH -> rememberNeteaseTaps(song, locallyLiked, localPlaylistsReady, netease, onRemoteFailure)
+        FavoriteTarget.NETEASE -> {
+            val liked = netease.favorites?.ids?.contains(neteaseId) == true
+            rememberNeteaseTaps(song, liked, enabled = true, netease, onRemoteFailure)
         }
-        FavoriteTarget.NETEASE -> rememberNeteaseOnlyFavorite(song, neteaseId, state, netease, onRemoteFailure)
     }
 }
 
@@ -106,7 +107,9 @@ internal fun rememberNowPlayingFavorite(
 internal class NowPlayingNeteaseAccount(
     val target: FavoriteTarget,
     val favorites: NeteaseFavoriteSync.FavoriteState?,
-    val setLiked: suspend (song: SongItem, like: Boolean, account: Long?) -> NeteaseFavoriteWriteResult
+    val setLiked: suspend (
+        song: SongItem, like: Boolean, account: Long?, onSavedHere: () -> Unit
+    ) -> NeteaseFavoriteWriteResult
 )
 
 @Composable
@@ -117,49 +120,36 @@ private fun rememberNowPlayingNeteaseAccount(): NowPlayingNeteaseAccount {
     return NowPlayingNeteaseAccount(target, favorites, sync::setLiked)
 }
 
-/** 两边都存：红心只看本机，点下去就亮，网易云在后台跟上 */
-@Composable
-private fun rememberFavoriteOnBothSides(
-    song: SongItem,
-    local: NowPlayingFavoriteState,
-    netease: NowPlayingNeteaseAccount,
-    onFailure: suspend (reason: String?) -> Unit
-): NowPlayingFavoriteState {
-    val scope = rememberStorageSafeScope()
-    return local.copy(onRemoteClick = {
-        val requested = nextFavoriteStateAfterTap(local.liked)
-        local.showLocalSelection(requested)
-        scope.launch {
-            val result = netease.setLiked(song, requested, netease.favorites?.account)
-            if (result is NeteaseFavoriteWriteResult.Failed) onFailure(result.reason)
-        }
-    })
-}
+/** 一次点按。连点几下时每次都是新的一个，先点的做完不会盖掉后点的 */
+private class FavoriteTap(val wanted: Boolean)
 
-/** 只存网易云：先按点的显示，网易云没收下再退回去 */
+/** [liked] 是存着的状态。点了先按点的显示，存好或失败以后再看存着的 */
 @Composable
-private fun rememberNeteaseOnlyFavorite(
+private fun rememberNeteaseTaps(
     song: SongItem,
-    neteaseId: Long,
-    local: NowPlayingFavoriteState,
+    liked: Boolean,
+    enabled: Boolean,
     netease: NowPlayingNeteaseAccount,
     onFailure: suspend (reason: String?) -> Unit
 ): NowPlayingFavoriteState {
     val scope = rememberStorageSafeScope()
-    var sending by remember(song) { mutableStateOf<Boolean?>(null) }
-    val liked = sending ?: (netease.favorites?.ids?.contains(neteaseId) == true)
-    return local.copy(liked = liked, enabled = true, onRemoteClick = {
-        if (sending == null) {
-            val requested = nextFavoriteStateAfterTap(liked)
-            sending = requested
+    var latest by remember(song) { mutableStateOf<FavoriteTap?>(null) }
+    return NowPlayingFavoriteState(
+        liked = latest?.wanted ?: liked,
+        enabled = enabled,
+        onRemoteClick = {
+            val tap = FavoriteTap(nextFavoriteStateAfterTap(latest?.wanted ?: liked))
+            val settle = { if (latest === tap) latest = null }
+            latest = tap
             scope.launch {
                 val result = try {
-                    netease.setLiked(song, requested, netease.favorites?.account)
+                    netease.setLiked(song, tap.wanted, netease.favorites?.account, settle)
                 } finally {
-                    sending = null
+                    settle()
                 }
                 if (result is NeteaseFavoriteWriteResult.Failed) onFailure(result.reason)
             }
-        }
-    })
+        },
+        showLocalSelection = {}
+    )
 }

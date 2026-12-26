@@ -205,5 +205,11 @@ class PlaylistSubscriptionsTest {
             subscriptions.set(other, false)
         }
         assertTrue(requests.isEmpty())
+
+        // 排行榜就是歌单，在媒体库里取消时已经认不出它是排行榜
+        val chart = list.copy(id = "93", kind = CollectionKind.CHART)
+        saved.setSaved(chart, true)
+        subscriptions.set(chart, true)
+        assertEquals(listOf("/weapi/playlist/subscribe"), sent())
     }
 }

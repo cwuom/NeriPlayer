@@ -64,6 +64,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +80,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.playback.visual.nowPlayingBlurImageRequest
+import moe.ouom.neriplayer.ui.screen.nowplaying.neteaseFavoriteFailureText
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
 import moe.ouom.neriplayer.ui.tv.component.TvCover
 import moe.ouom.neriplayer.ui.tv.component.TvIconButton
@@ -318,8 +320,10 @@ private fun TvSideButtons(song: SongItem?, panels: TvPanelState, showMenu: () ->
     val tv = LocalTv.current
     val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-    val failed = stringResource(AppR.string.tv_favorite_failed)
-    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !tv.offlineMode) { tv.tell(failed) }
+    val resources = LocalResources.current
+    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !tv.offlineMode) { reason ->
+        tv.tell(resources.neteaseFavoriteFailureText(reason))
+    }
     val queueTitle = stringResource(CoreCommonR.string.playlist_queue)
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
         TvIconButton(

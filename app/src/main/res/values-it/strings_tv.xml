@@ -6,7 +6,6 @@
     <string name="tv_added_next">Sarà riprodotto dopo</string>
     <string name="tv_add_to_queue">Aggiungi alla coda</string>
     <string name="tv_added_queue">Aggiunto alla coda</string>
-    <string name="tv_favorite_failed">Impossibile aggiornare i preferiti. Riprova</string>
     <string name="tv_bili_parts">Scegli una parte</string>
     <string name="tv_collection_empty">Non ci sono ancora brani</string>
     <string name="tv_library_sign_in">Accedi per vedere le tue playlist</string>

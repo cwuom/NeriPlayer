@@ -34,9 +34,13 @@ class NowPlayingFavoriteStateTest {
     )
     private var playlists by mutableStateOf(favorites())
     private var account by mutableStateOf<NeteaseFavoriteSync.FavoriteState?>(null)
-    private val sent = mutableListOf<Pair<Boolean, CompletableDeferred<NeteaseFavoriteWriteResult>>>()
+    private val sent = mutableListOf<Sent>()
     private val failures = mutableListOf<String?>()
     private lateinit var heart: NowPlayingFavoriteState
+
+    private class Sent(val like: Boolean, val onSavedHere: () -> Unit) {
+        val answer = CompletableDeferred<NeteaseFavoriteWriteResult>()
+    }
 
     @Test
     fun `saving on both sides lights the heart without waiting for NetEase`() {
@@ -46,26 +50,42 @@ class NowPlayingFavoriteStateTest {
 
         tap()
         assertHeart(lit = true)
-        saveHere(song)
+        saveHere(0, song)
         assertHeart(lit = true)
 
         tap()
         assertHeart(lit = false)
-        saveHere()
+        saveHere(1)
         assertHeart(lit = false)
 
         answer(0, NeteaseFavoriteWriteResult.Saved)
         answer(1, NeteaseFavoriteWriteResult.Saved)
         assertHeart(lit = false)
-        assertEquals(listOf(true, false), sent.map { it.first })
+        assertEquals(listOf(true, false), sent.map { it.like })
         assertTrue(failures.isEmpty())
+    }
+
+    @Test
+    fun `an earlier tap that finishes late does not change what the last one shows`() {
+        render(FavoriteTarget.BOTH)
+        tap()
+        tap()
+        assertHeart(lit = false)
+
+        saveHere(0, song)
+        assertHeart(lit = false)
+        answer(0, NeteaseFavoriteWriteResult.Failed(null))
+        assertHeart(lit = false)
+
+        saveHere(1)
+        assertHeart(lit = false)
     }
 
     @Test
     fun `a refusal keeps the heart this device saved and says why`() {
         render(FavoriteTarget.BOTH)
         tap()
-        saveHere(song)
+        saveHere(0, song)
 
         answer(0, NeteaseFavoriteWriteResult.Failed("操作过于频繁"))
 
@@ -86,21 +106,24 @@ class NowPlayingFavoriteStateTest {
     }
 
     @Test
-    fun `saving only on NetEase shows the tap at once and takes it back when refused`() {
+    fun `saving only on NetEase shows the last tap at once and takes it back when refused`() {
         render(FavoriteTarget.NETEASE)
         tap()
         assertHeart(lit = true)
-        tap()
-        assertEquals("one change at a time", 1, sent.size)
-
         answer(0, NeteaseFavoriteWriteResult.Failed("操作过于频繁"))
         assertHeart(lit = false)
         assertEquals(listOf<String?>("操作过于频繁"), failures)
 
         tap()
+        tap()
+        assertHeart(lit = false)
         rule.runOnIdle { account = NeteaseFavoriteSync.FavoriteState(9L, setOf(1L)) }
         answer(1, NeteaseFavoriteWriteResult.Saved)
-        assertHeart(lit = true)
+        assertHeart(lit = false)
+        rule.runOnIdle { account = NeteaseFavoriteSync.FavoriteState(9L, emptySet()) }
+        answer(2, NeteaseFavoriteWriteResult.Saved)
+        assertHeart(lit = false)
+        assertEquals(listOf(true, true, false), sent.map { it.like })
     }
 
     @Test
@@ -113,8 +136,8 @@ class NowPlayingFavoriteStateTest {
         rule.setContent {
             heart = rememberNowPlayingFavorite(
                 song, playlists, localPlaylistsReady = true, remoteActionsEnabled = true,
-                netease = NowPlayingNeteaseAccount(target, account) { _, like, _ ->
-                    CompletableDeferred<NeteaseFavoriteWriteResult>().also { sent += like to it }.await()
+                netease = NowPlayingNeteaseAccount(target, account) { _, like, _, onSavedHere ->
+                    Sent(like, onSavedHere).also { sent += it }.answer.await()
                 }
             ) { failures += it }
         }
@@ -123,10 +146,13 @@ class NowPlayingFavoriteStateTest {
 
     private fun tap() = rule.runOnIdle { checkNotNull(heart.onRemoteClick)() }
 
-    private fun saveHere(vararg songs: SongItem) = rule.runOnIdle { playlists = favorites(*songs) }
+    private fun saveHere(index: Int, vararg songs: SongItem) = rule.runOnIdle {
+        playlists = favorites(*songs)
+        sent[index].onSavedHere()
+    }
 
     private fun answer(index: Int, result: NeteaseFavoriteWriteResult) =
-        rule.runOnIdle { assertTrue(sent[index].second.complete(result)) }
+        rule.runOnIdle { assertTrue(sent[index].answer.complete(result)) }
 
     private fun assertHeart(lit: Boolean) = rule.runOnIdle {
         if (lit) assertTrue(heart.liked) else assertFalse(heart.liked)
