@@ -69,6 +69,8 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
     /** 已经搜完的那一次。切到别的页面再回来时不用重搜，联网找到的歌也还在 */
     private var answered: Any? = null
 
+    private var shownWords = ""
+
     fun askOnline() {
         requests.trySend(Unit)
     }
@@ -84,8 +86,10 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         if (answered == question) return
         answered = null
         if (lyricSearchWeight(words) < MIN_WEIGHT) return clear()
-        // 输入停下来之前留着上一批结果，列表不会每敲一个字就闪一下
-        view = LyricSearchView(LyricSearchStep.READING, view.hits)
+        // 接着输入时留着上一批结果，列表不会每敲一个字就闪一下；整句换掉了就不留
+        val typingOn = words.startsWith(shownWords) || shownWords.startsWith(words)
+        view = LyricSearchView(LyricSearchStep.READING, if (typingOn) view.hits else emptyList())
+        shownWords = words
         delay(TYPING_PAUSE_MS)
         // 第一次归一要读简繁对照表，不能占着界面线程
         val key = withContext(background) { lyricSearchKey(words) }

@@ -163,7 +163,7 @@ class LibraryLyricSearchTest {
     }
 
     @Test
-    fun `the last results stay while typing goes on`() = runTest {
+    fun `the last results stay while typing goes on and go when the words are replaced`() = runTest {
         cached = listOf(hit(1L, "纸船"))
         val first = start("纸船漂过")
         advanceTimeBy(1_000L)
@@ -174,6 +174,14 @@ class LibraryLyricSearchTest {
         assertEquals(listOf("纸船"), names())
         second.cancel()
 
+        val replaced = start("灯塔照着夜里的海")
+        runCurrent()
+        assertEquals(emptyList<String>(), names())
+        replaced.cancel()
+
+        start("灯塔照着")
+        advanceTimeBy(1_000L)
+        assertEquals(listOf("纸船"), names())
         search.clear()
         assertEquals(emptyList<String>(), names())
     }
