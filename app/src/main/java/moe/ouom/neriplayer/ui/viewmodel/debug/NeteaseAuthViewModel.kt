@@ -34,8 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
@@ -88,17 +88,17 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
     private val api by lazy { AppContainer.neteaseClient }
     private val phoneLogin by lazy { NeteasePhoneLoginClient(app) }
 
-    private val _uiState = MutableStateFlow(NeteaseAuthUiState())
-    val uiState: StateFlow<NeteaseAuthUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<NeteaseAuthUiState>
+        field = MutableStateFlow(NeteaseAuthUiState())
 
-    private val _events = MutableSharedFlow<NeteaseAuthEvent>(extraBufferCapacity = 8)
-    val events: MutableSharedFlow<NeteaseAuthEvent> = _events
+    val events: SharedFlow<NeteaseAuthEvent>
+        field = MutableSharedFlow<NeteaseAuthEvent>(extraBufferCapacity = 8)
 
     init {
         viewModelScope.launch(Dispatchers.IO) {
             val initialHealth = cookieRepo.getAuthHealth()
             val initialCookies = cookieRepo.getCookiesOnce()
-            _uiState.update {
+            uiState.update {
                 it.copy(
                     health = initialHealth,
                     isLoggedIn = initialHealth.state != SavedCookieAuthState.Missing,
@@ -110,7 +110,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
             cookieRepo.cookieFlow.collect { saved ->
                 cookieStore.clear()
                 cookieStore.putAll(saved)
-                _uiState.update {
+                uiState.update {
                     it.copy(
                         hasSavedCookies = saved.isNotEmpty()
                     )
@@ -119,7 +119,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             cookieRepo.authHealthFlow.collect { health ->
-                _uiState.update {
+                uiState.update {
                     it.copy(
                         health = health,
                         isLoggedIn = health.state != SavedCookieAuthState.Missing
@@ -133,7 +133,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             cookieRepo.refreshHealth()
             val health = cookieRepo.getAuthHealthOnce()
-            _uiState.update {
+            uiState.update {
                 it.copy(
                     health = health,
                     isLoggedIn = health.state != SavedCookieAuthState.Missing
@@ -144,7 +144,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
 
     fun clearCookies() {
         viewModelScope.launch(Dispatchers.IO) {
-            NPLogger.i(TAG, "NetEase logout requested: state=${_uiState.value.health.state}")
+            NPLogger.i(TAG, "NetEase logout requested: state=${uiState.value.health.state}")
             runCatching { api.logout() }.logFallback(TAG) { "NetEase server logout failed, clearing local session only" }
             try {
                 cookieRepo.clear()
@@ -157,7 +157,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
                 context = getApplication(),
                 platform = WebLoginPlatform.NETEASE
             )
-            _events.tryEmit(
+            events.tryEmit(
                 NeteaseAuthEvent.ShowSnack(
                     UiText.Resource(CoreCommonR.string.auth_cookie_cleared)
                 )
@@ -166,35 +166,35 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun onCountryCodeChange(new: String) {
-        _uiState.update { it.copy(countryCode = new.filter(Char::isDigit).take(4)) }
+        uiState.update { it.copy(countryCode = new.filter(Char::isDigit).take(4)) }
     }
 
     fun onPhoneChange(new: String) {
-        _uiState.update { it.copy(phone = new.filter(Char::isDigit).take(15)) }
+        uiState.update { it.copy(phone = new.filter(Char::isDigit).take(15)) }
     }
 
     fun onCaptchaChange(new: String) {
-        _uiState.update { it.copy(captcha = new.filter(Char::isDigit).take(10)) }
+        uiState.update { it.copy(captcha = new.filter(Char::isDigit).take(10)) }
     }
 
     fun onPasswordChange(new: String) {
-        _uiState.update { it.copy(password = new.take(NETEASE_PASSWORD_MAX_LENGTH)) }
+        uiState.update { it.copy(password = new.take(NETEASE_PASSWORD_MAX_LENGTH)) }
     }
 
     fun onPhoneLoginModeChange(mode: NeteasePhoneLoginMode) {
-        _uiState.update { it.copy(phoneLoginMode = mode) }
+        uiState.update { it.copy(phoneLoginMode = mode) }
     }
 
     fun askConfirmSendCaptcha() {
         val phone = currentPhoneOrNull() ?: return
-        _events.tryEmit(NeteaseAuthEvent.AskConfirmSend("+${phone.countryCode} ${phone.masked}"))
+        events.tryEmit(NeteaseAuthEvent.AskConfirmSend("+${phone.countryCode} ${phone.masked}"))
     }
 
     fun sendCaptcha() {
         val phone = currentPhoneOrNull() ?: return
-        val state = _uiState.value
+        val state = uiState.value
         if (state.countdownSec > 0 || state.sending) return
-        _uiState.update { it.copy(sending = true) }
+        uiState.update { it.copy(sending = true) }
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 when (val result = phoneLogin.sendSmsCode(phone)) {
@@ -211,14 +211,14 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
                 NPLogger.w(TAG, "NetEase SMS code request failed", error)
                 emitSnack(UiText.Resource(AppR.string.auth_captcha_send_failed, listOf(failureMessage(error))))
             } finally {
-                _uiState.update { it.copy(sending = false) }
+                uiState.update { it.copy(sending = false) }
             }
         }
     }
 
     fun loginByPhone() {
         val phone = currentPhoneOrNull() ?: return
-        val state = _uiState.value
+        val state = uiState.value
         val secret = when (state.phoneLoginMode) {
             NeteasePhoneLoginMode.SMS -> state.captcha.trim()
             NeteasePhoneLoginMode.PASSWORD -> state.password
@@ -228,7 +228,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         if (state.loggingIn) return
-        _uiState.update { it.copy(loggingIn = true) }
+        uiState.update { it.copy(loggingIn = true) }
         NPLogger.i(TAG, "NetEase phone login started: mode=${state.phoneLoginMode}")
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -238,7 +238,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 if (result is NeteasePhoneLoginResult.Success) {
                     if (saveLoginCookies(result.cookies)) {
-                        _uiState.update { it.copy(captcha = "", password = "") }
+                        uiState.update { it.copy(captcha = "", password = "") }
                     }
                 } else {
                     emitPhoneLoginFailure(AppR.string.auth_login_failed, result)
@@ -249,7 +249,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
                 NPLogger.w(TAG, "NetEase phone login failed: mode=${state.phoneLoginMode}", error)
                 emitSnack(UiText.Resource(AppR.string.auth_login_failed, listOf(failureMessage(error))))
             } finally {
-                _uiState.update { it.copy(loggingIn = false) }
+                uiState.update { it.copy(loggingIn = false) }
             }
         }
     }
@@ -295,9 +295,9 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
             return false
         }
 
-        _uiState.update { it.copy(isLoggedIn = true) }
+        uiState.update { it.copy(isLoggedIn = true) }
         NPLogger.i(TAG, "NetEase login saved: keys=${cookieStore.keys}")
-        _events.tryEmit(NeteaseAuthEvent.LoginSuccess)
+        events.tryEmit(NeteaseAuthEvent.LoginSuccess)
         return true
     }
 
@@ -305,7 +305,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             var left = NETEASE_SMS_RESEND_SECONDS
             while (left >= 0) {
-                _uiState.update { it.copy(countdownSec = left) }
+                uiState.update { it.copy(countdownSec = left) }
                 delay(1000.milliseconds)
                 left--
             }
@@ -313,7 +313,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun currentPhoneOrNull(): NeteasePhoneNumber? {
-        val state = _uiState.value
+        val state = uiState.value
         if (state.phone.isBlank()) {
             emitSnack(UiText.Resource(AppR.string.auth_phone_required))
             return null
@@ -323,7 +323,7 @@ class NeteaseAuthViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private fun emitSnack(msg: UiText) {
-        _events.tryEmit(NeteaseAuthEvent.ShowSnack(msg))
+        events.tryEmit(NeteaseAuthEvent.ShowSnack(msg))
     }
 
     private fun failureMessage(error: Exception): UiText =

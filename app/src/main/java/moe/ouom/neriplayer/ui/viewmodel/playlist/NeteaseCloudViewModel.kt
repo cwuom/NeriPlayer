@@ -77,8 +77,8 @@ class NeteaseCloudViewModel internal constructor(
         AppContainer.neteaseCookieRepo
     )
 
-    private val _uiState = MutableStateFlow(NeteaseCloudUiState())
-    val uiState: StateFlow<NeteaseCloudUiState> = _uiState
+    val uiState: StateFlow<NeteaseCloudUiState>
+        field = MutableStateFlow(NeteaseCloudUiState())
 
     private var loadJob: Job? = null
     private var loadGeneration = 0L
@@ -111,7 +111,7 @@ class NeteaseCloudViewModel internal constructor(
         currentOfflineMode = offlineMode
         if (offlineMode) {
             cancelLoad()
-            _uiState.value = _uiState.value.copy(
+            uiState.value = uiState.value.copy(
                 loading = false,
                 loadingMore = false,
                 refreshing = false,
@@ -128,7 +128,7 @@ class NeteaseCloudViewModel internal constructor(
         cancelLoad()
         currentOwner = null
         // 云盘可能有上千首，离开页面后不保留整份 SongItem 列表
-        _uiState.value = NeteaseCloudUiState(loading = false)
+        uiState.value = NeteaseCloudUiState(loading = false)
     }
 
     private fun cancelLoad() {
@@ -142,8 +142,8 @@ class NeteaseCloudViewModel internal constructor(
         loadJob?.cancel()
         loadGeneration += 1L
         val generation = loadGeneration
-        val hasTracks = _uiState.value.tracks.isNotEmpty()
-        _uiState.value = _uiState.value.copy(
+        val hasTracks = uiState.value.tracks.isNotEmpty()
+        uiState.value = uiState.value.copy(
             loading = !hasTracks,
             loadingMore = false,
             refreshing = hasTracks,
@@ -152,7 +152,7 @@ class NeteaseCloudViewModel internal constructor(
         )
         loadJob = viewModelScope.launch {
             if (currentOfflineMode) {
-                _uiState.value = _uiState.value.copy(
+                uiState.value = uiState.value.copy(
                     loading = false,
                     refreshing = false,
                     error = PlaylistLoadFailure.Offline
@@ -167,7 +167,7 @@ class NeteaseCloudViewModel internal constructor(
                 }
                 if (!isCurrent(generation)) return@launch
                 if (!client.hasLogin()) {
-                    _uiState.value = NeteaseCloudUiState(
+                    uiState.value = NeteaseCloudUiState(
                         loading = false,
                         loginRequired = true
                     )
@@ -179,7 +179,7 @@ class NeteaseCloudViewModel internal constructor(
             } catch (e: NeteaseCloudAuthRequiredException) {
                 if (!isCurrent(generation)) return@launch
                 NPLogger.w(TAG_CLOUD, "NetEase cloud session rejected by server")
-                _uiState.value = NeteaseCloudUiState(
+                uiState.value = NeteaseCloudUiState(
                     loading = false,
                     loginRequired = true
                 )
@@ -210,7 +210,7 @@ class NeteaseCloudViewModel internal constructor(
             // 服务端忽略 offset 时会原样重复同一页；按原始响应判断，不能按“无新增歌曲”判断
             if (raw == previousRawPage) {
                 NPLogger.w(TAG_CLOUD, "repeated cloud page at offset=$offset, stop paging")
-                _uiState.value = _uiState.value.copy(
+                uiState.value = uiState.value.copy(
                     loadingMore = false,
                     incomplete = true,
                     error = PlaylistLoadFailure.Unknown
@@ -230,7 +230,7 @@ class NeteaseCloudViewModel internal constructor(
             page.songs.forEach { song ->
                 if (seenIds.add(song.id)) loaded.add(song)
             }
-            _uiState.value = NeteaseCloudUiState(
+            uiState.value = NeteaseCloudUiState(
                 loading = false,
                 loadingMore = page.hasMore,
                 incomplete = page.hasMore,
@@ -254,16 +254,16 @@ class NeteaseCloudViewModel internal constructor(
             }
             offset = nextOffset
         }
-        _uiState.value = _uiState.value.copy(
+        uiState.value = uiState.value.copy(
             loadingMore = false,
-            incomplete = if (completed) false else _uiState.value.incomplete
+            incomplete = if (completed) false else uiState.value.incomplete
         )
         withContext(Dispatchers.IO) { persistSessionCookies() }
     }
 
     private fun failLoad(error: Throwable, generation: Long) {
         if (!isCurrent(generation)) return
-        _uiState.value = _uiState.value.copy(
+        uiState.value = uiState.value.copy(
             loading = false,
             loadingMore = false,
             refreshing = false,

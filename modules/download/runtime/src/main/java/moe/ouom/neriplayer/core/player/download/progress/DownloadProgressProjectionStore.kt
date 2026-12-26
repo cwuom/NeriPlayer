@@ -6,7 +6,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 
 /** 保存全局任务投影需要的最新进度，限制大批量任务下整图快照的复制频率 */
 internal class DownloadProgressProjectionStore(
@@ -18,11 +17,10 @@ internal class DownloadProgressProjectionStore(
 
     private val mutationLock = Any()
     private val values = linkedMapOf<String, DownloadProgress>()
-    private val _snapshot = MutableStateFlow<
+    val snapshot: StateFlow<Map<String, DownloadProgress>>
+        field = MutableStateFlow<
         Map<String, DownloadProgress>
     >(emptyMap())
-    val snapshot: StateFlow<Map<String, DownloadProgress>> =
-        _snapshot.asStateFlow()
     private var lastSnapshotAtNs = Long.MIN_VALUE
 
     fun record(
@@ -91,7 +89,7 @@ internal class DownloadProgressProjectionStore(
     }
 
     private fun publishSnapshotLocked(nowNs: Long) {
-        _snapshot.value = values.toMap()
+        snapshot.value = values.toMap()
         lastSnapshotAtNs = nowNs
     }
 

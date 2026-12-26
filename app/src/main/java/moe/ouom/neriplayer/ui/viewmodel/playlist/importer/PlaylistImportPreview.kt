@@ -54,27 +54,27 @@ internal class PlaylistImportPreview(
     private val scope: CoroutineScope,
     private val engine: ImportPreviewEngine
 ) {
-    private val _state = MutableStateFlow<ImportPreviewState?>(null)
-    val state: StateFlow<ImportPreviewState?> = _state
+    val state: StateFlow<ImportPreviewState?>
+        field = MutableStateFlow<ImportPreviewState?>(null)
 
-    private val _notices = MutableSharedFlow<PlaylistImportNotice>(extraBufferCapacity = 2)
-    val notices: SharedFlow<PlaylistImportNotice> = _notices
+    val notices: SharedFlow<PlaylistImportNotice>
+        field = MutableSharedFlow<PlaylistImportNotice>(extraBufferCapacity = 2)
 
     private var job: Job? = null
     private var pausedMain = false
 
     /** 再点一次同一首就停；点另一首直接切过去 */
     fun toggle(candidate: ImportMatchCandidate) {
-        if (_state.value?.key == candidate.key) {
+        if (state.value?.key == candidate.key) {
             stop()
             return
         }
         if (engine.blocked) {
-            _notices.tryEmit(PlaylistImportNotice.PREVIEW_BLOCKED)
+            notices.tryEmit(PlaylistImportNotice.PREVIEW_BLOCKED)
             return
         }
         job?.cancel()
-        _state.value = ImportPreviewState(candidate.key)
+        state.value = ImportPreviewState(candidate.key)
         job = scope.launch { run(candidate) }
     }
 
@@ -83,7 +83,7 @@ internal class PlaylistImportPreview(
     private fun finish(resumeMain: Boolean) {
         job?.cancel()
         job = null
-        _state.value = null
+        state.value = null
         if (!pausedMain) return
         pausedMain = false
         if (resumeMain) engine.resumeMain()
@@ -119,14 +119,14 @@ internal class PlaylistImportPreview(
             finish(resumeMain = false)
         }
         val completed = engine.play(url) { fraction ->
-            _state.update { if (it?.key == key) it.copy(playing = true, fraction = fraction) else it }
+            state.update { if (it?.key == key) it.copy(playing = true, fraction = fraction) else it }
         }
         watcher.cancel()
         completed
     }
 
     private fun fail() {
-        _notices.tryEmit(PlaylistImportNotice.PREVIEW_FAILED)
+        notices.tryEmit(PlaylistImportNotice.PREVIEW_FAILED)
         finish(resumeMain = true)
     }
 }
