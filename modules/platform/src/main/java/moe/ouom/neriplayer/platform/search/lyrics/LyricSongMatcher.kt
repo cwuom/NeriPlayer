@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.compact
 import moe.ouom.neriplayer.platform.playlistimport.match.importArtistSimilarity
 import moe.ouom.neriplayer.platform.playlistimport.match.importTitleCore
 import moe.ouom.neriplayer.platform.playlistimport.match.importTitleWithoutNotes
+import moe.ouom.neriplayer.platform.playlistimport.match.importVersionMarkers
 import moe.ouom.neriplayer.platform.playlistimport.match.splitImportArtists
 
 /** [sameSong] 为 false 时只有歌名对得上，可能是另一个版本，也可能碰巧同名；[excerpt] 为空表示它的歌词没有核对过 */
@@ -42,10 +43,11 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
         val names = listOfNotNull(song.name, song.customName, song.originalName).distinct()
         val keys = names.map(::compactKey)
         val near = targets.filter { target -> keys.any(target::isNamedIn) }
-        val same = neteaseId?.let(targetsById::get)
-            ?: near.find { it.isSameSong(song, names, keys) }.takeUnless { neteaseId in otherLyrics }
+        val versions = if (neteaseId in otherLyrics) emptyList() else near.filter { it.isSameSong(song, names, keys) }
+        val same = neteaseId?.let(targetsById::get) ?: versions.find { it.isSameVersion(names) }
         return when {
             same != null -> LyricSongMatch(same.excerpt, sameSong = true)
+            versions.isNotEmpty() -> LyricSongMatch(excerpt = null, sameSong = true)
             shareTitle(near, names) -> LyricSongMatch(excerpt = null, sameSong = false)
             else -> null
         }
@@ -66,12 +68,16 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
 
         /** [importTitleCore] 把「演唱会」「现场」写成 live，没有经过它的歌名要用原来的写法比 */
         private val spellings = setOf(titleKey, compactKey(importTitleWithoutNotes(candidate.title))).filter { it.isNotEmpty() }
+        private val versionMarkers by lazy { importVersionMarkers(candidate.title) }
         private val artistKeys = splitImportArtists(candidate.artist).map(::compactKey).filter { it.length >= 2 }
 
         /** 先筛一遍用的便宜比较，对上了也不一定是这首 */
         fun isNamedIn(nameKey: String): Boolean = spellings.any { it in nameKey }
 
         fun hasTitle(names: List<String>): Boolean = names.any { compactKey(importTitleCore(it)) == titleKey }
+
+        /** 现场、伴奏、混音这些版本的歌词可能不一样，原版对上了不能算它们也对上。同一版本在平台上常有几个编号，所以不看编号 */
+        fun isSameVersion(names: List<String>): Boolean = names.all { importVersionMarkers(it) == versionMarkers }
 
         fun isSameSong(song: SongItem, names: List<String>, keys: List<String>): Boolean =
             hasTitle(names) && hasArtist(song) || isVideoOf(names, keys)

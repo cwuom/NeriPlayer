@@ -97,7 +97,19 @@ class LyricSongMatcherTest {
         assertEquals(LyricSongMatch(null, sameSong = false), both.match(song("纸船 (伴奏)", "某人"), neteaseId = 9L))
         val alone = LyricSongMatcher(listOf(instrumental), words)
         assertEquals("nothing better, so it is shown as not checked", LyricSongMatch(null, sameSong = true), alone.match(song("纸船", "某人"), neteaseId = 9L))
-        assertTrue("a version the platform did not mention still counts", both.match(song("纸船 (Live)", "某人"), neteaseId = 10L)!!.sameSong)
+    }
+
+    @Test
+    fun `another version is found, but only its own lyrics confirm it`() {
+        val unchecked = LyricSongMatch(null, sameSong = true)
+        assertEquals("the platform did not mention it", unchecked, matcher.match(song("纸船 (Live)", "某人"), neteaseId = 10L))
+        assertEquals(unchecked, matcher.match(song("纸船 (伴奏)", "某人")))
+        assertEquals("renamed by the user", unchecked, matcher.match(song("纸船", "某人").copy(originalName = "纸船 (伴奏)")))
+        assertEquals("the same version often has several ids", "纸船漂过清晨的河", matcher.match(song("纸船", "某人"), neteaseId = 11L)!!.excerpt?.text)
+
+        val live = LyricSongCandidate("纸船 (Live)", "某人", 12L, listOf("现场的纸船漂过清晨"))
+        val both = LyricSongMatcher(listOf(proven, live), words)
+        assertEquals("现场的纸船漂过清晨", both.match(song("纸船 (现场版)", "某人"))!!.excerpt?.text)
     }
 
     @Test
