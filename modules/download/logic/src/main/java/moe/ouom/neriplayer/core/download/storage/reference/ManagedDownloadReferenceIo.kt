@@ -593,6 +593,8 @@ private fun String?.isExplicitMissingDocumentMessage(): Boolean {
 
 private fun String?.isPermissionDocumentMessage(): Boolean {
     val normalized = this?.lowercase().orEmpty()
+    // 系统报文件不存在时会带上文件名，歌名里恰好有 Access denied 的不能当成没权限
+    if (normalized.contains("missing file for ")) return false
     return normalized.contains("permission denied") ||
         normalized.contains("access denied") ||
         normalized.contains("operation not permitted") ||

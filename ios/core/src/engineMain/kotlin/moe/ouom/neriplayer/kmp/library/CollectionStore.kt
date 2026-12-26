@@ -44,6 +44,11 @@ internal class CollectionStore(private val context: LibraryContext) {
         }.filterNotNull()
     }
 
+    suspend fun isSaved(ref: CollectionRef): Boolean {
+        val place = ref.place() ?: return false
+        return database.use { row(place) }?.isDeleted == false
+    }
+
     /** 收藏时一起记下的歌。在安卓上或者由模组收藏的才有 */
     suspend fun songs(ref: CollectionRef): List<Song> {
         val place = ref.place() ?: return emptyList()

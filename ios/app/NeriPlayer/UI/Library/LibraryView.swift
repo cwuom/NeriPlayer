@@ -220,7 +220,7 @@ private struct SavedShelf: View {
                 ContentUnavailableView.search(text: filter).padding(.top, 30)
             }
             CollectionRows(items: shown, zoom: zoom) { item in
-                Button("取消收藏", systemImage: "star.slash", role: .destructive) { app.perform { try await app.core.setCollectionSaved(ref: item, saved: false) } }
+                Button("取消收藏", systemImage: "star.slash", role: .destructive) { app.setSaved(item, false) }
             }
         } else {
             RowPlaceholder()

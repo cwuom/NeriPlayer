@@ -16,39 +16,36 @@ import moe.ouom.neriplayer.util.crash.SystemRecordFiles
 import moe.ouom.neriplayer.util.crash.SystemRecordFiles.Kind
 
 /**
- * 请系统在卡死和内存不足时留下跟踪和内存快照，只在记录日志时开启。
+ * 请系统在卡死和内存不足时留下跟踪和内存快照。
  *
  * 进程这时多半已经没了，系统会等下次登记监听时再把结果交过来
  */
 @RequiresApi(Build.VERSION_CODES.BAKLAVA)
 internal class SystemProfilingRecorder(private val app: Application) {
     private val onResult = Consumer<ProfilingResult>(::save)
+    private var listening = false
+    private var wanted = emptySet<Kind>()
 
-    // 系统会记住上次进程的登记，所以刚启动时还不知道是开是关，第一次设成关也要去撤掉
-    @Volatile
-    private var enabled: Boolean? = null
+    // 系统会记住上次进程的登记，所以刚启动时不知道登记了什么；被拒绝时也不算数，下次再试
+    private var requested: Set<Kind>? = null
 
-    fun setEnabled(value: Boolean) {
-        if (value == enabled) return
-        enabled = value
+    /** 只留 [kinds] 里的记录，空的表示全部关掉；返回之后送到的其他记录都会删掉 */
+    @Synchronized
+    fun record(kinds: Set<Kind>) {
+        wanted = kinds
+        if (kinds == requested) return
         val manager = app.getSystemService(ProfilingManager::class.java) ?: return
-        if (value) start(manager) else stop(manager)
+        // 关掉后也一直听着：没有人听的话，系统已经写进应用目录的文件会一直留在那里
+        if (!listening) listening = attempt { manager.registerForAllProfilingResults(Dispatchers.IO.asExecutor(), onResult) }
+        val triggers = triggerTypes(kinds, Build.VERSION.SDK_INT).map { ProfilingTrigger.Builder(it).build() }
+        val cleared = attempt { manager.clearProfilingTriggers() }
+        val added = triggers.isEmpty() || listening && attempt { manager.addProfilingTriggers(triggers) }
+        requested = kinds.takeIf { listening && cleared && added }
     }
 
-    private fun start(manager: ProfilingManager) {
-        attempt { manager.registerForAllProfilingResults(Dispatchers.IO.asExecutor(), onResult) }
-        attempt { manager.addProfilingTriggers(triggerTypes(Build.VERSION.SDK_INT).map { ProfilingTrigger.Builder(it).build() }) }
-    }
-
-    private fun stop(manager: ProfilingManager) {
-        attempt { manager.clearProfilingTriggers() }
-        attempt { manager.unregisterForAllProfilingResults(onResult) }
-    }
-
-    // 每一步各自容错，清除触发条件失败时也要继续撤掉监听
-    private fun attempt(request: () -> Unit) {
-        runCatching(request).logFailure(TAG) { "The system refused a profiling request" }
-    }
+    // 每一步各自容错，前一步失败时也要继续后面的
+    private fun attempt(request: () -> Unit): Boolean =
+        runCatching(request).logFailure(TAG) { "The system refused a profiling request" }.isSuccess
 
     private fun save(result: ProfilingResult) {
         val path = result.resultFilePath
@@ -59,9 +56,10 @@ internal class SystemProfilingRecorder(private val app: Application) {
         recordKind(result.triggerType)?.let { keep(File(path), it) }
     }
 
+    // 和 record 用同一把锁：关掉并清空之后，之前判断过的结果不会再写回来
+    @Synchronized
     private fun keep(file: File, kind: Kind) {
-        // 关掉日志之后才送到的不留
-        val stored = if (enabled == true) SystemRecordFiles.store(SystemRecordFiles.directory(app), file, kind) else null
+        val stored = if (kind in wanted) SystemRecordFiles.store(SystemRecordFiles.directory(app), file, kind) else null
         if (stored == null) file.delete()
         NPLogger.i(TAG, "System record $kind: file=${stored?.name}, size=${stored?.length()}")
     }
@@ -69,10 +67,17 @@ internal class SystemProfilingRecorder(private val app: Application) {
     internal companion object {
         private const val TAG = "SystemRecord"
 
-        fun triggerTypes(sdk: Int): List<Int> = buildList {
-            add(ProfilingTrigger.TRIGGER_TYPE_ANR)
+        /** 内存快照里可能有登录信息，只开「始终记录日志」的人不会想到有它，所以跟随调试模式 */
+        fun wantedKinds(recordingLogs: Boolean, devMode: Boolean): Set<Kind> = when {
+            !recordingLogs -> emptySet()
+            devMode -> setOf(Kind.HangTrace, Kind.MemorySnapshot)
+            else -> setOf(Kind.HangTrace)
+        }
+
+        fun triggerTypes(kinds: Set<Kind>, sdk: Int): List<Int> = buildList {
+            if (Kind.HangTrace in kinds) add(ProfilingTrigger.TRIGGER_TYPE_ANR)
             // 内存快照要到 Android 17 才有
-            if (sdk >= Build.VERSION_CODES.CINNAMON_BUN) add(ProfilingTrigger.TRIGGER_TYPE_OOM)
+            if (Kind.MemorySnapshot in kinds && sdk >= Build.VERSION_CODES.CINNAMON_BUN) add(ProfilingTrigger.TRIGGER_TYPE_OOM)
         }
 
         fun recordKind(triggerType: Int): Kind? = when (triggerType) {

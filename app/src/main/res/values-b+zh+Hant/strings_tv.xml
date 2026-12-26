@@ -6,7 +6,6 @@
     <string name="tv_added_next">下一首就播放它</string>
     <string name="tv_add_to_queue">加入播放佇列</string>
     <string name="tv_added_queue">已加入播放佇列</string>
-    <string name="tv_favorite_failed">收藏沒有成功，請再試一次</string>
     <string name="tv_bili_parts">選擇要播放的分P</string>
     <string name="tv_collection_empty">這裡還沒有歌曲</string>
     <string name="tv_library_sign_in">登入後就能看到你的歌單</string>
