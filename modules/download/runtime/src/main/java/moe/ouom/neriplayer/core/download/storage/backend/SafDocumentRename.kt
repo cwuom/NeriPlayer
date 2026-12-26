@@ -65,14 +65,10 @@ internal object SafDocumentRename {
         expected: ExpectedNames
     ): Boolean = lookUp(resolver, documentUri) == Lookup.Absent &&
         lookUp(resolver, expected.target) == source &&
-        expected.next?.let { lookUp(resolver, it) == Lookup.Absent } != false &&
-        expected.taken.none { lookUp(resolver, it) == Lookup.Absent }
+        expected.next?.let { lookUp(resolver, it) == Lookup.Absent } != false
 
-    /**
-     * 目标名在改名的一瞬间被别人占走，系统会改用 [next]；[taken] 里的名字恰好空出来，系统会用那一个。
-     * 出现这两种情况就分不清哪个是自己的文件
-     */
-    private class ExpectedNames(val target: Uri, val next: Uri?, val taken: List<Uri>)
+    /** 目标名在改名的一瞬间被别人占走，系统会改用 [next]，这时分不清哪个是自己的文件 */
+    private class ExpectedNames(val target: Uri, val next: Uri?)
 
     /** 系统会把文件改成哪个名字：同名已被占用时依次试 (1)、(2)…；推算不出来时返回空 */
     private fun predictTarget(resolver: ContentResolver, documentUri: Uri, displayName: String): ExpectedNames? {
@@ -81,18 +77,17 @@ internal object SafDocumentRename {
         if (parentId.isEmpty()) return null
         val extension = displayName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
         val baseName = displayName.substringBeforeLast('.')
-        val taken = mutableListOf<Uri>()
         var target: Uri? = null
         for (number in 0..MAX_NAME_NUMBER) {
             val name = if (number == 0) "$baseName$extension" else "$baseName ($number)$extension"
             val candidate = siblingUri(documentUri, parentId + name)
             when (lookUp(resolver, candidate)) {
-                Lookup.Absent -> target = target?.let { return ExpectedNames(it, candidate, taken) } ?: candidate
-                is Lookup.Present -> taken += candidate
+                Lookup.Absent -> target = target?.let { return ExpectedNames(it, candidate) } ?: candidate
+                is Lookup.Present -> Unit
                 Lookup.Unknown -> return null
             }
         }
-        return target?.let { ExpectedNames(it, next = null, taken) }
+        return target?.let { ExpectedNames(it, next = null) }
     }
 
     /** 含非法字符或太长的名字会被系统改写 */

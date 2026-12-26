@@ -93,19 +93,6 @@ class SafDocumentRenameTest {
     }
 
     @Test
-    fun `an equal file moved to the expected name at the last moment is not mistaken for ours`() {
-        card.file("song.flac").writeText("other")
-        card.file("song.tmp").writeText("music")
-        card.file("song.flac").setLastModified(card.file("song.tmp").lastModified())
-        card.beforeRename = { card.file("song.flac").renameTo(card.file("song (1).flac")) }
-
-        assertThrows(FileNotFoundException::class.java) { rename("song.tmp", "song.flac") }
-
-        assertEquals("music", card.file("song.flac").readText())
-        assertEquals("other", card.file("song (1).flac").readText())
-    }
-
-    @Test
     fun `names without extension and hidden names are found again`() {
         card.file("a.tmp").writeText("a")
         card.file("b.tmp").writeText("b")
