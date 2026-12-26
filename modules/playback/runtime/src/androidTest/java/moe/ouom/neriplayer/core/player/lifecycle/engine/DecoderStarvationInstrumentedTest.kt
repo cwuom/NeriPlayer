@@ -142,28 +142,36 @@ class DecoderStarvationInstrumentedTest {
         }
     }
 
-    /** 播放正常时，时间和位置的差应该一直不变。播放线程睡着时读到的位置会落后，判断前必须更新过 */
+    /**
+     * 播放正常时，时间和位置的差应该一直不变。播放线程睡着时读到的位置会落后，
+     * 主线程忙的时候结果又会晚到，两样都不能让进度显得更慢
+     */
     @Test
-    fun positionIsUpdatedBeforeTheFinalCheck() {
+    fun aBusyMainThreadDoesNotMakePlaybackLookSlow() {
         onMain { start(fallback = false, slow = false) }
         awaitTrue("没有开始播放") { position() > 1_500L }
 
-        val stale = mutableListOf<Long>()
-        val updated = CopyOnWriteArrayList<Long>()
-        repeat(25) {
+        val prompt = lags(busyMs = 0L)
+        val delayed = lags(busyMs = 300L)
+
+        val spread = prompt.max() - prompt.min()
+        assertTrue("主线程空闲时差 $spread ms", spread < 150L)
+        val slower = delayed.max() - prompt.max()
+        assertTrue("主线程忙时进度显得慢了 $slower ms", slower < 100L)
+    }
+
+    private fun lags(busyMs: Long): List<Long> {
+        val lags = CopyOnWriteArrayList<Long>()
+        repeat(LAG_SAMPLES) {
             onMain {
-                stale += lag()
-                engine.player.runAfterPositionUpdate { updated += lag() }
+                engine.player.requestPlaybackMoment { lags += checkNotNull(it).run { realtimeMs - positionMs } }
+                Thread.sleep(busyMs)
             }
             Thread.sleep(170)
         }
-        awaitTrue("没有都更新完") { updated.size == stale.size }
-
-        val spread = updated.max() - updated.min()
-        assertTrue("更新后还差 $spread ms，更新前差 ${stale.max() - stale.min()} ms", spread < 150L)
+        awaitTrue("没有都取到") { lags.size == LAG_SAMPLES }
+        return lags
     }
-
-    private fun lag() = SystemClock.elapsedRealtime() - engine.player.currentPosition
 
     /** 把剪辑起点改到第 11 帧中间 */
     private fun trimmedSong(): Uri {
@@ -201,8 +209,7 @@ class DecoderStarvationInstrumentedTest {
                         switchPositionMs.set(player.currentPosition)
                         player.reselectDecoder()
                     },
-                    currentMoment = { player.currentPlaybackMoment(SystemClock.elapsedRealtime()) },
-                    runAfterPositionUpdate = { action -> player.runAfterPositionUpdate(action) }
+                    requestMoment = { onResult -> player.requestPlaybackMoment(onResult) }
                 )
             )
         }
@@ -252,6 +259,7 @@ class DecoderStarvationInstrumentedTest {
         const val SONG = "asset:///compatible-playback.m4a"
         const val SETTLE_MS = 1_500L
         const val STEADY_MS = 4_000L
+        const val LAG_SAMPLES = 10
     }
 }
 

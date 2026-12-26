@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.lifecycle.engine
 
 import android.os.Handler
+import android.os.SystemClock
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackParameters
@@ -29,8 +30,7 @@ internal class DecoderStarvationFallback(
     private val engine: PlayerEngineHandles,
     private val sampleThreadLoad: () -> Unit,
     private val applyDecoderChoice: () -> Unit,
-    private val currentMoment: () -> PlaybackMoment?,
-    private val runAfterPositionUpdate: (() -> Unit) -> Unit,
+    private val requestMoment: ((PlaybackMoment?) -> Unit) -> Unit,
     private val usbExclusive: () -> Boolean = { false },
     private val detector: DecoderStarvationDetector = DecoderStarvationDetector()
 ) : AnalyticsListener {
@@ -136,9 +136,8 @@ internal class DecoderStarvationFallback(
     private fun checkProgress(eventTime: AnalyticsListener.EventTime) {
         if (confirming || !detector.isStarved(eventTime.realtimeMs, eventTime.steadyPositionMs(), speed)) return
         confirming = true
-        runAfterPositionUpdate {
+        requestMoment { moment ->
             confirming = false
-            val moment = currentMoment()
             if (moment != null && detector.isStarved(moment.realtimeMs, moment.positionMs, speed)) switchToBundledDecoder()
         }
     }
@@ -159,18 +158,25 @@ internal class DecoderStarvationFallback(
 
 internal class PlaybackMoment(val realtimeMs: Long, val positionMs: Long)
 
-/** 正在出声时的位置，暂停或缓冲时返回 null */
-internal fun Player.currentPlaybackMoment(realtimeMs: Long): PlaybackMoment? =
-    if (isPlaying) PlaybackMoment(realtimeMs, currentTimeline.steadyPositionMs(currentPeriodIndex, currentPosition)) else null
-
-/** 缓冲满时播放线程一次能睡半秒，睡着时位置不更新。先叫醒它更新一次，再回到主线程 */
-internal fun ExoPlayer.runAfterPositionUpdate(action: () -> Unit) {
+/**
+ * 缓冲满时播放线程一次能睡半秒，睡着时位置不更新，所以先叫醒它更新一次，再回到主线程交出结果；
+ * 暂停或缓冲时结果是 null
+ *
+ * 时间在更新之前取，位置在更新之后读。中间不管耽搁多久，进度只会算快，不会把正常播放当成跟不上
+ */
+internal fun ExoPlayer.requestPlaybackMoment(onResult: (PlaybackMoment?) -> Unit) {
     val playback = Handler(playbackLooper)
     createMessage { _, _ ->
-        // Media3 处理完这条消息才安排更新位置，多排一次才能排到更新后面
-        playback.post { playback.post { Handler(applicationLooper).post(action) } }
+        // Media3 处理完这条消息才安排更新位置，再排两次才能排到更新后面
+        playback.post {
+            val realtimeMs = SystemClock.elapsedRealtime()
+            playback.post { Handler(applicationLooper).post { onResult(playbackMoment(realtimeMs)) } }
+        }
     }.send()
 }
+
+private fun Player.playbackMoment(realtimeMs: Long): PlaybackMoment? =
+    if (isPlaying) PlaybackMoment(realtimeMs, currentTimeline.steadyPositionMs(currentPeriodIndex, currentPosition)) else null
 
 private fun AnalyticsListener.EventTime.steadyPositionMs(): Long {
     val index = currentMediaPeriodId?.let { currentTimeline.getIndexOfPeriod(it.periodUid) } ?: C.INDEX_UNSET

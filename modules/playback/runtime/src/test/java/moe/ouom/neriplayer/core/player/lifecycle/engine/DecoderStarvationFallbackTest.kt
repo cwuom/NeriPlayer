@@ -38,8 +38,7 @@ class DecoderStarvationFallbackTest {
         engine = engine,
         sampleThreadLoad = { samples++ },
         applyDecoderChoice = { decoderChoices++ },
-        currentMoment = { moment },
-        runAfterPositionUpdate = { if (mainThreadBusy) pending += it else it() },
+        requestMoment = { onResult -> if (mainThreadBusy) pending += { onResult(moment) } else onResult(moment) },
         usbExclusive = { usbExclusive }
     )
 

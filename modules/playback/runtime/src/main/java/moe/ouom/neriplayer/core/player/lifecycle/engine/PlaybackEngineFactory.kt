@@ -87,8 +87,7 @@ internal class PlaybackEngineFactory(
         engine = engine,
         sampleThreadLoad = PlaybackThreadLoad({ runtimeSession.ioScope }, SystemClock::elapsedRealtime)::sample,
         applyDecoderChoice = audioOffload::applyDecoderChoice,
-        currentMoment = { engine.player.currentPlaybackMoment(SystemClock.elapsedRealtime()) },
-        runAfterPositionUpdate = { action -> engine.player.runAfterPositionUpdate(action) },
+        requestMoment = { onResult -> engine.player.requestPlaybackMoment(onResult) },
         usbExclusive = { playerPreferences.output.usbExclusivePlaybackEnabled }
     )
 
