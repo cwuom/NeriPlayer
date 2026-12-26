@@ -22,6 +22,7 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
+import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.manager.admission.DownloadAdmission
 import moe.ouom.neriplayer.core.download.manager.admission.DownloadAdmissionPort
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
@@ -70,6 +71,7 @@ class StartupLateScanRecoveryTest {
     private val gate = DownloadAdmissionGate()
     private val scanMayFinish = CompletableDeferred<Unit>()
     private val scansToOvertake = AtomicInteger()
+    private val catalogRefresh = DownloadCatalogRefreshState()
     private val recoverySteps = Collections.synchronizedList(mutableListOf<String>())
     private lateinit var context: Context
     private lateinit var musicFolder: File
@@ -109,7 +111,7 @@ class StartupLateScanRecoveryTest {
             scope = scope,
             catalogPersistence = DownloadCatalogPersistenceState(),
             catalogPublication = publication,
-            catalogRefresh = DownloadCatalogRefreshState(),
+            catalogRefresh = catalogRefresh,
             downloadedSongBuildDispatcher = manager.downloadedSongBuildDispatcher,
             downloadedSongBuilder = manager.downloadedSongBuilder,
             downloadedSongCatalog = manager.downloadedSongCatalog,
@@ -259,6 +261,27 @@ class StartupLateScanRecoveryTest {
     }
 
     @Test
+    fun `a startup scan that gave up behind a published one leaves the recovery to the next one`() = runBlocking {
+        scan.scanLocalFiles(context, forceRefresh = false)
+        val startup = scope.async { startUp() }
+        awaitUntil { catalogRefresh.pendingForceRefresh }
+        // 前一轮照常发布，这时启动还没登记；排在后面的强刷再一直被抢先
+        betweenScanRounds = {
+            betweenScanRounds = {}
+            scansToOvertake.set(LISTINGS_PER_SCAN)
+        }
+        scanMayFinish.complete(Unit)
+        startup.await()
+        assertEquals("the forced scan must give up", 0, scansToOvertake.get())
+        assertEquals(emptyList<String>(), recoverySteps)
+
+        assertPublished()
+
+        awaitRecovery()
+        assertEquals(RECOVERY, recoverySteps)
+    }
+
+    @Test
     fun `a published scan counts even when the forced one queued behind it is discarded`() = runBlocking {
         postponeRecovery()
         scan.scanLocalFiles(context, forceRefresh = false)
@@ -322,9 +345,17 @@ class StartupLateScanRecoveryTest {
     @Test
     fun `an active clear fence drops the recovery`() = runBlocking {
         postponeRecovery()
-        harness.beginTaskClear()
+        val epoch = harness.beginTaskClear()
 
         admission.schedulePostponedArtifactRecovery(context, currentRootKey())
+
+        awaitIdle()
+        assertEquals(emptyList<String>(), recoverySteps)
+
+        // 栅栏解除、票据仍有效，已经作废的收尾也不能再回来
+        assertTrue(PersistentDownloadClearFenceStore.abandonUnpersistedRequestIfCurrent(context, epoch))
+        scanMayFinish.complete(Unit)
+        assertPublished()
 
         awaitIdle()
         assertEquals(emptyList<String>(), recoverySteps)
@@ -384,7 +415,8 @@ class StartupLateScanRecoveryTest {
         if (nested || "publishSnapshotIfUnchanged" !in callers) return
         if (scansToOvertake.getAndUpdate { left -> maxOf(left - 1, 0) } == 0) return
         val index = ManagedDownloadStorage.snapshotCacheStoreForTest()
-        index.putSnapshot(context, index.currentKey(context), index.currentSnapshotOrPartial(context))
+        val incomplete = index.currentSnapshotOrPartial(context).copy(rootEntriesComplete = false)
+        index.putSnapshot(context, index.currentKey(context), incomplete)
     }
 
     private suspend fun assertPublished() {

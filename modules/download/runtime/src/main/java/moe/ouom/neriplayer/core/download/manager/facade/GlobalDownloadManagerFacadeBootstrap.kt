@@ -471,6 +471,7 @@ internal class DownloadStartup(
         if (refreshOutcome is ManagedLibraryRefreshOutcome.Published) {
             admission.scheduleStartupArtifactRecovery(appContext)
         } else {
+            // 只等下一次发布，不主动补扫：目录刚读失败，马上再扫可能把暂时读空当成真的空，误清下载列表
             startupRecoveryState.postponedArtifactRecovery.postpone(recovery)
             NPLogger.w(
                 TAG,
