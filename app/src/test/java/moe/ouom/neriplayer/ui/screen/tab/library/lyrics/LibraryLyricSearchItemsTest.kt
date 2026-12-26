@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -119,10 +120,28 @@ class LibraryLyricSearchItemsTest {
     }
 
     @Test
-    fun `a failed request can be tapped again`() {
-        show(OnlineLyricResult(emptyList(), failed = true))
+    fun `tapping a failed request sends it again`() {
+        val search = LibraryLyricSearch()
+        val answers = ArrayDeque(
+            listOf(
+                OnlineLyricResult(emptyList(), failed = true),
+                OnlineLyricResult(listOf(hit(3L, "风筝", "常听", LyricExcerpt("风筝越过屋顶", 0, 2))))
+            )
+        )
+        val sources = LyricSearchSources({ flowOf(CachedLyricResult(emptyList(), finished = true)) }, { _, _ -> answers.removeFirst() })
+        composeRule.setContent {
+            LaunchedEffect(Unit) { search.search("纸船漂过", sources, otherMatches = { false }) }
+            MaterialTheme { LazyColumn { lyricSearchItems(search) } }
+        }
+        composeRule.waitUntil(20_000L) { composeRule.runOnIdle { search.view.step == LyricSearchStep.FAILED } }
+        assertEquals("nothing is sent before the tap", 1, answers.size)
 
-        composeRule.onNodeWithText(text(AppR.string.library_lyric_failed)).assertHasClickAction()
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_failed)).performClick()
+
+        composeRule.waitUntil(20_000L) { composeRule.runOnIdle { search.view.step == LyricSearchStep.DONE } }
+        composeRule.onNodeWithText("某人 · 常听").assertExists()
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_failed)).assertDoesNotExist()
+        assertEquals(0, answers.size)
     }
 
     @Test
