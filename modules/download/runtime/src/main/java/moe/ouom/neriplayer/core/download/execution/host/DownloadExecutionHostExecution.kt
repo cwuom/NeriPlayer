@@ -94,7 +94,7 @@ internal class DownloadExecutionHostExecution(
             scheduling.releaseHostAdmissionIfIdleSuspending(appContext, normalizedId)
             return@withContext DownloadExecutionResult.Retry
         }
-        val execution = ExecutionClaim(executionTicket, initialRequest, operationTraceToken)
+        val execution = ExecutionClaim(executionTicket, operationTraceToken)
         checkExecutionBeforeAdmission(appContext, normalizedId, initialRequest, execution)
             ?.let { return@withContext it }
         claimExecutionAdmission(appContext, normalizedId, execution)?.let { return@withContext it }
@@ -110,8 +110,6 @@ internal class DownloadExecutionHostExecution(
 
     private class ExecutionClaim(
         var ticket: ScheduleTicket,
-        /** 交给下载入口的那一份，停止和取消要对着它的 attempt 收尾 */
-        var request: DownloadExecutionRequest,
         var traceToken: DownloadOperationTraceToken?,
         var reservationToken: Long? = null,
         var claimed: Boolean = false
@@ -246,7 +244,9 @@ internal class DownloadExecutionHostExecution(
                     "systemRetry=${admission.isSystemRetryStopPending(normalizedId)}, " +
                     "explicitStop=${admission.isExplicitSchedulerStopPending(normalizedId)}"
             )
-            handleExecutionCancellation(context, appContext, normalizedId, execution.request) ?: throw cancellation
+            // 接管时可能换过 attempt，收尾要对着实际接管的那一个
+            val request = initialRequest.copy(attemptId = execution.ticket.attemptId)
+            handleExecutionCancellation(context, appContext, normalizedId, request) ?: throw cancellation
         } catch (error: Throwable) {
             persistExecutionFailure(context, appContext, normalizedId, initialRequest, error, onRecoveryRequired)
         } finally {
@@ -352,7 +352,6 @@ internal class DownloadExecutionHostExecution(
                 claimed = true
             )
         }
-        execution.request = request
         ownership.indexOperation(request.song.stableKey(), normalizedId)
         DownloadOperationTrace.mark(
             execution.traceToken,

@@ -225,16 +225,35 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `a song the system stops after the hand-over waits under its new attempt`() = runTest {
-        val key = sampleSong().stableKey()
-        val tasks = GlobalDownloadManager.taskStore
-        val attempt = tasks.ensureDownloadTasks(listOf(sampleSong())).getValue(key)
-        queueSong(attempt = null)
-        whenRunning { handOverAgain(attempt) }
         whenStarted = { throw CancellationException("worker stopped") }
 
-        runCatching { host.execute(context, OPERATION) }
+        assertWaitsUnderNewAttempt(whenHandedOver = ::handOverAgain)
 
-        assertEquals(listOf<Long?>(attempt), started)
+        assertEquals(listOf<Long?>(BATCH_ATTEMPT), started)
+    }
+
+    @Test
+    fun `a song the system stops between the hand-over and its start waits under its new attempt`() = runTest {
+        assertWaitsUnderNewAttempt {
+            handOverAgain()
+            // 读取请求、绑定票据、核对票据各读一次，第四次是启动前的最后核对
+            afterReads(4) { throw CancellationException("worker stopped") }
+        }
+
+        assertEquals(emptyList<Long?>(), started)
+    }
+
+    private suspend fun assertWaitsUnderNewAttempt(whenHandedOver: () -> Unit) {
+        val key = sampleSong().stableKey()
+        val tasks = GlobalDownloadManager.taskStore
+        tasks.ensureDownloadTasks(listOf(sampleSong()), durableAttemptIds = mapOf(key to BATCH_ATTEMPT))
+        assertEquals(BATCH_ATTEMPT, tasks.findTask(key)?.attemptId)
+        scheduleSong(attempt = 7L)
+        whenRunning(whenHandedOver)
+
+        val failure = runCatching { host.execute(context, OPERATION) }.exceptionOrNull()
+
+        assertEquals("worker stopped", (failure as? CancellationException)?.message)
         assertEquals("RETRYABLE", store.currentState(context, OPERATION))
         assertEquals(DownloadStatus.WAITING_NETWORK, tasks.findTask(key)?.status)
     }

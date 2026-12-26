@@ -8,9 +8,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.core.download.execution.host.DownloadOperationEntryPoint
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationJournal
@@ -22,7 +24,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /** 队列里还有没开始的歌时，一轮结束后必须有下一轮 */
@@ -117,41 +119,89 @@ class DownloadExecutionPumpContinuationTest : DownloadExecutionHostTestSupport()
         assertEquals(listOf(1_000L), delays)
     }
 
-    @Test
-    fun `a song another host already downloads does not keep the pump spinning`() = runTest {
-        val (first, second) = queue(2)
-        val firstMayFinish = CompletableDeferred<Unit>()
-        val secondMayFinish = CompletableDeferred<Unit>()
-        val secondRunning = CompletableDeferred<Unit>()
-        val host = host { _, request ->
-            if (request.operationId == first) {
-                firstMayFinish.await()
-            } else {
-                secondRunning.complete(Unit)
-                secondMayFinish.await()
+    /** 队列选中 [contested] 之后，另一个后台宿主抢先开始下载它 */
+    private fun CoroutineScope.takeOverWhenSelected(
+        host: DefaultDownloadExecutionHost,
+        contested: String,
+        running: CompletableDeferred<Unit>,
+        requests: AtomicInteger = AtomicInteger(),
+        spinning: CompletableDeferred<Unit> = CompletableDeferred()
+    ): CompletableDeferred<DownloadExecutionResult> {
+        val outside = CompletableDeferred<DownloadExecutionResult>()
+        testJournal.afterHostAdmission = { operationId ->
+            if (operationId == contested) {
+                when (requests.incrementAndGet()) {
+                    1 -> {
+                        launch(Dispatchers.IO) { outside.complete(host.execute(context, contested)) }
+                        runBlocking { running.await() }
+                    }
+                    SPINNING_REQUESTS -> spinning.complete(Unit)
+                }
             }
+        }
+        return outside
+    }
+
+    @Test
+    fun `a song another host already downloads does not keep the pump spinning`() = runBlocking {
+        val (first, second) = queue(2)
+        val mayFinish = CompletableDeferred<Unit>()
+        val secondRunning = CompletableDeferred<Unit>()
+        val spinning = CompletableDeferred<Unit>()
+        val host = host { _, request ->
+            if (request.operationId == second) secondRunning.complete(Unit)
+            mayFinish.await()
             DownloadExecutionResult.Accepted
         }
-        val outside = CoroutineScope(Dispatchers.IO)
-        val requests = AtomicInteger()
-        testJournal.afterHostAdmission = { operationId ->
-            if (operationId == second && requests.incrementAndGet() == 1) {
-                outside.launch { host.execute(context, second) }
-                runBlocking { secondRunning.await() }
-            }
-        }
+        val outside = takeOverWhenSelected(host, second, secondRunning, spinning = spinning)
 
-        val pump = outside.async { host.pump(context) }
-        secondRunning.await()
-        Thread.sleep(300)
-        val requestsWhileWaiting = requests.get()
-        secondMayFinish.complete(Unit)
-        firstMayFinish.complete(Unit)
+        val pump = async(Dispatchers.IO) { host.pump(context) }
+        val spun = withTimeoutOrNull(SPIN_WATCH_MS) { spinning.await() }
+        mayFinish.complete(Unit)
         pump.await()
 
-        assertTrue("占用名额的请求次数: $requestsWhileWaiting", requestsWhileWaiting < 10)
+        assertNull("队列在等待期间反复请求同一首歌", spun)
+        assertEquals(DownloadExecutionResult.Accepted, outside.await())
         assertEquals("COMPLETED", store.currentState(context, first))
         assertEquals("COMPLETED", store.currentState(context, second))
+    }
+
+    @Test
+    fun `songs behind a page whose last song was taken by another host still get their turn`() = runBlocking {
+        val window = resolveDownloadDispatchWindow(PARALLELISM)
+        val operations = queue(window + 1)
+        val contested = operations[window - 1]
+        val contestedRunning = CompletableDeferred<Unit>()
+        val mayGiveUp = CompletableDeferred<Unit>()
+        val outsideGaveUp = CompletableDeferred<Unit>()
+        val attempts = AtomicInteger()
+        val host = host { _, request ->
+            when {
+                request.operationId != contested -> outsideGaveUp.await().let { DownloadExecutionResult.Accepted }
+                attempts.incrementAndGet() == 1 -> {
+                    contestedRunning.complete(Unit)
+                    mayGiveUp.await()
+                    DownloadExecutionResult.Retry
+                }
+                else -> DownloadExecutionResult.Accepted
+            }
+        }
+        val outside = takeOverWhenSelected(host, contested, contestedRunning)
+
+        val pump = async(Dispatchers.IO) { host.pump(context) }
+        contestedRunning.await()
+        delay(SPIN_WATCH_MS)
+        mayGiveUp.complete(Unit)
+        assertEquals(DownloadExecutionResult.Retry, outside.await())
+        outsideGaveUp.complete(Unit)
+        var result = pump.await()
+        repeat(3) { if (result != DownloadExecutionPumpResult.Completed) result = host.pump(context) }
+
+        assertEquals(DownloadExecutionPumpResult.Completed, result)
+        assertEquals(
+            operations.associateWith { "COMPLETED" },
+            operations.associateWith { store.currentState(context, it) }
+        )
     }
 
     @Test
@@ -181,5 +231,7 @@ class DownloadExecutionPumpContinuationTest : DownloadExecutionHostTestSupport()
 
     private companion object {
         const val PARALLELISM = 2
+        const val SPINNING_REQUESTS = 10
+        const val SPIN_WATCH_MS = 500L
     }
 }

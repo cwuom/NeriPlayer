@@ -487,11 +487,9 @@ internal class DownloadExecutionHostPump(
                 // worker 持续以毫秒级间隔互相接力
                 deferredTransferOperationIds += request.operationId
                 queueExhausted = false
-                pumpPendingPage = PumpPendingPage(
-                    requests = listOf(request) +
-                        pumpPendingPage?.requests.orEmpty(),
-                    continuationCursor = pumpPendingPage?.continuationCursor
-                )
+                // 从队首重读：本轮开始过的会被滤掉，别处下完的不再出现，后面几页也不会漏
+                pumpCursor = null
+                pumpPendingPage = null
                 return
             }
             if (recoveryRequired.get()) {
