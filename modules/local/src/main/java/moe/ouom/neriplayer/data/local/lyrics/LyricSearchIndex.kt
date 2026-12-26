@@ -36,7 +36,7 @@ internal class LyricSearchIndex private constructor(private val database: SQLite
 
     private fun replace(row: LyricIndexRow) {
         delete(row.key)
-        database.execSQL("INSERT INTO lyric(key, stamp, body) VALUES(?, ?, ?)", arrayOf(row.key, row.stamp, row.body))
+        database.execSQL("INSERT INTO lyric(key, stamp, body) VALUES(?, ?, ?)", arrayOf<Any>(row.key, row.stamp, row.body))
     }
 
     private fun delete(key: String) = database.execSQL("DELETE FROM lyric WHERE key = ?", arrayOf(key))
