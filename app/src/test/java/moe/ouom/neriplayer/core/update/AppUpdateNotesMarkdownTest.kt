@@ -7,6 +7,20 @@ import org.junit.Test
 class AppUpdateNotesMarkdownTest {
 
     @Test
+    fun `notes that came through a proxy keep their text and lose every link`() {
+        val body = "# See https://a.example\n\n**[site](https://b.example)** #7\n\n- one @user\n  - [two](https://c.example)\n\n> https://d.example\n\n---\n\n`x`"
+
+        val plain = AppUpdateNotesMarkdown.parse(body).withoutLinks()
+
+        assertEquals(6, plain.size)
+        assertTrue("Link" in AppUpdateNotesMarkdown.parse(body).toString())
+        assertTrue(plain.toString(), "style=Link" !in plain.toString())
+        val linked = (plain[1] as AppUpdateNoteBlock.Paragraph).content
+        assertEquals("site #7", linked.text)
+        assertEquals(listOf("site"), linked.styled(AppUpdateNoteStyle.Bold))
+    }
+
+    @Test
     fun `hand written notes keep headings nested lists and inline styles but drop the appendix`() {
         // 13a2b4b05.12061521 的完整日志曾被拍平成一列圆点，粗体、代码和子条目层级全部丢失
         val body = """
