@@ -117,6 +117,53 @@ class PlaylistSourceSyncRepository(
         dao.upsertSources(listOf(target.copy(enabled = enabled)))
     }
 
+    /** 计算仅由该来源托管的曲目 identityKey 集合，不修改数据库。 */
+    suspend fun getExclusiveManagedKeysForSource(
+        playlistId: Long,
+        sourceKey: String
+    ): Set<String> {
+        val managedBySource = getManagedKeysBySource(playlistId)
+        val targetKeys = managedBySource[sourceKey].orEmpty()
+        if (targetKeys.isEmpty()) return emptySet()
+        val otherKeys = HashSet<String>()
+        managedBySource.forEach { (key, keys) ->
+            if (key != sourceKey) otherKeys.addAll(keys)
+        }
+        return targetKeys - otherKeys
+    }
+
+    /**
+     * 在向歌单写入新增歌曲前预登记托管键（不更新签名），防止歌曲落盘后同步状态提交失败或中途中断导致新增歌曲被误判为手动添加。
+     */
+    suspend fun stageIncomingManagedTracks(
+        playlistId: Long,
+        incomingKeysBySource: Map<String, Set<String>>,
+        now: Long = System.currentTimeMillis()
+    ) {
+        val existingSourceKeys = dao.getSourcesForPlaylist(playlistId).mapTo(HashSet()) { it.sourceKey }
+        if (existingSourceKeys.isEmpty()) return
+        val rows = buildList {
+            incomingKeysBySource.forEach { (sourceKey, keys) ->
+                if (sourceKey in existingSourceKeys) {
+                    keys.forEach { identityKey ->
+                        add(
+                            LocalPlaylistSyncManagedTrackEntity(
+                                playlistId = playlistId,
+                                sourceKey = sourceKey,
+                                identityKey = identityKey,
+                                firstSeenAt = now,
+                                lastSeenAt = now
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        if (rows.isNotEmpty()) {
+            dao.upsertManagedTracks(rows)
+        }
+    }
+
     /**
      * 解绑单个来源；返回仅由该来源托管的曲目 identityKey 集合，供调用方按用户选择决定是否一并从歌单移除。
      */
@@ -125,13 +172,7 @@ class PlaylistSourceSyncRepository(
         sourceKey: String,
         now: Long = System.currentTimeMillis()
     ): Set<String> {
-        val managedBySource = getManagedKeysBySource(playlistId)
-        val targetKeys = managedBySource[sourceKey].orEmpty()
-        val otherKeys = HashSet<String>()
-        managedBySource.forEach { (key, keys) ->
-            if (key != sourceKey) otherKeys.addAll(keys)
-        }
-        val exclusiveKeys = targetKeys - otherKeys
+        val exclusiveKeys = getExclusiveManagedKeysForSource(playlistId, sourceKey)
 
         dao.deleteSource(playlistId, sourceKey)
         val remaining = dao.getSourcesForPlaylist(playlistId)
@@ -191,22 +232,11 @@ class PlaylistSourceSyncRepository(
     }
 
     suspend fun resetAuthErrorsForType(type: PlaylistSyncSourceType) {
-        val configs = dao.getConfigs()
-        configs.forEach { config ->
-            val affected = dao.getSourcesForPlaylist(config.playlistId).filter {
-                it.sourceType == type.name && it.lastStatus == PlaylistSyncSourceStatus.AUTH_REQUIRED.name
-            }
-            if (affected.isNotEmpty()) {
-                dao.upsertSources(
-                    affected.map {
-                        it.copy(
-                            lastStatus = PlaylistSyncSourceStatus.IDLE.name,
-                            lastErrorMessage = null
-                        )
-                    }
-                )
-            }
-        }
+        dao.clearStatusForSourceType(
+            sourceType = type.name,
+            expectedStatus = PlaylistSyncSourceStatus.AUTH_REQUIRED.name,
+            nextStatus = PlaylistSyncSourceStatus.IDLE.name
+        )
     }
 
     suspend fun hasAnyAutoSyncEnabled(): Boolean {

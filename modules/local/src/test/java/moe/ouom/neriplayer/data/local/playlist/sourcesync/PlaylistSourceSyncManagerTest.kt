@@ -260,6 +260,41 @@ class PlaylistSourceSyncManagerTest {
         assertEquals(listOf(netease1.stableKey()), targetStore.findPlaylist(10L)!!.songs.map { it.stableKey() })
     }
 
+    @Test
+    fun `resetAuthErrorsForType only clears status without touching disabled flag or resurrecting unlinked source`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            responses = mutableMapOf(
+                "netease:playlist:50" to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.AUTH_REQUIRED, "301"),
+                "bili:fav:60" to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.AUTH_REQUIRED, "-101")
+            )
+        )
+        val manager = PlaylistSourceSyncManager(
+            scope = TestScope(),
+            syncRepo = syncRepo,
+            targetStore = targetStore,
+            remoteGateway = gateway,
+            scheduler = FakeScheduler()
+        )
+        manager.saveConfigAndSync(
+            playlistId = 10L,
+            autoSyncEnabled = true,
+            candidates = listOf(
+                PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "NetEase"),
+                PlaylistSyncSourceCandidate(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER, 60L, displayName = "Bili")
+            )
+        )
+        manager.setSourceEnabled(10L, "netease:playlist:50", enabled = false)
+        syncRepo.resetAuthErrorsForType(PlaylistSyncSourceType.NETEASE_PLAYLIST)
+
+        val updated = syncRepo.getConfig(10L)!!
+        val neteaseSource = updated.sources.first { it.sourceKey == "netease:playlist:50" }
+        val biliSource = updated.sources.first { it.sourceKey == "bili:fav:60" }
+        assertEquals(PlaylistSyncSourceStatus.IDLE, neteaseSource.lastStatus)
+        assertFalse(neteaseSource.enabled)
+        assertEquals(PlaylistSyncSourceStatus.AUTH_REQUIRED, biliSource.lastStatus)
+    }
+
     private fun song(id: Long, album: String, channel: String): SongItem = SongItem(
         id = id,
         name = "Song $id",
@@ -279,19 +314,21 @@ class PlaylistSourceSyncManagerTest {
         override fun findPlaylist(playlistId: Long): LocalPlaylist? = map[playlistId]
         override fun allPlaylistIds(): Set<Long> = map.keys.toSet()
 
-        override suspend fun reconcileSyncedSongs(
+        override suspend fun <T> commitSyncedPlaylistUpdate(
             playlistId: Long,
-            songsToAdd: List<SongItem>,
-            songsToRemove: List<SongItem>
-        ): Pair<Int, Int> {
-            val playlist = map[playlistId] ?: return 0 to 0
+            block: suspend (
+                currentPlaylist: LocalPlaylist?,
+                applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
+            ) -> T
+        ): T = block(map[playlistId]) { songsToAdd, songsToRemove ->
+            val playlist = map[playlistId] ?: return@block 0 to 0
             val removeKeys = songsToRemove.mapTo(HashSet()) { it.stableKey() }
             val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }
             val removed = playlist.songs.size - kept.size
             val existingKeys = kept.mapTo(HashSet()) { it.stableKey() }
             val added = songsToAdd.filter { it.stableKey() !in existingKeys }
             map[playlistId] = playlist.copy(songs = (added + kept).toMutableList())
-            return added.size to removed
+            added.size to removed
         }
     }
 

@@ -620,78 +620,92 @@ internal class LocalPlaylistOrdering(
     }
 
     /**
-     * 在单次歌单提交锁内原子完成同步源的增量新增与移除，保留既有曲目的顺序与自定义元信息。
+     * 在单次歌单提交锁内执行同步协调：调用方在锁内读取最新歌单曲目、计算增删并应用歌曲变更与同步状态，
+     * 避免并发手动编辑导致的所有权误判。
      */
-    suspend fun reconcileSyncedSongs(
+    suspend fun <T> commitSyncedPlaylistUpdate(
+        playlistId: Long,
+        block: suspend (
+            currentPlaylist: LocalPlaylist?,
+            applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
+        ) -> T
+    ): T = withContext(Dispatchers.IO) {
+        bootstrap.commitPlaylistMutation {
+            val current = state.playlists.value.firstOrNull {
+                it.id == playlistId && !SystemLocalPlaylists.isSystemPlaylist(it, context)
+            }
+            block(current) { songsToAdd, songsToRemove ->
+                applyReconcileSyncedSongsLocked(playlistId, songsToAdd, songsToRemove)
+            }
+        }
+    }
+
+    private suspend fun applyReconcileSyncedSongsLocked(
         playlistId: Long,
         songsToAdd: List<SongItem>,
         songsToRemove: List<SongItem>
     ): Pair<Int, Int> {
         if (songsToAdd.isEmpty() && songsToRemove.isEmpty()) return 0 to 0
-        return withContext(Dispatchers.IO) {
-            val now = System.currentTimeMillis()
-            val removeIdentities = songSet(songsToRemove)
-            bootstrap.commitPlaylistMutation {
-                var addedCount = 0
-                var removedCount = 0
-                var syncMutation = LocalPlaylistSyncMutation()
-                val updated = state.playlists.value.map { playlist ->
-                    if (playlist.id != playlistId || SystemLocalPlaylists.isSystemPlaylist(playlist, context)) {
-                        return@map playlist
-                    }
-                    val removed = if (removeIdentities.isEmpty()) {
-                        emptyList()
-                    } else {
-                        playlist.songs.filter { it.identity() in removeIdentities }
-                    }
-                    val remaining = if (removed.isEmpty()) {
-                        playlist.songs.toMutableList()
-                    } else {
-                        playlist.songs.filterNot { it.identity() in removeIdentities }.toMutableList()
-                    }
-                    val newCandidates = filterNewSongs(
-                        existingSongs = remaining,
-                        candidates = songsToAdd,
-                        includeLocalMetadataFallback = false
-                    )
-                    if (removed.isEmpty() && newCandidates.isEmpty()) {
-                        return@map playlist
-                    }
-                    val stampedAdds = if (newCandidates.isEmpty()) {
-                        emptyList()
-                    } else {
-                        membership.stampSongsForPlaylistInsert(
-                            songs = newCandidates,
-                            addedAt = nextPlaylistSongAddedAt(playlist, now)
-                        )
-                    }
-                    if (removed.isNotEmpty()) {
-                        syncMutation += membership.buildPlaylistSongDeletionMutation(playlist.id, removed, now)
-                    }
-                    if (stampedAdds.isNotEmpty()) {
-                        syncMutation += membership.buildPlaylistSongDeletionRemoval(playlist.id, stampedAdds)
-                    }
-                    addedCount = stampedAdds.size
-                    removedCount = removed.size
-                    playlist.copy(
-                        songs = if (stampedAdds.isEmpty()) remaining else mergeNewSongsFirst(remaining, stampedAdds),
-                        modifiedAt = now,
-                        songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
-                    )
-                }
-                if (addedCount > 0 || removedCount > 0) {
-                    val publish: suspend () -> Unit = {
-                        publication.publishLocked(updated, syncMutation = syncMutation)
-                    }
-                    if (currentCoroutineContext()[LocalPlaylistHistoryHint] != null) {
-                        publish()
-                    } else {
-                        withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.SYNC_SOURCES, publish)
-                    }
-                }
-                addedCount to removedCount
+        val now = System.currentTimeMillis()
+        val removeIdentities = songSet(songsToRemove)
+        var addedCount = 0
+        var removedCount = 0
+        var syncMutation = LocalPlaylistSyncMutation()
+        val updated = state.playlists.value.map { playlist ->
+            if (playlist.id != playlistId || SystemLocalPlaylists.isSystemPlaylist(playlist, context)) {
+                return@map playlist
+            }
+            val removed = if (removeIdentities.isEmpty()) {
+                emptyList()
+            } else {
+                playlist.songs.filter { it.identity() in removeIdentities }
+            }
+            val remaining = if (removed.isEmpty()) {
+                playlist.songs.toMutableList()
+            } else {
+                playlist.songs.filterNot { it.identity() in removeIdentities }.toMutableList()
+            }
+            val newCandidates = filterNewSongs(
+                existingSongs = remaining,
+                candidates = songsToAdd,
+                includeLocalMetadataFallback = false
+            )
+            if (removed.isEmpty() && newCandidates.isEmpty()) {
+                return@map playlist
+            }
+            val stampedAdds = if (newCandidates.isEmpty()) {
+                emptyList()
+            } else {
+                membership.stampSongsForPlaylistInsert(
+                    songs = newCandidates,
+                    addedAt = nextPlaylistSongAddedAt(playlist, now)
+                )
+            }
+            if (removed.isNotEmpty()) {
+                syncMutation += membership.buildPlaylistSongDeletionMutation(playlist.id, removed, now)
+            }
+            if (stampedAdds.isNotEmpty()) {
+                syncMutation += membership.buildPlaylistSongDeletionRemoval(playlist.id, stampedAdds)
+            }
+            addedCount = stampedAdds.size
+            removedCount = removed.size
+            playlist.copy(
+                songs = if (stampedAdds.isEmpty()) remaining else mergeNewSongsFirst(remaining, stampedAdds),
+                modifiedAt = now,
+                songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+            )
+        }
+        if (addedCount > 0 || removedCount > 0) {
+            val publish: suspend () -> Unit = {
+                publication.publishLocked(updated, syncMutation = syncMutation)
+            }
+            if (currentCoroutineContext()[LocalPlaylistHistoryHint] != null) {
+                publish()
+            } else {
+                withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.SYNC_SOURCES, publish)
             }
         }
+        return addedCount to removedCount
     }
 
     /** [reservedNames] 是同一批次里已经分配出去、还没写入的名字（小写），批量恢复时避免彼此重名 */

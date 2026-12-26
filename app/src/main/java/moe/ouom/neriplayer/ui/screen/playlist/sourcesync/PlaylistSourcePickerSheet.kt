@@ -76,7 +76,8 @@ internal fun PlaylistSourcePickerSheet(
     var searchQuery by remember { mutableStateOf("") }
     var refreshNonce by remember { mutableStateOf(0) }
 
-    val selectedMap = remember(existingSources) {
+    // 选择草稿仅在面板打开时初始化一次，避免后台同步更新来源状态/时间戳时冲掉用户未保存的勾选改动
+    val selectedMap = remember {
         mutableStateMapOf<String, PlaylistSyncSourceCandidate>().apply {
             existingSources.forEach { source ->
                 put(

@@ -5,6 +5,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,8 +75,7 @@ class DefaultPlaylistSourceRemoteGateway(
             biliFetcher.fetchFolder(
                 mediaId = source.remoteId,
                 previousSignature = source.lastSnapshotSignature,
-                forceRefresh = forceRefresh,
-                lastSyncedAtMs = source.lastSyncedAt
+                forceRefresh = forceRefresh
             )
         }
     }
@@ -91,11 +91,13 @@ interface PlaylistSourceTargetStore {
     suspend fun awaitInitialized(): Boolean
     fun findPlaylist(playlistId: Long): LocalPlaylist?
     fun allPlaylistIds(): Set<Long>
-    suspend fun reconcileSyncedSongs(
+    suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
-        songsToAdd: List<SongItem>,
-        songsToRemove: List<SongItem>
-    ): Pair<Int, Int>
+        block: suspend (
+            currentPlaylist: LocalPlaylist?,
+            applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
+        ) -> T
+    ): T
 }
 
 class LocalPlaylistRepositorySourceTargetStore(
@@ -109,11 +111,13 @@ class LocalPlaylistRepositorySourceTargetStore(
     override fun allPlaylistIds(): Set<Long> =
         repository().playlists.value.mapTo(HashSet()) { it.id }
 
-    override suspend fun reconcileSyncedSongs(
+    override suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
-        songsToAdd: List<SongItem>,
-        songsToRemove: List<SongItem>
-    ): Pair<Int, Int> = repository().reconcileSyncedSongs(playlistId, songsToAdd, songsToRemove)
+        block: suspend (
+            currentPlaylist: LocalPlaylist?,
+            applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
+        ) -> T
+    ): T = repository().commitSyncedPlaylistUpdate(playlistId, block)
 }
 
 class PlaylistSourceSyncManager internal constructor(
@@ -214,18 +218,27 @@ class PlaylistSourceSyncManager internal constructor(
         removeExclusiveSongs: Boolean
     ): Int {
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
-        val removedSongsCount = stateMutex.withLock {
-            val exclusiveKeys = syncRepo.removeSource(playlistId, sourceKey, now = clock())
-            if (removeExclusiveSongs && exclusiveKeys.isNotEmpty() && targetStore.awaitInitialized()) {
-                val playlist = targetStore.findPlaylist(playlistId)
-                val toRemove = playlist?.songs.orEmpty().filter { it.stableKey() in exclusiveKeys }
-                if (toRemove.isNotEmpty()) {
-                    targetStore.reconcileSyncedSongs(playlistId, emptyList(), toRemove).second
-                } else {
-                    0
+        val removedSongsCount = withContext(NonCancellable) {
+            if (removeExclusiveSongs && targetStore.awaitInitialized()) {
+                // 与同步提交保持一致的锁顺序（歌单提交锁 -> 配置状态锁），并先删歌再删来源，避免中途失败丢失待删托管依据
+                targetStore.commitSyncedPlaylistUpdate(playlistId) { currentPlaylist, applySongs ->
+                    stateMutex.withLock {
+                        val exclusiveKeys = syncRepo.getExclusiveManagedKeysForSource(playlistId, sourceKey)
+                        val removed = if (exclusiveKeys.isNotEmpty() && currentPlaylist != null) {
+                            val toRemove = currentPlaylist.songs.filter { it.stableKey() in exclusiveKeys }
+                            if (toRemove.isNotEmpty()) applySongs(emptyList(), toRemove).second else 0
+                        } else {
+                            0
+                        }
+                        syncRepo.removeSource(playlistId, sourceKey, now = clock())
+                        removed
+                    }
                 }
             } else {
-                0
+                stateMutex.withLock {
+                    syncRepo.removeSource(playlistId, sourceKey, now = clock())
+                    0
+                }
             }
         }
         refreshPeriodicSchedule()
@@ -403,68 +416,91 @@ class PlaylistSourceSyncManager internal constructor(
             snapshots[source.sourceKey] = fetched
         }
 
-        // 在歌单配置状态锁内重新读取最新配置与托管关系，丢弃抓取期间被停用或解绑的来源结果
+        // 在歌单提交锁 + 配置状态锁 + NonCancellable 下读取最新歌单曲目、计算归属并原子提交，
+        // 避免并发手动加歌被夺取托管权，也防止面板关闭取消导致歌曲与托管关系分裂
         val stateMutex = configStateMutexes.computeIfAbsent(playlist.id) { Mutex() }
-        return stateMutex.withLock {
-            val latestPlaylist = targetStore.findPlaylist(playlist.id)
-                ?: return@withLock PlaylistSourceSyncResult(playlistId = playlist.id, completedAt = clock())
-            val latestConfig = syncRepo.getConfig(playlist.id)
-                ?: return@withLock PlaylistSourceSyncResult(playlistId = playlist.id, unchanged = true, completedAt = clock())
-            val activeSources = latestConfig.enabledSources.filter { it.sourceKey in snapshots }
-            if (activeSources.isEmpty()) {
-                return@withLock PlaylistSourceSyncResult(playlistId = playlist.id, unchanged = true, completedAt = clock())
-            }
-            val latestManaged = syncRepo.getManagedKeysBySource(playlist.id)
-            val activeSourceKeys = activeSources.map { it.sourceKey }
-            val activeSnapshots = snapshots.filterKeys { it in activeSourceKeys }
+        return withContext(NonCancellable) {
+            targetStore.commitSyncedPlaylistUpdate(playlist.id) { latestPlaylist, applySongs ->
+                if (latestPlaylist == null) {
+                    return@commitSyncedPlaylistUpdate PlaylistSourceSyncResult(
+                        playlistId = playlist.id,
+                        completedAt = clock()
+                    )
+                }
+                stateMutex.withLock {
+                    val latestConfig = syncRepo.getConfig(playlist.id)
+                        ?: return@withLock PlaylistSourceSyncResult(
+                            playlistId = playlist.id,
+                            unchanged = true,
+                            completedAt = clock()
+                        )
+                    val activeSources = latestConfig.enabledSources.filter { it.sourceKey in snapshots }
+                    if (activeSources.isEmpty()) {
+                        return@withLock PlaylistSourceSyncResult(
+                            playlistId = playlist.id,
+                            unchanged = true,
+                            completedAt = clock()
+                        )
+                    }
+                    val latestManaged = syncRepo.getManagedKeysBySource(playlist.id)
+                    val activeSourceKeys = activeSources.map { it.sourceKey }
+                    val activeSnapshots = snapshots.filterKeys { it in activeSourceKeys }
 
-            val plan = computePlaylistSourceReconcilePlan(
-                currentSongs = latestPlaylist.songs,
-                enabledSourceKeys = activeSourceKeys,
-                snapshots = activeSnapshots,
-                previousManagedKeysBySource = latestManaged
-            )
+                    val plan = computePlaylistSourceReconcilePlan(
+                        currentSongs = latestPlaylist.songs,
+                        enabledSourceKeys = activeSourceKeys,
+                        snapshots = activeSnapshots,
+                        previousManagedKeysBySource = latestManaged
+                    )
 
-            val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
-                targetStore.reconcileSyncedSongs(
-                    playlistId = playlist.id,
-                    songsToAdd = plan.songsToAdd,
-                    songsToRemove = plan.songsToRemove
-                )
-            } else {
-                0 to 0
-            }
+                    val now = clock()
+                    if (plan.songsToAdd.isNotEmpty()) {
+                        val addedKeys = plan.songsToAdd.mapTo(HashSet(plan.songsToAdd.size)) { it.stableKey() }
+                        val incomingBySource = plan.nextManagedKeysBySource.mapValues { (_, keys) ->
+                            keys.filterTo(LinkedHashSet()) { it in addedKeys }
+                        }.filterValues { it.isNotEmpty() }
+                        // 先预登记新增曲目托管键（不改签名），再写歌单；即使最终提交异常，下次重跑也不会误判为手动曲目
+                        syncRepo.stageIncomingManagedTracks(playlist.id, incomingBySource, now)
+                    }
 
-            val completedAt = clock()
-            val outcomes = ArrayList<PlaylistSyncSourceOutcome>(activeSources.size)
-            val updatedSources = activeSources.map { source ->
-                val snapshot = activeSnapshots.getValue(source.sourceKey)
-                val outcome = buildOutcome(
-                    source,
-                    snapshot,
-                    plan.nextManagedKeysBySource[source.sourceKey]?.size ?: source.lastTrackCount
-                )
-                outcomes.add(outcome)
-                applyOutcomeToSource(source, snapshot, outcome, completedAt)
+                    val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
+                        applySongs(plan.songsToAdd, plan.songsToRemove)
+                    } else {
+                        0 to 0
+                    }
+
+                    val completedAt = clock()
+                    val outcomes = ArrayList<PlaylistSyncSourceOutcome>(activeSources.size)
+                    val updatedSources = activeSources.map { source ->
+                        val snapshot = activeSnapshots.getValue(source.sourceKey)
+                        val outcome = buildOutcome(
+                            source,
+                            snapshot,
+                            plan.nextManagedKeysBySource[source.sourceKey]?.size ?: source.lastTrackCount
+                        )
+                        outcomes.add(outcome)
+                        applyOutcomeToSource(source, snapshot, outcome, completedAt)
+                    }
+                    syncRepo.commitSyncOutcome(
+                        playlistId = playlist.id,
+                        updatedSources = updatedSources,
+                        managedKeysBySource = plan.nextManagedKeysBySource,
+                        now = completedAt
+                    )
+                    NPLogger.i(
+                        TAG,
+                        "Synced playlist=${playlist.id}: added=$addedCount, removed=$removedCount, sources=${outcomes.size}, failures=${outcomes.count { it.status != PlaylistSyncSourceStatus.SUCCESS }}"
+                    )
+                    PlaylistSourceSyncResult(
+                        playlistId = playlist.id,
+                        addedCount = addedCount,
+                        removedCount = removedCount,
+                        unchanged = addedCount == 0 && removedCount == 0 && outcomes.all { it.status == PlaylistSyncSourceStatus.SUCCESS },
+                        sourceOutcomes = outcomes,
+                        completedAt = completedAt
+                    )
+                }
             }
-            syncRepo.commitSyncOutcome(
-                playlistId = playlist.id,
-                updatedSources = updatedSources,
-                managedKeysBySource = plan.nextManagedKeysBySource,
-                now = completedAt
-            )
-            NPLogger.i(
-                TAG,
-                "Synced playlist=${playlist.id}: added=$addedCount, removed=$removedCount, sources=${outcomes.size}, failures=${outcomes.count { it.status != PlaylistSyncSourceStatus.SUCCESS }}"
-            )
-            PlaylistSourceSyncResult(
-                playlistId = playlist.id,
-                addedCount = addedCount,
-                removedCount = removedCount,
-                unchanged = addedCount == 0 && removedCount == 0 && outcomes.all { it.status == PlaylistSyncSourceStatus.SUCCESS },
-                sourceOutcomes = outcomes,
-                completedAt = completedAt
-            )
         }
     }
 

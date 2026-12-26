@@ -279,8 +279,8 @@ class LocalPlaylistRepository private constructor(
     suspend fun reorderPlaylists(newOrder: List<Long>) =
         ordering.reorderPlaylists(newOrder)
 
-    suspend fun reconcileSyncedSongs(playlistId: Long, add: List<SongItem>, remove: List<SongItem>): Pair<Int, Int> =
-        ordering.reconcileSyncedSongs(playlistId, add, remove)
+    suspend fun <T> commitSyncedPlaylistUpdate(playlistId: Long, block: suspend (LocalPlaylist?, suspend (List<SongItem>, List<SongItem>) -> Pair<Int, Int>) -> T): T =
+        ordering.commitSyncedPlaylistUpdate(playlistId, block)
 
     suspend fun refreshScannedLocalSongMetadata(
         songs: List<SongItem>,

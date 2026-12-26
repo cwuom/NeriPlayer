@@ -83,6 +83,17 @@ interface PlaylistSourceSyncDao {
     )
     suspend fun deleteManagedTracksForSource(playlistId: Long, sourceKey: String)
 
+    @Query(
+        "UPDATE local_playlist_sync_source " +
+            "SET last_status = :nextStatus, last_error_message = NULL " +
+            "WHERE source_type = :sourceType AND last_status = :expectedStatus"
+    )
+    suspend fun clearStatusForSourceType(
+        sourceType: String,
+        expectedStatus: String,
+        nextStatus: String
+    )
+
     @Transaction
     suspend fun saveConfigAndSources(
         config: LocalPlaylistSyncConfigEntity,

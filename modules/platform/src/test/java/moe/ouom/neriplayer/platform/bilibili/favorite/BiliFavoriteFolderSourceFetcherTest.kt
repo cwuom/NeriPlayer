@@ -138,7 +138,7 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
-    fun `revalidates collection or multi-page folder after TTL expires even when first page signature matches`() = runTest {
+    fun `revalidates collection or multi-page folder after TTL expires and does not extend TTL on cache reuse`() = runTest {
         val page1Item = sampleVideoItem(id = 1L, bvid = "BV1valid00001", title = "Normal")
         val collectionItem = FavResourceItem(
             type = 21,
@@ -154,7 +154,7 @@ class BiliFavoriteFolderSourceFetcherTest {
             danmaku = null,
             favTime = 1L
         )
-        // 模拟收藏夹总计 21 项，首页仅含普通视频，第 21 项在第二页是合集
+        // 模拟收藏夹总计 2 项、跨多页，第 2 项在第二页是合集
         val firstPage = FavResourcePage(
             info = FavFolder(
                 mediaId = 100L,
@@ -163,7 +163,7 @@ class BiliFavoriteFolderSourceFetcherTest {
                 title = "Large Folder",
                 coverUrl = "http://example.com/cover.jpg",
                 intro = "",
-                count = 21,
+                count = 2,
                 likeCount = null,
                 playCount = null,
                 collectCount = null
@@ -173,14 +173,15 @@ class BiliFavoriteFolderSourceFetcherTest {
         )
         val firstPageSig = computeBiliFavSignature(firstPage)
         var nowMs = 10_000_000L
-        val oldCache = BiliFavoriteFolderContentCache(
+        val fullFetchTime = nowMs
+        val freshCache = BiliFavoriteFolderContentCache(
             mediaId = 100L,
             latestPageSignature = firstPageSig,
-            totalCount = 21,
+            totalCount = 2,
             videos = listOf(
                 CachedBiliFavoriteVideo(1L, "BV1valid00001", "Normal", "UP", 9L, "https://example.com/1.jpg", 180)
             ),
-            savedAtMs = nowMs - BILI_COLLECTION_REVALIDATE_MS - 1_000L
+            savedAtMs = fullFetchTime
         )
         val gateway = FakeBiliGateway(
             firstPage = firstPage,
@@ -201,16 +202,23 @@ class BiliFavoriteFolderSourceFetcherTest {
                     missingPages = 0
                 )
             ),
-            cached = oldCache
+            cached = freshCache
         )
         val fetcher = BiliFavoriteFolderSourceFetcher(gateway = gateway, clock = { nowMs })
 
-        // 缓存过期时不得沿用旧缓存，应重新拉取并展开合集
+        // 30 分钟时命中缓存复用，但签名中的完整抓取时间必须保持为 fullFetchTime（不得顺延）
+        nowMs = fullFetchTime + BILI_COLLECTION_REVALIDATE_MS / 2
+        val reused = fetcher.fetchFolder(mediaId = 100L, previousSignature = null, forceRefresh = false)
+        assertTrue(reused is PlaylistSourceFetchResult.Updated)
+        assertTrue((reused as PlaylistSourceFetchResult.Updated).reusedCache)
+        assertEquals(0, gateway.allPagesCalls)
+
+        // 60 分钟时缓存过期，即使刚在 30 分钟复用过缓存，也不得回退 Unchanged，必须重新抓取并展开合集
+        nowMs = fullFetchTime + BILI_COLLECTION_REVALIDATE_MS
         val refreshed = fetcher.fetchFolder(
             mediaId = 100L,
-            previousSignature = firstPageSig,
-            forceRefresh = false,
-            lastSyncedAtMs = nowMs - BILI_COLLECTION_REVALIDATE_MS - 1_000L
+            previousSignature = reused.snapshotSignature,
+            forceRefresh = false
         )
         assertTrue(refreshed is PlaylistSourceFetchResult.Updated)
         val updated = refreshed as PlaylistSourceFetchResult.Updated
@@ -218,7 +226,8 @@ class BiliFavoriteFolderSourceFetcherTest {
         assertEquals(listOf(1L, 9L), updated.songs.map { it.id })
         assertEquals(1, gateway.allPagesCalls)
 
-        // 无缓存但上次同步已超过重验周期时，也不得仅靠首页签名跳过
+        // 无缓存且距离上次完整抓取已超过 1 小时时，同样必须重新抓取
+        nowMs += BILI_COLLECTION_REVALIDATE_MS
         val noCacheGateway = FakeBiliGateway(
             firstPage = firstPage,
             allItems = BiliPagedItems(listOf(page1Item, collectionItem), missingPages = 0),
@@ -244,11 +253,39 @@ class BiliFavoriteFolderSourceFetcherTest {
         val second = noCacheFetcher.fetchFolder(
             mediaId = 100L,
             previousSignature = updated.snapshotSignature,
-            forceRefresh = false,
-            lastSyncedAtMs = nowMs - BILI_COLLECTION_REVALIDATE_MS - 1_000L
+            forceRefresh = false
         )
         assertTrue(second is PlaylistSourceFetchResult.Updated)
         assertEquals(1, noCacheGateway.allPagesCalls)
+    }
+
+    @Test
+    fun `returns INCOMPLETE when raw Bilibili items are fewer than advertised count even with missingPages 0`() = runTest {
+        val firstPage = FavResourcePage(
+            info = FavFolder(
+                mediaId = 100L,
+                fid = 1L,
+                mid = 9L,
+                title = "Truncated Folder",
+                coverUrl = "http://example.com/cover.jpg",
+                intro = "",
+                count = 10,
+                likeCount = null,
+                playCount = null,
+                collectCount = null
+            ),
+            items = emptyList(),
+            hasMore = false
+        )
+        val gateway = FakeBiliGateway(
+            firstPage = firstPage,
+            allItems = BiliPagedItems(emptyList(), missingPages = 0)
+        )
+        val result = BiliFavoriteFolderSourceFetcher(gateway).fetchFolder(mediaId = 100L, forceRefresh = true)
+
+        assertTrue(result is PlaylistSourceFetchResult.Failed)
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, (result as PlaylistSourceFetchResult.Failed).status)
+        assertNull(gateway.savedCache)
     }
 
     private fun samplePage(items: List<FavResourceItem>): FavResourcePage = FavResourcePage(
