@@ -22,9 +22,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import moe.ouom.neriplayer.ui.tv.collection.TvCollection
-import moe.ouom.neriplayer.ui.tv.component.TvButton
-import moe.ouom.neriplayer.ui.tv.component.TvLoading
+import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
+import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
+import moe.ouom.neriplayer.ui.bigscreen.component.BigLoading
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -41,8 +44,8 @@ class TvLoadingFocusTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val playlist = TvPage.Songs(TvCollection.Songs("mix", "Paper Lanterns", emptyList()))
-    private val navigator = TvNavigator(mutableStateOf(TvSection.Library))
+    private val playlist = BigPage.Songs(BigCollection.Songs("mix", "Paper Lanterns", emptyList()))
+    private val navigator = BigNavigator(mutableStateOf(BigSection.Library))
     private var loading by mutableStateOf(true)
     private lateinit var input: InputModeManager
 
@@ -53,9 +56,9 @@ class TvLoadingFocusTest {
             input = LocalInputModeManager.current
             TvPages(navigator, null, null, { false }, {}, Modifier) { page ->
                 when {
-                    page is TvPage.Root -> TvButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
-                    loading -> TvLoading()
-                    else -> TvButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
+                    page is BigPage.Root -> BigButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
+                    loading -> BigLoading()
+                    else -> BigButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
                 }
             }
         }
@@ -76,7 +79,7 @@ class TvLoadingFocusTest {
     }
 
     private fun assertStillOnThePlaylist() {
-        assertEquals(TvSection.Library, navigator.section)
+        assertEquals(BigSection.Library, navigator.section)
         assertEquals(playlist, navigator.page)
     }
 
@@ -103,7 +106,7 @@ class TvLoadingFocusTest {
     /** 页面里的控件消失时，系统会把焦点丢到第一个能选的地方，也就是「首页」 */
     @Test
     fun focusThatFallsOnTheBarDoesNotSwitchTheSection() {
-        rule.onNodeWithText(rule.activity.getString(TvSection.Home.labelRes)).requestFocus()
+        rule.onNodeWithText(rule.activity.getString(BigSection.Home.labelRes)).requestFocus()
         settle()
         assertStillOnThePlaylist()
     }
@@ -112,6 +115,6 @@ class TvLoadingFocusTest {
     fun walkingAlongTheBarStillSwitchesTheSection() {
         press(Key.DirectionUp)
         press(Key.DirectionLeft)
-        assertNotEquals(TvSection.Library, navigator.section)
+        assertNotEquals(BigSection.Library, navigator.section)
     }
 }

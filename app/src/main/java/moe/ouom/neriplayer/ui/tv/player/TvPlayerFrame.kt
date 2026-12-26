@@ -5,8 +5,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.min
 import androidx.compose.ui.unit.max as maxDp
+import androidx.compose.ui.unit.min
 
 private const val WideRatio = 1.15f
 private const val CoverWidthShare = 0.34f

@@ -27,23 +27,23 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KARAOKE_LEVEL_UNITY
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeMixPreset
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
+import moe.ouom.neriplayer.ui.bigscreen.component.BigOptionRow
+import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
+import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.formatKaraokeLevel
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.karaokeInstallFailureText
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.karaokePresetLabel
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.karaokeProgressText
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.karaokeSetupText
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.karaokeStatusText
-import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
-import moe.ouom.neriplayer.ui.tv.component.TvPanelState
-import moe.ouom.neriplayer.ui.tv.component.TvText
 
 /** 卡拉 OK：开关、三种现成的配比和下载模型；逐项微调留给手机 */
 @Composable
-internal fun TvKaraokeRow(panels: TvPanelState) {
+internal fun TvKaraokeRow(panels: BigPanelState) {
     val controller = remember { Karaoke.controllerOrNull() } ?: return
     val state by controller.state.collectAsStateWithLifecycle()
     val title = stringResource(CoreCommonR.string.karaoke_title)
-    TvOptionRow(
+    BigOptionRow(
         title = title,
         value = if (state.enabled) tvKaraokeMix(state) else null,
         icon = Icons.Rounded.Mic,
@@ -72,7 +72,7 @@ private fun TvKaraokePanel(controller: KaraokeController) {
 
 @Composable
 private fun TvKaraokeMixer(state: KaraokeUiState, controller: KaraokeController) {
-    TvOptionRow(
+    BigOptionRow(
         title = stringResource(CoreCommonR.string.karaoke_title),
         summary = stringResource(
             karaokeStatusText(state), formatKaraokeLevel(state.settings.vocalLevel), formatKaraokeLevel(state.settings.accompanimentLevel)
@@ -81,7 +81,7 @@ private fun TvKaraokeMixer(state: KaraokeUiState, controller: KaraokeController)
         onClick = { controller.setEnabled(!state.enabled) }
     )
     KaraokeMixPreset.entries.forEach { preset ->
-        TvOptionRow(
+        BigOptionRow(
             title = stringResource(karaokePresetLabel(preset)),
             checked = state.enabled && preset.matches(state.settings),
             onClick = {
@@ -90,7 +90,7 @@ private fun TvKaraokeMixer(state: KaraokeUiState, controller: KaraokeController)
             }
         )
     }
-    TvOptionRow(
+    BigOptionRow(
         title = stringResource(CoreCommonR.string.karaoke_preset_original),
         checked = state.enabled && state.settings.isOriginalMix,
         onClick = { controller.updateSettings { it.copy(vocalLevel = KARAOKE_LEVEL_UNITY, accompanimentLevel = KARAOKE_LEVEL_UNITY) } }
@@ -103,17 +103,17 @@ private fun TvKaraokeSetup(state: KaraokeUiState, controller: KaraokeController)
     val failure = (install as? KaraokeInstallState.Failed)?.let { karaokeInstallFailureText(it.reason) }
     Text(
         stringResource(failure ?: karaokeSetupText(state)),
-        style = TvText.body, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+        style = BigText.body, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
     )
     if (state.advice?.supported == false) return
-    if (install is KaraokeInstallState.Downloading) return TvOptionRow(
+    if (install is KaraokeInstallState.Downloading) return BigOptionRow(
         title = stringResource(CoreCommonR.string.karaoke_download_cancel),
         summary = karaokeProgressText(install),
         icon = Icons.Rounded.Close,
         onClick = controller::cancelInstall
     )
     val size = state.pendingDownloadBytes
-    TvOptionRow(
+    BigOptionRow(
         title = when {
             failure != null -> stringResource(CoreCommonR.string.karaoke_download_retry)
             size > 0 -> stringResource(CoreCommonR.string.karaoke_download_size, Formatter.formatShortFileSize(LocalContext.current, size))

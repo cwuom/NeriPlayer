@@ -40,20 +40,22 @@ import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.bigscreen.component.BigCover
+import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
+import moe.ouom.neriplayer.ui.bigscreen.component.BigMetrics
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSelectOnFocus
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
+import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
-import moe.ouom.neriplayer.ui.tv.component.TvCover
-import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvMetrics
-import moe.ouom.neriplayer.ui.tv.component.TvSelectOnFocus
-import moe.ouom.neriplayer.ui.tv.component.TvSurface
-import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
-import moe.ouom.neriplayer.ui.tv.component.TvText
 
 private val BarHeight = 46.dp
 
 /** 用方向键最后走到的那个栏目 */
 private class ReachedSection {
-    var section: TvSection? = null
+    var section: BigSection? = null
 }
 
 /**
@@ -65,12 +67,12 @@ private class ReachedSection {
  */
 @Composable
 internal fun TvTopBar(
-    navigator: TvNavigator,
+    navigator: BigNavigator,
     song: SongItem?,
     coverUrl: String?,
     requester: FocusRequester,
-    onFocusSelect: (TvSection) -> Boolean,
-    onEnter: (TvSection) -> Unit,
+    onFocusSelect: (BigSection) -> Boolean,
+    onEnter: (BigSection) -> Unit,
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -87,11 +89,11 @@ internal fun TvTopBar(
             .focusRequester(requester)
             .focusProperties { this.onEnter = { selected.requestFocus() } }
             .focusGroup()
-            .padding(start = TvMetrics.edge - 12.dp, end = TvMetrics.edge, top = 24.dp, bottom = 10.dp),
+            .padding(start = BigMetrics.edge - 12.dp, end = BigMetrics.edge, top = 24.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        TvSection.entries.forEach { section ->
+        BigSection.entries.forEach { section ->
             val current = navigator.section == section
             TvBarItem(
                 section, current, if (current) Modifier.focusRequester(selected) else Modifier,
@@ -108,14 +110,14 @@ internal fun TvTopBar(
 }
 
 @Composable
-private fun TvBarItem(section: TvSection, current: Boolean, modifier: Modifier, onFocusSelect: () -> Unit, onClick: () -> Unit) = TvSurface(
+private fun TvBarItem(section: BigSection, current: Boolean, modifier: Modifier, onFocusSelect: () -> Unit, onClick: () -> Unit) = BigSurface(
     onClick = onClick,
     shape = CircleShape,
     modifier = modifier.height(BarHeight).semantics { selected = current },
-    colors = if (current) TvSurfaceDefaults.selected() else TvSurfaceDefaults.quiet(),
+    colors = if (current) BigSurfaceDefaults.selected() else BigSurfaceDefaults.quiet(),
     role = Role.Tab
 ) { focused ->
-    TvSelectOnFocus(focused, current, onFocusSelect)
+    BigSelectOnFocus(focused, current, onFocusSelect)
     Row(
         Modifier.padding(horizontal = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -125,7 +127,7 @@ private fun TvBarItem(section: TvSection, current: Boolean, modifier: Modifier, 
             section.icon, contentDescription = null, modifier = Modifier.size(22.dp),
             tint = if (current && !focused) MaterialTheme.colorScheme.primary else LocalContentColor.current
         )
-        TvLine(stringResource(section.labelRes), TvText.title, alpha = if (current || focused) 1f else 0.78f)
+        BigLine(stringResource(section.labelRes), BigText.title, alpha = if (current || focused) 1f else 0.78f)
     }
 }
 
@@ -133,7 +135,7 @@ private fun TvBarItem(section: TvSection, current: Boolean, modifier: Modifier, 
 @Composable
 private fun TvPlayingPill(song: SongItem, coverUrl: String?, onClick: () -> Unit) {
     val label = "${stringResource(AppR.string.tv_now_playing)} ${song.displayName()}"
-    TvSurface(
+    BigSurface(
         onClick = onClick,
         shape = CircleShape,
         modifier = Modifier.height(BarHeight).semantics { contentDescription = label }
@@ -143,8 +145,8 @@ private fun TvPlayingPill(song: SongItem, coverUrl: String?, onClick: () -> Unit
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            TvCover(coverUrl, 34.dp, Modifier.size(34.dp), shape = CircleShape)
-            TvLine(song.displayName(), TvText.body, Modifier.widthIn(max = 170.dp), scrolling = focused)
+            BigCover(coverUrl, 34.dp, Modifier.size(34.dp), shape = CircleShape)
+            BigLine(song.displayName(), BigText.body, Modifier.widthIn(max = 170.dp), scrolling = focused)
         }
     }
 }
@@ -160,7 +162,7 @@ private fun TvClock() {
         }
     }
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        TvLine(time, TvText.title, Modifier.padding(start = 14.dp), alpha = 0.8f)
+        BigLine(time, BigText.title, Modifier.padding(start = 14.dp), alpha = 0.8f)
     }
 }
 

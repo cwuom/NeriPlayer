@@ -55,21 +55,25 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.ui.bigscreen.component.BigBackHandler
+import moe.ouom.neriplayer.ui.bigscreen.component.BigCover
+import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
+import moe.ouom.neriplayer.ui.bigscreen.component.BigMetrics
+import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelHost
+import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSwap
+import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.component.opensItemMenu
+import moe.ouom.neriplayer.ui.bigscreen.player.BigLyrics
+import moe.ouom.neriplayer.ui.bigscreen.player.BigPlayerLyrics
+import moe.ouom.neriplayer.ui.bigscreen.player.BigSeekBar
+import moe.ouom.neriplayer.ui.bigscreen.player.rememberBigLyrics
 import moe.ouom.neriplayer.ui.component.common.CoverSwap
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
 import moe.ouom.neriplayer.ui.playback.visual.mod.modShaderBackdrop
 import moe.ouom.neriplayer.ui.theme.NeriMotion
-import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
-import moe.ouom.neriplayer.ui.tv.component.TvCover
-import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvMetrics
-import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
-import moe.ouom.neriplayer.ui.tv.component.TvPanelState
-import moe.ouom.neriplayer.ui.tv.component.TvSwap
-import moe.ouom.neriplayer.ui.tv.component.TvText
-import moe.ouom.neriplayer.ui.tv.component.opensTvMenu
 
 private const val ControlsIdleMillis = 8_000L
 private const val PointerRecordMillis = 500L
@@ -88,7 +92,7 @@ private val SideFade = 118.dp
  */
 @Composable
 internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onClose: () -> Unit) = TvPlayerTheme {
-    val panels = remember { TvPanelState() }
+    val panels = remember { BigPanelState() }
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     val controls = remember { TvControlsVisibility() }
     val used = controls.lastUsedAt
@@ -98,12 +102,12 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
         delay(ControlsIdleMillis)
         controls.shown = false
     }
-    TvBackHandler(enabled = open, onBack = onClose)
+    BigBackHandler(enabled = open, onBack = onClose)
     val moreTitle = stringResource(CoreCommonR.string.nowplaying_more_options)
     val showMenu = { panels.show(moreTitle) { TvPlayerMenu(panels) } }
-    TvPanelHost(
+    BigPanelHost(
         state = panels,
-        modifier = Modifier.fillMaxSize().wakesOnTouch(controls).onPreviewKeyEvent { event -> controls.onKey(event) || event.opensTvMenu(showMenu) }
+        modifier = Modifier.fillMaxSize().wakesOnTouch(controls).onPreviewKeyEvent { event -> controls.onKey(event) || event.opensItemMenu(showMenu) }
     ) {
         // 模组可以换掉整块背景，也可以在歌词和封面的上面、下面加动效
         if (!modShaderBackdrop()) TvPlayerBackdrop(coverUrl, playing)
@@ -117,10 +121,10 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
 internal class TvPlayerNow(val song: SongItem?, val coverUrl: String?, val playing: Boolean, val open: Boolean)
 
 @Composable
-private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: TvPanelState, showMenu: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
-    val edge = TvMetrics.edge
+private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: BigPanelState, showMenu: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val edge = BigMetrics.edge
     val frame = remember(maxWidth, maxHeight, edge) { tvPlayerFrame(maxWidth, maxHeight, edge) }
-    val lyrics = rememberTvLyrics(now.song)
+    val lyrics = rememberBigLyrics(now.song)
     val quiet = animateFloatAsState(if (shown) 0f else 1f, NeriMotion.smooth(), label = "tv_player_quiet")
     val focus = remember { TvPlayerFocus() }
     // 收起动画没放完就又打开时，页面还是原来那一个，也要重新接住焦点；屏幕转了方向，按钮是新的一排，同样要接
@@ -131,7 +135,7 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: TvPanelState
     if (frame.wide) {
         val alone = animateFloatAsState(if (rememberNoLyrics(lyrics, now.song)) 1f else 0f, NeriMotion.smooth(), label = "tv_player_alone")
         val toMiddle = maxWidth / 2 - frame.center
-        TvPlayerLyrics(lyrics, frame.lyricSize, Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge), bottomFade = SideFade, emptyHint = false)
+        BigPlayerLyrics(lyrics, frame.lyricSize, Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge), bottomFade = SideFade, emptyHint = false)
         TvPlayerBlock(
             now, frame, focus, quiet,
             Modifier.align(Alignment.CenterStart).offset(x = frame.center - frame.block / 2).width(frame.block)
@@ -147,11 +151,11 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: TvPanelState
 /** 竖着放的屏幕：封面、歌名、歌词、按钮从上往下排 */
 @Composable
 private fun TvPortraitPlayer(
-    now: TvPlayerNow, frame: TvPlayerFrame, lyrics: TvLyrics, focus: TvPlayerFocus, quiet: State<Float>, side: @Composable (Modifier) -> Unit
-) = Column(Modifier.fillMaxSize().padding(vertical = TvMetrics.edge), horizontalAlignment = Alignment.CenterHorizontally) {
+    now: TvPlayerNow, frame: TvPlayerFrame, lyrics: BigLyrics, focus: TvPlayerFocus, quiet: State<Float>, side: @Composable (Modifier) -> Unit
+) = Column(Modifier.fillMaxSize().padding(vertical = BigMetrics.edge), horizontalAlignment = Alignment.CenterHorizontally) {
     TvPlayerCover(now, frame.cover)
     TvPlayerTitle(now, Modifier.width(frame.block).padding(top = 22.dp), portrait = true)
-    TvPlayerLyrics(lyrics, frame.lyricSize, Modifier.weight(1f).fillMaxWidth().padding(horizontal = frame.lyricsStart), bottomFade = 70.dp)
+    BigPlayerLyrics(lyrics, frame.lyricSize, Modifier.weight(1f).fillMaxWidth().padding(horizontal = frame.lyricsStart), bottomFade = 70.dp)
     TvPlayerProgress(now.song, quiet, Modifier.width(frame.block))
     Row(Modifier.width(frame.block).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         TvTransportButtons(now.playing, focus, Modifier.width(PortraitTransport).graphicsLayer { alpha = 1f - quiet.value })
@@ -178,15 +182,15 @@ private fun TvPlayerCover(now: TvPlayerNow, size: Dp) {
     CoverSwap(now.coverUrl, Modifier.graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
-    }) { url -> TvCover(url, size, Modifier.size(size).shadow(26.dp, shape).then(effect), shape = shape) }
+    }) { url -> BigCover(url, size, Modifier.size(size).shadow(26.dp, shape).then(effect), shape = shape) }
 }
 
 @Composable
 private fun TvPlayerTitle(now: TvPlayerNow, modifier: Modifier, portrait: Boolean = false) =
-    TvSwap(now.song, key = { it?.stableKey() }, modifier) { shown ->
+    BigSwap(now.song, key = { it?.stableKey() }, modifier) { shown ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (portrait) Alignment.CenterHorizontally else Alignment.Start) {
-            TvLine(shown?.displayName().orEmpty(), if (portrait) TvText.page else TvText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = now.playing)
-            TvLine(shown?.displayArtist().orEmpty(), if (portrait) TvText.section.copy(fontWeight = FontWeight.Normal) else TvText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = now.playing, alpha = 0.66f)
+            BigLine(shown?.displayName().orEmpty(), if (portrait) BigText.page else BigText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = now.playing)
+            BigLine(shown?.displayArtist().orEmpty(), if (portrait) BigText.section.copy(fontWeight = FontWeight.Normal) else BigText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = now.playing, alpha = 0.66f)
         }
     }
 
@@ -195,12 +199,12 @@ private fun TvPlayerTitle(now: TvPlayerNow, modifier: Modifier, portrait: Boolea
 private fun TvPlayerProgress(song: SongItem?, quiet: State<Float>, modifier: Modifier) {
     val info by PlayerManager.currentPlaybackAudioInfoFlow.collectAsStateWithLifecycle()
     val specs = remember(info) { info?.let { listOfNotNull(it.qualityLabel, it.codecLabel) + it.specParts }.orEmpty().distinct().joinToString(" · ") }
-    TvSeekBar(song, modifier, stacked = true, note = specs, quiet = { quiet.value.coerceIn(0f, 1f) })
+    BigSeekBar(song, modifier, stacked = true, note = specs, quiet = { quiet.value.coerceIn(0f, 1f) })
 }
 
 /** 歌词还没读完时也是空的，过一会儿还没有才算没有。换歌时先保持原样，封面不会来回跑 */
 @Composable
-private fun rememberNoLyrics(lyrics: TvLyrics, song: SongItem?): Boolean {
+private fun rememberNoLyrics(lyrics: BigLyrics, song: SongItem?): Boolean {
     val empty = lyrics.isEmpty
     var none by remember { mutableStateOf(false) }
     LaunchedEffect(empty, song?.stableKey()) {

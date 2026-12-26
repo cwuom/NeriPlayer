@@ -2,10 +2,10 @@ package moe.ouom.neriplayer.ui.car
 
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import moe.ouom.neriplayer.ui.tv.component.TvSpace
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSpace
 
 /** 车机屏幕边上没有裁切，留白可以窄一些，省下来的地方给按钮 */
-internal val CarSpace = TvSpace(edge = 20.dp, top = 6.dp, cardWidth = 136.dp, touch = true)
+internal val CarSpace = BigSpace(edge = 20.dp, top = 6.dp, cardWidth = 136.dp, touch = true)
 
 private const val LandscapeRatio = 1.2f
 private const val LandscapeHeightDp = 420f

@@ -37,15 +37,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.bigscreen.component.BigIconButton
+import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
+import moe.ouom.neriplayer.ui.bigscreen.component.BigMetrics
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSelectOnFocus
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
+import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.theme.NeriMotion
-import moe.ouom.neriplayer.ui.tv.component.TvIconButton
-import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvMetrics
-import moe.ouom.neriplayer.ui.tv.component.TvSelectOnFocus
-import moe.ouom.neriplayer.ui.tv.component.TvSurface
-import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
-import moe.ouom.neriplayer.ui.tv.component.TvText
-import moe.ouom.neriplayer.ui.tv.shell.TvSection
 
 private val TabHeight = 60.dp
 private val TabGap = 6.dp
@@ -56,11 +56,11 @@ private val InlineTabWidth = 128.dp
 /** 四个大按钮平分整行；进了下一级时左边多出返回键，很多车机没有实体返回键 */
 @Composable
 internal fun CarTabs(
-    section: TvSection?,
+    section: BigSection?,
     canGoBack: Boolean,
     requester: FocusRequester,
     onBack: () -> Unit,
-    onSelect: (TvSection) -> Unit,
+    onSelect: (BigSection) -> Unit,
     movedByUser: () -> Boolean,
     modifier: Modifier = Modifier
 ) = Row(
@@ -69,15 +69,15 @@ internal fun CarTabs(
     horizontalArrangement = Arrangement.spacedBy(6.dp)
 ) {
     val selected = remember { FocusRequester() }
-    if (canGoBack) TvIconButton(
+    if (canGoBack) BigIconButton(
         Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CoreCommonR.string.action_back), onBack, size = TabHeight
     )
     BoxWithConstraints(Modifier.weight(1f)) {
-        val inline = maxWidth / TvSection.entries.size >= InlineTabWidth
+        val inline = maxWidth / BigSection.entries.size >= InlineTabWidth
         // 用旋钮或方向键从内容回到这一排时，先停在当前栏目上
         val entry = Modifier.focusProperties { onEnter = { if (section != null) selected.requestFocus() } }.focusGroup()
         Row(entry.then(Modifier.slidingTab(section?.ordinal)), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
-            TvSection.entries.forEach {
+            BigSection.entries.forEach {
                 val current = it == section
                 CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f), movedByUser) { onSelect(it) }
             }
@@ -92,11 +92,11 @@ private fun Modifier.slidingTab(index: Int?): Modifier {
     SideEffect { if (index != null) last = index }
     val at = animateFloatAsState((index ?: last).toFloat(), NeriMotion.snappy(), label = "car_tab")
     val shown = animateFloatAsState(if (index != null) 1f else 0f, NeriMotion.smooth(), label = "car_tab_shown")
-    val color = TvSurfaceDefaults.selected().container
+    val color = BigSurfaceDefaults.selected().container
     return drawBehind {
         val gap = TabGap.toPx()
-        val width = (size.width - gap * (TvSection.entries.size - 1)) / TvSection.entries.size
-        val outline = TvMetrics.cardShape.createOutline(Size(width, size.height), layoutDirection, this)
+        val width = (size.width - gap * (BigSection.entries.size - 1)) / BigSection.entries.size
+        val outline = BigMetrics.cardShape.createOutline(Size(width, size.height), layoutDirection, this)
         val left = at.value * (width + gap)
         translate(left = if (layoutDirection == LayoutDirection.Rtl) size.width - left - width else left) {
             drawOutline(outline, color, alpha = shown.value.coerceIn(0f, 1f))
@@ -106,27 +106,27 @@ private fun Modifier.slidingTab(index: Int?): Modifier {
 
 @Composable
 private fun CarTab(
-    section: TvSection, current: Boolean, inline: Boolean, modifier: Modifier, movedByUser: () -> Boolean, onClick: () -> Unit
-) = TvSurface(
+    section: BigSection, current: Boolean, inline: Boolean, modifier: Modifier, movedByUser: () -> Boolean, onClick: () -> Unit
+) = BigSurface(
     onClick = onClick,
-    shape = TvMetrics.cardShape,
+    shape = BigMetrics.cardShape,
     modifier = modifier.height(TabHeight).semantics { selected = current },
-    colors = TvSurfaceDefaults.quiet(),
+    colors = BigSurfaceDefaults.quiet(),
     role = Role.Tab,
     focusedScale = 1.03f
 ) { focused ->
-    TvSelectOnFocus(focused, current) { if (movedByUser()) onClick() }
+    BigSelectOnFocus(focused, current) { if (movedByUser()) onClick() }
     val tint = if (current && !focused) MaterialTheme.colorScheme.primary else LocalContentColor.current
     val label = stringResource(section.labelRes)
     if (inline) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(section.icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-            TvLine(label, TvText.title)
+            BigLine(label, BigText.title)
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(section.icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-            TvLine(label, TvText.label)
+            BigLine(label, BigText.label)
         }
     }
 }

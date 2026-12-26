@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.tv.player
 
 import android.graphics.Bitmap
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
@@ -32,9 +33,9 @@ import coil.compose.AsyncImage
 import kotlin.coroutines.coroutineContext
 import kotlin.math.sin
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
+import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.playback.visual.nowPlayingBlurImageRequest
 import moe.ouom.neriplayer.ui.tv.component.tvAmbienceSupported
-import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 
 private const val BackdropBlur = 20f
 private const val BackdropSizePx = 96
@@ -58,10 +59,11 @@ private val BackdropTone = ColorFilter.colorMatrix(
 )
 
 /** 封面揉成一片颜色铺满屏幕，放歌时很慢地流动，长时间开着也不会把电视烧出印子 */
+@OptIn(ExperimentalAnimationApi::class)
 @Composable
 internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     val context = LocalContext.current
-    val offline = LocalTv.current.offlineMode
+    val offline = LocalBigScreen.current.offlineMode
     val drift = rememberDrift(playing && coverUrl != null && remember(context) { tvAmbienceSupported(context) })
     Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {
         rememberCoverTurns(coverUrl).Crossfade(animationSpec = tween(BackdropFadeMillis)) { url ->
