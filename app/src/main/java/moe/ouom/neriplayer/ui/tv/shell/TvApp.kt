@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.AppNowPlayingState
 import moe.ouom.neriplayer.ui.AppPlaybackActions
@@ -186,39 +187,58 @@ internal fun tvSectionOf(route: String): TvSection = when (route) {
 
 @Composable
 private fun TvShell(state: TvAppState, environment: TvEnvironment, ambience: TvAmbience?) {
-    val navigator = environment.navigator
+    if (ambience != null) TvBackdrop(ambience, state.visual.displayCoverUrl, state.offlineMode)
+    TvPanelHost(environment.panels, Modifier.fillMaxSize()) {
+        TvPages(
+            navigator = environment.navigator,
+            song = state.visual.song,
+            coverUrl = state.visual.displayCoverUrl,
+            covered = { environment.panels.content != null || state.nowPlaying.show },
+            onOpenPlayer = environment.openPlayer,
+            modifier = Modifier.fillMaxSize().onKeyEvent { it.opensPlayer(state, environment) }
+        ) { TvPageContent(it, state) }
+    }
+}
+
+/** 上面一排导航，下面是当前这一页。焦点在两边之间怎么走都在这里决定 */
+@Composable
+internal fun TvPages(
+    navigator: TvNavigator,
+    song: SongItem?,
+    coverUrl: String?,
+    covered: () -> Boolean,
+    onOpenPlayer: () -> Unit,
+    modifier: Modifier,
+    content: @Composable (TvPage) -> Unit
+) {
     val bar = remember { FocusRequester() }
     var barFocused by remember { mutableStateOf(false) }
     // 每次按确定选栏目都把焦点送进内容，重复选当前这一栏也一样
     var entries by remember { mutableIntStateOf(0) }
     val entry = remember { TvPageEntry() }
     TvShellBackHandlers(navigator, entry, barFocused, toBar = { runCatching { bar.requestFocus() }.getOrDefault(false) })
-    if (ambience != null) TvBackdrop(ambience, state.visual.displayCoverUrl, state.offlineMode)
-    TvPanelHost(environment.panels, Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize().onPreviewKeyEvent(entry::onKey).onKeyEvent { it.opensPlayer(state, environment) }) {
-            TvTopBar(
-                navigator = navigator,
-                song = state.visual.song,
-                coverUrl = state.visual.displayCoverUrl,
-                requester = bar,
-                onFocusSelect = {
-                    entry.stayInBar()
-                    navigator.select(it)
-                },
-                onEnter = {
-                    entry.intoPage()
-                    navigator.select(it)
-                    entries++
-                },
-                onOpenPlayer = environment.openPlayer,
-                modifier = Modifier.onFocusChanged {
-                    barFocused = it.hasFocus
-                    entry.barFocused = it.hasFocus
-                }
-            )
-            val covered = { environment.panels.content != null || state.nowPlaying.show }
-            TvPageHost(navigator, bar, entry, entries, covered, Modifier.weight(1f)) { TvPageContent(it, state) }
-        }
+    Column(modifier.onPreviewKeyEvent(entry::onKey)) {
+        TvTopBar(
+            navigator = navigator,
+            song = song,
+            coverUrl = coverUrl,
+            requester = bar,
+            onFocusSelect = {
+                entry.stayInBar()
+                navigator.select(it)
+            },
+            onEnter = {
+                entry.intoPage()
+                navigator.select(it)
+                entries++
+            },
+            onOpenPlayer = onOpenPlayer,
+            modifier = Modifier.onFocusChanged {
+                barFocused = it.hasFocus
+                entry.barFocused = it.hasFocus
+            }
+        )
+        TvPageHost(navigator, bar, entry, entries, covered, Modifier.weight(1f), content = content)
     }
 }
 

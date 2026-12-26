@@ -1,0 +1,117 @@
+package moe.ouom.neriplayer.ui.tv.shell
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import moe.ouom.neriplayer.ui.tv.collection.TvCollection
+import moe.ouom.neriplayer.ui.tv.component.TvButton
+import moe.ouom.neriplayer.ui.tv.component.TvLoading
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+/** 平台歌单要等网络，等的这段时间里页面上没有按钮，也不能跑到别的栏目去 */
+@OptIn(ExperimentalTestApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(application = Application::class, sdk = [28, 34, 35], qualifiers = "w960dp-h540dp-land")
+class TvLoadingFocusTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val playlist = TvPage.Songs(TvCollection.Songs("mix", "Paper Lanterns", emptyList()))
+    private val navigator = TvNavigator(mutableStateOf(TvSection.Library))
+    private var loading by mutableStateOf(true)
+    private lateinit var input: InputModeManager
+
+    @Before
+    fun openAPlaylistFromTheLibrary() {
+        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
+        rule.setContent {
+            input = LocalInputModeManager.current
+            TvPages(navigator, null, null, { false }, {}, Modifier) { page ->
+                when {
+                    page is TvPage.Root -> TvButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
+                    loading -> TvLoading()
+                    else -> TvButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
+                }
+            }
+        }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        rule.onNodeWithTag("card").requestFocus()
+        press(Key.DirectionCenter)
+    }
+
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
+        settle()
+    }
+
+    private fun settle(millis: Long = 1_000) {
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(millis)
+        rule.waitForIdle()
+    }
+
+    private fun assertStillOnThePlaylist() {
+        assertEquals(TvSection.Library, navigator.section)
+        assertEquals(playlist, navigator.page)
+    }
+
+    @Test
+    fun theFirstSongGetsTheFocusOnceItIsThere() {
+        assertStillOnThePlaylist()
+        loading = false
+        settle()
+        assertStillOnThePlaylist()
+        rule.onNodeWithTag("song").assertIsFocused()
+    }
+
+    @Test
+    fun impatientArrowKeysDoNotLeaveThePlaylist() {
+        press(Key.DirectionLeft)
+        press(Key.DirectionRight)
+        press(Key.DirectionDown)
+        assertStillOnThePlaylist()
+        loading = false
+        settle()
+        rule.onNodeWithTag("song").assertIsFocused()
+    }
+
+    /** 页面里的控件消失时，系统会把焦点丢到第一个能选的地方，也就是「首页」 */
+    @Test
+    fun focusThatFallsOnTheBarDoesNotSwitchTheSection() {
+        rule.onNodeWithText(rule.activity.getString(TvSection.Home.labelRes)).requestFocus()
+        settle()
+        assertStillOnThePlaylist()
+    }
+
+    @Test
+    fun walkingAlongTheBarStillSwitchesTheSection() {
+        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
+        assertNotEquals(TvSection.Library, navigator.section)
+    }
+}
