@@ -1,62 +1,92 @@
 import NeriCore
 import SwiftUI
 
-/// 首页的私人漫游：选个心情或场景，一直放下去
+/// 首页的私人漫游：选个心情或场景，一直放下去。点空白处看全部场景
 struct RoamingCard: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.homeCardHeight) private var height
     @AppStorage("roaming.mode") private var saved = NeteaseRoamingModes.shared.DEFAULT.id
     @State private var showsModes = false
 
-    /// 直接摆在卡片上的几个，全部的在弹出页里
-    private static let quick = ["DEFAULT", "FAMILIAR", "EXPLORE", "FOCUS", "RELAX", "RAINY", "NIGHT_EMO", "COMMUTE"]
+    /// 直接摆在卡片上的几个，和安卓一样，全部的在弹出页里
+    private static let quick = ["DEFAULT", "FAMILIAR", "EXPLORE", "NIGHT_EMO", "RELAX", "FOCUS", "SLEEP_HELP", "EXERCISE", "CURE", "RAINY"]
 
     var body: some View {
-        let state = app.roaming
-        let mode = state.mode ?? NeteaseRoamingModes.shared.byId(id: saved) ?? NeteaseRoamingModes.shared.DEFAULT
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(spacing: 14) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("私人漫游").font(.title3.weight(.bold))
-                    Group {
-                        if state.isStarting {
-                            Text("正在准备 · \(String(localized: mode.title))")
-                        } else if state.mode != nil {
-                            Text("正在漫游 · \(String(localized: mode.title))")
-                        } else {
-                            Text("选个心情或场景，一直听下去")
-                        }
+        let state = app.roaming, mode = state.mode ?? NeteaseRoamingModes.shared.byId(id: saved) ?? NeteaseRoamingModes.shared.DEFAULT
+        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous), accent = app.accentColor, ink = accent.mix(with: .primary, by: 0.35)
+        ZStack {
+            Button { showsModes = true } label: {
+                shape
+                    .fill(LinearGradient(colors: [.wash(accent), .wash(accent, turn: 0.13)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .overlay { shape.strokeBorder(.primary.opacity(0.05), lineWidth: 0.5) }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("全部场景")
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 12) {
+                    glyph(state, ink)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("私人漫游").font(.headline).lineLimit(1)
+                        // 有的语言这句很长，一行放不下
+                        status(state, mode).font(.footnote).opacity(0.72).contentTransition(.opacity).lineLimit(2).minimumScaleFactor(0.9)
                     }
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
+                    .foregroundStyle(ink)
+                    Spacer(minLength: 0)
+                    Color.clear.frame(width: 46, height: 46)
                 }
+                .padding(.horizontal, 16)
+                .allowsHitTesting(false)
+                .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
+                modes(state)
+            }
+            .overlay(alignment: .topTrailing) {
                 Button { toggle(mode) } label: { PlayBadge(isOn: state.mode != nil && app.player.isPlaying, isBusy: state.isStarting) }
                     .buttonStyle(.pressable(0.88))
                     .disabled(state.isStarting)
                     .accessibilityLabel(state.mode == nil ? "开始漫游" : (app.player.isPlaying ? "暂停" : "播放"))
+                    .padding(.trailing, 16)
             }
-            .padding(.horizontal, 18)
-            ScrollView(.horizontal) {
-                HStack(spacing: 8) {
-                    ForEach(Self.quick, id: \.self) { id in
-                        if let item = NeteaseRoamingModes.shared.byId(id: id) {
-                            Chip(title: Text(item.title), isSelected: state.mode?.id == id) { start(item) }
-                        }
-                    }
-                    Chip(title: Text("全部场景"), isSelected: false) { showsModes = true }
-                }
-            }
-            .contentMargins(.horizontal, 18, for: .scrollContent)
-            .scrollIndicators(.hidden)
+            .padding(.vertical, 16)
         }
-        .padding(.vertical, 18)
-        .background(.fill.quaternary, in: .rect(cornerRadius: 20, style: .continuous))
-        .clipShape(.rect(cornerRadius: 20, style: .continuous))
-        .padding(.horizontal, 20)
+        .frame(minHeight: height)
+        .fixedSize(horizontal: false, vertical: true)
+        .clipShape(shape)
         .animation(Motion.snappy, value: state)
         .sheet(isPresented: $showsModes) { RoamingSheet(current: state.mode, start: start) }
     }
+
+    private func glyph(_ state: RoamingState, _ ink: Color) -> some View {
+        ZStack {
+            Circle().fill(Self.frost)
+            if state.mode != nil { PlayingBars(isActive: app.player.isAdvancing, color: ink) } else { Image(systemName: "radio").font(.system(size: 18, weight: .semibold)).foregroundStyle(ink) }
+        }
+        .frame(width: 44, height: 44)
+        .accessibilityHidden(true)
+    }
+
+    private func status(_ state: RoamingState, _ mode: NeteaseRoamingMode) -> Text {
+        if state.isStarting { return Text("正在准备 · \(String(localized: mode.title))") }
+        return state.mode == nil ? Text("选个心情或场景，一直听下去") : Text("正在漫游 · \(String(localized: mode.title))")
+    }
+
+    private func modes(_ state: RoamingState) -> some View {
+        ScrollView(.horizontal) {
+            HStack(spacing: 8) {
+                ForEach(Self.quick, id: \.self) { id in
+                    if let item = NeteaseRoamingModes.shared.byId(id: id) {
+                        Chip(title: Text(item.title), isSelected: state.mode?.id == id, idle: AnyShapeStyle(Self.frost)) { start(item) }
+                    }
+                }
+                Chip(title: Text("全部场景"), isSelected: false, idle: AnyShapeStyle(Self.frost)) { showsModes = true }
+            }
+        }
+        .contentMargins(.horizontal, 16, for: .scrollContent)
+        .scrollIndicators(.hidden)
+    }
+
+    /// 渐变底上的小部件都垫半透明的页面底色，比压一层灰通透
+    private static let frost = Color(.systemBackground).opacity(0.58)
 
     private func toggle(_ mode: NeteaseRoamingMode) {
         if app.roaming.mode == nil { start(mode) } else { app.player.togglePlay() }

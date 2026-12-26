@@ -20,6 +20,9 @@ struct CollectionPage: View {
     @State private var asks: ServerListQuestion?
     /// 取到的内容是在服务器上改过几次以后的
     @State private var loadedEdits = 0
+    /// 播客按下订阅以后的样子，没按过时看取到的
+    @State private var subscribed: Bool?
+    @State private var isSubscribing = false
 
     var body: some View {
         let shown = detail.value?.ref ?? ref
@@ -28,10 +31,10 @@ struct CollectionPage: View {
             header: .init(
                 title: shown.title, subtitle: subtitle(shown), description: about?.biography ?? detail.value?.description_ ?? "",
                 covers: [shown.coverUrl ?? ref.coverUrl].compactMap { $0 }, symbol: ref.symbol, isRound: isArtist,
-                playCount: shown.playCount, songCount: Int(shown.trackCount)
+                playCount: isPodcast ? nil : shown.playCount, songCount: Int(shown.trackCount), listsEpisodes: isPodcast
             ),
-            content: detail.map { _ in results.songs }, source: shown, showsCovers: ref.kind != .album && ref.kind != .video,
-            emptyText: sections.isEmpty ? "这里还没有歌" : nil, songsTitle: songsTitle,
+            content: detail.map { _ in results.songs }, source: shown, showsCovers: showsCovers,
+            emptyText: sections.isEmpty ? "这里还没有歌" : nil, details: isPodcast ? results.episodes.mapValues(\.line) : [:], songsTitle: songsTitle,
             // 只列了几首热门歌的歌手页，专辑等内容排在歌曲后面
             extraFollowsSongs: ref.platform == .youtube,
             more: results.hasMore ? .init(hasFailed: results.hasFailed) { Task { await loadMore() } } : nil,
@@ -51,6 +54,13 @@ struct CollectionPage: View {
                 Button(isSaved ? "取消收藏" : "加入收藏", systemImage: isSaved ? "star.fill" : "star") { toggleSaved(shown) }
                     .contentTransition(.symbolEffect(.replace))
                     .haptic(.selection, trigger: isSaved)
+            }
+            if isPodcast, let value = detail.value, app.accounts.netease != nil {
+                let isOn = subscribed ?? value.isSubscribed
+                Button(isOn ? "取消订阅" : "订阅", systemImage: isOn ? "checkmark.circle.fill" : "plus.circle") { subscribe(shown, !isOn) }
+                    .contentTransition(.symbolEffect(.replace))
+                    .disabled(isSubscribing)
+                    .haptic(.selection, trigger: isOn)
             }
             if ref.platform == .subsonic, ref.kind == .album || ref.kind == .artist { ServerHeart(ref: shown) }
         }
@@ -72,6 +82,13 @@ struct CollectionPage: View {
     }
 
     private var isArtist: Bool { ref.kind == .artist }
+    private var isPodcast: Bool { ref.kind == .podcast }
+    /// 播客多半每期都用同一张图，那就不重复摆，留出地方写日期和次数
+    private var showsCovers: Bool {
+        guard isPodcast else { return ref.kind != .album && ref.kind != .video }
+        let own = (detail.value?.ref.coverUrl ?? ref.coverUrl).flatMap { URL(string: $0)?.lastPathComponent }
+        return results.songs.count { $0.coverUrl.flatMap { URL(string: $0)?.lastPathComponent } != own } * 2 > results.songs.count
+    }
     private var owner: String? { ref.modSource.flatMap(app.mods.source)?.owner }
     private var canRemove: Bool {
         guard (detail.value?.ref ?? ref).isEditable else { return false }
@@ -107,10 +124,25 @@ struct CollectionPage: View {
         app.setSaved(shown, wanted)
     }
 
+    /// 先按下去再等网易云点头，没成就退回来
+    private func subscribe(_ shown: CollectionRef, _ isOn: Bool) {
+        subscribed = isOn
+        isSubscribing = true
+        app.perform {
+            defer { isSubscribing = false }
+            do { try await app.core.setPodcastSubscribed(ref: shown, isOn: isOn) } catch {
+                subscribed = !isOn
+                throw error
+            }
+        }
+    }
+
     private func subtitle(_ ref: CollectionRef) -> String {
         var line = ref.subtitle
-        if let followers = detail.value?.followers, followers > 0 { line = String(localized: "\(compactCount(followers)) 粉丝") }
-        if ref.platform == .bilibili, ref.kind == .chart, let issue = Int(ref.subtitle) { line = String(localized: "第 \(issue) 期") }
+        if let followers = detail.value?.followers, followers > 0 {
+            line = isPodcast ? [line, String(localized: "\(compactCount(followers)) 人订阅")].filter { !$0.isEmpty }.joined(separator: " · ") : String(localized: "\(compactCount(followers)) 粉丝")
+        }
+        if ref.caption != ref.subtitle { line = ref.caption }
         let source = ref.modSource.flatMap(app.mods.source)?.title ?? String(localized: ref.platform.displayName)
         return [line, source].filter { !$0.isEmpty }.joined(separator: " · ")
     }
@@ -126,7 +158,7 @@ struct CollectionPage: View {
             do {
                 let value = try await app.core.catalog.detail(ref: ref)
                 guard !Task.isCancelled else { return }
-                results = PagedResults(SearchPage(songs: value.songs, collections: [], hasMore: value.next != nil, cursor: value.next))
+                results = PagedResults(SearchPage(songs: value.songs, collections: [], hasMore: value.next != nil, cursor: value.next, episodes: value.episodes))
                 withAnimation(Motion.gentle) { detail = .ready(value) }
                 try? await app.core.recordOpen(ref: value.ref)
             } catch {
@@ -134,8 +166,8 @@ struct CollectionPage: View {
                 return withAnimation(Motion.gentle) { detail = .failed(error.kind) }
             }
         }
-        // 歌单要整张载入，播放全部和下载全部才完整；歌手的投稿可能有几千条，模组的歌单可能没有尽头，滑到再取
-        while !isArtist, ref.modSource == nil || results.songs.count < 2_000, results.hasMore, !results.hasFailed, !Task.isCancelled { await loadMore() }
+        // 歌单要整张载入，播放全部和下载全部才完整；歌手的投稿可能有几千条，播客可能更新了很多年，模组的歌单可能没有尽头，滑到再取
+        while !isArtist, results.songs.count < (isPodcast ? 500 : ref.modSource == nil ? .max : 2_000), results.hasMore, !results.hasFailed, !Task.isCancelled { await loadMore() }
     }
 
     private func loadMore() async {
@@ -143,6 +175,16 @@ struct CollectionPage: View {
         guard let next = results.startNext() else { return (try? await Task.sleep(for: .milliseconds(200))) ?? () }
         let page = try? await app.core.catalog.more(ref: detail.value?.ref ?? ref, cursor: next.cursor)
         if let page { results.append(page) } else { results.fail() }
+    }
+}
+
+private extension EpisodeFacts {
+    /// 写在每一期标题下面：发布日期和收听次数。今年的不写年份
+    var line: String {
+        let date = Date(timeIntervalSince1970: Double(publishedAt) / 1000)
+        let style = Date.FormatStyle.dateTime.month(.defaultDigits).day()
+        let day = publishedAt > 0 ? date.formatted(Calendar.current.isDate(date, equalTo: .now, toGranularity: .year) ? style : style.year()) : ""
+        return [day, plays > 0 ? String(localized: "播放 \(compactCount(plays)) 次") : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
 
@@ -160,7 +202,7 @@ struct DetailShelf: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(title) { if let more = section.more { Button("全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
                 if !fillsPage, !section.collections.isEmpty {
-                    Rail { ForEach(section.collections, id: \.key) { CollectionCard(collection: $0, size: 132, zoom: zoom) } }
+                    Rail(section.collections, id: \.key, isUneven: true) { CollectionCard(collection: $0, size: 132, zoom: zoom) }
                 }
                 if !section.songs.isEmpty { SongPages(songs: section.songs) }
             }

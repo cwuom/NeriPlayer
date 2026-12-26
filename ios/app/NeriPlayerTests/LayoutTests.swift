@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import NeriPlayer
 
@@ -9,15 +10,47 @@ struct LayoutTests {
         #expect(EvenGrid.columns(for: 8, fitting: most) == expected)
     }
 
-    /// 手机一列，竖着的平板两列，13 英寸横过来三列；每一列都完整，后面露出一点边
-    @Test(arguments: [(402.0, 1.0), (834, 2), (1086, 3)])
-    func songColumnsAreShownWhole(width: CGFloat, columns: CGFloat) {
-        let used = 20 + columns * SongPages.columnWidth(in: width) + (columns - 1) * 16
-        #expect(used < width - 16 && used > width - 60)
+    /// 手机一列，竖着的平板两列，13 英寸横过来三列；每一列都完整，正好占满两边留白之间
+    @Test(arguments: [(335.0, 1), (794, 2), (1046, 3)])
+    func songColumnsAreShownWhole(room: CGFloat, columns: Int) {
+        let layout = ColumnLayout(room: room, least: 300, spacing: 20, count: 7)
+        #expect(layout.visible == columns)
+        #expect(abs(layout.width * CGFloat(columns) + 20 * CGFloat(columns - 1) - room) < 0.01)
+    }
+
+    /// 页码点数的是能停下的位置，列数比一屏少时不翻页
+    @Test func pagesFollowTheColumns() {
+        let layout = ColumnLayout(room: 335, least: 150, spacing: 10, count: 5)
+        #expect(layout.visible == 2 && layout.pages(5) == 4)
+        #expect(layout.page(at: 0, of: 5) == 0)
+        #expect(layout.page(at: layout.width + 10, of: 5) == 1)
+        #expect(layout.page(at: 5000, of: 5) == 3)
+        #expect(layout.page(at: -80, of: 5) == 0)
+        let short = ColumnLayout(room: 335, least: 150, spacing: 10, count: 1)
+        #expect(short.visible == 1 && short.pages(1) == 1 && short.width == 335)
     }
 
     @Test func fewTilesStayOnOneRowWhenTheyFit() {
         #expect(EvenGrid.columns(for: 5, fitting: 6) == 5)
         #expect(EvenGrid.columns(for: 5, fitting: 3) == 3)
+    }
+
+    /// 引导里的歌词预览唱完要接着从头滚，暂停多久都停在原处
+    @MainActor @Test
+    func theSampleSongGoesRoundAndKeepsItsPlaceWhilePaused() {
+        var clock = PlayerSample.Clock()
+        let count = PlayerSample.lines.count, later = Date.now.addingTimeInterval(PlayerSample.lineSeconds * (Double(count) + 0.5))
+        #expect(clock.turn(later) == count)
+        #expect(PlayerSample.line(clock.turn(later)).id == 0)
+        #expect(abs(clock.position(later) - PlayerSample.lineSeconds / 2) < 0.1)
+
+        clock.toggle()
+        #expect(!clock.isPlaying)
+        #expect(clock.elapsed(later) == clock.elapsed(later.addingTimeInterval(100)))
+
+        let held = clock.elapsed(.now)
+        clock.toggle()
+        #expect(clock.isPlaying)
+        #expect(abs(clock.elapsed(.now) - held) < 0.1)
     }
 }

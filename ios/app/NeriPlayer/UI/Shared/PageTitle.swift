@@ -18,6 +18,8 @@ private struct PageTitle: ViewModifier {
     let isWanted: Bool
 
     @Environment(\.horizontalSizeClass) private var sizeClass
+    /// 搜索框占了标题的位置时，标题要让开。`searchable` 得写在 `pageTitle` 外面才读得到
+    @Environment(\.isSearching) private var isSearching
     /// 两侧有状态栏或标签栏：手机横过来，或者折叠屏合上时
     @State private var hasSideBars = false
     @State private var isScrolled = false
@@ -51,11 +53,12 @@ private struct PageTitle: ViewModifier {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
-                .accessibilityHidden(isScrolled)
+                .accessibilityHidden(isScrolled || isSearching)
                 .frame(width: max(80, page.size.width - 40 - CGFloat(buttons) * 48), height: BarProbe.height, alignment: .leading)
-                .padding(.leading, 17)
+                .padding(.leading, 20)
                 .offset(y: top - page.frame(in: .global).minY)
-                .opacity(isScrolled ? 0 : 1)
+                .opacity(isScrolled || isSearching ? 0 : 1)
+                .animation(.smooth(duration: 0.2), value: isSearching)
         }
         .allowsHitTesting(false)
     }

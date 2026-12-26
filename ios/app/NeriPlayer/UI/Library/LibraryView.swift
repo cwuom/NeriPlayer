@@ -243,7 +243,7 @@ private struct SavedShelf: View {
 // MARK: 平台
 
 private struct NeteaseShelf: View {
-    private enum Section: String, CaseIterable { case playlists, albums, artists }
+    private enum Section: String, CaseIterable { case playlists, albums, artists, podcasts }
 
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
@@ -256,6 +256,7 @@ private struct NeteaseShelf: View {
                     Text("歌单").tag(Section.playlists)
                     Text("专辑").tag(Section.albums)
                     Text("歌手").tag(Section.artists)
+                    Text("播客").tag(Section.podcasts)
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal, 20)
@@ -271,6 +272,7 @@ private struct NeteaseShelf: View {
                     case .playlists: try await core.remotePlaylists(platform: .netease, serverId: nil)
                     case .albums: try await core.remoteAlbums(platform: .netease)
                     case .artists: try await core.followedArtists(platform: .netease)
+                    case .podcasts: try await core.subscribedPodcasts()
                     }
                 }
                 .id(section)
@@ -447,6 +449,10 @@ struct CollectionRows<Actions: View>: View {
     }
 
     private func text(_ item: CollectionRef) -> Text {
+        if item.kind == .podcast, item.trackCount > 0 {
+            let count = String(localized: "共 \(Int(item.trackCount)) 期")
+            return Text(verbatim: item.subtitle.isEmpty ? count : "\(count) · \(item.subtitle)")
+        }
         if item.trackCount > 0, item.subtitle.isEmpty { return Text("\(item.trackCount) 首") }
         if item.trackCount > 0 { return Text("\(item.trackCount) 首 · \(item.subtitle)") }
         return Text(item.subtitle.isEmpty ? String(localized: item.platform.displayName) : item.subtitle)

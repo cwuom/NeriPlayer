@@ -10,12 +10,28 @@ private enum ZoomSources {
 
 extension View {
     func zoomSource(_ key: String, in space: Namespace.ID, cornerRadius: CGFloat = 0) -> some View {
-        matchedTransitionSource(id: key, in: space) { $0.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous)) }
-            .onAppear { ZoomSources.shown[key, default: 0] += 1 }
-            .onDisappear { ZoomSources.shown[key] = ZoomSources.shown[key].flatMap { $0 > 1 ? $0 - 1 : nil } }
+        modifier(ZoomSource(key: key, space: space, cornerRadius: cornerRadius))
     }
 
     func zooms(from key: String, in space: Namespace.ID) -> some View { modifier(ZoomPage(key: key, space: space)) }
+}
+
+private struct ZoomSource: ViewModifier {
+    let key: String
+    let space: Namespace.ID
+    let cornerRadius: CGFloat
+    @Environment(\.isMeasuring) private var isMeasuring
+
+    func body(content: Content) -> some View {
+        if isMeasuring {
+            content
+        } else {
+            content
+                .matchedTransitionSource(id: key, in: space) { $0.clipShape(.rect(cornerRadius: cornerRadius, style: .continuous)) }
+                .onAppear { ZoomSources.shown[key, default: 0] += 1 }
+                .onDisappear { ZoomSources.shown[key] = ZoomSources.shown[key].flatMap { $0 > 1 ? $0 - 1 : nil } }
+        }
+    }
 }
 
 private struct ZoomPage: ViewModifier {

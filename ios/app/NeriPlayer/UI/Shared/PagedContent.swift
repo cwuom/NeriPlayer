@@ -5,6 +5,8 @@ import SwiftUI
 struct PagedResults {
     var songs: [Song] = []
     var collections: [CollectionRef] = []
+    /// 播客每一期的发布时间和收听次数
+    var episodes: [String: EpisodeFacts] = [:]
     /// 已经取到第几页
     var page: Int32 = 0
     var cursor: String?
@@ -24,6 +26,7 @@ struct PagedResults {
     init(_ first: SearchPage) {
         songs = first.songs
         collections = first.collections
+        episodes = first.episodes
         cursor = first.cursor
         hasMore = first.hasMore
         barrenPages = isEmpty ? 1 : 0
@@ -34,6 +37,7 @@ struct PagedResults {
         let known = Set(songs.map(\.key)), knownCollections = Set(collections.map(\.key)), count = songs.count + collections.count
         songs += next.songs.filter { !known.contains($0.key) }
         collections += next.collections.filter { !knownCollections.contains($0.key) }
+        episodes.merge(next.episodes) { $1 }
         page += 1
         cursor = next.cursor
         hasMore = next.hasMore

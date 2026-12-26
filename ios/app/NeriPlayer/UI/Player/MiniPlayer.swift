@@ -62,6 +62,8 @@ struct MiniPlayer: View {
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
+        // 系统给的这一条高度固定，和标签栏的字一样不再跟着放大
+        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .animation(Motion.gentle, value: player.song?.key)
         .disabled(!player.hasSong)
     }

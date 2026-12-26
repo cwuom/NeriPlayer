@@ -73,6 +73,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         var playCount: Int64?
         /// 分批载入的列表一共有多少首，不知道时为 0
         var songCount = 0
+        /// 播客论期不论首
+        var listsEpisodes = false
     }
 
     /// 能改的列表才有：拖动排序、插到指定位置、从列表里移走
@@ -343,7 +345,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             if !songs.isEmpty {
                 if more == nil { chip("clock", Text(listeningTime(songs.reduce(0) { $0 + $1.durationMs }))) }
                 let count = more == nil ? songs.count : header.songCount
-                if count > 0 { chip("music.note", Text("\(count) 首")) }
+                if count > 0 { chip(header.listsEpisodes ? "mic" : "music.note", header.listsEpisodes ? Text("共 \(count) 期") : Text("\(count) 首")) }
             }
             if let count = header.playCount, count > 0 { chip("play.fill", Text(count == 1 ? "播放 1 次" : "播放 \(compactCount(count)) 次")) }
             if let sorting, let label = sorting.label { Button(action: sorting.open) { chip(sorting.isDescending ? "arrow.down" : "arrow.up", Text(label), isOn: true) }.buttonStyle(.plain) }
@@ -415,7 +417,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             }
             CircleButton("多选", symbol: "checklist") {
                 // 筛选完接着多选时键盘会挡住下面的操作
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                UIApplication.shared.hideKeyboard()
                 withAnimation(Motion.snappy) { isSelecting = true }
             }
             Menu {
@@ -466,7 +468,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private func row(_ song: Song, at index: Int) -> some View {
         SongRow(
             song: song, number: index + 1, showsCover: showsCovers, detail: details[song.key], showsDuration: true,
-            note: notes[song.key], isSelecting: isSelecting
+            isEpisode: header.listsEpisodes, note: notes[song.key], isSelecting: isSelecting
         ) {
             app.player.play(songs, at: index, playlist: playlist, from: source)
         }

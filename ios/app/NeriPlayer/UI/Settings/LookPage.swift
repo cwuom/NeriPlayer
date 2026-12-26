@@ -294,7 +294,7 @@ struct HomeLayoutPage: View {
                     blocks.move(fromOffsets: from, toOffset: to)
                     app.settings.home.arrange(blocks)
                 }
-            } footer: { Text("拖动右边的横线调整先后，最上面的大卡片固定显示。没有内容的栏目会自动收起来。") }
+            } footer: { Text("拖动右边的横线调整先后。没有内容的栏目会自动收起来。") }
                 .disabled(isReplaced)
             Button("恢复默认") { withAnimation(Motion.gentle) { app.settings.home = HomeLayout() } }.disabled(isReplaced || layout == HomeLayout())
         }

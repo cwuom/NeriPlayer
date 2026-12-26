@@ -18,6 +18,17 @@ final class HomeModel {
         return .ready(shelf)
     }
 
+    func failure(_ id: ShelfId) -> ErrorKind? { if case .failed(let kind) = shelves[id] { kind } else { nil } }
+
+    /// 没取到的几排一起重试
+    func retry(token: String, from core: MusicCore) {
+        for (id, state) in shelves {
+            guard case .failed = state else { continue }
+            tokens[id] = nil
+            Task { await load(id, token: token, from: core) }
+        }
+    }
+
     /// 要整理首页的模组换了，之前的答案都不算了
     func arrange(_ revision: Int32, by lists: ModListEdits) {
         guard revision != arranging else { return }
@@ -50,7 +61,7 @@ final class HomeModel {
 
     private func fetch(_ id: ShelfId, from core: MusicCore) async {
         if shelves[id]?.value == nil {
-            shelves[id] = .loading
+            withAnimation(Motion.gentle) { shelves[id] = .loading }
             if let saved = try? await core.cachedShelf(id: id) {
                 shelves[id] = .ready(saved)
                 ask(id, core.mods.lists)
@@ -69,13 +80,19 @@ final class HomeModel {
 }
 
 extension ShelfId {
-    enum Look { case songs, cards, artists, charts }
+    enum Look {
+        case songs, cards, artists, charts
+        /// 歌单带一条封面颜色的底，`featured` 上下两排
+        case playlists, featured
+    }
 
     var look: Look {
         switch self {
         case .dailySongs, .latestSongs, .soaringSongs, .hotSongs, .theNewSongs, .privateRadar, .biliHot, .serverRandom: .songs
         case .hotArtists: .artists
         case .charts, .biliCharts: .charts
+        case .recommendedPlaylists: .featured
+        case .radarPlaylists, .dailyPlaylists, .selectedPlaylists, .podcasts, .hotPodcasts: .playlists
         default: .cards
         }
     }
@@ -96,6 +113,8 @@ extension ShelfId {
         case .privateRadar: "私人雷达"
         case .radarPlaylists: "雷达歌单"
         case .selectedPlaylists: "精品歌单"
+        case .podcasts: "推荐播客"
+        case .hotPodcasts: "热门播客"
         case .serverRecent: "服务器最近添加"
         case .serverRandom: "服务器随机听"
         case .youtubePicks: "YouTube Music 推荐"

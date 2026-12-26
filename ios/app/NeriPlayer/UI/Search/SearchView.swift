@@ -43,7 +43,7 @@ struct SearchView: View {
     private var source: String? { platform == .mod ? modSource?.id : serverId }
     private var kinds: [SearchKind] {
         switch platform {
-        case .netease: [.songs, .playlists, .albums, .artists]
+        case .netease: [.songs, .playlists, .albums, .artists, .podcasts]
         case .youtube: [.songs, .videos, .albums, .playlists, .artists]
         case .bilibili: [.songs, .artists]
         case .subsonic: [.songs, .albums, .artists]
@@ -194,6 +194,7 @@ struct SearchView: View {
         case .videos: "视频"
         case .playlists: "歌单"
         case .albums: "专辑"
+        case .podcasts: "播客"
         case .artists: platform == .bilibili ? "UP 主" : "歌手"
         default: platform == .bilibili ? "视频" : "歌曲"
         }
@@ -261,7 +262,8 @@ struct SearchView: View {
                     .onAppear { if index >= found.songs.count - 6 { loadMore() } }
             }
             ForEach(Array(found.collections.enumerated()), id: \.element.key) { index, item in
-                NavigationLink(value: Route.collection(item)) {
+                // 能多选的列表里放 NavigationLink，点一下会打开两层一样的页面，要返回两次
+                Button { router.open(.collection(item)) } label: {
                     HStack(spacing: 14) {
                         CoverImage(reference: item.coverUrl, size: 58, cornerRadius: item.kind == .artist ? 29 : 8, symbol: item.symbol)
                             .zoomSource(item.key, in: zoom)
@@ -269,8 +271,12 @@ struct SearchView: View {
                             Text(item.title).lineLimit(1)
                             if !item.subtitle.isEmpty { Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                         }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
                     }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.pressable(0.98))
                 .selectionDisabled()
                 .listRowInsets(.init(top: 8, leading: 20, bottom: 8, trailing: 20))
                 .onAppear { if index >= found.collections.count - 6 { loadMore() } }
@@ -286,6 +292,8 @@ struct SearchView: View {
     private func submit(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // 点联想词提交时键盘还在，会挡住半页结果，没选完的拼音过后还会顶掉搜索词
+        UIApplication.shared.hideKeyboard()
         text = trimmed
         query = trimmed
         guard app.settings.remembersSearches, !isLink(trimmed) else { return }
@@ -326,7 +334,7 @@ struct SearchView: View {
             query = ""
             router.open(.collection(page))
         } else if let song = content.song {
-            withAnimation(Motion.gentle) { results = .ready(PagedResults(SearchPage(songs: [song], collections: [], hasMore: false, cursor: nil))) }
+            withAnimation(Motion.gentle) { results = .ready(PagedResults(SearchPage(songs: [song], collections: [], hasMore: false, cursor: nil, episodes: [:]))) }
         }
     }
 
@@ -354,6 +362,8 @@ struct Chip: View {
     let title: Text
     var art: ModArt?
     let isSelected: Bool
+    /// 没选中时的底色
+    var idle = AnyShapeStyle(.fill.tertiary)
     let action: () -> Void
     @Environment(\.onAccent) private var onAccent
 
@@ -367,7 +377,7 @@ struct Chip: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 8)
                 .foregroundStyle(isSelected ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
-                .background { Capsule().fill(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary)) }
+                .background { Capsule().fill(isSelected ? AnyShapeStyle(.tint) : idle) }
                 .contentShape(.capsule)
         }
         .buttonStyle(.pressable(0.94))
