@@ -232,7 +232,8 @@ class NeteaseYdDeviceTokenProvider internal constructor(
             webView.evaluateJavascript(script, ValueCallback { value ->
                 deferred.complete(value)
             })
-            deferred.await()
+            // 页面卡死时回调不会来，渲染进程也不算退出，不能一直等下去
+            withTimeoutOrNull(NETEASE_YD_READY_TIMEOUT_MS.milliseconds) { deferred.await() }
         }
     }
 
