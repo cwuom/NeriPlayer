@@ -273,11 +273,7 @@ internal class DownloadExecutionHostExecution(
                 userStopped = operationStore.isStoppedSuspending(appContext, normalizedId)
             )
         }
-        val request = operationStore.readSuspending(appContext, normalizedId)
-            ?.takeIf { latest ->
-                latest.operationId == initialRequest.operationId &&
-                    latest.song.stableKey() == initialRequest.song.stableKey()
-            }
+        var request = readSameRequest(appContext, initialRequest)
             ?: return DownloadExecutionResult.MissingOperation
         val reboundTicket = tickets.bindPersistedScheduleTicket(
             context = appContext,
@@ -314,6 +310,11 @@ internal class DownloadExecutionHostExecution(
             )
         }
         execution.ticket = reboundTicket
+        if (request.attemptId != reboundTicket.attemptId) {
+            // 读取和绑定之间 attempt 又被更新过，启动参数必须和票据是同一个 attempt
+            request = readSameRequest(appContext, initialRequest)
+                ?: return DownloadExecutionResult.MissingOperation
+        }
         if (!transfers.bindTransferReservationAttempt(normalizedId, execution.ticket)) {
             return scheduling.rejectStaleExecution(
                 context = appContext,
@@ -361,6 +362,15 @@ internal class DownloadExecutionHostExecution(
         if (requiresPumpRetry(result)) onRecoveryRequired()
         return persistExecutionResult(context, appContext, normalizedId, request, result, onRecoveryRequired)
     }
+
+    private suspend fun readSameRequest(
+        appContext: Context,
+        initialRequest: DownloadExecutionRequest
+    ): DownloadExecutionRequest? =
+        operationStore.readSuspending(appContext, initialRequest.operationId)?.takeIf { latest ->
+            latest.operationId == initialRequest.operationId &&
+                latest.song.stableKey() == initialRequest.song.stableKey()
+        }
 
     private suspend fun persistExecutionResult(
         context: Context,

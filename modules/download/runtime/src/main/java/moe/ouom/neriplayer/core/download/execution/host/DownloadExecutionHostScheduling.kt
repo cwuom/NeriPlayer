@@ -891,12 +891,18 @@ internal class DownloadExecutionHostScheduling(
         operationId: String,
         claimed: Boolean
     ): DownloadExecutionResult {
-        val state = operationStore.currentState(context, operationId)
-        resolvePreExecutionResult(state)?.let { return it }
-        if (claimed && state == "RUNNING") {
+        if (claimed && operationStore.currentState(context, operationId) == "RUNNING") {
             operationStore.updateState(context, operationId, "RETRYABLE", "HOST_TRANSFER_ADMISSION_DEFERRED")
         }
-        NPLogger.d(TAG, "下载执行期间 attempt 被更新，退回队列: operationId=$operationId, state=$state, claimed=$claimed")
-        return DownloadExecutionResult.Retry
+        // 接管之后由执行的收尾归还名额，接管之前没有收尾，要在这里归还
+        if (!claimed) releaseHostAdmissionIfIdle(context, operationId)
+        val state = operationStore.currentState(context, operationId)
+        val stopped = state == "STOPPED" || operationStore.isStopped(context, operationId)
+        val result = when {
+            stopped -> DownloadExecutionResult.UserStopped
+            else -> resolvePreExecutionResult(state) ?: DownloadExecutionResult.Retry
+        }
+        NPLogger.d(TAG, "下载执行期间 attempt 被更新: operationId=$operationId, state=$state, claimed=$claimed, result=$result")
+        return result
     }
 }

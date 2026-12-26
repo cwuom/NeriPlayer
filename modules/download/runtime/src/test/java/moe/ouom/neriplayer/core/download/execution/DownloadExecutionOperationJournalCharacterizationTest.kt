@@ -320,6 +320,9 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     var afterStateUpdate: ((String, String) -> Unit)? = null
     var afterSave: ((DownloadExecutionRequest) -> Unit)? = null
 
+    /** 读到的内容已经定下来、还没交给调用方时触发 */
+    var afterRead: ((String) -> Unit)? = null
+
     /** Room 重新写入已有任务时不会把状态退回排队 */
     var keepsStateOnSave: Boolean = false
     var hostAdmissionAllowed: Boolean = true
@@ -341,7 +344,7 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     }
 
     override fun read(context: Context, operationId: String): DownloadExecutionRequest? =
-        entries[operationId]?.request
+        entries[operationId]?.request.also { afterRead?.invoke(operationId) }
 
     override fun remove(context: Context, operationId: String) {
         entries.remove(operationId)
