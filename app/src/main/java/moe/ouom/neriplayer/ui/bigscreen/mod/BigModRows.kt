@@ -124,5 +124,5 @@ internal fun BigModHeading(text: String) = BigSectionTitle(text, Modifier.paddin
 internal fun BigModNote(text: String, warning: Boolean = false, maxLines: Int = Int.MAX_VALUE) = Text(
     text, style = BigText.label, maxLines = maxLines,
     color = if (warning) MaterialTheme.colorScheme.error else LocalContentColor.current.copy(alpha = 0.72f),
-    modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).readingStop(if (maxLines == Int.MAX_VALUE) text.length else 0)
+    modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).readingStop()
 )

@@ -24,7 +24,7 @@ private val MinBlock = 240.dp
 private val FullButtons = 280.dp
 
 /** 封面以外要占的高度：歌名、歌手、进度、按钮，再加上下两边的空 */
-private val BlockRest = 246.dp
+private val BlockRest = 254.dp
 private val MinGap = 40.dp
 private val PortraitBlock = 560.dp
 

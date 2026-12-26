@@ -202,7 +202,7 @@ private fun TvPlayerBlock(now: TvPlayerNow, frame: TvPlayerFrame, focus: TvPlaye
         TvPlayerCover(now, frame.cover)
         TvPlayerTitle(now, Modifier.fillMaxWidth().padding(top = 16.dp))
         TvPlayerProgress(now.song, quiet, Modifier.fillMaxWidth().padding(top = 4.dp))
-        TvTransportButtons(now.playing, focus, Modifier.fillMaxWidth().padding(top = 6.dp).graphicsLayer { alpha = 1f - quiet.value }, frame.buttonScale)
+        TvTransportButtons(now.playing, focus, Modifier.fillMaxWidth().padding(top = 14.dp).graphicsLayer { alpha = 1f - quiet.value }, frame.buttonScale)
     }
 
 @Composable
