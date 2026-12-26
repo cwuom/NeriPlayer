@@ -116,6 +116,6 @@ class OnlineLyricSearchTest {
         LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist) })
 
     private fun song(name: String, artist: String) = SongItem(
-        id = name.hashCode().toLong(), name = name, artist = artist, album = "", albumId = 0L, durationMs = 0L, coverUrl = null
+        id = (name + artist).hashCode().toLong(), name = name, artist = artist, album = "", albumId = 0L, durationMs = 0L, coverUrl = null
     )
 }
