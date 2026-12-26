@@ -15,6 +15,8 @@
     <string name="crash_log_no_file">No crash logs</string>
     <string name="crash_log_hint">Crash logs are saved when the app crashes</string>
     <string name="crash_log_clear_confirm">Clear all crash logs?</string>
+    <string name="memory_snapshot_export_title">Export memory snapshot?</string>
+    <string name="memory_snapshot_export_message">This file is a copy of the app\'s memory and can contain sign-in data. Only give it to someone you trust.</string>
     <string name="startup_crash_report_title">Detected previous abnormal exit</string>
     <string name="startup_crash_report_title_jvm">Detected previous JVM crash</string>
     <string name="startup_crash_report_title_native">Detected previous native crash</string>
