@@ -1,6 +1,11 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
 import android.content.Context
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.test.TestScope
@@ -266,6 +271,75 @@ class ManagedDownloadSnapshotCacheStoreTest {
         cache.invalidate()
         assertEquals(invalidatedRevision, cache.coverRevision.value)
     }
+
+    @Test
+    fun `concurrent cold restores read the persisted index once`() {
+        val expected = snapshot(audio())
+        val reads = AtomicInteger()
+        val reading = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val store = cacheStore {
+            reads.incrementAndGet()
+            reading.countDown()
+            check(release.await(10, TimeUnit.SECONDS))
+            "root-a" to expected
+        }
+        val executor = Executors.newFixedThreadPool(4)
+        try {
+            val first = executor.submit<DownloadLibrarySnapshot?> { store.cachedSnapshot(context) }
+            assertTrue(reading.await(10, TimeUnit.SECONDS))
+            val waiting = List(3) {
+                executor.submit<DownloadLibrarySnapshot?> { store.cachedSnapshot(context) }
+            }
+            Thread.sleep(200L)
+            release.countDown()
+
+            (waiting + first).forEach { assertSame(expected, it.get(10, TimeUnit.SECONDS)) }
+            assertEquals(1, reads.get())
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `an index the store cannot provide is not parsed a second time`() {
+        writeDiskSnapshot()
+
+        assertNull(cacheStore { null }.restorePersisted(context, "root-a"))
+    }
+
+    @Test
+    fun `a failing store falls back to the index on disk`() {
+        val expected = writeDiskSnapshot()
+
+        val restored = cacheStore { throw IOException("database is full") }
+            .restorePersisted(context, "root-a")
+
+        assertEquals(expected.audioEntries, restored?.audioEntries)
+    }
+
+    private fun writeDiskSnapshot(): DownloadLibrarySnapshot = snapshot(audio()).also { snapshot ->
+        ManagedDownloadSnapshotDiskCache.cacheFile(context).bufferedWriter().use { writer ->
+            ManagedDownloadSnapshotJsonCodec.write(writer, "root-a", snapshot)
+        }
+    }
+
+    private fun cacheStore(
+        restore: () -> Pair<String, DownloadLibrarySnapshot>?
+    ) = ManagedDownloadSnapshotCacheStore(
+        scope = scope,
+        cacheKeyProvider = { rootKey.get() },
+        persistenceStoreProvider = {
+            object : ManagedDownloadSnapshotPersistenceStore {
+                override suspend fun restore(expectedKey: String?) = restore()
+
+                override suspend fun persist(cacheKey: String, snapshot: DownloadLibrarySnapshot) = true
+
+                override suspend fun clear() = Unit
+            }
+        }
+    )
 
     private fun snapshot(
         vararg audioEntries: StoredEntry,
