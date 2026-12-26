@@ -793,8 +793,8 @@ class NeteaseClient internal constructor(
 
     private suspend fun playlistVerificationToken(): String {
         return try {
-            // 歌单写入与评论沿用同一个网页业务校验令牌。网页卡住时脚本可能一直没有回音，不能让后面的同步跟着等
-            withTimeoutOrNull(PLAYLIST_TOKEN_TIMEOUT_MS.milliseconds) { commentCheckToken() }.orEmpty()
+            // 歌单写入与评论沿用同一个网页业务校验令牌
+            commentCheckToken()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -1009,7 +1009,10 @@ class NeteaseClient internal constructor(
                     ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true)
                 }
             }
-            val checkToken = validate { if (subscribed) playlistVerificationToken() else "" }
+            // 网页卡住时脚本可能一直没有回音，不能让后面的同步跟着等
+            val checkToken = if (!subscribed) "" else validate {
+                withTimeoutOrNull(PLAYLIST_TOKEN_TIMEOUT_MS.milliseconds) { playlistVerificationToken() }.orEmpty()
+            }
             if (!stillWanted()) return false
             validate {
                 val cookies = session.requestCookiesForUrl(neteaseMainUrl)

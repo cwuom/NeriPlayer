@@ -45,9 +45,10 @@ class PlaylistSubscriptionsTest {
     private val saved = CollectionStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())))
     private var isOn = true
     private var token: suspend () -> String? = { "token" }
+    private var onPinned: () -> Unit = {}
     private val askedFor = mutableListOf<String>()
     private val subscriptions = PlaylistSubscriptions(
-        NeteaseLibrary(transport), session = { transport.pin() },
+        NeteaseLibrary(transport), session = { transport.pin().also { onPinned() } },
         checkToken = { askedFor += it; token() }, isWanted = { ref, wanted -> isOn && saved.isSaved(ref) == wanted }
     )
     private val list = CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, "91", "Gym")
@@ -117,6 +118,56 @@ class PlaylistSubscriptionsTest {
         token = { isOn = false; "token" }
         tap(true)
         tap(false)
+        assertTrue(requests.isEmpty())
+
+        // 去首页取 __csrf 的时候才关掉
+        signIn(csrf = null)
+        isOn = true
+        onHomePage = { isOn = false }
+        tap(true)
+        assertEquals(listOf("GET"), requests.map { it.method })
+    }
+
+    @Test
+    fun tapsMadeWhileSyncIsOffAreNotSentLater() = runTest {
+        signIn()
+        val asked = CompletableDeferred<Unit>()
+        val ready = CompletableDeferred<String>()
+        token = { asked.complete(Unit); ready.await() }
+        val first = launch { tap(true) }
+        asked.await()
+        isOn = false
+        val other = list.copy(id = "92")
+        saved.setSaved(other, true)
+        val second = launch { subscriptions.set(other, true) }
+        runCurrent()
+        isOn = true
+        ready.complete("token")
+        first.join()
+        second.join()
+        assertEquals(1, askedFor.size)
+        assertTrue("\"91\"" in bodies.single())
+    }
+
+    @Test
+    fun aQueuedSaveOfAnAccountThatLeftDoesNotFetchATokenFirst() = runTest {
+        signIn()
+        val asked = CompletableDeferred<Unit>()
+        val ready = CompletableDeferred<String>()
+        token = { asked.complete(Unit); ready.await() }
+        val first = launch { assertFailsWith<NeriException> { tap(true) } }
+        asked.await()
+        val other = list.copy(id = "92")
+        saved.setSaved(other, true)
+        val queued = CompletableDeferred<Unit>()
+        onPinned = { queued.complete(Unit) }
+        val second = launch { assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { subscriptions.set(other, true) }.kind) }
+        queued.await()
+        signIn("b")
+        ready.complete("token")
+        first.join()
+        second.join()
+        assertEquals(1, askedFor.size)
         assertTrue(requests.isEmpty())
     }
 

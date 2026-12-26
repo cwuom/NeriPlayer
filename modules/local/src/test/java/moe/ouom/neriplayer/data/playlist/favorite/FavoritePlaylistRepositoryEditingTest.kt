@@ -261,6 +261,18 @@ class FavoritePlaylistRepositoryEditingTest {
         assertEquals(false, sent)
         assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, false, false))
         verify(session, never()).change(42, false)
+
+        // 等令牌的时候关掉同步、取消、再打开：取消没有排队，所以这次收藏也不能发
+        enabled.value = true
+        doAnswer { invocation ->
+            runBlocking {
+                repository.removeFavoriteWithResult(42, "netease")
+                invocation.getArgument<suspend () -> Boolean>(2)()
+            }.also { sent = it }
+        }.`when`(session).change(42, true)
+        sent = null
+        assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, true, false))
+        assertEquals(false, sent)
     }
 
     @Test

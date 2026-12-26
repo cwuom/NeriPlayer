@@ -76,15 +76,16 @@ internal class NeteaseTransport(
     /**
      * 和 [weapi] 一样，但身份换成网页播放器，[checkToken] 另外放进请求头。
      *
-     * 收藏歌单只认网页播放器，会话默认带的 os=pc 会被固定拒绝
+     * 收藏歌单只认网页播放器，会话默认带的 os=pc 会被固定拒绝。[params] 返回 null 就不发了，这里也返回 null
      */
-    suspend fun asWebPlayer(path: String, pinned: Any, checkToken: String?, params: (csrf: String) -> Map<String, String>): JsonObject =
+    suspend fun asWebPlayer(path: String, pinned: Any, checkToken: String?, params: suspend (csrf: String) -> Map<String, String>?): JsonObject? =
         withContext(Dispatchers.Default) {
             val (active, csrf) = webSession(pinned)
+            val body = params(csrf) ?: return@withContext null
             post(
                 session = active,
                 url = "https://music.163.com/weapi$path?csrf_token=$csrf",
-                form = seal(JsonObject(params(csrf).mapValues { JsonPrimitive(it.value) }).toString()),
+                form = seal(JsonObject(body.mapValues { JsonPrimitive(it.value) }).toString()),
                 headers = headers(neteaseWebPlayerCookies(cookies(active)), NETEASE_WEB_USER_AGENT, NETEASE_WEB_REFERER) +
                     listOfNotNull(checkToken?.let { NETEASE_CHECK_TOKEN_HEADER to it })
             )

@@ -96,12 +96,15 @@ class NeteasePlaylistFavoriteSync(
         id: Long,
         favorite: Boolean
     ): Result = runCatchingNonCancellation {
+        // 排队和等令牌的时候可能关掉了同步，或者又点了一次。同步关着时点的不会再发，所以只看开关还不够
+        val stillWanted: suspend () -> Boolean = {
+            enabled.first() && local.isFavorite(id, "netease") == favorite
+        }
         when {
-            !enabled.first() -> Result.Saved
+            !stillWanted() -> Result.Saved
             session == null || !session.isCurrent -> Result.RemoteFailed
             else -> {
-                // 等令牌的时候可能关掉了同步，那样排在后面的取消不会再发，这次收藏也不能发
-                if (session.setPlaylistSubscribed(id, favorite) { enabled.first() }) changes.emit(Unit)
+                if (session.setPlaylistSubscribed(id, favorite, stillWanted)) changes.emit(Unit)
                 Result.Saved
             }
         }
