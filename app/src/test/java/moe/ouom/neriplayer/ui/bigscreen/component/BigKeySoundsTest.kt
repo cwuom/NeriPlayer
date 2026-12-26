@@ -6,7 +6,11 @@ import org.junit.Test
 class BigKeySoundsTest {
     private var time = 10_000L
     private val played = mutableListOf<BigKeySound>()
-    private val sounds = BigKeySounds({ time }) { played += it }
+    private val levels = mutableListOf<Float>()
+    private val sounds = BigKeySounds({ time }) { sound, level ->
+        played += sound
+        levels += level
+    }
 
     @Test
     fun movingWithTheArrowKeysMakesASound() {
@@ -65,5 +69,19 @@ class BigKeySoundsTest {
         }
         // 500 毫秒里最多每 70 毫秒一声
         assertEquals(7, played.size)
+    }
+
+    @Test
+    fun runningThroughAListGetsQuieterAndAFreshPressIsFullAgain() {
+        repeat(3) {
+            sounds.onArrow()
+            sounds.onFocusMoved()
+            time += 100
+        }
+        time += 400
+        sounds.onArrow()
+        sounds.onFocusMoved()
+        sounds.onSelect()
+        assertEquals(listOf(1f, 0.5f, 0.5f, 1f, 1f), levels)
     }
 }

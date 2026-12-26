@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 
+/** 轻敲木头的声音，由 tools_pub/key-sounds/make.py 生成 */
 internal enum class BigKeySound(@param:RawRes val res: Int) {
     Move(AppR.raw.tv_key_move),
     Select(AppR.raw.tv_key_select),
@@ -41,7 +42,7 @@ internal enum class BigKeySound(@param:RawRes val res: Int) {
  * 焦点自己跳走（换页、关面板、内容加载完）不出声，只有按了方向键、焦点真的动了才响。
  * 走到头按不动时没有声音，听得出来到边了
  */
-internal class BigKeySounds(private val now: () -> Long = SystemClock::uptimeMillis, private val play: (BigKeySound) -> Unit) {
+internal class BigKeySounds(private val now: () -> Long = SystemClock::uptimeMillis, private val play: (BigKeySound, Float) -> Unit) {
     private var arrowAt = NEVER
     private var movedAt = NEVER
 
@@ -52,8 +53,9 @@ internal class BigKeySounds(private val now: () -> Long = SystemClock::uptimeMil
     fun onFocusMoved() {
         val time = now()
         if (time - arrowAt > ARROW_WINDOW_MILLIS || time - movedAt < MOVE_GAP_MILLIS) return
+        val rapid = time - movedAt < RAPID_MILLIS
         movedAt = time
-        play(BigKeySound.Move)
+        play(BigKeySound.Move, if (rapid) RAPID_LEVEL else 1f)
     }
 
     /** 界面要自己挪焦点了，刚按过的方向键不算数 */
@@ -64,12 +66,12 @@ internal class BigKeySounds(private val now: () -> Long = SystemClock::uptimeMil
     fun onSelect() {
         // 点下去以后焦点会自己换地方，不能再跟着响一声移动
         arrowAt = NEVER
-        play(BigKeySound.Select)
+        play(BigKeySound.Select, 1f)
     }
 
     fun onBack() {
         arrowAt = NEVER
-        play(BigKeySound.Back)
+        play(BigKeySound.Back, 1f)
     }
 
     private companion object {
@@ -78,6 +80,10 @@ internal class BigKeySounds(private val now: () -> Long = SystemClock::uptimeMil
 
         /** 按住不放时一下子跳过很多项，隔开一点才不会糊成一片 */
         const val MOVE_GAP_MILLIS = 70L
+
+        /** 一路按过去时，后面的声音放轻，听着才不吵 */
+        const val RAPID_MILLIS = 180L
+        const val RAPID_LEVEL = 0.5f
         const val NEVER = Long.MIN_VALUE / 2
     }
 }
@@ -125,16 +131,21 @@ private class BigKeySoundPlayer(context: Context) {
         AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
     ).build()
     private val ids = BigKeySound.entries.associateWith { pool.load(context, it.res, 1) }
+    private var moves = 0
 
-    fun play(sound: BigKeySound) {
-        pool.play(ids.getValue(sound), VOLUME, VOLUME, 1, 0, 1f)
+    fun play(sound: BigKeySound, level: Float) {
+        val rate = if (sound == BigKeySound.Move) MOVE_RATES[moves++ % MOVE_RATES.size] else 1f
+        pool.play(ids.getValue(sound), VOLUME * level, VOLUME * level, 1, 0, rate)
     }
 
     fun release() = pool.release()
 
     private companion object {
         const val MAX_STREAMS = 3
-        const val VOLUME = 0.35f
+        const val VOLUME = 0.6f
+
+        /** 真的敲东西，每一下都差一点点；一模一样地重复才像机器 */
+        val MOVE_RATES = floatArrayOf(1f, 0.992f, 1.008f, 0.996f, 1.012f, 0.988f, 1.004f)
     }
 }
 
