@@ -557,14 +557,31 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val replaced = registry.find(preview.manifest.id).let { old ->
             store.writeCode(preview.manifest.id, preview.code, old?.takeUnless(::isOriginal)?.let { store.findCode(it.id, it.sha256) })
         }
-        effects.forget(preview.manifest.id)
-        // 都写完再看一次。以登记这一刻为准，预览之后用户收回的权限不能又给回去；这次新要的、自己勾上的除外
-        val previous = registry.find(preview.manifest.id)
+        val stopped = effects.forget(preview.manifest.id)
+        lateinit var mod: InstalledMod
+        val previous = registry.replace(preview.manifest.id) { old -> successor(preview, old, grants, ticked, assisted).also { mod = it } }
+        try {
+            registry.save()
+        } catch (error: IOException) {
+            if (previous != null) registry.put(previous) else registry.remove(mod.id)
+            effects.stopAgain(stopped)
+            replaced.restore()
+            throw error
+        }
+        replaced.keep()
+        return mod
+    }
+
+    /** 接替 [previous] 的那一份：设置、账号和开关沿用原来的 */
+    private fun successor(
+        preview: ModInstallPreview, previous: InstalledMod?, grants: Set<ModPermission>, ticked: Set<ModPermission>, assisted: Boolean
+    ): InstalledMod {
+        // 以登记这一刻为准，预览之后用户收回的权限不能又给回去；这次新要的、自己勾上的除外
         val allowed = grants.filterTo(HashSet()) {
             it in ticked || previous?.isGranted(it) != false || preview.needsConsent && preview.installed?.isGranted(it) != true
         }
         val granted = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id)
-        val mod = InstalledMod(
+        return InstalledMod(
             manifest = preview.manifest,
             sha256 = preview.sha256,
             files = if (preview.code.isPackage) preview.code.sizes.keys.toList() else emptyList(),
@@ -590,16 +607,6 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
             assisted = assisted || previous?.assisted == true,
             homeTurn = previous?.homeTurn ?: 0L
         )
-        registry.put(mod)
-        try {
-            registry.save()
-        } catch (error: IOException) {
-            if (previous != null) registry.put(previous) else registry.remove(mod.id)
-            replaced.restore()
-            throw error
-        }
-        replaced.keep()
-        return mod
     }
 
     suspend fun setEnabled(modId: String, enabled: Boolean) {

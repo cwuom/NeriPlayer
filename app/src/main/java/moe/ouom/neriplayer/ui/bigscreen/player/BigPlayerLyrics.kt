@@ -33,7 +33,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import moe.ouom.neriplayer.lyrics.parser.isLyricCreditOrNoticeLine
+import moe.ouom.neriplayer.lyrics.parser.hasSungLines
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
 import moe.ouom.neriplayer.ui.component.common.appearLate
@@ -133,12 +133,11 @@ private fun BigPlainLyrics(lines: List<LyricEntry>) {
 internal fun bigPlainLyricIndex(position: Long, duration: Long, lines: Int): Int =
     if (duration <= 0L || lines == 0) 0 else (position.toFloat() / duration * lines).toInt().minus(1).coerceIn(0, lines - 1)
 
-internal class BigLyrics(val state: LoadedLyricsState, val offsetMs: Long) {
+/** [read] 是简繁转换之前的歌词，“纯音乐，请欣赏”这类话要照原文认 */
+internal class BigLyrics(val state: LoadedLyricsState, val offsetMs: Long, read: LoadedLyricsState = state) {
     /** 一句能跟着唱的都没有：没有歌词，或者只写着“纯音乐，请欣赏”和制作人员 */
-    val isEmpty: Boolean by lazy(LazyThreadSafetyMode.NONE) { nothingToSing(state.lyrics) && nothingToSing(state.plainLyrics) }
+    val isEmpty: Boolean by lazy(LazyThreadSafetyMode.NONE) { !read.lyrics.hasSungLines() && !read.plainLyrics.hasSungLines() }
 }
-
-internal fun nothingToSing(lines: List<LyricEntry>): Boolean = lines.all { it.text.isBlank() || isLyricCreditOrNoticeLine(it.text) }
 
 /** 和手机播放页走同一套取词、逐词对齐和简繁转换 */
 @Composable
@@ -163,5 +162,5 @@ internal fun rememberBigLyrics(song: SongItem?): BigLyrics {
     )
     val alignment = rememberNowPlayingWordAlignment(song, loaded.lyrics, offset, RunningLyricAligner)
     val shown = rememberReaderScriptLyrics(rememberWordTimedLyrics(loaded, alignment))
-    return remember(shown, offset) { BigLyrics(shown, offset) }
+    return remember(shown, offset, loaded) { BigLyrics(shown, offset, loaded) }
 }

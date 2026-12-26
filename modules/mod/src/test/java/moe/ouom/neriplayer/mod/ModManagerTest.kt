@@ -214,6 +214,23 @@ class ModManagerTest {
         assertEquals("the script on disk still matches", "old", who(harness.create()))
     }
 
+    @Test
+    fun updateThatCannotBeSavedDoesNotSwitchAStoppedEffectOnAgain() = runBlocking {
+        val snow = "neri.ui.effect('snow', { shader: '%s' })"
+        harness.install(neri(snow.format("s"), "permission ui.effect"))
+        harness.waitFor("the effect") { manager.appearance.value.layers.isNotEmpty() }
+        manager.stopEffect(manager.appearance.value.layers.single(), "slow")
+        harness.waitFor("the effect to stop") { manager.appearance.value.layers.isEmpty() }
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() }
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        assertThrows(IOException::class.java) { runBlocking { harness.install(neri(snow.format("t"), "permission ui.effect")) } }
+        assertTrue(manager.appearance.value.layers.isEmpty())
+        index.deleteRecursively()
+        harness.install(neri(snow.format("t"), "permission ui.effect"))
+        harness.waitFor("the new version's effect") { manager.appearance.value.layers.isNotEmpty() }
+    }
+
     /** 空间满了时自带模组同步不了，已经装好的还要能用，也不能让等着它们的页面一直等 */
     @Test
     fun modsStillWorkWhenTheBundledOnesCannotBeSynced() = runBlocking {

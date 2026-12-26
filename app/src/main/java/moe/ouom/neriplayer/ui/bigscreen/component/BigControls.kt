@@ -185,6 +185,7 @@ internal fun Modifier.bigTabRow(selected: FocusRequester): Modifier =
 
 /** 说明文字基本都能显示全，只防着特别长的把一行撑得太高 */
 private const val SummaryLines = 5
+private const val FocusedTitleLines = 5
 
 /** 设置和选项列表里的一行；[value] 是当前的选择，[switched] 不为空时画成开关 */
 @Composable
@@ -217,7 +218,8 @@ internal fun BigOptionRow(
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = BigText.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // 分 P 名常常只有最后几个字不一样，停在上面时写全
+            Text(title, style = BigText.title, maxLines = if (focused) FocusedTitleLines else 2, overflow = TextOverflow.Ellipsis)
             if (!summary.isNullOrBlank()) {
                 Text(
                     summary, style = BigText.label, color = LocalContentColor.current.copy(alpha = 0.7f),
