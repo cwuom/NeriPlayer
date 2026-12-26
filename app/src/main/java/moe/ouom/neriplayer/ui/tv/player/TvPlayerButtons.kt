@@ -45,9 +45,9 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.common.MorphIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
 import moe.ouom.neriplayer.ui.theme.NeriMotion
-import moe.ouom.neriplayer.ui.tv.component.TvMorphIcon
 import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.component.TvSurface
 import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
@@ -98,7 +98,7 @@ internal fun TvGlyphButton(
     ) { focused ->
         val color = LocalContentColor.current
         val tint = if (focused) color else color.copy(alpha = RestAlpha + (1f - RestAlpha) * lit.value.coerceIn(0f, 1f))
-        TvMorphIcon(icon, size * GlyphShare, tint = tint)
+        MorphIcon(icon, size * GlyphShare, tint = tint)
         TvStateDot(tint, { dot.value }, Modifier.matchParentSize())
     }
 }
@@ -127,7 +127,7 @@ internal fun TvTransportButtons(playing: Boolean, focus: TvPlayerFocus, modifier
             focusedScale = 1.08f,
             modifier = Modifier.size(PlaySize * scale).focusRequester(focus.play)
         ) {
-            TvMorphIcon(
+            MorphIcon(
                 icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 size = PlaySize * (GlyphShare * scale),
                 contentDescription = stringResource(if (playing) CoreCommonR.string.player_pause else CoreCommonR.string.player_play)

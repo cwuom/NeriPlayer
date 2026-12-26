@@ -26,15 +26,21 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.core.graphics.drawable.toBitmap
 import coil.request.ImageRequest
-import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
-import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import kotlin.math.min
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.ui.component.common.CoverSwap
+import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
+import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 
 internal const val MINI_PLAYER_COVER_CLEAR_DELAY_MS = 900L
@@ -206,4 +212,15 @@ internal fun resolveMiniPlayerCoverBitmap(drawable: Drawable): ImageBitmap? {
             ).asImageBitmap()
         }
     }.getOrNull()
+}
+
+/** 小封面。[fades] 为 true 时换歌会叠着过渡，手机上的封面跟着手指滑动，不需要这一层 */
+@Composable
+internal fun MiniPlayerCoverImage(frame: MiniPlayerCoverFrame, fades: Boolean, modifier: Modifier) =
+    if (fades) CoverSwap(frame, modifier, key = { it.identityKey }) { MiniPlayerCoverPixels(it, Modifier.fillMaxSize()) }
+    else MiniPlayerCoverPixels(frame, modifier)
+
+@Composable
+private fun MiniPlayerCoverPixels(frame: MiniPlayerCoverFrame, modifier: Modifier) {
+    frame.decodedBitmap?.let { Image(bitmap = it, contentDescription = null, contentScale = ContentScale.Crop, modifier = modifier) }
 }

@@ -6,7 +6,6 @@ import moe.ouom.neriplayer.ui.component.focus.focusOverlay
 import moe.ouom.neriplayer.ui.component.focus.rememberPageInputMode
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -48,6 +47,7 @@ import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.PreparedContentHost
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.colorOver
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.mod.manifest.ModEffect
@@ -150,6 +150,10 @@ internal class NowPlayingPreparation(
 )
 
 private const val NOW_PLAYING_PREPARE_DELAY_MS = 900L
+
+// 平板的整页很高，起步要快、收尾要慢，手指一松就看得到它在走
+private const val TabletOpenMillis = 380
+private const val TabletCloseMillis = 280
 
 @Composable
 internal fun AppNowPlayingOverlay(
@@ -262,11 +266,11 @@ internal fun AppNowPlayingOverlay(
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+            animationSpec = tween(TabletOpenMillis, easing = NeriMotion.EmphasizedDecelerate),
             initialOffsetY = { fullHeight -> fullHeight }
         ) + fadeIn(animationSpec = tween(durationMillis = 150)),
         exit = slideOutVertically(
-            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+            animationSpec = tween(TabletCloseMillis, easing = NeriMotion.EmphasizedAccelerateSoft),
             targetOffsetY = { fullHeight -> fullHeight }
         ) + fadeOut(animationSpec = tween(durationMillis = 150))
     ) {

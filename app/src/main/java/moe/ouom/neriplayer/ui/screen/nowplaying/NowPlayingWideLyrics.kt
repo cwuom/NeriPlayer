@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.lyrics.scaledLyricFontSize
 import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.component.common.settleOnChange
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
 import moe.ouom.neriplayer.ui.playback.gesture.modGestures
@@ -148,7 +149,9 @@ internal fun NowPlayingWideLyrics(
         fullPage, compactHeight, phoneLandscape, availableWidth,
         content.lyrics.isNotEmpty(), preferences
     )
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // 换歌、歌词刚找到时整块浮上来，不会一下子跳成另一首的词
+    val shown = content.synced.playbackSessionKey to content.lyrics.isEmpty()
+    BoxWithConstraints(Modifier.fillMaxSize().settleOnChange(shown, shift = 18.dp)) {
         val viewport = resolveNowPlayingWideLyricViewport(maxHeight)
         if (presentation.fullPage) {
             NowPlayingFullWideLyrics(

@@ -27,7 +27,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -611,13 +610,10 @@ fun NeriMiniPlayer(
                 )
         ) {
             if (visibleFrame?.decodedBitmap != null) {
-                Image(
-                    bitmap = visibleFrame.decodedBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(coverShape)
+                MiniPlayerCoverImage(
+                    frame = visibleFrame,
+                    fades = useTabletControls,
+                    modifier = Modifier.matchParentSize().clip(coverShape)
                 )
             } else if (visibleFrame != null) {
                 key(visibleFrame.requestToken) {

@@ -1510,7 +1510,8 @@ fun NowPlayingScreen(
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
-                                    layout = layout
+                                    layout = layout,
+                                    trackKey = currentSong?.stableKey()
                                 )
                             }
                             val portraitTrackIdentity: @Composable () -> Unit = { trackIdentity(coverPagePresentation.trackIdentityLayout) }

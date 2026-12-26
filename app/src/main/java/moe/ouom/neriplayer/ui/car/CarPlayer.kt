@@ -62,14 +62,14 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.common.CoverSwap
+import moe.ouom.neriplayer.ui.component.common.MorphIcon
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvCover
-import moe.ouom.neriplayer.ui.tv.component.TvCoverSwap
 import moe.ouom.neriplayer.ui.tv.component.TvIconButton
 import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvMorphIcon
 import moe.ouom.neriplayer.ui.tv.component.TvSurface
 import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
 import moe.ouom.neriplayer.ui.tv.component.TvSwap
@@ -197,7 +197,7 @@ private fun CarCover(actions: CarPlayerActions, size: Dp) {
         focusedScale = 1.03f,
         modifier = Modifier.size(size).semantics { contentDescription = label }
     ) {
-        TvCoverSwap(actions.coverUrl, Modifier.graphicsLayer {
+        CoverSwap(actions.coverUrl, Modifier.graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
         }) { url -> TvCover(url, size, Modifier.size(size), shape = RoundedCornerShape(16.dp)) }
@@ -224,7 +224,7 @@ private fun CarTransport(play: FocusRequester, modifier: Modifier) {
             focusedScale = 1.06f,
             modifier = Modifier.focusRequester(play).size(PlaySize)
         ) {
-            TvMorphIcon(
+            MorphIcon(
                 icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                 size = 44.dp,
                 contentDescription = stringResource(if (playing) CoreCommonR.string.player_pause else CoreCommonR.string.player_play)

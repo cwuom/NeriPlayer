@@ -53,6 +53,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.ModEffect
+import moe.ouom.neriplayer.ui.component.common.CoverSwap
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
@@ -60,7 +61,6 @@ import moe.ouom.neriplayer.ui.playback.visual.mod.modShaderBackdrop
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
 import moe.ouom.neriplayer.ui.tv.component.TvCover
-import moe.ouom.neriplayer.ui.tv.component.TvCoverSwap
 import moe.ouom.neriplayer.ui.tv.component.TvLine
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
 import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
@@ -174,7 +174,7 @@ private fun TvPlayerCover(now: TvPlayerNow, size: Dp) {
     val scale = animateFloatAsState(if (now.playing) 1f else 0.9f, NeriMotion.smooth(), label = "tv_player_cover")
     val shape = RoundedCornerShape(16.dp)
     val effect = modCoverEffect()
-    TvCoverSwap(now.coverUrl, Modifier.graphicsLayer {
+    CoverSwap(now.coverUrl, Modifier.graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
     }) { url -> TvCover(url, size, Modifier.size(size).shadow(26.dp, shape).then(effect), shape = shape) }
