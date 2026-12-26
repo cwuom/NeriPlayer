@@ -448,13 +448,14 @@ class SyncSessionTest {
     }
 
     @Test
-    fun `cancelling a catch up is passed on`() = runTest {
+    fun `cancelling a catch up is passed on and leaves the rest to the background`() = runTest {
         backend.migration = true
         backend.onUpload = { local.epoch++; backend.onFetch = { throw CancellationException("cancelled") } }
 
         val error = try { requestedSession().execute { backend }.exceptionOrNull() } catch (cancelled: CancellationException) { cancelled }
 
         assertEquals("cancelled", error?.message)
+        assertEquals(1, backend.followUps)
         assertTrue(SyncCoordinator.tryLock())
         SyncCoordinator.unlock()
     }
