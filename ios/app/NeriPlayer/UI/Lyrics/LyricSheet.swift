@@ -141,7 +141,7 @@ struct LyricDisplayControls: View {
         ScaleSlider(title: "歌词行间距", value: $settings.lyrics.lineSpacing, range: LyricSettings.spacings)
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent("远处的歌词变虚") {
-                if settings.lyrics.blur == 0 { Text("关闭") } else { Text(settings.lyrics.blur.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
+                if settings.lyrics.blur == 0 { Text("已关闭") } else { Text(settings.lyrics.blur.formatted(.number.precision(.fractionLength(1)))).monospacedDigit() }
             }
             Slider(value: $settings.lyrics.blur, in: LyricSettings.blurs, step: 0.4) { Text("远处的歌词变虚") }
         }

@@ -60,7 +60,7 @@ private struct LanLobbySections: View {
                         Text(verbatim: room.address).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Button("加入") { lan.join(room, as: name) }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(isBlocked)
+                    Button("加入") { lan.join(room, as: name) }.buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(isBlocked).oneLine()
                 }
                 .transition(.opacity)
             }
@@ -72,7 +72,7 @@ private struct LanLobbySections: View {
                         .autocorrectionDisabled()
                         .submitLabel(.join)
                         .onSubmit(join)
-                    Button("加入", action: join).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(address.trimmed.isEmpty || isBlocked)
+                    Button("加入", action: join).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(address.trimmed.isEmpty || isBlocked).oneLine()
                 }
             }
         } header: { Text("附近房间") } footer: { Text("第一次使用时系统会询问能否访问本地网络，要允许才找得到房间") }
@@ -306,7 +306,7 @@ struct LanNudgeRow: View {
                 Text("微调这台设备的快慢")
                 Spacer()
                 Text("\(nudgeMs) ms").monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText(value: Double(nudgeMs))).animation(Motion.snappy, value: nudgeMs)
-                Button("归零") { app.lan.nudge(by: -nudgeMs) }.disabled(nudgeMs == 0)
+                Button("归零") { app.lan.nudge(by: -nudgeMs) }.disabled(nudgeMs == 0).oneLine()
             }
             HStack(spacing: 6) {
                 ForEach([-100, -50, -10, 10, 50, 100], id: \.self) { step in

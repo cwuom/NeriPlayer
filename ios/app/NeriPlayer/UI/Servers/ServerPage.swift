@@ -109,7 +109,7 @@ struct ServerPage: View {
                     .contentShape(.rect)
                 }
                 Spacer()
-                if order == .random { Button("换一批", systemImage: "arrow.clockwise") { shuffles += 1 }.font(.subheadline.weight(.medium)).labelStyle(.titleAndIcon) }
+                if order == .random { Button("换一批", systemImage: "arrow.clockwise") { shuffles += 1 }.font(.subheadline.weight(.medium)).labelStyle(.titleAndIcon).oneLine() }
             }
             .frame(minHeight: 34)
             .padding(.horizontal, 20)

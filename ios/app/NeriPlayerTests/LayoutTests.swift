@@ -43,6 +43,20 @@ struct LayoutTests {
         #expect(cardWords("四个汉字") == cardWords("abcdefgh"))
     }
 
+    /// 操作记录里的两个按钮在小屏手机上：英文并排一行放得下，别的语言放不下就上下排，字都不换行
+    @MainActor @Test(arguments: ["en", "zh-Hans", "zh-Hant", "ja", "ko", "es", "pt", "fr", "de", "it", "ru", "tr", "id", "vi", "th"], ["重做", "撤销"])
+    func sideBySideButtonsNeverWrap(language: String, first: String) {
+        func height(_ keys: [String], width: CGFloat) -> CGFloat {
+            let row = ButtonRow { ForEach(keys, id: \.self) { Button(LocalizedStringKey($0), systemImage: "arrow.uturn.backward") {} } }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).environment(\.locale, Locale(identifier: language))
+            return UIHostingController(rootView: row).sizeThatFits(in: CGSize(width: width, height: 10_000)).height
+        }
+        let keys = [first, "回退到这一步之前"], room: CGFloat = 375 - 32 - 46
+        let one = keys.map { height([$0], width: 2_000) }.max() ?? 0, both = height(keys, width: room)
+        #expect(both <= (["en", "zh-Hans", "zh-Hant"].contains(language) ? one : one * 2 + 8) + 1, "\(both) \(one)")
+        #expect(height(keys, width: 150) <= one * 2 + 9)
+    }
+
     /// 换了账号列表会从头来，前一张列表要的下一页不能接上去；取到一半离开不算失败
     @Test func aLatePageBelongsToTheListThatAskedForIt() {
         let first = SearchPage(songs: [], collections: [.make(platform: .netease, kind: .playlist, id: "1", title: "甲", coverUrl: nil)], hasMore: true, cursor: "50", episodes: [:])

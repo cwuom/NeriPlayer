@@ -147,7 +147,7 @@ private struct WebLoginView: View {
                     HStack(spacing: 12) {
                         Label(String(localized: unfinished.reason.text), systemImage: unfinished.reason.symbol).font(.subheadline)
                         Spacer(minLength: 0)
-                        Button("重试") { signIn(unfinished.cookies) }.fontWeight(.semibold)
+                        Button("重试") { signIn(unfinished.cookies) }.fontWeight(.semibold).oneLine()
                     }
                     .padding(16)
                     .background(.regularMaterial, in: .rect(cornerRadius: 16, style: .continuous))

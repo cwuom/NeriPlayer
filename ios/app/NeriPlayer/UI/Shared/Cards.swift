@@ -25,7 +25,7 @@ struct SectionTitle<Accessory: View>: View {
                 if opens { Image(systemName: "chevron.forward").font(.subheadline.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true) }
             }
             Spacer()
-            accessory.font(.subheadline.weight(.medium))
+            accessory.font(.subheadline.weight(.medium)).oneLine()
         }
         .padding(.horizontal, inset)
     }

@@ -47,7 +47,7 @@ struct RecordShelf: View {
         let covers = list?.covers ?? [item?.coverUrl].compactMap { $0 }, symbol = list?.symbol ?? ref?.symbol ?? "music.note.list"
         let name = Text(verbatim: list?.displayName ?? item?.title ?? ""), isArtist = ref?.kind == .artist
         let count = Int(list?.songCount ?? item?.trackCount ?? 0)
-        let detail = isArtist ? Text("歌手") : count > 0 ? Text("\(count) 首") : Text(ref?.platform.displayName ?? "本地歌单")
+        let detail = isArtist ? Text("歌手主页") : count > 0 ? Text("\(count) 首") : Text(ref?.platform.displayName ?? "本地歌单")
         let isCurrent = ref.map { $0.key == app.player.queueSource?.key } ?? (list != nil && app.player.queuePlaylist == list?.id)
         return NavigationLink(value: route(record)) {
             RecordCard(cover: covers.first, symbol: symbol, isRound: isArtist, title: name, detail: detail, isSpinning: isCurrent && app.player.isAdvancing)

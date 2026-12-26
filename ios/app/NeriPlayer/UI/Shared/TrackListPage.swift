@@ -496,7 +496,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private func titleRow(_ title: SongsTitle) -> some View {
-        SectionTitle(title.text) { if let all = title.all { Button("全部") { router.open(all) }.buttonStyle(.borderless) } }
+        SectionTitle(title.text) { if let all = title.all { Button("查看全部") { router.open(all) }.buttonStyle(.borderless) } }
             .listRowInsets(.init(top: 14, leading: 0, bottom: 6, trailing: 0))
             .listRowSeparator(.hidden)
             .selectionDisabled()

@@ -13,7 +13,7 @@ struct NetworkPage: View {
         Form {
             Section {
                 Button { editsProxy = true } label: {
-                    LabeledContent { Group { if let route { Text(verbatim: route.uri) } else { Text("关闭") } }.foregroundStyle(.tint) } label: { Text("自定义代理").foregroundStyle(Color.primary) }
+                    LabeledContent { Group { if let route { Text(verbatim: route.uri) } else { Text("已关闭") } }.foregroundStyle(.tint) } label: { Text("自定义代理").foregroundStyle(Color.primary) }
                 }
             } footer: { Text("找歌和播放都走这个代理，换了马上生效；下载要重新打开应用后才换过来。不支持要密码的代理。") }
             Section {
@@ -26,7 +26,7 @@ struct NetworkPage: View {
             } footer: { Text("加密查询网址，不容易被劫持。用代理时由代理来查。局域网里的设备请填 IP 地址或 .local 结尾的名字。") }
             Section {
                 NavigationLink { DataServerPage().pageBackdrop() } label: {
-                    LabeledContent("局域网 MCP") { Text(app.dataServer.address == nil ? "关闭" : "已开启") }
+                    LabeledContent("局域网 MCP") { Text(app.dataServer.address == nil ? "已关闭" : "已开启") }
                 }
             } footer: { Text("让电脑上的 AI 工具查你的听歌统计") }
         }
@@ -63,7 +63,7 @@ private struct ProxyEditor: View {
             Form {
                 Section {
                     Picker("类型", selection: $kind) {
-                        Text("关闭").tag(Kind.off)
+                        Text("不使用").tag(Kind.off)
                         Text(verbatim: "HTTP").tag(Kind.http)
                         Text(verbatim: "SOCKS5").tag(Kind.socks)
                     }

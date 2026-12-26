@@ -6,8 +6,8 @@ extension LocalPlaylistSortField {
     var displayName: LocalizedStringResource {
         switch self {
         case .title: "歌名"
-        case .artist: "歌手"
-        case .album: "专辑"
+        case .artist: "歌手名"
+        case .album: "专辑名"
         case .trackNumber: "专辑曲序"
         case .fileName: "文件名"
         case .duration: "时长"
@@ -207,6 +207,8 @@ struct MoveSheet: View {
                         Button("列表末尾") { withAnimation(Motion.snappy) { position = last } }
                     }
                     .buttonStyle(.borderless)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
                 } footer: { Text("序号以移动后的列表为准，可选范围 1–\(last)") }
                 Section("移动后的顺序") {
                     ForEach(Array(rest[max(0, at - 2)..<at].enumerated()), id: \.element.key) { line(max(0, at - 2) + $0.offset + 1, $0.element) }

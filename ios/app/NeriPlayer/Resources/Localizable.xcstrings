@@ -15361,6 +15361,94 @@
         }
       }
     },
+    "不使用": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "不使用"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끔"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нет"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mati"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ปิด"
+          }
+        }
+      }
+    },
     "不保存了？": {
       "localizations": {
         "en": {
@@ -17997,6 +18085,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "อัลบั้ม ศิลปิน และรายการโปรด"
+          }
+        }
+      }
+    },
+    "专辑名": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Альбом"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Albüm"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbum"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Álbum"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "專輯名稱"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アルバム"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "앨범"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Album"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "อัลบั้ม"
           }
         }
       }
@@ -34254,7 +34430,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See all"
+            "value": "All"
           }
         },
         "zh-Hant": {
@@ -36246,7 +36422,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Off"
+            "value": "Close"
           }
         },
         "zh-Hant": {
@@ -36258,67 +36434,67 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "オフ"
+            "value": "閉じる"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "끔"
+            "value": "닫기"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "No"
+            "value": "Cerrar"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Desligado"
+            "value": "Fechar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Désactivé"
+            "value": "Fermer"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aus"
+            "value": "Schließen"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "No"
+            "value": "Chiudi"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выкл"
+            "value": "Закрыть"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kapalı"
+            "value": "Kapat"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nonaktif"
+            "value": "Tutup"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tắt"
+            "value": "Đóng"
           }
         },
         "th": {
@@ -44382,7 +44558,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Added"
+            "value": "Join"
           }
         },
         "zh-Hant": {
@@ -44394,73 +44570,73 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加"
+            "value": "参加"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "추가됨"
+            "value": "참여"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Añadidas"
+            "value": "Unirse"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adicionadas"
+            "value": "Entrar"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ajoutés"
+            "value": "Rejoindre"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hinzugefügt"
+            "value": "Beitreten"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aggiunti"
+            "value": "Entra"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавлено"
+            "value": "Войти"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eklenen"
+            "value": "Katıl"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ditambahkan"
+            "value": "Gabung"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Đã thêm"
+            "value": "Tham gia"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เพิ่มเข้า"
+            "value": "เข้าร่วม"
           }
         }
       }
@@ -44901,6 +45077,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เข้าห้องของเพื่อน"
+          }
+        }
+      }
+    },
+    "加入的歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Added"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "加入的歌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추가됨"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadidas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionadas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoutés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzugefügt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiunti"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добавлено"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eklenen"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ditambahkan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã thêm"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มเข้า"
           }
         }
       }
@@ -64742,7 +65006,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roll back before this"
+            "value": "Roll back"
           }
         },
         "zh-Hant": {
@@ -64754,73 +65018,73 @@
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この操作の前に戻す"
+            "value": "この前まで戻す"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "이 작업 이전으로 되돌리기"
+            "value": "이전으로 되돌리기"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Volver a antes de esto"
+            "value": "Volver atrás"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reverter para antes disto"
+            "value": "Voltar atrás"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Revenir avant cette action"
+            "value": "Revenir avant"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf Stand davor zurücksetzen"
+            "value": "Zurücksetzen"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Torna a prima di questa"
+            "value": "Torna indietro"
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Откатить до этого действия"
+            "value": "Откатить"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bundan öncesine dön"
+            "value": "Geri sar"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kembalikan ke sebelum ini"
+            "value": "Kembalikan"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Quay về trước bước này"
+            "value": "Quay về trước"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ย้อนกลับไปก่อนขั้นนี้"
+            "value": "ย้อนกลับ"
           }
         }
       }
@@ -85293,6 +85557,94 @@
         }
       }
     },
+    "已关闭": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Off"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已關閉"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オフ"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "끔"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Desligado"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Выкл"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapalı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nonaktif"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ปิด"
+          }
+        }
+      }
+    },
     "已写入": {
       "localizations": {
         "en": {
@@ -98994,7 +99346,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset to zero"
+            "value": "Reset"
           }
         },
         "zh-Hant": {
@@ -117097,6 +117449,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ชื่อ API"
+          }
+        }
+      }
+    },
+    "接着播放": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "繼續播放"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "再生を再開"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이어서 재생"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reanudar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retomar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reprendre"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fortsetzen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Riprendi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Продолжить"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Devam et"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lanjutkan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phát tiếp"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เล่นต่อ"
           }
         }
       }
@@ -145993,6 +146433,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไปที่อัลบั้ม"
+          }
+        }
+      }
+    },
+    "查看全部": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "See all"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看全部"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて見る"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "모두 보기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver todo"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ver tudo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout voir"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle anzeigen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vedi tutto"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Все"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü gör"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lihat semua"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem tất cả"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดูทั้งหมด"
           }
         }
       }
@@ -188673,6 +189201,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "นำเซิร์ฟเวอร์ออก"
+          }
+        }
+      }
+    },
+    "移除的歌": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removed"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "移除的歌"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "削除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "삭제됨"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quitadas"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Removidas"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Retirés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rimossi"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Убрано"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaldırılan"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dihapus"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xóa"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "นำออก"
           }
         }
       }
