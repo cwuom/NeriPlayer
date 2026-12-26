@@ -125,10 +125,21 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     }
 
     @Test
-    fun `a song handed over before it is claimed gives its place back`() = runTest {
+    fun `a song handed over before it is claimed is taken up by the next run`() = runTest {
         queueSong(attempt = 7L)
         // 执行开头读取请求和绑定票据各读一次，接着就是接管前的核对
         afterReads(2, ::handOverAgain)
+
+        assertEquals(DownloadExecutionPumpResult.ContinueAfterRetry, host.pump(context))
+        host.pump(context)
+
+        assertDownloadedOnce()
+    }
+
+    @Test
+    fun `a song that only got a new attempt before it is claimed gives its place back`() = runTest {
+        queueSong(attempt = 7L)
+        afterReads(2) { store.save(context, song(BATCH_ATTEMPT)) }
 
         assertEquals(DownloadExecutionPumpResult.ContinueAfterRetry, host.pump(context))
         assertEquals(emptySet<String>(), journal.admittedOperationIds)

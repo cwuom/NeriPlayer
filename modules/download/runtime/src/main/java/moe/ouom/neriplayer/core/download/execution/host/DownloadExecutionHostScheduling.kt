@@ -846,7 +846,7 @@ internal class DownloadExecutionHostScheduling(
      *
      * @param claimed 这次执行已经接管任务并写入 RUNNING
      */
-    internal fun rejectStaleExecution(
+    internal suspend fun rejectStaleExecution(
         context: Context,
         request: DownloadExecutionRequest,
         ticket: ScheduleTicket,
@@ -886,18 +886,18 @@ internal class DownloadExecutionHostScheduling(
      * 没有清空，票据失效只说明别处刚更新了 attempt：任务退回队列等下一轮，绝不能请求取消，
      * 否则批次里的这首歌既不下载也不算失败
      */
-    private fun requeueRacedExecution(
+    private suspend fun requeueRacedExecution(
         context: Context,
         operationId: String,
         claimed: Boolean
     ): DownloadExecutionResult {
-        if (claimed && operationStore.currentState(context, operationId) == "RUNNING") {
-            operationStore.updateState(context, operationId, "RETRYABLE", "HOST_TRANSFER_ADMISSION_DEFERRED")
+        if (claimed && operationStore.currentStateSuspending(context, operationId) == "RUNNING") {
+            operationStore.updateStateSuspending(context, operationId, "RETRYABLE", "HOST_TRANSFER_ADMISSION_DEFERRED")
         }
-        // 接管之后由执行的收尾归还名额，接管之前没有收尾，要在这里归还
-        if (!claimed) releaseHostAdmissionIfIdle(context, operationId)
-        val state = operationStore.currentState(context, operationId)
-        val stopped = state == "STOPPED" || operationStore.isStopped(context, operationId)
+        // 接管之后由执行的收尾归还名额，接管之前没有收尾，没人要的名额在这里归还
+        if (!claimed) releaseLostExecutionAdmissionIfUnowned(context, operationId)
+        val state = operationStore.currentStateSuspending(context, operationId)
+        val stopped = state == "STOPPED" || operationStore.isStoppedSuspending(context, operationId)
         val result = when {
             stopped -> DownloadExecutionResult.UserStopped
             else -> resolvePreExecutionResult(state) ?: DownloadExecutionResult.Retry
