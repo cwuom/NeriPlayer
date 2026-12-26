@@ -23,11 +23,11 @@ internal suspend fun resolveLanSharedLyrics(song: SongItem, playerHost: LanPlaye
 
 internal fun shareLanLyricLine(line: LyricEntry): LanSharedLyricLine = LanSharedLyricLine(
     line.text, line.startTimeMs, line.endTimeMs,
-    line.words?.map { LanSharedWordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation)
+    line.words?.map { LanSharedWordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation, line.borrowsTime)
 
 internal fun restoreLanLyricLine(line: LanSharedLyricLine): LyricEntry = LyricEntry(
     line.text, line.startTimeMs, line.endTimeMs,
-    line.words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation)
+    line.words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation, line.borrowsTime)
 
 /** In-memory session data only. The private received file is never a persisted library item. */
 object LanSharedPresentationStore {
