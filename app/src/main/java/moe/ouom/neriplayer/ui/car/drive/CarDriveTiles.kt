@@ -19,9 +19,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -30,13 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
 import moe.ouom.neriplayer.ui.bigscreen.collection.playCollection
-import moe.ouom.neriplayer.ui.bigscreen.collection.rememberBigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigCover
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
@@ -130,9 +126,14 @@ internal fun CarDriveCoverPicture(url: String?) = BigCover(url, TilePicture, Mod
 /** 取歌单的结果 */
 internal enum class CarStart { Loading, Ready, Failed }
 
-/** 要等整个歌单取完再放，不然队列里只有前几首。取到的已经够数时不用等它说取完了。[morePages] 是后面还有要等的页 */
-internal fun carStartOf(content: BigCollectionContent, morePages: Boolean): CarStart = when {
+/**
+ * 要等整个歌单取完再放，不然队列里只有前几首。取到的已经够数时不用等它说取完了
+ *
+ * [morePages] 是后面还有要等的页；[late] 是已经等得够久，有歌就先放
+ */
+internal fun carStartOf(content: BigCollectionContent, morePages: Boolean, late: Boolean): CarStart = when {
     content.songs.isEmpty() -> if (content.loading || morePages) CarStart.Loading else CarStart.Failed
+    late -> CarStart.Ready
     morePages || content.loading && content.songs.size < content.total -> CarStart.Loading
     else -> CarStart.Ready
 }
@@ -145,14 +146,15 @@ internal fun carStartOf(content: BigCollectionContent, morePages: Boolean): CarS
 internal fun rememberCarStart(collection: Any, source: BigCollectionSource): CarStart {
     val content = source.content
     val paging = rememberBigPaging(collection, content.songs.size, source.more) { true }
-    var late by remember(collection) { mutableStateOf(false) }
-    val firstPage by rememberUpdatedState(content.songs.isNotEmpty() && !content.loading)
-    LaunchedEffect(collection) {
-        snapshotFlow { firstPage }.first { it }
+    // 取后面的页时，有的平台说整个歌单还在加载，所以只看有没有歌
+    val arrived = content.songs.isNotEmpty()
+    var late by remember(collection, arrived) { mutableStateOf(false) }
+    LaunchedEffect(collection, arrived) {
+        if (!arrived) return@LaunchedEffect
         delay(MorePagesMillis)
         late = true
     }
-    return carStartOf(content, morePages = source.more.available && !paging.waiting && !late)
+    return carStartOf(content, morePages = source.more.available && !paging.waiting, late)
 }
 
 /**
@@ -161,9 +163,11 @@ internal fun rememberCarStart(collection: Any, source: BigCollectionSource): Car
  * 歌单页共用的取歌程序里还留着上一个歌单的歌，所以这里每次用一份新的，放完就丢掉
  */
 @Composable
-internal fun CarStartCollection(collection: BigCollection, onDone: (started: Boolean) -> Unit) = CarFreshModels {
+internal fun CarStartCollection(
+    collection: BigCollection, find: @Composable (BigCollection) -> BigCollectionSource, onDone: (started: Boolean) -> Unit
+) = CarFreshModels {
     val screen = LocalBigScreen.current
-    val source = rememberBigCollection(collection, screen.offlineMode)
+    val source = find(collection)
     val content = source.content
     val start = rememberCarStart(collection.key, source)
     LaunchedEffect(start) {

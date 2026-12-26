@@ -33,6 +33,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
+import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.rememberBigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigBackHandler
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigIconButton
@@ -46,6 +49,7 @@ import moe.ouom.neriplayer.ui.bigscreen.home.rememberBigQuickPlay
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.bigscreen.search.rememberBigVoice
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 
@@ -58,8 +62,9 @@ private val LeaveMinWidth = 112.dp
 /** 点一下就放的歌单和语音点歌；说过话以后换成找到的歌 */
 @Composable
 internal fun CarDrivePage(lists: List<BigLibraryItem>, playing: Boolean, mode: CarDriveMode, modifier: Modifier) {
+    val screen = LocalBigScreen.current
     var question by remember { mutableStateOf<CarVoiceQuestion?>(null) }
-    val listen = rememberBigVoice { question = CarVoiceQuestion(it) }
+    val listen = rememberBigVoice { question = CarVoiceQuestion(it, screen.requestPlay()) }
     val asked = question
     BigBackHandler(enabled = asked != null) { question = null }
     Column(modifier.padding(horizontal = 12.dp)) {
@@ -96,35 +101,47 @@ internal fun rememberCarDriveLists(state: BigAppState): List<BigLibraryItem> {
 private fun CarDriveLibrary(lists: List<BigLibraryItem>, playing: Boolean, listen: (() -> Unit)?) {
     // 没有歌在放时，随机播放的大按钮和提示都在播放器那边
     val quick = rememberBigQuickPlay().takeIf { playing }
-    val starting = remember { CarStarting() }
+    val screen = LocalBigScreen.current
+    val starting = remember(screen) { CarStarting(screen) }
     starting.Load()
     CarDriveTiles(listen, quick, lists, starting, showEmpty = playing && quick == null && lists.isEmpty())
 }
 
-/** 点了哪个歌单，正在取还是没取到。取的时候又点了别的，就只管后点的那个 */
+/** 点了哪个歌单，正在取还是没取到。取的时候又点了别的歌单、随机播放或语音，就只管后点的那个 */
 @Stable
-internal class CarStarting {
-    var item by mutableStateOf<BigLibraryItem?>(null)
-        private set
-    private var failed by mutableStateOf(false)
+internal class CarStarting(
+    private val screen: BigEnvironment,
+    private val find: @Composable (BigCollection) -> BigCollectionSource = { rememberBigCollection(it, screen.offlineMode) }
+) {
+    private class Wanted(val collection: BigCollection, val request: Int)
+
+    private var wanted by mutableStateOf<Wanted?>(null)
+    private var failedKey by mutableStateOf<String?>(null)
+
+    /** 正在取、而且后来没有点别的 */
+    private val loading: Wanted? get() = wanted?.takeIf { it.request == screen.playRequest }
 
     fun start(next: BigLibraryItem) {
-        item = next
-        failed = false
+        // 还在取的再点一次，不用从头来
+        if (busy(next)) return
+        failedKey = null
+        wanted = Wanted(next.collection, screen.requestPlay())
     }
 
-    fun onDone(started: Boolean) {
-        if (started) item = null else failed = true
+    private fun onDone(done: Wanted, started: Boolean) {
+        if (wanted !== done) return
+        if (!started) failedKey = done.collection.key
+        wanted = null
     }
 
-    fun busy(tile: BigLibraryItem): Boolean = !failed && item?.collection?.key == tile.collection.key
+    fun busy(tile: BigLibraryItem): Boolean = loading?.collection?.key == tile.collection.key
 
-    fun failed(tile: BigLibraryItem): Boolean = failed && item?.collection?.key == tile.collection.key
+    fun failed(tile: BigLibraryItem): Boolean = failedKey == tile.collection.key
 
     @Composable
     fun Load() {
-        val wanted = item?.takeIf { !failed } ?: return
-        key(wanted) { CarStartCollection(wanted.collection, ::onDone) }
+        val current = loading ?: return
+        key(current) { CarStartCollection(current.collection, find) { onDone(current, it) } }
     }
 }
 

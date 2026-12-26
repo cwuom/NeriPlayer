@@ -29,6 +29,8 @@ class CarDrivePagingTest {
     private var songs by mutableStateOf(emptyList<Long>())
     private var loading by mutableStateOf(true)
     private var error by mutableStateOf<UiText?>(null)
+    /** 播客和模组取后面的页时说整个歌单还在加载，也给得出一共有多少首；别的平台只说后面还有 */
+    private var wholeListLoads by mutableStateOf(false)
     private var pages = 3
     private var requests = 0
     private var start: CarStart? = null
@@ -38,8 +40,9 @@ class CarDrivePagingTest {
 
     @Before
     fun show() = rule.setContent {
+        val shown = songs.map { carSong(it) }
         val source = BigCollectionSource(
-            BigCollectionContent(songs.map { carSong(it) }),
+            if (wholeListLoads) BigCollectionContent(shown, loading = loading, total = pages * PageSize) else BigCollectionContent(shown),
             more = BigMore(available = songs.size < pages * PageSize, loading = loading, load = { requests++; loading = true }, error = error)
         )
         start = rememberCarStart("list", source).also { seen += it to songs.size }
@@ -54,7 +57,15 @@ class CarDrivePagingTest {
     }
 
     @Test
-    fun everyPageIsFetchedBeforeItPlays() {
+    fun everyPageIsFetchedBeforeItPlays() = fetchesEveryPage()
+
+    @Test
+    fun everyPageIsFetchedWhenTheWholeListSaysItIsLoading() {
+        wholeListLoads = true
+        fetchesEveryPage()
+    }
+
+    private fun fetchesEveryPage() {
         pageArrives()
         assertEquals(CarStart.Loading, start)
         pageArrives()
@@ -87,7 +98,15 @@ class CarDrivePagingTest {
     }
 
     @Test
-    fun slowPagesDoNotKeepTheDriverWaiting() {
+    fun slowPagesDoNotKeepTheDriverWaiting() = startsAfterAWhile()
+
+    @Test
+    fun slowPagesDoNotKeepTheDriverWaitingWhenTheWholeListSaysItIsLoading() {
+        wholeListLoads = true
+        startsAfterAWhile()
+    }
+
+    private fun startsAfterAWhile() {
         rule.mainClock.advanceTimeBy(20_000)
         rule.waitForIdle()
         assertEquals("the first page is always waited for", CarStart.Loading, start)

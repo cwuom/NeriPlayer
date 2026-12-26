@@ -49,8 +49,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 /** 第一首已经放起来了，再给几首换着听，不用往下找 */
 private const val AnswerLimit = 6
 
-/** 说的一句话。每说一次都是新的，同样的话再说一遍也重新找 */
-internal class CarVoiceQuestion(val words: String)
+/** 说的一句话。每说一次都是新的，同样的话再说一遍也重新找。[request] 用来认出后来有没有点别的 */
+internal class CarVoiceQuestion(val words: String, val request: Int)
 
 @Immutable
 internal data class CarVoiceAnswer(val songs: List<SongItem> = emptyList(), val searching: Boolean = false, val failed: Boolean = false)
@@ -72,7 +72,8 @@ internal fun rememberCarVoiceAnswer(question: CarVoiceQuestion, find: (Context, 
     LaunchedEffect(question, answer.songs.isNotEmpty()) {
         if (played || answer.songs.isEmpty()) return@LaunchedEffect
         played = true
-        screen.play(answer.songs, 0)
+        // 还在找的时候按了随机播放，就只列出来，不换掉正在放的
+        if (question.request == screen.playRequest) screen.play(answer.songs, 0)
     }
     return answer
 }

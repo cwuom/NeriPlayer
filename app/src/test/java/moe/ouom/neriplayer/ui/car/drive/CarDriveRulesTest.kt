@@ -78,7 +78,14 @@ class CarDriveRulesTest {
         assertEquals("nothing to show on the first page", CarStart.Loading, start(BigCollectionContent(), morePages = true))
     }
 
-    private fun start(content: BigCollectionContent, morePages: Boolean = false) = carStartOf(content, morePages)
+    @Test
+    fun `after a long wait the songs that are there start`() {
+        assertEquals("the platform still says it is loading", CarStart.Ready, start(BigCollectionContent(songs(2), loading = true, total = 5), late = true))
+        assertEquals(CarStart.Ready, start(BigCollectionContent(songs(2)), morePages = true, late = true))
+        assertEquals("nothing to play yet", CarStart.Loading, start(BigCollectionContent(loading = true), late = true))
+    }
+
+    private fun start(content: BigCollectionContent, morePages: Boolean = false, late: Boolean = false) = carStartOf(content, morePages, late)
 
     @Test
     fun `speech is looked up in the first source that can search`() {

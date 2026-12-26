@@ -49,6 +49,11 @@ class CarAppReturnTest {
 
     private fun button(label: Int) = rule.onNodeWithContentDescription(rule.activity.getString(label))
 
+    private fun press(label: Int) {
+        button(label).performClick()
+        rule.waitForIdle()
+    }
+
     @Test
     fun leavingDrivingModeGoesBackToTheQueue() {
         val nowPlaying = mock(AppNowPlayingState::class.java)
@@ -62,15 +67,16 @@ class CarAppReturnTest {
         )
         rule.setContent { CarApp(state, shortcuts = {}, dialogs = {}) }
         button(CoreCommonR.string.action_back).assertDoesNotExist()
-        button(CoreCommonR.string.playlist_queue).performClick()
-        rule.waitForIdle()
+        press(CoreCommonR.string.playlist_queue)
         button(CoreCommonR.string.action_back).assertExists()
 
-        button(AppR.string.car_drive).performClick()
-        rule.waitForIdle()
+        press(AppR.string.car_drive)
         button(CoreCommonR.string.playlist_queue).assertDoesNotExist()
         rule.onNodeWithText(rule.activity.getString(AppR.string.car_drive_leave)).performClick()
         rule.waitForIdle()
+        // 再按一次队列按钮就收起来，说明开着的正是队列；开着的是歌词的话会换成队列，返回键还在
         button(CoreCommonR.string.action_back).assertExists()
+        press(CoreCommonR.string.playlist_queue)
+        button(CoreCommonR.string.action_back).assertDoesNotExist()
     }
 }

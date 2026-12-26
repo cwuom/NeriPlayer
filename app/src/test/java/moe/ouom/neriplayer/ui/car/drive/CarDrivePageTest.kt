@@ -4,29 +4,37 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.IntSize
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
+import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
+import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
 import moe.ouom.neriplayer.ui.bigscreen.home.BigQuickPlay
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.car.CarTestEnvironment
 import moe.ouom.neriplayer.ui.car.CarTestScreen
 import moe.ouom.neriplayer.ui.car.carSong
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -37,10 +45,17 @@ class CarDrivePageTest {
 
     private val environment = CarTestEnvironment()
     private val songs = listOf(carSong(1), carSong(2))
+
+    /** 随机播放用的，只有一首，第几首就是确定的 */
+    private val others = listOf(carSong(3))
     private val album = BigLibraryItem(BigCollection.Songs("album", "First album", songs), null)
     private val empty = BigLibraryItem(BigCollection.Songs("empty", "Empty album", emptyList()), null)
 
     private fun text(id: Int) = rule.activity.getString(id)
+
+    /** 播放器是所有测试共用的，随机播放开着的话别的测试不知道从第几首开始 */
+    @After
+    fun turnShuffleOff() = PlayerManager.setShuffle(false)
 
     private fun settle(millis: Long = 1_000) {
         rule.waitForIdle()
@@ -67,12 +82,54 @@ class CarDrivePageTest {
         verifyNoInteractions(environment.playback)
     }
 
-    private fun showTiles() = rule.setContent {
+    private fun showTiles(starting: CarStarting = CarStarting(environment.screen)) = rule.setContent {
         CarTestScreen(IntSize(960, 540), environment) {
-            val starting = remember { CarStarting() }
             starting.Load()
-            CarDriveTiles({}, BigQuickPlay(AppR.string.tv_shuffle_local, songs), listOf(album, empty), starting, showEmpty = false)
+            CarDriveTiles({}, BigQuickPlay(AppR.string.tv_shuffle_local, others), listOf(album, empty), starting, showEmpty = false)
         }
+    }
+
+    /** 歌单还在取的时候按了随机播放，取完以后不能把随机播放的歌换掉 */
+    @Test
+    fun aSlowListDoesNotReplaceWhatWasChosenLater() {
+        var arrived by mutableStateOf(false)
+        val starting = CarStarting(environment.screen) {
+            BigCollectionSource(if (arrived) BigCollectionContent(songs) else BigCollectionContent(loading = true))
+        }
+        showTiles(starting)
+        rule.onNodeWithText("First album").performClick()
+        settle()
+        assertTrue(starting.busy(album))
+        rule.onNodeWithText(text(AppR.string.tv_shuffle_local)).performClick()
+        settle()
+        assertFalse(starting.busy(album))
+        verify(environment.playback).playSongsAndOpenNowPlaying(others, 0, null)
+        rule.runOnIdle { arrived = true }
+        settle(3_000)
+        verifyNoMoreInteractions(environment.playback)
+
+        PlayerManager.setShuffle(false)
+        rule.onNodeWithText("First album").performClick()
+        settle()
+        verify(environment.playback).playSongsAndOpenNowPlaying(songs, 0, null)
+    }
+
+    /** 等着的时候又点一次同一个歌单，不从头取，也不会放两遍 */
+    @Test
+    fun tappingAWaitingListAgainKeepsWaiting() {
+        var arrived by mutableStateOf(false)
+        val starting = CarStarting(environment.screen) {
+            BigCollectionSource(if (arrived) BigCollectionContent(songs) else BigCollectionContent(loading = true))
+        }
+        showTiles(starting)
+        repeat(2) {
+            rule.onNodeWithText("First album").performClick()
+            settle()
+        }
+        assertTrue(starting.busy(album))
+        rule.runOnIdle { arrived = true }
+        settle()
+        verify(environment.playback, times(1)).playSongsAndOpenNowPlaying(songs, 0, null)
     }
 
     @Test
@@ -89,7 +146,7 @@ class CarDrivePageTest {
     /** 说一句话只自己放一次，再说一遍同样的话才重新放 */
     @Test
     fun spokenWordsPlayTheFirstMatchOnce() {
-        var question by mutableStateOf(CarVoiceQuestion("song"))
+        var question by mutableStateOf(ask("song"))
         var answer = CarVoiceAnswer()
         rule.setContent {
             CarTestScreen(IntSize(960, 540), environment) { answer = rememberCarVoiceAnswer(question) { _, words -> if (words == "song") songs else emptyList() } }
@@ -97,16 +154,40 @@ class CarDrivePageTest {
         rule.waitUntil(5_000) { answer.songs == songs }
         settle()
         verify(environment.playback, times(1)).playSongsAndOpenNowPlaying(songs, 0, null)
-        rule.runOnIdle { question = CarVoiceQuestion("song") }
+        rule.runOnIdle { question = ask("song") }
         rule.waitUntil(5_000) { answer.songs == songs }
         settle()
         verify(environment.playback, times(2)).playSongsAndOpenNowPlaying(songs, 0, null)
     }
 
+    /** 语音还在找的时候按了随机播放，找到的只列出来 */
+    @Test
+    fun aSlowAnswerDoesNotReplaceWhatWasChosenLater() {
+        val found = CountDownLatch(1)
+        val question = ask("song")
+        var answer = CarVoiceAnswer()
+        rule.setContent {
+            CarTestScreen(IntSize(960, 540), environment) {
+                answer = rememberCarVoiceAnswer(question) { _, _ ->
+                    found.await(10, TimeUnit.SECONDS)
+                    songs
+                }
+            }
+        }
+        rule.runOnIdle { environment.screen.play(others, 0) }
+        found.countDown()
+        rule.waitUntil(5_000) { answer.songs == songs }
+        settle()
+        verify(environment.playback).playSongsAndOpenNowPlaying(others, 0, null)
+        verifyNoMoreInteractions(environment.playback)
+    }
+
+    private fun ask(words: String) = CarVoiceQuestion(words, environment.screen.requestPlay())
+
     @Test
     fun nothingIsSearchedOnlineWhileOffline() {
         environment.screen.offlineMode = true
-        val question = CarVoiceQuestion("x")
+        val question = ask("x")
         var answer = CarVoiceAnswer(searching = true)
         rule.setContent { CarTestScreen(IntSize(960, 540), environment) { answer = rememberCarVoiceAnswer(question) { _, _ -> emptyList() } } }
         rule.waitUntil(5_000) { !answer.searching }
