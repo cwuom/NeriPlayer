@@ -97,7 +97,8 @@ internal class AppUpdateManager(
         checkGeneration.incrementAndGet()
         checkJob?.cancel()
         val current = state.value
-        if (!current.isBusy || current is AppUpdateState.Checking) mutableState.value = AppUpdateState.Idle else outdated = current.candidate
+        current.candidate?.let { outdated = it }
+        if (!current.isBusy || current is AppUpdateState.Checking) mutableState.value = AppUpdateState.Idle
     }
 
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
@@ -134,6 +135,8 @@ internal class AppUpdateManager(
         downloadJob = scope.launch {
             val settings = preferences.first()
             val installed = withContext(io) { installedApk() }
+            // 刚点下载就换了通道
+            if (candidate.current() == null) return@launch
             NPLogger.i(
                 TAG,
                 "开始下载更新: version=${candidate.version}, channel=${candidate.channel}, apk=${candidate.apk.name}, size=${candidate.apk.size}, " +

@@ -157,6 +157,16 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `a download whose result is discarded before it begins does not start`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        manager.discardResult()
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+        assertTrue(installer.installed.isEmpty())
+    }
+
+    @Test
     fun `an install that stops after its result was discarded is not offered again`() = runTest {
         val manager = availableManager()
         packages.gate = CompletableDeferred()
