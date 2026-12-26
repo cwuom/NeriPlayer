@@ -18,6 +18,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -86,6 +87,8 @@ class NeteaseYdDeviceTokenProvider internal constructor(
     private suspend fun openTokenPage(page: TokenPage): Boolean = withContext(Dispatchers.Main) {
         // 没有可用的 WebView 提供方或提供方正在更新时构造会抛出运行时异常，令牌直接降级为空
         try {
+            // 旧版 WebView 装不了代理时仍照原来的方式加载，令牌拿不到只会让登录更容易被风控
+            WebViewNetworkRoute.awaitCurrent(context)
             page.webView = buildTokenWebView(page)
             true
         } catch (error: RuntimeException) {

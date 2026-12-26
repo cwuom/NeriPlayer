@@ -38,9 +38,9 @@ import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
  */
 
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasEffectiveAuth
-import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteaseYdDeviceTokenProvider
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
@@ -85,6 +85,7 @@ import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstr
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.AppVisibility
 import moe.ouom.neriplayer.core.mod.builtInPlatforms
 import moe.ouom.neriplayer.core.mod.isVpnActive
 import moe.ouom.neriplayer.core.mod.source.ModCommentRepository
@@ -269,26 +270,6 @@ internal fun warmYouTubePlaybackIfEnabled(
     }
 }
 
-private data class YouTubeAuthWarmBootstrapKey(
-    val hasEffectiveAuth: Boolean,
-    val authorization: String,
-    val xGoogAuthUser: String,
-    val origin: String,
-    val userAgent: String,
-)
-
-private fun moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle.toWarmBootstrapKey():
-    YouTubeAuthWarmBootstrapKey {
-    val normalized = normalized()
-    return YouTubeAuthWarmBootstrapKey(
-        hasEffectiveAuth = normalized.hasEffectiveAuth(),
-        authorization = normalized.authorization,
-        xGoogAuthUser = normalized.xGoogAuthUser,
-        origin = normalized.origin,
-        userAgent = normalized.userAgent
-    )
-}
-
 /** 同步启动缓存时重读基础设置和启动页，避免延迟的旧发射覆盖新选择 */
 internal suspend fun persistStartupSettingsSnapshots(context: Context, preferences: Preferences) {
     synchronizeBootstrapSettingsSnapshot(context)
@@ -330,6 +311,7 @@ object AppContainer {
     val neteaseCookieRepo by lazy { NeteaseCookieRepository(application) }
     val biliCookieRepo by lazy { BiliCookieRepository(application) }
     val youtubeAuthRepo by lazy { YouTubeAuthRepository(application) }
+    internal val youTubeWarmUp = YouTubeWarmUp()
     internal val youtubeAuthAutoRefreshManager by lazy {
         YouTubeAuthAutoRefreshManager(
             httpClientProvider = { sharedOkHttpClient },
@@ -770,7 +752,7 @@ object AppContainer {
         scope.launch { serverFavoriteSync.observe() }
         startYouTubeAuthObserver()
         startSettingsObserver()
-        warmYouTubePlaybackOnAppStart()
+        warmYouTubePlaybackWhenNeeded()
     }
 
     private fun warmLocalPlaylistRepository() {
@@ -818,7 +800,6 @@ object AppContainer {
     private fun primeProxySetting() {
         val initialBootstrapSettings = readBootstrapSettingsSnapshotSync(application)
         networkRoute = initialBootstrapSettings.networkRoute().also(NetworkRoute::install)
-        WebViewNetworkRoute.refresh(scope, application)
         YouTubeFeatureGate.update(initialBootstrapSettings.youtubeEnabled)
         ManagedDownloadStorage.primeSettings(
             directoryUri = initialBootstrapSettings.downloadDirectoryUri,
@@ -860,7 +841,7 @@ object AppContainer {
     private fun startYouTubeAuthObserver() = scope.launch {
         youtubeAuthRepo.authFlow
             .drop(1)
-            .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
+            .distinctUntilChangedBy { bundle -> bundle.toWarmUpKey() }
             .onEach { bundle ->
                 NPLogger.i("AppContainer", "YouTube auth changed: featureEnabled=${YouTubeFeatureGate.isEnabled()}, cookies=${bundle.cookies.size}")
                 if (!YouTubeFeatureGate.isEnabled()) {
@@ -957,6 +938,23 @@ object AppContainer {
                 }
             }
             .launchIn(scope)
+    }
+
+    /** 内存小的设备留到真正播放时再做 */
+    private fun warmYouTubePlaybackWhenNeeded() {
+        if (application.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true) return
+        val appVisible = AppVisibility(application).visible
+        scope.launch {
+            youTubeWarmUp.awaitNeeded(
+                settingsRepo.disclaimerAcceptedFlow,
+                settingsRepo.startupOnboardingCompletedFlow,
+                appVisible,
+                combine(settingsRepo.internationalizationEnabledFlow, youtubeAuthRepo.authFlow) { international, auth ->
+                    international || auth.hasEffectiveAuth()
+                }
+            )
+            warmYouTubePlaybackOnAppStart()
+        }
     }
 
     internal fun warmYouTubePlaybackOnAppStart(
