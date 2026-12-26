@@ -62,6 +62,14 @@ class LyricSongMatcherTest {
     }
 
     @Test
+    fun `a title with an ampersand matches itself`() {
+        val both = LyricSongMatcher(listOf(LyricSongCandidate("Boat & Tide", "Somebody", lines = listOf("漂过清晨"))), words)
+
+        assertTrue(both.match(song("Boat & Tide", "Somebody"))!!.sameSong)
+        assertTrue(both.match(song("Boat and Tide (Live)", "Somebody"))!!.sameSong)
+    }
+
+    @Test
     fun `another song with the same title does not borrow the line`() {
         val other = LyricSongCandidate("纸船", "别人", 9L, listOf("夜里的海"))
         val both = LyricSongMatcher(listOf(proven, other), words)

@@ -97,4 +97,5 @@ private fun provenLinesIn(found: List<Pair<LyricSongCandidate, LyricExcerpt?>>):
 
 private fun titleKeyOf(song: LyricSongCandidate): String = compactKey(importTitleCore(song.title))
 
-private fun compactKey(text: String): String = lyricSearchKey(text).replace(" ", "")
+/** [importTitleCore] 把 & 写成 and，没有经过它的名字也要一样，否则 Rock & Roll 对不上自己 */
+private fun compactKey(text: String): String = lyricSearchKey(text.replace("&", " and ").replace("＆", " and ")).replace(" ", "")

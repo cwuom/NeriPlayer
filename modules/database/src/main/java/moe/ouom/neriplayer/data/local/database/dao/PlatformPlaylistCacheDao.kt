@@ -55,8 +55,8 @@ interface PlatformPlaylistCacheDao {
     @Query("$FIND_TRACKS AND track.item_id IN (:itemIds) $LATEST_PLAYLIST_ONLY")
     suspend fun findTracksById(platform: String, itemIds: List<Long>): List<PlatformPlaylistCacheFoundTrack>
 
-    /** 按歌名找缓存歌单里的歌 */
-    @Query("$FIND_TRACKS AND track.name IN (:names) $LATEST_PLAYLIST_ONLY")
+    /** 按歌名找缓存歌单里的歌，英文不分大小写 */
+    @Query("$FIND_TRACKS AND track.name COLLATE NOCASE IN (:names) $LATEST_PLAYLIST_ONLY")
     suspend fun findTracksByName(platform: String, names: List<String>): List<PlatformPlaylistCacheFoundTrack>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)

@@ -22,7 +22,7 @@ class PlatformPlaylistCacheDaoTest {
         try {
             val store = PlatformPlaylistCacheRoomStore(database)
             store.replace(playlist("old", savedAt = 100L, 1L to "纸船", 2L to "灯塔"))
-            store.replace(playlist("new", savedAt = 300L, 3L to "风筝", 1L to "纸船"))
+            store.replace(playlist("new", savedAt = 300L, 3L to "Kite", 1L to "纸船"))
             store.replace(playlist("middle", savedAt = 200L, 1L to "纸船"))
             store.replace(playlist("radar", savedAt = 400L, 1L to "纸船", 9L to "别人的推荐").copy(signatureSecondary = "account"))
             store.replace(playlist("video", savedAt = 500L, 1L to "纸船").copy(platform = "bili_favorite"))
@@ -35,6 +35,7 @@ class PlatformPlaylistCacheDaoTest {
                 find(listOf(1L, 2L, 9L), emptyList())
             )
             assertEquals(listOf(Triple(1L, "纸船", "new")), find(emptyList(), listOf("纸船", "别人的推荐")))
+            assertEquals(listOf(Triple(3L, "Kite", "new")), find(emptyList(), listOf("KITE")))
             assertEquals(emptyList<Any>(), find(emptyList(), emptyList()))
         } finally {
             database.close()
