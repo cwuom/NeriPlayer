@@ -188,6 +188,8 @@ import moe.ouom.neriplayer.ui.screen.safemode.safeModeReason
 import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
 import moe.ouom.neriplayer.util.platform.AppInterface
+import moe.ouom.neriplayer.util.platform.DeviceInterface
+import moe.ouom.neriplayer.util.platform.InterfaceChoice
 import moe.ouom.neriplayer.util.platform.rememberAppInterface
 import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
@@ -409,6 +411,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         enableNeriEdgeToEdge()
         applyNavigationBarVisibility()
         observeTabletNavigationBarPreference()
+        observeInterfaceChoice()
         observeImeDismissal()
         window.applyMainWindowBackground(
             StartupThemeResolver.resolveSnapshotUseDark(
@@ -1368,11 +1371,18 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             policyOrientation = nowPlayingOrientationState.requestedOrientation(
                 orientationPolicySmallestWidthDp(),
                 resources.configuration.uiMode,
-                isLandscapeDevice()
+                isLandscapeDevice(),
+                // 安全模式的页面只有手机那一套，不跟着横过来
+                if (safeModeActive) InterfaceChoice.Auto else DeviceInterface.chosen(this)
             ),
             temporaryOrientation = temporaryOrientation
         )
         if (requestedOrientation != orientation) requestedOrientation = orientation
+    }
+
+    /** 换界面时马上跟着转屏，换回手机界面时恢复竖屏 */
+    private fun observeInterfaceChoice() {
+        lifecycleScope.launch { DeviceInterface.choice(this@MainActivity).collect { applyNowPlayingOrientation() } }
     }
 
     private fun observeTabletNavigationBarPreference() {
