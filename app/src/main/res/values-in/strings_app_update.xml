@@ -60,7 +60,7 @@
     <string name="app_update_error_clock">Koneksi aman gagal. Periksa tanggal dan waktu perangkat.</string>
     <string name="app_update_action_use_proxy">Gunakan proksi GitHub</string>
     <string name="github_proxy_consent_title">Gunakan proksi GitHub?</string>
-    <string name="github_proxy_consent_use">Selama ini aktif, unduhan melewati proksi lebih dulu. Ini untuk jaringan yang tidak bisa menjangkau GitHub, dan hanya dipakai untuk update aplikasi serta file yang dibutuhkan karaoke dan lirik per kata.</string>
+    <string name="github_proxy_consent_use">Selama ini aktif, unduhan melewati proksi lebih dulu, lalu langsung ke GitHub jika gagal. Ini untuk jaringan yang tidak bisa menjangkau GitHub, dan hanya dipakai untuk update aplikasi serta file yang dibutuhkan karaoke dan lirik per kata.</string>
     <string name="github_proxy_consent_third_party">Proksi dikelola pihak ketiga, bukan NeriPlayer: %1$s. Mereka dapat melihat alamat IP dan file yang kamu unduh.</string>
     <string name="github_proxy_consent_signature">Android hanya memasang update yang ditandatangani dengan kunci yang sama seperti aplikasi saat ini. File karaoke dan lirik hanya dipakai jika cocok dengan checksum resmi.</string>
     <string name="github_proxy_consent_confirm">Aktifkan</string>

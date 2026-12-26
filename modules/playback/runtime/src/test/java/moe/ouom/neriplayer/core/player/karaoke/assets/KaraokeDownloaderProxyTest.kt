@@ -175,6 +175,26 @@ class KaraokeDownloaderProxyTest {
     }
 
     @Test
+    fun `a proxy turned off and on again is used again`() {
+        proxies.value = listOf(proxy("a"))
+        answers["a"] = { halfThenStall() }
+        answers[GITHUB] = {
+            answers["a"] = ::weightsFrom
+            proxies.value = listOf(proxy("a"))
+            MockResponse(code = 503)
+        }
+
+        runBlocking {
+            withTimeout(20_000) {
+                downloader.download(url("m.pte"), remote, part) { if (requests.size == 1 && it > 0L) proxies.value = emptyList() }
+            }
+        }
+
+        assertArrayEquals(weights, part.readBytes())
+        assertEquals(listOf("a", GITHUB, "a"), requests.map { it.substringBefore(' ') })
+    }
+
+    @Test
     fun `changing the proxy in the middle continues through the new one`() {
         proxies.value = listOf(proxy("a"))
         answers["a"] = { halfThenStall() }

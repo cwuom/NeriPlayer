@@ -298,7 +298,7 @@ private fun KaraokeInstallControls(state: KaraokeUiState, actions: KaraokeModelA
             KaraokeInstallState.Importing -> KaraokeImportProgress()
             else -> KaraokeInstallChoices(state, actions)
         }
-        KaraokeProxyOffer(install, onEnabled = actions.onDownload)
+        KaraokeProxyOffer(offered = install.cannotReachGitHub, onEnabled = actions.onDownload)
     }
 }
 
@@ -328,11 +328,14 @@ private fun KaraokeInstallChoices(state: KaraokeUiState, actions: KaraokeModelAc
     }
 }
 
+internal val KaraokeInstallState.cannotReachGitHub: Boolean
+    get() = this == KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)
+
 /** 连不上 GitHub 时可以改用第三方代理，开启以后接着下载 */
 @Composable
-internal fun KaraokeProxyOffer(install: KaraokeInstallState, onEnabled: () -> Unit) {
+internal fun KaraokeProxyOffer(offered: Boolean, onEnabled: () -> Unit) {
     GitHubProxyOffer(onEnabled) { ask ->
-        if (ask != null && install == KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)) {
+        if (ask != null && offered) {
             TextButton(onClick = ask, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(AppR.string.app_update_action_use_proxy))
             }

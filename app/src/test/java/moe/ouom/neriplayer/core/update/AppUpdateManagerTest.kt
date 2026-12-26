@@ -519,6 +519,19 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `the question after a manual check leaves the automatic interval alone`() = runTest {
+        feed = { throw IOException("reset") }
+        val manager = manager()
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.claimProxyOffer())
+
+        manager.onProxyOfferShown()
+
+        assertEquals(0L, memory.lastCheck)
+    }
+
+    @Test
     fun `an earlier failure is not offered as if it came from startup`() = runTest {
         feed = { throw IOException("reset") }
         val manager = manager()

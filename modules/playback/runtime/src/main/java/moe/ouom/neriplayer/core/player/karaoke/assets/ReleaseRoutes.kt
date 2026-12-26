@@ -38,7 +38,8 @@ internal class ReleaseRoutes(private val proxies: Flow<List<GitHubProxy>>) {
                     continue
                 }
                 NPLogger.w(TAG, "proxy failed: host=${proxy.host}, reason=${error.failure}")
-                failed += proxy
+                // 用户自己关掉的不算不通，马上又开启时还能接着用
+                if (proxy in proxies.first()) failed += proxy
                 if (working == proxy) working = null
             }
         }

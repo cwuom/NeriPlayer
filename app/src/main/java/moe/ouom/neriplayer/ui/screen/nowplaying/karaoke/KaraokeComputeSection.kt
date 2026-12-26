@@ -39,7 +39,11 @@ internal fun KaraokeComputeSection(state: KaraokeUiState, onSelect: (KaraokeComp
             }
             karaokeOffersNpuDownload(state) -> KaraokeNpuDownload(state, actions.onDownload)
         }
-        KaraokeProxyOffer(install, onEnabled = actions.onDownload)
+        KaraokeProxyOffer(
+            // 改用处理器计算以后不再需要这些文件
+            offered = install.cannotReachGitHub && karaokeOffersNpuDownload(state),
+            onEnabled = actions.onDownload
+        )
     }
 }
 

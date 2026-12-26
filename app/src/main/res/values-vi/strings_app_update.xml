@@ -60,7 +60,7 @@
     <string name="app_update_error_clock">Kết nối bảo mật thất bại. Hãy kiểm tra ngày giờ trên thiết bị.</string>
     <string name="app_update_action_use_proxy">Dùng proxy GitHub</string>
     <string name="github_proxy_consent_title">Dùng proxy GitHub?</string>
-    <string name="github_proxy_consent_use">Khi bật, việc tải xuống sẽ đi qua proxy trước. Tính năng này dành cho mạng không vào được GitHub và chỉ dùng cho bản cập nhật ứng dụng cùng các tệp mà karaoke, lời theo từng từ cần đến.</string>
+    <string name="github_proxy_consent_use">Khi bật, việc tải xuống sẽ đi qua proxy trước, nếu không được thì kết nối thẳng tới GitHub. Tính năng này dành cho mạng không vào được GitHub và chỉ dùng cho bản cập nhật ứng dụng cùng các tệp mà karaoke, lời theo từng từ cần đến.</string>
     <string name="github_proxy_consent_third_party">Proxy do bên thứ ba vận hành, không phải NeriPlayer: %1$s. Họ có thể thấy địa chỉ IP và các tệp bạn tải.</string>
     <string name="github_proxy_consent_signature">Android chỉ cài bản cập nhật được ký bằng cùng khóa với ứng dụng hiện tại. Tệp karaoke và lời bài hát chỉ được dùng khi khớp với mã kiểm tra chính thức.</string>
     <string name="github_proxy_consent_confirm">Bật</string>

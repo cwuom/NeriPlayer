@@ -159,23 +159,27 @@ internal class GitHubAppUpdateSource(
         release: GitHubRelease,
         asset: GitHubReleaseAsset,
         strategy: DeserializationStrategy<T>
-    ): T =
-        access.file(asset.downloadUrl, asset.apiUrl) { endpoint ->
+    ): T {
+        // 发布信息直接来自 GitHub 却没有摘要时，代理给的内容无从核对
+        val allowsProxy = release.relayed || asset.sha256 != null
+        return access.file(asset.downloadUrl, asset.apiUrl, allowsProxy) { endpoint ->
             val body = execute(endpoint, endpoint.request(userAgent).build()) { response ->
                 // 滚动发布替换文件后旧地址会 404：是发布信息过期了，不是网络不通
                 if (response.code == 404) throw AppUpdateException(AppUpdateError.InvalidMetadata, "${asset.name} is no longer published")
                 readBody(response)
             }
             // 滚动发布的文件会被替换，代理缓存里的旧文件也会在这里被挡下
-            if (endpoint.isProxied && !asset.matches(body, acceptsMissingDigest = release.relayed)) {
+            if (endpoint.isProxied && !asset.matches(body)) {
                 throw AppUpdateException(AppUpdateError.Verification, "${asset.name} does not match its digest")
             }
             decode(body, strategy)
         }
+    }
 
-    /** 发布信息直接来自 GitHub 却没有摘要时，代理给的内容无从核对，只能去 GitHub 取 */
-    private fun GitHubReleaseAsset.matches(body: String, acceptsMissingDigest: Boolean): Boolean {
-        val expected = digest?.removePrefix(SHA256_PREFIX)?.takeIf { it != digest } ?: return acceptsMissingDigest
+    private val GitHubReleaseAsset.sha256: String? get() = digest?.removePrefix(SHA256_PREFIX)?.takeIf { it != digest }
+
+    private fun GitHubReleaseAsset.matches(body: String): Boolean {
+        val expected = sha256 ?: return true
         return body.encodeUtf8().sha256().hex().equals(expected, ignoreCase = true)
     }
 

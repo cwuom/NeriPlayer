@@ -17,9 +17,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeNpuState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -27,9 +29,12 @@ import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeComputeSection
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeModelActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeNpuActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeProxyOffer
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeSetupContent
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.cannotReachGitHub
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -118,7 +123,7 @@ class GitHubProxyOfferTest {
         var install by mutableStateOf<KaraokeInstallState>(KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK))
         var actions by mutableStateOf(listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY))
         setContent {
-            KaraokeProxyOffer(install) { calls += "karaoke" }
+            KaraokeProxyOffer(install.cannotReachGitHub) { calls += "karaoke" }
             WordAlignmentActions(actions) { calls += "lyrics" }
         }
         listOf("karaoke", "lyrics").forEachIndexed { index, expected ->
@@ -139,6 +144,20 @@ class GitHubProxyOfferTest {
                 actions = listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY)
             }
         }
+    }
+
+    @Test
+    fun `the button for the NPU version goes away after switching to the CPU`() {
+        val npu = KaraokeNpuState(
+            supported = true, offered = true, install = KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)
+        )
+        var state by mutableStateOf(KaraokeUiState(install = KaraokeInstallState.Installed, npu = npu))
+        setContent { KaraokeComputeSection(state, {}, KaraokeNpuActions({ calls += "npu" }, {}, {})) }
+        waitForButton()
+
+        composeRule.runOnIdle { state = state.copy(settings = state.settings.copy(compute = KaraokeCompute.CPU)) }
+        composeRule.waitForIdle()
+        assertFalse(isButtonShown())
     }
 
     @Test

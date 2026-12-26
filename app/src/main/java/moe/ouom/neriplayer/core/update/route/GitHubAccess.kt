@@ -55,13 +55,20 @@ internal class GitHubAccess(
         }
     }
 
-    suspend fun <T> file(url: String, apiUrl: String?, request: suspend (GitHubEndpoint) -> T): T {
+    /** 代理给的内容无从核对时 [allowsProxy] 为假，只从 GitHub 取 */
+    suspend fun <T> file(
+        url: String,
+        apiUrl: String?,
+        allowsProxy: Boolean = true,
+        request: suspend (GitHubEndpoint) -> T
+    ): T {
         val page = url.toHttpUrlOrNull() ?: throw AppUpdateException(AppUpdateError.InvalidMetadata, "Invalid file address")
         val direct = listOfNotNull(
             GitHubEndpoint(page),
             apiUrl?.toHttpUrlOrNull()?.let { GitHubEndpoint(it, throughApi = true) }
         )
-        val endpoints = proxies().map { GitHubEndpoint(it.wrap(page), it) } + direct
+        val relayed = if (allowsProxy) proxies().map { GitHubEndpoint(it.wrap(page), it) } else emptyList()
+        val endpoints = relayed + direct
         return firstWorking(endpoints.sortedByDescending { it.url.host == workingHost }, trustsMissing = false) { endpoint ->
             request(endpoint).also { workingHost = endpoint.url.host }
         }

@@ -222,6 +222,11 @@ class GitHubAppUpdateSourceTest {
         )
 
         assertEquals(1_795_851_152_393L, source(proxied = true).fetch(AppUpdateChannel.Release).metadata.buildTimestamp)
+
+        // GitHub 的文件地址也不通时是网络问题，不能说成校验失败
+        routes = routes + ("/assets/build-metadata.json" to MockResponse(code = 502))
+        assertError(AppUpdateError.Network, AppUpdateChannel.Release, proxied = true)
+        assertTrue(requests.none { it.url.encodedPath.startsWith("/proxy/") })
     }
 
     private suspend fun assertError(expected: AppUpdateError, channel: AppUpdateChannel, proxied: Boolean = false) {

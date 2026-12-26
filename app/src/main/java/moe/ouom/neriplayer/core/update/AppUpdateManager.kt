@@ -103,6 +103,10 @@ internal class AppUpdateManager(
     private var downloadJob: Job? = null
     private var offeredFailure: AppUpdateState.Failed? = null
 
+    // 启动检查要提议代理时，等提示真正显示出来再记检查时间
+    @Volatile
+    private var unseenCheckAt: Long? = null
+
     // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
     private val checkGeneration = AtomicInteger()
 
@@ -169,7 +173,8 @@ internal class AppUpdateManager(
         val outcome = runCheck() ?: return StartupUpdateCheck()
         val failed = outcome as? AppUpdateState.Failed
         val offersProxy = failed != null && isProxyWorthOffering(failed)
-        // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔；要提议代理时等显示出来再算
+        unseenCheckAt = now.takeIf { offersProxy }
+        // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
         if (!offersProxy && (failed?.error !in CONNECTION_ERRORS || network.isConfirmed())) rememberCheckedAt(now)
         return StartupUpdateCheck(
             candidate = outcome.candidate.takeUnlessSkipped(),
@@ -192,7 +197,8 @@ internal class AppUpdateManager(
     /** 启动时只主动提议一次代理。真正显示出来才算，之前应用就退到后台的话下次再提 */
     suspend fun onProxyOfferShown() {
         memory.setGitHubProxyOffered()
-        rememberCheckedAt(clock())
+        unseenCheckAt?.let { rememberCheckedAt(it) }
+        unseenCheckAt = null
     }
 
     /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
