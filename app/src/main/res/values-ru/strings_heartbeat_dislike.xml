@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Для треков и исполнителей, отмеченных с этого момента</string>
     <string name="heartbeat_dislike_template_permanent">Блокировать навсегда</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Трек или исполнитель</string>
+    <string name="heartbeat_dislike_search_hint">Трек или артист</string>
     <string name="heartbeat_dislike_sort">Сортировка</string>
     <string name="heartbeat_dislike_sort_recent">Сначала новые</string>
     <string name="heartbeat_dislike_sort_oldest">Сначала старые</string>

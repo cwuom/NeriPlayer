@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Vale para músicas e artistas marcados a partir de agora</string>
     <string name="heartbeat_dislike_template_permanent">Bloquear para sempre</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Buscar músicas ou artistas</string>
+    <string name="heartbeat_dislike_search_hint">Música ou artista</string>
     <string name="heartbeat_dislike_sort">Ordenar</string>
     <string name="heartbeat_dislike_sort_recent">Mais novos primeiro</string>
     <string name="heartbeat_dislike_sort_oldest">Mais antigos primeiro</string>

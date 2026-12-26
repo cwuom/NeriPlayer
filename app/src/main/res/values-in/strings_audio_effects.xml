@@ -32,7 +32,7 @@
     <string name="audio_effects_preset_tab_style">Genre</string>
     <string name="audio_effects_preset_tab_tone">Nada</string>
     <string name="audio_effects_preset_tab_scene">Suasana</string>
-    <string name="audio_effects_preset_tab_device">Perangkat</string>
+    <string name="audio_effects_preset_tab_device">Output</string>
     <string name="audio_effects_preset_tab_mine">Milik saya</string>
     <string name="audio_effects_current_preset">Saat ini: %1$s</string>
     <string name="audio_effects_preset_custom">Kustom</string>

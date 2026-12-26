@@ -82,10 +82,10 @@ internal fun FloatingLyricsSliderListItem(
         headlineContent = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(text = title)
+                Text(text = title, modifier = Modifier.weight(1f))
                 Text(
                     text = valueText,
                     color = MaterialTheme.colorScheme.primary,

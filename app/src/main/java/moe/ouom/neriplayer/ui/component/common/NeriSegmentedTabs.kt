@@ -13,6 +13,7 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
@@ -89,9 +90,8 @@ private fun Modifier.shrinkToFit(widest: Dp): Modifier = layout { measurable, co
         return@layout layout(placeable.width, placeable.height) { placeable.place(0, 0) }
     }
     val scale = segmentedLabelScale(widest, constraints.maxWidth.toDp())
-    val placeable = measurable.measure(
-        constraints.copy(minWidth = 0, minHeight = 0, maxWidth = (constraints.maxWidth / scale).toInt())
-    )
+    // 按钮会按缩小后的高度限制标签，照着量会切掉字的下半截
+    val placeable = measurable.measure(Constraints(maxWidth = (constraints.maxWidth / scale).toInt()))
     layout((placeable.width * scale).roundToInt(), (placeable.height * scale).roundToInt()) {
         placeable.placeWithLayer(0, 0) {
             scaleX = scale

@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Se aplica a lo que marques desde ahora</string>
     <string name="heartbeat_dislike_template_permanent">Bloquear para siempre</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Buscar canciones o artistas</string>
+    <string name="heartbeat_dislike_search_hint">Canción o artista</string>
     <string name="heartbeat_dislike_sort">Ordenar</string>
     <string name="heartbeat_dislike_sort_recent">Más nuevos primero</string>
     <string name="heartbeat_dislike_sort_oldest">Más antiguos primero</string>
