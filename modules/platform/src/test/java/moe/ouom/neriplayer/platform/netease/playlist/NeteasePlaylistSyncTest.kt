@@ -315,6 +315,30 @@ class NeteasePlaylistSyncTest {
     }
 
     @Test
+    fun `a song chosen by the user is added next to another version of it`() = runTest {
+        val client = mock(NeteaseClient::class.java)
+        `when`(client.hasLogin()).thenReturn(true)
+        `when`(client.getSongDetail(listOf(1L))).thenReturn(songDetail(1L, "song"))
+        `when`(client.getSongDetail(listOf(99L))).thenReturn(songDetail(99L, "song"))
+        `when`(client.getPlaylistDetail(91L)).thenReturn("{\"code\":200,\"playlist\":{\"trackIds\":[{\"id\":99}],\"trackCount\":1}}")
+        `when`(client.addSongsToPlaylist(91L, listOf(1L))).thenReturn("{\"code\":200}")
+        val sync = NeteasePlaylistSync(noPause) { it.name }
+
+        val synced = sync.syncSongsToNeteasePlaylist(client, 91L, listOf(song(1L)))
+        assertEquals(1, synced.skippedExisting)
+        verify(client, never()).addSongsToPlaylist(91L, listOf(1L))
+
+        val chosen = sync.syncSongsToNeteasePlaylist(client, 91L, listOf(song(1L)), exactIds = true)
+        assertEquals(1, chosen.added)
+        assertEquals(0, chosen.skippedExisting)
+        verify(client).addSongsToPlaylist(91L, listOf(1L))
+
+        val present = sync.syncSongsToNeteasePlaylist(client, 91L, listOf(song(99L)), exactIds = true)
+        assertEquals(1, present.skippedExisting)
+        verify(client, never()).addSongsToPlaylist(91L, listOf(99L))
+    }
+
+    @Test
     fun `target playlist planning filters unsupported rows before checking login`() = runTest {
         val client = mock(NeteaseClient::class.java)
         val sync = NeteasePlaylistSync(noPause) { it.name }

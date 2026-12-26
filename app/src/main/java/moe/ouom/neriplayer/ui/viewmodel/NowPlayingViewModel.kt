@@ -118,7 +118,7 @@ class NowPlayingViewModel : ViewModel() {
             hasLogin = { AppContainer.neteaseClient.hasLogin() },
             loadPlaylists = { repository.fetchNeteaseRemotePlaylists(AppContainer.neteaseClient) },
             addSong = { playlistId, song ->
-                repository.syncSongsToNeteasePlaylist(AppContainer.neteaseClient, playlistId, listOf(song))
+                repository.syncSongsToNeteasePlaylist(AppContainer.neteaseClient, playlistId, listOf(song), exactIds = true)
             },
             feedback = neteaseCollectionFeedback::show
         )
