@@ -52,6 +52,7 @@
         <item quantity="other">%1$d lagu hasil pindaian diimpor</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Diimpor dari cadangan</string>
+    <string name="playlist_history_action_sync_sources">Menyinkronkan sumber jarak jauh (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Playlist diedit</string>
     <string name="playlist_history_action_undo">Perubahan diurungkan</string>
     <string name="playlist_history_action_undo_named">Diurungkan: %1$s</string>

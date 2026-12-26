@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">외부 소스 자동 동기화</string>
+    <string name="playlist_source_sync_description">선택한 NetEase 재생목록과 Bilibili 즐겨찾기를 이 로컬 재생목록에 자동 동기화합니다. 직접 추가한 곡은 유지됩니다.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Bilibili 즐겨찾기</string>
+    <string name="playlist_source_sync_status_idle">아직 동기화되지 않음</string>
+    <string name="playlist_source_sync_status_success">동기화됨</string>
+    <string name="playlist_source_sync_status_auth_required">로그인 필요</string>
+    <string name="playlist_source_sync_status_incomplete">일부 항목 누락(기존 곡 유지)</string>
+    <string name="playlist_source_sync_status_not_found">소스를 찾을 수 없음</string>
+    <string name="playlist_source_sync_status_network_error">네트워크 오류</string>
+    <string name="playlist_source_sync_status_failed">동기화 실패</string>
+    <string name="playlist_source_sync_offline_notice">오프라인 상태입니다. 네트워크에 연결한 후 다시 시도하세요.</string>
+    <string name="playlist_source_sync_in_progress">이미 동기화가 진행 중입니다</string>
+    <string name="playlist_source_sync_result_failed">%1$d개 소스 동기화 실패(기존 곡 유지)</string>
+    <string name="playlist_source_sync_result_partial">+%1$d / -%2$d (%3$d개 소스 실패)</string>
+    <string name="playlist_source_sync_result_up_to_date">이미 최신 상태입니다</string>
+    <string name="playlist_source_sync_result_updated">동기화 완료: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">연결된 소스 동기화 중…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">%1$d개 소스 확인 중</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d개 소스 동기화 오류</string>
+    <string name="playlist_source_sync_banner_error_subtitle">기존 곡은 안전하게 유지되었습니다. 다시 시도하거나 관리하세요.</string>
+    <string name="playlist_source_sync_retry">다시 시도</string>
+    <string name="playlist_source_sync_manage_short">관리</string>
+    <string name="playlist_source_sync_picker_title">동기화 소스 선택</string>
+    <string name="playlist_source_sync_search_hint">재생목록 또는 폴더 검색</string>
+    <string name="playlist_source_sync_picker_confirm">저장 (%1$d)</string>
+    <string name="playlist_source_sync_login_required">먼저 이 플랫폼에 로그인한 후 선택하세요.</string>
+    <string name="playlist_source_sync_picker_empty">일치하는 항목이 없습니다</string>
+    <string name="playlist_source_sync_add_sources">연결된 소스 편집</string>
+    <string name="playlist_source_sync_syncing">동기화 중…</string>
+    <string name="playlist_source_sync_now">지금 동기화</string>
+    <string name="playlist_source_sync_auto_toggle">자동 동기화</string>
+    <string name="playlist_source_sync_last_synced">마지막 동기화: %1$s</string>
+    <string name="playlist_source_sync_never_synced">동기화 기록 없음</string>
+    <string name="playlist_source_sync_empty_title">연결된 소스가 없습니다</string>
+    <string name="playlist_source_sync_empty_subtitle">NetEase 재생목록과 Bilibili 즐겨찾기를 연결해 이 로컬 재생목록에 함께 동기화하세요.</string>
+    <string name="playlist_source_sync_select_sources">소스 선택</string>
+    <string name="playlist_source_sync_remove_source">연결 해제</string>
+    <string name="playlist_source_sync_remove_title">소스 연결을 해제할까요?</string>
+    <string name="playlist_source_sync_remove_message">"%1$s" 동기화를 중지합니다. 이 소스에서만 동기화된 곡을 유지할지 제거할지 선택하세요.</string>
+    <string name="playlist_source_sync_remove_keep_songs">곡 유지하고 해제</string>
+    <string name="playlist_source_sync_remove_with_songs">곡 제거하고 해제</string>
+    <string name="playlist_source_sync_card_error">동기화 오류</string>
+    <string name="playlist_source_sync_card_badge">자동 동기화 · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="other">이 소스에서 동기화된 %1$d곡을 제거했습니다</item>
+    </plurals>
+</resources>

@@ -52,6 +52,7 @@
         <item quantity="other">스캔한 %1$d곡 가져오기</item>
     </plurals>
     <string name="playlist_history_action_import_backup">백업에서 가져오기</string>
+    <string name="playlist_history_action_sync_sources">원격 소스 동기화 (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">재생목록 편집</string>
     <string name="playlist_history_action_undo">변경 실행취소</string>
     <string name="playlist_history_action_undo_named">실행취소: %1$s</string>

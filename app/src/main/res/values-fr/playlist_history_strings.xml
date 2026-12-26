@@ -60,6 +60,7 @@
         <item quantity="other">%1$d titres analysés importés</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Importé depuis une sauvegarde</string>
+    <string name="playlist_history_action_sync_sources">Sources distantes synchronisées (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Playlist modifiée</string>
     <string name="playlist_history_action_undo">Action annulée</string>
     <string name="playlist_history_action_undo_named">Annulé : %1$s</string>

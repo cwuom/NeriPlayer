@@ -20,6 +20,7 @@ enum class LocalPlaylistHistoryAction {
     SHUFFLE,
     IMPORT_SCAN,
     IMPORT_BACKUP,
+    SYNC_SOURCES,
     EDIT,
     UNDO,
     ROLLBACK

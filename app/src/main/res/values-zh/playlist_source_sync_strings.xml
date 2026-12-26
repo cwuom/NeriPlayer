@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">多源自动同步</string>
+    <string name="playlist_source_sync_description">自动将所选网易云歌单与 B 站收藏夹合并同步到此本地歌单，条目随源增减；手动添加的歌曲会被保留。</string>
+    <string name="playlist_source_sync_platform_netease">网易云音乐</string>
+    <string name="playlist_source_sync_platform_bilibili">B 站收藏夹</string>
+    <string name="playlist_source_sync_status_idle">尚未同步</string>
+    <string name="playlist_source_sync_status_success">已同步</string>
+    <string name="playlist_source_sync_status_auth_required">需要登录或重新授权</string>
+    <string name="playlist_source_sync_status_incomplete">同步不完整（已保留原曲目）</string>
+    <string name="playlist_source_sync_status_not_found">源歌单或收藏夹不可用</string>
+    <string name="playlist_source_sync_status_network_error">网络异常</string>
+    <string name="playlist_source_sync_status_failed">同步失败</string>
+    <string name="playlist_source_sync_offline_notice">当前处于离线模式，联网后可同步远端来源。</string>
+    <string name="playlist_source_sync_in_progress">正在同步中，请稍候</string>
+    <string name="playlist_source_sync_result_failed">%1$d 个来源同步失败，已保留原有歌曲</string>
+    <string name="playlist_source_sync_result_partial">新增 %1$d 首，移除 %2$d 首；%3$d 个来源同步失败</string>
+    <string name="playlist_source_sync_result_up_to_date">已是最新，无需更新</string>
+    <string name="playlist_source_sync_result_updated">同步完成：新增 %1$d 首，移除 %2$d 首</string>
+    <string name="playlist_source_sync_banner_syncing_title">正在同步关联来源…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">正在检查 %1$d 个关联来源的曲目变化</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d 个关联来源同步异常</string>
+    <string name="playlist_source_sync_banner_error_subtitle">已保留原有歌曲，可重试或查看来源状态</string>
+    <string name="playlist_source_sync_retry">重试</string>
+    <string name="playlist_source_sync_manage_short">管理</string>
+    <string name="playlist_source_sync_picker_title">选择同步源</string>
+    <string name="playlist_source_sync_search_hint">搜索歌单或收藏夹</string>
+    <string name="playlist_source_sync_picker_confirm">保存并同步 (%1$d)</string>
+    <string name="playlist_source_sync_login_required">请先登录该平台账号，再选择歌单或收藏夹。</string>
+    <string name="playlist_source_sync_picker_empty">没有找到匹配的歌单或收藏夹</string>
+    <string name="playlist_source_sync_add_sources">编辑同步源</string>
+    <string name="playlist_source_sync_syncing">同步中…</string>
+    <string name="playlist_source_sync_now">立即同步</string>
+    <string name="playlist_source_sync_auto_toggle">自动同步</string>
+    <string name="playlist_source_sync_last_synced">上次同步：%1$s</string>
+    <string name="playlist_source_sync_never_synced">尚未同步</string>
+    <string name="playlist_source_sync_empty_title">还没有绑定同步源</string>
+    <string name="playlist_source_sync_empty_subtitle">选择网易云歌单和 B 站收藏夹，自动合并并跟随源端增减曲目。</string>
+    <string name="playlist_source_sync_select_sources">选择同步源</string>
+    <string name="playlist_source_sync_remove_source">取消关联</string>
+    <string name="playlist_source_sync_remove_title">取消关联同步源？</string>
+    <string name="playlist_source_sync_remove_message">停止同步「%1$s」到此本地歌单。请选择是否保留仅由该来源同步的歌曲。</string>
+    <string name="playlist_source_sync_remove_keep_songs">仅取消同步（保留歌曲）</string>
+    <string name="playlist_source_sync_remove_with_songs">取消同步并移除该源歌曲</string>
+    <string name="playlist_source_sync_card_error">同步异常</string>
+    <string name="playlist_source_sync_card_badge">自动同步 %1$d 个源</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="other">已移除该来源同步的 %1$d 首歌曲</item>
+    </plurals>
+</resources>

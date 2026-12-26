@@ -67,6 +67,7 @@ import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Sync
 import androidx.compose.material3.BottomSheetDefaults
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -129,7 +130,8 @@ internal enum class LocalPlaylistHistoryCategory { PLAYLIST, SONGS, ORDER, IMPOR
 internal fun LocalPlaylistHistoryAction.category(): LocalPlaylistHistoryCategory = when (this) {
     LocalPlaylistHistoryAction.CREATE, LocalPlaylistHistoryAction.DELETE, LocalPlaylistHistoryAction.RENAME ->
         LocalPlaylistHistoryCategory.PLAYLIST
-    LocalPlaylistHistoryAction.ADD_SONGS, LocalPlaylistHistoryAction.REMOVE_SONGS, LocalPlaylistHistoryAction.EDIT ->
+    LocalPlaylistHistoryAction.ADD_SONGS, LocalPlaylistHistoryAction.REMOVE_SONGS,
+    LocalPlaylistHistoryAction.SYNC_SOURCES, LocalPlaylistHistoryAction.EDIT ->
         LocalPlaylistHistoryCategory.SONGS
     LocalPlaylistHistoryAction.REORDER, LocalPlaylistHistoryAction.INSERT,
     LocalPlaylistHistoryAction.APPLY_SORT, LocalPlaylistHistoryAction.SHUFFLE -> LocalPlaylistHistoryCategory.ORDER
@@ -746,6 +748,7 @@ private fun LocalPlaylistHistoryAction.icon(): ImageVector = when (this) {
     LocalPlaylistHistoryAction.SHUFFLE -> Icons.Outlined.Shuffle
     LocalPlaylistHistoryAction.IMPORT_SCAN -> Icons.Outlined.LibraryMusic
     LocalPlaylistHistoryAction.IMPORT_BACKUP -> Icons.Outlined.Restore
+    LocalPlaylistHistoryAction.SYNC_SOURCES -> Icons.Outlined.Sync
     LocalPlaylistHistoryAction.EDIT -> Icons.Outlined.Edit
     LocalPlaylistHistoryAction.UNDO -> Icons.AutoMirrored.Outlined.Undo
     LocalPlaylistHistoryAction.ROLLBACK -> Icons.Outlined.History
@@ -798,6 +801,11 @@ internal fun historyTitle(
         LocalPlaylistHistoryAction.IMPORT_SCAN ->
             resources.getQuantityString(AppR.plurals.playlist_history_action_import_scan, summary.addedCount, summary.addedCount)
         LocalPlaylistHistoryAction.IMPORT_BACKUP -> resources.getString(AppR.string.playlist_history_action_import_backup)
+        LocalPlaylistHistoryAction.SYNC_SOURCES -> resources.getString(
+            AppR.string.playlist_history_action_sync_sources,
+            summary.addedCount,
+            summary.removedCount
+        )
         LocalPlaylistHistoryAction.EDIT -> resources.getString(AppR.string.playlist_history_action_edit)
         // 最初的操作还在记录里时直接说明撤销或重做了什么，被淘汰后才用泛称
         LocalPlaylistHistoryAction.UNDO -> resolveHistoryUndoChain(summary, byId)

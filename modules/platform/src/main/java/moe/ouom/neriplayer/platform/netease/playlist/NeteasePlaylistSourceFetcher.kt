@@ -1,0 +1,475 @@
+package moe.ouom.neriplayer.platform.netease.playlist
+
+import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
+import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import moe.ouom.neriplayer.platform.netease.NeteasePlaylistCacheRepository
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
+import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val TAG = "NeteasePlaylistSourceFetcher"
+private const val NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE = 300
+private const val NETEASE_RECENT_SIGNATURE_LIMIT = 100
+private const val NETEASE_USER_PLAYLIST_PAGE_SIZE = 100
+private const val NETEASE_USER_PLAYLIST_MAX_PAGES = 50
+
+internal interface NeteasePlaylistSourceGateway {
+    fun syncCookiesAndHasLogin(): Boolean
+    suspend fun getCurrentUserId(): Long
+    suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String
+    suspend fun getPlaylistDetail(playlistId: Long): String
+    suspend fun getSongDetail(ids: List<Long>): String
+    fun readCache(playlistId: Long): CachedNeteasePlaylistDetail?
+    fun saveCache(cache: CachedNeteasePlaylistDetail)
+}
+
+internal fun applyNeteaseCookiesAndHasLogin(
+    client: NeteaseClient,
+    cookies: Map<String, String>
+): Boolean {
+    client.setPersistedCookies(cookies)
+    return !cookies["MUSIC_U"].isNullOrBlank()
+}
+
+private class ClientNeteasePlaylistSourceGateway(
+    private val client: NeteaseClient,
+    private val cookieRepo: NeteaseCookieRepository,
+    private val cacheRepo: NeteasePlaylistCacheRepository?
+) : NeteasePlaylistSourceGateway {
+    override fun syncCookiesAndHasLogin(): Boolean = cookieRepo.withCurrentCookies { cookies ->
+        applyNeteaseCookiesAndHasLogin(client, cookies)
+    }
+
+    override suspend fun getCurrentUserId(): Long = client.getCurrentUserId()
+
+    override suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String =
+        client.getUserPlaylists(userId = userId, offset = offset, limit = limit)
+
+    override suspend fun getPlaylistDetail(playlistId: Long): String =
+        client.getPlaylistDetailCancellable(playlistId)
+
+    override suspend fun getSongDetail(ids: List<Long>): String =
+        client.getSongDetailCancellable(ids)
+
+    override fun readCache(playlistId: Long): CachedNeteasePlaylistDetail? = cacheRepo?.read(playlistId)
+
+    override fun saveCache(cache: CachedNeteasePlaylistDetail) {
+        cacheRepo?.saveIfNewer(cache)
+    }
+}
+
+class NeteasePlaylistSourceFetcher internal constructor(
+    private val gateway: NeteasePlaylistSourceGateway
+) {
+    constructor(
+        client: NeteaseClient,
+        cookieRepo: NeteaseCookieRepository,
+        cacheRepo: NeteasePlaylistCacheRepository? = null
+    ) : this(ClientNeteasePlaylistSourceGateway(client, cookieRepo, cacheRepo))
+
+    fun hasLogin(): Boolean = gateway.syncCookiesAndHasLogin()
+
+    suspend fun fetchPlaylist(
+        playlistId: Long,
+        previousSignature: String? = null,
+        forceRefresh: Boolean = false,
+        existingSongsById: Map<Long, SongItem> = emptyMap()
+    ): PlaylistSourceFetchResult = withContext(Dispatchers.IO) {
+        gateway.syncCookiesAndHasLogin()
+        val startedAtMs = System.currentTimeMillis()
+        try {
+            fetchPlaylistAttempt(playlistId, previousSignature, forceRefresh, existingSongsById, startedAtMs)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "Fetch NetEase playlist failed: playlistId=$playlistId", error)
+            classifyNeteaseException(error)
+        }
+    }
+
+    private suspend fun fetchPlaylistAttempt(
+        playlistId: Long,
+        previousSignature: String?,
+        forceRefresh: Boolean,
+        existingSongsById: Map<Long, SongItem>,
+        startedAtMs: Long
+    ): PlaylistSourceFetchResult {
+        val root = JSONObject(gateway.getPlaylistDetail(playlistId))
+        val parsed = parseNeteasePlaylistDetail(root)
+            ?: return parseNeteasePlaylistFailure(root)
+        val orderedIds = extractCompleteTrackIdsOrNull(playlistId, parsed)
+            ?: return PlaylistSourceFetchResult.Failed(
+                status = PlaylistSyncSourceStatus.INCOMPLETE,
+                message = "incompleteTrackIds=${parsed.resolvedIdCount}/${parsed.trackCount}"
+            )
+        val signature = computeNeteaseTrackIdsSignature(parsed.expectedTrackCount, orderedIds)
+        if (!forceRefresh && previousSignature == signature) {
+            return buildUnchangedResult(parsed, orderedIds, signature)
+        }
+        return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, existingSongsById, startedAtMs)
+    }
+
+    private suspend fun resolveAndCommitPlaylist(
+        playlistId: Long,
+        parsed: ParsedNeteasePlaylist,
+        orderedIds: List<Long>,
+        signature: String,
+        existingSongsById: Map<Long, SongItem>,
+        startedAtMs: Long
+    ): PlaylistSourceFetchResult {
+        val cachedById = readCachedSongsById(playlistId)
+        val resolvedSongs = resolveTracks(parsed, orderedIds, existingSongsById, cachedById)
+        if (resolvedSongs.size < orderedIds.size) {
+            NPLogger.w(
+                TAG,
+                "NetEase song detail resolution incomplete: playlistId=$playlistId, resolved=${resolvedSongs.size}/${orderedIds.size}"
+            )
+            return PlaylistSourceFetchResult.Failed(
+                status = PlaylistSyncSourceStatus.INCOMPLETE,
+                message = "unresolvedTracks=${orderedIds.size - resolvedSongs.size}"
+            )
+        }
+        gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, resolvedSongs, startedAtMs))
+        return PlaylistSourceFetchResult.Updated(
+            songs = resolvedSongs,
+            snapshotSignature = signature,
+            displayName = parsed.nonBlankName,
+            coverUrl = parsed.nonBlankCoverUrl,
+            reusedCache = false
+        )
+    }
+
+    private fun readCachedSongsById(playlistId: Long): Map<Long, SongItem> =
+        gateway.readCache(playlistId)?.tracks.orEmpty().associate { it.id to it.toCanonicalSongItem() }
+
+    suspend fun loadUserPlaylistCandidates(): List<PlaylistSyncSourceCandidate> =
+        withContext(Dispatchers.IO) {
+            if (!gateway.syncCookiesAndHasLogin()) return@withContext emptyList()
+            collectUserPlaylistCandidates(gateway.getCurrentUserId())
+        }
+
+    private suspend fun collectUserPlaylistCandidates(userId: Long): List<PlaylistSyncSourceCandidate> {
+        val collected = LinkedHashMap<Long, PlaylistSyncSourceCandidate>()
+        var offset = 0
+        for (pageIndex in 0 until NETEASE_USER_PLAYLIST_MAX_PAGES) {
+            val raw = gateway.getUserPlaylists(userId, offset, NETEASE_USER_PLAYLIST_PAGE_SIZE)
+            val page = parseNeteaseUserPlaylistCandidatesPage(raw) ?: break
+            page.candidates.forEach { collected.putIfAbsent(it.remoteId, it) }
+            if (!page.canContinue()) break
+            offset += page.rawCount
+        }
+        return collected.values.toList()
+    }
+
+    private suspend fun resolveTracks(
+        parsed: ParsedNeteasePlaylist,
+        orderedIds: List<Long>,
+        existingSongsById: Map<Long, SongItem>,
+        cachedById: Map<Long, SongItem>
+    ): List<SongItem> {
+        if (orderedIds.isEmpty()) return parsed.tracks
+        val known = LinkedHashMap<Long, SongItem>(orderedIds.size)
+        cachedById.forEach { (id, song) -> known[id] = song }
+        existingSongsById.forEach { (id, song) -> known[id] = song }
+        parsed.tracks.forEach { song -> known[song.id] = song }
+
+        val missingIds = orderedIds.filterNot { it in known }
+        if (missingIds.isNotEmpty()) {
+            val fetched = fetchMissingSongDetails(missingIds)
+            fetched.forEach { song -> known[song.id] = song }
+        }
+        return orderedIds.mapNotNull { known[it] }
+    }
+
+    private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<SongItem> = coroutineScope {
+        val batches = missingIds.chunked(NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE)
+        val responses = batches.mapIndexed { index, ids ->
+            async { index to gateway.getSongDetail(ids) }
+        }.awaitAll().sortedBy { it.first }
+        buildList {
+            responses.forEach { (_, raw) ->
+                val root = JSONObject(raw)
+                val code = root.optInt("code", -1)
+                if (code != 200) throw NeteaseApiException(code, root.optString("message", "code $code"))
+                addAll(parseNeteaseTracksArray(root.optJSONArray("songs")))
+            }
+        }
+    }
+}
+
+private data class ParsedNeteasePlaylist(
+    val id: Long,
+    val name: String,
+    val coverUrl: String,
+    val playCount: Long,
+    val trackCount: Int,
+    val tracks: List<SongItem>,
+    val trackIds: List<Long>
+) {
+    val rawOrderedIds: List<Long>
+        get() = trackIds.ifEmpty { tracks.map { it.id } }
+
+    val resolvedIdCount: Int
+        get() = rawOrderedIds.size
+
+    val nonBlankName: String?
+        get() = name.takeIf { it.isNotBlank() }
+
+    val nonBlankCoverUrl: String?
+        get() = coverUrl.takeIf { it.isNotBlank() }
+
+    val expectedTrackCount: Int
+        get() = when {
+            trackCount > 0 -> trackCount
+            trackIds.isNotEmpty() -> trackIds.size
+            else -> tracks.size
+        }
+}
+
+private fun extractCompleteTrackIdsOrNull(
+    playlistId: Long,
+    parsed: ParsedNeteasePlaylist
+): List<Long>? {
+    val rawOrderedIds = parsed.rawOrderedIds
+    if (parsed.trackCount > 0 && rawOrderedIds.size < parsed.trackCount) {
+        NPLogger.w(
+            TAG,
+            "NetEase playlist detail incomplete: playlistId=$playlistId, ids=${rawOrderedIds.size}, trackCount=${parsed.trackCount}"
+        )
+        return null
+    }
+    return rawOrderedIds.distinct()
+}
+
+private fun buildUnchangedResult(
+    parsed: ParsedNeteasePlaylist,
+    orderedIds: List<Long>,
+    signature: String
+): PlaylistSourceFetchResult.Unchanged = PlaylistSourceFetchResult.Unchanged(
+    snapshotSignature = signature,
+    trackCount = orderedIds.size.coerceAtLeast(parsed.tracks.size),
+    displayName = parsed.nonBlankName,
+    coverUrl = parsed.nonBlankCoverUrl
+)
+
+private fun parseNeteasePlaylistDetail(root: JSONObject): ParsedNeteasePlaylist? {
+    if (root.optInt("code", -1) != 200) return null
+    val pl = root.optJSONObject("playlist") ?: return null
+    return ParsedNeteasePlaylist(
+        id = pl.optLong("id", 0L),
+        name = pl.optString("name", ""),
+        coverUrl = pl.optString("coverImgUrl", "").replaceFirst("http://", "https://"),
+        playCount = pl.optLong("playCount", 0L),
+        trackCount = pl.optInt("trackCount", 0),
+        tracks = parseNeteaseTracksArray(pl.optJSONArray("tracks")),
+        trackIds = parseNeteaseTrackIdsArray(pl.optJSONArray("trackIds"))
+    )
+}
+
+private fun classifyNeteaseApiCode(code: Int): PlaylistSyncSourceStatus = when (code) {
+    301, 401 -> PlaylistSyncSourceStatus.AUTH_REQUIRED
+    404, 200 -> PlaylistSyncSourceStatus.NOT_FOUND
+    else -> PlaylistSyncSourceStatus.FAILED
+}
+
+private fun parseNeteasePlaylistFailure(root: JSONObject): PlaylistSourceFetchResult.Failed {
+    val code = root.optInt("code", -1)
+    val message = root.optString("message", "").ifBlank { "code $code" }
+    return PlaylistSourceFetchResult.Failed(status = classifyNeteaseApiCode(code), message = message)
+}
+
+private fun classifyNeteaseException(error: Exception): PlaylistSourceFetchResult.Failed {
+    val status = when (error) {
+        is NeteaseApiException -> classifyNeteaseApiCode(error.code)
+        is IOException -> PlaylistSyncSourceStatus.NETWORK_ERROR
+        else -> PlaylistSyncSourceStatus.FAILED
+    }
+    return PlaylistSourceFetchResult.Failed(status = status, message = error.message)
+}
+
+private fun parseNeteaseTracksArray(tracks: JSONArray?): List<SongItem> {
+    if (tracks == null) return emptyList()
+    val list = ArrayList<SongItem>(tracks.length())
+    for (i in 0 until tracks.length()) {
+        val obj = tracks.optJSONObject(i) ?: continue
+        parseCanonicalNeteaseSong(obj)?.let(list::add)
+    }
+    return list
+}
+
+private fun parseNeteaseTrackIdsArray(trackIds: JSONArray?): List<Long> {
+    if (trackIds == null) return emptyList()
+    val ids = ArrayList<Long>(trackIds.length())
+    for (i in 0 until trackIds.length()) {
+        val id = trackIds.optJSONObject(i)?.optLong("id", 0L) ?: 0L
+        if (id != 0L) ids.add(id)
+    }
+    return ids
+}
+
+private fun httpsUrlOrNull(raw: String): String? = raw
+    .trim()
+    .replaceFirst("http://", "https://")
+    .takeIf { it.isNotEmpty() }
+
+private fun resolveNeteaseAlbumObject(track: JSONObject): JSONObject =
+    track.optJSONObject("al") ?: track.optJSONObject("album") ?: JSONObject()
+
+private fun parseCanonicalNeteaseSong(t: JSONObject): SongItem? {
+    val id = t.optLong("id", 0L)
+    val name = t.optString("name", "")
+    if (id == 0L || name.isBlank()) return null
+    val artistItems = parseNeteaseArtistSummaries(t.optJSONArray("ar"))
+    val al = resolveNeteaseAlbumObject(t)
+    val cover = httpsUrlOrNull(al.optString("picUrl", ""))
+    return SongItem(
+        id = id,
+        name = name,
+        artist = artistItems.joinToString(" / ") { it.name },
+        album = "${SongSourceTags.NETEASE}${al.optString("name", "")}",
+        albumId = al.optLong("id", 0L),
+        durationMs = t.optLong("dt", 0L),
+        coverUrl = cover,
+        originalCoverUrl = cover,
+        channelId = "netease",
+        audioId = id.toString(),
+        neteaseArtists = artistItems
+    )
+}
+
+internal data class ParsedNeteaseCandidatesPage(
+    val candidates: List<PlaylistSyncSourceCandidate>,
+    val rawCount: Int,
+    val hasMore: Boolean
+) {
+    fun canContinue(): Boolean = hasMore && rawCount > 0
+}
+
+private fun parseNeteaseUserPlaylistCandidate(item: JSONObject): PlaylistSyncSourceCandidate? {
+    val id = item.optLong("id", 0L)
+    val name = item.optString("name", "")
+    if (id <= 0L || name.isBlank()) return null
+    val creator = item.optJSONObject("creator")?.optString("nickname", "").orEmpty()
+    return PlaylistSyncSourceCandidate(
+        sourceType = PlaylistSyncSourceType.NETEASE_PLAYLIST,
+        remoteId = id,
+        displayName = name,
+        coverUrl = httpsUrlOrNull(item.optString("coverImgUrl", "")),
+        trackCount = item.optInt("trackCount", 0),
+        subtitle = creator
+    )
+}
+
+internal fun parseNeteaseUserPlaylistCandidatesPage(raw: String): ParsedNeteaseCandidatesPage? {
+    val root = JSONObject(raw)
+    if (root.optInt("code", -1) != 200) return null
+    val array = root.optJSONArray("playlist") ?: return null
+    val list = ArrayList<PlaylistSyncSourceCandidate>(array.length())
+    for (i in 0 until array.length()) {
+        val item = array.optJSONObject(i) ?: continue
+        parseNeteaseUserPlaylistCandidate(item)?.let(list::add)
+    }
+    return ParsedNeteaseCandidatesPage(
+        candidates = list,
+        rawCount = array.length(),
+        hasMore = root.optBoolean("more", false)
+    )
+}
+
+internal fun computeNeteaseTrackIdsSignature(expectedTrackCount: Int, trackIds: List<Long>): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val payload = buildString(trackIds.size * 10) {
+        append(expectedTrackCount)
+        append('#')
+        trackIds.forEach { id ->
+            append(id)
+            append(',')
+        }
+    }
+    val hash = digest.digest(payload.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    return "$expectedTrackCount:${trackIds.size}:$hash"
+}
+
+private fun buildNeteaseCache(
+    playlistId: Long,
+    parsed: ParsedNeteasePlaylist,
+    orderedIds: List<Long>,
+    tracks: List<SongItem>,
+    savedAtMs: Long
+): CachedNeteasePlaylistDetail {
+    val recentSig = buildString {
+        append(parsed.expectedTrackCount)
+        append('#')
+        orderedIds.take(NETEASE_RECENT_SIGNATURE_LIMIT).forEachIndexed { index, id ->
+            append(index)
+            append(':')
+            append(id)
+            append('|')
+        }
+    }
+    return CachedNeteasePlaylistDetail(
+        playlistId = playlistId,
+        header = CachedNeteasePlaylistHeader(
+            id = playlistId,
+            name = parsed.name,
+            coverUrl = parsed.coverUrl,
+            playCount = parsed.playCount,
+            trackCount = parsed.trackCount
+        ),
+        recentTrackSignature = recentSig,
+        tracks = tracks.map { song ->
+            CachedNeteasePlaylistTrack(
+                id = song.id,
+                name = song.name,
+                artist = song.artist,
+                album = song.album,
+                albumId = song.albumId,
+                durationMs = song.durationMs,
+                coverUrl = song.coverUrl,
+                audioId = song.audioId,
+                artists = song.neteaseArtists.orEmpty().map {
+                    CachedNeteaseArtist(id = it.id, name = it.name)
+                },
+                addedAt = song.addedAt
+            )
+        },
+        savedAtMs = savedAtMs
+    )
+}
+
+private fun CachedNeteasePlaylistTrack.toCanonicalSongItem(): SongItem = SongItem(
+    id = id,
+    name = name,
+    artist = artist,
+    album = album,
+    albumId = albumId,
+    durationMs = durationMs,
+    coverUrl = coverUrl,
+    originalCoverUrl = coverUrl,
+    channelId = "netease",
+    audioId = audioId ?: id.toString(),
+    neteaseArtists = artists.map { NeteaseArtistSummary(id = it.id, name = it.name) },
+    addedAt = addedAt
+)

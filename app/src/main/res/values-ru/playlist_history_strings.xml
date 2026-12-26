@@ -76,6 +76,7 @@
         <item quantity="other">Импортировано %1$d найденного трека</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Импорт из резервной копии</string>
+    <string name="playlist_history_action_sync_sources">Синхронизированы внешние источники (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Плейлист изменён</string>
     <string name="playlist_history_action_undo">Изменение отменено</string>
     <string name="playlist_history_action_undo_named">Отменено: %1$s</string>

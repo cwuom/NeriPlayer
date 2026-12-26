@@ -25,6 +25,10 @@ package moe.ouom.neriplayer.ui.screen.tab.library
 
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.ui.screen.playlist.importer.LocalPlaylistCreateRowActions
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.LocalPlaylistSyncMenuItems
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.LocalPlaylistSyncSupportingText
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.PlaylistSourceSyncSheet
+import moe.ouom.neriplayer.ui.screen.playlist.sourcesync.rememberPlaylistSourceSyncLibraryState
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Favorite
@@ -156,6 +160,8 @@ internal fun LocalPlaylistList(
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     var showDeleteSelectedConfirm by rememberSaveable { mutableStateOf(false) }
     var showPlaylistHistory by rememberSaveable { mutableStateOf(false) }
+    var sourceSyncTarget by remember { mutableStateOf<Pair<Long, String>?>(null) }
+    val sourceSyncState = rememberPlaylistSourceSyncLibraryState()
     val focusRequester = remember { FocusRequester() }
     val defaultPlaylistName = composeResources.getString(CoreCommonR.string.library_create_playlist_default)
     val maxNameLength = LocalPlaylistRepository.MAX_PLAYLIST_NAME_LENGTH
@@ -546,9 +552,10 @@ internal fun LocalPlaylistList(
                             )
                         },
                         supportingContent = {
-                            Text(
-                                pluralStringResource(AppR.plurals.library_song_count, pl.songs.size, pl.songs.size),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            LocalPlaylistSyncSupportingText(
+                                songCount = pl.songs.size,
+                                config = sourceSyncState.configsByPlaylistId[pl.id],
+                                syncing = sourceSyncState.runtimeByPlaylistId[pl.id]?.syncing == true
                             )
                         },
                         colors = ListItemDefaults.colors(
@@ -605,6 +612,10 @@ internal fun LocalPlaylistList(
                                         expanded = showMenu,
                                         onDismissRequest = { showMenu = false }
                                     ) {
+                                        LocalPlaylistSyncMenuItems(
+                                            onDismissMenu = { showMenu = false },
+                                            onManageSources = { sourceSyncTarget = pl.id to displayName }
+                                        )
                                         DropdownMenuItem(
                                             text = { Text(stringResource(CoreCommonR.string.action_rename)) },
                                             onClick = {
@@ -629,60 +640,28 @@ internal fun LocalPlaylistList(
                 }
 
                 if (showRenameDialog) {
-                    MiuixSettingsDialog(
-                        onDismissRequest = { showRenameDialog = false },
-                        title = { Text(stringResource(CoreCommonR.string.action_rename)) },
-                        text = {
-                            MiuixSettingsDialogContent(verticalSpacing = 12.dp) {
-                                MiuixSettingsTextField(
-                                    value = renameText,
-                                    onValueChange = { renameText = it.take(maxNameLength) },
-                                    placeholder = { Text(displayName) },
-                                    singleLine = true
-                                )
-                            }
+                    LocalPlaylistRenameDialog(
+                        displayName = displayName,
+                        maxNameLength = maxNameLength,
+                        renameText = renameText,
+                        onRenameTextChange = { renameText = it },
+                        onConfirm = {
+                            onRename(pl.id, it)
+                            showRenameDialog = false
                         },
-                        confirmButton = {
-                            MiuixSettingsButton(
-                                onClick = {
-                                    val trimmed = renameText.trim().take(maxNameLength)
-                                    if (trimmed.isNotBlank()) {
-                                        onRename(pl.id, trimmed)
-                                        showRenameDialog = false
-                                    }
-                                },
-                                enabled = renameText.trim().isNotBlank()
-                            ) { Text(stringResource(CoreCommonR.string.action_confirm)) }
-                        },
-                        dismissButton = {
-                            MiuixSettingsTextButton(
-                                onClick = { showRenameDialog = false }
-                            ) { Text(stringResource(CoreCommonR.string.action_cancel)) }
-                        }
+                        onDismiss = { showRenameDialog = false }
                     )
                 }
 
                 if (showDeleteDialog) {
-                    AlertDialog(
-                        onDismissRequest = { showDeleteDialog = false },
-                        title = { Text(stringResource(CoreCommonR.string.action_delete)) },
-                        text = {
-                            Text(stringResource(CoreCommonR.string.library_delete_playlist_confirm, displayName))
+                    LocalPlaylistDeleteConfirmDialog(
+                        displayName = displayName,
+                        onConfirm = {
+                            val playlistId = pl.id
+                            showDeleteDialog = false
+                            onDelete(listOf(playlistId))
                         },
-                        confirmButton = {
-                            HapticTextButton(
-                                onClick = {
-                                    val playlistId = pl.id
-                                    showDeleteDialog = false
-                                    onDelete(listOf(playlistId))
-                                }
-                            ) { Text(stringResource(CoreCommonR.string.action_delete)) }
-                        },
-                        dismissButton = {
-                            HapticTextButton(
-                                onClick = { showDeleteDialog = false }
-                            ) { Text(stringResource(CoreCommonR.string.action_cancel)) }
-                        }
+                        onDismiss = { showDeleteDialog = false }
                     )
                 }
             }
@@ -774,7 +753,77 @@ internal fun LocalPlaylistList(
             }
         )
     }
+    sourceSyncTarget?.let { (playlistId, playlistName) ->
+        PlaylistSourceSyncSheet(
+            playlistId = playlistId,
+            playlistName = playlistName,
+            offlineMode = offlineMode,
+            onDismissRequest = { sourceSyncTarget = null }
+        )
     }
+    }
+}
+
+@Composable
+private fun LocalPlaylistRenameDialog(
+    displayName: String,
+    maxNameLength: Int,
+    renameText: String,
+    onRenameTextChange: (String) -> Unit,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    MiuixSettingsDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(CoreCommonR.string.action_rename)) },
+        text = {
+            MiuixSettingsDialogContent(verticalSpacing = 12.dp) {
+                MiuixSettingsTextField(
+                    value = renameText,
+                    onValueChange = { onRenameTextChange(it.take(maxNameLength)) },
+                    placeholder = { Text(displayName) },
+                    singleLine = true
+                )
+            }
+        },
+        confirmButton = {
+            MiuixSettingsButton(
+                onClick = {
+                    val trimmed = renameText.trim().take(maxNameLength)
+                    if (trimmed.isNotBlank()) onConfirm(trimmed)
+                },
+                enabled = renameText.trim().isNotBlank()
+            ) { Text(stringResource(CoreCommonR.string.action_confirm)) }
+        },
+        dismissButton = {
+            MiuixSettingsTextButton(onClick = onDismiss) {
+                Text(stringResource(CoreCommonR.string.action_cancel))
+            }
+        }
+    )
+}
+
+@Composable
+private fun LocalPlaylistDeleteConfirmDialog(
+    displayName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(CoreCommonR.string.action_delete)) },
+        text = { Text(stringResource(CoreCommonR.string.library_delete_playlist_confirm, displayName)) },
+        confirmButton = {
+            HapticTextButton(onClick = onConfirm) {
+                Text(stringResource(CoreCommonR.string.action_delete))
+            }
+        },
+        dismissButton = {
+            HapticTextButton(onClick = onDismiss) {
+                Text(stringResource(CoreCommonR.string.action_cancel))
+            }
+        }
+    )
 }
 
 private val LocalLibraryListHorizontalPadding = 8.dp
