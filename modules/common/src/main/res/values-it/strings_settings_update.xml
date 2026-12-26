@@ -9,6 +9,6 @@
     <string name="settings_app_update_delta">Aggiornamenti delta</string>
     <string name="settings_app_update_delta_desc">Scarica solo le differenze</string>
     <string name="settings_app_update_github_proxy">Proxy GitHub</string>
-    <string name="settings_app_update_github_proxy_desc">Usa proxy di terzi se GitHub non è raggiungibile</string>
+    <string name="settings_app_update_github_proxy_desc">I controlli e i download passano da proxy di terzi. Per le reti che non raggiungono GitHub</string>
     <string name="settings_app_update_github_proxy_address">Indirizzo del proxy</string>
 </resources>

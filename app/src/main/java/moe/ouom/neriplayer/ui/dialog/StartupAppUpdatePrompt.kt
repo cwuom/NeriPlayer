@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,6 +60,7 @@ import moe.ouom.neriplayer.util.platform.tryStartActivity
 @Composable
 internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val manager = remember(context) { AppUpdateManager.get(context.applicationContext) }
     val scope = rememberStorageSafeScope()
     val isResumed = LocalLifecycleOwner.current.lifecycle.currentStateAsState().value
@@ -110,7 +112,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
                         val check = manager.recheckForStartupPrompt()
                         offer = check.candidate
                         // 用户刚刚同意开启代理，仍然不通时要告诉一声
-                        check.error?.let { AppFeedback.show(context, context.getString(it.messageRes()), SnackbarDuration.Long) }
+                        check.error?.let { AppFeedback.show(context, resources.getString(it.messageRes()), SnackbarDuration.Long) }
                     } else {
                         manager.retryFailed()
                     }

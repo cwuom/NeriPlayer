@@ -8,6 +8,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -167,11 +168,12 @@ internal class AppUpdateManager(
         // 中途取消或换了通道时没有结果，不占用检查间隔
         val outcome = runCheck() ?: return StartupUpdateCheck()
         val failed = outcome as? AppUpdateState.Failed
-        // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
-        if (failed?.error !in CONNECTION_ERRORS || network.isConfirmed()) rememberCheckedAt(now)
+        val offersProxy = failed != null && isProxyWorthOffering(failed)
+        // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔；要提议代理时等显示出来再算
+        if (!offersProxy && (failed?.error !in CONNECTION_ERRORS || network.isConfirmed())) rememberCheckedAt(now)
         return StartupUpdateCheck(
             candidate = outcome.candidate.takeUnlessSkipped(),
-            offersProxy = failed != null && isProxyWorthOffering(failed),
+            offersProxy = offersProxy,
             error = failed?.error
         )
     }
@@ -188,7 +190,10 @@ internal class AppUpdateManager(
     }
 
     /** 启动时只主动提议一次代理。真正显示出来才算，之前应用就退到后台的话下次再提 */
-    suspend fun onProxyOfferShown() = memory.setGitHubProxyOffered()
+    suspend fun onProxyOfferShown() {
+        memory.setGitHubProxyOffered()
+        rememberCheckedAt(clock())
+    }
 
     /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
     suspend fun recheckForStartupPrompt(): StartupUpdateCheck {
@@ -345,7 +350,7 @@ internal class AppUpdateManager(
             next.takeIf { checkGeneration.get() == generation }?.also { mutableState.value = it }
         publish(AppUpdateState.Checking)
         return try {
-            val result = request(settings.channel)
+            val result = request(settings.channel, generation)
             // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
             if (preferences.first().channel != settings.channel) {
                 NPLogger.i(TAG, "检查期间更新通道已改变，丢弃结果: channel=${settings.channel}")
@@ -371,9 +376,11 @@ internal class AppUpdateManager(
         }
     }
 
-    private suspend fun request(channel: AppUpdateChannel): AppUpdateCheckResult = supervisorScope {
-        val request = async { resolve(channel) }
+    private suspend fun request(channel: AppUpdateChannel, generation: Int): AppUpdateCheckResult = supervisorScope {
+        // 先登记再开始：登记之前就已经作废的检查，一个请求也不发
+        val request = async(start = CoroutineStart.LAZY) { resolve(channel) }
         checkRequest = request
+        if (checkGeneration.get() != generation) request.cancel()
         request.await()
     }
 

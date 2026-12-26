@@ -67,7 +67,7 @@ internal class GitHubAppUpdateSource(
         } ?: throw AppUpdateException(AppUpdateError.NoRelease)
         val metadataAsset = release.asset(AppUpdateFeed.METADATA_ASSET)
             ?: throw AppUpdateException(AppUpdateError.InvalidMetadata, "Release has no build metadata")
-        val metadata = assetJson(metadataAsset, BuildMetadata.serializer())
+        val metadata = assetJson(release, metadataAsset, BuildMetadata.serializer())
         return AppUpdateFeedSnapshot(release, metadata, deltaManifest(release))
     }
 
@@ -120,7 +120,7 @@ internal class GitHubAppUpdateSource(
         val asset = release.asset(AppUpdateFeed.DELTA_MANIFEST_ASSET) ?: return null
         return try {
             withContext(Dispatchers.Default) {
-                withTimeoutOrNull(PATIENT_TIMEOUT_SECONDS.seconds) { assetJson(asset, DeltaManifest.serializer()) }
+                withTimeoutOrNull(PATIENT_TIMEOUT_SECONDS.seconds) { assetJson(release, asset, DeltaManifest.serializer()) }
             }
         } catch (error: AppUpdateException) {
             NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${release.tagName}", error)
@@ -155,7 +155,11 @@ internal class GitHubAppUpdateSource(
     private fun isGitHubAnswer(response: Response, endpoint: GitHubEndpoint): Boolean =
         !endpoint.isProxied || response.body.contentType()?.subtype == "json"
 
-    private suspend fun <T> assetJson(asset: GitHubReleaseAsset, strategy: DeserializationStrategy<T>): T =
+    private suspend fun <T> assetJson(
+        release: GitHubRelease,
+        asset: GitHubReleaseAsset,
+        strategy: DeserializationStrategy<T>
+    ): T =
         access.file(asset.downloadUrl, asset.apiUrl) { endpoint ->
             val body = execute(endpoint, endpoint.request(userAgent).build()) { response ->
                 // 滚动发布替换文件后旧地址会 404：是发布信息过期了，不是网络不通
@@ -163,14 +167,15 @@ internal class GitHubAppUpdateSource(
                 readBody(response)
             }
             // 滚动发布的文件会被替换，代理缓存里的旧文件也会在这里被挡下
-            if (endpoint.isProxied && !asset.matches(body)) {
+            if (endpoint.isProxied && !asset.matches(body, acceptsMissingDigest = release.relayed)) {
                 throw AppUpdateException(AppUpdateError.Verification, "${asset.name} does not match its digest")
             }
             decode(body, strategy)
         }
 
-    private fun GitHubReleaseAsset.matches(body: String): Boolean {
-        val expected = digest?.removePrefix(SHA256_PREFIX)?.takeIf { it != digest } ?: return true
+    /** 发布信息直接来自 GitHub 却没有摘要时，代理给的内容无从核对，只能去 GitHub 取 */
+    private fun GitHubReleaseAsset.matches(body: String, acceptsMissingDigest: Boolean): Boolean {
+        val expected = digest?.removePrefix(SHA256_PREFIX)?.takeIf { it != digest } ?: return acceptsMissingDigest
         return body.encodeUtf8().sha256().hex().equals(expected, ignoreCase = true)
     }
 

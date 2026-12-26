@@ -212,6 +212,18 @@ class GitHubAppUpdateSourceTest {
         assertEquals(listOf("/proxy/$web", "/assets/build-metadata.json"), requests.drop(1).map { it.url.encodedPath })
     }
 
+    @Test
+    fun `without a digest from GitHub a proxy's copy is not used`() = runTest {
+        val web = server.url("/assets/build-metadata.json")
+        routes = mapOf(
+            "/repos/cwuom/NeriPlayer/releases/latest" to json(release("NeriPlayer-bbbb")),
+            "/proxy/$web" to json(METADATA.replace("1795851152393", "0")),
+            "/assets/build-metadata.json" to json(METADATA)
+        )
+
+        assertEquals(1_795_851_152_393L, source(proxied = true).fetch(AppUpdateChannel.Release).metadata.buildTimestamp)
+    }
+
     private suspend fun assertError(expected: AppUpdateError, channel: AppUpdateChannel, proxied: Boolean = false) {
         try {
             source(proxied).fetch(channel)

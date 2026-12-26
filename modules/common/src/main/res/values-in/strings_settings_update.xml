@@ -9,6 +9,6 @@
     <string name="settings_app_update_delta">Update delta</string>
     <string name="settings_app_update_delta_desc">Hanya unduh yang berubah</string>
     <string name="settings_app_update_github_proxy">Proksi GitHub</string>
-    <string name="settings_app_update_github_proxy_desc">Pakai proksi pihak ketiga jika GitHub tidak terjangkau</string>
+    <string name="settings_app_update_github_proxy_desc">Pemeriksaan update dan unduhan melewati proksi pihak ketiga. Untuk jaringan yang tidak bisa menjangkau GitHub</string>
     <string name="settings_app_update_github_proxy_address">Alamat proksi</string>
 </resources>

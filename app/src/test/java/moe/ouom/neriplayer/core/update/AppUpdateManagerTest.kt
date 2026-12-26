@@ -11,9 +11,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.installed
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures.local
@@ -504,14 +506,14 @@ class AppUpdateManagerTest {
         feed = { throw IOException("reset") }
         val manager = manager()
 
-        assertTrue(manager.checkForStartupPrompt().offersProxy)
-        assertEquals(now, memory.lastCheck)
-
-        // 还没显示应用就退到后台：下次启动继续提议
-        memory.lastCheck = 0L
-        assertTrue(manager.checkForStartupPrompt().offersProxy)
+        // 还没显示应用就退到后台：下次启动不用等满检查间隔，继续提议
+        repeat(2) {
+            assertTrue(manager.checkForStartupPrompt().offersProxy)
+            assertEquals(0L, memory.lastCheck)
+        }
 
         manager.onProxyOfferShown()
+        assertEquals(now, memory.lastCheck)
         memory.lastCheck = 0L
         assertFalse(manager.checkForStartupPrompt().offersProxy)
     }
@@ -686,6 +688,20 @@ class AppUpdateManagerTest {
         assertTrue(stopped)
         assertEquals(StartupUpdateCheck(), startup.await())
         assertEquals(0L, memory.lastCheck)
+    }
+
+    @Test
+    fun `a check discarded before its request starts sends nothing`() = runTest {
+        var requests = 0
+        feed = { requests++; AppUpdateTestFixtures.feed() }
+        val manager = manager()
+        launch(UnconfinedTestDispatcher(testScheduler)) {
+            manager.state.first { it is AppUpdateState.Checking }
+            manager.discardResult()
+        }
+
+        assertEquals(StartupUpdateCheck(), manager.checkForStartupPrompt())
+        assertEquals(0, requests)
     }
 
     @Test

@@ -73,7 +73,7 @@ internal class AppUpdateDownloader(
         onProgress: (AppUpdateProgress) -> Unit
     ): File = withContext(Dispatchers.IO) {
         directory.mkdirs()
-        val target = File(directory, candidate.apk.name)
+        val target = cacheFile(candidate.apk)
         if (target.isFile && candidate.apk.matches(target)) {
             NPLogger.d(TAG, "复用已校验的安装包: ${target.name}")
             return@withContext target
@@ -113,6 +113,12 @@ internal class AppUpdateDownloader(
         directory.listFiles()?.forEach(File::deleteRecursively)
     }
 
+    /** 文件名来自发布信息，经代理取得时可能被改过；只接受普通文件名，不能指到更新缓存外面 */
+    private fun cacheFile(download: AppUpdateDownload): File {
+        if (!PLAIN_FILE_NAME.matches(download.name)) throw AppUpdateException(AppUpdateError.InvalidMetadata, "Unsafe file name")
+        return File(directory, download.name)
+    }
+
     private suspend fun patch(
         candidate: AppUpdateCandidate,
         delta: AppUpdateDownload,
@@ -120,7 +126,7 @@ internal class AppUpdateDownloader(
         target: File,
         onProgress: (AppUpdateProgress) -> Unit
     ): File {
-        val patchFile = File(directory, delta.name)
+        val patchFile = cacheFile(delta)
         val partial = File(directory, target.name + PARTIAL_SUFFIX)
         try {
             download(delta, patchFile) { done -> onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, done, delta.size, true)) }
@@ -294,6 +300,7 @@ internal class AppUpdateDownloader(
 
     companion object {
         private const val TAG = "AppUpdate"
+        private val PLAIN_FILE_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._+-]*")
         private const val PARTIAL_SUFFIX = ".part"
         private const val WORK_DIRECTORY = "work"
         private const val BUFFER_SIZE = 64 * 1024

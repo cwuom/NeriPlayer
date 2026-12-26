@@ -109,6 +109,21 @@ class AppUpdateDownloaderTest {
     }
 
     @Test
+    fun `a file name that points elsewhere cannot touch anything outside the update folder`() = runTest {
+        val outside = File(directory.parentFile, "settings.pb").apply { writeText("mine") }
+        listOf("../settings.pb", "..", "", outside.path).forEach { name ->
+            val full = candidate().let { it.copy(apk = it.apk.copy(name = name)) }
+            val error = runCatching { downloader().obtain(full, null, true) {} }.exceptionOrNull()
+            assertEquals(name, AppUpdateError.InvalidMetadata, (error as? AppUpdateException)?.error)
+
+            downloader().clearDirectory()
+            val patch = download("patch.npdelta").copy(name = name)
+            assertEquals("target.apk", downloader().obtain(candidate(patch), base(), true) {}.name)
+        }
+        assertEquals("mine", outside.readText())
+    }
+
+    @Test
     fun `verified APK from an earlier attempt is reused without network`() = runTest {
         val first = downloader().obtain(candidate(), null, true) {}
         requested.clear()

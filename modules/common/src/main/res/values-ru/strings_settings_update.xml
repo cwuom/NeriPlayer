@@ -9,6 +9,6 @@
     <string name="settings_app_update_delta">Дельта-обновления</string>
     <string name="settings_app_update_delta_desc">Скачивать только изменения</string>
     <string name="settings_app_update_github_proxy">Прокси GitHub</string>
-    <string name="settings_app_update_github_proxy_desc">Сторонние прокси, если GitHub недоступен</string>
+    <string name="settings_app_update_github_proxy_desc">Проверка обновлений и загрузки идут через сторонние прокси. Для сетей, где GitHub недоступен</string>
     <string name="settings_app_update_github_proxy_address">Адрес прокси</string>
 </resources>
