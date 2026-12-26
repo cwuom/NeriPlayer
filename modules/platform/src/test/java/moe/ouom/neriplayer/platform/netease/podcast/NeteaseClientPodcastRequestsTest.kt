@@ -37,7 +37,7 @@ class NeteaseClientPodcastRequestsTest {
             listOf(
                 "https://music.163.com/api/djradio/category/get {}",
                 "https://music.163.com/api/djradio/recommend/v1 {}",
-                "https://music.163.com/api/djradio/hot {limit=30, offset=0}",
+                "https://music.163.com/api/djradio/hot/v1 {limit=30, offset=0}",
                 "https://music.163.com/api/djradio/hot {cateId=3, limit=30, offset=60}",
                 "https://music.163.com/api/djradio/get {id=11}",
                 "https://music.163.com/api/dj/program/byradio {asc=true, limit=100, offset=100, radioId=11}"

@@ -52,9 +52,10 @@ class NeteaseClientPodcastRequests(private val client: NeteaseClient) : NeteaseP
 
     override fun recommended(): String = api("/djradio/recommend/v1")
 
-    // `/djradio/hot/v1` 会忽略分类，只有这个旧接口认 cateId
+    // 旧接口不带 cateId 就回参数错误，`v1` 又会忽略分类，两个都要用
     override fun hot(categoryId: Long?, limit: Int, offset: Int): String =
-        api("/djradio/hot", page(limit, offset) + listOfNotNull(categoryId?.let { "cateId" to it.toString() }))
+        if (categoryId == null) api("/djradio/hot/v1", page(limit, offset))
+        else api("/djradio/hot", page(limit, offset) + ("cateId" to categoryId.toString()))
 
     override fun radio(radioId: Long): String = api("/djradio/get", mapOf("id" to radioId.toString()))
 
