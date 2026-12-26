@@ -98,7 +98,7 @@ internal fun CleanAlertDialog(
             val dialogShape = NeriDesign.tokens.dialogShape
             Surface(
                 modifier = Modifier
-                    .widthIn(min = 280.dp, max = if (compact) 560.dp else 420.dp)
+                    .widthIn(min = 280.dp, max = if (compact) 620.dp else 420.dp)
                     .graphicsLayer {
                         scaleX = motion.scale.value
                         scaleY = motion.scale.value

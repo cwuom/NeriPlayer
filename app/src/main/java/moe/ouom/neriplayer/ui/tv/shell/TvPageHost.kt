@@ -1,9 +1,6 @@
 package moe.ouom.neriplayer.ui.tv.shell
 
 import android.os.SystemClock
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateTo
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -24,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -32,12 +28,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.tv.component.LocalTvFocusMemory
 import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
 import moe.ouom.neriplayer.ui.tv.component.movesFocus
+import moe.ouom.neriplayer.ui.tv.component.tvAppear
 
 /** 返回键：先退回上一级，再回到导航栏，再回首页，最后才离开应用 */
 @Composable
@@ -72,15 +70,15 @@ internal fun TvPageHost(
     // 手指操作时控件不接焦点，不用去找
     val keys = { input.inputMode == InputMode.Keyboard }
     LaunchedEffect(page.key, navigator.depth) { states.forgetLeft(navigator) }
+    val travel = remember { TvPageTravel(navigator.section, navigator.depth) }
     key(page.key) {
         val memory = remember { navigator.memoryOf(page) }
         val requester = remember { FocusRequester() }
         val hold = remember { TvFocusHold() }
         // 点进来的页面空着时留在原地等，栏目的首页空着时才退到导航栏
         val enter = suspend { entry.run(memory, requester, bar, hold::take.takeIf { navigator.canGoBack }) }
-        val alpha = remember { Animatable(0f) }
+        val side = remember { travel.moveTo(navigator.section, navigator.depth) }
         var focused by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) { alpha.animateTo(1f, tween(PageFadeMillis)) }
         LaunchedEffect(entries) { if (keys() && !entry.inBar) enter() }
         var seated by remember { mutableStateOf(false) }
         LaunchedEffect(focused) {
@@ -93,7 +91,7 @@ internal fun TvPageHost(
                 Box(
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer { this.alpha = alpha.value }
+                        .tvAppear(fromX = PageShift * side)
                         .onFocusChanged { focused = it.hasFocus }
                         .focusRequester(requester)
                         .focusGroup()
@@ -102,6 +100,18 @@ internal fun TvPageHost(
                 }
             }
         }
+    }
+}
+
+private val PageShift = 36.dp
+
+/** 新的一页从哪边滑进来：点进去从右边，返回从左边，换栏目看它排在前面还是后面。没换时是 0 */
+internal class TvPageTravel(private var section: TvSection, private var depth: Int) {
+    fun moveTo(section: TvSection, depth: Int): Int {
+        val side = if (section != this.section) section.compareTo(this.section) else depth.compareTo(this.depth)
+        this.section = section
+        this.depth = depth
+        return side.coerceIn(-1, 1)
     }
 }
 

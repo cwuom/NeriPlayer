@@ -43,6 +43,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.AppNowPlayingState
 import moe.ouom.neriplayer.ui.AppPlaybackActions
 import moe.ouom.neriplayer.ui.NowPlayingPresentationEffects
@@ -55,8 +56,10 @@ import moe.ouom.neriplayer.ui.tv.component.TvKeyboardHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.component.TvSteadyFrame
+import moe.ouom.neriplayer.ui.tv.component.tvAppear
 import moe.ouom.neriplayer.ui.tv.player.TvPlayerLyrics
 import moe.ouom.neriplayer.ui.tv.player.TvQueuePanel
+import moe.ouom.neriplayer.ui.tv.player.rememberTvLyrics
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.tv.shell.TvAppState
 import moe.ouom.neriplayer.ui.tv.shell.TvEnvironment
@@ -207,6 +210,14 @@ private fun carPlayerWidth(): Dp {
     return with(LocalDensity.current) { (window.width * 0.36f).toDp() }.coerceIn(236.dp, 340.dp)
 }
 
+private val ViewShift = 36.dp
+
+@Composable
+private fun CarLyrics(song: SongItem?, modifier: Modifier) =
+    TvPlayerLyrics(rememberTvLyrics(song), LyricSizeSp, modifier.padding(horizontal = 24.dp))
+
+private const val LyricSizeSp = 30f
+
 @Composable
 private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: Modifier) {
     val environment = navigation.environment
@@ -234,8 +245,11 @@ private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: 
                 CarView.Pages -> TvPageHost(navigator, bar, entry, 0, { environment.panels.content != null }, Modifier.fillMaxSize(), pages) {
                     TvPageContent(it, navigation.state)
                 }
-                CarView.Lyrics -> TvPlayerLyrics(navigation.state.visual.song, Modifier.fillMaxSize().padding(horizontal = 24.dp))
-                CarView.Queue -> Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.Top) { TvQueuePanel(onPlay = PlayerManager::playFromQueue) }
+                // 歌词和队列从播放器那边出来
+                CarView.Lyrics -> CarLyrics(navigation.state.visual.song, Modifier.fillMaxSize().tvAppear(fromX = -ViewShift))
+                CarView.Queue -> Column(Modifier.fillMaxSize().tvAppear(fromX = -ViewShift).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Top) {
+                    TvQueuePanel(onPlay = PlayerManager::playFromQueue)
+                }
             }
         }
     }

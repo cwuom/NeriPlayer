@@ -6,6 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -57,6 +59,7 @@ import moe.ouom.neriplayer.ui.NowPlayingPresentationEffects
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.tv.collection.TvCollectionPage
 import moe.ouom.neriplayer.ui.tv.component.LocalTvAmbience
 import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
@@ -94,8 +97,9 @@ internal class TvAppState(
     val keepScreenOn: Boolean
 )
 
-internal const val PageFadeMillis = 220
 private const val PlayerFadeMillis = 280
+private const val PlayerLeaveMillis = 200
+private const val PlayerRise = 14
 
 /**
  * 电视界面的根
@@ -140,7 +144,11 @@ internal fun TvApp(
         ) {
             TvShell(state, environment, ambience)
         }
-        player.AnimatedVisibility(visible = { it }, enter = fadeIn(tween(PlayerFadeMillis)), exit = fadeOut(tween(PlayerFadeMillis))) {
+        player.AnimatedVisibility(
+            visible = { it },
+            enter = fadeIn(tween(PlayerFadeMillis)) + slideInVertically(NeriMotion.smooth()) { it / PlayerRise },
+            exit = fadeOut(tween(PlayerLeaveMillis)) + slideOutVertically(tween(PlayerLeaveMillis)) { it / PlayerRise }
+        ) {
             TvPlayerPage(state.visual.song, state.visual.displayCoverUrl, open = state.nowPlaying.show) { state.nowPlaying.show = false }
         }
         TvMessages()

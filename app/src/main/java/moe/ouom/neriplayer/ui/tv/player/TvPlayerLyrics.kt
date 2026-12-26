@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceIn
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,6 +32,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
+import moe.ouom.neriplayer.ui.component.lyrics.LyricBrightness
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.collectPlaybackPosition
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.LoadedLyricsState
@@ -45,15 +47,15 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.script.rememberReaderScri
 import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
 import moe.ouom.neriplayer.ui.tv.component.TvText
 
-private const val LyricBaseSizeSp = 30f
+/** 隔着客厅看，没唱到的行也要认得出字，所以比手机上亮 */
+private val TvLyricBrightness = LyricBrightness(inactiveLine = 0.46f, unsungWord = 0.42f, inactiveUnsungWord = 1f)
 
 /** 播放页的歌词：方向键不会停在上面；触摸屏上可以自己滑，点一句跳到那里 */
 @Composable
-internal fun TvPlayerLyrics(song: SongItem?, modifier: Modifier = Modifier) {
+internal fun TvPlayerLyrics(lyrics: TvLyrics, sizeSp: Float, modifier: Modifier = Modifier, bottomFade: Dp = 110.dp, emptyHint: Boolean = true) {
     val repo = AppContainer.settingsRepo
     val source = LocalNowPlayingPlaybackSource.current
     val touch = LocalTvSpace.current.touch
-    val lyrics = rememberTvLyrics(song)
     val position by source.playbackPositionFlow.collectPlaybackPosition()
     val playing by source.isPlayingFlow.collectAsStateWithLifecycle()
     val sound by source.playbackSoundStateFlow.collectAsStateWithLifecycle()
@@ -70,7 +72,7 @@ internal fun TvPlayerLyrics(song: SongItem?, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxSize(),
                     textColor = MaterialTheme.colorScheme.onSurface,
                     lyricFontScale = scale,
-                    baseFontSizeSp = LyricBaseSizeSp,
+                    baseFontSizeSp = sizeSp,
                     lyricOffsetMs = lyrics.offsetMs,
                     rawLyrics = lyrics.state.rawLyrics,
                     rawTranslatedLyrics = if (phonetic) lyrics.state.rawPhoneticLyrics else lyrics.state.rawTranslatedLyrics,
@@ -88,11 +90,12 @@ internal fun TvPlayerLyrics(song: SongItem?, modifier: Modifier = Modifier) {
                     offset = 150.dp,
                     playedLyricViewportFraction = 0.36f,
                     topFadeLength = 70.dp,
-                    bottomFadeLength = 110.dp
+                    bottomFadeLength = bottomFade,
+                    brightness = TvLyricBrightness
                 )
             }
             lyrics.state.plainLyrics.isNotEmpty() -> TvPlainLyrics(lyrics.state.plainLyrics)
-            else -> Text(
+            emptyHint -> Text(
                 stringResource(CoreCommonR.string.lyrics_no_lyrics), style = TvText.section,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -124,11 +127,13 @@ private fun TvPlainLyrics(lines: List<LyricEntry>) {
 internal fun tvPlainLyricIndex(position: Long, duration: Long, lines: Int): Int =
     if (duration <= 0L || lines == 0) 0 else (position.toFloat() / duration * lines).toInt().minus(1).coerceIn(0, lines - 1)
 
-private class TvLyrics(val state: LoadedLyricsState, val offsetMs: Long)
+internal class TvLyrics(val state: LoadedLyricsState, val offsetMs: Long) {
+    val isEmpty: Boolean get() = state.lyrics.isEmpty() && state.plainLyrics.isEmpty()
+}
 
 /** 和手机播放页走同一套取词、逐词对齐和简繁转换 */
 @Composable
-private fun rememberTvLyrics(song: SongItem?): TvLyrics {
+internal fun rememberTvLyrics(song: SongItem?): TvLyrics {
     val context = LocalContext.current
     val repo = AppContainer.settingsRepo
     val source = LocalNowPlayingPlaybackSource.current

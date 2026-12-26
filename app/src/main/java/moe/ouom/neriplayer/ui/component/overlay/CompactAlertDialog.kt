@@ -2,11 +2,7 @@ package moe.ouom.neriplayer.ui.component.overlay
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BasicAlertDialog
@@ -17,12 +13,18 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Measurable
+import androidx.compose.ui.layout.MeasureResult
+import androidx.compose.ui.layout.MeasureScope
+import androidx.compose.ui.layout.MultiContentMeasurePolicy
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
@@ -41,6 +43,27 @@ internal fun useCompactAlertLayout(): Boolean {
     }
 }
 
+private val SidePadding = 24.dp
+private val TopPadding = 22.dp
+private val PaneGap = 24.dp
+private val TitleGap = 12.dp
+private val ActionGap = 18.dp
+private val IconGap = 10.dp
+private val ActionPaneWidth = 176.dp
+
+/** 键盘弹出以后只剩一小条，上下的留白都让给内容 */
+private val TightHeight = 220.dp
+private val TightPadding = 4.dp
+
+/** 再窄的话一行放不下几个字，不如分左右 */
+private val MinStackedWidth = 240.dp
+
+/**
+ * 横屏手机和小窗里的弹窗
+ *
+ * 放得下就和竖屏一样，标题、正文、按钮从上往下排。正文太长或者键盘占了地方，才把标题和按钮挪到左边，
+ * 正文用满整个高度。两种排法里正文一样宽，换来换去时输入框还是原来那个，焦点和光标都在
+ */
 @Composable
 internal fun CompactAlertContent(
     icon: @Composable (() -> Unit)?,
@@ -50,36 +73,83 @@ internal fun CompactAlertContent(
     titleColor: Color,
     textColor: Color,
     actions: @Composable () -> Unit
+) = Layout(
+    contents = listOf(
+        { if (icon != null) CompositionLocalProvider(LocalContentColor provides iconColor) { Box { icon() } } },
+        {
+            if (title != null) CompositionLocalProvider(LocalContentColor provides titleColor) {
+                ProvideTextStyle(MaterialTheme.typography.titleLarge) { Box(Modifier.verticalScroll(rememberScrollState())) { title() } }
+            }
+        },
+        { CompositionLocalProvider(LocalContentColor provides textColor) { ProvideTextStyle(MaterialTheme.typography.bodyMedium) { Box { text() } } } },
+        { Box(Modifier.verticalScroll(rememberScrollState())) { actions() } }
+    ),
+    measurePolicy = CompactAlertPolicy
+)
+
+private object CompactAlertPolicy : MultiContentMeasurePolicy {
+    override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
+        val (icons, titles, texts, buttons) = measurables
+        val tight = constraints.maxHeight < TightHeight.roundToPx()
+        val padding = (if (tight) TightPadding else TopPadding).roundToPx()
+        val edge = SidePadding.roundToPx()
+        val gap = PaneGap.roundToPx()
+        val inner = (constraints.maxWidth - edge * 2).coerceAtLeast(0)
+        val side = minOf(ActionPaneWidth.roundToPx(), (inner - gap).coerceAtLeast(0) * 2 / 5)
+        val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - padding * 2).coerceAtLeast(0) else Constraints.Infinity
+        val bodyWidth = (inner - gap - side).coerceAtLeast(0)
+        val body = texts.single().measure(Constraints(maxWidth = bodyWidth, maxHeight = room))
+        val icon = icons.singleOrNull()?.measure(Constraints(maxWidth = inner, maxHeight = room))
+        val slots = CompactAlertSlots(icon, titles.singleOrNull(), body, buttons.single(), padding, edge)
+        val stacked = !tight && bodyWidth >= MinStackedWidth.roundToPx() && with(slots) { stackedHeight(bodyWidth) } <= room
+        return with(slots) { if (stacked) stack(bodyWidth) else split(side, bodyWidth, room) }
+    }
+}
+
+private class CompactAlertSlots(
+    private val icon: Placeable?, private val title: Measurable?, private val body: Placeable, private val actions: Measurable,
+    private val padding: Int, private val edge: Int
 ) {
-    // 横屏键盘上方可能只容得下一行输入框，操作与正文分别使用窗口的完整高度
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(
-            Modifier.weight(0.4f),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (icon != null || title != null) {
-                Row(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (icon != null) CompositionLocalProvider(LocalContentColor provides iconColor, content = icon)
-                    if (title != null) CompositionLocalProvider(LocalContentColor provides titleColor) {
-                        ProvideTextStyle(MaterialTheme.typography.titleMedium, content = title)
-                    }
-                }
-            }
-            Box(Modifier.verticalScroll(rememberScrollState())) { actions() }
+    private fun MeasureScope.titleStart(): Int = icon?.let { it.width + IconGap.roundToPx() } ?: 0
+
+    fun MeasureScope.stackedHeight(width: Int): Int {
+        val titleHeight = title?.minIntrinsicHeight((width - titleStart()).coerceAtLeast(0)) ?: 0
+        return header(titleHeight) + body.height + ActionGap.roundToPx() + actions.minIntrinsicHeight(width)
+    }
+
+    /** 标题这一行连同它和正文之间的空，没有标题时不留 */
+    private fun MeasureScope.header(titleHeight: Int): Int =
+        maxOf(titleHeight, icon?.height ?: 0).let { if (it == 0) 0 else it + TitleGap.roundToPx() }
+
+    fun MeasureScope.stack(width: Int): MeasureResult {
+        val heading = title?.measure(Constraints(maxWidth = (width - titleStart()).coerceAtLeast(0)))
+        val buttons = actions.measure(Constraints(maxWidth = width))
+        val top = header(heading?.height ?: 0)
+        val height = top + body.height + ActionGap.roundToPx() + buttons.height
+        return layout(width + edge * 2, height + padding * 2) {
+            placeHeader(heading, edge, padding, top - TitleGap.roundToPx(), titleStart())
+            body.placeRelative(edge, padding + top)
+            buttons.placeRelative(edge + width - buttons.width, padding + height - buttons.height)
         }
-        Box(Modifier.weight(0.6f)) {
-            CompositionLocalProvider(LocalContentColor provides textColor) {
-                ProvideTextStyle(MaterialTheme.typography.bodyMedium, content = text)
-            }
+    }
+
+    /** 左边上面是标题、下面是按钮，分别和右边正文的头尾对齐 */
+    fun MeasureScope.split(side: Int, width: Int, room: Int): MeasureResult {
+        val buttons = actions.measure(Constraints(maxWidth = side, maxHeight = room))
+        val left = if (room == Constraints.Infinity) room else (room - buttons.height - TitleGap.roundToPx()).coerceAtLeast(0)
+        val heading = title?.measure(Constraints(maxWidth = (side - titleStart()).coerceAtLeast(0), maxHeight = left))
+        val height = maxOf(body.height, header(heading?.height ?: 0) + buttons.height)
+        val bodyStart = edge + side + PaneGap.roundToPx()
+        return layout(bodyStart + width + edge, height + padding * 2) {
+            placeHeader(heading, edge, padding, maxOf(heading?.height ?: 0, icon?.height ?: 0), titleStart())
+            buttons.placeRelative(edge, padding + height - buttons.height)
+            body.placeRelative(bodyStart, padding + (height - body.height) / 2)
         }
+    }
+
+    private fun Placeable.PlacementScope.placeHeader(heading: Placeable?, x: Int, y: Int, height: Int, titleStart: Int) {
+        icon?.let { it.placeRelative(x, y + (height - it.height) / 2) }
+        heading?.let { it.placeRelative(x + titleStart, y + (height - it.height) / 2) }
     }
 }
 

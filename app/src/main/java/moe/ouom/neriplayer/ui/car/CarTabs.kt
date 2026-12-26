@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.car
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,18 +16,28 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.tv.component.TvIconButton
 import moe.ouom.neriplayer.ui.tv.component.TvLine
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
@@ -37,6 +48,7 @@ import moe.ouom.neriplayer.ui.tv.component.TvText
 import moe.ouom.neriplayer.ui.tv.shell.TvSection
 
 private val TabHeight = 60.dp
+private val TabGap = 6.dp
 
 /** 宽度够时图标和字排成一行，不够就叠起来，不让字被截断 */
 private val InlineTabWidth = 128.dp
@@ -64,11 +76,30 @@ internal fun CarTabs(
         val inline = maxWidth / TvSection.entries.size >= InlineTabWidth
         // 用旋钮或方向键从内容回到这一排时，先停在当前栏目上
         val entry = Modifier.focusProperties { onEnter = { if (section != null) selected.requestFocus() } }.focusGroup()
-        Row(entry, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(entry.then(Modifier.slidingTab(section?.ordinal)), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
             TvSection.entries.forEach {
                 val current = it == section
                 CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f), movedByUser) { onSelect(it) }
             }
+        }
+    }
+}
+
+/** 选中的底色从上一个栏目滑到这一个；看歌词和队列时哪个都没选，底色淡掉 */
+@Composable
+private fun Modifier.slidingTab(index: Int?): Modifier {
+    var last by remember { mutableIntStateOf(index ?: 0) }
+    SideEffect { if (index != null) last = index }
+    val at = animateFloatAsState((index ?: last).toFloat(), NeriMotion.snappy(), label = "car_tab")
+    val shown = animateFloatAsState(if (index != null) 1f else 0f, NeriMotion.smooth(), label = "car_tab_shown")
+    val color = TvSurfaceDefaults.selected().container
+    return drawBehind {
+        val gap = TabGap.toPx()
+        val width = (size.width - gap * (TvSection.entries.size - 1)) / TvSection.entries.size
+        val outline = TvMetrics.cardShape.createOutline(Size(width, size.height), layoutDirection, this)
+        val left = at.value * (width + gap)
+        translate(left = if (layoutDirection == LayoutDirection.Rtl) size.width - left - width else left) {
+            drawOutline(outline, color, alpha = shown.value.coerceIn(0f, 1f))
         }
     }
 }
@@ -80,7 +111,7 @@ private fun CarTab(
     onClick = onClick,
     shape = TvMetrics.cardShape,
     modifier = modifier.height(TabHeight).semantics { selected = current },
-    colors = if (current) TvSurfaceDefaults.selected() else TvSurfaceDefaults.quiet(),
+    colors = TvSurfaceDefaults.quiet(),
     role = Role.Tab,
     focusedScale = 1.03f
 ) { focused ->

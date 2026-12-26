@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.tv.component
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -19,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,6 +44,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import moe.ouom.neriplayer.ui.component.focus.focusTrap
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 /** 从右边滑出的面板，一次只有一个 */
 @Stable
@@ -96,9 +99,21 @@ internal fun TvFocusLayer(covered: Boolean, modifier: Modifier = Modifier, conte
 @Composable
 internal fun TvPanelHost(state: TvPanelState, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
     val panel = state.content
+    val slide = remember { Animatable(0f) }
+    // 关掉以后先不拿走，等它滑出去；这段时间里焦点已经回到下面那一层
+    var leaving by remember { mutableStateOf<TvPanelContent?>(null) }
+    SideEffect { if (panel != null) leaving = panel }
+    LaunchedEffect(panel != null) {
+        if (panel != null) {
+            slide.animateTo(1f, NeriMotion.smooth())
+        } else {
+            slide.animateTo(0f, tween(PanelLeaveMillis))
+            leaving = null
+        }
+    }
     Box(modifier) {
         TvFocusLayer(covered = panel != null, modifier = Modifier.fillMaxSize(), content = content)
-        if (panel != null) TvSidePanel(panel, state::close)
+        (panel ?: leaving)?.let { TvSidePanel(it, open = panel != null, slide, state::close) }
     }
 }
 
@@ -120,28 +135,26 @@ private fun TvPanelFocus(panel: TvPanelContent, requester: FocusRequester, focus
 private const val PanelLostFrames = 4
 private const val PanelFocusTries = 80
 private const val PanelFocusRetryMillis = 90L
-private const val PanelEnterMillis = 200
+private const val PanelLeaveMillis = 170
 private val PanelWidth = 360.dp
 
 /** 窄屏上旁边要留一条，点那里就能关掉 */
 private const val PanelMaxFraction = 0.86f
 
 @Composable
-private fun BoxScope.TvSidePanel(panel: TvPanelContent, onClose: () -> Unit) {
+private fun BoxScope.TvSidePanel(panel: TvPanelContent, open: Boolean, slide: Animatable<Float, AnimationVector1D>, onClose: () -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val width = minOf(PanelWidth, with(LocalDensity.current) { window.width.toDp() } * PanelMaxFraction)
-    val shown = remember { Animatable(0f) }
     val requester = remember { FocusRequester() }
-    LaunchedEffect(Unit) { shown.animateTo(1f, tween(PanelEnterMillis)) }
     var focused by remember { mutableStateOf(false) }
-    TvPanelFocus(panel, requester) { focused }
-    TvBackHandler(onBack = onClose)
+    if (open) TvPanelFocus(panel, requester) { focused }
+    TvBackHandler(enabled = open, onBack = onClose)
     Box(
         Modifier
             .matchParentSize()
-            .graphicsLayer { alpha = shown.value }
+            .graphicsLayer { alpha = slide.value.coerceIn(0f, 1f) }
             .background(Color.Black.copy(alpha = 0.55f))
-            .pointerInput(onClose) { detectTapGestures { onClose() } }
+            .then(if (open) Modifier.pointerInput(onClose) { detectTapGestures { onClose() } } else Modifier)
     )
     CompositionLocalProvider(
         LocalContentColor provides MaterialTheme.colorScheme.onSurface,
@@ -152,11 +165,12 @@ private fun BoxScope.TvSidePanel(panel: TvPanelContent, onClose: () -> Unit) {
                 .align(Alignment.CenterEnd)
                 .fillMaxHeight()
                 .width(width)
-                .graphicsLayer { translationX = (1f - shown.value) * size.width }
+                .graphicsLayer { translationX = (1f - slide.value).coerceAtLeast(0f) * size.width }
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, TvPanelShape)
                 .pointerInput(Unit) { detectTapGestures { } }
                 .onFocusChanged { focused = it.hasFocus }
                 .focusRequester(requester)
+                .focusProperties { onEnter = { if (!open) cancelFocusChange() } }
                 .focusTrap()
                 .tvKeyboardPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 16.dp)
