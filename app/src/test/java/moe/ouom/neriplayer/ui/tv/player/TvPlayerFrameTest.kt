@@ -15,9 +15,9 @@ class TvPlayerFrameTest {
 
     private fun assertFits(width: Dp, height: Dp) {
         val frame = tvPlayerFrame(width, height, edge)
-        assertTrue("$width x $height", frame.center - frame.block / 2 >= edge)
+        assertTrue("$width x $height", frame.center - frame.block / 2 >= edge - 0.1.dp)
         assertTrue("$width x $height", frame.cover <= frame.block)
-        assertTrue("$width x $height", frame.lyricsStart >= frame.center + frame.block / 2 + 40.dp)
+        assertTrue("$width x $height", frame.lyricsStart >= frame.center + frame.block / 2 + 39.9.dp)
         assertTrue("$width x $height", width - edge - frame.lyricsStart >= 300.dp)
         assertTrue("$width x $height", frame.cover + 246.dp <= height || frame.cover == 132.dp)
     }

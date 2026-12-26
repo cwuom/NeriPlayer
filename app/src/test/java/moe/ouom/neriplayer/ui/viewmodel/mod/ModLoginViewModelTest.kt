@@ -20,6 +20,7 @@ import org.junit.Before
 import org.junit.Test
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
+import org.mockito.invocation.Invocation
 import org.mockito.stubbing.Answer
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -33,7 +34,8 @@ class ModLoginViewModelTest {
             when (call.method.name) {
                 "logout" -> {
                     calls += "logout"
-                    leaving = call.arguments.last() as Continuation<Any?>
+                    // 继续执行的入口是编译器加上的参数，普通的参数表里没有它
+                    leaving = (call as Invocation).rawArguments.last() as Continuation<Any?>
                     COROUTINE_SUSPENDED
                 }
                 "login" -> Unit.also { calls += "login" }

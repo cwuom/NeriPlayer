@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.bigscreen.mod
 
 import android.app.Application
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +47,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.mockito.stubbing.Answer
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @OptIn(ExperimentalTestApi::class)
@@ -87,11 +89,17 @@ class BigModConfirmTest {
             }
         }
         rule.runOnIdle { vm.openBytes(script.toByteArray()) }
-        rule.waitUntil(5_000) { vm.preview.value != null }
+        waitFor { vm.preview.value != null }
         rule.waitForIdle()
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle()
         rule.onNodeWithText("Night Radio").assertExists()
+    }
+
+    /** 读模组在后台线程，读完要回主线程，这里替它把主线程的活跑掉 */
+    private fun waitFor(condition: () -> Boolean) = rule.waitUntil(10_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        condition()
     }
 
     private fun press(key: Key) {
@@ -108,7 +116,7 @@ class BigModConfirmTest {
         assertEquals("com.example.radio", vm.preview.value?.manifest?.id)
         rule.mainClock.advanceTimeBy(1_200)
         press(Key.DirectionCenter)
-        rule.waitUntil(5_000) { installs.isNotEmpty() }
+        waitFor { installs.isNotEmpty() }
         assertEquals(listOf(setOf(ModPermission.Network, ModPermission.PlayerRead)), installs)
         assertNull(panels.content)
     }

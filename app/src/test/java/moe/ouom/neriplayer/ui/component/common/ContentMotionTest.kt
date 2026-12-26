@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
@@ -34,6 +35,12 @@ class ContentMotionTest {
 
     private var song by mutableStateOf("a")
 
+    /** 时钟停着时，测试里改的值要先交给界面，下一帧才会重画 */
+    private fun frames(count: Int) = repeat(count) {
+        Snapshot.sendApplyNotifications()
+        rule.mainClock.advanceTimeByFrame()
+    }
+
     private fun top() = rule.onNodeWithTag("title").getUnclippedBoundsInRoot().top
 
     @Test
@@ -44,8 +51,7 @@ class ContentMotionTest {
         assertEquals(0.dp, top())
         listOf("b", "a").forEach {
             song = it
-            rule.mainClock.advanceTimeByFrame()
-            rule.mainClock.advanceTimeByFrame()
+            frames(2)
             assertTrue(it, top() > 4.dp)
             rule.mainClock.advanceTimeBy(1_000)
             assertEquals(it, 0f, top().value, 0.1f)
@@ -59,8 +65,7 @@ class ContentMotionTest {
         rule.setContent { MorphIcon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 24.dp, if (playing) "Pause" else "Play") }
         rule.mainClock.advanceTimeByFrame()
         playing = true
-        rule.mainClock.advanceTimeByFrame()
-        rule.mainClock.advanceTimeByFrame()
+        frames(2)
         rule.onAllNodesWithContentDescription("Play").assertCountEquals(0)
         rule.onAllNodesWithContentDescription("Pause").assertCountEquals(1)
     }
@@ -73,10 +78,10 @@ class ContentMotionTest {
         rule.setContent { CoverSwap(cover, key = { it.first }) { Text("${it.first}${it.second}") } }
         rule.mainClock.advanceTimeByFrame()
         cover = "a" to 2
-        repeat(2) { rule.mainClock.advanceTimeByFrame() }
+        frames(2)
         rule.onAllNodesWithText("a1").assertCountEquals(0)
         cover = "b" to 1
-        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        frames(3)
         rule.onAllNodesWithText("a2").assertCountEquals(1)
         rule.onAllNodesWithText("b1").assertCountEquals(1)
         rule.mainClock.advanceTimeBy(2_000)
