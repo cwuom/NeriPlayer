@@ -364,6 +364,10 @@ class PlayerLyricsProviderTest {
             words.joinToString("\n") { "[0, 1000](0,1000,0)$it" })) {
             assertEquals(text, emptyList<LyricEntry>(), PlayerLyricsProvider.confirmedRomanizedLyrics(edited.copy(matchedRomanizedLyric = text)) { lines })
         }
+        val otherFormat = edited.copy(matchedRomanizedLyric = "1\n00:00:01,000 --> 00:00:04,000\naoi sora")
+        assertEquals(emptyList<LyricEntry>(), PlayerLyricsProvider.confirmedRomanizedLyrics(otherFormat) {
+            throw AssertionError("the original is only read for plain text")
+        })
         val sameTime = List(3) { LyricEntry("あ", 1_000L, 2_000L) } + List(4) { LyricEntry("きみのこえ", 9_000L + it, 9_001L + it) }
         val untimed = edited.copy(matchedRomanizedLyric = "a\na\na")
         assertEquals(emptyList<LyricEntry>(), PlayerLyricsProvider.confirmedRomanizedLyrics(untimed) { sameTime })

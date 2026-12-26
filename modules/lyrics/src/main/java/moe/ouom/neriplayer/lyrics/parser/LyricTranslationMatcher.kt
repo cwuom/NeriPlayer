@@ -33,6 +33,7 @@ fun matchTranslationsToLineIndices(
         return emptyMap()
     }
 
+    val ownStarts = sharedLineStarts(lines, effectiveTranslations)
     val matchesByIndex = linkedMapOf<Int, LyricEntry>()
     var translationIndex = 0
     var lineIndex = 0
@@ -70,7 +71,8 @@ fun matchTranslationsToLineIndices(
                 line = representativeLine,
                 nextLine = nextLine,
                 translation = effectiveTranslations[translationIndex],
-                toleranceMs = toleranceMs
+                toleranceMs = toleranceMs,
+                ownStarts = ownStarts
             )
             when (decision) {
                 TranslationLineDecision.SkipStale -> translationIndex++
@@ -83,7 +85,8 @@ fun matchTranslationsToLineIndices(
                             startIndex = translationIndex + 1,
                             line = representativeLine,
                             nextLine = nextLine,
-                            toleranceMs = toleranceMs
+                            toleranceMs = toleranceMs,
+                            ownStarts = ownStarts
                         )
                         searchedForExactMatch = true
                     }
@@ -145,14 +148,25 @@ private sealed interface TranslationLineDecision {
     data object Stop : TranslationLineDecision
 }
 
+/** 每条翻译都有同时开始的正文行时返回这些时间, 说明两轨用的是同一条时间轴; 否则返回空集合 */
+private fun sharedLineStarts(lines: List<LyricEntry>, translations: List<LyricEntry>): Set<Long> {
+    val sung = lines.filterNot { isLyricCreditMetadataLine(it.text) }.groupBy { it.startTimeMs }
+    val translated = translations.groupBy { it.startTimeMs }
+    val shared = translated.keys.all { start -> translated[start].orEmpty().size <= sung[start].orEmpty().size }
+    return if (shared) translated.keys else emptySet()
+}
+
 private fun decideTranslationForLine(
     line: LyricEntry,
     nextLine: LyricEntry?,
     translation: LyricEntry,
-    toleranceMs: Long
+    toleranceMs: Long,
+    ownStarts: Set<Long>
 ): TranslationLineDecision {
-    // 和下一行同时开始的属于下一行, 两行重叠时前一行不能先拿走
-    if (translation.startTimeMs == nextLine?.startTimeMs) return TranslationLineDecision.Stop
+    // 两轨时间轴相同时, 和后面某一行同时开始的属于那一行, 前一行还没唱完也不能先拿走
+    if (translation.startTimeMs > line.startTimeMs && translation.startTimeMs in ownStarts) {
+        return TranslationLineDecision.Stop
+    }
     val currentDistanceMs = calculateStartDistanceToLineMs(
         timestampMs = translation.startTimeMs,
         lineStartMs = line.startTimeMs,
@@ -211,7 +225,8 @@ private fun findExactTranslationMatchAhead(
     startIndex: Int,
     line: LyricEntry,
     nextLine: LyricEntry?,
-    toleranceMs: Long
+    toleranceMs: Long,
+    ownStarts: Set<Long>
 ): Int? {
     val lineEndMs = normalizeExclusiveEndTime(line.startTimeMs, line.endTimeMs)
     for (index in startIndex until translations.size) {
@@ -223,7 +238,7 @@ private fun findExactTranslationMatchAhead(
         ) {
             break
         }
-        val decision = decideTranslationForLine(line, nextLine, translation, toleranceMs)
+        val decision = decideTranslationForLine(line, nextLine, translation, toleranceMs, ownStarts)
         if (decision is TranslationLineDecision.Match && decision.exact) {
             return index
         }

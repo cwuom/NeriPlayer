@@ -126,9 +126,11 @@ object PlayerScriptPort {
     fun setRepeatMode(mode: Int) = PlayerManager.queueNavigation.setRepeatModeImpl(mode)
 
     /** 原文、翻译和罗马音，都是逐行的 LRC 文本，没有的是空字符串 */
-    suspend fun lyricTexts(song: SongItem): List<String> = listOf(
-        PlayerManager.getLyrics(song), PlayerManager.getTranslatedLyrics(song), PlayerManager.getRomanizedLyrics(song)
-    ).map(::lineLyrics)
+    suspend fun lyricTexts(song: SongItem): List<String> {
+        val original = PlayerManager.getLyrics(song)
+        val romanized = PlayerManager.lyricsLoader.getRomanizedLyrics(song) { original }
+        return listOf(original, PlayerManager.getTranslatedLyrics(song), romanized).map(::lineLyrics)
+    }
 }
 
 /** 逐字的时间不写出来，不然整首会变成另一种格式 */

@@ -102,6 +102,16 @@ class PhoneticTimelineTest {
     }
 
     @Test
+    fun `a title above lines that are mostly kanji does not shift them`() {
+        val sung = listOf("青い空" to "aoi sora", "白い雲" to "shiroi kumo", "赤い糸" to "akai ito", "星が光る" to "hoshi ga hikaru",
+            "君の声" to "kimi no koe", "雨の中" to "ame no naka", "夢の中で" to "yume no naka de", "きっと" to "kitto")
+        val expected = sung.associate { (text, reading) -> reading to text }
+        for (title in listOf("夜空", "星空", "桜", "最後の夏")) {
+            assertEquals(title, expected, pairs(listOf(title) + sung.map { it.first }, *expected.keys.toTypedArray()))
+        }
+    }
+
+    @Test
     fun `long vowels are recognised however they are written`() {
         val sung = listOf("どこ", "きょうも", "スーパー", "なにもない")
         for (today in listOf("kyō mo", "kyou mo")) {
@@ -114,6 +124,16 @@ class PhoneticTimelineTest {
         val korean = listOf("고마워", "좋아해", "우리", "사랑해")
         assertEquals(mapOf("gomawo" to "고마워", "joahae" to "좋아해", "saranghae" to "사랑해"), pairs(korean, "gomawo", "joahae", "saranghae"))
         assertEquals(mapOf("wǒàinǐ" to "我爱你", "zàiyìqǐ" to "在一起"), pairs(listOf("相遇", "我爱你", "在一起"), "wǒàinǐ", "zàiyìqǐ"))
+        assertEquals(mapOf("ruònǐānhǎo" to "若你安好", "wǒbiànshìqíngtiān" to "我便是晴天"),
+            pairs(listOf("小情歌", "若你安好", "我便是晴天"), "ruònǐānhǎo", "wǒbiànshìqíngtiān"))
+    }
+
+    @Test
+    fun `korean lines are matched by their vowels whichever way they are spelled`() {
+        val sung = listOf("하늘", "오늘", "우리", "함께", "어디에", "괜찮아")
+        for (readings in listOf(listOf("oneul", "uri", "hamkke", "eodie", "gwaenchana"), listOf("onul", "uri", "hamkke", "odie", "gwenchana"))) {
+            assertEquals(readings.zip(sung.drop(1)).toMap(), pairs(sung, *readings.toTypedArray()))
+        }
     }
 
     @Test
@@ -129,6 +149,20 @@ class PhoneticTimelineTest {
     }
 
     @Test
+    fun `a few translated lines among many others take no line either`() {
+        val sparse = listOf("さよなら" to 1_000L, "再见" to 1_000L, "明日" to 4_000L, "またね" to 7_000L).map { (text, at) -> LyricEntry(text, at, at + 900L) }
+        val expected = mapOf("sayonara" to 1_000L, "ashita" to 4_000L, "mata ne" to 7_000L)
+        assertEquals(expected, timesOf(parsePhoneticTimeline("sayonara\nashita\nmata ne", sparse)))
+    }
+
+    @Test
+    fun `a song sung by two people throughout keeps every line`() {
+        val duet = listOf("きみ" to 0L, "そら" to 0L, "またね" to 4_000L, "さよなら" to 4_000L).map { (text, at) -> LyricEntry(text, at, at + 900L) }
+        val lines = parsePhoneticTimeline("kimi\nsora\nmata ne\nsayonara", duet)
+        assertEquals(mapOf("kimi" to 0L, "sora" to 0L, "mata ne" to 4_000L, "sayonara" to 4_000L), timesOf(lines))
+    }
+
+    @Test
     fun `two singers at the same time each keep their line`() {
         val duet = original.take(4) + LyricEntry("ずっとそばに", original[3].startTimeMs, original[3].endTimeMs) + original.drop(4)
         val text = (romaji.take(4) + "zutto soba ni" + romaji.drop(4)).joinToString("\n")
@@ -137,9 +171,17 @@ class PhoneticTimelineTest {
 
     @Test
     fun `section names take no line and counting aloud is part of the song`() {
-        val text = "[Verse 1]\n(1,2,3,4!)\n${romaji[0]}\n[Chorus: Singer]\n${romaji[1]}"
-        val counted = listOf(LyricEntry("1 2 3 4", 0L, 400L)) + original.take(2)
-        assertEquals(mapOf("(1,2,3,4!)" to 0L, romaji[0] to starts[0], romaji[1] to starts[1]), timesOf(parsePhoneticTimeline(text, counted)))
+        for (count in listOf("(1,2,3,4)", "(1,000)", "(123, 123)")) {
+            val text = "[Verse 1]\n$count\n${romaji[0]}\n[Chorus: Singer]\n${romaji[1]}"
+            val counted = listOf(LyricEntry("1 2 3 4", 0L, 400L)) + original.take(2)
+            assertEquals(mapOf(count to 0L, romaji[0] to starts[0], romaji[1] to starts[1]), timesOf(parsePhoneticTimeline(text, counted)))
+        }
+    }
+
+    @Test
+    fun `lyrics written in brackets are kept`() {
+        val lines = parsePhoneticTimeline("[${romaji[0]}]\n(${romaji[1]})", original.take(2))
+        assertEquals(mapOf("[${romaji[0]}]" to starts[0], "(${romaji[1]})" to starts[1]), timesOf(lines))
     }
 
     @Test
@@ -178,7 +220,8 @@ class PhoneticTimelineTest {
             "[500,3000]<0,300,0>aoi<300,300,0>sora", "1\n00:00:00,500 --> 00:00:04,000\naoi sora",
             "Dialogue: 0,0:00:00.50,0:00:04.00,Default,,0,0,0,,aoi sora", "<tt xmlns=\"http://www.w3.org/ns/ttml\">broken",
             "\uFEFFDialogue: 0,0:00:00.50,0:00:04.00,Default,,0,0,0,,aoi sora", "[00:01.00]\n[00:02.00]",
-            "[500, 3000]<0,300,0>aoi", "aoi(500,300)sora(800,200)", "aoi sora\n<p begin=\"1s\" end=\"3s\">aoi</p>",
+            "[500, 3000]<0,300,0>aoi", "[00: 01.00]aoi sora", "(00:01.00)aoi sora", "{100}{140}aoi sora",
+            "aoi(0,80)sora(80,90)", "[1000,900]<0,300,-1>aoi<300,500,-1>sora", "{\\k40}aoi {\\k50}sora", "aoi(500,300)sora(800,200)", "aoi sora\n<p begin=\"1s\" end=\"3s\">aoi</p>",
             "<Lyric_1 LyricContent=\"[500,3000]aoi(500,300)\"/>"
         )) assertTrue(text, parsePhoneticTimeline(text, original).isEmpty())
     }

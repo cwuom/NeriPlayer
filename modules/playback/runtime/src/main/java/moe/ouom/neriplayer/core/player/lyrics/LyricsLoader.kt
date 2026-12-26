@@ -106,7 +106,12 @@ internal class LyricsLoader(
         ).changedByMods(modAudio(), song, ModLyricKind.Translation)
     }
 
-    suspend fun getRomanizedLyrics(song: SongItem, useLanPresentation: Boolean = true): List<LyricEntry> {
+    /** 音译只有文字时跟着 [original] 取时间；已经读过原文的调用方直接传进来，免得再查一遍 */
+    suspend fun getRomanizedLyrics(
+        song: SongItem,
+        useLanPresentation: Boolean = true,
+        original: (suspend () -> List<LyricEntry>)? = null
+    ): List<LyricEntry> {
         lanPresentationForLyrics(song, useLanPresentation)?.let { shared ->
             return shared.romanized.map { moe.ouom.neriplayer.core.player.lan.restoreLanLyricLine(it) }
         }
@@ -120,7 +125,7 @@ internal class LyricsLoader(
             preferWordTimedLyrics = playerPreferences.lyricSource.preferWordTimedLyrics,
             defaultLyricSource = playerPreferences.lyricSource.defaultLyricSource,
             amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled,
-            original = { readOriginal(song, playerPreferences.lyricSource.defaultLyricSource) }
+            original = original ?: { getLyrics(song, useLanPresentation = useLanPresentation) }
         ).changedByMods(modAudio(), song, ModLyricKind.Romanization)
     }
 
@@ -134,24 +139,7 @@ internal class LyricsLoader(
         }
         if (isLanTemporaryServerSong(song)) return emptyList()
         val startedAtMs = System.currentTimeMillis()
-        val source = if (skipPreferredSource) {
-            LyricSourcePreference.Automatic
-        } else {
-            playerPreferences.lyricSource.defaultLyricSource
-        }
-        return readOriginal(song, source).changedByMods(modAudio(), song, ModLyricKind.Original).also { lines ->
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +
-                    "defaultSource=${playerPreferences.lyricSource.defaultLyricSource}, skipPreferred=$skipPreferredSource, " +
-                    "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
-            )
-        }
-    }
-
-    /** 模组改动之前的原文 */
-    private suspend fun readOriginal(song: SongItem, source: LyricSourcePreference): List<LyricEntry> =
-        PlayerLyricsProvider.getLyrics(
+        return PlayerLyricsProvider.getLyrics(
             song = song,
             application = engine.application,
             neteaseClient = neteaseClient(),
@@ -162,7 +150,11 @@ internal class LyricsLoader(
             amllTtmlClient = amllTtmlClient(),
             amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled,
             preferWordTimedLyrics = playerPreferences.lyricSource.preferWordTimedLyrics,
-            defaultLyricSource = source,
+            defaultLyricSource = if (skipPreferredSource) {
+                LyricSourcePreference.Automatic
+            } else {
+                playerPreferences.lyricSource.defaultLyricSource
+            },
             ytMusicLyricsCache = lyricsCaches.youTubeMusic,
             biliSourceTag = PlaybackMediaItemFactory.BILI_SOURCE_TAG,
             biliClient = biliClient(),
@@ -171,7 +163,15 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        )
+        ).changedByMods(modAudio(), song, ModLyricKind.Original).also { lines ->
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +
+                    "defaultSource=${playerPreferences.lyricSource.defaultLyricSource}, skipPreferred=$skipPreferredSource, " +
+                    "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+            )
+        }
+    }
 
     suspend fun getPreferredLyricSourceResult(
         song: SongItem,

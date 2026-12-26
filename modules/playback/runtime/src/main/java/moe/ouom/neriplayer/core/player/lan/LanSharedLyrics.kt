@@ -15,7 +15,7 @@ internal suspend fun resolveLanSharedLyrics(song: SongItem, playerHost: LanPlaye
     // 房主沿正常来源查歌词，避免读取房间刚回传的封面或标题快照
     val lyrics = playerHost.loadUnsharedLyrics(song)
     val translations = playerHost.loadUnsharedTranslatedLyrics(song)
-    val romanized = playerHost.loadUnsharedRomanizedLyrics(song)
+    val romanized = playerHost.loadUnsharedRomanizedLyrics(song, lyrics)
     return LanSharedPresentation(song.displayName(), song.displayArtist(), song.displayAlbum(playerHost.application),
         song.userLyricOffsetMs, lyrics.map(::shareLanLyricLine), translations.map(::shareLanLyricLine),
         romanized.map(::shareLanLyricLine))

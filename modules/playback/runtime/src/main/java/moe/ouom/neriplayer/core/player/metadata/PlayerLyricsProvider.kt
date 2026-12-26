@@ -72,6 +72,7 @@ import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.parser.alignSubtitleLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
+import moe.ouom.neriplayer.lyrics.parser.isPlainPhonetic
 import moe.ouom.neriplayer.lyrics.parser.timePlainPhonetic
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.data.model.SongItem
@@ -715,6 +716,8 @@ object PlayerLyricsProvider {
     ): List<LyricEntry>? {
         val parsed = parseLocalLyricOverride(text, durationMs, logPrefix)
         if (parsed == null || parsed.isNotEmpty() || text.isNullOrBlank()) return parsed
+        // 原文可能要联网读取，确定用得上再读
+        if (!isPlainPhonetic(text)) return emptyList()
         return timePlainPhonetic(text, original()).takeUnless(::hasCollapsedLyricEntryTimeline).orEmpty()
     }
 
