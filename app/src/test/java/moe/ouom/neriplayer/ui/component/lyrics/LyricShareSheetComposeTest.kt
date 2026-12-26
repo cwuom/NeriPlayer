@@ -15,6 +15,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import kotlinx.coroutines.CompletableDeferred
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -275,6 +277,116 @@ class LyricShareSheetComposeTest {
         assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_failed)), messages)
         assertEquals(0, dismissCount)
         export.assertIsEnabled()
+    }
+
+    @Test
+    fun `recreation during an in-flight write still unlocks export and delivers the result`() {
+        var requestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.CreateDocument)
+                requestCode = code
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val writeGate = CompletableDeferred<Boolean>()
+        var writtenContent: String? = null
+        val coordinator = LyricLrcExportWriteCoordinator(
+            writer = { _, _, content ->
+                writtenContent = content
+                writeGate.await()
+            }
+        )
+        val source = listOf(LyricEntry("风", 1500, 2000, listOf(WordTiming(1500, 2000, 1))))
+        val restorationTester = StateRestorationTester(composeRule)
+        var openSheet: (() -> Unit)? = null
+        restorationTester.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                var sheetOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
+                openSheet = { sheetOpen = true }
+                val exporter = rememberLyricLrcExporter({ messages += it }, coordinator)
+                if (sheetOpen) {
+                    LyricShareSheet(
+                        song = song(), lyrics = source, initialLine = source.first(), queue = emptyList(),
+                        cardStyle = LyricCardStyle(), onCardStyleChange = {}, onDismiss = { sheetOpen = false },
+                        exportLyrics = source, lyricOffsetMs = 500, onShowMessage = { messages += it },
+                        lrcExporter = exporter
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+            .assertIsDisplayed().performClick()
+        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.parse("content://test/lrc")) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { writtenContent != null }
+
+        // Recreate host while the slow write is still in progress.
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
+        val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+        export.assertIsDisplayed().assertIsNotEnabled()
+
+        writeGate.complete(true)
+        composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
+        assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
+        assertEquals("[00:01.00]<00:01.00>风<00:01.50>", writtenContent)
+        export.assertIsEnabled()
+    }
+
+    @Test
+    fun `closing and reopening the share sheet during a write does not dismiss the new sheet`() {
+        var requestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.CreateDocument)
+                requestCode = code
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        val writeGate = CompletableDeferred<Boolean>()
+        val coordinator = LyricLrcExportWriteCoordinator(writer = { _, _, _ -> writeGate.await() })
+        val source = listOf(LyricEntry("风", 1500, 2000, listOf(WordTiming(1500, 2000, 1))))
+        var setSheetOpen: ((Boolean) -> Unit)? = null
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                var sheetOpen by androidx.compose.runtime.remember { mutableStateOf(true) }
+                setSheetOpen = { sheetOpen = it }
+                val exporter = rememberLyricLrcExporter({ messages += it }, coordinator)
+                if (sheetOpen) {
+                    LyricShareSheet(
+                        song = song(), lyrics = source, initialLine = source.first(), queue = emptyList(),
+                        cardStyle = LyricCardStyle(), onCardStyleChange = {}, onDismiss = {
+                            dismissCount++
+                            sheetOpen = false
+                        },
+                        exportLyrics = source, onShowMessage = { messages += it }, lrcExporter = exporter
+                    )
+                }
+            }
+        }
+        val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+        export.performClick()
+        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.parse("content://test/lrc")) }
+        // Close the original share sheet and open a new session on the same song while writing.
+        composeRule.runOnIdle { requireNotNull(setSheetOpen).invoke(false) }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle { requireNotNull(setSheetOpen).invoke(true) }
+        export.assertIsDisplayed().assertIsNotEnabled()
+
+        writeGate.complete(true)
+        composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
+        assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
+        assertEquals(0, dismissCount)
+        export.assertIsDisplayed().assertIsEnabled()
     }
 
     @Test

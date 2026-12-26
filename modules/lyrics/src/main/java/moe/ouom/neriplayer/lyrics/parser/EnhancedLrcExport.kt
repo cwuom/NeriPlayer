@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.lyrics.parser
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
-import java.util.Locale
 
 /** Serialize the whole original lyric, keeping line-timed rows as ordinary LRC lines. */
 fun List<LyricEntry>.toEnhancedLrcText(lyricOffsetMs: Long = 0L): String = joinToString("\n") { entry ->
@@ -28,5 +27,17 @@ private fun lrcTimestamp(timeMs: Long, offsetMs: Long): String {
     val time = if (offsetMs < 0L && timeMs > Long.MAX_VALUE + offsetMs) Long.MAX_VALUE
         else if (offsetMs > 0L && timeMs < Long.MIN_VALUE + offsetMs) 0L
         else (timeMs - offsetMs).coerceAtLeast(0L)
-    return String.format(Locale.ROOT, "%02d:%02d.%02d", time / 60_000, time / 1_000 % 60, time / 10 % 100)
+    val minutes = time / 60_000L
+    val seconds = (time / 1_000L % 60L).toInt()
+    val centis = (time / 10L % 100L).toInt()
+    return buildString(8) {
+        if (minutes < 10L) append('0')
+        append(minutes)
+        append(':')
+        append(('0'.code + seconds / 10).toChar())
+        append(('0'.code + seconds % 10).toChar())
+        append('.')
+        append(('0'.code + centis / 10).toChar())
+        append(('0'.code + centis % 10).toChar())
+    }
 }
