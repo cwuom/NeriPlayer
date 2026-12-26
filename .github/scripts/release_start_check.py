@@ -59,8 +59,9 @@ def start_problem(launch: str, pid: str, activities: str, crashes: str) -> str |
         return f"the launcher reported: {launch.strip()}"
     if PACKAGE in crashes:
         return "the app crashed"
-    if not pid.strip():
-        return "the process is gone"
+    # adb 出错时返回的是报错文字，不能当成进程号
+    if not re.fullmatch(r"\d+( \d+)*", pid.strip()):
+        return f"the process is gone: {pid.strip() or 'no process id'}"
     if not re.search(rf"ResumedActivity.*{re.escape(PACKAGE)}/", activities):
         return "no screen of the app is in front"
     return None
@@ -71,12 +72,14 @@ def start_once(name: str, output: Path, seconds: int, adb=run, sleep=time.sleep)
     adb(["adb", "logcat", "-b", "all", "-c"], False)
     launch = adb(["adb", "shell", "am", "start", "-W", "-n", ACTIVITY], False)
     sleep(seconds)
-    crashes = adb(["adb", "logcat", "-b", "crash", "-d"], False)
+    # 读不到崩溃记录或界面状态时直接报错，不能当成没有崩溃；pidof 找不到进程时本来就返回非零
+    crashes = adb(["adb", "logcat", "-b", "crash", "-d"])
     problem = start_problem(launch, adb(["adb", "shell", "pidof", PACKAGE], False),
-                            adb(["adb", "shell", "dumpsys", "activity", "activities"], False), crashes)
+                            adb(["adb", "shell", "dumpsys", "activity", "activities"]), crashes)
     (output / f"{name}-log.txt").write_text(adb(["adb", "logcat", "-d"], False), encoding="utf-8")
-    adb(["adb", "shell", "screencap", "-p", "/data/local/tmp/start.png"], False)
-    adb(["adb", "pull", "/data/local/tmp/start.png", output / f"{name}.png"], False)
+    # 每轮用自己的文件名，截图失败时不会拿到上一轮的画面
+    adb(["adb", "shell", "screencap", "-p", f"/data/local/tmp/{name}.png"], False)
+    adb(["adb", "pull", f"/data/local/tmp/{name}.png", output / f"{name}.png"], False)
     if problem:
         print(f"::error title=Release package start::{name}: {problem}\n{launch}\n{crashes}", flush=True)
     return problem
