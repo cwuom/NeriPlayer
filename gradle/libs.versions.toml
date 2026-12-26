@@ -38,6 +38,7 @@ media3DatasourceOkhttp = "1.10.1"
 media3Exoplayer = "1.10.1"
 media3ExoplayerHls = "1.10.1"
 mockito = "5.23.0"
+pitest = "1.31.1"
 mockwebserver = "5.5.0"
 executorch = "1.5.1"
 soloaderNativeloader = "0.10.5"
@@ -139,6 +140,7 @@ androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-ru
 androidx-navigation-compose = { module = "androidx.navigation:navigation-compose", version.ref = "navigation" }
 androidx-navigationevent-compose = { module = "androidx.navigationevent:navigationevent-compose", version.ref = "navigationEvent" }
 material-kolor = { module = "com.materialkolor:material-kolor", version.ref = "materialKolor" }
+pitest-command-line = { module = "org.pitest:pitest-command-line", version.ref = "pitest" }
 mockito-core = { module = "org.mockito:mockito-core", version.ref = "mockito" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 desugar-jdk-libs-nio = { module = "com.android.tools:desugar_jdk_libs_nio", version.ref = "desugarJdkLibs" }

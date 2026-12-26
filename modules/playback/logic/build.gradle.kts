@@ -1,10 +1,22 @@
 plugins {
     id("build-logic.android.feature-library")
     id("build-logic.android.module-quality")
+    id("build-logic.android.mutation-testing")
 }
 
 android {
     namespace = "moe.ouom.neriplayer.playback.logic"
+}
+
+mutationTesting {
+    targetClasses.set(
+        listOf(
+            "moe.ouom.neriplayer.core.player.policy.*",
+            "moe.ouom.neriplayer.core.player.queue.*",
+            "moe.ouom.neriplayer.core.player.runtime.*",
+        )
+    )
+    minimumDetected.set(0)
 }
 
 dependencies {

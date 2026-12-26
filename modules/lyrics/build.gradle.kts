@@ -1,11 +1,17 @@
 plugins {
     id("build-logic.android.feature-library")
     id("build-logic.android.module-quality")
+    id("build-logic.android.mutation-testing")
 }
 
 android {
     namespace = "moe.ouom.neriplayer.lyrics"
     defaultConfig.consumerProguardFiles("consumer-rules.pro")
+}
+
+mutationTesting {
+    targetClasses.set(listOf("moe.ouom.neriplayer.lyrics.*"))
+    minimumDetected.set(0)
 }
 
 dependencies {

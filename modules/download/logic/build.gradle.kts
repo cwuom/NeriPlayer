@@ -1,10 +1,16 @@
 plugins {
     id("build-logic.android.feature-library")
     id("build-logic.android.module-quality")
+    id("build-logic.android.mutation-testing")
 }
 
 android {
     namespace = "moe.ouom.neriplayer.core.download"
+}
+
+mutationTesting {
+    targetClasses.set(listOf("moe.ouom.neriplayer.core.download.*"))
+    minimumDetected.set(0)
 }
 
 dependencies {
