@@ -13,7 +13,7 @@ internal class BigBarFocus {
     val selected = FocusRequester()
     var inside = false
 
-    /** 用方向键最后走到的那个栏目 */
+    /** 用户自己刚走到或按下的栏目，页面换过去以后就忘掉 */
     var reached: BigSection? = null
 }
 
@@ -26,7 +26,9 @@ internal class BigBarFocus {
 internal fun rememberBigBarFocus(section: BigSection?): BigBarFocus {
     val focus = remember { BigBarFocus() }
     LaunchedEffect(section) {
-        if (section != null && focus.inside && focus.reached != section) focus.selected.requestWhenLaidOut()
+        val byUser = focus.reached == section
+        focus.reached = null
+        if (section != null && focus.inside && !byUser) focus.selected.requestWhenLaidOut()
     }
     return focus
 }

@@ -34,7 +34,7 @@ internal fun buildLocalPlaybackAudioInfo(localUri: Uri, context: Context): Playb
     }
 }
 
-/** 系统读 FLAC 和 WAV 时只报解出来的 PCM，格式要看文件本身；直接给路径的文件连类型都没有，就看扩展名 */
+/** 系统读 FLAC 和 WAV 时只报解出来的 PCM，格式要看文件本身；文件没有类型，或者只说是一串字节，就看扩展名 */
 internal fun localCodecLabel(trackMimeType: String?, fileMimeType: String?, extension: String?): String? =
-    deriveCodecLabel(trackMimeType?.takeUnless { it == "audio/raw" } ?: fileMimeType)
+    deriveCodecLabel(trackMimeType?.takeUnless { it == "audio/raw" } ?: fileMimeType?.takeUnless { it == "application/octet-stream" })
         ?: extension?.takeIf(String::isNotBlank)?.let { deriveCodecLabel("audio/$it") }

@@ -10,6 +10,7 @@ class LocalCodecLabelTest {
         assertEquals("FLAC", localCodecLabel("audio/raw", "audio/flac", "flac"))
         assertEquals("WAV", localCodecLabel("audio/raw", null, "WAV"))
         assertEquals("AAC", localCodecLabel("audio/mp4a-latm", null, "m4a"))
+        assertEquals("FLAC", localCodecLabel("audio/raw", "application/octet-stream", "FLAC"))
         assertNull(localCodecLabel("audio/raw", null, null))
     }
 }

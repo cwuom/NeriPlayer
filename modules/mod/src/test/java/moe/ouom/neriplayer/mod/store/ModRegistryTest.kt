@@ -39,6 +39,29 @@ class ModRegistryTest {
     }
 
     @Test
+    fun aFailedUpdateDoesNotShareItAgain() {
+        val shared = old.copy(assisted = true, synced = setOf("likes", "plays"))
+        val next = shared.copy(sha256 = "new")
+        registry.put(shared)
+        val previous = registry.replace(old.id) { next }
+        registry.change(old.id) { it.copy(assisted = false, synced = it.synced - "plays") }
+        registry.takeBack(next, previous)
+
+        val now = registry.find(old.id)
+        assertEquals("old", now?.sha256)
+        assertEquals(false, now?.assisted)
+        assertEquals(setOf("likes"), now?.synced)
+    }
+
+    @Test
+    fun aFailedUpdateFromAnAiToolDoesNotShareIt() {
+        val next = old.copy(sha256 = "new", assisted = true)
+        registry.put(old)
+        registry.takeBack(next, registry.replace(old.id) { next })
+        assertEquals(false, registry.find(old.id)?.assisted)
+    }
+
+    @Test
     fun aFailedFirstInstallLeavesNothingBehind() {
         registry.takeBack(old, registry.replace(old.id) { old })
         assertNull(registry.find(old.id))

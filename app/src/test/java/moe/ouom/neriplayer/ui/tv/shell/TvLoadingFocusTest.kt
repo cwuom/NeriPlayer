@@ -165,6 +165,26 @@ class TvLoadingFocusTest {
         assertNotEquals(BigSection.Library, navigator.section)
     }
 
+    /** 还没停够就按了确定，返回以后不能过一会儿又跳回去 */
+    @Test
+    fun backStaysHomeAfterASectionWasOpenedInAHurry() {
+        press(Key.DirectionUp)
+        press(Key.DirectionLeft)
+        assertEquals(BigSection.Home, navigator.section)
+        rule.onRoot().performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionCenter)
+        }
+        settle()
+        assertEquals(BigSection.Library, navigator.section)
+        press(Key.DirectionUp)
+        rule.onNodeWithText(rule.activity.getString(BigSection.Library.labelRes)).assertIsFocused()
+        rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        settle()
+        assertEquals(BigSection.Home, navigator.section)
+        rule.onNodeWithText(rule.activity.getString(BigSection.Home.labelRes)).assertIsFocused()
+    }
+
     /** 用空中鼠标点过以后哪里都没有焦点，返回键还是要能一级级退到首页 */
     @Test
     fun backStillLeadsHomeAfterATouch() {

@@ -90,7 +90,10 @@ internal fun TvTopBar(
                     onFocusSelect = {
                         if (onFocusSelect(section)) focus.reached = section else focus.selected.requestFocus()
                     },
-                    onClick = { onEnter(section) }
+                    onClick = {
+                        focus.reached = section
+                        onEnter(section)
+                    }
                 )
             }
         }

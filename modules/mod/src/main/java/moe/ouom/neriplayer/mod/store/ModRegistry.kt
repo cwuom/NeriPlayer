@@ -68,7 +68,17 @@ internal class ModRegistry(
     /** [written] 没能写进磁盘，换回 [previous]。写的这会儿用户收回的权限、拨过的开关照样算数 */
     fun takeBack(written: InstalledMod, previous: InstalledMod?) {
         if (previous == null) return remove(written.id)
-        change(written.id) { now -> previous.copy(enabled = now.enabled, grants = previous.grants - (written.grants - now.grants)) }
+        change(written.id) { now ->
+            previous.copy(
+                enabled = now.enabled,
+                activatedAt = now.activatedAt,
+                grants = previous.grants - (written.grants - now.grants),
+                assisted = if (now.assisted == written.assisted) previous.assisted else now.assisted,
+                synced = now.synced,
+                lxMode = now.lxMode,
+                quality = now.quality
+            )
+        }
     }
 
     fun change(id: String, transform: (InstalledMod) -> InstalledMod) = edit { mods ->
