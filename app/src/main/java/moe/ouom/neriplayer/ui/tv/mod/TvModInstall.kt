@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,14 +20,17 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.ModInstallPreview
 import moe.ouom.neriplayer.mod.manifest.ModKind
@@ -39,6 +43,7 @@ import moe.ouom.neriplayer.ui.screen.mod.defaultModGrants
 import moe.ouom.neriplayer.ui.screen.mod.modByline
 import moe.ouom.neriplayer.ui.screen.mod.modPermissionIcon
 import moe.ouom.neriplayer.ui.screen.mod.modPermissionText
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvForm
 import moe.ouom.neriplayer.ui.tv.component.TvFormField
@@ -50,6 +55,7 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModsViewModel
 import moe.ouom.neriplayer.util.platform.tryLaunch
 
 private const val Address = "address"
+private const val ConfirmGuardMillis = 1_000L
 
 /** 三种办法：手机扫码发过来、填链接、从这台设备上选文件。读完只是给用户看，点了安装才会运行 */
 @Composable
@@ -103,15 +109,23 @@ internal fun TvModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Origi
     // 不看了就当没装；这时可能已经换成了下一个，不能把它也丢掉
     DisposableEffect(preview) { onDispose { if (vm.preview.value === preview) vm.dismissPreview() } }
     var grants by remember(preview) { mutableStateOf(defaultModGrants(preview)) }
+    // 链接读得慢，等的时候多按的那一下确定不能算同意，字都还没看见
+    val armed by produceState(false, preview) {
+        delay(ConfirmGuardMillis)
+        value = true
+    }
+    val ready by animateFloatAsState(if (armed) 1f else 0.45f, NeriMotion.smooth(), label = "mod-confirm")
     Column {
         if (preview.manifest.description.isNotBlank()) TvModNote(preview.manifest.description, maxLines = 3)
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             TvButton(
                 stringResource(if (preview.isUpdate) CoreCommonR.string.mod_action_update else CoreCommonR.string.mod_action_install),
-                icon = Icons.Rounded.Check, colors = TvSurfaceDefaults.accent(), modifier = Modifier.weight(1.4f),
+                icon = Icons.Rounded.Check, colors = TvSurfaceDefaults.accent(), modifier = Modifier.weight(1.4f).graphicsLayer { alpha = ready },
                 onClick = {
-                    vm.install(preview, grants)
-                    panels.close()
+                    if (armed) {
+                        vm.install(preview, grants)
+                        panels.close()
+                    }
                 }
             )
             TvButton(stringResource(CoreCommonR.string.action_cancel), onClick = panels::close, modifier = Modifier.weight(1f))
