@@ -524,8 +524,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
         assertEquals("tree:test", restored?.first)
         assertEquals(listOf(audioEntry), restored?.second?.audioEntries)
         val restoredMetadata = restored?.second?.metadataByAudioName?.get("Artist - Song.mp3")
-        assertEquals(metadata, restoredMetadata?.copy(restorableMetadata = null))
-        assertNotNull(restoredMetadata?.restorableMetadata)
+        assertEquals(metadata, restoredMetadata)
         assertEquals(coverEntry, restored?.second?.coverEntriesByName?.get(coverEntry.name))
         assertEquals(lyricEntry, restored?.second?.lyricEntriesByName?.get(lyricEntry.name))
     }

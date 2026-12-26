@@ -203,15 +203,8 @@ object ManagedDownloadStorage {
     private val metadata = ManagedDownloadStorageMetadata(metadataScanDispatcher, treeChildRegistry, directoryAccess, snapshotPublication, temporaryRoot, ManagedDownloadMetadataCodec)
     private val pendingArtifacts = ManagedDownloadStoragePendingArtifacts(snapshotCacheStore, treeDirectories, directoryAccess, temporaryRoot)
     private val referenceAccess = ManagedDownloadStorageReferenceAccess(directoryAccess)
-    private val sidecarSnapshot = ManagedDownloadStorageSidecarSnapshot(
-        sidecarRefreshThrottle,
-        snapshotCacheStore,
-        ManagedDownloadSnapshotIndex,
-        treeDirectories,
-        directoryAccess,
-        lyricsRefresh
-    )
-    private val artifactRecovery = ManagedDownloadStorageArtifactRecovery(startupRecovery, treeDirectories, deletion, directoryAccess, temporaryRoot, terminalCleanup)
+    private val sidecarSnapshot = ManagedDownloadStorageSidecarSnapshot(sidecarRefreshThrottle, snapshotCacheStore, ManagedDownloadSnapshotIndex, treeDirectories, directoryAccess, lyricsRefresh)
+    private val artifactRecovery = ManagedDownloadStorageArtifactRecovery(startupRecovery, treeDirectories, deletion, directoryAccess, temporaryRoot, terminalCleanup, snapshotCacheStore)
     private val cancelledCleanup = ManagedDownloadStorageCancelledCleanup(treeDirectories, deletion, directoryAccess, metadata, temporaryRoot, terminalCleanup)
     private val manifest = ManagedDownloadStorageManifest(fastIndexManifestLocks, treeChildRegistry, commitWriter, directoryAccess)
     private val migrationDeletion = ManagedDownloadStorageMigrationDeletion(migrationCleanupTrustLock, referenceDeleteExecutor, treeDirectories, deletion)
@@ -606,6 +599,7 @@ object ManagedDownloadStorage {
         snapshot: DownloadLibrarySnapshot,
         forceRefresh: Boolean = false
     ): DownloadLibrarySnapshot = sidecarSnapshot.refreshDownloadSidecarSnapshot(context, snapshot, forceRefresh)
+    internal suspend fun listCoverReferences(context: Context): Set<String>? = sidecarSnapshot.listCoverReferences(context)
     internal fun rewriteManagedMetadataReferences(rawJson: String, referenceMap: Map<String, String>): String =
         rewriteManagedMetadataReferencesInStorage(rawJson, referenceMap)
     suspend fun findMetadataForAudio(context: Context, audio: StoredEntry): StoredEntry? =

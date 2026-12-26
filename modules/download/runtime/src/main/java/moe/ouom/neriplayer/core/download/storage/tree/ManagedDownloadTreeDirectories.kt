@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntr
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
+import moe.ouom.neriplayer.core.download.storage.tree.query.ManagedDownloadTreeChildQuery
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.StoredEntry
 
@@ -207,6 +208,33 @@ internal class ManagedDownloadTreeDirectories(
             .flatMap { childRoot -> listChildren(context, childRoot) }
             .filterNot(StoredEntry::isDirectory)
     }
+
+    /** 现场列出子目录里的文件，不与整库扫描合并，也不改动目录缓存；没列全时返回 null */
+    fun listSubdirectoryReferencesNow(
+        context: Context,
+        root: ManagedDownloadRootHandle,
+        subdirectory: String
+    ): Set<String>? {
+        if (root !is ManagedDownloadRootHandle.TreeRoot) {
+            return refreshSubdirectoryEntries(context, root, subdirectory)
+                .takeIf(SubdirectoryEntriesRefresh::isComplete)
+                ?.entries?.mapTo(hashSetOf(), StoredEntry::reference)
+        }
+        val references = hashSetOf<String>()
+        completeChildren(context, root.tree)
+            ?.filter { it.isDirectory && ManagedDownloadTreeNaming.matchesManagedSubdirectoryName(it.name, subdirectory) }
+            ?.forEach { child ->
+                val directory = treeChildRegistry.toDocumentFile(context, root.tree, child) ?: return null
+                val files = completeChildren(context, directory) ?: return null
+                files.filterNot(QueriedTreeChild::isDirectory)
+                    .mapTo(references) { file -> ManagedDownloadStoredEntryMapper.fromTreeChild(file).reference }
+            } ?: return null
+        return references
+    }
+
+    private fun completeChildren(context: Context, directory: DocumentFile): List<QueriedTreeChild>? =
+        ManagedDownloadTreeChildQuery.queryChildrenApart(context, directory)
+            ?.takeIf(ManagedDownloadTreeChildQuery.QueryResult::isComplete)?.children
 
     data class SubdirectoryEntriesRefresh(
         val entries: List<StoredEntry>,

@@ -77,7 +77,9 @@ object ManagedDownloadSnapshotLargePayloadProcess {
                 entry.name to DownloadedAudioMetadata(
                     stableKey = entry.name,
                     audioFileName = entry.name,
-                    matchedLyric = lyrics
+                    matchedLyric = lyrics,
+                    matchedTranslatedLyric = lyrics,
+                    matchedRomanizedLyric = lyrics
                 )
             },
             coverEntries = emptyList(),

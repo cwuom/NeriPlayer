@@ -289,7 +289,7 @@ private val movedDownloadWorkflows = mapOf(
     ),
     "repairFinalizedDownloadedCoversFromRoot" to MovedDownloadWorkflow(
         files = listOf("recovery/GlobalDownloadManagerRecovery.kt"),
-        helpers = setOf("repairFinalizedDownloadedCoverLocked")
+        helpers = setOf("missingCoverCandidate", "repairFinalizedDownloadedCoverLocked")
     ),
     "repairPersistedPostCoreBatchCompletions" to MovedDownloadWorkflow(
         files = listOf("recovery/DownloadStartupStateRestore.kt")

@@ -25,13 +25,15 @@ internal object ManagedDownloadStoredEntryMapper {
     }
 
     fun fromTreeChild(child: QueriedTreeChild): StoredEntry {
+        // 有的目录提供方用负数表示不知道大小，不能当成空文件
+        val sizeBytes = child.sizeBytes?.takeIf { it >= 0L }
         return fromTreeChild(
             name = child.name,
             documentReference = child.documentUri.toString(),
-            sizeBytes = child.sizeBytes ?: 0L,
+            sizeBytes = sizeBytes ?: 0L,
             lastModifiedMs = child.lastModifiedMs,
             isDirectory = child.isDirectory,
-            sizeKnown = child.sizeBytes != null
+            sizeKnown = sizeBytes != null
         )
     }
 

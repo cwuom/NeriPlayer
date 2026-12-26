@@ -554,6 +554,9 @@ interface DownloadOperationDao {
     @Query("SELECT * FROM download_operation ORDER BY queue_order ASC, updated_at_ms ASC")
     suspend fun findAll(): List<DownloadOperationEntity>
 
+    @Query("SELECT operation_id, stable_key FROM download_operation WHERE state IN (:states)")
+    suspend fun findIdentitiesByStates(states: List<String>): List<DownloadOperationIdentityRow>
+
     @Query(
         "SELECT operation_id, stable_key FROM download_operation " +
             "ORDER BY queue_order ASC, updated_at_ms ASC, operation_id ASC " +

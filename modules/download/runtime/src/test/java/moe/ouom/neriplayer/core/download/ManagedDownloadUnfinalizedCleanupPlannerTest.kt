@@ -1,14 +1,37 @@
 package moe.ouom.neriplayer.core.download
 
+import android.net.Uri
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadParsedMetadataEntry
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadUnfinalizedCleanupPlanner
+import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
+import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.mock
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 
 class ManagedDownloadUnfinalizedCleanupPlannerTest {
+
+    @Test
+    fun `a file whose size the folder reports as negative is not taken for an empty one`() {
+        val metadata = entry("open.mp3.npmeta.json", "content://downloads/audio/open.mp3.npmeta.json")
+        val audio = ManagedDownloadStoredEntryMapper.fromTreeChild(
+            QueriedTreeChild("open.mp3", mock(Uri::class.java), sizeBytes = -1L, lastModifiedMs = 1L, isDirectory = false)
+        )
+
+        val references = ManagedDownloadUnfinalizedCleanupPlanner.planReferencesToDelete(
+            rootEntries = listOf(metadata, audio),
+            parsedMetadataEntries = listOf(
+                ManagedDownloadParsedMetadataEntry(metadata, DownloadedAudioMetadata(downloadFinalized = false))
+            ),
+            managedSidecarReferences = emptySet()
+        )
+
+        assertFalse(audio.sizeKnown)
+        assertTrue(references.isEmpty())
+    }
 
     @Test
     fun `unfinalized cleanup deletes its unshared romanized lyric`() {
