@@ -130,6 +130,7 @@ import moe.ouom.neriplayer.data.model.settings.home.encodeHomeSectionOrder
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeOrderWithMods
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeSectionHidden
 import moe.ouom.neriplayer.data.model.settings.home.parseHomeSectionOrder
+import moe.ouom.neriplayer.data.settings.generated.AutoSettings
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
@@ -150,8 +151,12 @@ private val XIAOMI_SUPER_ISLAND_SETTINGS =
 private val FAVORITE_SYNC_ACCOUNT = longPreferencesKey("favorite_sync_netease_account")
 private val FAVORITE_SYNC_SHARED_IDS = stringSetPreferencesKey("favorite_sync_netease_shared_ids")
 
-class SettingsRepository(private val context: Context) {
-    private val autoSettingsRepository = AutoSettingsRepository(context)
+class SettingsRepository private constructor(
+    private val context: Context,
+    private val autoSettingsRepository: AutoSettingsRepository
+) : AutoSettings by autoSettingsRepository {
+    constructor(context: Context) : this(context, AutoSettingsRepository(context))
+
     private val autoSettingSpecRepository = AutoSettingSpecRepository(context)
     private val usbExclusiveSettingsStore = UsbExclusiveSettingsStore(context)
     private val isDimensityBuild = isCurrentBuildDimensity()
@@ -209,26 +214,6 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    val liquidGlassEnabledFlow: Flow<Boolean> =
-        dataStoreSettingFlow { it[SettingsKeys.LIQUID_GLASS_ENABLED] ?: true }
-
-    suspend fun setLiquidGlassEnabled(value: Boolean) {
-        context.dataStore.edit { it[SettingsKeys.LIQUID_GLASS_ENABLED] = value }
-    }
-
-    val enhancedVisualEffectsEnabledFlow: Flow<Boolean> =
-        dataStoreSettingFlow { it[SettingsKeys.ENHANCED_VISUAL_EFFECTS_ENABLED] ?: true }
-
-    val predictiveBackPreviewEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.motion.predictiveBackPreviewEnabled)
-
-    val nowPlayingImmersiveModeFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.display.nowPlayingImmersiveMode)
-
-    suspend fun setNowPlayingImmersiveMode(value: Boolean) {
-        setSetting(AutoSettingsSchema.display.nowPlayingImmersiveMode, value)
-    }
-
     val dynamicColorFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.DYNAMIC_COLOR] ?: true }
 
@@ -237,15 +222,6 @@ class SettingsRepository(private val context: Context) {
 
     val followSystemDarkFlow: Flow<Boolean> =
         dataStoreSettingFlow { it[SettingsKeys.FOLLOW_SYSTEM_DARK] ?: true }
-
-    val showCoverSourceBadgeFlow: Flow<Boolean> =
-        autoSettingsRepository.showCoverSourceBadgeFlow
-
-    val nowPlayingCoverLyricsEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingCoverLyricsEnabledFlow
-
-    val nowPlayingToolbarDockEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingToolbarDockEnabledFlow
 
     val nowPlayingToolbarItemsFlow = autoSettingsRepository.nowPlayingToolbarItemsFlow
         .map { PlaybackToolbarItem.decode(it) }.distinctUntilChanged()
@@ -270,24 +246,6 @@ class SettingsRepository(private val context: Context) {
                 defaults = defaultPlaybackControlLayoutPreferences(smallestScreenWidthDp)
             )
         }
-
-    val nowPlayingKeepScreenOnFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingKeepScreenOnFlow
-
-    val nowPlayingSongTitleMarqueeEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingSongTitleMarqueeEnabledFlow
-
-    val nowPlayingProgressShowQualitySwitchFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingProgressShowQualitySwitchFlow
-
-    val nowPlayingProgressShowAudioCodecFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingProgressShowAudioCodecFlow
-
-    val nowPlayingProgressShowAudioSpecFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingProgressShowAudioSpecFlow
-
-    val silentGitHubSyncFailureFlow: Flow<Boolean> =
-        autoSettingsRepository.silentGitHubSyncFailureFlow
 
     val audioQualityFlow: Flow<String> =
         dataStoreSettingFlow { it[SettingsKeys.AUDIO_QUALITY] ?: "exhigh" }
@@ -341,30 +299,6 @@ class SettingsRepository(private val context: Context) {
             )
         }
 
-    val mobileDataHighRiskPromptEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.mobileDataHighRiskPromptEnabledFlow
-
-    val devModeEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.devModeEnabledFlow
-
-    val alwaysRecordLogsEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.alwaysRecordLogsEnabled)
-
-    val exploreSearchHistoryEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.exploreSearchHistoryEnabled)
-
-    val usbDeviceAttachHandlingEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.usbDeviceAttachHandlingEnabled)
-
-    val localLibraryAutoRefreshEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.localLibraryAutoRefreshEnabled)
-
-    val playbackServiceIdleShutdownMinutesFlow: Flow<Int> =
-        autoSettingsRepository.playbackServiceIdleShutdownMinutesFlow
-
-    val playbackLoudnessMaxBoostDbFlow: Flow<Int> =
-        autoSettingsRepository.playbackLoudnessMaxBoostDbFlow
-
     val playbackLoudnessSourceOffsetsFlow: Flow<PlaybackLoudnessSourceOffsets> =
         combine(
             autoSettingsRepository.playbackLoudnessOffsetNeteaseDbFlow,
@@ -379,9 +313,6 @@ class SettingsRepository(private val context: Context) {
                 localDb = local
             )
         }.distinctUntilChanged()
-
-    val preferHighRefreshRateFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.preferHighRefreshRate)
 
     val themeSeedColorFlow: Flow<String> =
         dataStoreSettingFlow { it[SettingsKeys.THEME_SEED_COLOR] ?: ThemeDefaults.DEFAULT_SEED_COLOR_HEX }
@@ -400,12 +331,6 @@ class SettingsRepository(private val context: Context) {
         dataStoreSettingFlow {
             ThemeDefaults.normalizeColorSpec(it[SettingsKeys.THEME_COLOR_SPEC])
         }
-
-    val lyricBlurEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.lyricBlurEnabledFlow
-
-    val lyricBlurAmountFlow: Flow<Float> =
-        autoSettingsRepository.lyricBlurAmountFlow
 
     val cloudMusicLyricDefaultOffsetMsFlow: Flow<Long> =
         dataStoreSettingFlow {
@@ -455,73 +380,22 @@ class SettingsRepository(private val context: Context) {
             )
         }
 
-    val advancedLyricsEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.advancedLyricsEnabledFlow
-
-    val coherentFeedbackEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.coherentFeedbackEnabledFlow
-
-    val lyriconEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.lyriconEnabledFlow
-
-    val amllLyricsEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.amllLyricsEnabledFlow
-
-    val preferWordTimedLyricsFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.lyricSource.preferWordTimedLyrics)
-
     val defaultLyricSourceFlow: Flow<LyricSourcePreference> =
         settingFlow(AutoSettingsSchema.lyricSource.defaultLyricSource)
             .map(LyricSourcePreferencePolicy::fromStorage)
 
-    val biliCcSubtitleLyricsEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.lyricSource.biliCcSubtitleLyricsEnabled)
-
-    val biliCcSubtitleLanguageFlow: Flow<String> =
-        settingFlow(AutoSettingsSchema.lyricSource.biliCcSubtitleLanguage)
-
-    val biliCcSubtitleAiOnlyEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.lyricSource.biliCcSubtitleAiOnlyEnabled)
-
-    val liveUpdateLyricEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.liveUpdateLyricEnabledFlow
-
     val statusBarLyricsEnabledFlow : Flow<Boolean> =
         autoSettingsRepository.statusBarLyricsFlow
-
-    val externalBluetoothLyricsEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.externalBluetoothLyricsEnabledFlow
-
-    val externalBluetoothTranslationEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.externalBluetoothTranslationEnabledFlow
 
     val bluetoothMetadataModeFlow: Flow<BluetoothMetadataMode> =
         settingFlow(AutoSettingsSchema.lyrics.bluetoothMetadataMode)
             .map(BluetoothMetadataMode::fromStorage)
-
-    val dynamicIslandLyricsEnabledFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.lyrics.dynamicIslandLyricsEnabled)
-
-    val xiaomiSuperIslandLyricEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.xiaomiSuperIslandLyricEnabledFlow
-
-    val colorOsLockscreenLyricsEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.colorOsLockscreenLyricsEnabledFlow
 
     val xiaomiSuperIslandSettingsFlow: Flow<XiaomiSuperIslandSettings> =
         dataStoreSettingFlow { XiaomiSuperIslandSettings.decode(it[XIAOMI_SUPER_ISLAND_SETTINGS]) }
 
     val floatingLyricsPreferencesFlow: Flow<FloatingLyricsPreferences> =
         dataStoreSettingFlow { prefs -> prefs.toFloatingLyricsPreferences() }
-
-    val advancedBlurEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.advancedBlurEnabledFlow
-
-    val enhancedAdvancedBlurEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.enhancedAdvancedBlurEnabledFlow
-
-    val enhancedAdvancedBlurRadiusDpFlow: Flow<Float> =
-        autoSettingsRepository.enhancedAdvancedBlurRadiusDpFlow
 
     val advancedBlurQualityFlow: Flow<AdvancedBlurQuality> =
         dataStoreSettingFlow { preferences ->
@@ -531,21 +405,6 @@ class SettingsRepository(private val context: Context) {
                 isEntryLevelDevice = isEntryLevelBlurBuild
             )
         }
-
-    val nowPlayingAudioReactiveEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingAudioReactiveEnabledFlow
-
-    val nowPlayingDynamicBackgroundEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingDynamicBackgroundEnabledFlow
-
-    val nowPlayingCoverBlurBackgroundEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.nowPlayingCoverBlurBackgroundEnabledFlow
-
-    val nowPlayingCoverBlurAmountFlow: Flow<Float> =
-        autoSettingsRepository.nowPlayingCoverBlurAmountFlow
-
-    val nowPlayingCoverBlurDarkenFlow: Flow<Float> =
-        autoSettingsRepository.nowPlayingCoverBlurDarkenFlow
 
     val lyricFontScaleFlow: Flow<Float> =
         dataStoreSettingFlow {
@@ -572,8 +431,6 @@ class SettingsRepository(private val context: Context) {
         }
 
     // 保留请求值，车载模式变化时由显示层重新裁剪
-    val uiDensityScaleFlow: Flow<Float> =
-        autoSettingsRepository.uiDensityScaleFlow
 
     private fun normalizeUiDensityScale(scale: Float): Float {
         val configuration = context.resources.configuration
@@ -597,18 +454,6 @@ class SettingsRepository(private val context: Context) {
         dataStoreSettingFlow {
             normalizeDownloadFileNameTemplate(it[SettingsKeys.DOWNLOAD_FILE_NAME_TEMPLATE])
         }
-
-    val downloadMetadataPostProcessingEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.downloadMetadataPostProcessingEnabledFlow
-
-    val backgroundImageBlurFlow: Flow<Float> =
-        autoSettingsRepository.backgroundImageBlurFlow
-
-    val backgroundImageAlphaFlow: Flow<Float> =
-        autoSettingsRepository.backgroundImageAlphaFlow
-
-    val hapticFeedbackEnabledFlow: Flow<Boolean> =
-        autoSettingsRepository.hapticFeedbackEnabledFlow
 
     val disclaimerAcceptedFlow: Flow<Boolean?> =
         startupProgressFlow(STARTUP_PROGRESS_DISCLAIMER_KEY) { prefs ->
@@ -639,39 +484,6 @@ class SettingsRepository(private val context: Context) {
                 it[SettingsKeys.MAX_CACHE_SIZE_BYTES] ?: CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES
             )
         }
-
-    val showLyricTranslationFlow: Flow<Boolean> =
-        autoSettingsRepository.showLyricTranslationFlow
-
-    val lyricTranslationUsePhoneticFlow: Flow<Boolean> =
-        autoSettingsRepository.lyricTranslationUsePhoneticFlow
-
-    val defaultStartDestinationFlow: Flow<String> =
-        autoSettingsRepository.defaultStartDestinationFlow
-
-    val autoShowKeyboardFlow: Flow<Boolean> =
-        autoSettingsRepository.autoShowKeyboardFlow
-
-    val alwaysUseNewTabStyleFlow: Flow<Boolean> =
-        autoSettingsRepository.alwaysUseNewTabStyleFlow
-
-    val homeCardContinueFlow: Flow<Boolean> =
-        autoSettingsRepository.homeCardContinueFlow
-
-    val homeCardTrendingFlow: Flow<Boolean> =
-        autoSettingsRepository.homeCardTrendingFlow
-
-    val homeCardRadarFlow: Flow<Boolean> =
-        autoSettingsRepository.homeCardRadarFlow
-
-    val homeCardRecommendedFlow: Flow<Boolean> =
-        autoSettingsRepository.homeCardRecommendedFlow
-
-    val homeCardPodcastFlow: Flow<Boolean> =
-        autoSettingsRepository.homeCardPodcastFlow
-
-    val homeCardBilibiliFlow: Flow<Boolean> =
-        autoSettingsRepository.homeCardBilibiliFlow
 
     val internationalHomeLayoutFlow: Flow<InternationalHomeLayout> =
         dataStoreSettingFlow(Preferences::toInternationalHomeLayout)
@@ -890,11 +702,8 @@ class SettingsRepository(private val context: Context) {
     /** 旧版本只看系统语言 */
     private fun previouslyInternational(): Boolean = DeviceLocale.read(context).language != "zh"
 
-    val localOnlyModeFlow: Flow<Boolean> =
-        settingFlow(AutoSettingsSchema.general.localOnlyMode)
-
     /** 只听本地音乐时 YouTube 一起关掉，用户自己的开关不动，退出后还是原来的样子 */
-    val youtubeEnabledFlow: Flow<Boolean> =
+    override val youtubeEnabledFlow: Flow<Boolean> =
         combine(settingFlow(AutoSettingsSchema.general.youtubeEnabled), localOnlyModeFlow) { enabled, localOnly ->
             enabled && !localOnly
         }.distinctUntilChanged()
@@ -934,34 +743,6 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun setShowCoverSourceBadge(enabled: Boolean) {
-        autoSettingsRepository.setShowCoverSourceBadge(enabled)
-    }
-
-    suspend fun setNowPlayingToolbarDockEnabled(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingToolbarDockEnabled(enabled)
-    }
-
-    suspend fun setNowPlayingKeepScreenOn(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingKeepScreenOn(enabled)
-    }
-
-    suspend fun setNowPlayingProgressShowQualitySwitch(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingProgressShowQualitySwitch(enabled)
-    }
-
-    suspend fun setNowPlayingProgressShowAudioCodec(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingProgressShowAudioCodec(enabled)
-    }
-
-    suspend fun setNowPlayingProgressShowAudioSpec(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingProgressShowAudioSpec(enabled)
-    }
-
-    suspend fun setSilentGitHubSyncFailure(enabled: Boolean) {
-        autoSettingsRepository.setSilentGitHubSyncFailure(enabled)
-    }
-
     suspend fun setDisclaimerAccepted(accepted: Boolean) {
         context.dataStore.edit { it[SettingsKeys.DISCLAIMER_ACCEPTED_V2] = accepted }
         persistStartupProgress(context, STARTUP_PROGRESS_DISCLAIMER_KEY, accepted)
@@ -989,13 +770,6 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun setPreferWordTimedLyrics(enabled: Boolean) {
-        setSetting(
-            setting = AutoSettingsSchema.lyricSource.preferWordTimedLyrics,
-            value = enabled
-        )
-    }
-
     suspend fun setDefaultLyricSource(source: LyricSourcePreference) {
         setSetting(
             setting = AutoSettingsSchema.lyricSource.defaultLyricSource,
@@ -1003,24 +777,10 @@ class SettingsRepository(private val context: Context) {
         )
     }
 
-    suspend fun setBiliCcSubtitleLyricsEnabled(enabled: Boolean) {
-        setSetting(
-            setting = AutoSettingsSchema.lyricSource.biliCcSubtitleLyricsEnabled,
-            value = enabled
-        )
-    }
-
-    suspend fun setBiliCcSubtitleLanguage(language: String) {
+    override suspend fun setBiliCcSubtitleLanguage(value: String) {
         setSetting(
             setting = AutoSettingsSchema.lyricSource.biliCcSubtitleLanguage,
-            value = language.trim()
-        )
-    }
-
-    suspend fun setBiliCcSubtitleAiOnlyEnabled(enabled: Boolean) {
-        setSetting(
-            setting = AutoSettingsSchema.lyricSource.biliCcSubtitleAiOnlyEnabled,
-            value = enabled
+            value = value.trim()
         )
     }
 
@@ -1068,18 +828,6 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setMobileDataHighRiskPromptEnabled(enabled: Boolean) {
-        autoSettingsRepository.setMobileDataHighRiskPromptEnabled(enabled)
-    }
-
-    suspend fun setDevModeEnabled(enabled: Boolean) {
-        autoSettingsRepository.setDevModeEnabled(enabled)
-    }
-
-    suspend fun setAlwaysRecordLogsEnabled(enabled: Boolean) {
-        setSetting(AutoSettingsSchema.general.alwaysRecordLogsEnabled, enabled)
-    }
-
     suspend fun setThemeSeedColor(hex: String) {
         // 归一非法 hex, 避免坏值落库后每次主题组合崩溃
         context.dataStore.edit {
@@ -1098,7 +846,6 @@ class SettingsRepository(private val context: Context) {
             it[SettingsKeys.THEME_COLOR_SPEC] = ThemeDefaults.normalizeColorSpec(spec)
         }
     }
-
 
     suspend fun addThemePaletteColor(hex: String) {
         val normalized = normalizeHex(hex) ?: return
@@ -1139,14 +886,6 @@ class SettingsRepository(private val context: Context) {
                 prefs[SettingsKeys.THEME_COLOR_PALETTE] = final.joinToString(",")
             }
         }
-    }
-
-    suspend fun setLyricBlurEnabled(enabled: Boolean) {
-        autoSettingsRepository.setLyricBlurEnabled(enabled)
-    }
-
-    suspend fun setLyricBlurAmount(amount: Float) {
-        autoSettingsRepository.setLyricBlurAmount(amount)
     }
 
     suspend fun setCloudMusicLyricDefaultOffsetMs(offsetMs: Long) {
@@ -1230,45 +969,21 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setAdvancedLyricsEnabled(enabled: Boolean) {
-        autoSettingsRepository.setAdvancedLyricsEnabled(enabled)
-    }
-
-    suspend fun setCoherentFeedbackEnabled(enabled: Boolean) {
-        autoSettingsRepository.setCoherentFeedbackEnabled(enabled)
-    }
-
-    suspend fun setLyriconEnabled(enabled: Boolean) {
-        autoSettingsRepository.setLyriconEnabled(enabled)
-        updatePlaybackPreferenceSnapshot(context) { it.copy(lyriconEnabled = enabled) }
-    }
-
-    suspend fun setExternalBluetoothLyricsEnabled(enabled: Boolean) {
-        autoSettingsRepository.setExternalBluetoothLyricsEnabled(enabled)
-    }
-
-    suspend fun setExternalBluetoothTranslationEnabled(enabled: Boolean) {
-        autoSettingsRepository.setExternalBluetoothTranslationEnabled(enabled)
+    override suspend fun setLyriconEnabled(value: Boolean) {
+        autoSettingsRepository.setLyriconEnabled(value)
+        updatePlaybackPreferenceSnapshot(context) { it.copy(lyriconEnabled = value) }
     }
 
     suspend fun setBluetoothMetadataMode(mode: BluetoothMetadataMode) {
         setSetting(AutoSettingsSchema.lyrics.bluetoothMetadataMode, mode.storageValue)
     }
 
-    suspend fun setDynamicIslandLyricsEnabled(enabled: Boolean) {
-        if (enabled) {
+    override suspend fun setDynamicIslandLyricsEnabled(value: Boolean) {
+        if (value) {
             setExternalBluetoothLyricsEnabled(true)
             setExternalBluetoothTranslationEnabled(true)
         }
-        setSetting(AutoSettingsSchema.lyrics.dynamicIslandLyricsEnabled, enabled)
-    }
-
-    suspend fun setXiaomiSuperIslandLyricEnabled(enabled: Boolean) {
-        setSetting(AutoSettingsSchema.lyrics.xiaomiSuperIslandLyricEnabled, enabled)
-    }
-
-    suspend fun setColorOsLockscreenLyricsEnabled(enabled: Boolean) {
-        autoSettingsRepository.setColorOsLockscreenLyricsEnabled(enabled)
+        setSetting(AutoSettingsSchema.lyrics.dynamicIslandLyricsEnabled, value)
     }
 
     suspend fun setXiaomiSuperIslandSettings(settings: XiaomiSuperIslandSettings) {
@@ -1340,40 +1055,8 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setAdvancedBlurEnabled(enabled: Boolean) {
-        autoSettingsRepository.setAdvancedBlurEnabled(enabled)
-    }
-
-    suspend fun setEnhancedAdvancedBlurEnabled(enabled: Boolean) {
-        autoSettingsRepository.setEnhancedAdvancedBlurEnabled(enabled)
-    }
-
-    suspend fun setEnhancedAdvancedBlurRadiusDp(radiusDp: Float) {
-        autoSettingsRepository.setEnhancedAdvancedBlurRadiusDp(radiusDp)
-    }
-
     suspend fun setAdvancedBlurQuality(quality: AdvancedBlurQuality) {
         autoSettingsRepository.setAdvancedBlurQuality(quality.storageValue)
-    }
-
-    suspend fun setNowPlayingAudioReactiveEnabled(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingAudioReactiveEnabled(enabled)
-    }
-
-    suspend fun setNowPlayingDynamicBackgroundEnabled(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingDynamicBackgroundEnabled(enabled)
-    }
-
-    suspend fun setNowPlayingCoverBlurBackgroundEnabled(enabled: Boolean) {
-        autoSettingsRepository.setNowPlayingCoverBlurBackgroundEnabled(enabled)
-    }
-
-    suspend fun setNowPlayingCoverBlurAmount(amount: Float) {
-        autoSettingsRepository.setNowPlayingCoverBlurAmount(amount)
-    }
-
-    suspend fun setNowPlayingCoverBlurDarken(amount: Float) {
-        autoSettingsRepository.setNowPlayingCoverBlurDarken(amount)
     }
 
     suspend fun setLyricFontScale(scale: Float) {
@@ -1408,17 +1091,13 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setUiDensityScale(scale: Float) {
-        autoSettingsRepository.setUiDensityScale(normalizeUiDensityScale(scale))
+    override suspend fun setUiDensityScale(value: Float) {
+        autoSettingsRepository.setUiDensityScale(normalizeUiDensityScale(value))
     }
 
     suspend fun setBypassProxy(enabled: Boolean) {
         context.dataStore.edit { it[SettingsKeys.BYPASS_PROXY] = enabled }
         synchronizeBootstrapSettingsSnapshot(context)
-    }
-
-    suspend fun setHapticFeedbackEnabled(enabled: Boolean) {
-        autoSettingsRepository.setHapticFeedbackEnabled(enabled)
     }
 
     suspend fun setBackgroundImageUri(uri: String?) {
@@ -1441,14 +1120,6 @@ class SettingsRepository(private val context: Context) {
             }
         }
         synchronizeBootstrapSettingsSnapshot(context)
-    }
-
-    suspend fun setBackgroundImageBlur(blur: Float) {
-        autoSettingsRepository.setBackgroundImageBlur(blur)
-    }
-
-    suspend fun setBackgroundImageAlpha(alpha: Float) {
-        autoSettingsRepository.setBackgroundImageAlpha(alpha)
     }
 
     suspend fun setMaxCacheSizeBytes(bytes: Long) {
@@ -1487,14 +1158,6 @@ class SettingsRepository(private val context: Context) {
         synchronizeBootstrapSettingsSnapshot(context)
     }
 
-    suspend fun setDownloadMetadataPostProcessingEnabled(enabled: Boolean) {
-        autoSettingsRepository.setDownloadMetadataPostProcessingEnabled(enabled)
-    }
-
-    suspend fun setShowLyricTranslation(enabled: Boolean) {
-        autoSettingsRepository.setShowLyricTranslation(enabled)
-    }
-
     /** 在线歌词带的翻译都是中文，界面不是中文的新用户默认不显示；自己选过的不动 */
     suspend fun hideLyricTranslationUnlessChosen() {
         context.dataStore.edit {
@@ -1502,43 +1165,11 @@ class SettingsRepository(private val context: Context) {
         }
     }
 
-    suspend fun setLyricTranslationUsePhonetic(enabled: Boolean) {
-        autoSettingsRepository.setLyricTranslationUsePhonetic(enabled)
-    }
-
     /** 将设置更新与启动缓存发布串行化，避免旧观察事件覆盖新选择 */
-    suspend fun setDefaultStartDestination(route: String) {
+    override suspend fun setDefaultStartDestination(value: String) {
         synchronizeStartDestinationSnapshot(context) {
-            autoSettingsRepository.setDefaultStartDestination(route)
+            autoSettingsRepository.setDefaultStartDestination(value)
         }
-    }
-
-    suspend fun setAutoShowKeyboard(enabled: Boolean) {
-        autoSettingsRepository.setAutoShowKeyboard(enabled)
-    }
-
-    suspend fun setHomeCardContinue(enabled: Boolean) {
-        autoSettingsRepository.setHomeCardContinue(enabled)
-    }
-
-    suspend fun setHomeCardTrending(enabled: Boolean) {
-        autoSettingsRepository.setHomeCardTrending(enabled)
-    }
-
-    suspend fun setHomeCardRadar(enabled: Boolean) {
-        autoSettingsRepository.setHomeCardRadar(enabled)
-    }
-
-    suspend fun setHomeCardRecommended(enabled: Boolean) {
-        autoSettingsRepository.setHomeCardRecommended(enabled)
-    }
-
-    suspend fun setHomeCardPodcast(enabled: Boolean) {
-        autoSettingsRepository.setHomeCardPodcast(enabled)
-    }
-
-    suspend fun setHomeCardBilibili(enabled: Boolean) {
-        autoSettingsRepository.setHomeCardBilibili(enabled)
     }
 
     suspend fun setInternationalHomeOrder(order: List<String>) {
@@ -1959,14 +1590,6 @@ class SettingsRepository(private val context: Context) {
                 it[SettingsKeys.INTERNATIONALIZATION_ENABLED] = previous
             }
         }
-    }
-
-    suspend fun setLocalOnlyMode(enabled: Boolean) {
-        setSetting(AutoSettingsSchema.general.localOnlyMode, enabled)
-    }
-
-    suspend fun setYouTubeEnabled(enabled: Boolean) {
-        setSetting(AutoSettingsSchema.general.youtubeEnabled, enabled)
     }
 }
 
