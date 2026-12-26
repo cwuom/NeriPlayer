@@ -117,7 +117,7 @@ class AutomaticLyricRomanizedFallbackTest {
         fixture.withDownloads {
             val original = listOf(LyricEntry("青い空", 3_000L, 5_000L))
             for (stored in listOf(fixture.song.copy(originalRomanizedLyric = "aoi sora"), fixture.song.copy(matchedRomanizedLyric = "aoi sora"))) {
-                assertEquals(listOf(LyricEntry("aoi sora", 3_000L, 5_000L)), fixture.romanized(stored, original = original))
+                assertEquals(listOf(LyricEntry("aoi sora", 3_000L, 5_000L, borrowsTime = true)), fixture.romanized(stored, original = original))
             }
         }
     }

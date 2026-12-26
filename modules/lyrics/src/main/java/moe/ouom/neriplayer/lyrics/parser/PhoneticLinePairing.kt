@@ -31,6 +31,9 @@ private const val UNKNOWN = '*'
 /** 这个字没有元音，它两边的元音不会合成一个音 */
 private const val SILENT = '-'
 
+/** 占位符说明有一行没有音译，但没说是哪一行，配哪一行都行 */
+private const val ANY_LINE = "/"
+
 /** 两行每个对得上的元音都加分，所以念什么写得越清楚的行越容易配上，汉字歌名抢不走正文的音译 */
 private const val SAME_SOUND = 10
 private const val OTHER_SOUND = -10
@@ -92,7 +95,7 @@ private fun pairByVowels(original: List<String>, phonetic: List<String>): List<P
     if (original.size.toLong() * phonetic.size > MAX_COMPARED_LINES) return emptyList()
     val reading = readingOf(original)
     val sung = original.map { soundsOf(it, reading) }
-    val read = phonetic.map { soundsOf(it, reading) }
+    val read = phonetic.map { if (isUntranslatedPlaceholderText(it)) ANY_LINE else soundsOf(it, reading) }
     if (mostCompared(sung, read) > MAX_COMPARED_SOUNDS) return emptyList()
     return LinePairing(sung, read, reading.unknown).pairs()
 }
@@ -225,6 +228,7 @@ private class LinePairing(
     }
 
     private fun likeness(sung: String, read: String): Int = when {
+        read == ANY_LINE -> 0
         sung.isNotEmpty() && read.isNotEmpty() -> comparedSounds(sung, read)
         sung.length == read.length -> 0
         else -> SILENT_LINE

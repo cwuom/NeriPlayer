@@ -287,6 +287,24 @@ class PhoneticTimelineTest {
     }
 
     @Test
+    fun `two marks far apart do not shift the lines of equal length between them`() {
+        val sung = listOf("东临碣石" to "dong lin jie shi", "以观沧海" to "yi guan cang hai", "水何澹澹" to "shui he dan dan", "山岛竦峙" to "shan dao song zhi",
+            "树木丛生" to "shu mu cong sheng", "百草丰茂" to "bai cao feng mao", "秋风萧瑟" to "qiu feng xiao se", "洪波涌起" to "hong bo yong qi",
+            "日月之行" to "ri yue zhi xing", "若出其中" to "ruo chu qi zhong", "星汉灿烂" to "xing han can lan", "若出其里" to "ruo chu qi li",
+            "幸甚至哉" to "xing shen zhi zai", "歌以咏志" to "ge yi yong zhi")
+        val expected = sung.associate { (text, reading) -> reading to text }
+        assertEquals(expected, pairs(listOf("啦啦啦啦") + expected.values + "啦啦啦啦", "//", *expected.keys.toTypedArray(), "//"))
+    }
+
+    @Test
+    fun `marks do not make a well matched song fall back to its order`() {
+        val sung = listOf("きみのこえ" to "kimi no koe", "ここにいる" to "koko ni iru", "そらをみて" to "sora wo mite", "あいたいよ" to "aitai yo",
+            "はしりだす" to "hashiridasu", "どこまでも" to "doko made mo")
+        val expected = sung.associate { (text, reading) -> reading to text }
+        assertEquals(expected, pairs(listOf("青空") + expected.values + "Stay with me, take my hand", *expected.keys.toTypedArray(), "//", "//"))
+    }
+
+    @Test
     fun `a korean translation of a japanese song does not shift it whichever line comes first`() {
         val song = listOf("もういちど" to "다시 한번", "あいたいよ" to "보고 싶어", "ここにいて" to "여기 있어 줘", "わすれない" to "잊지 않을게")
         val romaji = listOf("mou ichido", "aitai yo", "koko ni ite", "wasurenai")
