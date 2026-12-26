@@ -63,9 +63,9 @@ class NeteaseFavoriteSync(
             get() = ids + pending
     }
 
-    /** 点的时候登录的账号，[account] 为 null 表示那时还没读到账号 */
-    private class TapOwner(val login: NeteaseClient.FavoriteSession?, val account: Long?) {
-        fun owns(current: Snapshot): Boolean = login?.isCurrent == true || account == current.account
+    /** 点了一下红心。[login] 和 [account] 是点的时候的账号，[account] 为 null 表示那时还没读到 */
+    private class Tap(val song: Long, val like: Boolean, val login: NeteaseClient.FavoriteSession?, val account: Long?) {
+        fun belongsTo(current: Snapshot): Boolean = login?.isCurrent == true || account == current.account
     }
 
     private data class SkippedRequests(val account: Long, val requests: NeteaseFavoriteChanges)
@@ -75,11 +75,11 @@ class NeteaseFavoriteSync(
     /** 点红心存本机时按先后排队，和 [mutex] 分开，存本机不用等网易云 */
     private val localTaps = Mutex()
 
-    // 本机已经改好、还没轮到发给网易云的歌曲，点了几次就有几个；同步时先不动它们，否则会按旧的状态改回去
-    private val waitingTaps = MutableStateFlow(emptyList<Long>())
+    // 本机已经改好、还没轮到发给网易云的点按，按先后排着；同步时先不动它们，否则会按旧的状态改回去
+    private val waitingTaps = MutableStateFlow(emptyList<Tap>())
 
     // 本机改好了、但没能发给网易云的歌曲，点的时候的账号下次同步时按本机现在的样子补上
-    private val unsentTaps = MutableStateFlow(emptyMap<Long, TapOwner>())
+    private val unsentTaps = MutableStateFlow(emptyMap<Long, Tap>())
 
     // 每次回到前台都会自动同步，没有成功过的请求只在手动同步时重试；由 mutex 保护
     private var skippedRequests: SkippedRequests? = null
@@ -129,22 +129,22 @@ class NeteaseFavoriteSync(
             NeteaseFavoriteWriteResult.Failed(neteaseFavoriteRejectionReason(it))
         }) {
             val id = FavoritesPlaylist.originalNeteaseSongId(song) ?: error("Missing NetEase song ID")
-            val owner = TapOwner(client().openFavoriteSession(), expectedAccount)
+            val tap = Tap(id, like, client().openFavoriteSession(), expectedAccount)
             var savedHere = false
-            waitingTaps.update { it + id }
+            waitingTaps.update { it + tap }
             try {
                 // 切换线程之前就排好队，连点几下时按点的先后保存
                 savedHere = localTaps.withLock { withContext(Dispatchers.IO) { saveTap(song, id, like) } }
                 if (savedHere) onSavedHere()
                 withContext(Dispatchers.IO) {
-                    mutex.withLock { sendTap(id, like, owner, savedHere) }
+                    mutex.withLock { sendTap(tap, savedHere) }
                 }
                 unsentTaps.update { it - id }
             } catch (error: Exception) {
-                if (savedHere) unsentTaps.update { it + (id to owner) }
+                if (savedHere) unsentTaps.update { it + (id to tap) }
                 throw error
             } finally {
-                waitingTaps.update { it - id }
+                waitingTaps.update { it - tap }
             }
             NeteaseFavoriteWriteResult.Saved
         }
@@ -162,19 +162,20 @@ class NeteaseFavoriteSync(
         return true
     }
 
-    private suspend fun sendTap(id: Long, like: Boolean, owner: TapOwner, savedHere: Boolean) {
+    private suspend fun sendTap(tap: Tap, savedHere: Boolean) {
+        val id = tap.song
         // 后面又点了这首歌，留给最后一次发，免得被拒绝时同一首歌连着发好几遍
-        if (waitingTaps.value.count { it == id } > 1) return
+        if (waitingTaps.value.last { it.song == id } !== tap) return
         val target = settings.favoriteTargetFlow.first()
         // 排队时改成了只收藏到本机，存好的就不用再发
         if (target == FavoriteTarget.LOCAL && savedHere) return
         check(target != FavoriteTarget.LOCAL)
-        val current = resolveSnapshotForWrite(target, owner)
+        val current = resolveSnapshotForWrite(target, tap)
         skippedRequests = skippedRequests?.let {
             it.copy(requests = it.requests.withoutRequestsIn(it.requests.requestsFor(setOf(id))))
         }
         if (!savedHere) {
-            if ((id in current.visibleIds) != like) publish(writeLiked(current, id, like))
+            if ((id in current.visibleIds) != tap.like) publish(writeLiked(current, id, tap.like))
             return
         }
         try {
@@ -239,13 +240,13 @@ class NeteaseFavoriteSync(
         onFailure(error)
     }
 
-    private suspend fun resolveSnapshotForWrite(target: FavoriteTarget, owner: TapOwner): Snapshot {
+    private suspend fun resolveSnapshotForWrite(target: FavoriteTarget, tap: Tap): Snapshot {
         // 只读云端收藏，其他歌曲留给之后的同步：这里整个同步一遍，会按还没发出去的本机状态改动这首歌
         val current = snapshot.value?.takeIf { it.session.isCurrent } ?: loadSnapshot().also {
             // 两边都存时要留给同步记为共有
             if (target == FavoriteTarget.NETEASE) forgetConfirmed(it)
         }
-        check(current.session.isCurrent && owner.owns(current)) { "NetEase account changed" }
+        check(current.session.isCurrent && tap.belongsTo(current)) { "NetEase account changed" }
         return current
     }
 
@@ -278,14 +279,16 @@ class NeteaseFavoriteSync(
     private fun localSongs(playlists: List<LocalPlaylist>): Map<Long, List<SongItem>> =
         localNeteaseFavoriteSongs(FavoritesPlaylist.firstOrNull(playlists)?.songs.orEmpty())
 
+    private fun tappedSongs(): Set<Long> = waitingTaps.value.mapTo(mutableSetOf()) { it.song }
+
     private suspend fun reconcile(current: Snapshot, retrySkipped: Boolean): NeteaseFavoriteSyncResult.Synced {
         val repository = requireLocalFavorites()
         val local = localSongs(repository)
         val shared = settings.sharedNeteaseFavoriteIds(current.account).toMutableSet()
         // 已接受的歌曲在云端出现后算两边共有，这样期间在本地取消的收藏才会同步到网易云
         shared += acceptedIds(current.account) intersect current.ids
-        val waiting = waitingTaps.value.toSet()
-        val unsent = unsentTaps.value.filterValues { it.owns(current) }.keys - waiting
+        val waiting = tappedSongs()
+        val unsent = unsentTaps.value.filterValues { it.belongsTo(current) }.keys - waiting
         shared -= unsent intersect local.keys
         shared += unsent - local.keys
         val planned = planNeteaseFavoriteChanges(local.keys - waiting, current.ids - waiting, shared)
@@ -304,10 +307,10 @@ class NeteaseFavoriteSync(
                 report.skip(ids - songs.mapTo(mutableSetOf()) { it.id })
                 check(current.session.isCurrent)
                 // 取详情的时候可能又点了红心，以点的为准
-                val tapped = waitingTaps.value
+                val tapped = tappedSongs()
                 if (favorites != null) repository.addSongsToPlaylist(favorites.id, songs.filterNot { it.id in tapped })
             }
-            val removeLocal = changes.removeLocal - waitingTaps.value.toSet()
+            val removeLocal = changes.removeLocal - tappedSongs()
             if (favorites != null && removeLocal.isNotEmpty()) {
                 check(current.session.isCurrent)
                 repository.removeSongsFromPlaylistByIdentity(favorites.id, removeLocal.flatMap { local[it].orEmpty() })
