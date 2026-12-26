@@ -27,7 +27,7 @@ class PhoneticTimelineTest {
 
     @Test
     fun `text without timestamps borrows the times of the original lines`() {
-        val lines = parsePhoneticTimeline("\uFEFF\n" + romaji.joinToString("\n\n") { "  $it " }.trimStart(), original)
+        val lines = parsePhoneticTimeline("\uFEFF" + romaji.joinToString("\n\n") { "$it  " }, original)
         assertEquals(romaji, lines.map { it.text })
         assertEquals(starts, lines.map { it.startTimeMs })
         assertEquals(original.map { it.endTimeMs }, lines.map { it.endTimeMs })
@@ -89,6 +89,15 @@ class PhoneticTimelineTest {
     }
 
     @Test
+    fun `lines that match keep their place and the rest is filled in around them`() {
+        val vowels = "あいうえお".mapIndexed { index, text -> LyricEntry("$text", index * 1_000L, index * 1_000L + 900L) }
+        val after = parsePhoneticTimeline("u\nmmm\nhmm", vowels)
+        assertEquals(mapOf("u" to 2_000L, "mmm" to 3_000L, "hmm" to 4_000L), timesOf(after))
+        val before = parsePhoneticTimeline("mmm\nu", vowels)
+        assertEquals(mapOf("mmm" to 0L, "u" to 2_000L), timesOf(before))
+    }
+
+    @Test
     fun `text that matches no line is kept in order`() {
         val lines = parsePhoneticTimeline("mmm\nhmm\nshh", original)
         assertEquals(starts.take(3), lines.map { it.startTimeMs })
@@ -115,5 +124,8 @@ class PhoneticTimelineTest {
         val many = List(4_000) { LyricEntry("空", it * 10L, it * 10L + 10L) }
         val lines = parsePhoneticTimeline(List(3_999) { "so" }.joinToString("\n"), many)
         assertEquals(many.take(3_999).map { it.startTimeMs }, lines.map { it.startTimeMs })
+        val long = List(20) { LyricEntry("空".repeat(1_000), it * 10L, it * 10L + 10L) }
+        val longLines = parsePhoneticTimeline(List(19) { "so ".repeat(1_000) }.joinToString("\n"), long)
+        assertEquals(long.take(19).map { it.startTimeMs }, longLines.map { it.startTimeMs })
     }
 }

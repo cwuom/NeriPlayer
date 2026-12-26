@@ -69,10 +69,10 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVid
 import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
-import moe.ouom.neriplayer.lyrics.parser.parsePhoneticTimeline
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.parser.alignSubtitleLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
+import moe.ouom.neriplayer.lyrics.parser.timePlainPhonetic
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.storage.source.lyricsCacheDirectory
@@ -706,10 +706,10 @@ object PlayerLyricsProvider {
         return parseLocalLyricOverride(text, song.durationMs, "用户编辑歌词解析失败").orEmpty()
     }
 
-    /** 用户填的音译可能只有文字，跟着原文取时间 */
+    /** 用户填的音译可能只有文字，跟着原文取时间；带时间却没通过解析的不能换个方式放行 */
     internal fun confirmedRomanizedLyrics(song: SongItem): List<LyricEntry>? =
         parseConfirmedUserLyricEntries(song, song.matchedRomanizedLyric)?.ifEmpty {
-            parsePhoneticTimeline(song.matchedRomanizedLyric.orEmpty(), parseConfirmedUserLyricEntries(song, song.matchedLyric).orEmpty())
+            timePlainPhonetic(song.matchedRomanizedLyric.orEmpty(), parseConfirmedUserLyricEntries(song, song.matchedLyric).orEmpty())
         }
 
     private fun parseSafeLyricEntries(

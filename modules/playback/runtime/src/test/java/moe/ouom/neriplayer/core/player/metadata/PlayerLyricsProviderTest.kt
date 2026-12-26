@@ -350,6 +350,9 @@ class PlayerLyricsProviderTest {
         for (silent in listOf(edited.copy(matchedRomanizedLyric = ""), edited.copy(matchedLyric = null))) {
             assertEquals(emptyList<Pair<String, Long>>(), read(silent))
         }
+        val collapsed = listOf("aoi", "sora", "yume").joinToString("\n") { "[00:01.00]$it" }
+        assertEquals(emptyList<Pair<String, Long>>(), read(edited.copy(durationMs = 0, matchedRomanizedLyric = collapsed)))
+        assertEquals(2, read(edited.copy(durationMs = 0))?.size)
         for (unset in listOf(edited.copy(matchedRomanizedLyric = null), edited.copy(lyricSyncEdited = false))) assertNull(read(unset))
     }
 

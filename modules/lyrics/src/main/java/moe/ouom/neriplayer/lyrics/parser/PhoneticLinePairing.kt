@@ -20,22 +20,33 @@ private const val MOST_SOUNDS_PER_KANJI = 3
 
 /** 不配一行的代价；有一半元音对不上的两行，宁可都不配 */
 private const val SKIP_COST = 0.25
+
+/** 没有元音的行也要占一格，所以行数和元音数各限各的 */
+private const val MAX_COMPARED_LINES = 1_000_000L
 private const val MAX_COMPARED_SOUNDS = 10_000_000L
 
 /**
  * 给每行音译找到原文里的那一行，返回原文的下标 to 音译的下标
  *
  * 行数相同就按顺序配。原文多了歌名、音译少抄了一句时行数对不上，按元音找出对应的行，后面才不会整体错位；
- * shi 和 si、wo 和 o 这些写法不同的罗马音，元音是一样的
+ * shi 和 si、wo 和 o 这些写法不同的罗马音，元音是一样的。
+ * 两边都有没配上的行时，在已经配好的行之间按顺序配，配好的不动
  */
 internal fun pairPhoneticLines(original: List<String>, phonetic: List<String>): List<Pair<Int, Int>> {
-    val inOrder = original.indices.zip(phonetic.indices)
-    if (original.size == phonetic.size) return inOrder
-    return pairByVowels(original, phonetic).takeIf { it.size * 2 >= inOrder.size } ?: inOrder
+    val matched = if (original.size == phonetic.size) emptyList() else pairByVowels(original, phonetic)
+    var nextOriginal = 0
+    var nextPhonetic = 0
+    return (matched + (original.size to phonetic.size)).flatMap { (at, line) ->
+        val between = (nextOriginal until at).zip(nextPhonetic until line)
+        nextOriginal = at + 1
+        nextPhonetic = line + 1
+        between + (at to line)
+    }.dropLast(1)
 }
 
 /** 歌词长得离谱时不比，返回空列表 */
 private fun pairByVowels(original: List<String>, phonetic: List<String>): List<Pair<Int, Int>> {
+    if (original.size.toLong() * phonetic.size > MAX_COMPARED_LINES) return emptyList()
     val japanese = original.any { line -> line.any { plainKana(it) != null } }
     val sung = original.map { soundsOf(it, japanese) }
     val read = phonetic.map { soundsOf(it, japanese) }
