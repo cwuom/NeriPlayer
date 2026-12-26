@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import moe.ouom.neriplayer.ui.component.focus.focusTrap
+import moe.ouom.neriplayer.ui.component.focus.OnKeysReturn
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -150,7 +151,10 @@ private fun BoxScope.BigSidePanel(panel: BigPanelContent, open: Boolean, slide: 
     val width = minOf(PanelWidth, with(LocalDensity.current) { window.width.toDp() } * PanelMaxFraction)
     val requester = remember { FocusRequester() }
     var focused by remember { mutableStateOf(false) }
-    if (open) BigPanelFocus(panel, requester) { focused }
+    if (open) {
+        BigPanelFocus(panel, requester) { focused }
+        OnKeysReturn { if (!focused) requester.requestWhenLaidOut() }
+    }
     BigBackHandler(enabled = open, onBack = onClose)
     Box(
         Modifier

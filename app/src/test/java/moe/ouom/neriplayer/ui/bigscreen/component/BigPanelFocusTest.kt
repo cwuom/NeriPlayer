@@ -8,13 +8,16 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -43,6 +46,7 @@ class BigPanelFocusTest {
     private val panels = BigPanelState()
     private var covered by mutableStateOf(false)
     private lateinit var inputMode: InputModeManager
+    private lateinit var focus: FocusManager
 
     @Before
     fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -50,6 +54,7 @@ class BigPanelFocusTest {
     private fun showPage() {
         rule.setContent {
             inputMode = LocalInputModeManager.current
+            focus = LocalFocusManager.current
             BigFocusLayer(covered) {
                 BigPanelHost(panels) {
                     Row {
@@ -90,6 +95,23 @@ class BigPanelFocusTest {
         rule.onRoot().performKeyInput {
             listOf(Key.DirectionLeft, Key.DirectionUp, Key.DirectionDown, Key.DirectionRight).forEach { pressKey(it) }
         }
+        rule.onNodeWithTag("play").assertIsFocused()
+    }
+
+    /** 用空中鼠标点开面板时没有哪一项拿着焦点，过了很久再按遥控器也要接得上 */
+    @Test
+    fun theRemoteTakesOverAPanelOpenedByTouch() {
+        showPage()
+        rule.runOnIdle {
+            InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+            focus.clearFocus()
+            panels.show("Song") { BigButton("Play", {}, modifier = Modifier.testTag("play")) }
+        }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(20_000)
+        rule.onNodeWithTag("play").assertIsNotFocused()
+        rule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        rule.waitForIdle()
         rule.onNodeWithTag("play").assertIsFocused()
     }
 

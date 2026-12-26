@@ -75,6 +75,7 @@ import moe.ouom.neriplayer.ui.bigscreen.player.BigPlayerLyrics
 import moe.ouom.neriplayer.ui.bigscreen.player.BigSeekBar
 import moe.ouom.neriplayer.ui.bigscreen.player.rememberBigLyrics
 import moe.ouom.neriplayer.ui.component.common.CoverSwap
+import moe.ouom.neriplayer.ui.component.focus.OnKeysReturn
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
@@ -116,6 +117,8 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
         delay(ControlsIdleMillis)
         controls.shown = false
     }
+    // 焦点还空着，这一下不会送到页面里，按钮要在这里叫出来
+    OnKeysReturn { controls.onPointer() }
     BigBackHandler(enabled = open, onBack = onClose)
     val moreTitle = stringResource(CoreCommonR.string.nowplaying_more_options)
     val showMenu = { panels.show(moreTitle) { TvPlayerMenu(panels) } }
@@ -143,6 +146,7 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: BigPanelStat
     val focus = remember { TvPlayerFocus() }
     // 收起动画没放完就又打开时，页面还是原来那一个，也要重新接住焦点；屏幕转了方向，按钮是新的一排，同样要接
     LaunchedEffect(now.open, frame.wide) { if (now.open && panels.content == null) focus.play.requestWhenLaidOut(frames = 8) }
+    OnKeysReturn { if (now.open && panels.content == null) focus.play.requestWhenLaidOut() }
     val side: @Composable (Modifier) -> Unit = { modifier ->
         TvSideButtons(now.song, panels, showMenu, focus, modifier.graphicsLayer { alpha = 1f - quiet.value })
     }
