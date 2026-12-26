@@ -103,7 +103,7 @@
              relinquishTaskIdentity 让任务能改记到别的入口名下，停用旧入口时才不用重开界面 -->
         <activity
             android:name=".activity.AppHostActivity"
-            android:configChanges="uiMode|locale|layoutDirection|orientation|screenSize|smallestScreenSize|screenLayout"
+            android:configChanges="uiMode|locale|layoutDirection|orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|touchscreen"
             android:exported="true"
             android:relinquishTaskIdentity="true"
             tools:targetApi="33">

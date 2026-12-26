@@ -240,8 +240,7 @@ internal fun CommentSheetContent(
     onDismiss: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val configuration = LocalConfiguration.current
-    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val compactComposer = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val sortLoadingDescription = stringResource(AppR.string.comment_sort_loading)
     var replyFocusRequest by remember(ui.source) { mutableIntStateOf(0) }
     val requestReply: (CommentReplyTarget?) -> Unit = { target ->
@@ -259,6 +258,7 @@ internal fun CommentSheetContent(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    // 这里的 landscape 由面板给出：高度够分两档时，横屏也显示展开按钮
                     .padding(horizontal = if (landscape) 16.dp else 20.dp,
                         vertical = if (landscape) 4.dp else 8.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -444,7 +444,7 @@ internal fun CommentSheetContent(
         }
 
         CommentComposer(ui, offlineMode, onDraft, requestReply, onSend, replyFocusRequest,
-            compact = landscape)
+            compact = compactComposer)
     }
 }
 

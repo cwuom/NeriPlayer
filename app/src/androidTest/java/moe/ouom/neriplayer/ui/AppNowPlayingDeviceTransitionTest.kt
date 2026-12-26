@@ -195,7 +195,7 @@ class AppNowPlayingDeviceTransitionTest {
     }
 
     @Test
-    fun crossingTheTabletBoundaryDisposesTheActiveMorphEvenInANarrowWindow() {
+    fun crossingTheTabletBoundaryKeepsTheOpenPageAndSwitchesAfterItCloses() {
         render(smallestScreenWidthDp = 599, widthDp = 599)
         composeRule.runOnIdle { visible.value = true }
         advance(64)
@@ -204,15 +204,20 @@ class AppNowPlayingDeviceTransitionTest {
             smallestWidth.intValue = 600
             windowWidth.intValue = 320
         }
-        advance(400)
+        advance(1_500)
         assertPlayerDisplayed("tablet-boundary")
         composeRule.runOnIdle {
-            assertFalse("退出手机形变分支后必须释放共享封面", flight.linked)
-            assertEquals(0f, flight.nowPlayingMorphProgress, 0f)
+            assertFalse("展开完成后必须释放共享封面", flight.linked)
+            assertEquals(1f, flight.nowPlayingMorphProgress, 0.001f)
             visible.value = false
         }
-        advance(400)
+        advance(1_500)
         composeRule.onNodeWithTag(PlayerContent, useUnmergedTree = true).assertDoesNotExist()
+        composeRule.runOnIdle { visible.value = true }
+        advance(64)
+        composeRule.runOnIdle { assertFalse("关闭后再打开应改用平板转场", flight.linked) }
+        advance(400)
+        assertPlayerDisplayed("tablet-boundary-reopened")
     }
 
     private fun render(smallestScreenWidthDp: Int, widthDp: Int, style: UiStyle = UiStyle.Clean) {

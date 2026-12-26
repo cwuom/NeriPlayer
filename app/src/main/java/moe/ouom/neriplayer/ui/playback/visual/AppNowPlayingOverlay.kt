@@ -21,8 +21,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.ImageBitmap
@@ -151,6 +153,20 @@ internal class NowPlayingPreparation(
 
 private const val NOW_PLAYING_PREPARE_DELAY_MS = 900L
 
+/**
+ * 手机和平板的播放页用不同的外壳做开关动画。换外壳会重建整个播放页，打开的面板和正在编辑的内容都会丢，
+ * 所以折叠或展开屏幕时先沿用原来的外壳，等播放页关闭、动画放完再换
+ */
+private class NowPlayingHostChoice(private var containerMorph: Boolean) {
+    /** 播放页还在画面上，包括正在放关闭动画 */
+    var drawn by mutableStateOf(false)
+
+    fun resolve(wantsContainerMorph: Boolean): Boolean {
+        if (containerMorph != wantsContainerMorph && !drawn) containerMorph = wantsContainerMorph
+        return containerMorph
+    }
+}
+
 @Composable
 internal fun AppNowPlayingOverlay(
     shown: () -> Boolean,
@@ -178,9 +194,11 @@ internal fun AppNowPlayingOverlay(
             releaseNowPlayingInputSession(focusManager.takeIf { touching }, textToolbar, keyboardController)
         }
     }
-    val useContainerMorph = shouldUseNowPlayingContainerMorph(
+    val wantsContainerMorph = shouldUseNowPlayingContainerMorph(
         smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
     )
+    val hostChoice = remember { NowPlayingHostChoice(wantsContainerMorph) }
+    val useContainerMorph = hostChoice.resolve(wantsContainerMorph)
     val sharedCoverFlight = LocalSharedCoverFlight.current
     val overlayBody: @Composable () -> Unit = {
         DisposableEffect(Unit) {
@@ -240,6 +258,10 @@ internal fun AppNowPlayingOverlay(
                 } else 0f
             }
         )
+        DisposableEffect(morph.mounted) {
+            hostChoice.drawn = morph.mounted
+            onDispose { hostChoice.drawn = false }
+        }
         PreparedContentHost(
             shown = { morph.mounted },
             prepares = preparation.enabled,
@@ -270,6 +292,10 @@ internal fun AppNowPlayingOverlay(
             targetOffsetY = { fullHeight -> fullHeight }
         ) + fadeOut(animationSpec = tween(durationMillis = 150))
     ) {
+        DisposableEffect(Unit) {
+            hostChoice.drawn = true
+            onDispose { hostChoice.drawn = false }
+        }
         overlayBody()
     }
 }

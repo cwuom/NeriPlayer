@@ -54,6 +54,8 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.playlist.completion.PlaylistCurationEntry
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberSongsAsSaved
 import moe.ouom.neriplayer.ui.screen.playlist.completion.showing
+import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
+import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
 import moe.ouom.neriplayer.ui.screen.history.stats.StatTrackRow
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.R as AppR
@@ -136,8 +138,8 @@ fun HotPlaylistDetailScreen(
             LazyColumn(
                 state = listState,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding),
+                    .padding(padding)
+                    .exploreCenteredMaxWidth(ExploreSearchContentMaxWidth),
                 contentPadding = PaddingValues(
                     start = 8.dp,
                     end = 8.dp,
