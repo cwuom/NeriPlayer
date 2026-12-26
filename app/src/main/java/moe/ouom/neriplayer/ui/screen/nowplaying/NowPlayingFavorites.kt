@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync
 import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteWriteResult
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -73,6 +74,7 @@ internal fun rememberNowPlayingFavorite(
     playlists: List<LocalPlaylist>,
     localPlaylistsReady: Boolean,
     remoteActionsEnabled: Boolean,
+    netease: NowPlayingNeteaseAccount = rememberNowPlayingNeteaseAccount(),
     onRemoteFailure: suspend (reason: String?) -> Unit
 ): NowPlayingFavoriteState {
     val lookup = rememberFavoriteSongLookup(playlists, LocalContext.current)
@@ -82,55 +84,82 @@ internal fun rememberNowPlayingFavorite(
     LaunchedEffect(locallyLiked) {
         if (localOverride == locallyLiked) localOverride = null
     }
-    val remote = rememberNowPlayingNeteaseFavorite(song, remoteActionsEnabled, locallyLiked, onRemoteFailure)
-    return NowPlayingFavoriteState(
-        liked = remote?.liked ?: localOverride ?: locallyLiked,
-        enabled = remote?.enabled ?: localPlaylistsReady,
-        onRemoteClick = remote?.onClick,
+    val state = NowPlayingFavoriteState(
+        liked = localOverride ?: locallyLiked,
+        enabled = localPlaylistsReady,
+        onRemoteClick = null,
         showLocalSelection = { localOverride = it }
     )
+    val neteaseId = remember(song) { song?.let(FavoritesPlaylist::originalNeteaseSongId) }
+    if (!remoteActionsEnabled || song == null || neteaseId == null) return state
+    return when (netease.target) {
+        FavoriteTarget.LOCAL -> state
+        FavoriteTarget.BOTH -> rememberFavoriteOnBothSides(song, state, netease) { reason ->
+            localOverride = null
+            onRemoteFailure(reason)
+        }
+        FavoriteTarget.NETEASE -> rememberNeteaseOnlyFavorite(song, neteaseId, state, netease, onRemoteFailure)
+    }
 }
 
-private data class NowPlayingNeteaseFavorite(
-    val liked: Boolean,
-    val enabled: Boolean,
-    val onClick: () -> Unit
+/** 收藏目标、网易云账号里的收藏，和怎样改它们 */
+internal class NowPlayingNeteaseAccount(
+    val target: FavoriteTarget,
+    val favorites: NeteaseFavoriteSync.FavoriteState?,
+    val setLiked: suspend (song: SongItem, like: Boolean, account: Long?) -> NeteaseFavoriteWriteResult
 )
 
 @Composable
-private fun rememberNowPlayingNeteaseFavorite(
-    song: SongItem?,
-    available: Boolean,
-    locallyLiked: Boolean,
-    onFailure: suspend (reason: String?) -> Unit
-): NowPlayingNeteaseFavorite? {
+private fun rememberNowPlayingNeteaseAccount(): NowPlayingNeteaseAccount {
     val sync = remember { AppContainer.neteaseFavoriteSync }
     val target by AppContainer.settingsRepo.favoriteTargetFlow.collectAsStateWithLifecycle(FavoriteTarget.LOCAL)
     val favorites by sync.favorites.collectAsStateWithLifecycle(null)
-    val scope = rememberStorageSafeScope()
-    var updating by remember { mutableStateOf(false) }
-    val id = remember(song) { song?.let(FavoritesPlaylist::originalNeteaseSongId) }
-    if (!available || song == null || id == null || target == FavoriteTarget.LOCAL) return null
+    return NowPlayingNeteaseAccount(target, favorites, sync::setLiked)
+}
 
-    val visibleFavorites = favorites
-    val liked = visibleFavorites?.ids?.contains(id) ?: (target == FavoriteTarget.BOTH && locallyLiked)
-    return NowPlayingNeteaseFavorite(
-        liked = liked,
-        enabled = !updating,
-        onClick = {
-            if (!updating) {
-                updating = true
-                val requested = !liked
-                scope.launch {
-                    val result = try {
-                        // 远端状态未加载时会在 sync 内先刷新再应用本次点击
-                        sync.setLiked(song, requested, visibleFavorites?.account)
-                    } finally {
-                        updating = false
-                    }
-                    if (result is NeteaseFavoriteWriteResult.Failed) onFailure(result.reason)
+/** 两边都存：红心只看本机，点下去就亮，网易云在后台跟上 */
+@Composable
+private fun rememberFavoriteOnBothSides(
+    song: SongItem,
+    local: NowPlayingFavoriteState,
+    netease: NowPlayingNeteaseAccount,
+    onFailure: suspend (reason: String?) -> Unit
+): NowPlayingFavoriteState {
+    val scope = rememberStorageSafeScope()
+    return local.copy(onRemoteClick = {
+        val requested = nextFavoriteStateAfterTap(local.liked)
+        local.showLocalSelection(requested)
+        scope.launch {
+            val result = netease.setLiked(song, requested, netease.favorites?.account)
+            if (result is NeteaseFavoriteWriteResult.Failed) onFailure(result.reason)
+        }
+    })
+}
+
+/** 只存网易云：先按点的显示，网易云没收下再退回去 */
+@Composable
+private fun rememberNeteaseOnlyFavorite(
+    song: SongItem,
+    neteaseId: Long,
+    local: NowPlayingFavoriteState,
+    netease: NowPlayingNeteaseAccount,
+    onFailure: suspend (reason: String?) -> Unit
+): NowPlayingFavoriteState {
+    val scope = rememberStorageSafeScope()
+    var sending by remember(song) { mutableStateOf<Boolean?>(null) }
+    val liked = sending ?: (netease.favorites?.ids?.contains(neteaseId) == true)
+    return local.copy(liked = liked, enabled = true, onRemoteClick = {
+        if (sending == null) {
+            val requested = nextFavoriteStateAfterTap(liked)
+            sending = requested
+            scope.launch {
+                val result = try {
+                    netease.setLiked(song, requested, netease.favorites?.account)
+                } finally {
+                    sending = null
                 }
+                if (result is NeteaseFavoriteWriteResult.Failed) onFailure(result.reason)
             }
         }
-    )
+    })
 }

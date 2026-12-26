@@ -179,9 +179,13 @@ class FavoritePlaylistRepositoryEditingTest {
         val sync = NeteasePlaylistFavoriteSync(scope, repository, flowOf(true)) { session }
         val playlist = favorite(42, "Gym", 20)
 
-        val add = async { sync.setFavorite(playlist, true, false) }
+        val savedHere = CompletableDeferred<Unit>()
+        val add = async { sync.setFavorite(playlist, true, false) { savedHere.complete(Unit) } }
         try {
-            withTimeout(5_000) { started.await() }
+            withTimeout(5_000) {
+                started.await()
+                savedHere.await()
+            }
             val remove = async { sync.setFavorite(playlist, false, false) }
             withTimeout(5_000) {
                 repository.favorites.first { it.none { item -> item.id == 42L } }

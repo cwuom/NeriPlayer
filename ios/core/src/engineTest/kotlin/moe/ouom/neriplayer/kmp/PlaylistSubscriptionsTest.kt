@@ -36,7 +36,8 @@ class PlaylistSubscriptionsTest {
     private val http = object : HttpTransport {
         override suspend fun execute(request: HttpRequest): HttpResponse {
             requests += request
-            if (request.method == "GET") onHomePage()
+            if (request.method != "GET") return HttpResponse(200, emptyMap(), emptyMap(), answer.encodeToByteArray())
+            onHomePage()
             return HttpResponse(200, emptyMap(), mapOf("__csrf" to "fresh"), answer.encodeToByteArray())
         }
     }
