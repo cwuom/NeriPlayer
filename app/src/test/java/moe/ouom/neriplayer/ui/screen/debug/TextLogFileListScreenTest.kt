@@ -117,6 +117,21 @@ class TextLogFileListScreenTest {
     }
 
     @Test
+    fun `files that could not be deleted stay in the list`() {
+        val stuck = tempFolder.newFile("stuck.txt")
+        setScreen(remainingFiles = { listOf(stuck) }) { stuck.parentFile }
+        composeRule.waitUntil(5_000) { composeRule.onNodeWithText("stuck.txt").isDisplayed() }
+
+        composeRule.onNodeWithContentDescription(string(AppR.string.log_clear)).performClick()
+        composeRule.onNodeWithText(string(CoreCommonR.string.common_clear_all)).performClick()
+        val message = context.resources.getQuantityString(AppR.plurals.log_cleared_count, 1, 1)
+        composeRule.waitUntil(5_000) { composeRule.onNodeWithText(message).isDisplayed() }
+
+        composeRule.onNodeWithText("stuck.txt").assertExists()
+        composeRule.onNodeWithContentDescription(string(AppR.string.log_clear)).assertExists()
+    }
+
+    @Test
     fun `missing log directory shows the empty hint without a clear action`() {
         setScreen { null }
         waitForDisplayedWithDiagnostics(
@@ -231,7 +246,7 @@ class TextLogFileListScreenTest {
         composeRule.onNodeWithText(englishMeta).assertDoesNotExist()
     }
 
-    private fun setScreen(resolveDirectory: () -> File?) {
+    private fun setScreen(remainingFiles: () -> List<File> = { emptyList() }, resolveDirectory: () -> File?) {
         composeRule.setContent {
             val localeTags = LocalConfiguration.current.locales.toLanguageTags()
             val clearDescription = stringResource(AppR.string.log_clear)
@@ -250,7 +265,8 @@ class TextLogFileListScreenTest {
                     onBack = { backCount++ },
                     onLogFileClick = { opened += it },
                     fileIcon = Icons.Rounded.Description,
-                    fileHue = Color(0xFF0A84FF)
+                    fileHue = Color(0xFF0A84FF),
+                    remainingFiles = remainingFiles
                 )
             }
         }

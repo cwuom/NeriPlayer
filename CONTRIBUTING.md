@@ -745,8 +745,8 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 5. 新增设置项
 
 1. 在 `data/settings/AutoSettingsSchema.kt` 登记 key、默认值、类型和展示元数据。
-2. 简单开关使用 KSP 生成的 `AutoSettingsRepository` 和 `AutoSettingsSwitchItems`。
-3. 有副作用、互斥逻辑、权限或启动快照需求的设置，使用手写 setter。
+2. 普通设置登记后就能直接用 `SettingsRepository.xxxFlow` 和 `setXxx(value)`，读写函数由 KSP 生成，不用再写转发。简单开关的界面用 `AutoSettingsSwitchItems`。
+3. 有副作用、互斥逻辑、权限或启动快照需求的设置，使用手写 setter。业务要换成自己的类型，或写入时还要做别的事的，登记时标 `access = SettingAccessMode.Wrapped`，再在 `SettingsRepository` 里包一层；完全自己读写的标 `KeyOnly`。
 4. 设置影响启动早期行为时，同步更新对应 snapshot：`BootstrapSettingsSnapshot`、`ThemePreferenceSnapshot` 或 `PlaybackPreferenceSnapshot`。
 5. UI 入口放在 `SettingsScreen.kt` 对应的 `SettingsPage` 或 `ui/screen/tab/settings/component/` 下。
 6. 设置页相关职责分布：
@@ -1075,6 +1075,7 @@ adb logcat | grep NeriPlayer
 9. 测试放置位置：
    - 单元测试放在被测代码所在模块的 `src/test/`，宿主集成测试放在 `app/src/test/`。
    - 设备或 Compose UI 测试放在对应模块的 `src/androidTest/`，应用宿主集成测试放在 `app/src/androidTest/`。
+   - 想让审查的人看到页面前后的样子，在测试里调用 `PagePictures.save(名字, view)`。PR 的 CI 会和主线上一次的图片比较，有变化的页面列在运行摘要里，并排图片在 `page-pictures-changes` 附件里，不会因此失败。页面内容不能随时间或编译变化。
 10. 行为变更涉及 README、使用手册、设置文案、用户流程或同步格式时，同步更新文档。
 
 #### CRAP 质量门禁

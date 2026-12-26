@@ -2,9 +2,11 @@ package moe.ouom.neriplayer.ui.onboarding
 
 import android.app.Application
 import android.os.PowerManager
+import android.view.View
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -21,6 +23,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarTestTag
+import moe.ouom.neriplayer.ui.pictures.PagePictures
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayBackground
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingOverlayTheme
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
@@ -55,11 +58,13 @@ class StartupPlayerToolbarComposeTest {
     private val source =
         StartupPreviewPlaybackSource(startupPreviewTestSong(), buildStartupPreviewLyrics(listOf("a", "b", "c")))
     private var showLyrics by mutableStateOf(false)
+    private lateinit var window: View
 
     private fun render() {
         // 播放页的动画不会停，等不到界面静止，时钟由测试推进
         rule.mainClock.autoAdvance = false
         rule.setContent {
+            window = LocalView.current.rootView
             StartupNowPlayingPreviewHost(
                 visible = true,
                 showLyrics = showLyrics,
@@ -152,6 +157,25 @@ class StartupPlayerToolbarComposeTest {
         button(CoreCommonR.string.lyrics_favorite).assertExists()
         tap(CoreCommonR.string.lyrics_more_options)
         assertExplains(CoreCommonR.string.lyrics_more_options)
+    }
+
+    @Test
+    fun thePhonePlayerIsDrawnForComparison() = drawBothPages("phone")
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun theSidewaysPlayerIsDrawnForComparison() = drawBothPages("sideways")
+
+    @Test
+    @Config(qualifiers = "sw800dp-w1280dp-h800dp-land-hdpi")
+    fun theTabletPlayerIsDrawnForComparison() = drawBothPages("tablet")
+
+    private fun drawBothPages(screen: String) {
+        render()
+        rule.runOnIdle { PagePictures.save("player-cover-$screen", window) }
+        showLyrics = true
+        rule.mainClock.advanceTimeBy(SETTLE_MS)
+        rule.runOnIdle { PagePictures.save("player-lyrics-$screen", window) }
     }
 
     private companion object {

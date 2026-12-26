@@ -745,8 +745,8 @@ Use this for cover, lyrics, and track info completion.
 #### 5. Add a setting
 
 1. Register the key, default value, type, and UI metadata in `data/settings/AutoSettingsSchema.kt`.
-2. Simple switches use the KSP-generated `AutoSettingsRepository` and `AutoSettingsSwitchItems`.
-3. Settings with side effects, mutual exclusion, permissions, or startup snapshot needs use a handwritten setter.
+2. A plain setting is ready to use as `SettingsRepository.xxxFlow` and `setXxx(value)` once it is registered. KSP generates both, so do not write functions that only pass the call on. The UI of simple switches uses `AutoSettingsSwitchItems`.
+3. Settings with side effects, mutual exclusion, permissions, or startup snapshot needs use a handwritten setter. Register a setting with `access = SettingAccessMode.Wrapped` and wrap it in `SettingsRepository` when the app uses its own type for it or does more on save. Use `KeyOnly` when all reading and writing is handwritten.
 4. When a setting affects early startup, update the matching snapshot: `BootstrapSettingsSnapshot`, `ThemePreferenceSnapshot`, or `PlaybackPreferenceSnapshot`.
 5. Put the UI entry in the matching `SettingsPage` in `SettingsScreen.kt` or under `ui/screen/tab/settings/component/`.
 6. Settings page responsibilities:
@@ -1074,6 +1074,7 @@ Complete at least the following checks before submitting.
    - Protocol or room-state changes also need real create / join / ws flow verification.
 9. Where tests go:
    - Unit tests go in `src/test/` of the module under test, and host integration tests in `app/src/test/`.
+   - To show reviewers a page before and after a change, call `PagePictures.save(name, view)` in a test. CI on a pull request compares the pictures with the latest ones from the default branch, lists the pages that look different in the run summary, and puts them side by side in the `page-pictures-changes` artifact. It never fails the build. The page must not change with time or with each build.
    - Device or Compose UI tests go in `src/androidTest/` of the matching module, and app-host integration tests in `app/src/androidTest/`.
 10. When a behavior change touches the README, the user guide, settings copy, user flows, or sync formats, update the docs too.
 

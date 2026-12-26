@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Áp dụng cho bài và nghệ sĩ bạn đánh dấu từ nay</string>
     <string name="heartbeat_dislike_template_permanent">Chặn vĩnh viễn</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Tìm bài hát hoặc nghệ sĩ</string>
+    <string name="heartbeat_dislike_search_hint">Bài hát, nghệ sĩ</string>
     <string name="heartbeat_dislike_sort">Sắp xếp</string>
     <string name="heartbeat_dislike_sort_recent">Mới nhất trước</string>
     <string name="heartbeat_dislike_sort_oldest">Cũ nhất trước</string>

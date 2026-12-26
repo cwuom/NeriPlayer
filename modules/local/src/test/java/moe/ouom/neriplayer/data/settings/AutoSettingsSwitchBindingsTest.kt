@@ -25,6 +25,8 @@ class AutoSettingsSwitchBindingsTest {
         assertFalse("advanced_blur_enabled" in keyNames)
         assertFalse("dynamic_island_lyrics_enabled" in keyNames)
         assertFalse("usb_exclusive_playback" in keyNames)
+        // 保存它还要更新启动快照，通用开关会漏掉
+        assertFalse("download_follow_playback_audio_quality" in keyNames)
     }
 
     @Test
