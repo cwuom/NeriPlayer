@@ -90,6 +90,7 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseSongFacts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
@@ -178,6 +179,7 @@ class MusicCore internal constructor(
     private val netease = NeteaseApi(neteaseTransport)
     private val discovery = NeteaseDiscovery(neteaseTransport)
     private val neteaseLibrary = NeteaseLibrary(neteaseTransport)
+    private val podcasts = NeteasePodcasts(neteaseTransport)
     private val bili = BiliApi(http)
     private val biliCollections = BiliCollections(bili)
     private val youtube = YouTubeApi(http).also { it.preferences = YouTubeRules { content } }
@@ -246,7 +248,7 @@ class MusicCore internal constructor(
     val keptAudio: KeptAudio = KeptAudio(database, libraryContext.now)
 
     val catalog: Catalog = Catalog(
-        http, netease, neteaseLibrary, bili, youtubeCatalog, subsonic, library, firstServer = { accounts.value.servers.firstOrNull()?.id }
+        http, netease, neteaseLibrary, podcasts, bili, youtubeCatalog, subsonic, library, firstServer = { accounts.value.servers.firstOrNull()?.id }
     )
 
     /** 听歌情绪与高潮 */
@@ -501,6 +503,8 @@ class MusicCore internal constructor(
             ShelfId.PRIVATE_RADAR -> Shelf(id, songs = netease.playlist(NeteaseLibrary.PRIVATE_RADAR).songs.take(SHELF_SONGS))
             ShelfId.RADAR_PLAYLISTS -> Shelf(id, collections = neteaseLibrary.radarPlaylists())
             ShelfId.SELECTED_PLAYLISTS -> Shelf(id, collections = neteaseLibrary.selectedPlaylists())
+            ShelfId.PODCASTS -> Shelf(id, collections = podcasts.recommended())
+            ShelfId.HOT_PODCASTS -> Shelf(id, collections = podcasts.hot())
             ShelfId.HOT_SONGS -> Shelf(id, songs = netease.playlist(NeteaseLibrary.HOT).songs.take(SHELF_SONGS))
             ShelfId.NEW_SONGS -> Shelf(id, songs = netease.playlist(NeteaseLibrary.NEW).songs.take(SHELF_SONGS))
             ShelfId.BILI_HOT -> Shelf(id, songs = bili.hotVideos())
@@ -847,6 +851,19 @@ class MusicCore internal constructor(
                 else -> emptyList()
             }
         }
+    }
+
+    /** 网易云账号订阅的播客，没登录时为空 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun subscribedPodcasts(): List<CollectionRef> = guarded {
+        if (accounts.value.netease == null) emptyList() else withContext(Dispatchers.Default) { podcasts.subscriptions() }
+    }
+
+    /** 直接改网易云账号里的订阅。没登录或者等的时候换了账号会报错 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setPodcastSubscribed(ref: CollectionRef, isOn: Boolean) = guarded {
+        val account = neteaseTransport.pin() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to netease")
+        withContext(Dispatchers.Default) { podcasts.setSubscribed(ref.id, isOn, account) }
     }
 
     /** 网易云或 YouTube Music 上关注的歌手 */

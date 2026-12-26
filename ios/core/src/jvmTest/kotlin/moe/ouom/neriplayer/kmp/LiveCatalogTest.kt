@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
@@ -36,7 +37,7 @@ class LiveCatalogTest {
     private val http = createPlatformHttpTransport()
     private val netease = NeteaseTransport(http)
     private val catalog = Catalog(
-        http, NeteaseApi(netease), NeteaseLibrary(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
+        http, NeteaseApi(netease), NeteaseLibrary(netease), NeteasePodcasts(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
         LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()))), firstServer = { null }
     )
 

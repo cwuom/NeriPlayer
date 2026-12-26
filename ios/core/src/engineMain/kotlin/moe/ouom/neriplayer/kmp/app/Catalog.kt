@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.kmp.net.parseJsonObject
 import moe.ouom.neriplayer.kmp.net.string
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
@@ -51,6 +52,7 @@ class Catalog internal constructor(
     private val http: HttpTransport,
     private val netease: NeteaseApi,
     private val neteaseLibrary: NeteaseLibrary,
+    private val podcasts: NeteasePodcasts,
     private val bili: BiliApi,
     private val youtube: YouTubeCatalog,
     private val subsonic: SubsonicApi,
@@ -105,6 +107,7 @@ class Catalog internal constructor(
                 CollectionKind.ALBUM -> netease.album(ref)
                 CollectionKind.ARTIST -> netease.artist(ref)
                 CollectionKind.CLOUD_DRIVE -> neteaseLibrary.cloudDrive(ref)
+                CollectionKind.PODCAST -> podcasts.detail(ref)
                 else -> netease.playlist(ref)
             }
             Platform.BILIBILI -> when (ref.kind) {
@@ -129,7 +132,13 @@ class Catalog internal constructor(
     suspend fun more(ref: CollectionRef, cursor: String?): SearchPage = guarded {
         val isItems = ref.kind == CollectionKind.CREATOR_ITEMS
         when (ref.platform) {
-            Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let { if (isItems) netease.artistAlbums(ref.id, it) else netease.artistSongs(ref.id, it) }
+            Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let {
+                when {
+                    ref.kind == CollectionKind.PODCAST -> podcasts.programs(ref.id, it)
+                    isItems -> netease.artistAlbums(ref.id, it)
+                    else -> netease.artistSongs(ref.id, it)
+                }
+            }
             Platform.BILIBILI -> (cursor?.toIntOrNull() ?: 1).let { if (isItems) creators.contents(ref, it) else creators.videos(ref, it) }
             Platform.YOUTUBE -> youtube.more(ref, cursor)
             Platform.MOD -> mods.more(ref, cursor)
