@@ -114,9 +114,9 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 ### 🗂️ Kütüphane ve yerel yönetim
 
-- **NetEase çalma listelerine ekleme**: Bir NetEase Cloud Music kaynağından çalarken sağ üstteki üç nokta menüsünü açın, “Add to NetEase playlist” (NetEase çalma listesine ekle) seçeneğini seçin ve çalma listelerinizden birini belirleyin.
+- **NetEase çalma listelerine ekleme**: Bir NetEase şarkısı çalarken sağ üstteki üç nokta menüsünü açın, “NetEase listesine ekle” seçeneğini seçin ve çalma listelerinizden birini belirleyin.
   - Oturum açma ve ağ bağlantısı gerektirir.
-  - Oynatma Bilibili veya yerel sese düştüğünde bu seçenek gizlenir.
+  - Şarkı Bilibili'ye veya yerel sese geçtiğinde ve NetEase'ten indirilen şarkılarda da kullanılabilir.
 - **Kategoriye göre gezinme**: Yerel, favoriler, NetEase Cloud Music, YouTube Music ve Bilibili girişleri. YouTube Music tamamen devre dışı bırakılabilir ve Bilibili müzikleri yalnızca ana sayfadan gizlenebilir.
 - **NetEase podcast'leri**: Kitaplıkta kendi sekmeleri vardır. **Abonelikler**, oturum açılan hesabın takip ettiklerini gösterir ve kaç yeni bölüm olduğunu belirtir. **Keşfet** bölümünde oturum açmadan kategorilere göz atabilir, podcast ve bölüm arayabilirsiniz. Bölümler diğer şarkılar gibi çalınır, indirilir ve çalma listelerine eklenir. Abone olmak veya abonelikten çıkmak NetEase hesabını da değiştirir. Hangi yenilikleri gördüğünüz yalnızca bu cihazda tutulur.
 - **Ana sayfa keşfi**: Yerel ana sayfa listeleri, günlük seçimleri, radar çalma listelerini ve NetEase podcast'lerini gösterir. İstemediğiniz bölümleri **Ana sayfa ve kitaplık** altında kapatabilirsiniz. Uluslararası ana sayfada hangi tür YouTube Music önerilerinin görüneceğini seçmek için **Ana sayfa ve kitaplık → Size özel öneriler** bölümünü açın ve parçaları, çalma listelerini, albümleri veya sanatçıları açıp kapatın. Her ana sayfa kendi düzenini korur.
