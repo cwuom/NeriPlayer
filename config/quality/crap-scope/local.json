@@ -24,6 +24,7 @@
     "moe/ouom/neriplayer/data/local/storage/mapping/Storage*.kt",
     "moe/ouom/neriplayer/data/local/storage/presentation/Storage*.kt",
     "moe/ouom/neriplayer/data/local/storage/Storage*.kt",
-    "moe/ouom/neriplayer/data/local/songinfo/**/*.kt"
+    "moe/ouom/neriplayer/data/local/songinfo/**/*.kt",
+    "moe/ouom/neriplayer/data/local/lyrics/**/*.kt"
   ]
 }

@@ -40,6 +40,12 @@ fun <T> List<T>.withoutLyricCredits(textOf: (T) -> String): List<T> {
     return filterIndexed { index, _ -> !removed[index] }
 }
 
+/** 去掉制作信息和声明以后一句不剩，这时 [withoutLyricCredits] 会原样返回 */
+fun List<String>.isOnlyLyricCredits(): Boolean {
+    val kinds = classifyLyricCreditLines(this)
+    return !hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))
+}
+
 fun isLyricCreditOrNoticeLine(text: String): Boolean {
     val kind = classifyLyricCreditLine(text)
     return kind.isStrongCredit() || kind == LyricCreditLineKind.PROMOTION

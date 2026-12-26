@@ -14,6 +14,9 @@ internal class ChineseScriptTable private constructor(
         else -> 0
     }
 
+    /** 单个字的写法，不看它在哪个词里 */
+    fun convert(character: Char): Char = characters[character.code]
+
     fun convert(line: String): String = buildString(line.length) {
         while (length < line.length) {
             val phrase = phrases[line[length]]?.firstOrNull { line.startsWithSourceOf(it, length) }
