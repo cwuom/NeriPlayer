@@ -427,8 +427,9 @@ internal class DownloadExecutionHostPump(
                     pendingUidtOperationIds.remove(request.operationId)
                     pendingUidtGraceDeadlinesNs.remove(request.operationId)
                 }
-                nextRetryAtMs = selection.nextRetryAtMs?.let { deadlineMs ->
-                    nextRetryAtMs?.coerceAtMost(deadlineMs) ?: deadlineMs
+                // 只消费缓存页时没有新的截止时间，已知的那个要留着，否则到期后没人唤醒
+                selection.nextRetryAtMs?.let { deadlineMs ->
+                    nextRetryAtMs = nextRetryAtMs?.coerceAtMost(deadlineMs) ?: deadlineMs
                 }
                 pumpCursor = selection.nextCursor
                 pumpPendingPage = selection.pendingPage
@@ -436,6 +437,7 @@ internal class DownloadExecutionHostPump(
                     if (selection.exhausted) queueExhausted = true
                     break
                 }
+                val attemptedBefore = attemptedOperationIds.size
                 selection.requests.forEach { request -> launchCandidate(request, configuredCapacity) }
                 if (selection.exhausted && deferredTransferOperationIds.isEmpty()) {
                     queueExhausted = true
@@ -447,6 +449,8 @@ internal class DownloadExecutionHostPump(
                 ) {
                     break
                 }
+                // 选中的歌都在别处下载，马上再查也是同样的结果，等手上的任务有进展再补位
+                if (attemptedOperationIds.size == attemptedBefore) break
             }
         }
 
@@ -483,11 +487,9 @@ internal class DownloadExecutionHostPump(
                 // worker 持续以毫秒级间隔互相接力
                 deferredTransferOperationIds += request.operationId
                 queueExhausted = false
-                pumpPendingPage = PumpPendingPage(
-                    requests = listOf(request) +
-                        pumpPendingPage?.requests.orEmpty(),
-                    continuationCursor = pumpPendingPage?.continuationCursor
-                )
+                // 从队首重读：本轮开始过的会被滤掉，别处下完的不再出现，后面几页也不会漏
+                pumpCursor = null
+                pumpPendingPage = null
                 return
             }
             if (recoveryRequired.get()) {
@@ -504,22 +506,22 @@ internal class DownloadExecutionHostPump(
             attemptedOperationIds += request.operationId
             attemptedStableKeys += request.song.stableKey()
             val execution = scope.async(Dispatchers.IO) {
-                try {
-                    executePumpCandidateIsolated(request.operationId) {
-                        InProcessTransfers.track {
-                            runner.executeWithRecoveryObserver(appContext, request.operationId) {
-                                recoveryRequired.set(true)
-                            }
-                        }.also { result ->
-                            if (requiresPumpRetry(result)) recoveryRequired.set(true)
+                executePumpCandidateIsolated(request.operationId) {
+                    InProcessTransfers.track {
+                        runner.executeWithRecoveryObserver(appContext, request.operationId) {
+                            recoveryRequired.set(true)
                         }
+                    }.also { result ->
+                        if (requiresPumpRetry(result)) recoveryRequired.set(true)
                     }
-                } finally {
-                    transfers.releaseTransferReservation(
-                        operationId = request.operationId,
-                        reservationToken = reservationToken
-                    )
                 }
+            }
+            // Worker 被停止时协程可能还没开始就已取消，写在协程里的 finally 不会执行
+            execution.invokeOnCompletion {
+                transfers.releaseTransferReservation(
+                    operationId = request.operationId,
+                    reservationToken = reservationToken
+                )
             }
             if (releasedBeforeTransferRegistration.remove(request.operationId)) {
                 sideChannelRunning[request.operationId] = execution
@@ -594,7 +596,8 @@ internal class DownloadExecutionHostPump(
                     }
                     if (removed == null) return false
                     completedOperations++
-                    sawRetry = sawRetry || requiresPumpRetry(completed.result)
+                    // 重试次数用尽的任务会改报为已失效，但它同样让本轮停止补位，后面的歌要靠下一轮继续
+                    sawRetry = sawRetry || requiresPumpRetry(completed.result) || recoveryRequired.get()
                     if (requiresPumpRetry(completed.result)) {
                         // 失败后结束当前读取轮次，下次从恢复队首重读，不能继续消费旧页面
                         queueExhausted = true

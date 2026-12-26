@@ -143,7 +143,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = initialRequest,
-                ticket = executionTicket
+                ticket = executionTicket,
+                claimed = false
             )
         }
         if (synchronized(admission.executionAdmissionLock) { admission.isExecuting(normalizedId) }) {
@@ -201,7 +202,9 @@ internal class DownloadExecutionHostExecution(
                             execution.claimed = true
                             null
                         }
-                        existingOwner == execution.ticket -> {
+                        sameScheduleGeneration(existingOwner, execution.ticket) -> {
+                            // 批次可能刚把 owner 换成更新的 attempt，跟上它再接管
+                            execution.ticket = existingOwner
                             execution.reservationToken =
                                 transferOwnership.reservation(normalizedId)?.token
                             execution.claimed = true
@@ -241,7 +244,12 @@ internal class DownloadExecutionHostExecution(
                     "systemRetry=${admission.isSystemRetryStopPending(normalizedId)}, " +
                     "explicitStop=${admission.isExplicitSchedulerStopPending(normalizedId)}"
             )
-            handleExecutionCancellation(context, appContext, normalizedId, initialRequest) ?: throw cancellation
+            // 执行期间可能换过 attempt，收尾要对着任务现在的那一个
+            val latestTicket = synchronized(admission.executionAdmissionLock) {
+                latestTicketLocked(normalizedId, execution.ticket)
+            }
+            val request = initialRequest.copy(attemptId = latestTicket.attemptId)
+            handleExecutionCancellation(context, appContext, normalizedId, request) ?: throw cancellation
         } catch (error: Throwable) {
             persistExecutionFailure(context, appContext, normalizedId, initialRequest, error, onRecoveryRequired)
         } finally {
@@ -270,11 +278,7 @@ internal class DownloadExecutionHostExecution(
                 userStopped = operationStore.isStoppedSuspending(appContext, normalizedId)
             )
         }
-        val request = operationStore.readSuspending(appContext, normalizedId)
-            ?.takeIf { latest ->
-                latest.operationId == initialRequest.operationId &&
-                    latest.song.stableKey() == initialRequest.song.stableKey()
-            }
+        var request = readSameRequest(appContext, initialRequest)
             ?: return DownloadExecutionResult.MissingOperation
         val reboundTicket = tickets.bindPersistedScheduleTicket(
             context = appContext,
@@ -283,7 +287,8 @@ internal class DownloadExecutionHostExecution(
         ) ?: return scheduling.rejectStaleExecution(
             context = appContext,
             request = request,
-            ticket = execution.ticket
+            ticket = execution.ticket,
+            claimed = true
         )
         if (
             !isScheduleTicketCurrent(appContext, reboundTicket) ||
@@ -292,7 +297,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = reboundTicket
+                ticket = reboundTicket,
+                claimed = true
             )
         }
         if (!tickets.rebindExecutionOwners(
@@ -304,15 +310,22 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = reboundTicket
+                ticket = reboundTicket,
+                claimed = true
             )
         }
         execution.ticket = reboundTicket
+        if (request.attemptId != reboundTicket.attemptId) {
+            // 读取和绑定之间 attempt 又被更新过，启动参数必须和票据是同一个 attempt
+            request = readSameRequest(appContext, initialRequest)
+                ?: return DownloadExecutionResult.MissingOperation
+        }
         if (!transfers.bindTransferReservationAttempt(normalizedId, execution.ticket)) {
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = execution.ticket
+                ticket = execution.ticket,
+                claimed = true
             )
         }
         execution.traceToken = DownloadOperationTrace.begin(
@@ -338,7 +351,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = execution.ticket
+                ticket = execution.ticket,
+                claimed = true
             )
         }
         ownership.indexOperation(request.song.stableKey(), normalizedId)
@@ -353,6 +367,24 @@ internal class DownloadExecutionHostExecution(
         if (requiresPumpRetry(result)) onRecoveryRequired()
         return persistExecutionResult(context, appContext, normalizedId, request, result, onRecoveryRequired)
     }
+
+    /** 批次可能已把 owner 换成同一代的更新 attempt，调用时要持有 executionAdmissionLock */
+    private fun latestTicketLocked(
+        operationId: String,
+        ticket: ScheduleTicket
+    ): ScheduleTicket =
+        admission.admissionOwner(operationId)
+            ?.takeIf { owner -> sameScheduleGeneration(owner, ticket) }
+            ?: ticket
+
+    private suspend fun readSameRequest(
+        appContext: Context,
+        initialRequest: DownloadExecutionRequest
+    ): DownloadExecutionRequest? =
+        operationStore.readSuspending(appContext, initialRequest.operationId)?.takeIf { latest ->
+            latest.operationId == initialRequest.operationId &&
+                latest.song.stableKey() == initialRequest.song.stableKey()
+        }
 
     private suspend fun persistExecutionResult(
         context: Context,
@@ -487,7 +519,7 @@ internal class DownloadExecutionHostExecution(
         context: Context,
         appContext: Context,
         normalizedId: String,
-        initialRequest: DownloadExecutionRequest
+        request: DownloadExecutionRequest
     ): DownloadExecutionResult? {
         // 系统取消同样需要写回重试状态，否则 Room 查询会随父 Job 取消而留下 RUNNING
         val cancellationResult = withContext(NonCancellable) cleanup@{
@@ -531,7 +563,7 @@ internal class DownloadExecutionHostExecution(
                             }
                             false
                         },
-                        stableKey = initialRequest.song.stableKey(),
+                        stableKey = request.song.stableKey(),
                         operationId = normalizedId
                     ) {
                         operationStore.updateStateSuspending(
@@ -547,8 +579,8 @@ internal class DownloadExecutionHostExecution(
                 }
                 GlobalDownloadManager.stopDownloadOperation(
                     context = context.applicationContext,
-                    songKey = initialRequest.song.stableKey(),
-                    expectedAttemptId = initialRequest.attemptId,
+                    songKey = request.song.stableKey(),
+                    expectedAttemptId = request.attemptId,
                     rememberForRetry = retryPrepared,
                     operationId = normalizedId,
                     knownOperationState = latestState
@@ -626,16 +658,18 @@ internal class DownloadExecutionHostExecution(
             )
             ownership.removeScheduleOwner(normalizedId, finishedTicket)
             tickets.removeBackendOwnerIfMatches(normalizedId, finishedTicket)
-            synchronized(admission.executionAdmissionLock) {
+            // 名额是这次执行占着的，即使 owner 已经换成更新的 attempt
+            val admissionTicket = synchronized(admission.executionAdmissionLock) {
                 admission.finishExecution(normalizedId)
                 admission.clearSystemRetryStop(normalizedId)
                 admission.clearExplicitSchedulerStop(normalizedId)
+                latestTicketLocked(normalizedId, finishedTicket)
             }
             withContext(NonCancellable) {
                 scheduling.releaseHostAdmissionIfIdleSuspending(
                     context = appContext,
                     operationId = normalizedId,
-                    ticket = finishedTicket
+                    ticket = admissionTicket
                 )
             }
         }

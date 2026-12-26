@@ -278,6 +278,7 @@ abstract class DownloadExecutionHostTestSupport {
         internal val lock = Any()
         internal val admittedOperationIds = linkedSetOf<String>()
         internal var remainingReleaseFailures = releaseFailuresBeforeSuccess
+        internal var afterHostAdmission: ((String) -> Unit)? = null
 
         override fun tryAcquireHostAdmission(
             context: Context,
@@ -291,7 +292,7 @@ abstract class DownloadExecutionHostTestSupport {
             if (admittedOperationIds.size >= admissionCapacity) return@synchronized false
             admittedOperationIds += operationId
             true
-        }
+        }.also { afterHostAdmission?.invoke(operationId) }
 
         override suspend fun tryAcquireHostAdmissionSuspending(
             context: Context,
