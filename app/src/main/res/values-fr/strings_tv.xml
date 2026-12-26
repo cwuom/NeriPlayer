@@ -42,7 +42,7 @@
     <string name="tv_interface_car">Voiture</string>
     <string name="tv_phone_entry">Remplir sur le téléphone</string>
     <string name="tv_phone_entry_desc">Scannez un code et tapez sur votre téléphone plutôt qu’avec la télécommande</string>
-    <string name="tv_phone_entry_scan">Connectez votre téléphone au même Wi-Fi et scannez ce code avec l’appareil photo</string>
+    <string name="tv_phone_entry_scan">Connectez votre téléphone au même Wi-Fi et scannez ce code avec l’appareil photo. À n’utiliser que sur un réseau de confiance</string>
     <string name="tv_phone_entry_sent">Envoyé. Vous pouvez fermer cette page</string>
     <string name="tv_phone_entry_failed">Échec de l’envoi. Retournez au téléviseur et scannez à nouveau le code</string>
     <string name="tv_phone_entry_too_large">Ce fichier est trop volumineux. Le téléphone peut envoyer jusqu’à %1$d Mo. Utilisez un lien pour les fichiers plus gros</string>

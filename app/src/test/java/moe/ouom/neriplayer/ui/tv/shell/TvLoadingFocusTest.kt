@@ -24,6 +24,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
+import moe.ouom.neriplayer.ui.bigscreen.component.BigFocusLayer
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLoading
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
@@ -47,6 +48,7 @@ class TvLoadingFocusTest {
     private val playlist = BigPage.Songs(BigCollection.Songs("mix", "Paper Lanterns", emptyList()))
     private val navigator = BigNavigator(mutableStateOf(BigSection.Library))
     private var loading by mutableStateOf(true)
+    private var covered by mutableStateOf(false)
     private lateinit var input: InputModeManager
 
     @Before
@@ -54,13 +56,16 @@ class TvLoadingFocusTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             input = LocalInputModeManager.current
-            TvPages(navigator, null, null, { false }, {}, Modifier) { page ->
-                when {
-                    page is BigPage.Root -> BigButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
-                    loading -> BigLoading()
-                    else -> BigButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
+            BigFocusLayer(covered) {
+                TvPages(navigator, null, null, { covered }, {}, Modifier) { page ->
+                    when {
+                        page is BigPage.Root -> BigButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
+                        loading -> BigLoading()
+                        else -> BigButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
+                    }
                 }
             }
+            if (covered) BigButton("Player", {}, modifier = Modifier.testTag("player"))
         }
         rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
         rule.onNodeWithTag("card").requestFocus()
@@ -100,6 +105,36 @@ class TvLoadingFocusTest {
         assertStillOnThePlaylist()
         loading = false
         settle()
+        rule.onNodeWithTag("song").assertIsFocused()
+    }
+
+    /** 等歌单的时候开过播放页，收起来以后还要接着等 */
+    @Test
+    fun theFirstSongStillGetsTheFocusAfterThePlayerWasOpen() {
+        covered = true
+        settle()
+        rule.onNodeWithTag("player").requestFocus()
+        settle()
+        covered = false
+        settle()
+        assertStillOnThePlaylist()
+        loading = false
+        settle()
+        assertStillOnThePlaylist()
+        rule.onNodeWithTag("song").assertIsFocused()
+    }
+
+    @Test
+    fun aSongThatArrivesUnderThePlayerGetsTheFocusLater() {
+        covered = true
+        settle()
+        rule.onNodeWithTag("player").requestFocus()
+        loading = false
+        settle()
+        rule.onNodeWithTag("player").assertIsFocused()
+        covered = false
+        settle()
+        assertStillOnThePlaylist()
         rule.onNodeWithTag("song").assertIsFocused()
     }
 

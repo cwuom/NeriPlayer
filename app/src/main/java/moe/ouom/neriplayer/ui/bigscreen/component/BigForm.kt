@@ -83,7 +83,7 @@ internal fun BigForm(
     var editing by remember { mutableStateOf<String?>(null) }
     var onPhone by remember { mutableStateOf(false) }
     val filled = { fields.all { !it.required || !values[it.key].isNullOrBlank() } }
-    if (onPhone) return BigPhoneEntry(bigPhoneForm(fields, file), onBack = { onPhone = false }) { entered ->
+    if (onPhone) return BigPhoneEntry(bigPhoneForm(fields, values, file), onBack = { onPhone = false }) { entered ->
         onPhone = false
         val complete = values.takeFromPhone(entered.values)
         if (file != null && entered.file != null) return@BigPhoneEntry file.onPicked(entered.file)
@@ -134,8 +134,12 @@ private const val BytesPerMegabyte = 1024 * 1024
 
 /** 能选文件时，字可以不填 */
 @Composable
-private fun bigPhoneForm(fields: List<BigFormField>, file: BigFormFile?) = PhoneEntryForm(
-    fields.map { PhoneEntryField(it.key, it.text(), it.hint, secret = it.type == KeyboardType.Password, required = it.required && file == null) },
+internal fun bigPhoneForm(fields: List<BigFormField>, filled: Map<String, String>, file: BigFormFile?) = PhoneEntryForm(
+    fields.map {
+        // 电视上已经填好的，手机上可以留空
+        val required = it.required && file == null && filled[it.key].isNullOrBlank()
+        PhoneEntryField(it.key, it.text(), it.hint, secret = it.type == KeyboardType.Password, required = required)
+    },
     file = file?.let { PhoneEntryFile(stringResource(it.labelRes), stringResource(AppR.string.tv_phone_entry_too_large, MAX_FILE_BYTES / BytesPerMegabyte), it.empty) }
 )
 

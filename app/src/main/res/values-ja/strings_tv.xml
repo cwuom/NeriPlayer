@@ -42,7 +42,7 @@
     <string name="tv_interface_car">車載</string>
     <string name="tv_phone_entry">スマートフォンで入力</string>
     <string name="tv_phone_entry_desc">コードを読み取ってスマートフォンで入力できます。リモコンで文字を打つ必要はありません</string>
-    <string name="tv_phone_entry_scan">スマートフォンを同じ Wi-Fi につなぎ、カメラでこのコードを読み取ってください</string>
+    <string name="tv_phone_entry_scan">スマートフォンを同じ Wi-Fi につなぎ、カメラでこのコードを読み取ってください。信頼できるネットワークでのみ使ってください</string>
     <string name="tv_phone_entry_sent">送信しました。このページは閉じてかまいません</string>
     <string name="tv_phone_entry_failed">送信できませんでした。テレビに戻ってもう一度コードを読み取ってください</string>
     <string name="tv_phone_entry_too_large">ファイルが大きすぎます。スマートフォンから送れるのは %1$d MB までです。それより大きい場合はリンクを使ってください</string>

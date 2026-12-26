@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -34,8 +35,10 @@ import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigFocusMemory
+import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigKeySounds
 import moe.ouom.neriplayer.ui.bigscreen.component.bigAppear
 import moe.ouom.neriplayer.ui.bigscreen.component.movesFocus
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
@@ -73,7 +76,7 @@ internal fun BigPageHost(
         }
         CompositionLocalProvider(LocalBigFocusMemory provides memory) {
             Box(modifier.fillMaxSize()) {
-                BigFocusHolder(hold, requester)
+                BigFocusHolder(hold, requester, covered)
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -121,18 +124,30 @@ private class BigFocusHold {
 }
 
 @Composable
-private fun BigFocusHolder(hold: BigFocusHold, content: FocusRequester) {
+private fun BigFocusHolder(hold: BigFocusHold, content: FocusRequester, covered: () -> Boolean) {
     if (!hold.wanted) return
+    val sounds = LocalBigKeySounds.current
     var holding by remember { mutableStateOf(false) }
     LaunchedEffect(holding) {
-        while (holding && !content.requestWhenLaidOut(frames = 1)) delay(EntryRetryMillis)
+        if (!holding) {
+            // 播放页或面板盖上来时焦点在它们那边。收起来以后系统会先把焦点放到别处，等它放好再接着占
+            snapshotFlow(covered).first { !it }
+            repeat(LostFocusFrames) { withFrameNanos { } }
+            sounds?.onJump()
+            hold.requester.requestWhenLaidOut()
+        }
+        while (holding) {
+            sounds?.onJump()
+            if (content.requestWhenLaidOut(frames = 1)) break
+            delay(EntryRetryMillis)
+        }
     }
     Box(
         Modifier
             .fillMaxSize()
             .focusRequester(hold.requester)
             .onFocusChanged {
-                if (holding && !it.isFocused) hold.wanted = false
+                if (holding && !it.isFocused && !covered()) hold.wanted = false
                 holding = it.isFocused
             }
             .focusable()

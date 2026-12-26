@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigForm
 import moe.ouom.neriplayer.ui.bigscreen.component.BigFormField
@@ -65,11 +66,13 @@ private fun BigWebDavSyncRows(upgrade: SyncProtocolUpgradeViewModel) {
         }
     )
     if (!ui.isConfigured) return
-    fun sync() {
-        vm.performSync(screen.context) { challenge -> upgrade.requestUpgrade(challenge) { sync() } }
+    fun sync(target: String) {
+        vm.performSyncForTarget(screen.context, target, onFinished = upgrade::refreshTargets) { challenge ->
+            upgrade.requestUpgrade(challenge) { sync(challenge.targetId) }
+        }
     }
     BigSyncActions(
-        key = "webdav", syncing = ui.isSyncing, lastSync = ui.lastSyncTime, onSync = ::sync,
+        key = "webdav", syncing = ui.isSyncing, lastSync = ui.lastSyncTime, onSync = { sync(SyncProtocolUpgradeRepository.webDavTargetHash(ui.serverUrl, ui.basePath, ui.username)) },
         auto = ui.autoSyncEnabled, autoSummary = stringResource(CoreCommonR.string.webdav_auto_sync_desc),
         onAuto = { vm.toggleAutoSync(screen.context, it) },
         clearMessage = stringResource(CoreCommonR.string.webdav_clear_config_desc),
@@ -95,14 +98,15 @@ internal fun BigSyncReady(upgrade: SyncProtocolUpgradeViewModel, form: @Composab
 internal fun configuredLabel(configured: Boolean): String =
     stringResource(if (configured) CoreCommonR.string.settings_configured else CoreCommonR.string.settings_not_configured)
 
-/** 同步结果用提示说一声；正在填表时的错误留在表格里显示 */
+/** 同步结果用提示说一声；开着面板时错误留在表格里显示，等面板关了再说 */
 @Composable
 internal fun BigSyncMessages(success: UiText?, error: UiText?, clear: () -> Unit) {
     val screen = LocalBigScreen.current
     val resources = LocalResources.current
-    LaunchedEffect(success, error) {
+    val open = screen.panels.content != null
+    LaunchedEffect(success, error, open) {
         val message = success ?: error ?: return@LaunchedEffect
-        if (screen.panels.content != null && error != null) return@LaunchedEffect
+        if (open && error != null) return@LaunchedEffect
         screen.tell(message.resolve(resources))
         clear()
     }

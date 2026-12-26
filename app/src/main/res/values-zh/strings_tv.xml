@@ -42,7 +42,7 @@
     <string name="tv_interface_car">车机</string>
     <string name="tv_phone_entry">用手机填写</string>
     <string name="tv_phone_entry_desc">扫码后在手机上输入，不用遥控器打字</string>
-    <string name="tv_phone_entry_scan">手机连上同一个 Wi-Fi，用相机扫码</string>
+    <string name="tv_phone_entry_scan">手机连上同一个 Wi-Fi，用相机扫码。只在信得过的网络里用</string>
     <string name="tv_phone_entry_sent">已发送，可以关掉这个网页了</string>
     <string name="tv_phone_entry_failed">没有发送成功，请回到电视上重新扫码</string>
     <string name="tv_phone_entry_too_large">文件太大了，从手机最多能发 %1$d MB，更大的请填链接</string>

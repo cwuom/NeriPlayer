@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.ui.bigscreen.settings.LocalBigLanguageChange
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
 import moe.ouom.neriplayer.ui.car.CarApp
 import moe.ouom.neriplayer.ui.car.CarCanvas
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.tv.shell.TvApp
 import moe.ouom.neriplayer.ui.tv.shell.TvCanvas
 
@@ -47,10 +48,13 @@ internal fun AppBigScreenHost(
         lifecycleResumed = lifecycleResumed,
         keepScreenOn = prefs.nowPlayingKeepScreenOn
     )
-    CompositionLocalProvider(LocalBigLanguageChange provides { language ->
-        LanguageManager.setLanguage(context, language)
-        onLanguageChanged(language)
-    }) {
+    CompositionLocalProvider(
+        LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
+        LocalBigLanguageChange provides { language ->
+            LanguageManager.setLanguage(context, language)
+            onLanguageChanged(language)
+        }
+    ) {
         val shortcuts: @Composable ((String) -> Unit) -> Unit = { navigate ->
             AppLauncherShortcutEffect(
                 launcherShortcutRequest = launcherShortcutRequest,

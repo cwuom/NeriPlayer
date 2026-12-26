@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.bigscreen.settings
 
-import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,12 +10,12 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSyncResult
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.labelRes
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.message
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthViewModel
 import moe.ouom.neriplayer.ui.viewmodel.debug.NeteaseAuthViewModel
 
@@ -60,15 +59,8 @@ private fun BigFavoriteTargetRow() {
         onSelect = { selected ->
             screen.scope.launch {
                 sync.setTarget(selected)
-                if (selected != FavoriteTarget.LOCAL) screen.tell(favoriteSyncMessage(screen.context.resources, sync.refresh(retrySkipped = true)))
+                if (selected != FavoriteTarget.LOCAL) screen.tell(sync.refresh(retrySkipped = true).message(screen.context.resources))
             }
         }
     )
-}
-
-internal fun favoriteSyncMessage(resources: Resources, result: NeteaseFavoriteSyncResult): String = when (result) {
-    NeteaseFavoriteSyncResult.Failed -> resources.getString(CoreCommonR.string.favorite_netease_sync_failed)
-    is NeteaseFavoriteSyncResult.Synced ->
-        if (result.pending == 0) resources.getString(CoreCommonR.string.favorite_netease_sync_complete)
-        else resources.getQuantityString(CoreCommonR.plurals.favorite_netease_sync_pending, result.pending, result.pending)
 }

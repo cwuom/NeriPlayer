@@ -44,10 +44,11 @@ private fun ColumnScope.BigPlaylistPicker(song: SongItem, screen: BigEnvironment
     val saved by repo.playlists.collectAsStateWithLifecycle()
     val playlists = remember(saved, screen.context) { saved.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, screen.context) } }
     var naming by remember { mutableStateOf(false) }
-    // [add] 返回真正加进去几首，已经在里面时是 0
-    fun addTo(name: String, add: suspend () -> Int) {
+    fun addTo(name: String, add: suspend () -> BigAdded) {
         panels.close()
-        scope.launchLocalPlaylistMutation("addToPlaylistFromTv", onResult = { screen.tell(screen.context.getString(bigAddedMessage(it), name)) }, mutation = add)
+        scope.launchLocalPlaylistMutation("addToPlaylistFromTv", onResult = { result ->
+            screen.tell(screen.context.getString(bigAddedMessage(result), result.getOrNull()?.playlist ?: name))
+        }, mutation = add)
     }
     if (naming) return BigForm(
         fields = listOf(BigFormField("name", CoreCommonR.string.playlist_create_name)),
@@ -55,7 +56,7 @@ private fun ColumnScope.BigPlaylistPicker(song: SongItem, screen: BigEnvironment
         message = null
     ) { values ->
         val name = values.getValue("name").trim()
-        addTo(name) { repo.createPlaylistWithSongs(name, listOf(song)).songs.size }
+        addTo(name) { repo.createPlaylistWithSongs(name, listOf(song)).let { BigAdded(it.name, it.songs.size) } }
     }
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         item(key = "create") { BigOptionRow(stringResource(CoreCommonR.string.playlist_create), icon = Icons.Rounded.Add, onClick = { naming = true }) }
@@ -64,13 +65,16 @@ private fun ColumnScope.BigPlaylistPicker(song: SongItem, screen: BigEnvironment
             BigOptionRow(
                 title = name,
                 summary = pluralStringResource(AppR.plurals.library_song_count, playlist.songs.size, playlist.songs.size),
-                onClick = { addTo(name) { repo.addSongsToPlaylistWithResult(playlist.id, listOf(song)).addedCount } }
+                onClick = { addTo(name) { BigAdded(name, repo.addSongsToPlaylistWithResult(playlist.id, listOf(song)).addedCount) } }
             )
         }
     }
 }
 
-internal fun bigAddedMessage(result: Result<Int>): Int = result.fold(
-    onSuccess = { added -> if (added > 0) AppR.string.playlist_import_done_appended else CoreCommonR.string.server_playlist_already_added },
+/** 歌进了哪个歌单、真正加进去几首，已经在里面时是 0。重名时新建的歌单名字后面会多一个编号 */
+internal class BigAdded(val playlist: String, val count: Int)
+
+internal fun bigAddedMessage(result: Result<BigAdded>): Int = result.fold(
+    onSuccess = { added -> if (added.count > 0) AppR.string.playlist_import_done_appended else CoreCommonR.string.server_playlist_already_added },
     onFailure = { CoreCommonR.string.server_action_failed }
 )

@@ -42,7 +42,7 @@
     <string name="tv_interface_car">Auto</string>
     <string name="tv_phone_entry">Am Handy ausfüllen</string>
     <string name="tv_phone_entry_desc">Code scannen und am Handy tippen statt mit der Fernbedienung</string>
-    <string name="tv_phone_entry_scan">Handy mit demselben WLAN verbinden und den Code mit der Kamera scannen</string>
+    <string name="tv_phone_entry_scan">Handy mit demselben WLAN verbinden und den Code mit der Kamera scannen. Nur in einem vertrauenswürdigen Netz verwenden</string>
     <string name="tv_phone_entry_sent">Gesendet. Du kannst diese Seite jetzt schließen</string>
     <string name="tv_phone_entry_failed">Senden fehlgeschlagen. Geh zurück zum Fernseher und scanne den Code erneut</string>
     <string name="tv_phone_entry_too_large">Diese Datei ist zu groß. Das Smartphone kann bis zu %1$d MB senden. Nutze für größere Dateien einen Link</string>

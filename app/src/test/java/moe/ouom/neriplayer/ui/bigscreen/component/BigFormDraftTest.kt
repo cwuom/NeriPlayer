@@ -50,4 +50,15 @@ class BigFormDraftTest {
         assertEquals(mapOf("server" to "https://b.example", "password" to " secret ", "name" to "old"), values)
         assertTrue(values.takeFromPhone(mapOf("server" to "https://c.example", "note" to "")))
     }
+
+    @Test
+    fun whatTheTvAlreadyKnowsMayStayEmptyOnThePhone() {
+        val fields = listOf(
+            BigFormField("server", CoreCommonR.string.webdav_server_url_label), BigFormField("user", CoreCommonR.string.webdav_username_label),
+            BigFormField("folder", CoreCommonR.string.webdav_base_path_label, required = false)
+        )
+        var required = emptyList<Boolean>()
+        rule.setContent { required = bigPhoneForm(fields, mapOf("server" to "https://old.example", "user" to " "), null).fields.map { it.required } }
+        rule.runOnIdle { assertEquals(listOf(false, true, false), required) }
+    }
 }

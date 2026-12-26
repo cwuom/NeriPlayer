@@ -42,7 +42,7 @@
     <string name="tv_interface_car">Auto</string>
     <string name="tv_phone_entry">Compila dal telefono</string>
     <string name="tv_phone_entry_desc">Scansiona un codice e scrivi sul telefono invece di usare il telecomando</string>
-    <string name="tv_phone_entry_scan">Collega il telefono alla stessa rete Wi-Fi e scansiona questo codice con la fotocamera</string>
+    <string name="tv_phone_entry_scan">Collega il telefono alla stessa rete Wi-Fi e scansiona questo codice con la fotocamera. Usalo solo su una rete fidata</string>
     <string name="tv_phone_entry_sent">Inviato. Ora puoi chiudere questa pagina</string>
     <string name="tv_phone_entry_failed">Invio non riuscito. Torna alla TV e scansiona di nuovo il codice</string>
     <string name="tv_phone_entry_too_large">Questo file è troppo grande. Il telefono può inviare fino a %1$d MB. Usa un link per i file più grandi</string>

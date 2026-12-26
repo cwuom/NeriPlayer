@@ -21,6 +21,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.ui.bigscreen.component.BigForm
 import moe.ouom.neriplayer.ui.bigscreen.component.BigFormField
 import moe.ouom.neriplayer.ui.bigscreen.component.BigOptionRow
@@ -51,11 +52,14 @@ internal fun BigGitHubSyncRows(upgrade: SyncProtocolUpgradeViewModel) {
         onClick = { screen.panels.show(title) { BigSyncReady(upgrade) { BigGitHubSetup(vm) } } }
     )
     if (!ui.isConfigured) return
-    fun sync() {
-        vm.performSync(screen.context) { challenge -> upgrade.requestUpgrade(challenge) { sync() } }
+    // 确认升级的时候可能换了仓库，重试要认准原来那个
+    fun sync(target: String) {
+        vm.performSyncForTarget(screen.context, target, onFinished = upgrade::refreshTargets) { challenge ->
+            upgrade.requestUpgrade(challenge) { sync(challenge.targetId) }
+        }
     }
     BigSyncActions(
-        key = "github", syncing = ui.isSyncing, lastSync = ui.lastSyncTime, onSync = ::sync,
+        key = "github", syncing = ui.isSyncing, lastSync = ui.lastSyncTime, onSync = { sync(SyncProtocolUpgradeRepository.githubTargetHash(ui.repoOwner, ui.repoName)) },
         auto = ui.autoSyncEnabled, autoSummary = stringResource(CoreCommonR.string.sync_auto_desc),
         onAuto = { vm.toggleAutoSync(screen.context, it) },
         clearMessage = stringResource(CoreCommonR.string.sync_clear_config_desc),

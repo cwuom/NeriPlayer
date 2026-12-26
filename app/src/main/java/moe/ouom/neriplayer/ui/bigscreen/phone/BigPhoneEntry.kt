@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,6 +34,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +49,7 @@ import moe.ouom.neriplayer.core.mod.AppModPorts
 import moe.ouom.neriplayer.ui.bigscreen.component.BigBackHandler
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.screen.mod.account.qrBitmap
 
@@ -74,7 +77,14 @@ internal fun BigPhoneEntry(form: PhoneEntryForm, onBack: () -> Unit, onEntered: 
     )
     val entered by rememberUpdatedState(onEntered)
     var link by remember { mutableStateOf(PhoneEntryLink()) }
-    LaunchedEffect(Unit) { entered(servePhoneEntry(context.applicationContext, text, form) { link = it } ?: return@LaunchedEffect) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(owner) {
+        // 按主页键离开时网页也关掉，回来以后换一个新的二维码
+        owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            link = PhoneEntryLink()
+            servePhoneEntry(context.applicationContext, text, form) { link = it }?.let { entered(it) }
+        }
+    }
     BigBackHandler(onBack = onBack)
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { back.requestWhenLaidOut() }
