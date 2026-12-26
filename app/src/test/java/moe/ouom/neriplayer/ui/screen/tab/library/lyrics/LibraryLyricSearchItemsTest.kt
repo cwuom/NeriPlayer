@@ -108,13 +108,14 @@ class LibraryLyricSearchItemsTest {
                 favorite("专辑", song(1L, "一", line("清晨一")), song(2L, "二", line("清晨二"))),
                 favorite("删掉的", song(9L, "九", line("清晨九"))).copy(isDeleted = true)
             ),
-            downloads = listOf(song(3L, "三", line("清晨三"))),
+            downloads = listOf(song(3L, "三", line("清晨三")), song(8L, "不看的", line("清晨八"))),
             history = listOf(
                 PlayedEntry(
                     id = 4L, name = "四", artist = "某人", album = "", durationMs = 0L, coverUrl = null,
                     matchedLyric = line("清晨四"), playedAt = 1L
                 )
-            )
+            ),
+            visible = { songs -> songs.filterNot { it.name == "不看的" } }
         )
 
         val found = runBlocking {
