@@ -146,17 +146,18 @@ class NeteaseLikes internal constructor(
      * 本机取消了一期播客的红心，以前发到网易云的那份跟着取消。没见过网易云有它就不联网。
      *
      * 先留下记号：网易云其实有、或者没取消成的，下次同步会接着取消，不会又拉回本机。又点亮了的，记号不算数。
-     * 不能记进 [shared]：从没发过去的攒多了，网易云真的一首都没有时会被当成读错
+     * 记号不算进 [shared]，原来在里面的也移出来：攒多了以后，网易云真的一首都没有时会被当成读错
      */
     internal suspend fun withdraw(songId: Long) {
         mutex.withLock {
             val login = login() ?: return
             val user = login.userId
+            val shared = shared(user)
             saveWithdrawn(user, withdrawn(user) + songId)
+            saveShared(user, shared - songId)
             val cloud = cloudOnly?.takeIf { it.first == user }?.second.orEmpty()
-            if (songId !in shared(user) && songId !in cloud) return
+            if (songId !in shared && songId !in cloud) return
             netease.setLiked(songId.toString(), false, login.session)
-            saveShared(user, shared(user) - songId)
             saveWithdrawn(user, withdrawn(user) - songId)
             if (songId in cloud) cloudOnly = user to cloud - songId
         }

@@ -295,6 +295,33 @@ class NeteaseLikesTest {
         assertEquals(setOf(1, 12), local())
     }
 
+    /** 两边都有过的单集，断网时一口气取消，后来补上了或者在网页上清空了，都不能挡住同步 */
+    @Test
+    fun oldCopiesThatAreGoneDoNotBlockTheSync() = runTest {
+        store.ensureFavorites()
+        for (isFinishedInCloudOnly in listOf(true, false)) {
+            val ids = (11..40).toList()
+            ids.forEach { store.setFavorite(episode(it), true) }
+            liked = ids
+            likes.sync(retrySkipped = false)
+            likeCode = 500
+            for (id in ids) {
+                store.setFavorite(episode(id), false)
+                assertFailsWith<NeriException> { likes.withdraw(id.toLong()) }
+            }
+            likeCode = 200
+            if (isFinishedInCloudOnly) {
+                likes.loadCloud()
+                assertEquals(emptySet(), likes.cloudKeys())
+            }
+            liked = emptyList()
+            afterUpload = listOf(1)
+            like(1)
+            assertEquals(1, likes.sync(retrySkipped = false).added, "补上了：$isFinishedInCloudOnly")
+            assertEquals(setOf(1), local())
+        }
+    }
+
     /** 只收藏到网易云时没有两边的同步，没取消成的在重新读账号时补上 */
     @Test
     fun cloudOnlyFinishesTheWithdrawalsToo() = runTest {
