@@ -186,7 +186,7 @@ internal fun buildNowPlayingFastLyricsState(
     val bypassTranslatedLyrics = shouldBypassCollapsedStoredLyric(rawTranslatedLyrics)
     val lyrics = parseFastLyric(rawLyrics, bypassRawLyrics)
     val translatedLyrics = parseFastLyric(rawTranslatedLyrics, bypassTranslatedLyrics)
-    val phoneticLyrics = rawPhoneticLyrics?.let { parsePhoneticTimeline(it, lyrics) }.orEmpty()
+    val phoneticLyrics = parseFastPhonetic(rawPhoneticLyrics, lyrics)
     return LoadedLyricsState(
         rawLyrics = rawLyrics.takeUnless { bypassRawLyrics },
         rawTranslatedLyrics = rawTranslatedLyrics.takeUnless { bypassTranslatedLyrics },
@@ -207,6 +207,9 @@ private fun parseFastLyric(raw: String?, bypass: Boolean): List<LyricEntry> {
     if (raw.isNullOrBlank() || bypass) return emptyList()
     return parsePlaybackLyricTimeline(raw)
 }
+
+internal fun parseFastPhonetic(raw: String?, original: List<LyricEntry>): List<LyricEntry> =
+    if (raw == null) emptyList() else parsePhoneticTimeline(raw, original)
 
 internal fun buildPreferredLyricSourceState(
     result: PreferredLyricSourceResult
