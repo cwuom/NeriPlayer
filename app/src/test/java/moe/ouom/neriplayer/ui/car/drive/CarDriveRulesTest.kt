@@ -64,13 +64,21 @@ class CarDriveRulesTest {
 
     @Test
     fun `a list starts once all of its songs are here`() {
-        assertEquals(CarStart.Loading, carStartOf(BigCollectionContent(loading = true)))
-        assertEquals(CarStart.Loading, carStartOf(BigCollectionContent(songs(2), loading = true, total = 5)))
-        assertEquals("refreshing a saved list", CarStart.Ready, carStartOf(BigCollectionContent(songs(5), loading = true, total = 5)))
-        assertEquals(CarStart.Ready, carStartOf(BigCollectionContent(songs(2), total = 5)))
-        assertEquals(CarStart.Failed, carStartOf(BigCollectionContent()))
-        assertEquals(CarStart.Failed, carStartOf(BigCollectionContent(error = UiText.Literal("offline"))))
+        assertEquals(CarStart.Loading, start(BigCollectionContent(loading = true)))
+        assertEquals(CarStart.Loading, start(BigCollectionContent(songs(2), loading = true, total = 5)))
+        assertEquals("refreshing a saved list", CarStart.Ready, start(BigCollectionContent(songs(5), loading = true, total = 5)))
+        assertEquals(CarStart.Ready, start(BigCollectionContent(songs(2), total = 5)))
+        assertEquals(CarStart.Failed, start(BigCollectionContent()))
+        assertEquals(CarStart.Failed, start(BigCollectionContent(error = UiText.Literal("offline"))))
     }
+
+    @Test
+    fun `a list with more pages is not complete yet`() {
+        assertEquals("the total may be unknown", CarStart.Loading, start(BigCollectionContent(songs(2)), morePages = true))
+        assertEquals("nothing to show on the first page", CarStart.Loading, start(BigCollectionContent(), morePages = true))
+    }
+
+    private fun start(content: BigCollectionContent, morePages: Boolean = false) = carStartOf(content, morePages)
 
     @Test
     fun `speech is looked up in the first source that can search`() {

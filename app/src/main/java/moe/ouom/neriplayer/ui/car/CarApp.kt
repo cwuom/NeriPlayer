@@ -86,7 +86,7 @@ internal enum class CarView { Pages, Lyrics, Queue }
  *
  * 播放器一直停在固定的位置，不管在翻什么，暂停和切歌都只要点一下。
  * 点歌之后停在原来的列表上，不跳到别的页面。
- * 驾驶模式只留最常用的几个大按钮，退出后原来的页面还在
+ * 驾驶模式只留最常用的几个大按钮，退出后原来的页面、歌词或队列还在
  */
 @Composable
 internal fun CarApp(
@@ -118,7 +118,6 @@ internal fun CarApp(
         state.nowPlaying.show = false
     }
     CarDriveClosesPanels(drive.active, panels)
-    LaunchedEffect(drive.active) { if (drive.active) view = CarView.Pages }
     BigModPages(environment) { view = CarView.Pages }
     NowPlayingPresentationEffects(
         nowPlayingShown = { drive.active || view == CarView.Lyrics },

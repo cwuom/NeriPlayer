@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.search
 
+import android.app.Activity
 import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -133,10 +134,14 @@ internal fun rememberBigVoice(onSpoken: (String) -> Unit): (() -> Unit)? {
     }
     val available = remember(context) { intent.resolveActivity(context.packageManager) != null }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onSpoken)
+        spokenWords(result.resultCode, result.data)?.let(onSpoken)
     }
     return if (available) ({ launcher.tryLaunch(intent) }) else null
 }
+
+/** 取消或出错时有的识别程序也带着字回来，只认它说识别成功的 */
+internal fun spokenWords(resultCode: Int, data: Intent?): String? =
+    data?.takeIf { resultCode == Activity.RESULT_OK }?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }
 
 internal class BigSearchHistoryState(val words: List<String>, val record: (String) -> Unit, val clear: () -> Unit)
 
