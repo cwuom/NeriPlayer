@@ -38,6 +38,57 @@ class NeteasePodcastMappingTest {
         assertTrue(page.hasMore)
     }
 
+    /** 两个热门接口在 2026-12-26 的真实响应，只删掉了用不到的字段 */
+    @Test
+    fun `popular lists with and without a category are read the same way`() {
+        val everything = NeteasePodcastMapping.radios(
+            """{"djRadios":[
+                {"id":792544462,"name":"四只烤翅","picUrl":"https://p1.music.126.net/Dk8SWIUBmiiutKNK3rXRYw==/109951163773467863.jpg",
+                 "programCount":33,"subCount":243114,"createTime":1546664883212,"categoryId":2001,"category":"创作翻唱",
+                 "rcmdtext":"四合院现场，粗粝而动人","radioFeeType":0,"dj":{"nickname":"四十只烤翅"},"copywriter":"四合院现场，粗粝而动人"},
+                {"id":793071394,"name":"你们的好朋友大雨","picUrl":"https://p1.music.126.net/rgL9XEPB_ePBKFwZMAoNKg==/109951164187432443.jpg",
+                 "programCount":2,"subCount":76364,"createTime":1554302706121,"categoryId":2001,"category":"创作翻唱",
+                 "rcmdtext":null,"radioFeeType":0,"dj":{"nickname":"你们的好朋友大雨"},"copywriter":null}
+            ],"hasMore":true,"code":200}"""
+        )
+        assertEquals(
+            listOf(
+                NeteasePodcastRadio(
+                    id = 792544462L, name = "四只烤翅", creatorName = "四十只烤翅", description = "四合院现场，粗粝而动人", category = "创作翻唱",
+                    coverUrl = "https://p1.music.126.net/Dk8SWIUBmiiutKNK3rXRYw==/109951163773467863.jpg?param=600y600",
+                    programCount = 33, subCount = 243114L
+                ),
+                NeteasePodcastRadio(
+                    id = 793071394L, name = "你们的好朋友大雨", creatorName = "你们的好朋友大雨", category = "创作翻唱",
+                    coverUrl = "https://p1.music.126.net/rgL9XEPB_ePBKFwZMAoNKg==/109951164187432443.jpg?param=600y600",
+                    programCount = 2, subCount = 76364L
+                )
+            ),
+            everything.items
+        )
+        assertTrue(everything.hasMore)
+
+        val category = NeteasePodcastMapping.radios(
+            """{"djRadios":[{"dj":{"nickname":"伴听FM"},"category":"情感","secondCategory":"情感故事","name":"伴听FM","id":526564706,
+                "desc":"陪伴是最长情的告白","picUrl":"https://p1.music.126.net/sSpZjsg1OB6xpWHTeuKD0g==/109951163111710046.jpg",
+                "subCount":15192,"categoryId":3,"programCount":18,"rcmdtext":"用小半的我筑温暖的你"}],"hasMore":true,"count":1000,"code":200}"""
+        )
+        assertEquals(listOf(526564706L to "陪伴是最长情的告白"), category.items.map { it.id to it.description })
+        assertTrue(category.hasMore)
+    }
+
+    /** 不分类的热门没有总数，翻过头以后只有 hasMore 能说明到底了 */
+    @Test
+    fun `the popular list ends when the server says so`() {
+        val end = NeteasePodcastMapping.radios("""{"djRadios":[],"hasMore":false,"code":200}""", offset = 5000)
+        assertEquals(emptyList<Any>(), end.items)
+        assertFalse(end.hasMore)
+        assertEquals(
+            400,
+            assertThrows(NeteaseApiException::class.java) { NeteasePodcastMapping.radios("""{"code":400,"msg":"参数错误","data":null}""") }.code
+        )
+    }
+
     @Test
     fun `search results are nested and an empty one has no list`() {
         val found = NeteasePodcastMapping.radios("""{"code":200,"result":{"djRadios":[$radio],"djRadiosCount":31}}""", offset = 0)
