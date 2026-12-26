@@ -7,11 +7,15 @@ import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
+import moe.ouom.neriplayer.core.download.storage.facade.unchangedFinalizedMetadata
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotRoomStore
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -72,8 +76,11 @@ class StartupMetadataReuseTest {
     @Test
     fun `without a saved index every metadata file is read`() = runBlocking {
         storeSong("a", artist = "Old A")
-        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(context, rootKey(), preview(scan()))
-        ManagedDownloadSnapshotRoomStore(context).clear()
+        val scanned = scan()
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        cache.invalidate(context)
+        assertNull(cache.readSavedSnapshot(context, rootKey()))
+        cache.putSnapshot(context, rootKey(), preview(scanned))
         rewriteUnnoticed("a", artist = "New A")
 
         assertEquals("New A", scan().artistOf("a"))
@@ -91,6 +98,34 @@ class StartupMetadataReuseTest {
 
         assertEquals(setOf("a.mp3", "c.mp3"), snapshot.audioEntries.mapTo(hashSetOf()) { it.name })
         assertEquals(setOf("a.mp3", "c.mp3"), snapshot.metadataByAudioName.keys)
+    }
+
+    @Test
+    fun `startup cleanup reads unfinished songs again and skips unchanged finished ones`() = runBlocking {
+        storeSong("done", artist = "Old A")
+        storeSong("redone", artist = "Old B")
+        storeSong("open", artist = "Old C", finalized = false)
+        val saved = scan()
+        storeSong("redone", artist = "New B", modifiedAtMs = LATER_MS)
+
+        val unchanged = unchangedFinalizedMetadata(entriesInRoot(), saved)
+
+        assertEquals(listOf("Old A"), unchanged.map { it.metadata.artist })
+        assertTrue(unchangedFinalizedMetadata(entriesInRoot(), saved = null).isEmpty())
+    }
+
+    @Test
+    fun `startup cleanup still removes a song that never arrived`() = runBlocking {
+        storeSong("done", artist = "Old A")
+        restartWithPreview()
+        val lost = songFiles("lost").also { storeSong("lost", artist = "Old B", finalized = false) }
+        assertTrue(lost.first().delete())
+
+        val result = ManagedDownloadStorage.reconcilePendingArtifactsAfterStorageMutation(context)
+
+        assertEquals(1, result.cleanedCount)
+        assertFalse(lost.last().exists())
+        songFiles("done").forEach { file -> assertTrue(file.exists()) }
     }
 
     /** 上次运行存下了完整索引，这次启动内存里只有预览 */
@@ -126,7 +161,15 @@ class StartupMetadataReuseTest {
         return listOf(File(root, "$name.mp3"), File(root, "$name.mp3$METADATA_SUFFIX"))
     }
 
-    private fun storeSong(name: String, artist: String, modifiedAtMs: Long = SAVED_AT_MS) {
+    private fun entriesInRoot() = songFiles("done").first().parentFile?.listFiles().orEmpty()
+        .map(ManagedDownloadStoredEntryMapper::fromFile)
+
+    private fun storeSong(
+        name: String,
+        artist: String,
+        modifiedAtMs: Long = SAVED_AT_MS,
+        finalized: Boolean = true
+    ) {
         val (audio, metadata) = songFiles(name)
         audio.writeBytes(ByteArray(64))
         metadata.writeText(
@@ -134,7 +177,7 @@ class StartupMetadataReuseTest {
                 .put("stableKey", "$name|netease|")
                 .put("name", name)
                 .put("artist", artist)
-                .put("downloadFinalized", true)
+                .put("downloadFinalized", finalized)
                 .toString()
         )
         assertTrue(metadata.setLastModified(modifiedAtMs))

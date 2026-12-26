@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDown
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTerminalCleanup
 import moe.ouom.neriplayer.core.download.storage.recovery.*
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootUnavailableException
+import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -37,7 +38,8 @@ internal class ManagedDownloadStorageArtifactRecovery(
     private val deletion: ManagedDownloadStorageDeletion,
     private val directoryAccess: ManagedDownloadStorageDirectoryAccess,
     private val temporaryRoot: ManagedDownloadStorageTemporaryRoot,
-    private val terminalCleanup: ManagedDownloadStorageTerminalCleanup
+    private val terminalCleanup: ManagedDownloadStorageTerminalCleanup,
+    private val snapshotCacheStore: ManagedDownloadSnapshotCacheStore
 ) {
     internal fun consumeStartupRecoveryResult(): StartupRecoveryResult = startupRecovery.consume()
 
@@ -94,8 +96,13 @@ internal class ManagedDownloadStorageArtifactRecovery(
             }
             val rootEntries = (refresh.rootEntries + temporary.entries)
                 .filterNot(StoredEntry::isDirectory)
+            val savedMetadataEntries = unchangedFinalizedMetadata(
+                entries = rootEntries,
+                saved = snapshotCacheStore.readSavedSnapshot(context, rootKeyForResolvedRoot(root))
+            )
+            val savedReferences = savedMetadataEntries.mapTo(hashSetOf()) { it.entry.reference }
             val parsedMetadataEntries = rootEntries
-                .filter { entry -> ManagedDownloadTreeNaming.isMetadataName(entry.name) }
+                .filter { ManagedDownloadTreeNaming.isMetadataName(it.name) && it.reference !in savedReferences }
                 .mapNotNull { entry ->
                     val metadata = parseDownloadedAudioMetadata(context, entry) ?: return@mapNotNull null
                     ManagedDownloadParsedMetadataEntry(entry, metadata)
@@ -105,7 +112,7 @@ internal class ManagedDownloadStorageArtifactRecovery(
                 .mapTo(linkedSetOf(), StoredEntry::reference)
             val referencesToDelete = ManagedDownloadUnfinalizedCleanupPlanner.planReferencesToDelete(
                 rootEntries = rootEntries,
-                parsedMetadataEntries = parsedMetadataEntries,
+                parsedMetadataEntries = savedMetadataEntries + parsedMetadataEntries,
                 managedSidecarReferences = managedSidecarReferences
             )
             if (referencesToDelete.isEmpty()) {
@@ -207,6 +214,21 @@ internal class ManagedDownloadStorageArtifactRecovery(
             StartupRecoveryResult(failedCount = 1)
         }
     }
+}
+
+/** 已经做完、信息文件也没变过的歌不用再读；没做完的一律现读，删不删只看现读到的内容 */
+internal fun unchangedFinalizedMetadata(
+    entries: List<StoredEntry>,
+    saved: DownloadLibrarySnapshot?
+): List<ManagedDownloadParsedMetadataEntry> = entries.mapNotNull { entry ->
+    val audioName = ManagedDownloadTreeNaming.metadataAudioName(entry.name)
+    val metadata = saved?.metadataByAudioName?.get(audioName)?.takeIf { it.downloadFinalized == true }
+    val unchanged = canReuseCachedDownloadedMetadata(
+        cachedEntry = saved?.metadataEntriesByAudioName?.get(audioName),
+        currentEntry = entry,
+        cachedMetadata = metadata
+    )
+    if (metadata != null && unchanged) ManagedDownloadParsedMetadataEntry(entry, metadata) else null
 }
 
 internal fun resolveFailedStableKeys(

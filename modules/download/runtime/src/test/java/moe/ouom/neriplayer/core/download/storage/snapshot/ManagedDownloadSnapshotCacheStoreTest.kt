@@ -195,6 +195,23 @@ class ManagedDownloadSnapshotCacheStoreTest {
     }
 
     @Test
+    fun `a song deleted during the startup preview does not stay in the saved index`() {
+        val preview = snapshot(audio(), metadata = DownloadedAudioMetadata(stableKey = "stable"))
+            .copy(rootEntriesComplete = false)
+        persisted = "root-a" to snapshot(audio(), storedEntry("other.flac"))
+        cache.putSnapshot(context, "root-a", preview)
+
+        assertTrue(cache.updateAfterDelete(context, setOf("/music/other.flac")))
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        scope.testScheduler.advanceUntilIdle()
+
+        assertEquals(1, clearCount)
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        assertTrue(persistedKeys.isEmpty())
+        assertEquals(1, cache.peekSnapshot()?.audioEntries?.size)
+    }
+
+    @Test
     fun `cover revision ignores unchanged publications and unrelated lyrics`() {
         val audio = audio()
         val lyric = storedEntry("song.lrc")

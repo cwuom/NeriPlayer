@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownlo
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTemporaryRoot
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTerminalCleanup
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProviderException
+import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,7 +41,8 @@ class ManagedDownloadCleanupDiagnosticsTest {
             mock(ManagedDownloadStorageDeletion::class.java),
             access,
             mock(ManagedDownloadStorageTemporaryRoot::class.java),
-            mock(ManagedDownloadStorageTerminalCleanup::class.java)
+            mock(ManagedDownloadStorageTerminalCleanup::class.java),
+            mock(ManagedDownloadSnapshotCacheStore::class.java)
         )
 
         ShadowLog.clear()

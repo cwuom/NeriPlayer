@@ -42,9 +42,11 @@ internal fun DownloadLibrarySnapshot.isNameOnlyPreview(): Boolean =
 internal class ManagedDownloadSnapshotCacheStore(
     private val scope: CoroutineScope,
     private val cacheKeyProvider: (Context) -> String,
-    private val persistenceStoreProvider: (Context) -> ManagedDownloadSnapshotPersistenceStore =
+    persistenceStoreProvider: (Context) -> ManagedDownloadSnapshotPersistenceStore =
         { context -> ManagedDownloadSnapshotRoomStore(context) }
 ) {
+    private val persistenceStoreProvider = SharedSnapshotPersistence(persistenceStoreProvider)
+
     data class SnapshotRead(
         val snapshot: DownloadLibrarySnapshot?,
         val revision: Long,
@@ -468,6 +470,8 @@ internal class ManagedDownloadSnapshotCacheStore(
                 references = deletedReferences
             )
             putSnapshotLocked(appContext, cacheKey, updatedSnapshot)
+            // 预览不会写进文件，文件里的索引还留着已删条目，只能整份清掉，等扫描完再存
+            if (updatedSnapshot.isNameOnlyPreview()) clearJobToStart = discardPersistedLocked(appContext)
             true
         }
         startSnapshotClear(clearJobToStart, appContext)
@@ -484,6 +488,10 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     private fun invalidateLocked(appContext: Context?): Job? {
         replaceSnapshotLocked(null)
+        return discardPersistedLocked(appContext)
+    }
+
+    private fun discardPersistedLocked(appContext: Context?): Job? {
         var clearJobToStart: Job? = null
         synchronized(snapshotPersistenceLock) {
             snapshotGeneration += 1L
