@@ -337,3 +337,15 @@ private val CjkCreditRoleWords = setOf(
     "廠牌", "监听", "監聽", "微博", "公众号", "公眾號", "抖音", "快手", "微信", "邮箱", "郵箱", "联系", "聯繫",
     "群", "羣", "작사", "작곡", "편곡", "보컬"
 )
+
+private const val SECTION_NAMES = "verse|pre-?chorus|post-?chorus|chorus|bridge|intro|outro|hook|refrain|interlude|" +
+    "instrumental|break|solo|主歌|副歌|前奏|间奏|間奏|尾奏|サビ|[ABC]メロ"
+
+/** 方括号里可以带演唱者，圆括号里常常是和声歌词，只认单独的段落名 */
+private val SectionTagRegex = Regex(
+    """[\[【](?:$SECTION_NAMES)(?:[\s\d:：].*)?[]】]|[(（](?:$SECTION_NAMES)[\s\d]*[)）]""",
+    RegexOption.IGNORE_CASE
+)
+
+/** 是否为 [Verse 1] 这样的段落名，不是唱出来的歌词 */
+fun isLyricSectionTag(text: String): Boolean = SectionTagRegex.matches(text.trim())

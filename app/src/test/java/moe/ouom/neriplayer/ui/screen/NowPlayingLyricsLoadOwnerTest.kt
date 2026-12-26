@@ -81,7 +81,7 @@ class NowPlayingLyricsLoadOwnerTest {
             val line = LanSharedLyricLine("room", 1000, 2000, listOf(LanSharedWordTiming(1000, 1200, 1)))
             LanSharedPresentationStore.publish("netease:41", LanSharedPresentation(song.name, song.artist, song.album,
                 lyrics = listOf(line), translations = listOf(line.copy(text = "translation")),
-                romanized = listOf(line.copy(text = "phonetic"))))
+                romanized = listOf(line.copy(text = "phonetic", borrowsTime = true))))
             openPlayer { owner ->
                 assertTrue(owner.secondaryResolved)
                 assertEquals("room", owner.state.lyrics.single().text)
@@ -91,6 +91,7 @@ class NowPlayingLyricsLoadOwnerTest {
                 assertNull(owner.state.plainTranslatedLyrics.single().words)
                 assertEquals("translation", owner.state.translatedLyrics.single().text)
                 assertEquals("phonetic", owner.state.phoneticLyrics.single().text)
+                assertTrue(owner.state.phoneticLyrics.single().borrowsTime)
                 runCurrent()
                 assertEquals("room", owner.state.lyrics.single().text)
             }

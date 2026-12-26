@@ -122,6 +122,15 @@ class NowPlayingLyricsLoadPolicyTest {
     }
 
     @Test
+    fun `phonetic text without timestamps follows the original lines`() {
+        val original = "[00:01.00]青い空\n[00:05.00]小さな夢"
+        val state = buildNowPlayingFastLyricsState(original, null, "aoi sora\nchiisana yume")
+        assertEquals(listOf("aoi sora", "chiisana yume"), state.phoneticLyrics.map { it.text })
+        assertEquals(state.lyrics.map { it.startTimeMs }, state.phoneticLyrics.map { it.startTimeMs })
+        assertTrue(buildNowPlayingFastLyricsState(null, null, "aoi sora").phoneticLyrics.isEmpty())
+    }
+
+    @Test
     fun `immediate state follows stored current then legacy lyrics`() {
         val state = buildNowPlayingImmediateLyricsState(
             song.copy(originalLyric = "[00:01.00]legacy", matchedLyric = "[00:02.00]matched")

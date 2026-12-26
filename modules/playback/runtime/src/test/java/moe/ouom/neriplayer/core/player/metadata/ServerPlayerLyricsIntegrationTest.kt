@@ -257,7 +257,7 @@ class ServerPlayerLyricsIntegrationTest {
             mock<BiliClient>(), BiliSubtitleLyricsOptions())
 
     private suspend fun romanized(value: SongItem = song, preference: LyricSourcePreference = LyricSourcePreference.Automatic) =
-        PlayerLyricsProvider.getRomanizedLyrics(value, application, netease, neteaseCache, matcher, true, preference)
+        PlayerLyricsProvider.getRomanizedLyrics(value, application, netease, neteaseCache, matcher, true, preference) { emptyList() }
 
     private fun candidate(source: EditableLyricMatchSource) = RankedEditableLyricMatch(
         EditableLyricMatchCandidate("123", source, "Signal", "Artist", durationMs = 180_000,
