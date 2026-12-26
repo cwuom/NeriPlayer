@@ -168,7 +168,7 @@ private fun rememberDownloadDirectoryPickerContract(): ActivityResultContracts.O
 @Composable
 internal fun rememberDownloadDirectorySettingsController(
     downloadDirectoryUri: String?,
-    onDownloadDirectoryUriChange: (String?, String?) -> Unit,
+    saveDownloadDirectory: suspend (String?, String?) -> Unit,
     onInlineMessageChange: (String?) -> Unit,
     onShowMessage: (String) -> Unit
 ): DownloadDirectorySettingsController {
@@ -201,7 +201,7 @@ internal fun rememberDownloadDirectorySettingsController(
         localState = localState,
         migrationRecovery = migrationRecovery,
         libraryProcessingState = libraryProcessingState,
-        onDirectoryUriChange = onDownloadDirectoryUriChange,
+        saveDirectory = saveDownloadDirectory,
         onInlineMessageChange = onInlineMessageChange,
         onShowMessage = onShowMessage
     )

@@ -140,14 +140,12 @@ internal class DownloadCatalogScan(
                     retryState.operationId?.let { operationId ->
                         // 只允许升级完成后开始的扫描收尾，期间重新恢复升级会使旧扫描失效
                         val expectedState = processingStateAtStart.takeIf { legacyUpgrade }
-                        if (latestOutcome is ManagedLibraryRefreshOutcome.Published) {
-                            ManagedLibraryProcessingCoordinator.complete(context, operationId, expectedState)
-                        } else {
-                            ManagedLibraryProcessingCoordinator.waitingForRetry(
-                                context,
-                                operationId,
-                                expectedState
-                            )
+                        when {
+                            latestOutcome !is ManagedLibraryRefreshOutcome.Published ->
+                                ManagedLibraryProcessingCoordinator.waitingForRetry(context, operationId, expectedState)
+                            legacyUpgrade ->
+                                ManagedLibraryProcessingCoordinator.complete(context, operationId, expectedState)
+                            else -> port.endDirectoryChange(context, operationId)
                         }
                     }
                 }
@@ -824,4 +822,6 @@ internal interface DownloadCatalogScanPort {
     fun schedulePostponedArtifactRecovery(context: Context, publishedRootKey: String?)
 
     fun <T> withCatalogRefreshMonitor(block: () -> T): T
+
+    suspend fun endDirectoryChange(context: Context, operationId: String)
 }

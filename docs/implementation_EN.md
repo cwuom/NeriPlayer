@@ -550,6 +550,8 @@ Recovery and cancellation:
 - SAF access is much slower than the app-private directory, so switch to a custom directory only when needed.
 - Changing the download folder copies and checks files one by one. Old files are deleted and the folder is switched only after every target has been checked. After a kill, the next start continues from the position recorded in the journal.
 - When an interrupted migration resumes, old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
+- Changing only the folder, without moving files, first waits until the new folder is saved in the settings, then scans it. The old folder's permission is given back after the scan result is published. If saving fails, the old folder stays in use. Downloads requested during the change continue once it is over.
+- Android keeps one permission per folder, shared by downloads and the local music library. `DownloadDirectoryGrants` remembers which ones were requested only for downloads and gives back only those.
 - Commits of different file names in one folder can run in parallel. A name the storage may rewrite, or a write that must list the folder for reconciliation, still takes the whole folder.
 - `StorageUsageAnalyzer` groups usage into cleanable cache, downloaded content, diagnostics and app data.
 - Cache cleanup covers only regenerable cache and share staging. Download working files, recovery state and downloaded songs are untouched.

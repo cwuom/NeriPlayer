@@ -141,7 +141,7 @@ class SettingsDownloadDirectoryWaitingDownloadTest {
         return DownloadDirectoryApplyOwner(
             gateway = gateway,
             resources = context.resources,
-            onDirectoryUriChange = { _, _ -> runBlocking { save() } },
+            saveDirectory = { _, _ -> save() },
             onInlineMessageChange = {},
             isPreparingState = mutableStateOf(false),
             permissionLostState = mutableStateOf(false)

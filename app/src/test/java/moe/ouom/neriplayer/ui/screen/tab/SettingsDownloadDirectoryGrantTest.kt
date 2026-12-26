@@ -5,6 +5,9 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.net.toUri
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.playback.StoragePermissionScope
+import moe.ouom.neriplayer.ui.dialog.takePersistableGrant
+import moe.ouom.neriplayer.ui.screen.local.persistFolderAccess
 import moe.ouom.neriplayer.ui.screen.playlist.curation.takeLocalCurationFolderGrant
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryApplyGateway
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryChangeGuardGateway
@@ -32,6 +35,15 @@ class SettingsDownloadDirectoryGrantTest {
         "another folder took over" to { AndroidDownloadDirectoryApplyGateway(context).releasePreviousPermission(FOLDER) }
     )
 
+    /** 本地音乐库每个要文件夹权限的地方 */
+    private val libraryPicks: Map<String, () -> Unit> = mapOf(
+        "adding a folder" to { assertTrue(persistFolderAccess(context, FOLDER.toUri())) },
+        "covers and tags" to { assertTrue(takeLocalCurationFolderGrant(context, FOLDER.toUri(), requireWrite = false)) },
+        "a lost permission" to {
+            assertEquals(READ_WRITE, takePersistableGrant(context, StoragePermissionScope.LOCAL_MEDIA, FOLDER.toUri()))
+        }
+    )
+
     @Test
     fun `a folder the music library already had stays readable`() = runBlocking {
         assertEquals(emptySet<String>(), releases.lostAfter {
@@ -42,9 +54,20 @@ class SettingsDownloadDirectoryGrantTest {
 
     @Test
     fun `a download folder that was later added to the music library stays readable`() = runBlocking {
-        assertEquals(emptySet<String>(), releases.lostAfter {
+        libraryPicks.forEach { (reason, pickForLibrary) ->
+            assertEquals(reason, emptySet<String>(), releases.lostAfter {
+                pickForDownloads()
+                pickForLibrary()
+            })
+        }
+    }
+
+    @Test
+    fun `a download folder that got its lost permission back is still given back`() = runBlocking {
+        assertEquals(releases.keys, releases.lostAfter {
             pickForDownloads()
-            assertTrue(takeLocalCurationFolderGrant(context, FOLDER.toUri(), requireWrite = false))
+            forgetFolder()
+            takePersistableGrant(context, StoragePermissionScope.DOWNLOAD_DIRECTORY, FOLDER.toUri())
         })
     }
 

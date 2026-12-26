@@ -2,12 +2,10 @@ package moe.ouom.neriplayer.ui.screen.tab
 
 import android.app.Application
 import android.content.Context
-import android.content.Intent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.net.toUri
 import java.io.IOException
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -27,20 +25,21 @@ import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryApplyGateway
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectorySelectionGateway
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.DownloadDirectoryApplyGateway
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.DownloadDirectoryApplyOwner
 import moe.ouom.neriplayer.ui.settings.owner.AppSettingsCacheClearOwner
 import moe.ouom.neriplayer.ui.settings.route.AppStorageSettingsActions
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
-import org.mockito.Mockito.spy
+import org.mockito.Mockito.withSettings
+import org.mockito.invocation.InvocationOnMock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -50,17 +49,26 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], application = Application::class, manifest = Config.NONE)
 class SettingsDownloadDirectorySaveTest {
     private val context: Context get() = RuntimeEnvironment.getApplication()
-    private val saving = CopyOnWriteArrayList<String?>()
     private val page = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> })
     private val manager = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val repository by lazy { spy(SettingsRepository(context)) }
+
+    /** 存目录时会发生什么，默认真的存 */
+    private var onSave: (InvocationOnMock) -> Any? = InvocationOnMock::callRealMethod
+    private val repository by lazy {
+        mock(
+            SettingsRepository::class.java,
+            withSettings().spiedInstance(SettingsRepository(context)).defaultAnswer { call ->
+                if (call.method.name == "setDownloadDirectory") onSave(call) else call.callRealMethod()
+            }
+        )
+    }
 
     @Before
     fun setUp() = runBlocking {
         endFolderChange()
         SettingsRepository(context).setDownloadDirectory(OLD_FOLDER, "Old")
         ManagedDownloadStorage.updateConfiguredTreeUri(OLD_FOLDER)
-        hold(OLD_FOLDER)
+        AndroidDownloadDirectorySelectionGateway(context).persistGrant(OLD_FOLDER) {}
     }
 
     @After
@@ -74,27 +82,25 @@ class SettingsDownloadDirectorySaveTest {
 
     @Test
     fun `the old folder stays in use when the new one cannot be saved`() = runBlocking {
-        doAnswer { throw IOException("no space left") }.`when`(repository).setDownloadDirectory(NEW_FOLDER, "New")
+        onSave = { throw IOException("no space left") }
 
         val failure = runCatching { owner().apply(NEW_FOLDER, "New", OLD_FOLDER, true) }.exceptionOrNull()
 
         assertEquals(OLD_FOLDER, savedFolder())
         assertTrue("the old folder is still allowed", holds(OLD_FOLDER))
         assertTrue("the old folder is still in use", ManagedDownloadStorage.isConfiguredDirectoryUri(OLD_FOLDER))
-        assertEquals("no space left", assertNotNullFailure(failure).message)
+        assertEquals("the page is told about it", "no space left", failure?.message)
         assertEquals(ManagedLibraryProcessingState.Idle, ManagedLibraryProcessingCoordinator.state.value)
     }
 
     @Test
     fun `leaving the page while the folder is being saved does not lose it`() = runBlocking {
         val leavePage = CompletableDeferred<Unit>()
-        doAnswer { call ->
-            saving += call.getArgument<String?>(0)
-            // 离开页面和存设置同时发生
-            leavePage.complete(Unit)
-            Thread.sleep(SETTLE_MS)
+        onSave = { call ->
+            // 离开页面和存设置同时发生。挂起函数恢复时会再走到这里，只在第一次等
+            if (leavePage.complete(Unit)) Thread.sleep(SETTLE_MS)
             call.callRealMethod()
-        }.`when`(repository).setDownloadDirectory(NEW_FOLDER, "New")
+        }
 
         val change = page.launch { owner().apply(NEW_FOLDER, "New", OLD_FOLDER, true) }
         withTimeout(WAIT_LIMIT_MS) {
@@ -104,13 +110,9 @@ class SettingsDownloadDirectorySaveTest {
             manager.coroutineContext.job.children.forEach { it.join() }
         }
 
-        assertEquals(listOf<String?>(NEW_FOLDER), saving)
-        assertEquals(holds(OLD_FOLDER), savedFolder() == OLD_FOLDER)
-    }
-
-    private fun assertNotNullFailure(failure: Throwable?): Throwable {
-        assertNotNull("the page is told that the folder was not changed", failure)
-        return checkNotNull(failure)
+        val lost = savedFolder() == OLD_FOLDER && !holds(OLD_FOLDER)
+        assertFalse("the folder used after a restart is still allowed", lost)
+        assertEquals(NEW_FOLDER, savedFolder())
     }
 
     private fun owner(): DownloadDirectoryApplyOwner {
@@ -127,7 +129,7 @@ class SettingsDownloadDirectorySaveTest {
         return DownloadDirectoryApplyOwner(
             gateway = gateway,
             resources = context.resources,
-            onDirectoryUriChange = { uri, label -> actions.onDownloadDirectoryUriChange(uri, label) },
+            saveDirectory = actions.saveDownloadDirectory,
             onInlineMessageChange = {},
             isPreparingState = mutableStateOf(false),
             permissionLostState = mutableStateOf(false)
@@ -135,10 +137,6 @@ class SettingsDownloadDirectorySaveTest {
     }
 
     private suspend fun savedFolder(): String? = SettingsRepository(context).downloadDirectoryUriFlow.first()
-
-    private fun hold(folder: String) = context.contentResolver.takePersistableUriPermission(
-        folder.toUri(), Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    )
 
     private fun holds(folder: String): Boolean =
         context.contentResolver.persistedUriPermissions.any { it.uri == folder.toUri() }

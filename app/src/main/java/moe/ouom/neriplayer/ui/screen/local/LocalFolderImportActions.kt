@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.core.download.storage.root.DownloadDirectoryGrants
 import moe.ouom.neriplayer.ui.component.playlist.showLocalAudioScanResult
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalAudioImportViewModel
@@ -97,9 +98,11 @@ private class OpenPersistableTree : ActivityResultContracts.OpenDocumentTree() {
     )
 }
 
-private fun persistFolderAccess(context: Context, uri: Uri): Boolean = runCatching {
-    context.contentResolver.takePersistableUriPermission(
-        uri,
-        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-    )
+internal fun persistFolderAccess(context: Context, uri: Uri): Boolean = runCatching {
+    DownloadDirectoryGrants.takeForLibrary(context, uri) {
+        context.contentResolver.takePersistableUriPermission(
+            uri,
+            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
+    }
 }.logFailure(TAG) { "Persist scan folder permission failed" }.isSuccess
