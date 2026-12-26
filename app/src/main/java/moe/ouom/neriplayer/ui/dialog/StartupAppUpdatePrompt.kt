@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,14 +33,22 @@ import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
 import moe.ouom.neriplayer.core.update.AppUpdateManager
 import moe.ouom.neriplayer.core.update.AppUpdateState
+import moe.ouom.neriplayer.core.update.candidate
+import moe.ouom.neriplayer.core.update.endsOffer
+import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateReleaseNotes
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.GitHubProxyConsentDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.util.saveSafely
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
@@ -58,10 +67,26 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
     var dismissed by rememberSaveable { mutableStateOf(false) }
     val state by manager.state.collectAsState()
     val confirmation by manager.pendingConfirmation.collectAsState()
+    val settings = rememberAutoSettingSpecRepository()
+    val proxySetting = AutoSettingsSchema.appUpdate.gitHubProxyEnabled
+    val proxyEnabled by remember(settings) { settings.flow(proxySetting) }.collectAsState(null)
+    val proxyAddress by remember(settings) { settings.flow(AutoSettingsSchema.appUpdate.gitHubProxyAddress) }.collectAsState("")
+    var offeringProxy by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(manager) {
         AppStartupWorkGate.awaitInteractiveContentOrTimeout()
-        offer = manager.checkForStartupPrompt()
+        val check = manager.checkForStartupPrompt()
+        offer = check.candidate
+        if (check.offersProxy && manager.claimProxyOffer()) offeringProxy = true
+    }
+    // 等着显示的时候可能已经开了代理，或者重新检查成功了，这时不再提
+    val proxyOfferEnded = proxyEnabled == true || !state.isBlockedFromGitHub
+    LaunchedEffect(proxyOfferEnded) { if (proxyOfferEnded) offeringProxy = false }
+    // 安装包下架后重试会重新检查，之后以新结果为准
+    val found = state.candidate
+    val offerEnded = state.endsOffer
+    LaunchedEffect(found, offerEnded) {
+        if (offerEnded) offer = null else if (offer != null && found != null) offer = found
     }
 
     AppUpdateConfirmationEffect(
@@ -72,20 +97,45 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         onUnavailable = manager::onConfirmationUnavailable
     )
 
-    val candidate = offer ?: return
+    if (offeringProxy && !proxyOfferEnded) {
+        if (!canShowDialog || !isResumed) return
+        LaunchedEffect(manager) { saveSafely { manager.onProxyOfferShown() } }
+        GitHubProxyConsentDialog(
+            address = proxyAddress,
+            onEnable = {
+                offeringProxy = false
+                scope.launch {
+                    settings.set(proxySetting, true)
+                    if (offer == null) {
+                        val check = manager.recheckForStartupPrompt()
+                        offer = check.candidate
+                        // 用户刚刚同意开启代理，仍然不通时要告诉一声
+                        check.error?.let { AppFeedback.show(context, context.getString(it.messageRes()), SnackbarDuration.Long) }
+                    } else {
+                        manager.retryFailed()
+                    }
+                }
+            },
+            onDismiss = { offeringProxy = false }
+        )
+        return
+    }
+
+    val candidate = offer?.let { found ?: it } ?: return
     // 安装交给系统确认页后弹窗功成身退
-    if (dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
+    if (offerEnded || dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
     AppUpdatePromptDialog(
         candidate = candidate,
         state = state,
         onUpdate = manager::downloadAndInstall,
         onCancel = manager::cancelDownload,
-        onRetry = manager::retryInstall,
+        onRetry = manager::retryFailed,
         onSkip = {
             dismissed = true
             scope.launch { manager.skip(candidate) }
         },
-        onDismiss = { dismissed = true }
+        onDismiss = { dismissed = true },
+        onUseProxy = { offeringProxy = true }.takeIf { proxyEnabled == false && state.isBlockedFromGitHub }
     )
 }
 
@@ -127,7 +177,9 @@ internal fun AppUpdatePromptDialog(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onSkip: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** 下载因为 GitHub 不通而失败、又没开代理时才有值，此时它比“跳过此版本”更有用 */
+    onUseProxy: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     DensityScaledAlertDialog(
@@ -151,11 +203,12 @@ internal fun AppUpdatePromptDialog(
                 )
                 when (state) {
                     is AppUpdateState.Downloading -> AppUpdateProgressBar(state.progress)
+                    AppUpdateState.Checking -> Text(stringResource(R.string.app_update_status_checking))
                     is AppUpdateState.Failed -> Text(
                         text = stringResource(state.error.messageRes()),
                         color = MaterialTheme.colorScheme.error
                     )
-                    else -> AppUpdateReleaseNotes(candidate.notes)
+                    else -> AppUpdateReleaseNotes(candidate.notes, showsLinks = !candidate.notesRelayed)
                 }
             }
         },
@@ -167,7 +220,7 @@ internal fun AppUpdatePromptDialog(
                 is AppUpdateState.Failed -> HapticTextButton(onClick = onRetry) {
                     Text(stringResource(R.string.app_update_action_retry))
                 }
-                else -> HapticTextButton(onClick = onUpdate) {
+                else -> HapticTextButton(onClick = onUpdate, enabled = state != AppUpdateState.Checking) {
                     Text(stringResource(R.string.app_update_prompt_update))
                 }
             }
@@ -177,6 +230,10 @@ internal fun AppUpdatePromptDialog(
             if (state is AppUpdateState.Downloading) {
                 HapticTextButton(onClick = onCancel) {
                     Text(stringResource(R.string.app_update_action_cancel))
+                }
+            } else if (onUseProxy != null) {
+                HapticTextButton(onClick = onUseProxy) {
+                    Text(stringResource(R.string.app_update_action_use_proxy))
                 }
             } else {
                 HapticTextButton(onClick = onSkip) {

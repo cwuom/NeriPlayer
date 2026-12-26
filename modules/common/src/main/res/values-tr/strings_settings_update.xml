@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">Hangi derlemeleri alacağınız</string>
     <string name="settings_app_update_delta">Fark güncellemeleri</string>
     <string name="settings_app_update_delta_desc">Yalnızca değişen kısmı indirir</string>
+    <string name="settings_app_update_github_proxy">GitHub proxy\'si</string>
+    <string name="settings_app_update_github_proxy_desc">GitHub\'a ulaşılamadığında üçüncü taraf proxy kullanır</string>
+    <string name="settings_app_update_github_proxy_address">Proxy adresi</string>
 </resources>

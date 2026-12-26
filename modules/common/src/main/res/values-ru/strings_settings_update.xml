@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">Какие сборки получать</string>
     <string name="settings_app_update_delta">Дельта-обновления</string>
     <string name="settings_app_update_delta_desc">Скачивать только изменения</string>
+    <string name="settings_app_update_github_proxy">Прокси GitHub</string>
+    <string name="settings_app_update_github_proxy_desc">Сторонние прокси, если GitHub недоступен</string>
+    <string name="settings_app_update_github_proxy_address">Адрес прокси</string>
 </resources>

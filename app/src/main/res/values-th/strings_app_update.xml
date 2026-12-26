@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">ทำต่อในเบื้องหลัง</string>
     <string name="onboarding_update_title">ตรวจหาอัปเดตอัตโนมัติ</string>
     <string name="onboarding_update_desc">ตรวจรุ่นเสถียรใหม่บน GitHub เมื่อเปิดแอป เปลี่ยนภายหลังได้</string>
+    <string name="app_update_error_proxy_unreachable">ทั้ง GitHub และพร็อกซีไม่ตอบสนอง ลองอีกครั้งภายหลังหรือเปลี่ยนที่อยู่พร็อกซี</string>
+    <string name="app_update_error_offline">ไม่มีการเชื่อมต่ออินเทอร์เน็ต</string>
+    <string name="app_update_error_clock">การเชื่อมต่อที่ปลอดภัยล้มเหลว ตรวจสอบวันที่และเวลาของอุปกรณ์</string>
+    <string name="app_update_action_use_proxy">ใช้พร็อกซี GitHub</string>
+    <string name="github_proxy_consent_title">ใช้พร็อกซี GitHub ไหม</string>
+    <string name="github_proxy_consent_use">ถ้าเครือข่ายนี้เข้าถึง GitHub ไม่ได้ พร็อกซีช่วยดึงอัปเดตแทนได้ ใช้เฉพาะตรวจหาและดาวน์โหลดอัปเดตแอปเท่านั้น</string>
+    <string name="github_proxy_consent_third_party">พร็อกซีดำเนินการโดยบุคคลที่สาม ไม่ใช่ NeriPlayer: %1$s พวกเขาเห็นที่อยู่ IP และไฟล์ที่คุณดาวน์โหลดได้</string>
+    <string name="github_proxy_consent_signature">Android ติดตั้งเฉพาะอัปเดตที่ลงนามด้วยคีย์เดียวกับแอปปัจจุบัน</string>
+    <string name="github_proxy_consent_confirm">เปิด</string>
+    <string name="github_proxy_address_automatic">อัตโนมัติ</string>
+    <string name="github_proxy_address_custom">กำหนดเอง</string>
+    <string name="github_proxy_address_hint">ที่อยู่นี้จะถูกใส่ไว้หน้าลิงก์ GitHub เช่น %1$s และต้องใช้ https</string>
 </resources>

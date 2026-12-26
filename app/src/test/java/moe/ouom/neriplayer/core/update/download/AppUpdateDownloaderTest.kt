@@ -15,10 +15,13 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures
+import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubProxy
 import okio.Buffer
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -43,6 +46,8 @@ class AppUpdateDownloaderTest {
     private lateinit var directory: File
     @Volatile
     private var slowBody = false
+    private val ranges = CopyOnWriteArrayList<String?>()
+    private var answers: (String) -> MockResponse? = { null }
 
     @Before
     fun setUp() {
@@ -50,6 +55,8 @@ class AppUpdateDownloaderTest {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 val name = request.url.encodedPath.removePrefix("/")
                 requested += name
+                ranges += request.headers["Range"]
+                answers(name)?.let { return it }
                 val body = files[name] ?: return MockResponse(code = 404)
                 val response = MockResponse.Builder().code(200).body(Buffer().write(body))
                 if (slowBody) response.throttleBody(160 * 1024, 1, TimeUnit.SECONDS)
@@ -138,6 +145,81 @@ class AppUpdateDownloaderTest {
     }
 
     @Test
+    fun `resuming asks only for the missing part and starts over when it does not fit`() = runTest {
+        val whole = files.getValue("target.apk")
+        val half = whole.size / 2
+        val received = whole.copyOf(half)
+        val range = "bytes=$half-"
+        val rest = MockResponse.Builder().code(206).addHeader("Content-Range", "bytes $half-${whole.size - 1}/${whole.size}")
+            .body(Buffer().write(whole, half, whole.size - half)).build()
+
+        // 第一条线路给出的前半份正确：只补后半份
+        assertArrayEquals(whole, downloadAfterBreak(received, resumed = { rest }).readBytes())
+        assertEquals(listOf(null, range), ranges)
+
+        // 前半份是错的：接起来校验不过，在同一条线路上从头下载
+        ranges.clear()
+        val shown = mutableListOf<Long>()
+        assertArrayEquals(whole, downloadAfterBreak(ByteArray(half), resumed = { rest }, shown::add).readBytes())
+        assertEquals(listOf(null, range, null), ranges)
+        assertTrue("$shown", 0L in shown.drop(1))
+
+        // 服务器认为已经没有内容可续
+        ranges.clear()
+        assertArrayEquals(whole, downloadAfterBreak(received, resumed = { MockResponse(code = 416) }).readBytes())
+        assertEquals(listOf(null, range, null), ranges)
+    }
+
+    @Test
+    fun `a web page from a proxy is thrown away and the next address is used`() = runTest {
+        files["proxy/${server.url("/target.apk")}"] = "<html>verify you are human</html>".toByteArray()
+
+        val apk = downloader(GitHubProxy(server.url("/proxy/"))).obtain(candidate(), null, true) {}
+
+        assertArrayEquals(files.getValue("target.apk"), apk.readBytes())
+        assertEquals(listOf(null, null), ranges)
+        assertEquals("target.apk", requested.last())
+    }
+
+    @Test
+    fun `a file that cannot be written is a storage problem, not a network one`() = runTest {
+        val blocked = temporary.newFile("not-a-folder")
+
+        try {
+            AppUpdateDownloader(client, blocked, "NeriPlayer/test").obtain(candidate(), null, true) {}
+            fail("Package was stored inside a file")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.Storage, error.error)
+        }
+    }
+
+    @Test
+    fun `an increment that does not fit is not followed by the larger full package`() = runTest {
+        // 同名目录占住位置，写入必然失败
+        answers = { name -> File(directory, "$name.part").mkdirs(); null }
+
+        try {
+            downloader().obtain(candidate(delta = download("patch.npdelta")), base(), true) {}
+            fail("Increment was stored over a folder")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.Storage, error.error)
+        }
+        assertEquals(listOf("patch.npdelta"), requested)
+    }
+
+    @Test
+    fun `too many requests while downloading is not a network problem`() = runTest {
+        answers = { MockResponse(code = 429) }
+
+        try {
+            downloader().obtain(candidate(), null, true) {}
+            fail("A refused request was accepted")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.RateLimited, error.error)
+        }
+    }
+
+    @Test
     fun `cancelling interrupts a stalled download right away`() = runBlocking {
         slowBody = true
         // 2 MiB 以 160 KiB/s 下发要十几秒，第一份进度在 128 KiB 时就会到
@@ -170,7 +252,28 @@ class AppUpdateDownloaderTest {
         assertFalse(work.exists())
     }
 
-    private fun downloader() = AppUpdateDownloader(client, directory, "NeriPlayer/test")
+    /** 第一个地址声明了完整长度却只发出 [received] 就断开，第二个地址用 [resumed] 回应续传请求 */
+    private suspend fun downloadAfterBreak(received: ByteArray, resumed: () -> MockResponse, onBytes: (Long) -> Unit = {}): File {
+        val whole = files.getValue("target.apk")
+        files["second"] = whole
+        var broken = true
+        answers = { name ->
+            when {
+                name == "target.apk" && broken -> {
+                    broken = false
+                    MockResponse.Builder().code(200).body(Buffer().write(received))
+                        .setHeader("Content-Length", whole.size).onResponseEnd(SocketEffect.CloseSocket()).build()
+                }
+                name == "second" && ranges.last() != null -> resumed()
+                else -> null
+            }
+        }
+        val target = candidate().let { it.copy(apk = it.apk.copy(apiUrl = server.url("/second").toString())) }
+        return downloader().also { it.clearDirectory() }.obtain(target, null, true) { onBytes(it.completedBytes) }
+    }
+
+    private fun downloader(vararg proxies: GitHubProxy) =
+        AppUpdateDownloader(client, directory, "NeriPlayer/test", access = GitHubAccess { proxies.toList() })
 
     private fun base(): File = temporary.newFile().apply { writeBytes(fixture("base.zip")) }
 

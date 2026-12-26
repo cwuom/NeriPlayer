@@ -56,4 +56,16 @@
     <string name="app_update_prompt_background">后台下载</string>
     <string name="onboarding_update_title">自动检查更新</string>
     <string name="onboarding_update_desc">启动时检查正式版，有新版本时提醒你。只从 GitHub 获取版本信息，之后可在设置中更改</string>
+    <string name="app_update_error_proxy_unreachable">GitHub 和代理都没有响应，请稍后再试或更换代理地址</string>
+    <string name="app_update_error_offline">没有网络连接</string>
+    <string name="app_update_error_clock">安全连接失败，请检查手机的日期和时间</string>
+    <string name="app_update_action_use_proxy">使用 GitHub 代理</string>
+    <string name="github_proxy_consent_title">开启 GitHub 代理？</string>
+    <string name="github_proxy_consent_use">当前网络连不上 GitHub 时，可以改由代理获取更新。代理只用于检查和下载应用更新。</string>
+    <string name="github_proxy_consent_third_party">代理由第三方提供，与 NeriPlayer 无关：%1$s。它们能看到你的 IP 地址和下载的文件。</string>
+    <string name="github_proxy_consent_signature">系统只会安装与当前应用签名一致的更新包。</string>
+    <string name="github_proxy_consent_confirm">开启</string>
+    <string name="github_proxy_address_automatic">自动选择</string>
+    <string name="github_proxy_address_custom">自定义</string>
+    <string name="github_proxy_address_hint">代理地址会加在 GitHub 链接前面，例如 %1$s，必须使用 https。</string>
 </resources>

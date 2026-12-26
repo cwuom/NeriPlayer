@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">バックグラウンドで続行</string>
     <string name="onboarding_update_title">アップデートを自動確認</string>
     <string name="onboarding_update_desc">起動時にGitHubで新しい正式版を確認します。後で変更できます。</string>
+    <string name="app_update_error_proxy_unreachable">GitHubもプロキシも応答しません。後で試すか、プロキシのアドレスを変えてください。</string>
+    <string name="app_update_error_offline">インターネットに接続されていません</string>
+    <string name="app_update_error_clock">安全な接続に失敗しました。端末の日付と時刻を確認してください。</string>
+    <string name="app_update_action_use_proxy">GitHubプロキシを使う</string>
+    <string name="github_proxy_consent_title">GitHubプロキシを使いますか？</string>
+    <string name="github_proxy_consent_use">このネットワークからGitHubにつながらないとき、プロキシ経由で更新を取得できます。使うのはアプリの更新の確認とダウンロードだけです。</string>
+    <string name="github_proxy_consent_third_party">プロキシはNeriPlayerではなく第三者が運営しています：%1$s。IPアドレスとダウンロードするファイルは相手に見えます。</string>
+    <string name="github_proxy_consent_signature">Androidは、今のアプリと同じ署名の更新だけをインストールします。</string>
+    <string name="github_proxy_consent_confirm">オンにする</string>
+    <string name="github_proxy_address_automatic">自動</string>
+    <string name="github_proxy_address_custom">カスタム</string>
+    <string name="github_proxy_address_hint">GitHubのリンクの前に付けるアドレスです（例：%1$s）。httpsのみ使えます。</string>
 </resources>

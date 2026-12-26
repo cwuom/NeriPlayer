@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">받을 빌드 종류</string>
     <string name="settings_app_update_delta">증분 업데이트</string>
     <string name="settings_app_update_delta_desc">변경된 부분만 다운로드</string>
+    <string name="settings_app_update_github_proxy">GitHub 프록시</string>
+    <string name="settings_app_update_github_proxy_desc">GitHub에 연결할 수 없을 때 제3자 프록시 사용</string>
+    <string name="settings_app_update_github_proxy_address">프록시 주소</string>
 </resources>

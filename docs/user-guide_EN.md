@@ -199,6 +199,7 @@ See [Using mods](#using-mods) for how to use them and what to look out for.
 - **Safe mode**: after a JVM / Native crash or system ANR, enter safe mode to export logs.
 - **Developer mode**: tap the version number 7 times to enable debug probes and the log viewer.
 - **In-app updates**: check manually anytime in Settings → About → App updates and choose the Release, Nightly, or CI channel. Automatic checks are off by default; turn them on during setup or on that page. They apply to Release only. Delta packages are preferred, every package is verified with SHA-256 before installing, and a failed patch falls back to the full APK.
+- **When GitHub can't be reached**: the app first tries GitHub's other download address. If that fails too, it asks whether to turn on a GitHub proxy. The proxy is off by default, is only used to check for and download app updates, and is run by third parties who can see your IP address and the files you download. You can switch it on or off on the same page, or enter your own proxy address (https, the kind that goes in front of a GitHub link). No connection and a wrong device clock are reported separately, because a proxy cannot fix them.
   If installation stops, tap **Retry** to try opening the verified APK in the system installer. If that fails, open the release page and download the APK for your device’s architecture.
 
 ---

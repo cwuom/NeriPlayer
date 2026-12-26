@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">Tải trong nền</string>
     <string name="onboarding_update_title">Tự động kiểm tra cập nhật</string>
     <string name="onboarding_update_desc">Kiểm tra bản ổn định mới trên GitHub khi mở ứng dụng. Có thể đổi sau.</string>
+    <string name="app_update_error_proxy_unreachable">Cả GitHub lẫn proxy đều không phản hồi. Hãy thử lại sau hoặc đổi địa chỉ proxy.</string>
+    <string name="app_update_error_offline">Không có kết nối internet</string>
+    <string name="app_update_error_clock">Kết nối bảo mật thất bại. Hãy kiểm tra ngày giờ trên thiết bị.</string>
+    <string name="app_update_action_use_proxy">Dùng proxy GitHub</string>
+    <string name="github_proxy_consent_title">Dùng proxy GitHub?</string>
+    <string name="github_proxy_consent_use">Nếu mạng này không vào được GitHub, proxy có thể tải bản cập nhật thay. Proxy chỉ dùng để kiểm tra và tải bản cập nhật ứng dụng.</string>
+    <string name="github_proxy_consent_third_party">Proxy do bên thứ ba vận hành, không phải NeriPlayer: %1$s. Họ có thể thấy địa chỉ IP và các tệp bạn tải.</string>
+    <string name="github_proxy_consent_signature">Android chỉ cài bản cập nhật được ký bằng cùng khóa với ứng dụng hiện tại.</string>
+    <string name="github_proxy_consent_confirm">Bật</string>
+    <string name="github_proxy_address_automatic">Tự động</string>
+    <string name="github_proxy_address_custom">Tùy chỉnh</string>
+    <string name="github_proxy_address_hint">Địa chỉ này được thêm vào trước liên kết GitHub, ví dụ %1$s. Phải dùng https.</string>
 </resources>

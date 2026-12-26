@@ -36,7 +36,8 @@ class AppUpdateSettingsComposeTest {
         onUpdate = { calls += "update" },
         onCancel = { calls += "cancel" },
         onRetry = { calls += "retry" },
-        onOpenReleasePage = { calls += "page:$it" }
+        onOpenReleasePage = { calls += "page:$it" },
+        onUseProxy = { calls += "proxy" }
     )
 
     @Test
@@ -127,6 +128,25 @@ class AppUpdateSettingsComposeTest {
         assertEquals(listOf(AppUpdateChannel.Release), changes)
     }
 
+    @Test
+    fun `a blocked check offers the proxy next to retry`() {
+        setCard(AppUpdateState.Failed(AppUpdateError.Network), offersProxy = true)
+
+        composeRule.onNodeWithText(text(R.string.app_update_error_network)).assertExists()
+        composeRule.onNodeWithText(text(R.string.app_update_action_retry)).performClick()
+        composeRule.onNodeWithText(text(R.string.app_update_action_use_proxy)).performClick()
+
+        assertEquals(listOf("check", "proxy"), calls)
+    }
+
+    @Test
+    fun `failures a proxy cannot solve do not mention it`() {
+        setCard(AppUpdateState.Failed(AppUpdateError.Offline))
+
+        composeRule.onNodeWithText(text(R.string.app_update_error_offline)).assertExists()
+        composeRule.onNodeWithText(text(R.string.app_update_action_use_proxy)).assertDoesNotExist()
+    }
+
     private fun setChannelSetting(channel: AppUpdateChannel): List<AppUpdateChannel> {
         val changes = mutableListOf<AppUpdateChannel>()
         composeRule.setContent {
@@ -140,14 +160,15 @@ class AppUpdateSettingsComposeTest {
         return changes
     }
 
-    private fun setCard(state: AppUpdateState) {
+    private fun setCard(state: AppUpdateState, offersProxy: Boolean = false) {
         composeRule.setContent {
             MaterialTheme {
                 AppUpdateStatusCard(
                     state = state,
                     channel = AppUpdateChannel.Release,
                     deltaEnabled = true,
-                    actions = actions
+                    actions = actions,
+                    offersProxy = offersProxy
                 )
             }
         }

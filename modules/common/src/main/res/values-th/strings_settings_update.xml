@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">บิลด์ที่คุณจะได้รับ</string>
     <string name="settings_app_update_delta">อัปเดตส่วนต่าง</string>
     <string name="settings_app_update_delta_desc">ดาวน์โหลดเฉพาะส่วนที่เปลี่ยน</string>
+    <string name="settings_app_update_github_proxy">พร็อกซี GitHub</string>
+    <string name="settings_app_update_github_proxy_desc">ใช้พร็อกซีของบุคคลที่สามเมื่อเข้าถึง GitHub ไม่ได้</string>
+    <string name="settings_app_update_github_proxy_address">ที่อยู่พร็อกซี</string>
 </resources>

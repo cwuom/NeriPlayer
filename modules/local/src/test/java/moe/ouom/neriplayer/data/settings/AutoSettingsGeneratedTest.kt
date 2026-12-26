@@ -42,6 +42,13 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun gitHubProxyConsentStaysOnThisDevice() {
+        assertFalse(AutoSettingsBackupKeys.booleanKeys.any { it.name == "app_update_github_proxy_enabled" })
+        assertFalse(AutoSettingsBackupKeys.stringKeys.any { it.name == "app_update_github_proxy_address" })
+        assertTrue(AutoSettingsBackupKeys.stringKeys.any { it.name == "app_update_channel" })
+    }
+
+    @Test
     fun homeBilibiliVisibilityIsRegisteredForPersistenceAndBackup() {
         val setting = AutoSettingsMetadata.setting("home_card_bilibili")
         assertEquals(AutoSettingsSections.personalization, setting?.section)

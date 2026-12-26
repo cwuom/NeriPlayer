@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">受け取るビルド</string>
     <string name="settings_app_update_delta">差分アップデート</string>
     <string name="settings_app_update_delta_desc">変更分のみダウンロードします</string>
+    <string name="settings_app_update_github_proxy">GitHubプロキシ</string>
+    <string name="settings_app_update_github_proxy_desc">GitHubにつながらないとき第三者のプロキシを使います</string>
+    <string name="settings_app_update_github_proxy_address">プロキシのアドレス</string>
 </resources>

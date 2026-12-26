@@ -47,6 +47,18 @@ internal sealed interface AppUpdateNoteBlock {
     data object Rule : AppUpdateNoteBlock
 }
 
+internal fun List<AppUpdateNoteBlock>.withoutLinks(): List<AppUpdateNoteBlock> = map { block ->
+    when (block) {
+        is AppUpdateNoteBlock.Heading -> block.copy(content = block.content.withoutLinks())
+        is AppUpdateNoteBlock.Paragraph -> block.copy(content = block.content.withoutLinks())
+        is AppUpdateNoteBlock.ListBlock -> block.copy(items = block.items.map { it.withoutLinks() })
+        is AppUpdateNoteBlock.Quote -> block.copy(blocks = block.blocks.withoutLinks())
+        is AppUpdateNoteBlock.CodeBlock, AppUpdateNoteBlock.Rule -> block
+    }
+}
+
+private fun AppUpdateNoteText.withoutLinks() = copy(spans = spans.filter { it.style != AppUpdateNoteStyle.Link })
+
 /**
  * Converts release notes Markdown into blocks the update UI renders as GitHub shows them,
  * including GitHub's automatic links for bare URLs, `#123`, `owner/repo#123` and `@user`.

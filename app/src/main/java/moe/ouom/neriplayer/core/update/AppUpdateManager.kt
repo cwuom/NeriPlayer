@@ -10,7 +10,10 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -38,6 +42,12 @@ import moe.ouom.neriplayer.core.update.release.AppUpdateCiRunSource
 import moe.ouom.neriplayer.core.update.release.AppUpdateResolver
 import moe.ouom.neriplayer.core.update.release.AppUpdateSource
 import moe.ouom.neriplayer.core.update.release.GitHubAppUpdateSource
+import moe.ouom.neriplayer.core.update.route.AppUpdateNetwork
+import moe.ouom.neriplayer.core.update.route.DeviceUpdateNetwork
+import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubProxy
+import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
+import moe.ouom.neriplayer.core.update.route.refine
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 
@@ -45,7 +55,15 @@ internal data class AppUpdatePreferences(
     /** 只控制启动时的自动检查与提醒；手动检查、通道和增量设置都不受它影响 */
     val enabled: Boolean,
     val channel: AppUpdateChannel,
-    val deltaEnabled: Boolean
+    val deltaEnabled: Boolean,
+    val proxy: GitHubProxyPreference = GitHubProxyPreference()
+)
+
+/** 启动检查的结果。[offersProxy] 表示这次检查到不了 GitHub，可以向用户提议开启代理 */
+internal data class StartupUpdateCheck(
+    val candidate: AppUpdateCandidate? = null,
+    val offersProxy: Boolean = false,
+    val error: AppUpdateError? = null
 )
 
 /**
@@ -62,6 +80,7 @@ internal class AppUpdateManager(
     private val packages: AppUpdatePackageSource,
     private val installer: AppUpdatePackageInstaller,
     private val localBuild: LocalBuild,
+    private val network: AppUpdateNetwork,
     private val clock: () -> Long = System::currentTimeMillis,
     private val clearStaleDownloads: () -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO
@@ -75,13 +94,37 @@ internal class AppUpdateManager(
     val pendingConfirmation: StateFlow<Intent?> = mutableConfirmation.asStateFlow()
 
     private var checkJob: Job? = null
+
+    // 设置页和启动提醒的检查都登记在这里，作废时才能把正在进行的请求一起停掉
+    @Volatile
+    private var checkRequest: Job? = null
     private var downloadJob: Job? = null
+    private var offeredFailure: AppUpdateState.Failed? = null
 
     // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
     private val checkGeneration = AtomicInteger()
 
     // 下载和启动清理共用：清理拿不到锁说明有下载在用这些文件
     private val fileLock = Mutex()
+
+    init {
+        scope.launch {
+            var allowed = emptyList<GitHubProxy>()
+            preferences.map { it.proxy.proxies }.collect { current ->
+                if (!current.containsAll(allowed)) stopNetworkWork()
+                allowed = current
+            }
+        }
+    }
+
+    /** 关掉或换掉代理后，可能正经过旧代理的检查和下载马上停下；安装不受影响 */
+    private fun stopNetworkWork() {
+        when (state.value) {
+            AppUpdateState.Checking -> discardResult()
+            is AppUpdateState.Downloading -> cancelDownload()
+            else -> Unit
+        }
+    }
 
     fun check() {
         // 状态在协程内才切到 Checking，连点时靠 Job 判断避免重复请求
@@ -93,6 +136,7 @@ internal class AppUpdateManager(
     fun discardResult() {
         checkGeneration.incrementAndGet()
         checkJob?.cancel()
+        checkRequest?.cancel()
         val current = state.value
         if (!current.isBusy || current is AppUpdateState.Checking) {
             mutableState.value = AppUpdateState.Idle
@@ -100,7 +144,7 @@ internal class AppUpdateManager(
     }
 
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
-    suspend fun checkForStartupPrompt(): AppUpdateCandidate? {
+    suspend fun checkForStartupPrompt(): StartupUpdateCheck {
         // Activity 重建时会再次调用；下载或安装进行中不能清掉它正在用的临时文件
         if (!state.value.isBusy && fileLock.tryLock()) {
             try {
@@ -110,16 +154,65 @@ internal class AppUpdateManager(
             }
         }
         val settings = preferences.first()
-        val now = clock()
-        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
+        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), clock())) {
             NPLogger.d(TAG, "启动时不检查更新: enabled=${settings.enabled}, channel=${settings.channel}")
-            return null
+            return StartupUpdateCheck()
         }
-        if (state.value.isBusy) return null
-        memory.setLastAutomaticCheckAt(now)
-        val candidate = runCheck()
+        return if (state.value.isBusy) StartupUpdateCheck() else runStartupCheck()
+    }
+
+    private suspend fun runStartupCheck(): StartupUpdateCheck {
+        val now = clock()
+        // 中途取消或换了通道时没有结果，不占用检查间隔
+        val outcome = runCheck() ?: return StartupUpdateCheck()
+        val failed = outcome as? AppUpdateState.Failed
+        // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
+        if (failed?.error !in CONNECTION_ERRORS || network.isConfirmed()) rememberCheckedAt(now)
+        return StartupUpdateCheck(
+            candidate = outcome.candidate.takeUnlessSkipped(),
+            offersProxy = failed != null && isProxyWorthOffering(failed),
+            error = failed?.error
+        )
+    }
+
+    private suspend fun isProxyWorthOffering(failed: AppUpdateState.Failed): Boolean =
+        failed.isBlockedFromGitHub && network.isConfirmed() && !preferences.first().proxy.enabled && !memory.isGitHubProxyOffered()
+
+    /** 启动提醒和更新页可能在等同一次检查：同一次失败只由先来的一处弹出代理提示。只在主线程调用 */
+    fun claimProxyOffer(): Boolean {
+        val failed = state.value as? AppUpdateState.Failed ?: return false
+        if (!failed.isBlockedFromGitHub || failed === offeredFailure) return false
+        offeredFailure = failed
+        return true
+    }
+
+    /** 启动时只主动提议一次代理。真正显示出来才算，之前应用就退到后台的话下次再提 */
+    suspend fun onProxyOfferShown() = memory.setGitHubProxyOffered()
+
+    /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
+    suspend fun recheckForStartupPrompt(): StartupUpdateCheck {
+        if (state.value.isBusy) return StartupUpdateCheck()
+        // 刚才那次没查成；重查途中退出应用的话，下次启动还要再查
+        rememberCheckedAt(0L)
+        return runStartupCheck()
+    }
+
+    /** 记不下检查时间只会让下次启动多查一次，不能因此丢掉已经查到的结果 */
+    private suspend fun rememberCheckedAt(time: Long) = try {
+        memory.setLastAutomaticCheckAt(time)
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "检查时间没有保存: ${error.message}", error)
+    }
+
+    private suspend fun AppUpdateCandidate?.takeUnlessSkipped(): AppUpdateCandidate? {
         val skipped = memory.skippedBuildUuid()
-        return candidate?.takeIf { AppUpdatePolicy.shouldPrompt(it, skipped) }
+        return this?.takeIf { AppUpdatePolicy.shouldPrompt(it, skipped) }
+    }
+
+    /** 重做刚才失败的那一步：检查失败或安装包已下架就重查，下载失败就重下 */
+    fun retryFailed() {
+        val failed = state.value as? AppUpdateState.Failed ?: return
+        if (failed.candidate == null) check() else retryInstall()
     }
 
     suspend fun skip(candidate: AppUpdateCandidate) {
@@ -152,17 +245,21 @@ internal class AppUpdateManager(
                 installer.install(apk)
             } catch (error: CancellationException) {
                 NPLogger.i(TAG, "下载更新已取消: version=${candidate.version}")
-                mutableState.value = AppUpdateState.Available(candidate)
+                mutableState.value = if (isOnChannelOf(candidate)) AppUpdateState.Available(candidate) else AppUpdateState.Idle
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
-                // 资源已下架时丢弃候选版本，让界面引导重新检查
-                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease
+                // 资源已下架或换过通道时丢弃候选版本，让界面引导重新检查
+                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease || !isOnChannelOf(candidate)
                 mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
             }
         }
     }
+
+    /** 下载期间可能换过通道，旧通道的安装包不能再留给用户安装 */
+    private suspend fun isOnChannelOf(candidate: AppUpdateCandidate): Boolean =
+        withContext(NonCancellable) { preferences.first().channel == candidate.channel }
 
     fun cancelDownload() {
         downloadJob?.cancel()
@@ -239,15 +336,15 @@ internal class AppUpdateManager(
         mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate, installing.apk, null)
     }
 
-    private suspend fun runCheck(): AppUpdateCandidate? {
+    /** 返回这一次检查自己的结果；被换通道或更新的检查作废时返回 null */
+    private suspend fun runCheck(): AppUpdateState? {
         val settings = preferences.first()
         val generation = checkGeneration.incrementAndGet()
-        fun publish(next: AppUpdateState) {
-            if (checkGeneration.get() == generation) mutableState.value = next
-        }
+        fun publish(next: AppUpdateState): AppUpdateState? =
+            next.takeIf { checkGeneration.get() == generation }?.also { mutableState.value = it }
         publish(AppUpdateState.Checking)
         return try {
-            val result = resolve(settings.channel)
+            val result = request(settings.channel)
             // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
             if (preferences.first().channel != settings.channel) {
                 NPLogger.i(TAG, "检查期间更新通道已改变，丢弃结果: channel=${settings.channel}")
@@ -255,21 +352,28 @@ internal class AppUpdateManager(
                 return null
             }
             NPLogger.i(TAG, "检查更新完成: channel=${settings.channel}, current=${localBuild.versionName}, ${describe(result)}")
-            when (result) {
-                is AppUpdateCheckResult.Available -> publish(AppUpdateState.Available(result.candidate))
-                is AppUpdateCheckResult.AvailableExternally -> publish(AppUpdateState.AvailableExternally(result.build))
-                is AppUpdateCheckResult.UpToDate ->
-                    publish(AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock()))
-                is AppUpdateCheckResult.NoCompatibleBuild -> publish(AppUpdateState.NoCompatibleBuild(result.latestVersion))
-            }
-            (result as? AppUpdateCheckResult.Available)?.candidate?.takeIf { checkGeneration.get() == generation }
+            publish(
+                when (result) {
+                    is AppUpdateCheckResult.Available -> AppUpdateState.Available(result.candidate)
+                    is AppUpdateCheckResult.AvailableExternally -> AppUpdateState.AvailableExternally(result.build)
+                    is AppUpdateCheckResult.UpToDate -> AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock())
+                    is AppUpdateCheckResult.NoCompatibleBuild -> AppUpdateState.NoCompatibleBuild(result.latestVersion)
+                }
+            )
         } catch (error: CancellationException) {
             publish(AppUpdateState.Idle)
-            throw error
+            // 自己没被取消，说明只是这次检查作废了
+            currentCoroutineContext().ensureActive()
+            null
         } catch (error: Exception) {
             publish(failure(error, null, null))
-            null
         }
+    }
+
+    private suspend fun request(channel: AppUpdateChannel): AppUpdateCheckResult = supervisorScope {
+        val request = async { resolve(channel) }
+        checkRequest = request
+        request.await()
     }
 
     private fun describe(result: AppUpdateCheckResult): String = when (result) {
@@ -321,12 +425,13 @@ internal class AppUpdateManager(
             is IOException -> AppUpdateError.Network
             // 系统安装器等平台异常不应让应用崩溃，统一作为未知错误展示
             else -> AppUpdateError.Unknown
-        }
+        }.refine(error, network.isConnected())
         return AppUpdateState.Failed(kind, candidate, apk, error.message)
     }
 
     companion object {
         private const val TAG = "AppUpdate"
+        private val CONNECTION_ERRORS = setOf(AppUpdateError.Offline, AppUpdateError.Network, AppUpdateError.ProxyUnreachable)
 
         @Volatile
         private var instance: AppUpdateManager? = null
@@ -340,16 +445,22 @@ internal class AppUpdateManager(
             val repository = AppContainer.settingsRepo
             val client = AppContainer.sharedOkHttpClient
             val userAgent = "NeriPlayer/${BuildConfig.VERSION_NAME} (+https://github.com/${GitHubAppUpdateSource.DEFAULT_REPOSITORY})"
-            val downloader = AppUpdateDownloader(client, File(context.cacheDir, "app-update"), userAgent)
             val schema = AutoSettingsSchema.appUpdate
             val preferences = combine(
                 repository.settingFlow(schema.updateCheckEnabled),
                 repository.settingFlow(schema.updateChannel).map(AppUpdateChannel::fromStorage),
                 repository.settingFlow(schema.deltaUpdateEnabled),
+                combine(
+                    repository.settingFlow(schema.gitHubProxyEnabled),
+                    repository.settingFlow(schema.gitHubProxyAddress),
+                    ::GitHubProxyPreference
+                ),
                 ::AppUpdatePreferences
             )
+            val access = GitHubAccess { preferences.first().proxy.proxies }
+            val downloader = AppUpdateDownloader(client, File(context.cacheDir, "app-update"), userAgent, access = access)
             val inspector = InstalledApkInspector(context)
-            val gitHub = GitHubAppUpdateSource(client, userAgent)
+            val gitHub = GitHubAppUpdateSource(client, userAgent, access = access)
             return AppUpdateManager(
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 preferences = preferences,
@@ -360,6 +471,7 @@ internal class AppUpdateManager(
                 packages = downloader,
                 installer = AppUpdateInstaller(context),
                 localBuild = LocalBuild(BuildConfig.BUILD_UUID, BuildConfig.BUILD_TIMESTAMP, BuildConfig.VERSION_NAME),
+                network = DeviceUpdateNetwork(context),
                 clearStaleDownloads = downloader::clearStale
             )
         }

@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">백그라운드에서 계속</string>
     <string name="onboarding_update_title">업데이트 자동 확인</string>
     <string name="onboarding_update_desc">실행 시 GitHub에서 새 정식 버전을 확인합니다. 나중에 변경할 수 있습니다.</string>
+    <string name="app_update_error_proxy_unreachable">GitHub와 프록시 모두 응답하지 않습니다. 나중에 다시 시도하거나 프록시 주소를 바꾸세요.</string>
+    <string name="app_update_error_offline">인터넷에 연결되어 있지 않습니다</string>
+    <string name="app_update_error_clock">보안 연결에 실패했습니다. 기기의 날짜와 시간을 확인하세요.</string>
+    <string name="app_update_action_use_proxy">GitHub 프록시 사용</string>
+    <string name="github_proxy_consent_title">GitHub 프록시를 사용할까요?</string>
+    <string name="github_proxy_consent_use">이 네트워크에서 GitHub에 연결할 수 없으면 프록시로 업데이트를 받을 수 있습니다. 앱 업데이트를 확인하고 다운로드할 때만 사용합니다.</string>
+    <string name="github_proxy_consent_third_party">프록시는 NeriPlayer가 아닌 제3자가 운영합니다: %1$s. IP 주소와 다운로드하는 파일을 볼 수 있습니다.</string>
+    <string name="github_proxy_consent_signature">Android는 현재 앱과 서명이 같은 업데이트만 설치합니다.</string>
+    <string name="github_proxy_consent_confirm">켜기</string>
+    <string name="github_proxy_address_automatic">자동</string>
+    <string name="github_proxy_address_custom">직접 입력</string>
+    <string name="github_proxy_address_hint">GitHub 링크 앞에 붙는 주소입니다. 예: %1$s. https 주소만 쓸 수 있습니다.</string>
 </resources>

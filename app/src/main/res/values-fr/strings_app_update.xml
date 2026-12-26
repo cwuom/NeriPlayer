@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">Continuer en arrière-plan</string>
     <string name="onboarding_update_title">Recherche auto des mises à jour</string>
     <string name="onboarding_update_desc">Vérifie les versions stables sur GitHub au lancement. Modifiable plus tard.</string>
+    <string name="app_update_error_proxy_unreachable">Ni GitHub ni le proxy ne répondent. Réessayez plus tard ou changez l\'adresse du proxy.</string>
+    <string name="app_update_error_offline">Pas de connexion Internet</string>
+    <string name="app_update_error_clock">La connexion sécurisée a échoué. Vérifiez la date et l\'heure de l\'appareil.</string>
+    <string name="app_update_action_use_proxy">Utiliser un proxy GitHub</string>
+    <string name="github_proxy_consent_title">Utiliser un proxy GitHub ?</string>
+    <string name="github_proxy_consent_use">Si ce réseau n\'atteint pas GitHub, un proxy peut récupérer les mises à jour. Il sert uniquement à chercher et télécharger les mises à jour de l\'application.</string>
+    <string name="github_proxy_consent_third_party">Les proxys sont gérés par des tiers, pas par NeriPlayer : %1$s. Ils peuvent voir votre adresse IP et les fichiers téléchargés.</string>
+    <string name="github_proxy_consent_signature">Android n\'installe que les mises à jour signées avec la même clé que l\'application actuelle.</string>
+    <string name="github_proxy_consent_confirm">Activer</string>
+    <string name="github_proxy_address_automatic">Automatique</string>
+    <string name="github_proxy_address_custom">Personnalisé</string>
+    <string name="github_proxy_address_hint">Elle est ajoutée devant les liens GitHub, par exemple %1$s. Elle doit utiliser https.</string>
 </resources>

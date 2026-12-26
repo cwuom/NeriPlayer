@@ -37,13 +37,14 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.update.AppUpdateNotes
 import moe.ouom.neriplayer.core.update.AppUpdateNotesMarkdown
+import moe.ouom.neriplayer.core.update.withoutLinks
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.role
 
 /** 先给出摘要和未列出的条数，完整日志按需展开并按 Markdown 原样渲染，长日志不会把操作按钮挤出屏幕 */
 @Composable
-internal fun AppUpdateReleaseNotes(notes: String) {
+internal fun AppUpdateReleaseNotes(notes: String, showsLinks: Boolean = true) {
     val sections = remember(notes) { AppUpdateNotes.parse(notes) }
     val summary = remember(sections) { AppUpdateNotes.summarize(sections) }
     if (sections.isEmpty()) return
@@ -75,7 +76,9 @@ internal fun AppUpdateReleaseNotes(notes: String) {
             exit = fadeOut() + shrinkVertically()
         ) {
             // 只在展开后解析，收起时不为完整日志付出解析和组合开销
-            val blocks = remember(notes) { AppUpdateNotesMarkdown.parse(notes) }
+            val blocks = remember(notes, showsLinks) {
+                AppUpdateNotesMarkdown.parse(notes).let { if (showsLinks) it else it.withoutLinks() }
+            }
             AppUpdateMarkdownNotes(blocks)
         }
         Row(
