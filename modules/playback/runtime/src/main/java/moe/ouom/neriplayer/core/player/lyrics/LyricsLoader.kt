@@ -119,7 +119,8 @@ internal class LyricsLoader(
             editableLyricsMatcher = editableLyricsMatcher(),
             preferWordTimedLyrics = playerPreferences.lyricSource.preferWordTimedLyrics,
             defaultLyricSource = playerPreferences.lyricSource.defaultLyricSource,
-            amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled
+            amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled,
+            original = { readOriginal(song, playerPreferences.lyricSource.defaultLyricSource) }
         ).changedByMods(modAudio(), song, ModLyricKind.Romanization)
     }
 
@@ -133,7 +134,24 @@ internal class LyricsLoader(
         }
         if (isLanTemporaryServerSong(song)) return emptyList()
         val startedAtMs = System.currentTimeMillis()
-        return PlayerLyricsProvider.getLyrics(
+        val source = if (skipPreferredSource) {
+            LyricSourcePreference.Automatic
+        } else {
+            playerPreferences.lyricSource.defaultLyricSource
+        }
+        return readOriginal(song, source).changedByMods(modAudio(), song, ModLyricKind.Original).also { lines ->
+            NPLogger.d(
+                "NERI-PlayerManager",
+                "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +
+                    "defaultSource=${playerPreferences.lyricSource.defaultLyricSource}, skipPreferred=$skipPreferredSource, " +
+                    "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
+            )
+        }
+    }
+
+    /** 模组改动之前的原文 */
+    private suspend fun readOriginal(song: SongItem, source: LyricSourcePreference): List<LyricEntry> =
+        PlayerLyricsProvider.getLyrics(
             song = song,
             application = engine.application,
             neteaseClient = neteaseClient(),
@@ -144,11 +162,7 @@ internal class LyricsLoader(
             amllTtmlClient = amllTtmlClient(),
             amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled,
             preferWordTimedLyrics = playerPreferences.lyricSource.preferWordTimedLyrics,
-            defaultLyricSource = if (skipPreferredSource) {
-                LyricSourcePreference.Automatic
-            } else {
-                playerPreferences.lyricSource.defaultLyricSource
-            },
+            defaultLyricSource = source,
             ytMusicLyricsCache = lyricsCaches.youTubeMusic,
             biliSourceTag = PlaybackMediaItemFactory.BILI_SOURCE_TAG,
             biliClient = biliClient(),
@@ -157,15 +171,7 @@ internal class LyricsLoader(
                 preferredLanguage = playerPreferences.lyricSource.biliCcSubtitleLanguage,
                 aiSubtitleAllowed = playerPreferences.lyricSource.biliCcSubtitleAiOnlyEnabled
             )
-        ).changedByMods(modAudio(), song, ModLyricKind.Original).also { lines ->
-            NPLogger.d(
-                "NERI-PlayerManager",
-                "lyrics loaded: id=${song.id}, song=${song.name}, lines=${lines.size}, " +
-                    "defaultSource=${playerPreferences.lyricSource.defaultLyricSource}, skipPreferred=$skipPreferredSource, " +
-                    "elapsedMs=${System.currentTimeMillis() - startedAtMs}"
-            )
-        }
-    }
+        )
 
     suspend fun getPreferredLyricSourceResult(
         song: SongItem,

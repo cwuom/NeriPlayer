@@ -105,8 +105,11 @@ class NowPlayingLyricsFastStageTest {
         val local = stages.readFast(request(edited.copy(matchedLyric = "[00:01.00]青い空"))).state
         assertEquals(listOf("aoi sora" to 1000L), local.phoneticLyrics.map { it.text to it.startTimeMs })
         val server = edited.copy(channelId = "subsonic", mediaUri = "neri-server://server/song/id", localFileName = null)
-        val cached = stages.readFast(request(server)).state
-        assertEquals(listOf("aoi sora" to 3000L), cached.phoneticLyrics.map { it.text to it.startTimeMs })
+        val unedited = server.copy(lyricSyncEdited = null, matchedRomanizedLyric = null, originalRomanizedLyric = "aoi sora")
+        for (song in listOf(server, unedited)) {
+            val cached = stages.readFast(request(song)).state
+            assertEquals(listOf("aoi sora" to 3000L), cached.phoneticLyrics.map { it.text to it.startTimeMs })
+        }
     }
 
     @Test

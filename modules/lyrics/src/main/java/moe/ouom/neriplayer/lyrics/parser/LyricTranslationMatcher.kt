@@ -151,6 +151,8 @@ private fun decideTranslationForLine(
     translation: LyricEntry,
     toleranceMs: Long
 ): TranslationLineDecision {
+    // 和下一行同时开始的属于下一行, 两行重叠时前一行不能先拿走
+    if (translation.startTimeMs == nextLine?.startTimeMs) return TranslationLineDecision.Stop
     val currentDistanceMs = calculateStartDistanceToLineMs(
         timestampMs = translation.startTimeMs,
         lineStartMs = line.startTimeMs,

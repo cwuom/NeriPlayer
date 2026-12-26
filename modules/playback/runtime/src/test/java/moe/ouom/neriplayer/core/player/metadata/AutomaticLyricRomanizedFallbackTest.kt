@@ -111,6 +111,17 @@ class AutomaticLyricRomanizedFallbackTest {
         }
     }
 
+    @Test
+    fun `stored romanization without timestamps follows the original even when it was never edited`() = runTest {
+        val fixture = Fixture(40_006L)
+        fixture.withDownloads {
+            val original = listOf(LyricEntry("青い空", 3_000L, 5_000L))
+            for (stored in listOf(fixture.song.copy(originalRomanizedLyric = "aoi sora"), fixture.song.copy(matchedRomanizedLyric = "aoi sora"))) {
+                assertEquals(listOf(LyricEntry("aoi sora", 3_000L, 5_000L)), fixture.romanized(stored, original = original))
+            }
+        }
+    }
+
     private class Fixture(
         id: Long,
         embeddedRomanization: String? = "Halo Waludo"
@@ -169,9 +180,10 @@ class AutomaticLyricRomanizedFallbackTest {
                 biliClient,
                 BiliSubtitleLyricsOptions())
 
-        suspend fun romanized(song: SongItem = this.song, preferWordTimed: Boolean = true): List<LyricEntry> =
+        suspend fun romanized(song: SongItem = this.song, preferWordTimed: Boolean = true,
+            original: List<LyricEntry> = emptyList()): List<LyricEntry> =
             PlayerLyricsProvider.getRomanizedLyrics(song, application, netease, cache, matcher, preferWordTimed,
-                LyricSourcePreference.Automatic)
+                LyricSourcePreference.Automatic) { original }
 
         suspend fun withDownloads(block: suspend () -> Unit) {
             val previous = PlayerDependencies.replaceForTest(null)

@@ -261,7 +261,7 @@ class PlayerLyricsProviderTest {
                 dependencies.netease, dependencies.neteaseCache, dependencies.matcher, true,
                 LyricSourcePreference.Kugou, dependencies.youtubeCache, "bili", dependencies.biliClient, BiliSubtitleLyricsOptions())
             val romanized = PlayerLyricsProvider.getRomanizedLyrics(base.copy(matchedRomanizedLyric = text), dependencies.application,
-                dependencies.netease, dependencies.neteaseCache, dependencies.matcher, true, LyricSourcePreference.Kugou)
+                dependencies.netease, dependencies.neteaseCache, dependencies.matcher, true, LyricSourcePreference.Kugou) { throw AssertionError("timed text needs no original") }
             val expected = if (text.isEmpty()) emptyList() else listOf("user")
             assertEquals(expected, original.map { it.text })
             assertEquals(expected, translated.map { it.text })
@@ -341,19 +341,32 @@ class PlayerLyricsProviderTest {
     }
 
     @Test
-    fun `confirmed romanization without timestamps follows the confirmed original`() {
+    fun `confirmed romanization without timestamps follows the original in use`() = runTest {
         val edited = SongItem(2, "Signal", "Artist", "__local_files__", 0, 60_000, null, lyricSyncEdited = true,
-            matchedLyric = "[00:01.00]青い空\n[00:05.00]小さな夢", matchedRomanizedLyric = "aoi sora\nchiisana yume")
-        fun read(song: SongItem) = PlayerLyricsProvider.confirmedRomanizedLyrics(song)?.map { it.text to it.startTimeMs }
+            matchedRomanizedLyric = "aoi sora\nchiisana yume")
+        val lines = listOf(LyricEntry("青い空", 1_000L, 5_000L), LyricEntry("小さな夢", 5_000L, 9_000L))
+        suspend fun read(song: SongItem, original: List<LyricEntry> = lines) =
+            PlayerLyricsProvider.confirmedRomanizedLyrics(song) { original }?.map { it.text to it.startTimeMs }
         assertEquals(listOf("aoi sora" to 1_000L, "chiisana yume" to 5_000L), read(edited))
         assertEquals(listOf("aoi" to 2_000L), read(edited.copy(matchedRomanizedLyric = "[00:02.00]aoi")))
-        for (silent in listOf(edited.copy(matchedRomanizedLyric = ""), edited.copy(matchedLyric = null))) {
-            assertEquals(emptyList<Pair<String, Long>>(), read(silent))
-        }
-        val collapsed = listOf("aoi", "sora", "yume").joinToString("\n") { "[00:01.00]$it" }
-        assertEquals(emptyList<Pair<String, Long>>(), read(edited.copy(durationMs = 0, matchedRomanizedLyric = collapsed)))
-        assertEquals(2, read(edited.copy(durationMs = 0))?.size)
+        val none = emptyList<Pair<String, Long>>()
+        assertEquals(none, read(edited.copy(matchedRomanizedLyric = "")))
+        assertEquals(none, read(edited, original = emptyList()))
         for (unset in listOf(edited.copy(matchedRomanizedLyric = null), edited.copy(lyricSyncEdited = false))) assertNull(read(unset))
+    }
+
+    @Test
+    fun `romanization whose own times are refused is not shown another way`() = runTest {
+        val edited = SongItem(2, "Signal", "Artist", "__local_files__", 0, 0, null, lyricSyncEdited = true)
+        val lines = List(3) { LyricEntry("青い空", it * 1_000L, it * 1_000L + 900L) }
+        val words = listOf("aoi", "sora", "yume")
+        for (text in listOf(words.joinToString("\n") { "[00:01.00]$it" }, words.joinToString("\n") { "$it[00:01.00]" },
+            words.joinToString("\n") { "[0, 1000](0,1000,0)$it" })) {
+            assertEquals(text, emptyList<LyricEntry>(), PlayerLyricsProvider.confirmedRomanizedLyrics(edited.copy(matchedRomanizedLyric = text)) { lines })
+        }
+        val sameTime = List(3) { LyricEntry("あ", 1_000L, 2_000L) } + List(4) { LyricEntry("きみのこえ", 9_000L + it, 9_001L + it) }
+        val untimed = edited.copy(matchedRomanizedLyric = "a\na\na")
+        assertEquals(emptyList<LyricEntry>(), PlayerLyricsProvider.confirmedRomanizedLyrics(untimed) { sameTime })
     }
 
     @Test

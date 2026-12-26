@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
+import moe.ouom.neriplayer.lyrics.parser.parsePhoneticTimeline
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
@@ -107,6 +108,7 @@ internal class NowPlayingLyricsLoadStages(
             lyrics = cached,
             plainLyrics = cached.flattenWordTimedEntries(),
             // 原文换了，没有时间的音译要重新配一次
+            phoneticLyrics = state.rawPhoneticLyrics?.let { parsePhoneticTimeline(it, cached) }.orEmpty(),
             confirmedLyricsKey = null
         ))
     }

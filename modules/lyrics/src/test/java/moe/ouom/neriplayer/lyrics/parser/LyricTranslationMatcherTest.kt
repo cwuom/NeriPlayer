@@ -427,4 +427,14 @@ class LyricTranslationMatcherTest {
         assertNull(matched[0])
         assertEquals("正文译", matched[1]?.text)
     }
+
+    @Test
+    fun `a line that starts with the next lyric is not taken by the one still being sung`() {
+        val lines = listOf(LyricEntry("ああ", 1_000L, 4_500L), LyricEntry("きみのこえ", 4_000L, 6_000L), LyricEntry("さよなら", 7_000L, 9_000L))
+        val readings = listOf(LyricEntry("kimi no koe", 4_000L, 6_000L), LyricEntry("sayonara", 7_000L, 9_000L))
+
+        val matched = matchTranslationsToLineIndices(lines, readings)
+
+        assertEquals(mapOf(1 to "kimi no koe", 2 to "sayonara"), matched.mapValues { it.value.text })
+    }
 }
