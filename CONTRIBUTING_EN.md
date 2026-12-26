@@ -69,6 +69,7 @@ Environment notes:
 - The Android 16 Robolectric sandbox in `:app` and `:playback:runtime` needs JDK 21.
 - For the full test suite or `verifyModularization`, set the Gradle JDK / `JAVA_HOME` to 21 and keep a Gradle-discoverable JDK 17. Production bytecode still targets 17.
 - Dependency versions are managed in `gradle/libs.versions.toml` and each module's `build.gradle.kts`.
+- Renovate proposes dependency updates. The rules are in `.github/renovate.json5`; the part shared by the three repositories and how to use it are described in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/blob/main/renovate/README.md). When a new dependency has to stay on the same version as another library, say so in the rules.
 - The app keeps resources for 15 languages, via the locale filter in `build-logic`. `values/` is English and Simplified Chinese is in `values-zh/`.
 
 ---

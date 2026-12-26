@@ -18,6 +18,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   pull_request:
     paths-ignore:
       - '**/*.md'
@@ -33,6 +35,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   workflow_dispatch:
 
 permissions:
