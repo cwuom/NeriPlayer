@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.core.download.execution.host.DownloadOperationEntryPoint
@@ -119,82 +120,75 @@ class DownloadExecutionPumpContinuationTest : DownloadExecutionHostTestSupport()
         assertEquals(listOf(1_000L), delays)
     }
 
-    /** 队列选中 [contested] 之后，另一个后台宿主抢先开始下载它 */
-    private fun CoroutineScope.takeOverWhenSelected(
-        host: DefaultDownloadExecutionHost,
-        contested: String,
-        running: CompletableDeferred<Unit>,
-        requests: AtomicInteger = AtomicInteger(),
-        spinning: CompletableDeferred<Unit> = CompletableDeferred()
-    ): CompletableDeferred<DownloadExecutionResult> {
-        val outside = CompletableDeferred<DownloadExecutionResult>()
-        testJournal.afterHostAdmission = { operationId ->
-            if (operationId == contested) {
-                when (requests.incrementAndGet()) {
-                    1 -> {
-                        launch(Dispatchers.IO) { outside.complete(host.execute(context, contested)) }
-                        runBlocking { running.await() }
-                    }
-                    SPINNING_REQUESTS -> spinning.complete(Unit)
-                }
-            }
-        }
-        return outside
+    /** 另一个后台宿主已经占好位置、马上要下载 [operationId]，返回值用来归还这个位置 */
+    private fun DefaultDownloadExecutionHost.holdElsewhere(operationId: String): () -> Unit {
+        val token = requireNotNull(reserveTransferSlot(operationId, attemptId = null, capacity = Int.MAX_VALUE))
+        return { releaseTransferReservation(operationId, token) }
     }
 
+    private fun onRequest(operationId: String, count: Int): CompletableDeferred<Unit> {
+        val reached = CompletableDeferred<Unit>()
+        val requests = AtomicInteger()
+        testJournal.afterHostAdmission = { requested ->
+            if (requested == operationId && requests.incrementAndGet() == count) reached.complete(Unit)
+        }
+        return reached
+    }
+
+    private fun runWithTimeout(block: suspend CoroutineScope.() -> Unit) =
+        runBlocking { withTimeout(TEST_TIMEOUT_MS, block) }
+
     @Test
-    fun `a song another host already downloads does not keep the pump spinning`() = runBlocking {
+    fun `a song another host is about to download does not keep the pump spinning`() = runWithTimeout {
         val (first, second) = queue(2)
         val mayFinish = CompletableDeferred<Unit>()
-        val secondRunning = CompletableDeferred<Unit>()
-        val spinning = CompletableDeferred<Unit>()
         val host = host { _, request ->
-            if (request.operationId == second) secondRunning.complete(Unit)
-            mayFinish.await()
+            if (request.operationId == first) mayFinish.await()
             DownloadExecutionResult.Accepted
         }
-        val outside = takeOverWhenSelected(host, second, secondRunning, spinning = spinning)
+        val giveUp = host.holdElsewhere(second)
+        val spinning = onRequest(second, count = 10)
 
         val pump = async(Dispatchers.IO) { host.pump(context) }
-        val spun = withTimeoutOrNull(SPIN_WATCH_MS) { spinning.await() }
+        val spun = withTimeoutOrNull(WATCH_MS) { spinning.await() }
+        giveUp()
         mayFinish.complete(Unit)
-        pump.await()
 
         assertNull("队列在等待期间反复请求同一首歌", spun)
-        assertEquals(DownloadExecutionResult.Accepted, outside.await())
-        assertEquals("COMPLETED", store.currentState(context, first))
-        assertEquals("COMPLETED", store.currentState(context, second))
+        assertAllDownloaded(host, pump.await(), listOf(first, second))
     }
 
     @Test
-    fun `songs behind a page whose last song was taken by another host still get their turn`() = runBlocking {
+    fun `songs behind a page whose last song another host held still get their turn`() = runWithTimeout {
         val window = resolveDownloadDispatchWindow(PARALLELISM)
         val operations = queue(window + 1)
         val contested = operations[window - 1]
-        val contestedRunning = CompletableDeferred<Unit>()
-        val mayGiveUp = CompletableDeferred<Unit>()
-        val outsideGaveUp = CompletableDeferred<Unit>()
-        val attempts = AtomicInteger()
+        val mayFinishFirst = CompletableDeferred<Unit>()
+        val mayFinish = CompletableDeferred<Unit>()
         val host = host { _, request ->
-            when {
-                request.operationId != contested -> outsideGaveUp.await().let { DownloadExecutionResult.Accepted }
-                attempts.incrementAndGet() == 1 -> {
-                    contestedRunning.complete(Unit)
-                    mayGiveUp.await()
-                    DownloadExecutionResult.Retry
-                }
-                else -> DownloadExecutionResult.Accepted
-            }
+            (if (request.operationId == operations.first()) mayFinishFirst else mayFinish).await()
+            DownloadExecutionResult.Accepted
         }
-        val outside = takeOverWhenSelected(host, contested, contestedRunning)
+        val giveUp = host.holdElsewhere(contested)
+        val refused = onRequest(contested, count = 1)
 
         val pump = async(Dispatchers.IO) { host.pump(context) }
-        contestedRunning.await()
-        delay(SPIN_WATCH_MS)
-        mayGiveUp.complete(Unit)
-        assertEquals(DownloadExecutionResult.Retry, outside.await())
-        outsideGaveUp.complete(Unit)
-        var result = pump.await()
+        mayFinishFirst.complete(Unit)
+        refused.await()
+        delay(WATCH_MS)
+        giveUp()
+        mayFinish.complete(Unit)
+
+        assertAllDownloaded(host, pump.await(), operations)
+    }
+
+    /** 泵说做完了就必须真的做完，没做完时要说还得再来一轮 */
+    private suspend fun assertAllDownloaded(
+        host: DefaultDownloadExecutionHost,
+        firstResult: DownloadExecutionPumpResult,
+        operations: List<String>
+    ) {
+        var result = firstResult
         repeat(3) { if (result != DownloadExecutionPumpResult.Completed) result = host.pump(context) }
 
         assertEquals(DownloadExecutionPumpResult.Completed, result)
@@ -231,7 +225,7 @@ class DownloadExecutionPumpContinuationTest : DownloadExecutionHostTestSupport()
 
     private companion object {
         const val PARALLELISM = 2
-        const val SPINNING_REQUESTS = 10
-        const val SPIN_WATCH_MS = 500L
+        const val WATCH_MS = 500L
+        const val TEST_TIMEOUT_MS = 60_000L
     }
 }

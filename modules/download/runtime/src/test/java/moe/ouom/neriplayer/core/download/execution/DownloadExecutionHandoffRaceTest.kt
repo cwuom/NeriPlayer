@@ -25,6 +25,10 @@ import org.junit.Test
 class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     private val started = mutableListOf<Long?>()
     private var whenStarted: () -> DownloadExecutionResult = { DownloadExecutionResult.Accepted }
+
+    // 交接发生在执行过程里，那里抛出的断言会被当成下载失败，所以记下来最后再比
+    private val expectedHandOvers = mutableListOf<DownloadExecutionSchedule>()
+    private val handOvers = mutableListOf<DownloadExecutionSchedule>()
     private val context = mockContext()
     private val journal = CapacityBoundDownloadExecutionJournal(testJournal, admissionCapacity = 1)
     private val store = DownloadExecutionOperationStore { journal }
@@ -47,6 +51,7 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     fun stopSharedQueue() {
         ForegroundDownloadWorker.cancelAllOwned(context)
         GlobalDownloadManager.taskStore.clearAllTasks()
+        assertEquals(expectedHandOvers, handOvers)
     }
 
     /** 批次先把歌写进数据库，还没有交给后台宿主 */
@@ -69,7 +74,8 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     private fun handOverAgain(attempt: Long) {
         // 正在执行的歌只换成新的 attempt，其余直接交给正在跑的队列
         val running = store.currentState(context, OPERATION) == "RUNNING"
-        assertEquals(if (running) ATTEMPT_RENEWED else HANDED_TO_QUEUE, host.schedule(context, song(attempt)))
+        expectedHandOvers += if (running) ATTEMPT_RENEWED else HANDED_TO_QUEUE
+        handOvers += host.schedule(context, song(attempt))
     }
 
     private fun whenRunning(action: () -> Unit) {
