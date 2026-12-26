@@ -12,7 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertCountIs
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -61,8 +61,8 @@ class ContentMotionTest {
         playing = true
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
-        rule.onAllNodesWithContentDescription("Play").assertCountIs(0)
-        rule.onAllNodesWithContentDescription("Pause").assertCountIs(1)
+        rule.onAllNodesWithContentDescription("Play").assertCountEquals(0)
+        rule.onAllNodesWithContentDescription("Pause").assertCountEquals(1)
     }
 
     /** 同一首歌只是换了张更清楚的图时不该再闪一次 */
@@ -74,12 +74,12 @@ class ContentMotionTest {
         rule.mainClock.advanceTimeByFrame()
         cover = "a" to 2
         repeat(2) { rule.mainClock.advanceTimeByFrame() }
-        rule.onAllNodesWithText("a1").assertCountIs(0)
+        rule.onAllNodesWithText("a1").assertCountEquals(0)
         cover = "b" to 1
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
-        rule.onAllNodesWithText("a2").assertCountIs(1)
-        rule.onAllNodesWithText("b1").assertCountIs(1)
+        rule.onAllNodesWithText("a2").assertCountEquals(1)
+        rule.onAllNodesWithText("b1").assertCountEquals(1)
         rule.mainClock.advanceTimeBy(2_000)
-        rule.onAllNodesWithText("a2").assertCountIs(0)
+        rule.onAllNodesWithText("a2").assertCountEquals(0)
     }
 }

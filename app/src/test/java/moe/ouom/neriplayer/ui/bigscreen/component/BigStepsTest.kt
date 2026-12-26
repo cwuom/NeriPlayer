@@ -63,8 +63,8 @@ class BigStepsTest {
         rule.waitForIdle()
     }
 
-    private fun press(vararg keys: Key) {
-        rule.onRoot().performKeyInput { keys.forEach { pressKey(it) } }
+    private fun press(key: Key) {
+        rule.onRoot().performKeyInput { pressKey(key) }
         settle()
     }
 
@@ -73,7 +73,8 @@ class BigStepsTest {
     fun backReturnsToTheRowThatOpenedTheStep() {
         showPanel()
         rule.onNodeWithTag("use").assertIsFocused()
-        press(Key.DirectionDown, Key.DirectionCenter)
+        press(Key.DirectionDown)
+        press(Key.DirectionCenter)
         rule.onNodeWithTag("network").assertIsFocused()
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         settle()
