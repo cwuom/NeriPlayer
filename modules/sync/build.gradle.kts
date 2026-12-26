@@ -6,6 +6,7 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 
 plugins {
     id("build-logic.android.feature-library")
+    id("build-logic.android.mutation-testing")
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -13,6 +14,19 @@ android {
     namespace = "moe.ouom.neriplayer.data.sync"
     defaultConfig.consumerProguardFiles("consumer-rules.pro")
     defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+}
+
+mutationTesting {
+    targetClasses.set(
+        listOf(
+            "moe.ouom.neriplayer.data.sync.change.*",
+            "moe.ouom.neriplayer.data.sync.identity.*",
+            "moe.ouom.neriplayer.data.sync.merge.*",
+            "moe.ouom.neriplayer.data.sync.playlist.*",
+            "moe.ouom.neriplayer.data.sync.policy.*",
+        )
+    )
+    minimumDetected.set(79)
 }
 
 dependencies {

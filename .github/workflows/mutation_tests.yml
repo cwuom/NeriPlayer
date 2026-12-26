@@ -1,0 +1,71 @@
+name: Mutation tests
+
+# 逐处改动正式代码再跑单元测试，耗时较长，所以每周跑一次；PR 里只有改到它自己的配置时才跑
+on:
+  schedule:
+    - cron: '0 18 * * 6' # 周日 02:00 UTC+8
+  pull_request:
+    paths:
+      - '.github/workflows/mutation_tests.yml'
+      - 'build-logic/convention/src/main/kotlin/*utation*'
+      - 'tools_pub/quality/mutation_report.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mutation:
+    name: ${{ matrix.module }}
+    if: ${{ github.event_name != 'schedule' || github.repository == 'cwuom/NeriPlayer' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { module: ':sync', directory: modules/sync }
+          - { module: ':lyrics', directory: modules/lyrics }
+          - { module: ':playback:logic', directory: modules/playback/logic }
+          - { module: ':download:logic', directory: modules/download/logic }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          submodules: recursive
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Install Android NDK
+        uses: ./.github/actions/android-ndk
+
+      - name: Run mutation tests
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+          python3 -B .github/scripts/retry_on_network_failure.py -- ./gradlew ${{ matrix.module }}:mutationTest --stacktrace
+
+      - name: Show the summary
+        if: always()
+        run: |
+          summary="${{ matrix.directory }}/build/reports/mutation/summary.md"
+          if [ -f "$summary" ]; then cat "$summary" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: mutation-report-${{ strategy.job-index }}
+          path: ${{ matrix.directory }}/build/reports/mutation/**
+          if-no-files-found: ignore
