@@ -44,13 +44,13 @@ internal class GitHubAppUpdateSource(
     private val repository: String = DEFAULT_REPOSITORY,
     private val access: GitHubAccess = GitHubAccess()
 ) : AppUpdateSource, AppUpdateCiRunSource {
-    // 直连被挡时可能一直没有回应，后面还有线路就早点放弃；代理连得上但往往要好几秒才开始返回，最后一条等得最久
+    // 直连被挡时可能一直没有回应，后面还有线路就早点放弃；代理连得上但往往要好几秒才开始返回；刚走通过的和最后一条等得最久
     private val directClient = client.newBuilder().callTimeout(DIRECT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
     private val proxyClient = client.newBuilder().callTimeout(PROXY_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
-    private val lastClient = client.newBuilder().callTimeout(LAST_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    private val patientClient = client.newBuilder().callTimeout(PATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
 
     private fun clientFor(endpoint: GitHubEndpoint): OkHttpClient = when {
-        endpoint.isLast -> lastClient
+        endpoint.isWorthWaiting -> patientClient
         endpoint.isProxied -> proxyClient
         else -> directClient
     }
@@ -120,7 +120,7 @@ internal class GitHubAppUpdateSource(
         val asset = release.asset(AppUpdateFeed.DELTA_MANIFEST_ASSET) ?: return null
         return try {
             withContext(Dispatchers.Default) {
-                withTimeoutOrNull(LAST_TIMEOUT_SECONDS.seconds) { assetJson(asset, DeltaManifest.serializer()) }
+                withTimeoutOrNull(PATIENT_TIMEOUT_SECONDS.seconds) { assetJson(asset, DeltaManifest.serializer()) }
             }
         } catch (error: AppUpdateException) {
             NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${release.tagName}", error)
@@ -215,7 +215,7 @@ internal class GitHubAppUpdateSource(
         private const val MAX_JSON_BYTES = 4 shl 20
         private const val DIRECT_TIMEOUT_SECONDS = 8L
         private const val PROXY_TIMEOUT_SECONDS = 12L
-        private const val LAST_TIMEOUT_SECONDS = 20L
+        private const val PATIENT_TIMEOUT_SECONDS = 20L
         private const val SHA256_PREFIX = "sha256:"
         private const val TAG = "AppUpdate"
     }

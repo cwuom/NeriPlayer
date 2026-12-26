@@ -159,8 +159,10 @@ class AppUpdateDownloaderTest {
 
         // 前半份是错的：接起来校验不过，在同一条线路上从头下载
         ranges.clear()
-        assertArrayEquals(whole, downloadAfterBreak(ByteArray(half), resumed = { rest }).readBytes())
+        val shown = mutableListOf<Long>()
+        assertArrayEquals(whole, downloadAfterBreak(ByteArray(half), resumed = { rest }, shown::add).readBytes())
         assertEquals(listOf(null, range, null), ranges)
+        assertTrue("$shown", 0L in shown.drop(1))
 
         // 服务器认为已经没有内容可续
         ranges.clear()
@@ -251,7 +253,7 @@ class AppUpdateDownloaderTest {
     }
 
     /** 第一个地址声明了完整长度却只发出 [received] 就断开，第二个地址用 [resumed] 回应续传请求 */
-    private suspend fun downloadAfterBreak(received: ByteArray, resumed: () -> MockResponse): File {
+    private suspend fun downloadAfterBreak(received: ByteArray, resumed: () -> MockResponse, onBytes: (Long) -> Unit = {}): File {
         val whole = files.getValue("target.apk")
         files["second"] = whole
         var broken = true
@@ -267,7 +269,7 @@ class AppUpdateDownloaderTest {
             }
         }
         val target = candidate().let { it.copy(apk = it.apk.copy(apiUrl = server.url("/second").toString())) }
-        return downloader().also { it.clearDirectory() }.obtain(target, null, true) {}
+        return downloader().also { it.clearDirectory() }.obtain(target, null, true) { onBytes(it.completedBytes) }
     }
 
     private fun downloader(vararg proxies: GitHubProxy) =

@@ -13,13 +13,13 @@ import okhttp3.Response
 
 /**
  * 同一份 GitHub 内容的一个可用地址。[throughApi] 是接口提供的文件地址，会直接跳到下载服务器，
- * 不经过 github.com；[isLast] 表示后面没有别的线路，可以多等一会儿
+ * 不经过 github.com；[isWorthWaiting] 表示刚走通过，或者后面没有别的线路，可以多等一会儿
  */
 internal data class GitHubEndpoint(
     val url: HttpUrl,
     val proxy: GitHubProxy? = null,
     val throughApi: Boolean = false,
-    val isLast: Boolean = false
+    val isWorthWaiting: Boolean = false
 ) {
     val isProxied: Boolean get() = proxy != null
 
@@ -47,8 +47,11 @@ internal class GitHubAccess(
 
     /** 接口始终先直连：直连拿到的文件摘要可以核对代理给的内容 */
     suspend fun <T> api(url: HttpUrl, request: suspend (GitHubEndpoint) -> T): T {
-        val relayed = proxies().filter { it.servesApi }.map { GitHubEndpoint(it.wrap(url), it) }
-        return firstWorking(listOf(GitHubEndpoint(url)) + relayed, trustsMissing = true, request)
+        val relayed = proxies().map { GitHubEndpoint(it.wrap(url), it) }
+        return firstWorking(listOf(GitHubEndpoint(url)) + relayed, trustsMissing = true) { endpoint ->
+            // 直连接口通不代表直连也能下文件，只记住走通的代理
+            request(endpoint).also { if (endpoint.isProxied) workingHost = endpoint.url.host }
+        }
     }
 
     suspend fun <T> file(url: String, apiUrl: String?, request: suspend (GitHubEndpoint) -> T): T {
@@ -74,7 +77,7 @@ internal class GitHubAccess(
             // 请求期间用户可能已经关掉或换掉了代理
             if (endpoint.proxy != null && endpoint.proxy !in proxies()) return@forEachIndexed
             val error = try {
-                return request(endpoint.copy(isLast = index == endpoints.lastIndex))
+                return request(endpoint.copy(isWorthWaiting = index == endpoints.lastIndex || endpoint.url.host == workingHost))
             } catch (error: AppUpdateException) {
                 error
             } catch (error: IOException) {
@@ -97,9 +100,9 @@ internal class GitHubAccess(
         // 系统时间不对时每条线路都会失败，但先失败的可能是别的原因
         val cause = failures.firstOrNull { it.error.isClockProblem() }?.error ?: failures.first().error
         if (relayed.isEmpty()) return cause
-        val missing = relayed.filter { it.error.error == AppUpdateError.NoRelease }
-        if (missing.isNotEmpty() && (trustsMissing || missing.size == relayed.size)) return missing.first().error
-        return relayed.mostTelling(PROXY_ANSWERS) ?: AppUpdateException(AppUpdateError.ProxyUnreachable, cause.message, cause)
+        val isMissing = trustsMissing || relayed.all { it.error.error == AppUpdateError.NoRelease }
+        val answers = if (isMissing) PROXY_ANSWERS + AppUpdateError.NoRelease else PROXY_ANSWERS
+        return relayed.mostTelling(answers) ?: AppUpdateException(AppUpdateError.ProxyUnreachable, cause.message, cause)
     }
 
     private fun List<Failure>.mostTelling(answers: List<AppUpdateError>): AppUpdateException? =

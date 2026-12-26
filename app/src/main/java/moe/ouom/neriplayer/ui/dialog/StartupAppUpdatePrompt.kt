@@ -8,7 +8,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -89,6 +88,18 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         if (offerEnded) offer = null else if (offer != null && found != null) offer = found
     }
 
+    suspend fun recheck() {
+        val check = manager.recheckForStartupPrompt()
+        offer = check.candidate
+        // 用户刚刚同意开启代理，仍然不通时要告诉一声
+        val error = check.error ?: return
+        AppFeedback.showWithAction(
+            context = context,
+            message = context.getString(error.messageRes()),
+            actionLabel = context.getString(R.string.app_update_action_retry)
+        ) { recheck() }
+    }
+
     AppUpdateConfirmationEffect(
         confirmation = confirmation,
         isResumed = isResumed,
@@ -106,14 +117,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
                 offeringProxy = false
                 scope.launch {
                     settings.set(proxySetting, true)
-                    if (offer == null) {
-                        val check = manager.recheckForStartupPrompt()
-                        offer = check.candidate
-                        // 用户刚刚同意开启代理，仍然不通时要告诉一声
-                        check.error?.let { AppFeedback.show(context, context.getString(it.messageRes()), SnackbarDuration.Long) }
-                    } else {
-                        manager.retryFailed()
-                    }
+                    if (offer == null) recheck() else manager.retryFailed()
                 }
             },
             onDismiss = { offeringProxy = false }

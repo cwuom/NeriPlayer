@@ -15,7 +15,7 @@ import org.junit.Test
 
 class GitHubAccessTest {
     private val first = GitHubProxy("https://first.example/".toHttpUrl())
-    private val filesOnly = GitHubProxy("https://files.example/".toHttpUrl(), servesApi = false)
+    private val second = GitHubProxy("https://second.example/".toHttpUrl())
     private var proxies = emptyList<GitHubProxy>()
     private val access = GitHubAccess { proxies }
     private val tried = mutableListOf<GitHubEndpoint>()
@@ -25,7 +25,7 @@ class GitHubAccessTest {
         assertError(AppUpdateError.Network) { file { throw IOException("reset") } }
 
         assertEquals(listOf("github.com", "api.github.com"), hosts())
-        assertEquals(listOf(false, true), tried.map { it.isLast })
+        assertEquals(listOf(false, true), tried.map { it.isWorthWaiting })
         assertFalse(tried[0].throughApi)
         assertTrue(tried[1].throughApi)
         assertEquals("application/octet-stream", tried[1].request("test").build().header("Accept"))
@@ -33,24 +33,24 @@ class GitHubAccessTest {
 
     @Test
     fun `files try the proxies first and the api asks GitHub first`() = runTest {
-        proxies = listOf(first, filesOnly)
+        proxies = listOf(first, second)
 
         assertError(AppUpdateError.ProxyUnreachable) { file { throw IOException("reset") } }
-        assertEquals(listOf("first.example", "files.example", "github.com", "api.github.com"), hosts())
+        assertEquals(listOf("first.example", "second.example", "github.com", "api.github.com"), hosts())
 
         tried.clear()
         assertError(AppUpdateError.ProxyUnreachable) {
             access.api(API.toHttpUrl()) { tried += it; throw IOException("reset") }
         }
-        assertEquals(listOf("api.github.com", "first.example"), hosts())
+        assertEquals(listOf("api.github.com", "first.example", "second.example"), hosts())
     }
 
     @Test
     fun `too many requests is not reported as an unreachable proxy`() = runTest {
-        proxies = listOf(first, filesOnly)
+        proxies = listOf(first, second)
         val limited = AppUpdateException(AppUpdateError.RateLimited)
         assertError(AppUpdateError.RateLimited) { file { throw if (it.throughApi) limited else IOException("reset") } }
-        assertError(AppUpdateError.RateLimited) { file { throw if (it.proxy == filesOnly) limited else IOException("reset") } }
+        assertError(AppUpdateError.RateLimited) { file { throw if (it.proxy == second) limited else IOException("reset") } }
         // 网页地址先给出错误内容，接口再限流：该说的是限流，不看先后
         assertError(AppUpdateError.RateLimited) {
             file { throw if (it.throughApi) limited else AppUpdateException(AppUpdateError.Verification) }
@@ -130,7 +130,7 @@ class GitHubAccessTest {
 
     @Test
     fun `one proxy not finding a file does not mean it was removed`() = runTest {
-        proxies = listOf(first, filesOnly)
+        proxies = listOf(first, second)
         assertError(AppUpdateError.ProxyUnreachable) {
             file { if (it.proxy == first) throw AppUpdateException(AppUpdateError.NoRelease) else throw IOException("reset") }
         }
@@ -138,7 +138,7 @@ class GitHubAccessTest {
 
     @Test
     fun `a proxy without the release is asked about like GitHub, the next one still gets a chance`() = runTest {
-        proxies = listOf(first, GitHubProxy("https://second.example/".toHttpUrl()))
+        proxies = listOf(first, second)
         val missing = AppUpdateException(AppUpdateError.NoRelease)
         val found = access.api(API.toHttpUrl()) {
             when (it.url.host) {
@@ -151,11 +151,31 @@ class GitHubAccessTest {
         assertError(AppUpdateError.NoRelease) {
             access.api(API.toHttpUrl()) { throw if (it.proxy == first) missing else IOException("reset") }
         }
+        // 限流的那条线路可能只是暂时答不上来，不能说成没有版本
+        val limited = AppUpdateException(AppUpdateError.RateLimited)
+        assertError(AppUpdateError.RateLimited) {
+            access.api(API.toHttpUrl()) { throw if (it.proxy == first) missing else if (it.proxy == second) limited else IOException("reset") }
+        }
+    }
+
+    @Test
+    fun `a proxy that answered the api is not made to wait behind a dead one`() = runTest {
+        proxies = listOf(first, second)
+        access.api(API.toHttpUrl()) { if (it.proxy == second) "release" else throw IOException("reset") }
+
+        assertEquals("metadata", file { "metadata" })
+        assertEquals(listOf("second.example"), hosts())
+        assertTrue(tried.single().isWorthWaiting)
+
+        // 直连接口能通不代表直连能下文件，文件仍先走代理
+        val fresh = GitHubAccess { proxies }
+        fresh.api(API.toHttpUrl()) { "release" }
+        assertEquals("first.example", fresh.file(FILE, ASSET) { it.url.host })
     }
 
     @Test
     fun `a proxy turned off meanwhile is not used any more`() = runTest {
-        proxies = listOf(first, filesOnly)
+        proxies = listOf(first, second)
         assertError(AppUpdateError.ProxyUnreachable) {
             file { proxies = emptyList(); throw IOException("reset") }
         }

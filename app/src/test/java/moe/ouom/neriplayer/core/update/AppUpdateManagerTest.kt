@@ -7,6 +7,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
@@ -645,6 +647,29 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `turning the proxy off also stops the check made at startup`() = runTest {
+        preferences.value = preferences.value.copy(proxy = GitHubProxyPreference(enabled = true))
+        var stopped = false
+        feed = { try { awaitCancellation() } finally { stopped = true } }
+        val manager = manager()
+        val startup = async { manager.checkForStartupPrompt() }
+        testScheduler.advanceUntilIdle()
+
+        preferences.value = preferences.value.copy(proxy = GitHubProxyPreference())
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(stopped)
+        assertEquals(StartupUpdateCheck(), startup.await())
+        assertEquals(0L, memory.lastCheck)
+    }
+
+    @Test
+    fun `a full disk does not lose what the startup check found`() = runTest {
+        memory.fullDisk = true
+        assertEquals(AppUpdateTestFixtures.REMOTE_UUID, manager().checkForStartupPrompt().candidate?.buildUuid)
+    }
+
+    @Test
     fun `turning the proxy on leaves a running check alone`() = runTest {
         val slow = CompletableDeferred<Unit>()
         feed = { slow.await(); AppUpdateTestFixtures.feed() }
@@ -775,7 +800,10 @@ class AppUpdateManagerTest {
 
         override suspend fun lastAutomaticCheckAt(): Long = lastCheck
 
+        var fullDisk = false
+
         override suspend fun setLastAutomaticCheckAt(timestamp: Long) {
+            if (fullDisk) throw IOException("No space left on device")
             lastCheck = timestamp
         }
 

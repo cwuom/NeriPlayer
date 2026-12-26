@@ -168,6 +168,7 @@ internal class AppUpdateDownloader(
         } catch (error: AppUpdateException) {
             if (error.error != AppUpdateError.Verification || received == 0L) throw error
             NPLogger.w(TAG, "续传的文件校验不过，从头下载: ${download.name}, resumedFrom=$received")
+            onBytes(0L)
             fetch(endpoint, download, partial, 0L, onBytes)
         }
     }

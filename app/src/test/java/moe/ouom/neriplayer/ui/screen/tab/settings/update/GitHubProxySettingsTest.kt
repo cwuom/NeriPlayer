@@ -42,7 +42,7 @@ class GitHubProxySettingsTest {
         setContent { GitHubProxyConsentDialog("", onEnable = { calls += "on" }, onDismiss = { calls += "off" }) }
 
         composeRule.onNodeWithText(
-            text(R.string.github_proxy_consent_third_party, "gh-proxy.com, gh-proxy.org, ghproxy.net")
+            text(R.string.github_proxy_consent_third_party, "gh-proxy.com, gh-proxy.org")
         ).assertExists()
         composeRule.onNodeWithText(text(CoreCommonR.string.action_cancel)).performClick()
         composeRule.onNodeWithText(text(R.string.github_proxy_consent_confirm)).performClick()

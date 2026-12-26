@@ -11,6 +11,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -90,6 +93,10 @@ internal class AppUpdateManager(
     val pendingConfirmation: StateFlow<Intent?> = mutableConfirmation.asStateFlow()
 
     private var checkJob: Job? = null
+
+    // 设置页和启动提醒的检查都登记在这里，作废时才能把正在进行的请求一起停掉
+    @Volatile
+    private var checkRequest: Job? = null
     private var downloadJob: Job? = null
     private var offeredFailure: AppUpdateState.Failed? = null
 
@@ -128,6 +135,7 @@ internal class AppUpdateManager(
     fun discardResult() {
         checkGeneration.incrementAndGet()
         checkJob?.cancel()
+        checkRequest?.cancel()
         val current = state.value
         if (!current.isBusy || current is AppUpdateState.Checking) {
             mutableState.value = AppUpdateState.Idle
@@ -158,7 +166,7 @@ internal class AppUpdateManager(
         val outcome = runCheck() ?: return StartupUpdateCheck()
         val failed = outcome as? AppUpdateState.Failed
         // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
-        if (failed?.error !in CONNECTION_ERRORS || network.isConfirmed()) memory.setLastAutomaticCheckAt(now)
+        if (failed?.error !in CONNECTION_ERRORS || network.isConfirmed()) rememberCheckedAt(now)
         return StartupUpdateCheck(
             candidate = outcome.candidate.takeUnlessSkipped(),
             offersProxy = failed != null && isProxyWorthOffering(failed),
@@ -184,8 +192,15 @@ internal class AppUpdateManager(
     suspend fun recheckForStartupPrompt(): StartupUpdateCheck {
         if (state.value.isBusy) return StartupUpdateCheck()
         // 刚才那次没查成；重查途中退出应用的话，下次启动还要再查
-        memory.setLastAutomaticCheckAt(0L)
+        rememberCheckedAt(0L)
         return runStartupCheck()
+    }
+
+    /** 记不下检查时间只会让下次启动多查一次，不能因此丢掉已经查到的结果 */
+    private suspend fun rememberCheckedAt(time: Long) = try {
+        memory.setLastAutomaticCheckAt(time)
+    } catch (error: IOException) {
+        NPLogger.w(TAG, "检查时间没有保存: ${error.message}", error)
     }
 
     private suspend fun AppUpdateCandidate?.takeUnlessSkipped(): AppUpdateCandidate? {
@@ -324,7 +339,7 @@ internal class AppUpdateManager(
             next.takeIf { checkGeneration.get() == generation }?.also { mutableState.value = it }
         publish(AppUpdateState.Checking)
         return try {
-            val result = resolve(settings.channel)
+            val result = request(settings.channel)
             // 请求期间用户换了通道：丢弃旧通道的结果，避免在新通道名下提供旧通道的安装包
             if (preferences.first().channel != settings.channel) {
                 NPLogger.i(TAG, "检查期间更新通道已改变，丢弃结果: channel=${settings.channel}")
@@ -342,10 +357,18 @@ internal class AppUpdateManager(
             )
         } catch (error: CancellationException) {
             publish(AppUpdateState.Idle)
-            throw error
+            // 自己没被取消，说明只是这次检查作废了
+            currentCoroutineContext().ensureActive()
+            null
         } catch (error: Exception) {
             publish(failure(error, null, null))
         }
+    }
+
+    private suspend fun request(channel: AppUpdateChannel): AppUpdateCheckResult = supervisorScope {
+        val request = async { resolve(channel) }
+        checkRequest = request
+        request.await()
     }
 
     private fun describe(result: AppUpdateCheckResult): String = when (result) {

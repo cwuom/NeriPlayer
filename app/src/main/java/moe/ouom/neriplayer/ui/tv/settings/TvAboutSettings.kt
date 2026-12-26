@@ -84,23 +84,24 @@ private fun TvGitHubProxyRow() {
     val title = stringResource(setting.titleRes)
     val explanation = gitHubProxyConsentTexts(address).joinToString("\n\n")
     val confirm = stringResource(AppR.string.github_proxy_consent_confirm)
-    val ask = {
+    // 只有提议时才接着重做失败的那一步；自己来开关的人不一定要马上下载
+    val ask = { retries: Boolean ->
         tv.panels.show(title) {
             TvConfirm(explanation, confirm, tv.panels, Icons.Rounded.Hub) {
                 scope.launch {
                     repository.set(setting, true)
-                    if (manager.state.value.isBlockedFromGitHub) manager.retryFailed()
+                    if (retries && manager.state.value.isBlockedFromGitHub) manager.retryFailed()
                 }
             }
         }
     }
-    GitHubBlockedEffect(manager.state, enabled) { if (manager.claimProxyOffer()) ask() }
+    GitHubBlockedEffect(manager.state, enabled) { if (manager.claimProxyOffer()) ask(true) }
     TvOptionRow(
         title = title,
         summary = stringResource(setting.descriptionRes),
         switched = enabled == true,
         focusKey = setting.key,
-        onClick = { if (enabled == true) scope.launch { repository.set(setting, false) } else ask() }
+        onClick = { if (enabled == true) scope.launch { repository.set(setting, false) } else ask(false) }
     )
 }
 

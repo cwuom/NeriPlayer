@@ -20,17 +20,16 @@ internal data class GitHubProxyPreference(val enabled: Boolean = false, val addr
  * whatever it relays, so what comes through it is checked against digests GitHub gave us directly
  * whenever possible, and Android refuses an update that is not signed with the installed app's key.
  */
-internal data class GitHubProxy(val prefix: HttpUrl, val servesApi: Boolean = true) {
+internal data class GitHubProxy(val prefix: HttpUrl) {
     val host: String get() = prefix.host
 
     fun wrap(url: HttpUrl): HttpUrl = "$prefix$url".toHttpUrl()
 
     companion object {
-        /** 2026-12-26 实测：都能下载发布文件并支持续传；ghproxy.net 不转发接口 */
+        /** 只收录既转发接口又能下完整个安装包、并支持续传的代理；2026-12-26 实测，其余公开代理都只做到一部分 */
         val builtIn = listOf(
             GitHubProxy("https://gh-proxy.com/".toHttpUrl()),
-            GitHubProxy("https://gh-proxy.org/".toHttpUrl()),
-            GitHubProxy("https://ghproxy.net/".toHttpUrl(), servesApi = false)
+            GitHubProxy("https://gh-proxy.org/".toHttpUrl())
         )
 
         private val RELAYED_LINK = Regex("(?<=.)/https?://.*")
