@@ -138,15 +138,32 @@ class AppUpdateDownloaderTest {
     }
 
     @Test
-    fun `without room for both files only the full APK is downloaded`() = runTest {
+    fun `without room for the delta only the full APK is downloaded`() = runTest {
         val apk = files.getValue("target.apk").size
         val patch = download("patch.npdelta")
+        val progress = mutableListOf<AppUpdateProgress>()
 
-        downloader(freeSpace = 64 * MEBIBYTE + apk + 1).obtain(candidate(patch), base(), true) {}
-        downloader().clearDirectory()
-        downloader().obtain(candidate(patch.copy(size = Long.MAX_VALUE)), base(), true) {}
+        downloader(freeSpace = 64 * MEBIBYTE + apk).obtain(candidate(patch), base(), true, progress::add)
+        listOf(300 * MEBIBYTE, Long.MAX_VALUE, 0L).forEach { size ->
+            downloader().clearDirectory()
+            downloader().obtain(candidate(patch.copy(size = size)), base(), true, progress::add)
+        }
 
-        assertEquals(listOf("target.apk", "target.apk"), requested)
+        assertEquals(List(4) { "target.apk" }, requested)
+        assertFalse(progress.any { it.usingDelta })
+        assertEquals(0L, progress.first().completedBytes)
+    }
+
+    @Test
+    fun `a delta that cannot be unpacked for lack of space gives way to the full APK`() = runTest {
+        val patch = download("patch.npdelta")
+        // 两个安装文件放得下，但合成时还要展开旧安装包
+        val free = 64 * MEBIBYTE + patch.size + files.getValue("target.apk").size
+
+        val apk = downloader(freeSpace = free).obtain(candidate(patch), base(), true) {}
+
+        assertArrayEquals(files.getValue("target.apk"), apk.readBytes())
+        assertEquals(listOf("patch.npdelta", "target.apk"), requested)
     }
 
     @Test

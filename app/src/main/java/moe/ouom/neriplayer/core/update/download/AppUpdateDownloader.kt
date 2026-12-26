@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.core.update.delta.ApkDeltaException
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatchFile
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaTarget
@@ -82,7 +83,6 @@ internal class AppUpdateDownloader(
             return@withContext target
         }
         clearDirectory()
-        requireRoomFor(candidate.apk)
         val delta = candidate.delta?.takeIf { hasRoomFor(it.size + candidate.apk.size) }
         if (preferDelta && delta != null && base != null) {
             try {
@@ -100,6 +100,9 @@ internal class AppUpdateDownloader(
                 NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: delta=${delta.name}", error)
             }
         }
+        // 增量更新失败要花一会儿，期间别的下载可能占了空间
+        if (!hasRoomFor(candidate.apk.size)) throw AppUpdateException(AppUpdateError.Storage, "Not enough space for ${candidate.apk.size} bytes")
+        onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, 0L, candidate.apk.size, false))
         download(candidate.apk, target) { done -> onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, done, candidate.apk.size, false)) }
         target
     }
@@ -117,17 +120,11 @@ internal class AppUpdateDownloader(
         directory.listFiles()?.forEach(File::deleteRecursively)
     }
 
-    /** 大小也来自发布信息，经代理取得时可能被改过；下载前就拦住，不能把手机存储写满 */
-    private fun requireRoomFor(apk: AppUpdateDownload) {
-        if (apk.size !in 1..MAX_PACKAGE_BYTES) throw AppUpdateException(AppUpdateError.InvalidMetadata, "Impossible size: ${apk.size}")
-        if (!hasRoomFor(apk.size)) throw AppUpdateException(AppUpdateError.Storage, "Not enough space for ${apk.size} bytes")
-    }
+    private fun hasRoomFor(bytes: Long): Boolean = freeSpace(directory) - SPARE_BYTES >= bytes
 
-    private fun hasRoomFor(bytes: Long): Boolean =
-        bytes in 1..2 * MAX_PACKAGE_BYTES && freeSpace(directory) >= bytes + SPARE_BYTES
-
-    /** 文件名来自发布信息，经代理取得时可能被改过；只接受普通文件名，不能指到更新缓存外面 */
+    /** 文件名和大小来自发布信息，经代理取得时可能被改过；不能指到更新缓存外面，也不能把存储写满 */
     private fun cacheFile(download: AppUpdateDownload): File {
+        if (download.size !in 1..MAX_PACKAGE_BYTES) throw AppUpdateException(AppUpdateError.InvalidMetadata, "Impossible size: ${download.size}")
         if (!PLAIN_FILE_NAME.matches(download.name)) throw AppUpdateException(AppUpdateError.InvalidMetadata, "Unsafe file name")
         return File(directory, download.name)
     }
@@ -143,10 +140,7 @@ internal class AppUpdateDownloader(
         val partial = File(directory, target.name + PARTIAL_SUFFIX)
         try {
             download(delta, patchFile) { done -> onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, done, delta.size, true)) }
-            // 合成的大小由补丁自己写明，要先和发布信息对上
-            if (ApkDeltaPatchFile.read(patchFile).target != ApkDeltaTarget(candidate.apk.size, candidate.apk.sha256)) {
-                throw AppUpdateException(AppUpdateError.Verification, "Patch is for another APK")
-            }
+            requireApplicable(ApkDeltaPatchFile.read(patchFile), candidate.apk)
             val context = currentCoroutineContext()
             patcher.apply(base, patchFile, partial, File(directory, WORK_DIRECTORY)) { fraction ->
                 context.ensureActive()
@@ -162,6 +156,12 @@ internal class AppUpdateDownloader(
             partial.delete()
             File(directory, WORK_DIRECTORY).deleteRecursively()
         }
+    }
+
+    /** 合成要写多少由补丁自己写明，要先和发布信息对上，并且放得下 */
+    private fun requireApplicable(plan: ApkDeltaPatchFile, apk: AppUpdateDownload) {
+        if (plan.target != ApkDeltaTarget(apk.size, apk.sha256)) throw ApkDeltaException("Patch is for another APK")
+        if (!hasRoomFor(plan.expandedBaseSize + apk.size)) throw ApkDeltaException("Not enough space to apply the patch")
     }
 
     private suspend fun download(download: AppUpdateDownload, destination: File, onBytes: (Long) -> Unit) {

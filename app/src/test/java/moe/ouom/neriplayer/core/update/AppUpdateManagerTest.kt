@@ -282,15 +282,20 @@ class AppUpdateManagerTest {
     }
 
     @Test
-    fun `an unpublished package drops the offer so the user checks again`() = runTest {
+    fun `an unpublished package drops the offer so the user checks again`() = assertChecksAgainAfter(AppUpdateError.NoRelease)
+
+    @Test
+    fun `release information that makes no sense is fetched again on retry`() = assertChecksAgainAfter(AppUpdateError.InvalidMetadata)
+
+    private fun assertChecksAgainAfter(error: AppUpdateError) = runTest {
         val manager = availableManager()
-        packages.failure = AppUpdateException(AppUpdateError.NoRelease, "gone")
+        packages.failure = AppUpdateException(error, "gone")
 
         manager.downloadAndInstall()
         testScheduler.advanceUntilIdle()
 
         val failed = manager.state.value as AppUpdateState.Failed
-        assertEquals(AppUpdateError.NoRelease, failed.error)
+        assertEquals(error, failed.error)
         assertNull(failed.candidate)
 
         manager.retryFailed()

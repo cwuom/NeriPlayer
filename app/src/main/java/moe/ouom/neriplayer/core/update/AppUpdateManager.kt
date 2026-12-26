@@ -262,8 +262,8 @@ internal class AppUpdateManager(
             } catch (error: Exception) {
                 ensureActive()
                 // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
-                // 资源已下架或换过通道时丢弃候选版本，让界面引导重新检查
-                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease || !isOnChannelOf(candidate)
+                // 资源已下架、发布信息不对或换过通道时丢弃候选版本，重试会重新检查
+                val stale = (error as? AppUpdateException)?.error in OUTDATED_CANDIDATE || !isOnChannelOf(candidate)
                 mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
             }
         }
@@ -445,6 +445,7 @@ internal class AppUpdateManager(
 
     companion object {
         private const val TAG = "AppUpdate"
+        private val OUTDATED_CANDIDATE = setOf(AppUpdateError.NoRelease, AppUpdateError.InvalidMetadata)
         private val CONNECTION_ERRORS = setOf(AppUpdateError.Offline, AppUpdateError.Network, AppUpdateError.ProxyUnreachable)
 
         @Volatile

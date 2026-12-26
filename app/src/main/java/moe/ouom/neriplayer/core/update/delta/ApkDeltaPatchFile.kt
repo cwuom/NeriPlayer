@@ -39,6 +39,9 @@ internal class ApkDeltaPatchFile private constructor(
     val diffOffset: Long get() = controlOffset + controlLength
     val extraOffset: Long get() = diffOffset + diffLength
 
+    /** 合成时要先把旧安装包展开成临时文件，这是它的大小 */
+    val expandedBaseSize: Long get() = base.size + oldInflate.sumOf { it.uncompressedSize - it.compressedSize }
+
     companion object {
         private val MAGIC = "NPDELTA1".toByteArray(Charsets.US_ASCII)
         private const val FORMAT_VERSION = 1
