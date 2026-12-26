@@ -14,7 +14,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "docs/mod"
 CORE = ROOT / "np-submodule/NeriPlayer-Core"
-LINK = re.compile(rb"(https://github\.com/cwuom/NeriPlayer-Core/(?:blob|tree)/)([^/\s)]+)/([^\s)#]+)")
+COMMIT = re.compile(r"[0-9a-f]{40}")
+LINK = re.compile(rb"(https://github\.com/cwuom/NeriPlayer-Core/(?:blob|tree)/)([^/\s)>]+)/([^\s)#>]+)")
 
 
 def git(core, *arguments):
@@ -25,7 +26,7 @@ def git(core, *arguments):
 
 
 def problem(core, revision, path):
-    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+    if not COMMIT.fullmatch(revision):
         return "is not tied to a commit"
     if git(core, "merge-base", "--is-ancestor", revision, "HEAD").returncode:
         return "uses a commit the submodule does not contain"
@@ -48,10 +49,14 @@ def check(docs=DOCS, core=CORE):
 
 
 def write(docs=DOCS, core=CORE):
-    revision = git(core, "rev-parse", "HEAD").stdout.strip().encode()
+    head = git(core, "rev-parse", "--verify", "HEAD")
+    revision = head.stdout.strip()
+    # 拿不到提交号就不能动文档，写进空的提交号以后连检查也认不出这些链接
+    if head.returncode or not COMMIT.fullmatch(revision):
+        raise SystemExit(f"Cannot read the commit of NeriPlayer-Core: {head.stderr.strip()}")
     for file in sorted(docs.rglob("*.md")):
         old = file.read_bytes()
-        new = LINK.sub(lambda match: match[1] + revision + b"/" + match[3], old)
+        new = LINK.sub(lambda match: match[1] + revision.encode() + b"/" + match[3], old)
         if new != old:
             file.write_bytes(new)
 
