@@ -180,6 +180,21 @@ class ManagedDownloadSnapshotCacheStoreTest {
     }
 
     @Test
+    fun `a startup preview does not replace the saved index`() {
+        val preview = snapshot(audio(), metadata = DownloadedAudioMetadata(stableKey = "stable"))
+            .copy(rootEntriesComplete = false)
+        persisted = "root-a" to snapshot(audio())
+
+        cache.putSnapshot(context, "root-a", preview)
+        scope.testScheduler.advanceUntilIdle()
+
+        assertTrue(persistedKeys.isEmpty())
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
+        assertNull(cache.readSavedSnapshot(context, "root-b"))
+        assertSame(preview, cache.peekSnapshot())
+    }
+
+    @Test
     fun `cover revision ignores unchanged publications and unrelated lyrics`() {
         val audio = audio()
         val lyric = storedEntry("song.lrc")

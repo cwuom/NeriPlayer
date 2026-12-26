@@ -35,6 +35,10 @@ internal interface ManagedDownloadSnapshotPersistenceStore {
     suspend fun clear()
 }
 
+/** 启动时用文件名索引拼出的预览：有歌曲信息，但没有信息文件的大小和修改时间 */
+internal fun DownloadLibrarySnapshot.isNameOnlyPreview(): Boolean =
+    !rootEntriesComplete && metadataEntriesByAudioName.size < metadataByAudioName.size
+
 internal class ManagedDownloadSnapshotCacheStore(
     private val scope: CoroutineScope,
     private val cacheKeyProvider: (Context) -> String,
@@ -138,6 +142,17 @@ internal class ManagedDownloadSnapshotCacheStore(
             return null
         }
         return restorePersisted(appContext, expectedKey = cacheKey)
+    }
+
+    /** 只读出上次存下的索引供比对，不改动当前索引 */
+    fun readSavedSnapshot(context: Context, cacheKey: String): DownloadLibrarySnapshot? {
+        if (Looper.getMainLooper()?.let { it == Looper.myLooper() } == true) return null
+        if (synchronized(snapshotPersistenceLock) { snapshotClearInFlight }) return null
+        return runCatching {
+            runBlocking { persistenceStoreProvider(context.applicationContext).restore(cacheKey)?.second }
+        }.onFailure { error ->
+            NPLogger.w("ManagedDownloadStorage", "读取存下的下载索引失败，改为重读信息文件: ${error.message}", error)
+        }.getOrNull()
     }
 
     fun putSnapshot(
@@ -528,9 +543,10 @@ internal class ManagedDownloadSnapshotCacheStore(
                 snapshotPersistenceIoMutex.withLock {
                     val currentCache = synchronized(snapshotMutationLock) {
                         synchronized(snapshotPersistenceLock) {
+                            // 预览索引随时能重新生成，写进文件会盖掉存下的完整索引
                             snapshotCache
                                 ?.takeIf { it.key == expectedKey }
-                                ?.takeUnless { snapshotClearInFlight }
+                                ?.takeUnless { snapshotClearInFlight || it.snapshot.isNameOnlyPreview() }
                         }
                     } ?: return@withLock
                     persistenceStoreProvider(appContext).persist(

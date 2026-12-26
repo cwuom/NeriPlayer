@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownlo
 import moe.ouom.neriplayer.core.download.storage.operation.rootKeyForResolvedRoot
 import moe.ouom.neriplayer.core.download.storage.recovery.*
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
+import moe.ouom.neriplayer.core.download.storage.snapshot.isNameOnlyPreview
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -35,6 +36,9 @@ internal class ManagedDownloadStorageSnapshotBuilder(
     private val temporaryRoot: ManagedDownloadStorageTemporaryRoot,
     private val snapshotIndex: ManagedDownloadSnapshotIndex
 ) {
+    /** 当前索引还是预览时用来比对的信息，受 [snapshotBuildLock] 保护，发布完整索引后就丢掉 */
+    private var carriedMetadata: Pair<String, SnapshotMetadata>? = null
+
     internal suspend fun buildDownloadLibrarySnapshot(
         context: Context,
         forceRefresh: Boolean = false,
@@ -183,8 +187,10 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             ) || ManagedDownloadTreeNaming.canonicalLookupName(audioName) in
                 pendingAudioLogicalNames
         }
-        val (metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName) =
-            readSnapshotMetadata(context, metadataEntries, cachedSnapshot, forceRefresh)
+        val snapshotMetadata = readSnapshotMetadata(
+            context, metadataEntries, reusableMetadata(context, cacheKey, cachedSnapshot), forceRefresh
+        )
+        val (metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName) = snapshotMetadata
         val coverEntries = if (libraryRefresh.sidecarEntriesComplete) {
             libraryRefresh.coverEntries
         } else {
@@ -241,9 +247,12 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             val publication = snapshotCacheStore.publishSnapshotIfUnchanged(
                 context, cacheKey, snapshot, expectedRevision = captured.revision
             )
+            carriedMetadata = null
             // 并发提交或删除优先于本轮扫描，不能把未发布的旧目录视图交给调用方
             return@synchronized publication.snapshot
         }
+        // 这次的结果不发布，留给紧接着的预热扫描，免得同一批文件又读一遍
+        carriedMetadata = if (cachedSnapshot?.isNameOnlyPreview() == true) cacheKey to snapshotMetadata else null
         return@synchronized snapshot
     }
 
@@ -269,10 +278,26 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         val pendingMetadataByAudioName: Map<String, DownloadedAudioMetadata>
     )
 
+    // 冷启动时当前索引只是预览，看不出信息文件变没变；拿上次存下的来比对，才不会每次启动都重读整库
+    private fun reusableMetadata(
+        context: Context,
+        cacheKey: String,
+        cachedSnapshot: DownloadLibrarySnapshot?
+    ): SnapshotMetadata? {
+        if (cachedSnapshot?.isNameOnlyPreview() == true) {
+            carriedMetadata?.takeIf { it.first == cacheKey }?.let { return it.second }
+            snapshotCacheStore.readSavedSnapshot(context, cacheKey)?.let { return it.toSnapshotMetadata() }
+        }
+        return cachedSnapshot?.toSnapshotMetadata()
+    }
+
+    private fun DownloadLibrarySnapshot.toSnapshotMetadata() =
+        SnapshotMetadata(metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName)
+
     private fun readSnapshotMetadata(
         context: Context,
         metadataEntries: List<StoredEntry>,
-        cachedSnapshot: DownloadLibrarySnapshot?,
+        reusable: SnapshotMetadata?,
         forceRefresh: Boolean
     ): SnapshotMetadata {
         val metadataEntriesByAudioName = metadataEntries
@@ -294,8 +319,8 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         val metadataEntriesToParse = mutableListOf<Pair<String, StoredEntry>>()
         val metadataByAudioName = linkedMapOf<String, DownloadedAudioMetadata>()
         metadataEntriesByAudioName.forEach { (audioName, entry) ->
-            val cachedEntry = cachedSnapshot?.metadataEntriesByAudioName?.get(audioName)
-            val cachedMetadata = cachedSnapshot?.metadataByAudioName?.get(audioName)
+            val cachedEntry = reusable?.entriesByAudioName?.get(audioName)
+            val cachedMetadata = reusable?.metadataByAudioName?.get(audioName)
             if (
                 canReuseCachedDownloadedMetadata(
                     cachedEntry = cachedEntry,
