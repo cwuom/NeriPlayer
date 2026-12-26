@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 
 /** 手机的设置里没有「界面」，只能从调试页换过去，换过去以后设置里也要能换回来 */
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h760dp-port-finger-mdpi")
+@Config(sdk = [35], application = Application::class, qualifiers = "w360dp-h760dp-port-mdpi-finger")
 class DebugInterfaceSectionTest {
     @get:Rule
     val compose = createComposeRule()
