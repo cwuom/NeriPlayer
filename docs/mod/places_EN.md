@@ -13,7 +13,7 @@ All three know which playlist, album, artist or song the user is looking at.
 - [5. What the user sees](#5-what-the-user-sees)
 - [6. Limits](#6-limits)
 
-[quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/quick-notes.js) is a complete example. It keeps a line of text for songs, playlists, albums and artists and shows it when they are opened.
+[quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/quick-notes.js) is a complete example. It keeps a line of text for songs, playlists, albums and artists and shows it when they are opened.
 
 ## 1. Cards
 

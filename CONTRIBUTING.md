@@ -65,7 +65,7 @@
 环境要点：
 
 - 仓库依赖 Git 子模块，克隆时使用 `--recursive`，或执行 `git submodule update --init --recursive`。
-- `np-submodule/NeriPlayer-Core` 里的内容要先在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core) 提 PR，合并后再把子模块移到它的 `main` 上的新提交。本仓库的 PR 不能指向 Core 分支上的提交。
+- `np-submodule/NeriPlayer-Core` 里的内容要先在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core) 提 PR，合并后再把子模块移到它的 `main` 上的新提交。本仓库的 PR 不能指向 Core 分支上的提交。`docs/mod` 链接到的文件有变化时 CI 会提示，运行 `python3 -B docs/mod/tools/core_links.py --write` 更新链接。
 - 构建脚本读取 Git 短提交生成版本名，需要本机安装 Git。
 - `build-logic` 的 Java / Kotlin 编译目标为 17，`ksp-annotations` 与 `ksp-processor` 使用 JDK 17 工具链，请保留 JDK 17。
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。

@@ -20,7 +20,7 @@
 | [接管首页](./home.md) | 把首页换成自己的页面，或者只调整各部分的先后，用户怎样换回去 |
 | [安全说明与安全模板](./security.md) | 权限怎样隔离，怎样写出用户放心安装的模组，发布前的检查清单 |
 | [兼容性](./compatibility.md) | 应用更新后模组为什么不会轻易失效，洛雪音源的支持范围 |
-| [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/assets/mod/neri-mod.d.ts) | 编辑器补全用的类型声明 |
+| [neri-mod.d.ts](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/neri-mod.d.ts) | 编辑器补全用的类型声明 |
 
 ## 第一个模组
 
@@ -61,58 +61,58 @@ neri.menu({
 
 这些文件都可以直接安装，也都在自动测试里逐个运行，应用的改动如果会弄坏其中任何一个，就合并不进去。写新模组时，从最接近的一个改起最省事。
 
-应用自带的模组也是用同一套接口写的，[源码](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/assets/mod/bundled)可以当作进阶的例子：飘雪、落樱、细雨、萤火虫、烟花、孔明灯、极光、星空、封面水波、节日。在手机上点开任意一个的 **源码** 就能看，改坏了可以恢复原版。
+应用自带的模组也是用同一套接口写的，[源码](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/assets/mod/bundled)可以当作进阶的例子：飘雪、落樱、细雨、萤火虫、烟花、孔明灯、极光、星空、封面水波、节日。在手机上点开任意一个的 **源码** 就能看，改坏了可以恢复原版。
 
 **由几个文件组成的。** 写音源、页面和着色器时推荐照着这几个来。下载整个文件夹，压缩成 ZIP 就能装：
 
 | 文件夹 | 演示什么 | 权限 |
 |---|---|---|
-| [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples/archive-shelves) | 能直接用的完整音源，请求、条目、格式各放各的文件，不需要登录 | 音源、联网 |
-| [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples/mood-diary) | 两个页面，包里带着图片，三种语言 | 页面、顶栏和标签、查看播放、保存数据 |
-| [wave-background](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples/wave-background) | 着色器是单独的 `.agsl` 文件，颜色写在 JSON 里 | 动态背景 |
-| [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples/share-words) | 四种语言，加一种只要复制一个文件 | 复制、分享和打开网页 |
-| [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples/favorite-chime) | 收藏歌曲时响一声，包里带着三个小声音 | 查看本地歌单、播放提示音、添加菜单项 |
+| [archive-shelves](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/archive-shelves) | 能直接用的完整音源，请求、条目、格式各放各的文件，不需要登录 | 音源、联网 |
+| [mood-diary](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/mood-diary) | 两个页面，包里带着图片，三种语言 | 页面、顶栏和标签、查看播放、保存数据 |
+| [wave-background](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/wave-background) | 着色器是单独的 `.agsl` 文件，颜色写在 JSON 里 | 动态背景 |
+| [share-words](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/share-words) | 四种语言，加一种只要复制一个文件 | 复制、分享和打开网页 |
+| [favorite-chime](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/favorite-chime) | 收藏歌曲时响一声，包里带着三个小声音 | 查看本地歌单、播放提示音、添加菜单项 |
 
 **只有一个文件的：**
 
 | 文件 | 演示什么 | 权限 |
 |---|---|---|
-| [safe-template.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
-| [platform-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，分类搜索、探索、首页、歌手和专辑、媒体库、改歌单、收藏、评论、分享链接、电台、播放、试听和放不了的提示、自己的音质档位、歌词、设置项 | 音源、联网、账号 |
-| [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/native-platform.js) | 像自带平台一样的音源：自己的音质、试听和放不了的原因、续期、专辑和歌手、标签、首页、收藏、评论、分享链接、电台、账号卡片 | 音源、账号、联网、提示 |
-| [internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
-| [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
-| [lx-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
-| [lyrics-cleaner.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/lyrics-cleaner.js) | 改写歌词 | 修改歌词 |
-| [search-filter.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/search-filter.js) | 过滤和排序搜索结果 | 调整搜索结果 |
-| [smart-queue.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/smart-queue.js) | 决定放不放一首歌，跳过只能试听的，重新安排播放队列 | 决定怎么播放 |
-| [endless-queue.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/endless-queue.js) | 队列放完接着放同一个歌手的歌，流量下降低音质 | 决定怎么播放、查看平台账号 |
-| [car-lyrics.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/car-lyrics.js) | 接蓝牙时在车机和锁屏上显示正在唱的一句 | 修正歌曲信息 |
-| [cover-gestures.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/cover-gestures.js) | 拖动封面切歌，可以选八种过渡；长按封面看大图，双击歌词暂停 | 接管播放页手势、控制播放、添加动效 |
-| [clean-names.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/clean-names.js) | 修正歌名和歌手，改写歌单里显示的名字 | 修正歌曲信息、整理歌单和首页推荐 |
-| [background-tuner.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/background-tuner.js) | 用设置项调整内置动态背景 | 动态背景 |
-| [aurora-background.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/aurora-background.js) | 用自己的着色器画背景 | 动态背景 |
-| [snow-effect.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/snow-effect.js) | 播放页上的飘雪动效 | 动效 |
-| [cover-ripple.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/cover-ripple.js) | 随节拍变形的封面 | 动效 |
-| [spectrum-bars.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/spectrum-bars.js) | 随声音起伏的频谱，不需要运行脚本 | 动效 |
-| [custom-text.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/custom-text.js) | 替换界面文字 | 界面文字 |
-| [birthday.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
-| [playlist-helper.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/playlist-helper.js) | 面板、多选、表单、进度，设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
-| [add-with-undo.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/add-with-undo.js) | 弹窗里放页面的内容块，边选边看；做完以后用提示条给一次撤销的机会 | 菜单、弹窗、页面、提示、查看和修改歌单 |
-| [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
-| [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
-| [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
-| [block-gallery.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/block-gallery.js) | 自由排版、图文混排、图表、卡片和左右滑动放在一页里 | 页面 |
-| [home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/home-order.js) | 晚上调整首页各部分的先后、收起推荐，列出首页有哪些部分 | 接管首页、弹窗 |
-| [quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/quick-notes.js) | 给歌曲、歌单、专辑和歌手写一句话：详情页里的卡片、它们的菜单、播放页的按钮 | 页面、顶栏和标签、菜单、弹窗、保存数据 |
-| [my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/my-home.js) | 接管首页：大图、选项、歌曲、数字、折线图和歌单，再加一个自己的歌单页 | 接管首页、页面、查看收听记录和歌单、控制播放、保存数据 |
-| [theme-by-time.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
-| [gentle-fade.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
-| [haptic-lab.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/haptic-lab.js) | 全部触感放在一页上，调轻重、画曲线、自己拼一段 | 页面、震动 |
-| [beat-haptics.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/beat-haptics.js) | 跟着鼓点震，不长的脚本里用到正在播放的声音和触感 | 读取正在播放的声音、震动 |
-| [play-counter.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
-| [remote-control.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
-| [night-listening.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/night-listening.js) | 声音处理：小声听也能听清，低音、压缩、混响和耳机融合，对比原声 | 处理声音、菜单、提示 |
+| [safe-template.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/safe-template.js) | **安全模板**，新模组从这里开始 | 菜单、提示、保存数据 |
+| [platform-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/platform-source.js) | 完整的音源：网页、表单和扫码登录，自动续期，分类搜索、探索、首页、歌手和专辑、媒体库、改歌单、收藏、评论、分享链接、电台、播放、试听和放不了的提示、自己的音质档位、歌词、设置项 | 音源、联网、账号 |
+| [native-platform.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/native-platform.js) | 像自带平台一样的音源：自己的音质、试听和放不了的原因、续期、专辑和歌手、标签、首页、收藏、评论、分享链接、电台、账号卡片 | 音源、账号、联网、提示 |
+| [internet-archive.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/internet-archive.js) | 可以直接使用的真实音源，不需要登录 | 音源、联网 |
+| [webdav.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/webdav.js) | 自建服务器、局域网、带请求头的播放地址、本地索引，其他平台放不了时顶上 | 音源、账号、联网、局域网、保存数据、决定怎么播放 |
+| [lx-source.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/lx-source.js) | 洛雪自定义源的写法 | 按洛雪规则 |
+| [lyrics-cleaner.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/lyrics-cleaner.js) | 改写歌词 | 修改歌词 |
+| [search-filter.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/search-filter.js) | 过滤和排序搜索结果 | 调整搜索结果 |
+| [smart-queue.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/smart-queue.js) | 决定放不放一首歌，跳过只能试听的，重新安排播放队列 | 决定怎么播放 |
+| [endless-queue.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/endless-queue.js) | 队列放完接着放同一个歌手的歌，流量下降低音质 | 决定怎么播放、查看平台账号 |
+| [car-lyrics.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/car-lyrics.js) | 接蓝牙时在车机和锁屏上显示正在唱的一句 | 修正歌曲信息 |
+| [cover-gestures.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/cover-gestures.js) | 拖动封面切歌，可以选八种过渡；长按封面看大图，双击歌词暂停 | 接管播放页手势、控制播放、添加动效 |
+| [clean-names.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/clean-names.js) | 修正歌名和歌手，改写歌单里显示的名字 | 修正歌曲信息、整理歌单和首页推荐 |
+| [background-tuner.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/background-tuner.js) | 用设置项调整内置动态背景 | 动态背景 |
+| [aurora-background.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/aurora-background.js) | 用自己的着色器画背景 | 动态背景 |
+| [snow-effect.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/snow-effect.js) | 播放页上的飘雪动效 | 动效 |
+| [cover-ripple.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/cover-ripple.js) | 随节拍变形的封面 | 动效 |
+| [spectrum-bars.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/spectrum-bars.js) | 随声音起伏的频谱，不需要运行脚本 | 动效 |
+| [custom-text.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/custom-text.js) | 替换界面文字 | 界面文字 |
+| [birthday.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/birthday.js) | 换图标，按日期生效的外观 | 图标、界面文字 |
+| [playlist-helper.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/playlist-helper.js) | 面板、多选、表单、进度，设置里的按钮，读取和修改播放队列与歌单 | 菜单、弹窗、复制、查看和控制播放、查看和修改歌单 |
+| [add-with-undo.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/add-with-undo.js) | 弹窗里放页面的内容块，边选边看；做完以后用提示条给一次撤销的机会 | 菜单、弹窗、页面、提示、查看和修改歌单 |
+| [playlist-sync.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/playlist-sync.js) | 让本地歌单和平台账号里的歌单保持一样：找同一首歌、先列出会改什么、定时任务 | 查看和修改歌单、查看和修改平台账号、保存数据、弹窗、提示 |
+| [listening-report.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-report.js) | 听歌报告：统计收听记录，把常听的存成歌单，找出下载了却没听过的歌 | 查看收听记录、查看和删除下载的歌、修改歌单、弹窗、提示 |
+| [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-page.js) | 自己的页面、顶栏按钮，用数字、条形图和歌曲列表显示记录 | 页面、顶栏和标签、查看播放、保存数据 |
+| [block-gallery.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/block-gallery.js) | 自由排版、图文混排、图表、卡片和左右滑动放在一页里 | 页面 |
+| [home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/home-order.js) | 晚上调整首页各部分的先后、收起推荐，列出首页有哪些部分 | 接管首页、弹窗 |
+| [quick-notes.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/quick-notes.js) | 给歌曲、歌单、专辑和歌手写一句话：详情页里的卡片、它们的菜单、播放页的按钮 | 页面、顶栏和标签、菜单、弹窗、保存数据 |
+| [my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/my-home.js) | 接管首页：大图、选项、歌曲、数字、折线图和歌单，再加一个自己的歌单页 | 接管首页、页面、查看收听记录和歌单、控制播放、保存数据 |
+| [theme-by-time.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/theme-by-time.js) | 按时间更换主题色 | 主题色 |
+| [gentle-fade.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/gentle-fade.js) | 睡前把音量慢慢调小再暂停，请用户打开权限和选项，震动 | 调整音量、控制播放、震动 |
+| [haptic-lab.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/haptic-lab.js) | 全部触感放在一页上，调轻重、画曲线、自己拼一段 | 页面、震动 |
+| [beat-haptics.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/beat-haptics.js) | 跟着鼓点震，不长的脚本里用到正在播放的声音和触感 | 读取正在播放的声音、震动 |
+| [play-counter.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/play-counter.js) | 播放事件、保存数据、菜单 | 查看播放、保存数据、菜单、提示 |
+| [remote-control.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/remote-control.js) | 开放端口，网页遥控播放，给快捷指令用的接口 | 开放端口、让局域网访问端口、查看和控制播放 |
+| [night-listening.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/night-listening.js) | 声音处理：小声听也能听清，低音、压缩、混响和耳机融合，对比原声 | 处理声音、菜单、提示 |
 
 ## 模组能做什么
 

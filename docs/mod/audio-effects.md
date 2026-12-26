@@ -37,7 +37,7 @@ apply()
 neri.settings.onChange(apply)
 ```
 
-装上以后，正在放的歌马上就变。拖动设置里的滑块，声音平滑地跟着变，没有爆音。完整的例子见 [night-listening.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/night-listening.js)，新建模组时也可以选 **声音效果** 作为起点。
+装上以后，正在放的歌马上就变。拖动设置里的滑块，声音平滑地跟着变，没有爆音。完整的例子见 [night-listening.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/night-listening.js)，新建模组时也可以选 **声音效果** 作为起点。
 
 ## 2. 四个接口
 

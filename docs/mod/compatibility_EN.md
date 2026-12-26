@@ -13,7 +13,7 @@ These are the rules:
 3. **Unknown content is not an error.** The data the app passes to mods will gain new fields. Please ignore the ones you do not know. The app also ignores extra fields that a mod returns.
 4. **An interface change affects only that one place.** Text is replaced by the name of the text, and icons by the name of the position. If a version of the app removes one of them, only that one place stops working.
 5. **Shader variables are provided as declared.** A shader gets the variables it declares, so adding new variables later does not affect old shaders.
-6. **Automated tests guard all this.** The [list of public names](../../modules/mod/src/test/resources/api-level-1.txt) and [all examples](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples) run in the real engine on every code change. A change that breaks them cannot be merged.
+6. **Automated tests guard all this.** The [list of public names](../../modules/mod/src/test/resources/api-level-1.txt) and [all examples](https://github.com/cwuom/NeriPlayer-Core/tree/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples) run in the real engine on every code change. A change that breaks them cannot be merged.
 
 ### What authors can do
 

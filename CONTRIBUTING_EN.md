@@ -65,7 +65,7 @@ Documentation conventions:
 Environment notes:
 
 - The repository uses Git submodules. Clone with `--recursive`, or run `git submodule update --init --recursive`.
-- Changes to `np-submodule/NeriPlayer-Core` start as a pull request in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core). After the merge, move the submodule to the new commit on its `main`. A pull request here must not point to a commit on a Core branch.
+- Changes to `np-submodule/NeriPlayer-Core` start as a pull request in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core). After the merge, move the submodule to the new commit on its `main`. A pull request here must not point to a commit on a Core branch. When a file linked from `docs/mod` has changed, CI says so; run `python3 -B docs/mod/tools/core_links.py --write` to update the links.
 - The build script reads the Git short commit hash for the version name, so Git must be installed.
 - `build-logic` targets Java / Kotlin 17. `ksp-annotations` and `ksp-processor` use JDK 17 toolchains, so keep JDK 17 installed.
 - The Android 16 Robolectric sandbox in `:app` and `:playback:runtime` needs JDK 21.
