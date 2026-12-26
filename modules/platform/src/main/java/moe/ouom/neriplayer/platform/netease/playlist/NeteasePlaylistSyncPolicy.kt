@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.netease.playlist
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.LinkedHashSet
@@ -79,7 +80,8 @@ internal fun buildLocalNeteaseCandidates(songs: List<SongItem>): LocalNeteaseCan
 }
 
 internal fun resolveLocalNeteaseCandidates(songs: List<SongItem>): List<NeteaseResolvedCandidate> {
-    return songs.mapNotNull { song ->
+    // 播客单集不是普通歌曲，不往网易云的歌单和收藏里加
+    return songs.filter { it.neteasePodcastNameOrNull() == null }.mapNotNull { song ->
         resolveNeteaseSongId(song)?.let { neteaseId ->
             NeteaseResolvedCandidate(song = song, neteaseId = neteaseId)
         }
