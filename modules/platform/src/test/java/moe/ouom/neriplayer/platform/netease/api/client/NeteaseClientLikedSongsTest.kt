@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.netease.api.client
 
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.platform.netease.playlist.parseNeteaseLikedPlaylistId
 import okhttp3.CookieJar
@@ -365,35 +366,85 @@ class NeteaseClientLikedSongsTest {
     }
 
     @Test
-    fun `playlist favorites use the subscription endpoints and reject invalid ids before sending`() {
+    fun `saving a playlist asks for a fresh token each time and removing one asks for none`() = runBlocking {
         val requests = mutableListOf<Request>()
-        val session = favoriteSession("""{"code":200}""") { requests += it }
+        var tokens = 0
+        val session = favoriteSession("""{"code":200}""", token = { "token-${++tokens}" }) { requests += it }
 
-        assertThrows(IllegalArgumentException::class.java) { session.setPlaylistSubscribed(0L, true) }
-        assertThrows(IllegalArgumentException::class.java) { session.setPlaylistSubscribed(-1L, false) }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { session.setPlaylistSubscribed(0L, true) } }
+        assertThrows(IllegalArgumentException::class.java) { runBlocking { session.setPlaylistSubscribed(-1L, false) } }
+        assertEquals(0, tokens)
         session.setPlaylistSubscribed(91L, true)
         session.setPlaylistSubscribed(91L, false)
+        session.setPlaylistSubscribed(91L, true)
 
-        assertEquals(
-            listOf("/weapi/playlist/subscribe", "/weapi/playlist/unsubscribe"),
-            requests.map { it.url.encodedPath }
-        )
+        val save = "/weapi/playlist/subscribe"
+        assertEquals(listOf(save, "/weapi/playlist/unsubscribe", save), requests.map { it.url.encodedPath })
+        assertEquals(listOf("token-1", null, "token-2"), requests.map { it.header("X-antiCheatToken") })
         assertTrue(requests.all { it.method == "POST" && it.url.queryParameter("csrf_token") == "csrf-a" })
     }
 
     @Test
-    fun `playlist favorites require a success code and preserve NetEase rejections`() {
-        val session = favoriteSession("""{"code":301,"message":"login required"}""")
-        val error = assertThrows(NeteaseApiException::class.java) { session.setPlaylistSubscribed(91L, true) }
+    fun `playlist favorites leave as the web player without the session's client identity`() = runBlocking {
+        val client = NeteaseClient { "token" }
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+        val account = client.sessionStoreForTest().currentSession()
+        val requests = mutableListOf<Request>()
+        account.setOkHttpClientForTest(account.okHttpClient.newBuilder().addInterceptor { chain ->
+            requests += chain.request()
+            assertSame("the session jar would add os=pc again", CookieJar.NO_COOKIES, chain.cookieJar)
+            assertFalse("the sign-in must not follow a redirect elsewhere", chain.followRedirects)
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"code":200}""".toResponseBody("application/json".toMediaType())).build()
+        }.build())
+        val session = checkNotNull(client.openFavoriteSession())
 
-        assertEquals(301, error.code)
-        assertEquals("login required", error.serverMessage)
-        assertThrows(IOException::class.java) { favoriteSession("{}").setPlaylistSubscribed(91L, false) }
+        session.setPlaylistSubscribed(91L, true)
+        session.setPlaylistSubscribed(91L, false)
+
+        assertEquals("pc", client.getNeteaseRequestCookies()["os"])
+        for (cookies in requests.map { it.header("Cookie").orEmpty().split("; ") }) {
+            assertTrue("MUSIC_U=account-a" in cookies)
+            assertEquals(listOf("os=web"), cookies.filter { it.startsWith("os=") || it.startsWith("appver=") })
+        }
+        assertEquals(2, requests.size)
+    }
+
+    @Test
+    fun `saving a playlist still goes out when no token can be had`() = runBlocking {
+        for (token in listOf<() -> String>({ "" }, { throw IOException("no WebView") })) {
+            val requests = mutableListOf<Request>()
+
+            favoriteSession("""{"code":200}""", token) { requests += it }.setPlaylistSubscribed(91L, true)
+
+            assertEquals("/weapi/playlist/subscribe", requests.single().url.encodedPath)
+            assertNull(requests.single().header("X-antiCheatToken"))
+        }
+    }
+
+    @Test
+    fun `a playlist that is already saved counts as saved but not as removed`() = runBlocking {
+        val session = favoriteSession("""{"code":501}""")
+
+        session.setPlaylistSubscribed(91L, true)
+
+        assertEquals(501, subscriptionRejection(session, subscribed = false).code)
+    }
+
+    @Test
+    fun `playlist favorites require a success code and preserve NetEase rejections`() {
+        val error = subscriptionRejection(favoriteSession("""{"code":405,"message":"too often"}"""), subscribed = true)
+
+        assertEquals(405, error.code)
+        assertEquals("too often", error.serverMessage)
+        assertThrows(IOException::class.java) {
+            runBlocking { favoriteSession("{}").setPlaylistSubscribed(91L, false) }
+        }
     }
 
     @Test
     fun `logout during a subscription invalidates both the response and subsequent requests`() {
-        val client = NeteaseClient { error("Comment token is outside this test") }
+        val client = NeteaseClient { "token" }
         assertNull(client.openFavoriteSession())
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
         var requests = 0
@@ -403,9 +454,25 @@ class NeteaseClientLikedSongsTest {
         }
         val session = checkNotNull(client.openFavoriteSession())
 
-        assertThrows(IllegalStateException::class.java) { session.setPlaylistSubscribed(91L, true) }
-        assertThrows(IllegalStateException::class.java) { session.setPlaylistSubscribed(91L, false) }
+        for (subscribed in listOf(true, false)) {
+            assertThrows(IllegalStateException::class.java) {
+                runBlocking { session.setPlaylistSubscribed(91L, subscribed) }
+            }
+        }
         assertEquals(1, requests)
+    }
+
+    @Test
+    fun `logout while the token is fetched sends nothing`() {
+        var requests = 0
+        lateinit var client: NeteaseClient
+        client = NeteaseClient { client.logout(); "token" }
+        client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
+        interceptSession(client.sessionStoreForTest().currentSession()) { requests++ }
+        val session = checkNotNull(client.openFavoriteSession())
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { session.setPlaylistSubscribed(91L, true) } }
+        assertEquals(0, requests)
     }
 
     @Test
@@ -423,8 +490,15 @@ class NeteaseClientLikedSongsTest {
         assertEquals(listOf("/weapi/playlist/manipulate/tracks"), requests.map { it.url.encodedPath })
     }
 
-    private fun favoriteSession(response: String, onRequest: (Request) -> Unit = {}): NeteaseClient.FavoriteSession {
-        val client = NeteaseClient { error("Comment token is outside this test") }
+    private fun subscriptionRejection(session: NeteaseClient.FavoriteSession, subscribed: Boolean): NeteaseApiException =
+        assertThrows(NeteaseApiException::class.java) { runBlocking { session.setPlaylistSubscribed(91L, subscribed) } }
+
+    private fun favoriteSession(
+        response: String,
+        token: () -> String = { error("Comment token is outside this test") },
+        onRequest: (Request) -> Unit = {}
+    ): NeteaseClient.FavoriteSession {
+        val client = NeteaseClient { token() }
         client.setPersistedCookies(mapOf("MUSIC_U" to "account-a", "__csrf" to "csrf-a"))
         interceptSession(client.sessionStoreForTest().currentSession(), response, onRequest)
         return checkNotNull(client.openFavoriteSession())
