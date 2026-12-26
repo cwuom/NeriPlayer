@@ -36,6 +36,8 @@ class LyricSearchTextTest {
 
         val excerpt = findLyricExcerpt(listOf("夜のｶﾞﾗｽ、ｱｲｼﾃﾙ"), lyricSearchKey("ガラス"))!!
         assertEquals("ｶﾞﾗｽ", excerpt.text.substring(excerpt.start, excerpt.end))
+        val last = findLyricExcerpt(listOf("そのｺﾄﾊﾞを"), lyricSearchKey("コトバ"))!!
+        assertEquals("the mark belongs to the last character", "ｺﾄﾊﾞ", last.text.substring(last.start, last.end))
     }
 
     @Test
@@ -50,6 +52,7 @@ class LyricSearchTextTest {
         assertEquals(4, lyricSearchWeight(lyricSearchKey("ra in")))
         assertEquals(0, lyricSearchWeight(lyricSearchKey("…… !?")))
         assertEquals(4, lyricSearchWeight(lyricSearchKey("사랑")))
+        assertEquals("counted before it is folded", 4, lyricSearchWeight("ｱｲ"))
     }
 
     @Test

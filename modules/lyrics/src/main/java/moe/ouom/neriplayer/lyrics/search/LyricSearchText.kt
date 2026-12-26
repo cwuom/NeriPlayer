@@ -30,7 +30,14 @@ fun findLyricExcerpt(lines: List<String>, key: String): LyricExcerpt? {
     val last = folded.origins[found + key.length - 1]
     val from = text.lastIndexOf('\n', first) + 1
     val to = text.indexOf('\n', last).takeIf { it >= 0 } ?: text.length
-    return LyricExcerpt(text.substring(from, to).replace('\n', ' '), first - from, last - from + 1)
+    return LyricExcerpt(text.substring(from, to).replace('\n', ' '), first - from, endOfCharacter(text, last) - from)
+}
+
+/** 单独写在后面的重音和浊音符号跟着前面的字一起标出来 */
+private fun endOfCharacter(text: String, index: Int): Int {
+    var end = index + 1
+    while (end < text.length && (text[end] in COMBINING_ACCENTS || text[end].isVoicingMark())) end++
+    return end
 }
 
 /** 归一后的 [key]，以及里面每个字在原文里的位置 [origins]。留下的字不会比原文多 */
@@ -100,7 +107,7 @@ private fun Char.withoutAccent(): Char = when (this) {
     else -> Normalizer.normalize(toString(), Normalizer.Form.NFD).first().lowercaseChar()
 }
 
-private fun Char.isWide(): Boolean = this in '가'..'힣' ||
+private fun Char.isWide(): Boolean = this in '가'..'힣' || this in HALF_WIDTH_KANA ||
     characterKind(this).let { it == CharacterKind.HAN || it == CharacterKind.KANA }
 
 private const val FULL_WIDTH_OFFSET = 0xFEE0

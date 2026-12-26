@@ -40,6 +40,11 @@ class LyricSearchLinesTest {
     }
 
     @Test
+    fun `a piece without words is not found by the names in its credits`() {
+        assertEquals(emptyList<List<String>>(), lyricSearchTracks("[00:00.00]作曲 : 某人\n[00:05.00]纯音乐，请欣赏", "作曲：某人\n编曲：某人"))
+    }
+
+    @Test
     fun `missing lyrics give nothing`() {
         assertEquals(emptyList<List<String>>(), lyricSearchTracks(null, "", "  ", "[ti:标题]"))
     }
