@@ -33,6 +33,7 @@
 | 任务 | 范围与行为 |
 | --- | --- |
 | `verifyModularization` | 汇总全部检查，详见下方列表 |
+| `verifyLint` | 只跑 `app` 和全部自有库的 lint，CI 把它放在单独的任务里 |
 | `:app:check` | 包含 CRAP 与域依赖检查 |
 | `:app:crapReport` | 校验输入并生成报告，分数超限不失败 |
 | `:sync:verifyCrap` | 合并 `:sync` 与 `:model` 中同步模型的覆盖率 |

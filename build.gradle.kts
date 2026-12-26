@@ -49,13 +49,19 @@ val verifyMaintainabilityScore = tasks.register<Exec>("verifyMaintainabilityScor
     commandLine("python3", "-B", "tools_pub/quality/maintainability_score.py")
 }
 
+val verifyLint = tasks.register("verifyLint") {
+    group = "verification"
+    description = "Run Android lint for the app and every owned library module."
+    dependsOn(":app:lintDebug")
+    rootProject.file("gradle/owned-modules.txt").readLines().filter { it.isNotBlank() }
+        .forEach { dependsOn("$it:lintDebug") }
+}
+
 tasks.register("verifyModularization") {
     group = "verification"
     description = "Run app and library tests, combined CRAP coverage, lint and module boundary checks."
     dependsOn(verifyModuleBoundaries, verifyFunctionLength, verifyDomainDependencyBudget, verifyGodObjectBudget)
     dependsOn(verifyTestReflectionBudget, verifyMaintainabilityScore)
-    dependsOn(":app:verifyDomainDependencies", ":app:verifyCrap", ":app:lintDebug")
+    dependsOn(":app:verifyDomainDependencies", ":app:verifyCrap", verifyLint)
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
-    rootProject.file("gradle/owned-modules.txt").readLines().filter { it.isNotBlank() }
-        .forEach { dependsOn("$it:lintDebug") }
 }
