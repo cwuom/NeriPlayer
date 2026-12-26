@@ -152,25 +152,41 @@ class PlaylistSourceSyncRepository(
         now: Long = System.currentTimeMillis()
     ) {
         val existingConfig = dao.getConfig(playlistId) ?: return
+        val existingSourcesByKey = dao.getSourcesForPlaylist(playlistId).associateBy { it.sourceKey }
+        if (existingSourcesByKey.isEmpty()) return
         val existingManaged = dao.getManagedTracksForPlaylist(playlistId)
             .associateBy { it.sourceKey to it.identityKey }
         val configEntity = existingConfig.copy(
             lastSyncedAt = now,
             updatedAt = now
         )
-        val sourceEntities = updatedSources.map { it.toEntity() }
-        val managedEntities = managedKeysBySource.mapValues { (sourceKey, keys) ->
-            keys.map { identityKey ->
-                val prev = existingManaged[sourceKey to identityKey]
-                LocalPlaylistSyncManagedTrackEntity(
-                    playlistId = playlistId,
-                    sourceKey = sourceKey,
-                    identityKey = identityKey,
-                    firstSeenAt = prev?.firstSeenAt ?: now,
-                    lastSeenAt = now
-                )
-            }
+        // 仅回写仍存在于最新配置中的来源状态，并保留其最新 enabled/sortOrder，防止过期同步覆盖用户开关或复活已解绑来源
+        val sourceEntities = updatedSources.mapNotNull { source ->
+            val latest = existingSourcesByKey[source.sourceKey] ?: return@mapNotNull null
+            latest.copy(
+                displayName = source.displayName,
+                coverUrl = source.coverUrl,
+                lastSyncedAt = source.lastSyncedAt,
+                lastSnapshotSignature = source.lastSnapshotSignature,
+                lastTrackCount = source.lastTrackCount,
+                lastStatus = source.lastStatus.name,
+                lastErrorMessage = source.lastErrorMessage
+            )
         }
+        val managedEntities = managedKeysBySource
+            .filterKeys { it in existingSourcesByKey }
+            .mapValues { (sourceKey, keys) ->
+                keys.map { identityKey ->
+                    val prev = existingManaged[sourceKey to identityKey]
+                    LocalPlaylistSyncManagedTrackEntity(
+                        playlistId = playlistId,
+                        sourceKey = sourceKey,
+                        identityKey = identityKey,
+                        firstSeenAt = prev?.firstSeenAt ?: now,
+                        lastSeenAt = now
+                    )
+                }
+            }
         dao.commitSyncState(configEntity, sourceEntities, managedEntities)
     }
 
@@ -237,21 +253,3 @@ private fun LocalPlaylistSyncSourceEntity.toDomain(): PlaylistSyncSource = Playl
         .getOrDefault(PlaylistSyncSourceStatus.IDLE),
     lastErrorMessage = lastErrorMessage
 )
-
-private fun PlaylistSyncSource.toEntity(): LocalPlaylistSyncSourceEntity =
-    LocalPlaylistSyncSourceEntity(
-        playlistId = playlistId,
-        sourceKey = sourceKey,
-        sourceType = sourceType.name,
-        remoteId = remoteId,
-        remoteSubId = remoteSubId,
-        displayName = displayName,
-        coverUrl = coverUrl,
-        enabled = enabled,
-        sortOrder = sortOrder,
-        lastSyncedAt = lastSyncedAt,
-        lastSnapshotSignature = lastSnapshotSignature,
-        lastTrackCount = lastTrackCount,
-        lastStatus = lastStatus.name,
-        lastErrorMessage = lastErrorMessage
-    )

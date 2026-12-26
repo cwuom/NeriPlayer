@@ -25,6 +25,12 @@ internal fun computePlaylistSourceReconcilePlan(
     snapshots: Map<String, PlaylistSourceFetchResult>,
     previousManagedKeysBySource: Map<String, Set<String>>
 ): PlaylistSourceReconcilePlan {
+    val currentKeySet = currentSongs.mapTo(HashSet(currentSongs.size)) { it.stableKey() }
+    val previouslyManagedKeys = HashSet<String>()
+    previousManagedKeysBySource.values.forEach { previouslyManagedKeys.addAll(it) }
+    // 已在本地歌单中且未被任何同步源托管的歌曲属于手动添加，绑定同曲目的来源时不得夺取托管权
+    val manualKeys = currentKeySet - previouslyManagedKeys
+
     val nextManagedKeys = LinkedHashMap<String, Set<String>>(previousManagedKeysBySource.size + enabledSourceKeys.size)
     // 未启用（暂停同步）的源保留原托管集合，避免暂停某个源时误删已同步曲目
     previousManagedKeysBySource.forEach { (sourceKey, keys) ->
@@ -40,8 +46,12 @@ internal fun computePlaylistSourceReconcilePlan(
                 val keys = LinkedHashSet<String>(result.songs.size)
                 result.songs.forEach { song ->
                     val key = song.stableKey()
-                    keys.add(key)
-                    incomingByKey.putIfAbsent(key, song)
+                    if (key !in manualKeys) {
+                        keys.add(key)
+                    }
+                    if (key !in currentKeySet) {
+                        incomingByKey.putIfAbsent(key, song)
+                    }
                 }
                 nextManagedKeys[sourceKey] = keys
             }
@@ -53,13 +63,7 @@ internal fun computePlaylistSourceReconcilePlan(
         }
     }
 
-    val currentKeySet = currentSongs.mapTo(HashSet(currentSongs.size)) { it.stableKey() }
-    val songsToAdd = incomingByKey.entries
-        .filter { (key, _) -> key !in currentKeySet }
-        .map { it.value }
-
-    val previouslyManagedKeys = HashSet<String>()
-    previousManagedKeysBySource.values.forEach { previouslyManagedKeys.addAll(it) }
+    val songsToAdd = incomingByKey.values.toList()
 
     val protectedKeys = HashSet<String>()
     nextManagedKeys.values.forEach { protectedKeys.addAll(it) }

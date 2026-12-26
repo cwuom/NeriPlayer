@@ -11,7 +11,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalResources
@@ -26,6 +25,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 @Composable
 internal fun PlaylistSourceSyncDetailAction(
@@ -60,7 +60,7 @@ internal fun PlaylistSourceSyncDetailBannerHost(
 ) {
     if (isSystemPlaylist || !AppContainer.isInitialized()) return
     val resources = LocalResources.current
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     val manager = remember { AppContainer.playlistSourceSyncManager }
     val config: PlaylistSyncConfig? by remember(manager, playlistId) {
         manager.observeConfig(playlistId)
@@ -102,7 +102,7 @@ internal fun PlaylistSourceSyncDetailSheetHost(
     onDismiss: () -> Unit
 ) {
     if (!visible || !AppContainer.isInitialized()) return
-    val scope = rememberCoroutineScope()
+    val scope = rememberStorageSafeScope()
     PlaylistSourceSyncSheet(
         playlistId = playlistId,
         playlistName = playlistName,

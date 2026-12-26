@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.bilibili.favorite
 
 import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -31,6 +32,8 @@ private const val BILI_RESOURCE_TYPE_VIDEO = 2
 private const val BILI_RESOURCE_TYPE_COLLECTION = 21
 private const val BILI_FAV_PAGE_SIZE = 20
 private const val INVALID_VIDEO_TITLE = "已失效视频"
+private const val BILI_COLLECTION_MARKER = "#col:"
+internal const val BILI_COLLECTION_REVALIDATE_MS = 60L * 60L * 1000L
 
 /** 规范的 B 站视频 → SongItem 映射，确保与收藏夹详情页手动添加的身份一致。 */
 fun BiliVideoItem.toCanonicalBiliSongItem(): SongItem = SongItem(
@@ -94,7 +97,8 @@ private class ClientBiliFavoriteSourceGateway(
 }
 
 class BiliFavoriteFolderSourceFetcher internal constructor(
-    private val gateway: BiliFavoriteSourceGateway
+    private val gateway: BiliFavoriteSourceGateway,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     constructor(
         client: BiliClient,
@@ -107,7 +111,8 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
     suspend fun fetchFolder(
         mediaId: Long,
         previousSignature: String? = null,
-        forceRefresh: Boolean = false
+        forceRefresh: Boolean = false,
+        lastSyncedAtMs: Long = 0L
     ): PlaylistSourceFetchResult = withContext(Dispatchers.IO) {
         if (!hasLogin()) {
             return@withContext PlaylistSourceFetchResult.Failed(
@@ -116,27 +121,46 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             )
         }
         try {
+            val nowMs = clock()
             val firstPage = gateway.getFavFolderFirstPage(mediaId)
-            val signature = computeBiliFavSignature(firstPage)
+            val firstPageSignature = computeBiliFavSignature(firstPage)
             val displayName = firstPage.info.title.takeIf { it.isNotBlank() }
             val coverUrl = firstPage.info.coverUrl
                 .replaceFirst("http://", "https://")
                 .takeIf { it.isNotBlank() }
 
+            val firstPageHasCollection = firstPage.items.any { it.type == BILI_RESOURCE_TYPE_COLLECTION }
+            val hasMoreThanFirstPage = firstPage.hasMore || firstPage.info.count > firstPage.items.size
+            val previouslyHadCollections = previousSignature?.contains(BILI_COLLECTION_MARKER) == true
+            val requiresPeriodicRevalidation =
+                firstPageHasCollection || hasMoreThanFirstPage || previouslyHadCollections
+
             val cached = gateway.readCache(mediaId)
-            if (!forceRefresh && cached != null && cached.latestPageSignature == signature) {
+            val cacheFresh = !requiresPeriodicRevalidation ||
+                isFreshWithinWindow(cached?.savedAtMs ?: 0L, nowMs)
+            if (!forceRefresh && cached != null && cached.latestPageSignature == firstPageSignature && cacheFresh) {
                 val cachedSongs = cached.videos.map { it.toVideoItem().toCanonicalBiliSongItem() }
+                val reusedSignature = when {
+                    previouslyHadCollections && previousSignature != null && matchesFirstPageSignature(previousSignature, firstPageSignature) ->
+                        previousSignature
+                    firstPageHasCollection ->
+                        buildBiliExpandedSignature(firstPageSignature, cached.videos.map { it.id to it.bvid })
+                    else -> firstPageSignature
+                }
                 return@withContext PlaylistSourceFetchResult.Updated(
                     songs = cachedSongs,
-                    snapshotSignature = signature,
+                    snapshotSignature = reusedSignature,
                     displayName = displayName,
                     coverUrl = coverUrl,
                     reusedCache = true
                 )
             }
-            if (!forceRefresh && previousSignature != null && previousSignature == signature) {
+
+            val previousFresh = !requiresPeriodicRevalidation ||
+                isFreshWithinWindow(lastSyncedAtMs, nowMs)
+            if (!forceRefresh && previousSignature != null && matchesFirstPageSignature(previousSignature, firstPageSignature) && previousFresh) {
                 return@withContext PlaylistSourceFetchResult.Unchanged(
-                    snapshotSignature = signature,
+                    snapshotSignature = previousSignature,
                     trackCount = firstPage.info.count,
                     displayName = displayName,
                     coverUrl = coverUrl
@@ -157,17 +181,25 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
                 )
             }
 
+            val hasCollections = allItems.items.any { it.type == BILI_RESOURCE_TYPE_COLLECTION }
+            val snapshotSignature = if (hasCollections) {
+                buildBiliExpandedSignature(firstPageSignature, mapped.items.map { it.id to it.bvid })
+            } else {
+                firstPageSignature
+            }
+
             gateway.saveCache(
                 BiliFavoriteFolderContentCache(
                     mediaId = mediaId,
-                    latestPageSignature = signature,
+                    latestPageSignature = firstPageSignature,
                     totalCount = firstPage.info.count,
-                    videos = mapped.items.map { it.toCachedVideo() }
+                    videos = mapped.items.map { it.toCachedVideo() },
+                    savedAtMs = nowMs
                 )
             )
             PlaylistSourceFetchResult.Updated(
                 songs = mapped.items.map { it.toCanonicalBiliSongItem() },
-                snapshotSignature = signature,
+                snapshotSignature = snapshotSignature,
                 displayName = displayName,
                 coverUrl = coverUrl,
                 reusedCache = false
@@ -251,6 +283,33 @@ internal fun computeBiliFavSignature(page: FavResourcePage): String = buildStrin
         append(item.title)
         append('|')
     }
+}
+
+private fun matchesFirstPageSignature(previousSignature: String?, firstPageSignature: String): Boolean {
+    if (previousSignature == null) return false
+    return previousSignature == firstPageSignature ||
+        previousSignature.startsWith("$firstPageSignature$BILI_COLLECTION_MARKER")
+}
+
+private fun isFreshWithinWindow(timestampMs: Long, nowMs: Long): Boolean =
+    timestampMs > 0L && (nowMs - timestampMs) in 0L until BILI_COLLECTION_REVALIDATE_MS
+
+private fun buildBiliExpandedSignature(
+    firstPageSignature: String,
+    videoKeys: List<Pair<Long, String>>
+): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    val payload = buildString(videoKeys.size * 18) {
+        videoKeys.forEach { (id, bvid) ->
+            append(id)
+            append(':')
+            append(bvid)
+            append('|')
+        }
+    }
+    val hash = digest.digest(payload.toByteArray(Charsets.UTF_8))
+        .joinToString("") { "%02x".format(it) }
+    return "$firstPageSignature$BILI_COLLECTION_MARKER${videoKeys.size}:$hash"
 }
 
 private fun FavResourceItem.toSyncableVideoOrNull(): BiliVideoItem? {

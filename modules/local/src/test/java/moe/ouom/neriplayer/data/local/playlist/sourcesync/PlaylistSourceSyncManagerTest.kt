@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -178,6 +180,86 @@ class PlaylistSourceSyncManagerTest {
         assertTrue(offlineResult.skippedBecauseOffline)
     }
 
+    @Test
+    fun `in-flight sync does not re-enable disabled source or resurrect removed source`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf(manualSong)))
+        val fetchStarted = CompletableDeferred<Unit>()
+        val releaseFetch = CompletableDeferred<Unit>()
+        val gateway = FakeRemoteGateway(
+            responses = mutableMapOf(
+                "netease:playlist:50" to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                "bili:fav:60" to PlaylistSourceFetchResult.Updated(listOf(bili1), "b1")
+            ),
+            onBeforeFetch = { source ->
+                if (source.sourceKey == "netease:playlist:50") {
+                    fetchStarted.complete(Unit)
+                    releaseFetch.await()
+                }
+            }
+        )
+        val manager = PlaylistSourceSyncManager(
+            scope = TestScope(),
+            syncRepo = syncRepo,
+            targetStore = targetStore,
+            remoteGateway = gateway,
+            scheduler = FakeScheduler()
+        )
+        manager.saveConfigAndSync(
+            playlistId = 10L,
+            autoSyncEnabled = true,
+            candidates = listOf(
+                PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "NetEase"),
+                PlaylistSyncSourceCandidate(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER, 60L, displayName = "Bili")
+            ),
+            triggerImmediateSync = false
+        )
+
+        val syncJob = async { manager.syncPlaylist(10L, forceRefresh = true) }
+        fetchStarted.await()
+
+        // 抓取进行中：用户停用网易云来源，并移除 B 站来源
+        manager.setSourceEnabled(10L, "netease:playlist:50", enabled = false)
+        manager.removeSource(10L, "bili:fav:60", removeExclusiveSongs = false)
+
+        releaseFetch.complete(Unit)
+        syncJob.await()
+
+        val latestConfig = syncRepo.getConfig(10L)!!
+        assertEquals(listOf("netease:playlist:50"), latestConfig.sources.map { it.sourceKey })
+        assertFalse(latestConfig.sources.single().enabled)
+        // 停用和已移除的来源均不得向歌单写入歌曲
+        assertEquals(listOf(manualSong.stableKey()), targetStore.findPlaylist(10L)!!.songs.map { it.stableKey() })
+    }
+
+    @Test
+    fun `unlinking source with removeExclusiveSongs preserves pre-existing manual song matching source`() = runTest {
+        // 用户先手动加入了 netease1，再绑定包含 netease1 和 netease2 的网易云歌单
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf(netease1)))
+        val gateway = FakeRemoteGateway(
+            responses = mutableMapOf(
+                "netease:playlist:50" to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1")
+            )
+        )
+        val manager = PlaylistSourceSyncManager(
+            scope = TestScope(),
+            syncRepo = syncRepo,
+            targetStore = targetStore,
+            remoteGateway = gateway,
+            scheduler = FakeScheduler()
+        )
+        manager.saveConfigAndSync(
+            playlistId = 10L,
+            autoSyncEnabled = true,
+            candidates = listOf(
+                PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "NetEase")
+            )
+        )
+
+        val removed = manager.removeSource(10L, "netease:playlist:50", removeExclusiveSongs = true)
+        assertEquals(1, removed)
+        assertEquals(listOf(netease1.stableKey()), targetStore.findPlaylist(10L)!!.songs.map { it.stableKey() })
+    }
+
     private fun song(id: Long, album: String, channel: String): SongItem = SongItem(
         id = id,
         name = "Song $id",
@@ -214,7 +296,8 @@ class PlaylistSourceSyncManagerTest {
     }
 
     private class FakeRemoteGateway(
-        val responses: MutableMap<String, PlaylistSourceFetchResult>
+        val responses: MutableMap<String, PlaylistSourceFetchResult>,
+        private val onBeforeFetch: (suspend (PlaylistSyncSource) -> Unit)? = null
     ) : PlaylistSourceRemoteGateway {
         val fetchCount = mutableMapOf<String, Int>()
         override fun hasLogin(type: PlaylistSyncSourceType): Boolean = true
@@ -223,6 +306,7 @@ class PlaylistSourceSyncManagerTest {
             forceRefresh: Boolean,
             existingSongs: List<SongItem>
         ): PlaylistSourceFetchResult {
+            onBeforeFetch?.invoke(source)
             fetchCount[source.sourceKey] = (fetchCount[source.sourceKey] ?: 0) + 1
             return responses[source.sourceKey]
                 ?: PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NOT_FOUND, "missing")

@@ -74,7 +74,8 @@ class DefaultPlaylistSourceRemoteGateway(
             biliFetcher.fetchFolder(
                 mediaId = source.remoteId,
                 previousSignature = source.lastSnapshotSignature,
-                forceRefresh = forceRefresh
+                forceRefresh = forceRefresh,
+                lastSyncedAtMs = source.lastSyncedAt
             )
         }
     }
@@ -142,6 +143,7 @@ class PlaylistSourceSyncManager internal constructor(
     )
 
     private val playlistMutexes = ConcurrentHashMap<Long, Mutex>()
+    private val configStateMutexes = ConcurrentHashMap<Long, Mutex>()
     private val biliSemaphore = Semaphore(1)
     private val neteaseSemaphore = Semaphore(2)
     private val lastAutoAttemptMs = ConcurrentHashMap<Long, Long>()
@@ -169,24 +171,40 @@ class PlaylistSourceSyncManager internal constructor(
         candidates: List<PlaylistSyncSourceCandidate>,
         triggerImmediateSync: Boolean = true
     ): PlaylistSourceSyncResult? {
-        val saved = syncRepo.saveConfigAndSources(
-            playlistId = playlistId,
-            autoSyncEnabled = autoSyncEnabled,
-            candidates = candidates,
-            now = clock()
-        )
+        val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
+        val saved = stateMutex.withLock {
+            syncRepo.saveConfigAndSources(
+                playlistId = playlistId,
+                autoSyncEnabled = autoSyncEnabled,
+                candidates = candidates,
+                now = clock()
+            )
+        }
         refreshPeriodicSchedule()
         if (saved == null || !triggerImmediateSync) return null
-        return syncPlaylist(playlistId = playlistId, forceRefresh = false, respectCooldown = false)
+        return syncPlaylistInternal(
+            playlistId = playlistId,
+            forceRefresh = false,
+            respectCooldown = false,
+            cooldownMs = ENTER_PLAYLIST_COOLDOWN_MS,
+            roundCache = null,
+            waitIfBusy = true
+        )
     }
 
     suspend fun setAutoSyncEnabled(playlistId: Long, enabled: Boolean) {
-        syncRepo.setAutoSyncEnabled(playlistId, enabled, now = clock())
+        val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
+        stateMutex.withLock {
+            syncRepo.setAutoSyncEnabled(playlistId, enabled, now = clock())
+        }
         refreshPeriodicSchedule()
     }
 
     suspend fun setSourceEnabled(playlistId: Long, sourceKey: String, enabled: Boolean) {
-        syncRepo.setSourceEnabled(playlistId, sourceKey, enabled, now = clock())
+        val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
+        stateMutex.withLock {
+            syncRepo.setSourceEnabled(playlistId, sourceKey, enabled, now = clock())
+        }
         refreshPeriodicSchedule()
     }
 
@@ -195,8 +213,8 @@ class PlaylistSourceSyncManager internal constructor(
         sourceKey: String,
         removeExclusiveSongs: Boolean
     ): Int {
-        val mutex = playlistMutexes.computeIfAbsent(playlistId) { Mutex() }
-        val removedSongsCount = mutex.withLock {
+        val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
+        val removedSongsCount = stateMutex.withLock {
             val exclusiveKeys = syncRepo.removeSource(playlistId, sourceKey, now = clock())
             if (removeExclusiveSongs && exclusiveKeys.isNotEmpty() && targetStore.awaitInitialized()) {
                 val playlist = targetStore.findPlaylist(playlistId)
@@ -302,7 +320,8 @@ class PlaylistSourceSyncManager internal constructor(
         forceRefresh: Boolean,
         respectCooldown: Boolean,
         cooldownMs: Long,
-        roundCache: ConcurrentHashMap<String, PlaylistSourceFetchResult>?
+        roundCache: ConcurrentHashMap<String, PlaylistSourceFetchResult>?,
+        waitIfBusy: Boolean = false
     ): PlaylistSourceSyncResult {
         if (isOffline()) {
             return PlaylistSourceSyncResult(
@@ -312,7 +331,9 @@ class PlaylistSourceSyncManager internal constructor(
             )
         }
         val mutex = playlistMutexes.computeIfAbsent(playlistId) { Mutex() }
-        if (!mutex.tryLock()) {
+        if (waitIfBusy) {
+            mutex.lock()
+        } else if (!mutex.tryLock()) {
             return PlaylistSourceSyncResult(
                 playlistId = playlistId,
                 skippedBecauseBusy = true,
@@ -333,10 +354,12 @@ class PlaylistSourceSyncManager internal constructor(
             }
             val playlist = targetStore.findPlaylist(playlistId)
                 ?: return PlaylistSourceSyncResult(playlistId = playlistId, completedAt = now)
-            val config = syncRepo.getConfig(playlistId)
-                ?: return PlaylistSourceSyncResult(playlistId = playlistId, completedAt = now)
-            val enabledSources = config.enabledSources
-            if (enabledSources.isEmpty()) {
+            val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
+            val (config, previousManaged) = stateMutex.withLock {
+                syncRepo.getConfig(playlistId) to syncRepo.getManagedKeysBySource(playlistId)
+            }
+            val enabledSources = config?.enabledSources.orEmpty()
+            if (config == null || enabledSources.isEmpty()) {
                 return PlaylistSourceSyncResult(playlistId = playlistId, unchanged = true, completedAt = now)
             }
 
@@ -344,8 +367,8 @@ class PlaylistSourceSyncManager internal constructor(
             publishSyncing(playlistId, true)
             val result = executePlaylistSync(
                 playlist = playlist,
-                config = config,
                 enabledSources = enabledSources,
+                initialManaged = previousManaged,
                 forceRefresh = forceRefresh,
                 roundCache = roundCache
             )
@@ -361,15 +384,14 @@ class PlaylistSourceSyncManager internal constructor(
 
     private suspend fun executePlaylistSync(
         playlist: LocalPlaylist,
-        config: PlaylistSyncConfig,
         enabledSources: List<PlaylistSyncSource>,
+        initialManaged: Map<String, Set<String>>,
         forceRefresh: Boolean,
         roundCache: ConcurrentHashMap<String, PlaylistSourceFetchResult>?
     ): PlaylistSourceSyncResult {
-        val previousManaged = syncRepo.getManagedKeysBySource(playlist.id)
         val snapshots = LinkedHashMap<String, PlaylistSourceFetchResult>(enabledSources.size)
         for (source in enabledSources) {
-            val hasManaged = previousManaged[source.sourceKey]?.isNotEmpty() == true
+            val hasManaged = initialManaged[source.sourceKey]?.isNotEmpty() == true
             val hasSyncedBefore = source.lastSyncedAt > 0L && source.lastStatus == PlaylistSyncSourceStatus.SUCCESS
             val effectiveForce = forceRefresh || (!hasManaged && !hasSyncedBefore)
             val fetched = fetchSourceWithThrottle(
@@ -381,53 +403,69 @@ class PlaylistSourceSyncManager internal constructor(
             snapshots[source.sourceKey] = fetched
         }
 
-        // 提交前再次确认歌单存在，防止同步期间歌单已被删除
-        val latestPlaylist = targetStore.findPlaylist(playlist.id)
-            ?: return PlaylistSourceSyncResult(playlistId = playlist.id, completedAt = clock())
+        // 在歌单配置状态锁内重新读取最新配置与托管关系，丢弃抓取期间被停用或解绑的来源结果
+        val stateMutex = configStateMutexes.computeIfAbsent(playlist.id) { Mutex() }
+        return stateMutex.withLock {
+            val latestPlaylist = targetStore.findPlaylist(playlist.id)
+                ?: return@withLock PlaylistSourceSyncResult(playlistId = playlist.id, completedAt = clock())
+            val latestConfig = syncRepo.getConfig(playlist.id)
+                ?: return@withLock PlaylistSourceSyncResult(playlistId = playlist.id, unchanged = true, completedAt = clock())
+            val activeSources = latestConfig.enabledSources.filter { it.sourceKey in snapshots }
+            if (activeSources.isEmpty()) {
+                return@withLock PlaylistSourceSyncResult(playlistId = playlist.id, unchanged = true, completedAt = clock())
+            }
+            val latestManaged = syncRepo.getManagedKeysBySource(playlist.id)
+            val activeSourceKeys = activeSources.map { it.sourceKey }
+            val activeSnapshots = snapshots.filterKeys { it in activeSourceKeys }
 
-        val plan = computePlaylistSourceReconcilePlan(
-            currentSongs = latestPlaylist.songs,
-            enabledSourceKeys = enabledSources.map { it.sourceKey },
-            snapshots = snapshots,
-            previousManagedKeysBySource = previousManaged
-        )
-
-        val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
-            targetStore.reconcileSyncedSongs(
-                playlistId = playlist.id,
-                songsToAdd = plan.songsToAdd,
-                songsToRemove = plan.songsToRemove
+            val plan = computePlaylistSourceReconcilePlan(
+                currentSongs = latestPlaylist.songs,
+                enabledSourceKeys = activeSourceKeys,
+                snapshots = activeSnapshots,
+                previousManagedKeysBySource = latestManaged
             )
-        } else {
-            0 to 0
-        }
 
-        val completedAt = clock()
-        val outcomes = ArrayList<PlaylistSyncSourceOutcome>(enabledSources.size)
-        val updatedSources = config.sources.map { source ->
-            val snapshot = snapshots[source.sourceKey] ?: return@map source
-            val outcome = buildOutcome(source, snapshot, plan.nextManagedKeysBySource[source.sourceKey]?.size ?: source.lastTrackCount)
-            outcomes.add(outcome)
-            applyOutcomeToSource(source, snapshot, outcome, completedAt)
+            val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
+                targetStore.reconcileSyncedSongs(
+                    playlistId = playlist.id,
+                    songsToAdd = plan.songsToAdd,
+                    songsToRemove = plan.songsToRemove
+                )
+            } else {
+                0 to 0
+            }
+
+            val completedAt = clock()
+            val outcomes = ArrayList<PlaylistSyncSourceOutcome>(activeSources.size)
+            val updatedSources = activeSources.map { source ->
+                val snapshot = activeSnapshots.getValue(source.sourceKey)
+                val outcome = buildOutcome(
+                    source,
+                    snapshot,
+                    plan.nextManagedKeysBySource[source.sourceKey]?.size ?: source.lastTrackCount
+                )
+                outcomes.add(outcome)
+                applyOutcomeToSource(source, snapshot, outcome, completedAt)
+            }
+            syncRepo.commitSyncOutcome(
+                playlistId = playlist.id,
+                updatedSources = updatedSources,
+                managedKeysBySource = plan.nextManagedKeysBySource,
+                now = completedAt
+            )
+            NPLogger.i(
+                TAG,
+                "Synced playlist=${playlist.id}: added=$addedCount, removed=$removedCount, sources=${outcomes.size}, failures=${outcomes.count { it.status != PlaylistSyncSourceStatus.SUCCESS }}"
+            )
+            PlaylistSourceSyncResult(
+                playlistId = playlist.id,
+                addedCount = addedCount,
+                removedCount = removedCount,
+                unchanged = addedCount == 0 && removedCount == 0 && outcomes.all { it.status == PlaylistSyncSourceStatus.SUCCESS },
+                sourceOutcomes = outcomes,
+                completedAt = completedAt
+            )
         }
-        syncRepo.commitSyncOutcome(
-            playlistId = playlist.id,
-            updatedSources = updatedSources,
-            managedKeysBySource = plan.nextManagedKeysBySource,
-            now = completedAt
-        )
-        NPLogger.i(
-            TAG,
-            "Synced playlist=${playlist.id}: added=$addedCount, removed=$removedCount, sources=${outcomes.size}, failures=${outcomes.count { it.status != PlaylistSyncSourceStatus.SUCCESS }}"
-        )
-        return PlaylistSourceSyncResult(
-            playlistId = playlist.id,
-            addedCount = addedCount,
-            removedCount = removedCount,
-            unchanged = addedCount == 0 && removedCount == 0 && outcomes.all { it.status == PlaylistSyncSourceStatus.SUCCESS },
-            sourceOutcomes = outcomes,
-            completedAt = completedAt
-        )
     }
 
     private suspend fun fetchSourceWithThrottle(

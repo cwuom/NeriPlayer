@@ -31,11 +31,13 @@ import org.json.JSONObject
 private const val TAG = "NeteasePlaylistSourceFetcher"
 private const val NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE = 300
 private const val NETEASE_RECENT_SIGNATURE_LIMIT = 100
+private const val NETEASE_USER_PLAYLIST_PAGE_SIZE = 100
+private const val NETEASE_USER_PLAYLIST_MAX_PAGES = 50
 
 internal interface NeteasePlaylistSourceGateway {
     fun syncCookiesAndHasLogin(): Boolean
     suspend fun getCurrentUserId(): Long
-    suspend fun getUserPlaylists(userId: Long): String
+    suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String
     suspend fun getPlaylistDetail(playlistId: Long): String
     suspend fun getSongDetail(ids: List<Long>): String
     fun readCache(playlistId: Long): CachedNeteasePlaylistDetail?
@@ -54,7 +56,8 @@ private class ClientNeteasePlaylistSourceGateway(
 
     override suspend fun getCurrentUserId(): Long = client.getCurrentUserId()
 
-    override suspend fun getUserPlaylists(userId: Long): String = client.getUserPlaylists(userId)
+    override suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String =
+        client.getUserPlaylists(userId = userId, offset = offset, limit = limit)
 
     override suspend fun getPlaylistDetail(playlistId: Long): String =
         client.getPlaylistDetailCancellable(playlistId)
@@ -92,7 +95,18 @@ class NeteasePlaylistSourceFetcher internal constructor(
             val raw = gateway.getPlaylistDetail(playlistId)
             val parsed = parseNeteasePlaylistDetail(raw)
                 ?: return@withContext parseNeteasePlaylistFailure(raw)
-            val orderedIds = parsed.trackIds.ifEmpty { parsed.tracks.map { it.id } }
+            val rawOrderedIds = parsed.trackIds.ifEmpty { parsed.tracks.map { it.id } }
+            if (parsed.trackCount > 0 && rawOrderedIds.size < parsed.trackCount) {
+                NPLogger.w(
+                    TAG,
+                    "NetEase playlist detail incomplete: playlistId=$playlistId, ids=${rawOrderedIds.size}, trackCount=${parsed.trackCount}"
+                )
+                return@withContext PlaylistSourceFetchResult.Failed(
+                    status = PlaylistSyncSourceStatus.INCOMPLETE,
+                    message = "incompleteTrackIds=${rawOrderedIds.size}/${parsed.trackCount}"
+                )
+            }
+            val orderedIds = rawOrderedIds.distinct()
             val signature = computeNeteaseTrackIdsSignature(parsed.expectedTrackCount, orderedIds)
 
             if (!forceRefresh && previousSignature != null && previousSignature == signature) {
@@ -107,6 +121,16 @@ class NeteasePlaylistSourceFetcher internal constructor(
             val cached = gateway.readCache(playlistId)
             val cachedById = cached?.tracks.orEmpty().associate { it.id to it.toCanonicalSongItem() }
             val resolvedSongs = resolveTracks(parsed, orderedIds, existingSongsById, cachedById)
+            if (orderedIds.isNotEmpty() && resolvedSongs.size < orderedIds.size) {
+                NPLogger.w(
+                    TAG,
+                    "NetEase song detail resolution incomplete: playlistId=$playlistId, resolved=${resolvedSongs.size}/${orderedIds.size}"
+                )
+                return@withContext PlaylistSourceFetchResult.Failed(
+                    status = PlaylistSyncSourceStatus.INCOMPLETE,
+                    message = "unresolvedTracks=${orderedIds.size - resolvedSongs.size}"
+                )
+            }
             gateway.saveCache(
                 buildNeteaseCache(
                     playlistId = playlistId,
@@ -135,8 +159,18 @@ class NeteasePlaylistSourceFetcher internal constructor(
         withContext(Dispatchers.IO) {
             if (!gateway.syncCookiesAndHasLogin()) return@withContext emptyList()
             val userId = gateway.getCurrentUserId()
-            val raw = gateway.getUserPlaylists(userId)
-            parseNeteaseUserPlaylistCandidates(raw)
+            val collected = LinkedHashMap<Long, PlaylistSyncSourceCandidate>()
+            var offset = 0
+            for (pageIndex in 0 until NETEASE_USER_PLAYLIST_MAX_PAGES) {
+                val raw = gateway.getUserPlaylists(userId, offset, NETEASE_USER_PLAYLIST_PAGE_SIZE)
+                val page = parseNeteaseUserPlaylistCandidatesPage(raw) ?: break
+                page.candidates.forEach { candidate ->
+                    collected.putIfAbsent(candidate.remoteId, candidate)
+                }
+                if (!page.hasMore || page.rawCount <= 0) break
+                offset += page.rawCount
+            }
+            collected.values.toList()
         }
 
     private suspend fun resolveTracks(
@@ -277,10 +311,16 @@ private fun parseCanonicalNeteaseSong(t: JSONObject): SongItem? {
     )
 }
 
-internal fun parseNeteaseUserPlaylistCandidates(raw: String): List<PlaylistSyncSourceCandidate> {
+private data class ParsedNeteaseCandidatesPage(
+    val candidates: List<PlaylistSyncSourceCandidate>,
+    val rawCount: Int,
+    val hasMore: Boolean
+)
+
+private fun parseNeteaseUserPlaylistCandidatesPage(raw: String): ParsedNeteaseCandidatesPage? {
     val root = JSONObject(raw)
-    if (root.optInt("code", -1) != 200) return emptyList()
-    val array = root.optJSONArray("playlist") ?: return emptyList()
+    if (root.optInt("code", -1) != 200) return null
+    val array = root.optJSONArray("playlist") ?: return null
     val list = ArrayList<PlaylistSyncSourceCandidate>(array.length())
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: continue
@@ -301,8 +341,15 @@ internal fun parseNeteaseUserPlaylistCandidates(raw: String): List<PlaylistSyncS
             )
         )
     }
-    return list
+    return ParsedNeteaseCandidatesPage(
+        candidates = list,
+        rawCount = array.length(),
+        hasMore = root.optBoolean("more", false)
+    )
 }
+
+internal fun parseNeteaseUserPlaylistCandidates(raw: String): List<PlaylistSyncSourceCandidate> =
+    parseNeteaseUserPlaylistCandidatesPage(raw)?.candidates.orEmpty()
 
 internal fun computeNeteaseTrackIdsSignature(expectedTrackCount: Int, trackIds: List<Long>): String {
     val digest = MessageDigest.getInstance("SHA-256")

@@ -95,6 +95,35 @@ class PlaylistSourceReconcilerTest {
         assertEquals(setOf(biliC.stableKey()), plan.nextManagedKeysBySource["bili:fav:2"])
     }
 
+    @Test
+    fun `preserves manual ownership when newly bound source contains an already manually added song`() {
+        // 用户先手动添加了 neteaseA，之后绑定了包含 neteaseA 和 neteaseB 的网易云歌单
+        val firstPlan = computePlaylistSourceReconcilePlan(
+            currentSongs = listOf(neteaseA),
+            enabledSourceKeys = listOf("netease:playlist:1"),
+            snapshots = mapOf(
+                "netease:playlist:1" to PlaylistSourceFetchResult.Updated(listOf(neteaseA, neteaseB), "sig1")
+            ),
+            previousManagedKeysBySource = emptyMap()
+        )
+        assertEquals(listOf(neteaseB), firstPlan.songsToAdd)
+        assertTrue(firstPlan.songsToRemove.isEmpty())
+        // neteaseA 保留手动归属，不被纳入托管集合；neteaseB 是同步新增，进入托管集合
+        assertEquals(setOf(neteaseB.stableKey()), firstPlan.nextManagedKeysBySource["netease:playlist:1"])
+
+        // 随后源歌单移除了 neteaseA 和 neteaseB：仅应删除 neteaseB，手动添加的 neteaseA 必须保留
+        val secondPlan = computePlaylistSourceReconcilePlan(
+            currentSongs = listOf(neteaseA, neteaseB),
+            enabledSourceKeys = listOf("netease:playlist:1"),
+            snapshots = mapOf(
+                "netease:playlist:1" to PlaylistSourceFetchResult.Updated(emptyList(), "sig2")
+            ),
+            previousManagedKeysBySource = firstPlan.nextManagedKeysBySource
+        )
+        assertTrue(secondPlan.songsToAdd.isEmpty())
+        assertEquals(listOf(neteaseB), secondPlan.songsToRemove)
+    }
+
     private fun song(id: Long, album: String, channel: String): SongItem = SongItem(
         id = id,
         name = "Song $id",
