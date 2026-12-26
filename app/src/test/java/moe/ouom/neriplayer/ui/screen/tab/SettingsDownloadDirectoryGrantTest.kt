@@ -1,0 +1,77 @@
+package moe.ouom.neriplayer.ui.screen.tab
+
+import android.app.Application
+import android.content.Context
+import android.content.Intent
+import androidx.core.net.toUri
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.ui.screen.playlist.curation.takeLocalCurationFolderGrant
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryApplyGateway
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryChangeGuardGateway
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryPendingGateway
+import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectorySelectionGateway
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** 系统对同一个文件夹只保留一份权限，换下载目录时不能把本地音乐库也在用的那份交回去 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class, manifest = Config.NONE)
+class SettingsDownloadDirectoryGrantTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+
+    /** 每个会交回权限的地方 */
+    private val releases: Map<String, suspend () -> Unit> = mapOf(
+        "the pick failed" to { AndroidDownloadDirectorySelectionGateway(context).releaseGrant(FOLDER) },
+        "the question was cancelled" to { AndroidDownloadDirectoryPendingGateway(context).releaseTargetGrant(FOLDER) },
+        "something else was running" to { AndroidDownloadDirectoryChangeGuardGateway(context).releaseTargetGrant(FOLDER) },
+        "another folder took over" to { AndroidDownloadDirectoryApplyGateway(context).releasePreviousPermission(FOLDER) }
+    )
+
+    @Test
+    fun `a folder the music library already had stays readable`() = runBlocking {
+        assertEquals(emptySet<String>(), releases.lostAfter {
+            context.contentResolver.takePersistableUriPermission(FOLDER.toUri(), READ_WRITE)
+            pickForDownloads()
+        })
+    }
+
+    @Test
+    fun `a download folder that was later added to the music library stays readable`() = runBlocking {
+        assertEquals(emptySet<String>(), releases.lostAfter {
+            pickForDownloads()
+            assertTrue(takeLocalCurationFolderGrant(context, FOLDER.toUri(), requireWrite = false))
+        })
+    }
+
+    @Test
+    fun `a folder only the downloads used is given back`() = runBlocking {
+        assertEquals(releases.keys, releases.lostAfter { pickForDownloads() })
+    }
+
+    private suspend fun Map<String, suspend () -> Unit>.lostAfter(prepare: suspend () -> Unit): Set<String> =
+        filterValues { release ->
+            forgetFolder()
+            prepare()
+            release()
+            !holdsFolder()
+        }.keys
+
+    private suspend fun pickForDownloads() = AndroidDownloadDirectorySelectionGateway(context).persistGrant(FOLDER) {}
+
+    private fun holdsFolder(): Boolean =
+        context.contentResolver.persistedUriPermissions.any { it.uri == FOLDER.toUri() }
+
+    private fun forgetFolder() {
+        if (holdsFolder()) context.contentResolver.releasePersistableUriPermission(FOLDER.toUri(), READ_WRITE)
+    }
+
+    private companion object {
+        const val FOLDER = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    }
+}
