@@ -36,7 +36,6 @@ import moe.ouom.neriplayer.data.model.playback.PLAYBACK_LOUDNESS_MAX_BOOST_DB_OP
 import moe.ouom.neriplayer.data.model.playback.normalizePlaybackLoudnessSourceOffsetDb
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
-import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
@@ -97,7 +96,7 @@ internal fun PlaybackLoudnessMaxBoostSetting(
         confirmButton = {
             MiuixSettingsTextButton(
                 onClick = { showDialog = false },
-                text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
+                text = { Text(stringResource(CoreCommonR.string.action_close)) }
             )
         }
     )
@@ -212,7 +211,7 @@ internal fun PlaybackLoudnessSourceOffsetsSetting(
             MiuixSettingsTextButton(
                 enabled = adjustedCount > 0,
                 onClick = { scope.launch { rows.forEach { it.update(default) } } },
-                text = { DialogMessage(stringResource(CoreCommonR.string.action_reset)) }
+                text = { Text(stringResource(CoreCommonR.string.action_reset)) }
             )
         },
         confirmButton = {

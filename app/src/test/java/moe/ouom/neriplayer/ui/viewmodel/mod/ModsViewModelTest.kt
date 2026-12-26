@@ -107,6 +107,18 @@ class ModsViewModelTest {
         assertNull(vm.preview.value)
     }
 
+    /** 从更新提醒里打开链接下载时，读完才知道是谁 */
+    @Test
+    fun uninstallingAlsoStopsAnUpdateOpenedFromItsLink() {
+        vm.openUrl("https://example.com/radio.js")
+        vm.uninstall(manifest.id)
+        answered.countDown()
+        waitUntil { !vm.busy.value }
+        assertNull(vm.preview.value)
+        vm.openUrl("https://example.com/radio.js")
+        waitUntil { vm.preview.value != null }
+    }
+
     /** 卸载一个，不耽误正在下载的另一个 */
     @Test
     fun uninstallingLeavesTheDownloadOfAnotherModAlone() {

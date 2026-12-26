@@ -142,7 +142,9 @@ function show() {
       note.textContent = file.size ? page.file.tooLarge : page.file.empty
       return
     }
-    button.disabled = true
+    // 内容已经取走了，发送途中再改也送不过去，先锁住
+    const lock = locked => form.querySelectorAll('input, button').forEach(item => { item.disabled = locked })
+    lock(true)
     note.textContent = ''
     const values = Object.fromEntries(inputs.map(input => [input.name, input.type === 'password' ? input.value : input.value.trim()]))
     const nonce = crypto.getRandomValues(new Uint8Array(16))
@@ -153,7 +155,7 @@ function show() {
       note.textContent = page.sent
     } catch (_) {
       note.textContent = page.failed
-      button.disabled = false
+      lock(false)
     }
   }
 }

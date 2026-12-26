@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
 import moe.ouom.neriplayer.ui.sync.upgrade.SyncProtocolUpgradeViewModel
 import moe.ouom.neriplayer.ui.sync.upgrade.rememberSyncProtocolUpgradeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.WebDavSyncViewModel
+import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 
 private const val Server = "server"
 private const val User = "user"
@@ -144,14 +145,17 @@ internal fun BigSyncActions(
 private fun lastSyncLabel(time: Long): String =
     if (time <= 0L) stringResource(CoreCommonR.string.sync_not_synced) else stringResource(CoreCommonR.string.sync_last_time, formatSyncTime(time))
 
+private val WebDavSaved = feedbackText(CoreCommonR.string.webdav_validate_success)
+
 @Composable
 private fun BigWebDavForm(vm: WebDavSyncViewModel) {
     val screen = LocalBigScreen.current
     val ui by vm.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current
     var submitted by remember { mutableStateOf(false) }
+    // 正在进行的同步也会报成功，只有这次验证通过了才能关，不然没存上的内容就丢了
     LaunchedEffect(ui.isValidating, ui.successMessage) {
-        if (submitted && !ui.isValidating && ui.successMessage != null) screen.panels.close()
+        if (submitted && !ui.isValidating && ui.successMessage == WebDavSaved) screen.panels.close()
     }
     fun save(values: Map<String, String>) {
         submitted = true

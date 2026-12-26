@@ -19,6 +19,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -35,6 +36,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
@@ -107,6 +109,47 @@ internal fun Modifier.keyScrollPastEnds(state: ScrollableState, first: Boolean =
     return onGloballyPositioned { view.container = it }
         .onFocusedBoundsChanged { view.focused = it }
         .then(if (first) Modifier.onPreviewKeyEvent(onKey) else Modifier.onKeyEvent(onKey))
+}
+
+/**
+ * 挂在页面上方那排按钮上，[page] 是下面的页面
+ *
+ * 页面里全是文字时没有能停的地方，焦点一直留在这排按钮上，也要能从这里把整页看完；往上先滚回开头，再离开
+ */
+@Composable
+internal fun Modifier.keyScrollBelow(state: ScrollableState, page: FocusRequester): Modifier {
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowInfo.current
+    val steps = remember(state, scope) { KeyScrollSteps(state, scope) { window.containerSize.height } }
+    return onKeyEvent { event ->
+        when {
+            event.type != KeyEventType.KeyDown -> false
+            event.key == Key.DirectionDown && !page.requestFocus() && state.canScrollForward -> true.also { steps.scroll(KeyScrollStep) }
+            event.key == Key.DirectionUp && state.canScrollBackward -> true.also { steps.scroll(-KeyScrollStep) }
+            else -> false
+        }
+    }
+}
+
+/**
+ * 挂在页面上方那排按钮上，[page] 是下面的页面
+ *
+ * 页面里全是文字时没有能停的地方，焦点一直留在这排按钮上，也要能从这里把整页看完；往上先滚回开头，再离开
+ */
+@Composable
+internal fun Modifier.keyScrollBelow(state: ScrollableState, page: FocusRequester): Modifier {
+    val scope = rememberCoroutineScope()
+    val window = LocalWindowInfo.current
+    val steps = remember(state, scope) { KeyScrollSteps(state, scope) { window.containerSize.height } }
+    fun step(can: Boolean, screens: Float): Boolean = can.also { if (it) steps.scroll(screens) }
+    return onKeyEvent { event ->
+        when {
+            event.type != KeyEventType.KeyDown -> false
+            event.key == Key.DirectionDown -> page.requestFocus() || step(state.canScrollForward, KeyScrollStep)
+            event.key == Key.DirectionUp -> step(state.canScrollBackward, -KeyScrollStep)
+            else -> false
+        }
+    }
 }
 
 /** 能看到的这一块，和里面选中的那一项 */

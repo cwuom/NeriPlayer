@@ -80,6 +80,9 @@ internal class AppUpdateManager(
     // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
     private val checkGeneration = AtomicInteger()
 
+    // 下载途中换了通道：下载不打断，但没装成的话不再拿出来
+    private var outdated: AppUpdateCandidate? = null
+
     // 下载和启动清理共用：清理拿不到锁说明有下载在用这些文件
     private val fileLock = Mutex()
 
@@ -94,9 +97,7 @@ internal class AppUpdateManager(
         checkGeneration.incrementAndGet()
         checkJob?.cancel()
         val current = state.value
-        if (!current.isBusy || current is AppUpdateState.Checking) {
-            mutableState.value = AppUpdateState.Idle
-        }
+        if (!current.isBusy || current is AppUpdateState.Checking) mutableState.value = AppUpdateState.Idle else outdated = current.candidate
     }
 
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
@@ -152,13 +153,13 @@ internal class AppUpdateManager(
                 installer.install(apk)
             } catch (error: CancellationException) {
                 NPLogger.i(TAG, "下载更新已取消: version=${candidate.version}")
-                mutableState.value = AppUpdateState.Available(candidate)
+                mutableState.value = if (candidate === outdated) AppUpdateState.Idle else AppUpdateState.Available(candidate)
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
                 // 资源已下架时丢弃候选版本，让界面引导重新检查
-                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease
+                val stale = candidate === outdated || error is AppUpdateException && error.error == AppUpdateError.NoRelease
                 mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
             }
         }

@@ -1601,6 +1601,7 @@ fun NowPlayingScreen(
                                     compactHeight = compactHeight,
                                     phoneLandscape = phoneLandscape,
                                     availableWidth = windowWidthDp,
+                                    settles = tabletLandscape || tabletPortrait,
                                     content = NowPlayingWideLyricsContent(
                                         lyrics = lyrics,
                                         translatedLyrics = translatedLyrics,

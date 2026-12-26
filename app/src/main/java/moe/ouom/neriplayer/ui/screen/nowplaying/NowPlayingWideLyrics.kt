@@ -138,6 +138,8 @@ internal fun NowPlayingWideLyrics(
     compactHeight: Boolean,
     phoneLandscape: Boolean,
     availableWidth: Dp,
+    /** 换歌时要不要浮上来。小折叠手机半折时也走这里，它和手机一样直接换 */
+    settles: Boolean,
     content: NowPlayingWideLyricsContent,
     preferences: NowPlayingWideLyricsPreferences,
     playback: NowPlayingSyncedLyricPlayback,
@@ -151,7 +153,7 @@ internal fun NowPlayingWideLyrics(
     )
     // 平板上换歌、歌词刚找到时整块浮上来，不会一下子跳成另一首的词
     val shown = content.synced.playbackSessionKey to content.lyrics.isEmpty()
-    BoxWithConstraints(Modifier.fillMaxSize().settleOnChange(shown, shift = 18.dp, enabled = !phoneLandscape)) {
+    BoxWithConstraints(Modifier.fillMaxSize().settleOnChange(shown, shift = 18.dp, enabled = settles)) {
         val viewport = resolveNowPlayingWideLyricViewport(maxHeight)
         if (presentation.fullPage) {
             NowPlayingFullWideLyrics(

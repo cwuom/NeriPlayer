@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.bigscreen.mod
 
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
@@ -135,6 +136,23 @@ class BigModConfirmTest {
         rule.mainClock.advanceTimeBy(1_200)
         press(Key.DirectionCenter)
         waitFor { installs.size == 1 }
+    }
+
+    /** 在上一页按住，按到确认页亮了才松手：遥控器会不停地发重复的按下，不能算新的一下 */
+    @Test
+    fun aPressHeldSinceThePageBeforeDoesNotInstall() {
+        sendFromThePhone()
+        rule.mainClock.advanceTimeBy(1_200)
+        send(KeyEvent.ACTION_DOWN, repeat = 5)
+        send(KeyEvent.ACTION_UP)
+        assertTrue(installs.isEmpty())
+        press(Key.DirectionCenter)
+        waitFor { installs.size == 1 }
+    }
+
+    private fun send(action: Int, repeat: Int = 0) {
+        rule.runOnIdle { rule.activity.window.decorView.dispatchKeyEvent(KeyEvent(0L, 0L, action, KeyEvent.KEYCODE_DPAD_CENTER, repeat)) }
+        rule.waitForIdle()
     }
 
     /** 读完以前就退出来了，说明不想装，不能再跳出来 */

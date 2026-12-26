@@ -31,7 +31,6 @@ import moe.ouom.neriplayer.network.proxy.DnsProvider
 import moe.ouom.neriplayer.network.proxy.NetworkProxyEndpoint
 import moe.ouom.neriplayer.network.proxy.parseDohEndpoint
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
-import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
@@ -203,7 +202,7 @@ private fun NetworkDialog(
             }
         },
         confirmButton = {
-            MiuixSettingsTextButton(onClick = onSave, enabled = valid, text = { DialogMessage(stringResource(CommonR.string.action_confirm)) })
+            MiuixSettingsTextButton(onClick = onSave, enabled = valid, text = { Text(stringResource(CommonR.string.action_confirm)) })
         },
         dismissButton = {
             MiuixSettingsTextButton(onClick = onDismiss, text = { Text(stringResource(CommonR.string.action_cancel)) })

@@ -48,7 +48,7 @@ class BigSyncMessagesTest {
     fun anErrorBehindAPanelIsToldWhenThePanelCloses() {
         rule.setContent {
             val screen = BigEnvironment(rule.activity, scope, BigNavigator(mutableStateOf(BigSection.Settings)), panels, mock(AppPlaybackActions::class.java)) {}
-            CompositionLocalProvider(LocalBigScreen provides tv) {
+            CompositionLocalProvider(LocalBigScreen provides screen) {
                 BigSyncMessages(null, error) {
                     cleared++
                     error = null

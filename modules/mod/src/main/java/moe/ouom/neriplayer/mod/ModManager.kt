@@ -555,8 +555,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     /** 脚本和索引都写进磁盘才算数，写不进去时恢复成原来的样子 */
     private fun commit(preview: ModInstallPreview, grants: Set<ModPermission>, ticked: Set<ModPermission>, assisted: Boolean): InstalledMod {
         val previous = registry.find(preview.manifest.id)
-        // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去；这次自己勾上的除外
-        val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { it in ticked || previous?.isGranted(it) != false }
+        // 以写入这一刻为准，预览之后用户收回的权限不能又给回去；这次新要的、自己勾上的除外
+        val allowed = grants.filterTo(HashSet()) {
+            it in ticked || previous?.isGranted(it) != false || preview.needsConsent && preview.installed?.isGranted(it) != true
+        }
         val granted = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id)
         val replaced = store.writeCode(preview.manifest.id, preview.code, previous?.takeUnless(::isOriginal)?.let { store.findCode(it.id, it.sha256) })
         effects.forget(preview.manifest.id)

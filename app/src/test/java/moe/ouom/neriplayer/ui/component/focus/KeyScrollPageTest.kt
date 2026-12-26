@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,8 +14,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
@@ -50,6 +57,7 @@ class KeyScrollPageTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val page = ScrollState(0)
+    private var linkShown by mutableStateOf(false)
     private lateinit var scope: CoroutineScope
     private lateinit var input: InputModeManager
 
@@ -154,5 +162,39 @@ class KeyScrollPageTest {
         down()
         settle()
         rule.onNodeWithTag("next").assertIsFocused()
+    }
+
+    /** 页面里只有字，焦点停在上面的按钮上，也要能一路看到底，再回到开头 */
+    @Test
+    fun aPageWithOnlyWordsScrollsFromTheButtonAboveIt() {
+        rule.setContent {
+            input = LocalInputModeManager.current
+            val body = remember { FocusRequester() }
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxWidth().height(40.dp).keyScrollBelow(page, body)) { Box(Modifier.fillMaxSize().testTag("refresh").focusable()) }
+                Column(Modifier.fillMaxSize().focusRequester(body).focusGroup().verticalScroll(page)) {
+                    if (linkShown) Box(Modifier.fillMaxWidth().height(40.dp).testTag("link").focusable())
+                    Box(Modifier.fillMaxWidth().height(1_600.dp))
+                }
+            }
+        }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        rule.onNodeWithTag("refresh").requestFocus()
+        rule.waitForIdle()
+        press(Key.DirectionDown, times = 12)
+        assertTrue(page.maxValue > 0)
+        assertEquals(page.maxValue, page.value)
+        rule.onNodeWithTag("refresh").assertIsFocused()
+        press(Key.DirectionUp, times = 12)
+        assertEquals(0, page.value)
+        linkShown = true
+        press(Key.DirectionDown)
+        rule.onNodeWithTag("link").assertIsFocused()
+    }
+
+    private fun press(key: Key, times: Int = 1) = repeat(times) {
+        rule.waitForIdle()
+        rule.onRoot().performKeyInput { pressKey(key) }
+        rule.waitForIdle()
     }
 }

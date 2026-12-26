@@ -69,7 +69,10 @@ internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     var painted by remember { mutableStateOf(false) }
     val drift = rememberDrift(playing && painted && remember(context) { tvAmbienceSupported(context) })
     Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {
-        rememberCoverTurns(coverUrl).Crossfade(animationSpec = tween(BackdropFadeMillis)) { url ->
+        val turns = rememberCoverTurns(coverUrl)
+        // 换到没有封面的歌，图淡出去以后就没有东西要动了
+        LaunchedEffect(turns.currentState) { if (turns.currentState == null) painted = false }
+        turns.Crossfade(animationSpec = tween(BackdropFadeMillis)) { url ->
             if (url != null) AsyncImage(
                 model = remember(url, offline) {
                     // 小图放大到整个屏幕，色阶少了会看到一圈圈的纹路

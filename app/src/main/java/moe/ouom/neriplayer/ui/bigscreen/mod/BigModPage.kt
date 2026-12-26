@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.mod
 
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +16,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,6 +38,7 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.focus.focusRing
+import moe.ouom.neriplayer.ui.component.focus.keyScrollBelow
 import moe.ouom.neriplayer.ui.component.focus.keyScrollPastEnds
 import moe.ouom.neriplayer.ui.screen.mod.page.ModLinkScreen
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPageOpener
@@ -61,18 +66,22 @@ internal fun BigModPane(link: ModPageLink, edge: Dp, modifier: Modifier = Modifi
     val state = page.shown()
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
     val list = rememberLazyListState()
+    val body = remember { FocusRequester() }
     Column(modifier.fillMaxSize().bigKeyboardPadding()) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Row(
-                Modifier.fillMaxWidth().padding(start = edge, end = BigMetrics.edge), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Modifier.fillMaxWidth().padding(start = edge, end = BigMetrics.edge).keyScrollBelow(list, body),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 BigLine(state.title, BigText.section, Modifier.weight(1f), scrolling = true)
                 Row(Modifier.focusRing(), verticalAlignment = Alignment.CenterVertically) { PageActions(page, shown = 3) }
                 BigIconButton(Icons.Rounded.Refresh, stringResource(CoreCommonR.string.action_refresh), page::refresh, size = 42.dp)
             }
         }
-        ModPagePane(page, list, LocalBigScreen.current.offlineMode, Modifier.weight(1f).focusRing().keyScrollPastEnds(list, first = true), refreshing = page.pulling)
+        ModPagePane(
+            page, list, LocalBigScreen.current.offlineMode,
+            Modifier.weight(1f).focusRing().keyScrollPastEnds(list, first = true).focusRequester(body).focusGroup(), refreshing = page.pulling
+        )
     }
 }
 

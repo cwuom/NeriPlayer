@@ -31,7 +31,7 @@ class BigKeySoundsTest {
         time += 50
         sounds.onJump()
         sounds.onFocusMoved()
-        assertEquals(emptyList<TvKeySound>(), played)
+        assertEquals(emptyList<BigKeySound>(), played)
     }
 
     @Test

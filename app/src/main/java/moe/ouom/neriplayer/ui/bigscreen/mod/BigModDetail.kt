@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.mod
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NewReleases
@@ -97,7 +98,13 @@ private fun BigModUpdates(mod: InstalledMod, vm: ModsViewModel, steps: BigSteps)
 private fun BigModGrants(vm: ModsViewModel, modId: String) {
     val mods by vm.mods.collectAsStateWithLifecycle()
     val mod = mods.firstOrNull { it.id == modId } ?: return
-    BigStepColumn {
-        BigModPermissions(mod.manifest, mod.manifest.networkHosts + mod.serverHosts, mod::isGranted) { permission, on -> vm.setGranted(modId, permission, on) }
+    // 刚进来焦点就在第一项上，在上一页多按的那一下不能把权限给出去；收回不用等
+    val guard = rememberBigConfirmGuard(modId)
+    Box(guard.watch) {
+        BigStepColumn {
+            BigModPermissions(mod.manifest, mod.manifest.networkHosts + mod.serverHosts, mod::isGranted) { permission, on ->
+                if (guard.allows() || !on) vm.setGranted(modId, permission, on)
+            }
+        }
     }
 }

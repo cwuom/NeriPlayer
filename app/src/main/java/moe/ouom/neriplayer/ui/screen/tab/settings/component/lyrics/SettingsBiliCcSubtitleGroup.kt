@@ -20,7 +20,6 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics
  * If not, see <https://www.gnu.org/licenses/>.
  */
 
-import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -219,7 +218,7 @@ internal fun SettingsBiliCcSubtitleGroup(
             confirmButton = {
                 MiuixSettingsTextButton(
                     onClick = { showTrackDialog = false },
-                    text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
+                    text = { Text(stringResource(CoreCommonR.string.action_close)) }
                 )
             }
         )

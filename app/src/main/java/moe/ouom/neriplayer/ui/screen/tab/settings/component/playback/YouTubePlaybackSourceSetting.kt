@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.playback
 
-import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import androidx.compose.material.icons.Icons
@@ -71,7 +70,7 @@ internal fun YouTubePlaybackSourceSetting(
         confirmButton = {
             MiuixSettingsTextButton(
                 onClick = { showDialog = false },
-                text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
+                text = { Text(stringResource(CoreCommonR.string.action_close)) }
             )
         }
     )

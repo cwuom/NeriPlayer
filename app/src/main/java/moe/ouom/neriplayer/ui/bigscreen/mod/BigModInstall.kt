@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.nativeKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -123,11 +122,7 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
     // 不看了就当没装；这时可能已经换成了下一个，不能把它也丢掉
     DisposableEffect(preview) { onDispose { if (vm.preview.value === preview) vm.dismissPreview() } }
     var grants by remember(preview) { mutableStateOf(defaultModGrants(preview)) }
-    val guard = remember(preview) { BigConfirmGuard() }
-    LaunchedEffect(guard, guard.early) {
-        delay(ConfirmGuardMillis)
-        guard.armed = true
-    }
+    val guard = rememberBigConfirmGuard(preview)
     val ready by animateFloatAsState(if (guard.armed) 1f else 0.45f, NeriMotion.smooth(), label = "mod-confirm")
     Column {
         if (preview.manifest.description.isNotBlank()) BigModNote(preview.manifest.description, maxLines = 3)
@@ -156,7 +151,8 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
 /**
  * 链接读得慢，等的时候多按的那几下确定不能算同意，字都还没看见
  *
- * 按钮亮了以后重新按下去的才算；没亮就按住、亮了才松手的不算。还在连着按的话，就一直等到停手
+ * 按钮亮了以后重新按下去的才算；没亮就按住、亮了才松手的不算，从上一页一直按到这里的也不算。
+ * 还在连着按的话，就一直等到停手
  */
 @Stable
 internal class BigConfirmGuard {
@@ -175,8 +171,11 @@ internal class BigConfirmGuard {
     }
 
     val watch = Modifier.onPreviewKeyEvent { event ->
-        if (event.type == KeyEventType.KeyDown && event.key in ConfirmKeys && event.nativeKeyEvent.repeatCount == 0) pressed()
-        false
+        if (event.type != KeyEventType.KeyDown || event.key !in ConfirmKeys) return@onPreviewKeyEvent false
+        val held = event.nativeKeyEvent.repeatCount > 0
+        if (!held) pressed()
+        // 在别处按下、按到这里才开始重复的，按钮会当成新的一下，不能交给它
+        held && fresh == null
     }.pointerInput(this) {
         awaitEachGesture {
             awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -185,6 +184,17 @@ internal class BigConfirmGuard {
     }
 
     fun allows(): Boolean = (fresh ?: armed).also { fresh = null }
+}
+
+/** 打开以后过一秒才亮，没亮时又按了就重新等 */
+@Composable
+internal fun rememberBigConfirmGuard(key: Any?): BigConfirmGuard {
+    val guard = remember(key) { BigConfirmGuard() }
+    LaunchedEffect(guard, guard.early) {
+        delay(ConfirmGuardMillis)
+        guard.armed = true
+    }
+    return guard
 }
 
 private val ConfirmKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)

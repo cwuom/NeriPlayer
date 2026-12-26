@@ -297,6 +297,18 @@ class ModManagerTest {
         assertTrue(updated.isGranted(ModPermission.Menu))
     }
 
+    /** 新版还要了别的权限、要重新确认时也一样 */
+    @Test
+    fun permissionTakenBackStaysBackEvenWhenTheUpdateAsksForMore() = runBlocking {
+        harness.install(neri("", "permission storage"))
+        val preview = manager.inspect(neri("//2", "permission storage", "permission ui.menu"))
+        assertTrue(preview.needsConsent)
+        manager.setGranted(ID, ModPermission.Storage, false)
+        val updated = manager.install(preview, preview.manifest.requestedPermissions)
+        assertFalse(updated.isGranted(ModPermission.Storage))
+        assertTrue("the new one was agreed to", updated.isGranted(ModPermission.Menu))
+    }
+
     /** 权限以前收回过，更新时自己又勾上了，新版第一次运行就要能用 */
     @Test
     fun permissionTickedDuringAnUpdateWorksFromTheFirstRun() = runBlocking {
