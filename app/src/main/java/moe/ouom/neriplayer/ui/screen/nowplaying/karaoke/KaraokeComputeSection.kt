@@ -87,4 +87,5 @@ private fun KaraokeNpuDownload(state: KaraokeUiState, onDownload: () -> Unit) {
     ) {
         Text(stringResource(CoreCommonR.string.karaoke_compute_npu_download, formatFileSize(state.npu.pendingBytes)))
     }
+    KaraokeProxyOffer(install, onEnabled = onDownload)
 }

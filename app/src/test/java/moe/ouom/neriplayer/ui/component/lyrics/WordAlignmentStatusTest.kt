@@ -95,7 +95,12 @@ class WordAlignmentStatusTest {
         val again = listOf(WordAlignmentAction.IMPORT, WordAlignmentAction.DOWNLOAD)
         assertEquals(again, actions(KaraokeInstallFailure.UNRECOGNIZED_FILE))
         assertEquals(again, actions(KaraokeInstallFailure.INCOMPLETE_FILES))
-        assertEquals(listOf(WordAlignmentAction.RETRY, WordAlignmentAction.IMPORT), actions(KaraokeInstallFailure.NETWORK))
+        assertEquals(listOf(WordAlignmentAction.RETRY, WordAlignmentAction.IMPORT), actions(KaraokeInstallFailure.STORAGE))
+        // 只有连不上 GitHub 时，换代理才有用
+        assertEquals(
+            listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY, WordAlignmentAction.IMPORT),
+            actions(KaraokeInstallFailure.NETWORK)
+        )
         assertEquals(
             WordAlignmentStatus(CoreCommonR.string.karaoke_importing, progress = UNKNOWN_PROGRESS),
             installing(KaraokeInstallState.Importing)

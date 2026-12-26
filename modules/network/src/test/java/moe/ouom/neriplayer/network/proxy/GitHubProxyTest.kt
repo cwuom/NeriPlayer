@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.update.route
+package moe.ouom.neriplayer.network.proxy
 
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals

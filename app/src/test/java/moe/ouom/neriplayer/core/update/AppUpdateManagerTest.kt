@@ -24,8 +24,8 @@ import moe.ouom.neriplayer.core.update.install.AppUpdatePackageInstaller
 import moe.ouom.neriplayer.core.update.release.AppUpdateFeedSnapshot
 import moe.ouom.neriplayer.core.update.release.GitHubWorkflowRun
 import moe.ouom.neriplayer.core.update.route.AppUpdateNetwork
-import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import moe.ouom.neriplayer.network.proxy.GitHubProxyPreference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull

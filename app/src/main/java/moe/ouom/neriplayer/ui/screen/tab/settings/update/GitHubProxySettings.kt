@@ -6,8 +6,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -20,23 +22,26 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
-import moe.ouom.neriplayer.core.update.route.GitHubProxy
-import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
+import moe.ouom.neriplayer.network.proxy.GitHubProxyPreference
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChevron
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private const val DISABLED_ROW_ALPHA = 0.5f
 
@@ -50,7 +55,7 @@ internal fun gitHubProxyConsentTexts(address: String): List<String> = listOf(
     stringResource(R.string.github_proxy_consent_signature)
 )
 
-/** 更新页和启动提醒共用 */
+/** 更新页、启动提醒和模型下载共用 */
 @Composable
 internal fun GitHubProxyConsentDialog(address: String, onEnable: () -> Unit, onDismiss: () -> Unit) {
     DensityScaledAlertDialog(
@@ -68,6 +73,35 @@ internal fun GitHubProxyConsentDialog(address: String, onEnable: () -> Unit, onD
             HapticTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_cancel)) }
         }
     )
+}
+
+/**
+ * 模型因为连不上 GitHub 而下载失败时用：没有开启代理才显示 [button]，点了先说明代理由谁提供，
+ * 用户同意、设置存好以后才调用 [onEnabled]
+ */
+@Composable
+internal fun GitHubProxyOffer(onEnabled: () -> Unit, button: @Composable (ask: () -> Unit) -> Unit) {
+    val repository = rememberAutoSettingSpecRepository()
+    val schema = AutoSettingsSchema.appUpdate
+    val enabled by remember(repository) { repository.flow(schema.gitHubProxyEnabled) }.collectAsState(null)
+    val address by remember(repository) { repository.flow(schema.gitHubProxyAddress) }.collectAsState("")
+    val scope = rememberStorageSafeScope()
+    var asking by rememberSaveable { mutableStateOf(false) }
+
+    if (enabled == false) button { asking = true }
+    if (asking) {
+        GitHubProxyConsentDialog(
+            address = address,
+            onEnable = {
+                asking = false
+                scope.launch {
+                    repository.set(schema.gitHubProxyEnabled, true)
+                    onEnabled()
+                }
+            },
+            onDismiss = { asking = false }
+        )
+    }
 }
 
 /** 停留在更新页期间第一次因为 GitHub 不通而失败时主动提示；进页面前就有的旧失败只留按钮 */

@@ -38,7 +38,7 @@ abstract class AppUpdateSettingsSection protected constructor() {
         icon = AutoSettingIcon.Download
     )
 
-    /** 第三方代理默认关闭：只有用户在这台设备上同意后，更新请求才会发给它们，所以不随配置导入 */
+    /** 第三方代理默认关闭：只有用户在这台设备上同意后，更新和模型下载的请求才会发给它们，所以不随配置导入 */
     @AutoSetting(order = 40, ui = SettingUiType.Custom, exportable = false)
     val gitHubProxyEnabled = autoSwitchSetting(
         key = "app_update_github_proxy_enabled",

@@ -6,6 +6,7 @@ import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request

@@ -60,9 +60,9 @@
     <string name="app_update_error_clock">安全な接続に失敗しました。端末の日付と時刻を確認してください。</string>
     <string name="app_update_action_use_proxy">GitHubプロキシを使う</string>
     <string name="github_proxy_consent_title">GitHubプロキシを使いますか？</string>
-    <string name="github_proxy_consent_use">このネットワークからGitHubにつながらないとき、プロキシ経由で更新を取得できます。使うのはアプリの更新の確認とダウンロードだけです。</string>
+    <string name="github_proxy_consent_use">このネットワークからGitHubにつながらないとき、プロキシ経由でダウンロードできます。使うのはアプリの更新と、カラオケ・単語同期歌詞のモデルだけです。</string>
     <string name="github_proxy_consent_third_party">プロキシはNeriPlayerではなく第三者が運営しています：%1$s。IPアドレスとダウンロードするファイルは相手に見えます。</string>
-    <string name="github_proxy_consent_signature">Androidは、今のアプリと同じ署名の更新だけをインストールします。</string>
+    <string name="github_proxy_consent_signature">Androidは、今のアプリと同じ署名の更新だけをインストールします。モデルは、アプリ内のチェックサムと一致したものだけを使います。</string>
     <string name="github_proxy_consent_confirm">オンにする</string>
     <string name="github_proxy_address_automatic">自動</string>
     <string name="github_proxy_address_custom">カスタム</string>

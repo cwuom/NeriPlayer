@@ -21,7 +21,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
-import moe.ouom.neriplayer.core.update.route.GitHubProxy
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
 import okio.Buffer
 import okhttp3.OkHttpClient
 import org.junit.After

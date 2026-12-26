@@ -31,12 +31,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeController
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
@@ -46,6 +48,7 @@ import moe.ouom.neriplayer.ui.component.control.RadioButton
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.GitHubProxyOffer
 
 internal class KaraokeModelActions(
     val onDownload: () -> Unit,
@@ -318,6 +321,18 @@ private fun KaraokeInstallControls(state: KaraokeUiState, actions: KaraokeModelA
                 )
             }
             TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
+        }
+        KaraokeProxyOffer(install, onEnabled = actions.onDownload)
+    }
+}
+
+/** 连不上 GitHub 时可以改用第三方代理，开启以后接着下载 */
+@Composable
+internal fun KaraokeProxyOffer(install: KaraokeInstallState, onEnabled: () -> Unit) {
+    if (install != KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)) return
+    GitHubProxyOffer(onEnabled) { ask ->
+        TextButton(onClick = ask, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(AppR.string.app_update_action_use_proxy))
         }
     }
 }

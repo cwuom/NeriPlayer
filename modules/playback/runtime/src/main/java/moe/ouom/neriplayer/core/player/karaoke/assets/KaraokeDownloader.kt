@@ -2,12 +2,15 @@ package moe.ouom.neriplayer.core.player.karaoke.assets
 
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -30,14 +33,27 @@ internal class KaraokeInstallException(
     cause: Throwable? = null
 ) : Exception(failure.name, cause)
 
-/** 从发布页取文件；大文件写到 .part，下次从断点继续。[permitted] 变为 false 时停下，和断网一样处理 */
-internal class KaraokeDownloader(private val client: OkHttpClient, private val permitted: () -> Boolean = { true }) {
+/**
+ * 从发布页取文件；大文件写到 .part，下次从断点继续。[permitted] 变为 false 时停下，和断网一样处理
+ *
+ * [proxies] 是用户开启的第三方 GitHub 代理，它们给的内容都要对得上校验值才会用
+ */
+internal class KaraokeDownloader(
+    private val client: OkHttpClient,
+    proxies: Flow<List<GitHubProxy>> = flowOf(emptyList()),
+    private val permitted: () -> Boolean = { true }
+) {
+    private val routes = ReleaseRoutes(proxies)
 
-    suspend fun fetchText(url: String): String = withContext(Dispatchers.IO) {
-        request(url, resumeFrom = 0L) { response ->
-            val body = response.body.byteStream().use { it.readNBytesCompat(MAX_TEXT_BYTES + 1) }
-            if (body.size > MAX_TEXT_BYTES) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
-            body.toString(Charsets.UTF_8)
+    /** [sha256] 写死在应用里，只用来核对代理给的内容；直接从 GitHub 取到的照常使用 */
+    suspend fun fetchText(url: String, sha256: String): String = withContext(Dispatchers.IO) {
+        routes.firstWorking(url) { route ->
+            request(route, resumeFrom = 0L) { response ->
+                val body = response.body.byteStream().use { it.readNBytesCompat(MAX_TEXT_BYTES + 1) }
+                val trusted = route.proxy == null || sha256Of(body) == sha256
+                if (body.size > MAX_TEXT_BYTES || !trusted) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+                body.toString(Charsets.UTF_8)
+            }
         }
     }
 
@@ -46,37 +62,49 @@ internal class KaraokeDownloader(private val client: OkHttpClient, private val p
         withContext(Dispatchers.IO) {
             part.parentFile?.mkdirs()
             if (part.length() > remote.sizeBytes) part.delete()
-            val existing = part.length()
-            if (existing < remote.sizeBytes) {
-                requirePermitted()
-                request(url, existing) { response ->
-                    val resumed = existing > 0L && response.code == HTTP_PARTIAL_CONTENT
-                    val context = coroutineContext
-                    response.body.byteStream().use { input ->
-                        writeBody(input, part, resumed, remote.sizeBytes, context, onProgress)
-                    }
-                }
-            }
-            val intact = part.length() == remote.sizeBytes && sha256Of(part) == remote.sha256
-            if (!intact) {
-                part.delete()
-                throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
-            }
+            // 中途断开换到下一条线路时，接着已有的部分下载
+            routes.firstWorking(url) { route -> complete(part, remote, route, onProgress) }
             onProgress(remote.sizeBytes)
         }
+
+    private suspend fun complete(part: File, remote: KaraokeRemoteFile, route: ReleaseRoute, onProgress: (Long) -> Unit) {
+        val existing = part.length()
+        if (existing < remote.sizeBytes) {
+            requirePermitted()
+            val context = currentCoroutineContext()
+            request(route, existing) { response ->
+                val resumed = existing > 0L && response.code == HTTP_PARTIAL_CONTENT
+                requireLength(response, if (resumed) remote.sizeBytes - existing else remote.sizeBytes)
+                response.body.byteStream().use { input ->
+                    writeBody(input, part, resumed, remote.sizeBytes, context, onProgress)
+                }
+            }
+        }
+        val intact = part.length() == remote.sizeBytes && sha256Of(part) == remote.sha256
+        if (!intact) {
+            part.delete()
+            throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+        }
+    }
+
+    /** 代理出错时可能正常返回一个说明网页，不能拿它盖掉已经下载的部分 */
+    private fun requireLength(response: Response, expected: Long) {
+        val length = response.body.contentLength()
+        if (length >= 0L && length != expected) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+    }
 
     private fun requirePermitted() {
         if (!permitted()) throw KaraokeInstallException(KaraokeInstallFailure.NETWORK)
     }
 
-    private suspend fun <T> request(url: String, resumeFrom: Long, read: (Response) -> T): T = coroutineScope {
-        val builder = Request.Builder().url(url)
+    private suspend fun <T> request(route: ReleaseRoute, resumeFrom: Long, read: (Response) -> T): T = coroutineScope {
+        val builder = Request.Builder().url(route.url)
         if (resumeFrom > 0L) builder.header("Range", "bytes=$resumeFrom-")
         val call = client.newCall(builder.build())
-        // 读写会阻塞当前线程，由另一个协程在取消的那一刻中断它，网络卡住时也能马上停下
+        // 读写会阻塞当前线程，由另一个协程在取消或者代理被关掉的那一刻中断它，网络卡住时也能马上停下
         val interrupter = launch(start = CoroutineStart.UNDISPATCHED) {
             try {
-                awaitCancellation()
+                routes.awaitWithdrawal(route)
             } finally {
                 call.cancel()
             }
@@ -125,7 +153,8 @@ internal class KaraokeDownloader(private val client: OkHttpClient, private val p
                 context.ensureActive()
                 if (read < 0) break
                 written += read
-                if (written > expectedBytes) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+                // 比该有的还长，内容不对，写完以后的校验会把它删掉
+                if (written > expectedBytes) break
                 try {
                     output.write(buffer, 0, read)
                 } catch (error: IOException) {

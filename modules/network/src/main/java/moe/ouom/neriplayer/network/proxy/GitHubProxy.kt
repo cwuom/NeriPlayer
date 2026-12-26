@@ -1,11 +1,11 @@
-package moe.ouom.neriplayer.core.update.route
+package moe.ouom.neriplayer.network.proxy
 
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
 /** 用户对 GitHub 代理的选择：默认关闭；[address] 留空时使用内置的公开代理 */
-internal data class GitHubProxyPreference(val enabled: Boolean = false, val address: String = "") {
+data class GitHubProxyPreference(val enabled: Boolean = false, val address: String = "") {
     val proxies: List<GitHubProxy>
         get() = if (enabled) choices(address) else emptyList()
 
@@ -17,10 +17,11 @@ internal data class GitHubProxyPreference(val enabled: Boolean = false, val addr
 
 /**
  * A third-party relay that takes the full GitHub URL after its own address. It can read and change
- * whatever it relays, so what comes through it is checked against digests GitHub gave us directly
- * whenever possible, and Android refuses an update that is not signed with the installed app's key.
+ * whatever it relays. Updates are checked against digests GitHub gave us directly whenever possible,
+ * and Android refuses one that is not signed with the installed app's key. Model files must match
+ * checksums that ship with the app.
  */
-internal data class GitHubProxy(val prefix: HttpUrl) {
+data class GitHubProxy(val prefix: HttpUrl) {
     val host: String get() = prefix.host
 
     fun wrap(url: HttpUrl): HttpUrl = "$prefix$url".toHttpUrl()

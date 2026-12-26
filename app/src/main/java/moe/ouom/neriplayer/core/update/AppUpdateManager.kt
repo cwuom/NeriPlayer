@@ -45,11 +45,12 @@ import moe.ouom.neriplayer.core.update.release.GitHubAppUpdateSource
 import moe.ouom.neriplayer.core.update.route.AppUpdateNetwork
 import moe.ouom.neriplayer.core.update.route.DeviceUpdateNetwork
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
-import moe.ouom.neriplayer.core.update.route.GitHubProxy
-import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
 import moe.ouom.neriplayer.core.update.route.refine
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
+import moe.ouom.neriplayer.network.proxy.GitHubProxyPreference
 
 internal data class AppUpdatePreferences(
     /** 只控制启动时的自动检查与提醒；手动检查、通道和增量设置都不受它影响 */
@@ -450,11 +451,7 @@ internal class AppUpdateManager(
                 repository.settingFlow(schema.updateCheckEnabled),
                 repository.settingFlow(schema.updateChannel).map(AppUpdateChannel::fromStorage),
                 repository.settingFlow(schema.deltaUpdateEnabled),
-                combine(
-                    repository.settingFlow(schema.gitHubProxyEnabled),
-                    repository.settingFlow(schema.gitHubProxyAddress),
-                    ::GitHubProxyPreference
-                ),
+                repository.gitHubProxyPreferenceFlow,
                 ::AppUpdatePreferences
             )
             val access = GitHubAccess { preferences.first().proxy.proxies }

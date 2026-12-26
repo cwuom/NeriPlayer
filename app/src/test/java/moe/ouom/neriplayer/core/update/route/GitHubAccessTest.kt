@@ -6,6 +6,7 @@ import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

@@ -60,9 +60,9 @@
     <string name="app_update_error_clock">Falló la conexión segura. Revisa la fecha y la hora del dispositivo.</string>
     <string name="app_update_action_use_proxy">Usar proxy de GitHub</string>
     <string name="github_proxy_consent_title">¿Usar un proxy de GitHub?</string>
-    <string name="github_proxy_consent_use">Si esta red no llega a GitHub, un proxy puede obtener las actualizaciones. Solo se usa para buscar y descargar actualizaciones de la app.</string>
+    <string name="github_proxy_consent_use">Si esta red no llega a GitHub, un proxy puede obtener los archivos. Solo se usa para las actualizaciones de la app y los modelos de karaoke y de letra por palabra.</string>
     <string name="github_proxy_consent_third_party">Los proxies son de terceros, no de NeriPlayer: %1$s. Pueden ver tu dirección IP y los archivos que descargas.</string>
-    <string name="github_proxy_consent_signature">Android solo instala actualizaciones firmadas con la misma clave que la app actual.</string>
+    <string name="github_proxy_consent_signature">Android solo instala actualizaciones firmadas con la misma clave que la app actual. Los modelos solo se usan si coinciden con las sumas de verificación de la app.</string>
     <string name="github_proxy_consent_confirm">Activar</string>
     <string name="github_proxy_address_automatic">Automático</string>
     <string name="github_proxy_address_custom">Personalizado</string>

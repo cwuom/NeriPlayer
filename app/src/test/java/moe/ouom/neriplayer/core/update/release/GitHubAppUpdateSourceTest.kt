@@ -9,8 +9,8 @@ import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
-import moe.ouom.neriplayer.core.update.route.GitHubProxy
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import moe.ouom.neriplayer.network.proxy.GitHubProxy
 import okhttp3.OkHttpClient
 import okio.ByteString.Companion.encodeUtf8
 import org.junit.After
