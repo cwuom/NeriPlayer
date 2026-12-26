@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">Continua in background</string>
     <string name="onboarding_update_title">Cerca aggiornamenti in automatico</string>
     <string name="onboarding_update_desc">All\'avvio cerca nuove versioni stabili su GitHub. Puoi cambiarlo in seguito.</string>
+    <string name="app_update_error_proxy_unreachable">Né GitHub né il proxy rispondono. Riprova più tardi o cambia l\'indirizzo del proxy.</string>
+    <string name="app_update_error_offline">Nessuna connessione a internet</string>
+    <string name="app_update_error_clock">Connessione sicura non riuscita. Controlla data e ora del dispositivo.</string>
+    <string name="app_update_action_use_proxy">Usa proxy GitHub</string>
+    <string name="github_proxy_consent_title">Usare un proxy GitHub?</string>
+    <string name="github_proxy_consent_use">Finché è attivo, i download passano da un proxy o direttamente da GitHub, a seconda di cosa funziona. È pensato per le reti che non raggiungono GitHub e serve solo per gli aggiornamenti dell\'app e per i file necessari a karaoke e testi parola per parola.</string>
+    <string name="github_proxy_consent_third_party">I proxy sono gestiti da terzi, non da NeriPlayer: %1$s. Possono vedere il tuo indirizzo IP e i file che scarichi.</string>
+    <string name="github_proxy_consent_signature">Android installa solo aggiornamenti firmati con la stessa chiave dell\'app attuale. I file di karaoke e testi vengono usati solo se corrispondono ai checksum ufficiali.</string>
+    <string name="github_proxy_consent_confirm">Attiva</string>
+    <string name="github_proxy_address_automatic">Automatico</string>
+    <string name="github_proxy_address_custom">Personalizzato</string>
+    <string name="github_proxy_address_hint">Viene messo davanti ai link di GitHub, per esempio %1$s. Deve usare https.</string>
 </resources>

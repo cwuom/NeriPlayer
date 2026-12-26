@@ -33,6 +33,7 @@ fun matchTranslationsToLineIndices(
         return emptyMap()
     }
 
+    val lineStarts = lines.map { it.startTimeMs }.toSet()
     val matchesByIndex = linkedMapOf<Int, LyricEntry>()
     var translationIndex = 0
     var lineIndex = 0
@@ -70,7 +71,8 @@ fun matchTranslationsToLineIndices(
                 line = representativeLine,
                 nextLine = nextLine,
                 translation = effectiveTranslations[translationIndex],
-                toleranceMs = toleranceMs
+                toleranceMs = toleranceMs,
+                lineStarts = lineStarts
             )
             when (decision) {
                 TranslationLineDecision.SkipStale -> translationIndex++
@@ -83,7 +85,8 @@ fun matchTranslationsToLineIndices(
                             startIndex = translationIndex + 1,
                             line = representativeLine,
                             nextLine = nextLine,
-                            toleranceMs = toleranceMs
+                            toleranceMs = toleranceMs,
+                            lineStarts = lineStarts
                         )
                         searchedForExactMatch = true
                     }
@@ -149,8 +152,13 @@ private fun decideTranslationForLine(
     line: LyricEntry,
     nextLine: LyricEntry?,
     translation: LyricEntry,
-    toleranceMs: Long
+    toleranceMs: Long,
+    lineStarts: Set<Long>
 ): TranslationLineDecision {
+    // 借了后面某一行时间的音译, 前一行还没唱完也不能先拿走
+    if (translation.borrowsTime && translation.startTimeMs > line.startTimeMs && translation.startTimeMs in lineStarts) {
+        return TranslationLineDecision.Stop
+    }
     val currentDistanceMs = calculateStartDistanceToLineMs(
         timestampMs = translation.startTimeMs,
         lineStartMs = line.startTimeMs,
@@ -209,7 +217,8 @@ private fun findExactTranslationMatchAhead(
     startIndex: Int,
     line: LyricEntry,
     nextLine: LyricEntry?,
-    toleranceMs: Long
+    toleranceMs: Long,
+    lineStarts: Set<Long>
 ): Int? {
     val lineEndMs = normalizeExclusiveEndTime(line.startTimeMs, line.endTimeMs)
     for (index in startIndex until translations.size) {
@@ -221,7 +230,7 @@ private fun findExactTranslationMatchAhead(
         ) {
             break
         }
-        val decision = decideTranslationForLine(line, nextLine, translation, toleranceMs)
+        val decision = decideTranslationForLine(line, nextLine, translation, toleranceMs, lineStarts)
         if (decision is TranslationLineDecision.Match && decision.exact) {
             return index
         }

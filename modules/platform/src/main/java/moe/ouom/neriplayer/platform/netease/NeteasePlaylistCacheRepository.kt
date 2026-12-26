@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.platform.netease
  * Created: 2026/7/9
  */
 
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
@@ -127,6 +128,29 @@ class NeteasePlaylistCacheRepository private constructor(
                 NPLogger.w(TAG, "Failed to import NetEase playlist cache: file=${file.name}", error)
             }
         }
+    }
+
+    /** 在缓存过的歌单里按编号或歌名找歌，返回歌和它所在的歌单名 */
+    suspend fun findSongs(songIds: Collection<Long>, names: Collection<String>): List<Pair<SongItem, String?>> =
+        roomStore.findTracks(PLATFORM, songIds, names).mapNotNull { (track, playlist) ->
+            track.toSongItem()?.let { it to playlist }
+        }
+
+    private fun PlatformPlaylistCacheTrackRecord.toSongItem(): SongItem? {
+        val songId = itemId?.takeIf { it > 0L } ?: return null
+        return SongItem(
+            id = songId,
+            name = name,
+            artist = artist,
+            album = album,
+            albumId = albumId ?: 0L,
+            durationMs = durationMs,
+            coverUrl = coverUrl,
+            originalCoverUrl = coverUrl,
+            channelId = PLATFORM,
+            audioId = audioId ?: songId.toString(),
+            addedAt = addedAt
+        )
     }
 
     private fun readRoom(cacheKey: String): PlatformPlaylistCacheRecord? {

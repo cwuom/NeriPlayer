@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
 import moe.ouom.neriplayer.core.player.assets.ModelDownload
@@ -26,6 +27,7 @@ import moe.ouom.neriplayer.core.player.lyrics.align.engine.OnDeviceLyricAlignEng
 import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
 import java.io.File
 
 private const val FILES_DIRECTORY = "lyric-align"
@@ -80,7 +82,9 @@ object LyricWordAlignment {
             installer = LyricAlignInstaller(
                 files = KaraokeAssetStore(File(context.noBackupFilesDir, FILES_DIRECTORY)),
                 runtimes = KaraokeAssetStore(File(context.noBackupFilesDir, RUNTIME_DIRECTORY)),
-                downloader = KaraokeDownloader(repositories.sharedOkHttpClient) { background.permitted },
+                downloader = KaraokeDownloader(
+                    repositories.sharedOkHttpClient, repositories.settingsRepo.gitHubProxyPreferenceFlow.map { it.proxies }
+                ) { background.permitted },
                 abi = profile.abi,
                 tier = profile.lyricAlignTier()
             ),

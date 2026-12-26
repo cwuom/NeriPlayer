@@ -51,15 +51,19 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.component.common.swapText
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.GitHubProxyOffer
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import kotlin.math.roundToInt
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
 /** 状态文字下面可以点的那个操作 */
 internal enum class WordAlignmentAction(@param:StringRes val label: Int) {
     DOWNLOAD(CoreCommonR.string.karaoke_download),
     RETRY(CoreCommonR.string.karaoke_download_retry),
+    /** 连不上 GitHub 时改用代理；用户同意开启以后才会执行 */
+    USE_PROXY(AppR.string.app_update_action_use_proxy),
     IMPORT(CoreCommonR.string.karaoke_import),
     DELETE(CoreCommonR.string.karaoke_model_delete),
     RECALIBRATE(CoreCommonR.string.lyric_word_alignment_recalibrate),
@@ -140,6 +144,8 @@ private fun failureText(failure: KaraokeInstallFailure): Int = when (failure) {
 private fun failureActions(failure: KaraokeInstallFailure): List<WordAlignmentAction> = when (failure) {
     KaraokeInstallFailure.UNRECOGNIZED_FILE,
     KaraokeInstallFailure.INCOMPLETE_FILES -> listOf(WordAlignmentAction.IMPORT, WordAlignmentAction.DOWNLOAD)
+    KaraokeInstallFailure.NETWORK ->
+        listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY, WordAlignmentAction.IMPORT)
     else -> listOf(WordAlignmentAction.RETRY, WordAlignmentAction.IMPORT)
 }
 
@@ -222,7 +228,7 @@ internal fun LyricAlignController.perform(
     onRecalibrate: (Boolean) -> Unit,
     chooseFiles: () -> Unit
 ) = when (action) {
-    WordAlignmentAction.DOWNLOAD, WordAlignmentAction.RETRY -> download()
+    WordAlignmentAction.DOWNLOAD, WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY -> download()
     WordAlignmentAction.IMPORT -> chooseFiles()
     WordAlignmentAction.DELETE -> delete()
     WordAlignmentAction.RECALIBRATE -> onRecalibrate(true)
@@ -258,18 +264,26 @@ internal fun WordAlignmentStatusText(status: WordAlignmentStatus, style: TextSty
 
 @Composable
 internal fun WordAlignmentActions(actions: List<WordAlignmentAction>, onAction: (WordAlignmentAction) -> Unit) {
-    if (actions.isEmpty()) return
-    FlowRow {
-        actions.forEach { action ->
-            HapticTextButton(
-                onClick = { onAction(action) },
-                // 按钮自带最小宽度，字少时文字会被居中；自己给一个，文字才能和上面的说明左对齐，间距也一致
-                modifier = Modifier.defaultMinSize(minWidth = 1.dp),
-                contentPadding = PaddingValues(end = ActionEndPadding)
-            ) {
-                Text(stringResource(action.label))
+    GitHubProxyOffer(onEnabled = { onAction(WordAlignmentAction.USE_PROXY) }) { askProxy ->
+        if (actions.isEmpty()) return@GitHubProxyOffer
+        FlowRow {
+            actions.forEach { action ->
+                val onClick = if (action == WordAlignmentAction.USE_PROXY) askProxy else ({ onAction(action) })
+                if (onClick != null) WordAlignmentActionButton(action, onClick)
             }
         }
+    }
+}
+
+@Composable
+private fun WordAlignmentActionButton(action: WordAlignmentAction, onClick: () -> Unit) {
+    HapticTextButton(
+        onClick = onClick,
+        // 按钮自带最小宽度，字少时文字会被居中；自己给一个，文字才能和上面的说明左对齐，间距也一致
+        modifier = Modifier.defaultMinSize(minWidth = 1.dp),
+        contentPadding = PaddingValues(end = ActionEndPadding)
+    ) {
+        Text(stringResource(action.label))
     }
 }
 

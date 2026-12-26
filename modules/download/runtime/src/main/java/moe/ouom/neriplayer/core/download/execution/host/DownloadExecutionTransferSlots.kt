@@ -306,10 +306,8 @@ internal class DownloadExecutionTransferSlots(
         val normalizedId = normalizeDownloadOperationId(operationId) ?: return false
         synchronized(admission.executionAdmissionLock) {
             val reservation = transferOwnership.reservation(normalizedId) ?: return true
-            if (
-                reservation.attemptId != null &&
-                    reservation.attemptId != ticket.attemptId
-            ) {
+            // 预留时读到的 attempt 可能已被批次交接更新，同一代次直接跟上最新值
+            if (reservation.ticket?.let { !sameScheduleGeneration(it, ticket) } == true) {
                 return false
             }
             transferOwnership.setReservation(normalizedId, reservation.copy(
