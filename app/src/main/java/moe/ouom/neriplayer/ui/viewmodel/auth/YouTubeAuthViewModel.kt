@@ -36,7 +36,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -63,9 +62,8 @@ sealed interface YouTubeAuthEvent {
 class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
     private val repo by lazy { AppContainer.youtubeAuthRepo }
 
-    private val _uiState = MutableStateFlow(YouTubeAuthUiState())
     val uiState: StateFlow<YouTubeAuthUiState>
-        get() = _uiState.asStateFlow()
+        field = MutableStateFlow(YouTubeAuthUiState())
 
     private val _events = Channel<YouTubeAuthEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -73,7 +71,7 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val initialHealth = repo.getAuthHealth()
             val hasSavedAuth = repo.getAuthOnce().hasEffectiveAuth()
-            _uiState.update { current ->
+            uiState.update { current ->
                 current.copy(
                     health = initialHealth,
                     hasSavedAuth = hasSavedAuth
@@ -82,14 +80,14 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             repo.authHealthFlow.collect { health ->
-                _uiState.update { current ->
+                uiState.update { current ->
                     current.copy(health = health)
                 }
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
             repo.authFlow.collect { bundle ->
-                _uiState.update { current ->
+                uiState.update { current ->
                     current.copy(hasSavedAuth = bundle.hasEffectiveAuth())
                 }
             }
@@ -100,7 +98,7 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             repo.refreshHealth()
             val health = repo.getAuthHealthOnce()
-            _uiState.update { current ->
+            uiState.update { current ->
                 current.copy(health = health)
             }
         }
@@ -170,7 +168,7 @@ class YouTubeAuthViewModel(app: Application) : AndroidViewModel(app) {
                 emitSnack(UiText.Resource(CoreCommonR.string.auth_storage_save_failed))
                 return@launch
             }
-            _uiState.value = YouTubeAuthUiState(
+            uiState.value = YouTubeAuthUiState(
                 health = repo.getAuthHealthOnce(),
                 hasSavedAuth = true
             )

@@ -101,11 +101,11 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     private val app = application
     private val repo = playlistRepository()
 
-    private val _uiState = MutableStateFlow(LocalPlaylistDetailUiState())
-    val uiState: StateFlow<LocalPlaylistDetailUiState> = _uiState
+    val uiState: StateFlow<LocalPlaylistDetailUiState>
+        field = MutableStateFlow(LocalPlaylistDetailUiState())
 
-    private val _metadataProcessingState = MutableStateFlow(LocalMetadataProcessingState())
-    val metadataProcessingState: StateFlow<LocalMetadataProcessingState> = _metadataProcessingState
+    val metadataProcessingState: StateFlow<LocalMetadataProcessingState>
+        field = MutableStateFlow(LocalMetadataProcessingState())
 
     val downloadedSongDeleteProgress = GlobalDownloadManager.downloadedSongDeleteProgress
     val downloadedSongDeleteFailureDismissed =
@@ -124,13 +124,13 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     fun start(id: Long) {
         // 再次进入同一歌单会复用这个 ViewModel 并提前返回，刷新请求要放在前面
         if (id == LocalFilesPlaylist.SYSTEM_ID) libraryRefresh()?.requestRefresh()
-        if (playlistId == id && _uiState.value.playlist?.id == id) return
+        if (playlistId == id && uiState.value.playlist?.id == id) return
         playlistId = id
         playlistCollectJob?.cancel()
         localDurationRefreshJob?.cancel()
         localDurationRefreshJob = null
-        _metadataProcessingState.value = LocalMetadataProcessingState()
-        _uiState.value = LocalPlaylistDetailUiState(requestedPlaylistId = id)
+        metadataProcessingState.value = LocalMetadataProcessingState()
+        uiState.value = LocalPlaylistDetailUiState(requestedPlaylistId = id)
         playlistCollectJob = viewModelScope.launch {
             launch {
                 val preview = runCatching { repo.readFastPlaylist(id) }
@@ -139,8 +139,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                     }
                     .getOrNull()
                     ?: return@launch
-                if (playlistId != id || _uiState.value.isResolved || _uiState.value.playlist != null) return@launch
-                _uiState.value = _uiState.value.copy(
+                if (playlistId != id || uiState.value.isResolved || uiState.value.playlist != null) return@launch
+                uiState.value = uiState.value.copy(
                     playlist = preview,
                     requestedPlaylistId = id
                 )
@@ -148,7 +148,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
             if (!repo.awaitInitialized()) {
                 if (playlistId != id) return@launch
                 NPLogger.e(TAG, "本地歌单仓库初始化失败，无法打开歌单: playlistId=$id")
-                _uiState.value = _uiState.value.copy(
+                uiState.value = uiState.value.copy(
                     initializationFailed = true,
                     requestedPlaylistId = id
                 )
@@ -165,7 +165,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
                     initialLocalDurationRefreshScheduled = true
                     scheduleMissingLocalDurationRefresh(resolvedPlaylist.songs)
                 }
-                _uiState.value = LocalPlaylistDetailUiState(
+                uiState.value = LocalPlaylistDetailUiState(
                     playlist = resolvedPlaylist,
                     isResolved = true,
                     requestedPlaylistId = id

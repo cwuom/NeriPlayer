@@ -12,7 +12,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -46,9 +45,8 @@ internal class AssetEnrichmentCoordinator(
     private val jobsByOperationId = ConcurrentHashMap<String, Entry>()
     private val jobRegistrationLock = Any()
     private var overflowOperationId: String? = null
-    private val _hasActiveJobs = MutableStateFlow(false)
-
-    val hasActiveJobs: StateFlow<Boolean> = _hasActiveJobs.asStateFlow()
+    val hasActiveJobs: StateFlow<Boolean>
+        field = MutableStateFlow(false)
 
     fun enqueue(
         operationId: String,
@@ -351,7 +349,7 @@ internal class AssetEnrichmentCoordinator(
     }
 
     private fun refreshActiveStateLocked() {
-        _hasActiveJobs.value = jobsByOperationId.isNotEmpty()
+        hasActiveJobs.value = jobsByOperationId.isNotEmpty()
     }
 
     private fun activeOverflowOperationIdLocked(): String? {

@@ -9,7 +9,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -151,8 +150,8 @@ internal fun toCommentError(error: Throwable): CommentError = when (error) {
  */
 internal class CommentViewModel : ViewModel() {
 
-    private val _uiState = MutableStateFlow(CommentUiState())
-    val uiState: StateFlow<CommentUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<CommentUiState>
+        field = MutableStateFlow(CommentUiState())
 
     /** 当前生效的评论来源, 用于判断异步结果是否过期 */
     private var activeSource: CommentSource? = null
@@ -174,12 +173,12 @@ internal class CommentViewModel : ViewModel() {
      */
     fun onSourceChanged(source: CommentSource?) {
         if (isSameCommentSource(source, activeSource) &&
-            (_uiState.value.status != CommentListStatus.IDLE || _uiState.value.isCheckingCache)
+            (uiState.value.status != CommentListStatus.IDLE || uiState.value.isCheckingCache)
         ) {
             return
         }
 
-        val previous = _uiState.value.takeIf { it.source == source }
+        val previous = uiState.value.takeIf { it.source == source }
         activeSource = source
         commentRequests.advance()
         loadJob?.cancel()
@@ -189,11 +188,11 @@ internal class CommentViewModel : ViewModel() {
         sendJob?.cancel()
 
         if (source == null) {
-            _uiState.value = CommentUiState()
+            uiState.value = CommentUiState()
             return
         }
 
-        _uiState.value = CommentUiState(
+        uiState.value = CommentUiState(
             source = source,
             isCheckingCache = true,
             draft = previous?.draft.orEmpty(),
@@ -212,7 +211,7 @@ internal class CommentViewModel : ViewModel() {
      */
     fun selectSort(sort: CommentSort) {
         val source = activeSource ?: return
-        val current = _uiState.value
+        val current = uiState.value
         if (sort == (current.pendingSort ?: current.sort) || sort !in CommentSort.supportedBy(source.platform)) return
         if (current.likingIds.isNotEmpty() || current.isSending) return
         commentRequests.advance()
@@ -220,7 +219,7 @@ internal class CommentViewModel : ViewModel() {
         loadMoreJob?.cancel()
         cancelReplies()
         // 新排序成功前保留旧列表、游标和排序，失败时仍可继续浏览
-        _uiState.value = current.copy(
+        uiState.value = current.copy(
             pendingSort = sort,
             replyThreads = emptyMap(),
             isLoadingMore = false,
@@ -241,31 +240,31 @@ internal class CommentViewModel : ViewModel() {
      */
     fun toggleLike(commentId: String) {
         val source = activeSource ?: return
-        val current = _uiState.value
+        val current = uiState.value
         if (current.status != CommentListStatus.SUCCESS || current.isRefreshing || current.isCheckingCache || current.isSending ||
             current.isLoadingMore || current.pendingSort != null) return
         if (commentId in current.likingIds) return
         val comment = findComment(current, commentId) ?: return
         val request = commentRequests.capture()
         val liked = !comment.isLiked
-        _uiState.update { it.copy(likingIds = it.likingIds + commentId, likeError = null, likeErrorCode = null) }
+        uiState.update { it.copy(likingIds = it.likingIds + commentId, likeError = null, likeErrorCode = null) }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 repositoryFactory(source.platform).setLiked(source, commentId, liked)
                 if (!isActive || !request.isCurrent) return@launch
-                _uiState.update { state -> state.applyLikeResult(commentId, liked) }
+                uiState.update { state -> state.applyLikeResult(commentId, liked) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
                 if (isActive && request.isCurrent) {
                     val code = (error as? CommentApiException)?.code
                     NPLogger.w(TAG, "Comment like failed: platform=${source.platform}, code=$code, type=${error.javaClass.simpleName}")
-                    _uiState.update { it.copy(likeError = toCommentError(error), likeErrorCode = code) }
+                    uiState.update { it.copy(likeError = toCommentError(error), likeErrorCode = code) }
                 }
             } finally {
                 if (request.isCurrent) {
                     likeJobs.remove(commentId)
-                    _uiState.update { it.copy(likingIds = it.likingIds - commentId) }
+                    uiState.update { it.copy(likingIds = it.likingIds - commentId) }
                 }
             }
         }
@@ -320,37 +319,37 @@ internal class CommentViewModel : ViewModel() {
 
     /** 关闭点赞失败的提示, 只清错误状态, 已有的点赞结果与列表数据都不受影响。 */
     fun dismissLikeError() {
-        _uiState.update { it.copy(likeError = null, likeErrorCode = null) }
+        uiState.update { it.copy(likeError = null, likeErrorCode = null) }
     }
 
     /** 关闭列表加载失败的提示条: 只清 error, 已展示的旧数据继续留在界面上。 */
     fun dismissLoadError() {
-        _uiState.update { it.copy(error = null) }
+        uiState.update { it.copy(error = null) }
     }
 
     /** 首屏加载失败后重试 */
     fun retry() {
         val source = activeSource ?: return
-        if (_uiState.value.isSending) return
-        _uiState.update { it.copy(status = CommentListStatus.LOADING, error = null) }
+        if (uiState.value.isSending) return
+        uiState.update { it.copy(status = CommentListStatus.LOADING, error = null) }
         startLoad(source = source, page = 1, forceRefresh = true)
     }
 
     /** 下拉刷新: 重新拉取第 1 页并替换旧数据 */
     fun refresh() {
         val source = activeSource ?: return
-        val current = _uiState.value
+        val current = uiState.value
         if (current.isRefreshing || current.isCheckingCache || current.isLoadingMore || current.isSending || current.likingIds.isNotEmpty() ||
             current.pendingSort != null) return
         cancelReplies()
-        _uiState.update { it.copy(isRefreshing = true, error = null, replyThreads = emptyMap()) }
+        uiState.update { it.copy(isRefreshing = true, error = null, replyThreads = emptyMap()) }
         startLoad(source = source, page = 1, forceRefresh = true)
     }
 
     /** 触底加载下一页 */
     fun loadMore() {
         val source = activeSource ?: return
-        val current = _uiState.value
+        val current = uiState.value
         // 同一时刻只允许一个翻页请求 (§30/§67)
         if (current.isLoadingMore || current.isRefreshing || current.isCheckingCache || current.isSending || current.likingIds.isNotEmpty() ||
             current.pendingSort != null) return
@@ -358,7 +357,7 @@ internal class CommentViewModel : ViewModel() {
         if (current.status != CommentListStatus.SUCCESS) return
         if (current.page <= 0) return
 
-        _uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
+        uiState.update { it.copy(isLoadingMore = true, loadMoreError = null) }
         startLoad(
             source = source,
             page = current.page + 1,
@@ -380,7 +379,7 @@ internal class CommentViewModel : ViewModel() {
         cancelReplies()
         sendJob?.cancel()
         // 重新打开时读取当前账号的点赞状态，匿名内容仍可复用仓库缓存
-        _uiState.update {
+        uiState.update {
             it.copy(
                 status = CommentListStatus.IDLE,
                 isRefreshing = false,
@@ -400,14 +399,14 @@ internal class CommentViewModel : ViewModel() {
 
     /** 更新评论输入框内容, 同时清掉上一次的发送错误; 发送进行中忽略输入, 避免与提交的内容竞争。 */
     fun updateDraft(content: String) {
-        if (_uiState.value.isSending) return
-        _uiState.update { it.copy(draft = content, sendError = null, sendErrorCode = null, sendSucceeded = false) }
+        if (uiState.value.isSending) return
+        uiState.update { it.copy(draft = content, sendError = null, sendErrorCode = null, sendSucceeded = false) }
     }
 
     /** 选择 / 取消回复目标 (传 null 表示发表一级评论), 同时清掉上一次的发送错误; 发送进行中忽略。 */
     fun replyTo(target: CommentReplyTarget?) {
-        if (_uiState.value.isSending) return
-        _uiState.update { it.copy(replyTarget = target, sendError = null, sendErrorCode = null, sendSucceeded = false) }
+        if (uiState.value.isSending) return
+        uiState.update { it.copy(replyTarget = target, sendError = null, sendErrorCode = null, sendSucceeded = false) }
     }
 
     /**
@@ -420,7 +419,7 @@ internal class CommentViewModel : ViewModel() {
      */
     fun sendComment() {
         val source = activeSource ?: return
-        val current = _uiState.value
+        val current = uiState.value
         val content = current.draft.trim()
         if (current.isSending || current.isRefreshing || current.isCheckingCache || current.isLoadingMore ||
             current.pendingSort != null || current.likingIds.isNotEmpty() ||
@@ -428,19 +427,19 @@ internal class CommentViewModel : ViewModel() {
             content.isBlank() || current.draft.length > source.platform.commentLengthLimit()) return
         val target = current.replyTarget
         val request = commentRequests.capture()
-        _uiState.update { it.copy(isSending = true, sendError = null, sendErrorCode = null, sendSucceeded = false) }
+        uiState.update { it.copy(isSending = true, sendError = null, sendErrorCode = null, sendSucceeded = false) }
         sendJob = viewModelScope.launch {
             try {
                 repositoryFactory(source.platform).sendComment(source, content, target)
                 if (!isActive || !request.isCurrent) return@launch
-                _uiState.update {
+                uiState.update {
                     it.copy(isSending = false, draft = "", replyTarget = null, sendSucceeded = true)
                 }
                 if (target == null) {
-                    if (_uiState.value.sort == CommentSort.NEWEST) refresh() else selectSort(CommentSort.NEWEST)
+                    if (uiState.value.sort == CommentSort.NEWEST) refresh() else selectSort(CommentSort.NEWEST)
                 } else {
                     replyJobs.remove(target.rootId)?.cancel()
-                    _uiState.update { it.copy(replyThreads = it.replyThreads - target.rootId) }
+                    uiState.update { it.copy(replyThreads = it.replyThreads - target.rootId) }
                     loadReplies(target.rootId)
                 }
             } catch (cancellation: CancellationException) {
@@ -450,7 +449,7 @@ internal class CommentViewModel : ViewModel() {
                 NPLogger.w(TAG, "Comment send failed: platform=${source.platform}, code=${(error as? CommentApiException)?.code}, " +
                     "type=${error.javaClass.simpleName}")
                 if (isActive && request.isCurrent) {
-                    _uiState.update {
+                    uiState.update {
                         it.copy(isSending = false, sendError = toCommentError(error),
                             sendErrorCode = (error as? CommentApiException)?.code)
                     }
@@ -461,11 +460,11 @@ internal class CommentViewModel : ViewModel() {
 
     /** 展开 / 收起某条评论的楼中楼: 首次展开会先按 [rootId] 拉取第一页回复 (见 [loadReplies]), 已有数据则只切换展开状态。 */
     fun toggleReplies(rootId: String) {
-        val thread = _uiState.value.replyThreads[rootId]
+        val thread = uiState.value.replyThreads[rootId]
         if (thread == null) {
             loadReplies(rootId)
         } else {
-            _uiState.update { it.copy(replyThreads = it.replyThreads + (rootId to thread.copy(expanded = !thread.expanded))) }
+            uiState.update { it.copy(replyThreads = it.replyThreads + (rootId to thread.copy(expanded = !thread.expanded))) }
         }
     }
 
@@ -478,13 +477,13 @@ internal class CommentViewModel : ViewModel() {
      */
     fun loadReplies(rootId: String) {
         val source = activeSource ?: return
-        val current = _uiState.value
+        val current = uiState.value
         if (current.isRefreshing || current.isCheckingCache || current.pendingSort != null || current.status != CommentListStatus.SUCCESS) return
         if (current.comments.none { it.id == rootId }) return
         val thread = current.replyThreads[rootId] ?: CommentReplyState()
         if (thread.loading || !thread.hasMore) return
         val request = commentRequests.capture()
-        _uiState.update { it.copy(replyThreads = it.replyThreads + (rootId to thread.copy(loading = true, error = null))) }
+        uiState.update { it.copy(replyThreads = it.replyThreads + (rootId to thread.copy(loading = true, error = null))) }
         val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
             try {
                 val result = repositoryFactory(source.platform).loadReplies(
@@ -495,7 +494,7 @@ internal class CommentViewModel : ViewModel() {
                 if (result.hasMore && comments.size == thread.comments.size) {
                     throw CommentApiException(0, CommentError.API, "Comment replies did not advance")
                 }
-                _uiState.update { state ->
+                uiState.update { state ->
                     val latest = state.replyThreads[rootId] ?: return@update state
                     state.copy(
                         comments = state.comments.map { comment ->
@@ -514,7 +513,7 @@ internal class CommentViewModel : ViewModel() {
             } catch (error: Exception) {
                 NPLogger.w(TAG, "Load comment replies failed: platform=${source.platform}, resourceId=${source.resourceId}, rootId=$rootId", error)
                 if (isActive && request.isCurrent) {
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         val latest = state.replyThreads[rootId] ?: return@update state
                         state.copy(replyThreads = state.replyThreads + (rootId to latest.copy(
                             loading = false, error = toCommentError(error)
@@ -550,8 +549,8 @@ internal class CommentViewModel : ViewModel() {
     ) {
         val repository = repositoryFactory(source.platform)
         val isFirstPage = page <= 1
-        val sort = _uiState.value.pendingSort ?: _uiState.value.sort
-        val cursor = if (isFirstPage) null else _uiState.value.nextCursor
+        val sort = uiState.value.pendingSort ?: uiState.value.sort
+        val cursor = if (isFirstPage) null else uiState.value.nextCursor
         val request = commentRequests.capture()
         if (isFirstPage) {
             loadJob?.cancel()
@@ -566,7 +565,7 @@ internal class CommentViewModel : ViewModel() {
                     cached = repository.cachedComments(source, COMMENT_PAGE_SIZE, sort)
                     if (!isActive || !request.isCurrent) return@launch
                     val snapshot = cached
-                    _uiState.update { current ->
+                    uiState.update { current ->
                         val comments = snapshot?.comments?.distinctBy { it.id }.orEmpty()
                         if (snapshot == null) current.copy(status = CommentListStatus.LOADING, isCheckingCache = false)
                         else current.copy(
@@ -593,12 +592,12 @@ internal class CommentViewModel : ViewModel() {
 
                 if (cached != null && (cached.comments != result.comments || cached.total != result.total ||
                         cached.hasMore != result.hasMore)) {
-                    _uiState.update { it.copy(isRefreshing = true) }
+                    uiState.update { it.copy(isRefreshing = true) }
                     delay(CACHE_UPDATE_INDICATION_MS.milliseconds)
                     if (!isActive || !request.isCurrent) return@launch
                 }
 
-                _uiState.update { current ->
+                uiState.update { current ->
                     val comments = if (isFirstPage) {
                         result.comments.distinctBy { it.id }
                     } else {
@@ -644,7 +643,7 @@ internal class CommentViewModel : ViewModel() {
                         "resourceId=${source.resourceId}, page=$page",
                     error
                 )
-                _uiState.update { current ->
+                uiState.update { current ->
                     if (isFirstPage) {
                         current.copy(
                             status = if (cached != null) current.status

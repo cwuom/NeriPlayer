@@ -34,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -61,8 +60,8 @@ sealed interface BiliAuthEvent {
 class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
     private val repo by lazy { AppContainer.biliCookieRepo }
 
-    private val _uiState = MutableStateFlow(BiliAuthUiState())
-    val uiState: StateFlow<BiliAuthUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<BiliAuthUiState>
+        field = MutableStateFlow(BiliAuthUiState())
 
     private val _events = Channel<BiliAuthEvent>(Channel.BUFFERED)
     val events = _events.receiveAsFlow()
@@ -71,7 +70,7 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             val initialHealth = repo.getAuthHealth()
             val hasSavedCookies = repo.getCookiesOnce().isNotEmpty()
-            _uiState.update { current ->
+            uiState.update { current ->
                 current.copy(
                     health = initialHealth,
                     hasSavedCookies = hasSavedCookies
@@ -80,14 +79,14 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             repo.authHealthFlow.collect { health ->
-                _uiState.update { current ->
+                uiState.update { current ->
                     current.copy(health = health)
                 }
             }
         }
         viewModelScope.launch(Dispatchers.IO) {
             repo.cookieFlow.collect { cookies ->
-                _uiState.update { current ->
+                uiState.update { current ->
                     current.copy(hasSavedCookies = cookies.isNotEmpty())
                 }
             }
@@ -97,7 +96,7 @@ class BiliAuthViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshAuthHealth() {
         viewModelScope.launch(Dispatchers.IO) {
             repo.refreshHealth()
-            _uiState.update { current ->
+            uiState.update { current ->
                 current.copy(health = repo.getAuthHealthOnce())
             }
         }
