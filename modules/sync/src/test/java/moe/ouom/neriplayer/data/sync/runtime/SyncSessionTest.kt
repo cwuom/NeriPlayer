@@ -2,6 +2,11 @@ package moe.ouom.neriplayer.data.sync.runtime
 
 import moe.ouom.neriplayer.data.sync.dataset.disk.FileSyncPlaybackDatasetStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.sync.CURRENT_SYNC_METADATA_VERSION
 import moe.ouom.neriplayer.data.model.sync.ConflictResolution
@@ -28,6 +33,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.IOException
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SyncSessionTest {
     private val directory = kotlin.io.path.createTempDirectory("sync-session-test").toFile()
     private val store = FileSyncPlaybackDatasetStore(directory)
@@ -156,6 +162,357 @@ class SyncSessionTest {
         assertEquals(null, backend.savedVersion)
         assertEquals(null, backend.savedTime)
         assertEquals(null, backend.completedTime)
+    }
+
+    @Test
+    fun `a confirmed migration publishes what changed while the old archive was read`() = runTest {
+        backend.data = local.data.copy()
+        backend.firstSync = false
+        backend.migration = true
+        backend.onFetch = { local.epoch++; local.data = local.data.copy(recentPlays = listOf(history(1L))) }
+
+        val result = session.execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertEquals(2, backend.version)
+        assertEquals(listOf(1L), backend.data!!.recentPlays.map { it.songId })
+        assertEquals(1, local.applied)
+        assertEquals(900L, backend.savedTime)
+        assertEquals(0, backend.followUps)
+    }
+
+    @Test
+    fun `a playlist restored while the old archive was read is not published as deleted`() = runTest {
+        // 第二首是另一台设备在上次同步之后加的，误发布删除记录就找不回来了
+        val original = playlist(100, song(1), song(2).copy(addedAt = 90))
+        setPlaylists(playlist(200).copy(isDeleted = true), original)
+        backend.migration = true
+        backend.onFetch = { local.epoch++; local.data = SyncData(playlists = listOf(playlist(300, song(1)))) }
+
+        session.execute { backend }.getOrThrow()
+
+        assertFalse(backend.data!!.playlists.single().isDeleted)
+        assertEquals(setOf(1L, 2L), backend.data!!.playlists.single().songs.map { it.id }.toSet())
+        assertEquals(setOf(1L, 2L), local.data.playlists.single().songs.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `a playlist restored while merging is never published as deleted`() = runTest {
+        setPlaylists(playlist(200).copy(isDeleted = true), playlist(100, song(1), song(2).copy(addedAt = 90)))
+        backend.migration = true
+        backend.onFetch = { backend.onFetch = {}; local.epoch++ }
+        var snapshots = 0
+        local.onSnapshot = {
+            // 第二份是合并用的，取完之后用户才撤销删除
+            if (++snapshots == 2) { local.epoch++; local.data = SyncData(playlists = listOf(playlist(300, song(1)))) }
+        }
+
+        val result = session.execute { backend }.getOrThrow()
+
+        assertFalse(result.success)
+        assertEquals(1, backend.version)
+        assertEquals(1, backend.followUps)
+        assertTrue(requestedSession().execute { backend }.getOrThrow().success)
+        assertFalse(backend.data!!.playlists.single().isDeleted)
+        assertEquals(setOf(1L, 2L), backend.data!!.playlists.single().songs.map { it.id }.toSet())
+        assertEquals(setOf(1L, 2L), local.data.playlists.single().songs.map { it.id }.toSet())
+    }
+
+    @Test
+    fun `a playlist restored during the last check is never published as deleted`() = runTest {
+        setPlaylists(playlist(200).copy(isDeleted = true), playlist(100, song(1), song(2).copy(addedAt = 90)))
+        backend.migration = true
+        backend.onFetch = { backend.onFetch = {}; local.epoch++ }
+        var snapshots = 0
+        local.onSnapshot = {
+            when (++snapshots) {
+                2 -> local.epoch++
+                // 复核用的这份读完歌单之后，用户才撤销删除
+                3 -> { local.epoch++; local.data = SyncData(playlists = listOf(playlist(300, song(1)))) }
+            }
+        }
+
+        assertFalse(session.execute { backend }.getOrThrow().success)
+        assertEquals(1, backend.version)
+        assertEquals(1, backend.followUps)
+    }
+
+    @Test
+    fun `an upgrade is not published while local data never stays still`() = runTest {
+        backend.data = local.data.copy()
+        backend.migration = true
+        local.onSnapshot = { local.epoch++ }
+
+        val result = session.execute { backend }.getOrThrow()
+
+        assertFalse(result.success)
+        assertEquals(SyncResultMessage.LOCAL_CHANGES_PENDING, result.messageKind)
+        assertEquals(1, backend.version)
+    }
+
+    @Test
+    fun `statistics written while the old archive was read are captured again`() = runTest {
+        backend.data = local.data.copy()
+        backend.migration = true
+        backend.onFetch = { local.playbackCurrent = false }
+        var snapshots = 0
+        local.onSnapshot = { snapshots++; local.playbackCurrent = true }
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+
+        assertEquals(2, snapshots)
+        assertEquals(1, local.applied)
+    }
+
+    @Test
+    fun `a snapshot taken while history is being written is tried again`() = runTest {
+        var snapshots = 0
+        local.onSnapshot = { if (++snapshots == 1) throw IOException("uncommitted") }
+
+        assertTrue(session.execute { backend }.getOrThrow().success)
+        assertEquals(2, snapshots)
+        assertEquals(1, local.applied)
+    }
+
+    @Test
+    fun `local data that cannot be read reports the original error`() = runTest {
+        val error = IOException("broken")
+        var snapshots = 0
+        local.onSnapshot = { snapshots++; throw error }
+
+        assertSame(error, session.execute { backend }.exceptionOrNull())
+        assertEquals(3, snapshots)
+
+        snapshots = 0
+        local.onSnapshot = { snapshots++; local.initialized = false; throw error }
+        assertSame(error, session.execute { backend }.exceptionOrNull())
+        assertEquals(1, snapshots)
+    }
+
+    @Test
+    fun `a confirmed migration is published when only play records arrive while merging`() = runTest {
+        backend.data = local.data.copy()
+        backend.firstSync = false
+        backend.migration = true
+        backend.onFetch = { local.epoch++ }
+        var snapshots = 0
+        local.onSnapshot = {
+            if (++snapshots == 2) { local.epoch++; local.data = local.data.copy(recentPlays = listOf(history(1L))) }
+        }
+
+        val result = session.execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertEquals(2, backend.version)
+        assertEquals(900L, backend.completedTime)
+        assertEquals(0, local.applied)
+        assertEquals(null, backend.savedVersion)
+        assertEquals(null, backend.savedTime)
+        assertEquals(1, backend.followUps)
+    }
+
+    @Test
+    fun `a remote that no longer needs migration waits for the next sync after a local change`() = runTest {
+        backend.data = local.data.copy(playlists = emptyList())
+        backend.firstSync = false
+        backend.migration = true
+        // 第一次发布撞上另一台设备刚完成的升级，重新读到的远端已是当前版本
+        backend.onUpload = { local.epoch++; throw Conflict() }
+
+        val result = session.execute { backend }.getOrThrow()
+
+        assertFalse(result.success)
+        assertEquals(SyncResultMessage.LOCAL_CHANGES_PENDING, result.messageKind)
+        assertEquals(1, backend.version)
+        assertEquals(1, backend.followUps)
+    }
+
+    @Test
+    fun `a requested sync waits for the running one instead of failing`() = runTest {
+        assertTrue(SyncCoordinator.tryLock())
+        val requested = async { requestedSession().execute { backend } }
+        try {
+            runCurrent()
+            assertFalse(requested.isCompleted)
+            assertEquals(1, backend.version)
+        } finally {
+            SyncCoordinator.unlock()
+        }
+
+        assertTrue(requested.await().getOrThrow().success)
+        assertEquals(2, backend.version)
+        assertTrue("同步结束后要放开互斥", SyncCoordinator.tryLock())
+        SyncCoordinator.unlock()
+    }
+
+    @Test
+    fun `a requested sync stops waiting after two minutes`() = runTest {
+        assertTrue(SyncCoordinator.tryLock())
+        try {
+            val requested = async { requestedSession().execute { backend } }
+            advanceTimeBy(119_999L)
+            assertFalse(requested.isCompleted)
+            assertEquals("busy", requested.await().exceptionOrNull()?.message)
+            assertEquals(1, backend.version)
+            assertFalse("放弃等待不能放开别人的互斥", SyncCoordinator.tryLock())
+        } finally {
+            SyncCoordinator.unlock()
+        }
+        assertTrue(SyncCoordinator.tryLock())
+        SyncCoordinator.unlock()
+    }
+
+    @Test
+    fun `a requested sync brings in remote data after a change during the upload`() = runTest {
+        local.data = SyncData(playlists = listOf(playlist(60, song(1))))
+        backend.firstSync = false
+        backend.migration = true
+        backend.data = SyncData(playlists = listOf(playlist(70, song(1)), playlist(70, song(2)).copy(id = 8, name = "remote")))
+        backend.onUpload = { backend.onUpload = {}; backend.migration = false; local.epoch++ }
+
+        val result = requestedSession().execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertFalse(result.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING)
+        assertEquals(setOf(7L, 8L), local.data.playlists.map { it.id }.toSet())
+        assertEquals(1, local.applied)
+        assertEquals(900L, backend.savedTime)
+        assertEquals("已经跟上就不用再排后续同步", 0, backend.followUps)
+    }
+
+    @Test
+    fun `a requested sync says so when local data never stays still`() = runTest {
+        var fetches = 0
+        backend.onFetch = { fetches++ }
+        backend.onUpload = { local.epoch++ }
+        backend.migration = true
+
+        val result = requestedSession().execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertEquals("pending", result.message)
+        assertEquals(SyncResultMessage.LOCAL_CHANGES_PENDING, result.messageKind)
+        assertEquals(3, fetches)
+        assertEquals(0, local.applied)
+        assertEquals("几轮合起来只排一次后续同步", 1, backend.followUps)
+    }
+
+    @Test
+    fun `a failed catch up does not turn a published upgrade into a failure`() = runTest {
+        backend.migration = true
+        backend.onUpload = { local.epoch++; backend.fetchError = IOException("offline") }
+
+        val result = requestedSession().execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertEquals(SyncResultMessage.LOCAL_CHANGES_PENDING, result.messageKind)
+        assertEquals(2, backend.version)
+        assertEquals(1, backend.followUps)
+    }
+
+    @Test
+    fun `a requested upgrade writes local data again after an error behind the upload`() = runTest {
+        backend.migration = true
+        backend.onUpload = { backend.migration = false }
+        local.onApply = { local.onApply = {}; throw IOException("busy") }
+
+        val result = requestedSession().execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertFalse(result.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING)
+        assertEquals(2, backend.version)
+        assertEquals(2, local.applied)
+        assertEquals(900L, backend.savedTime)
+        assertEquals(0, backend.followUps)
+    }
+
+    @Test
+    fun `cancelling behind the upload is passed on`() = runTest {
+        local.onApply = { throw CancellationException("cancelled") }
+
+        val error = try { requestedSession().execute { backend }.exceptionOrNull() } catch (cancelled: CancellationException) { cancelled }
+
+        assertEquals("cancelled", error?.message)
+        assertEquals(1, local.applied)
+    }
+
+    @Test
+    fun `a catch up that throws does not turn a published upgrade into a failure`() = runTest {
+        backend.migration = true
+        backend.onUpload = { local.epoch++; local.onSnapshot = { throw IOException("disk") } }
+
+        val result = requestedSession().execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertEquals(SyncResultMessage.LOCAL_CHANGES_PENDING, result.messageKind)
+    }
+
+    @Test
+    fun `cancelling a catch up is passed on`() = runTest {
+        backend.migration = true
+        backend.onUpload = { local.epoch++; backend.onFetch = { throw CancellationException("cancelled") } }
+
+        val error = try { requestedSession().execute { backend }.exceptionOrNull() } catch (cancelled: CancellationException) { cancelled }
+
+        assertEquals("cancelled", error?.message)
+        assertTrue(SyncCoordinator.tryLock())
+        SyncCoordinator.unlock()
+    }
+
+    @Test
+    fun `reading an unchanged cloud does not hide the later upload failure`() = runTest {
+        val error = IOException("forbidden")
+        backend.data = local.data.copy()
+        backend.firstSync = false
+        local.acceptApply = false
+        backend.onUpload = { throw error }
+        local.onApply = { local.data = local.data.copy(recentPlays = listOf(history(1L))) }
+
+        assertSame(error, requestedSession().execute { backend }.exceptionOrNull())
+        assertEquals(1, backend.version)
+    }
+
+    @Test
+    fun `a catch up stopped by another change does not hide the published upgrade`() = runTest {
+        backend.migration = true
+        backend.onUpload = {
+            backend.migration = false
+            backend.data = null
+            local.epoch++
+            local.onSnapshot = { local.epoch++ }
+        }
+
+        val result = requestedSession().execute { backend }.getOrThrow()
+
+        assertTrue(result.success)
+        assertEquals(SyncResultMessage.LOCAL_CHANGES_PENDING, result.messageKind)
+        assertEquals(2, backend.version)
+    }
+
+    @Test
+    fun `a requested sync that never got published reports the later failure`() = runTest {
+        val error = IOException("offline")
+        backend.data = local.data.copy(playlists = emptyList())
+        local.onSnapshot = { local.epoch++; if (local.epoch > 11L) backend.fetchError = error }
+
+        assertSame(error, requestedSession().execute { backend }.exceptionOrNull())
+        assertEquals(1, backend.version)
+    }
+
+    @Test
+    fun `cancelling a waiting sync leaves the running one alone`() = runTest {
+        assertTrue(SyncCoordinator.tryLock())
+        try {
+            val requested = async { requestedSession().execute { backend } }
+            runCurrent()
+            requested.cancelAndJoin()
+            assertEquals(1, backend.version)
+            assertFalse("取消等待不能放开别人的互斥", SyncCoordinator.tryLock())
+        } finally {
+            SyncCoordinator.unlock()
+        }
+        assertTrue(SyncCoordinator.tryLock())
+        SyncCoordinator.unlock()
     }
 
     @Test
@@ -704,6 +1061,53 @@ class SyncSessionTest {
     }
 
     @Test
+    fun `a remote rename from before checkpoints existed survives an unapplied publication`() = runTest {
+        setPlaylists(playlist(40, song(1)).copy(name = "A"), playlist(60, song(1)).copy(name = "B"))
+        addSharedPlaylist()
+        backend.migration = true
+        local.acceptApply = false
+        session.execute { backend }.getOrThrow()
+
+        backend.migration = false
+        local.acceptApply = true
+        assertTrue(session.execute { backend }.getOrThrow().pendingRenames.isEmpty())
+        assertEquals("B", local.data.playlists.single { it.id == 7L }.name)
+        assertEquals("B", backend.data!!.playlists.single { it.id == 7L }.name)
+    }
+
+    @Test
+    fun `an unapplied publication does not count as an agreed playlist order`() = runTest {
+        setPlaylists(playlist(40), playlist(60).copy(name = "renamed"))
+        val other = playlist(40).copy(id = 8, name = "other")
+        local.data = local.data.copy(playlists = local.data.playlists + other)
+        backend.data = backend.data!!.copy(playlists = listOf(other) + backend.data!!.playlists)
+        backend.migration = true
+        local.acceptApply = false
+        session.execute { backend }.getOrThrow()
+        assertEquals(listOf(8L, 7L), backend.data!!.playlists.map { it.id })
+
+        backend.migration = false
+        local.acceptApply = true
+        session.execute { backend }.getOrThrow()
+        assertEquals(listOf(8L, 7L), backend.data!!.playlists.map { it.id })
+        assertEquals(listOf(8L, 7L), local.data.playlists.map { it.id })
+    }
+
+    @Test
+    fun `names changed on both sides before checkpoints existed stay pending after publication`() = runTest {
+        setPlaylists(playlist(60, song(1)).copy(name = "A"), playlist(70, song(1)).copy(name = "B"))
+        addSharedPlaylist()
+        backend.migration = true
+        local.acceptApply = false
+        assertEquals(1, session.execute { backend }.getOrThrow().pendingRenames.size)
+
+        backend.migration = false
+        assertEquals(1, session.execute { backend }.getOrThrow().pendingRenames.size)
+        assertEquals("A", local.data.playlists.single { it.id == 7L }.name)
+        assertEquals("B", backend.data!!.playlists.single { it.id == 7L }.name)
+    }
+
+    @Test
     fun `a malformed checkpoint cannot choose a title and is repaired after apply`() = runTest {
         setPlaylists(playlist(110).copy(name = "private A"), playlist(20).copy(name = "private B"))
         backend.playlistCheckpointData = "{bad"
@@ -757,6 +1161,19 @@ class SyncSessionTest {
         backend.data = SyncData(deviceId = "remote", playlists = listOf(right))
     }
 
+    private fun addSharedPlaylist() {
+        val shared = playlist(40, song(9)).copy(id = 8, name = "shared")
+        local.data = local.data.copy(playlists = local.data.playlists + shared)
+        backend.data = backend.data!!.copy(playlists = backend.data!!.playlists + shared)
+    }
+
+    private fun requestedSession() = SyncSession(
+        local = local, datasetStore = store, merger = SyncDataMerger(Messages, nowMs = { 500L }),
+        noChangeMessage = "unchanged", initialUploadMessage = "initial",
+        inProgressError = { IllegalStateException("busy") }, nowMs = { 900L }, deferredMessage = "pending",
+        requestedByUser = true
+    )
+
     private fun song(id: Long) = SyncSong(id = id, name = "song $id", album = "netease", addedAt = 10)
 
     private fun playlist(time: Long, vararg songs: SyncSong) =
@@ -782,7 +1199,14 @@ class SyncSessionTest {
         var onApply: () -> Unit = {}
         override suspend fun awaitInitialized() = initialized
         override fun mutationVersion() = epoch
-        override suspend fun snapshot() = store.fromLegacy(data)
+        var onSnapshot: () -> Unit = {}
+        var playbackCurrent = true
+        override suspend fun isPlaybackCurrent(dataset: SyncDataset) = playbackCurrent
+        override suspend fun snapshot(): SyncDataset {
+            val captured = data
+            onSnapshot()
+            return store.fromLegacy(captured)
+        }
         override suspend fun apply(dataset: SyncDataset, remoteChanged: Boolean, expectedMutationVersion: Long): Boolean =
             applyWithPlaylistCheckpoint(dataset, remoteChanged, expectedMutationVersion) {}
 

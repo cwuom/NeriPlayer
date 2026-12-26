@@ -238,7 +238,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             if (!merger.changed(current, merged.publication, requiresMigration = false)) return
             val published = merged.publication.readForTest()
             remote.replace(published)
-            baseline.afterPublication(data.playlists, published.playlists)?.let { state.checkpoint = it }
+            baseline.afterPublication(data.playlists, published.playlists, merged.syncResult)?.let { state.checkpoint = it }
         }
 
         /** 远端已经写好，但落地前用户又改了歌单，这台设备下次要从旧检查点重新合并 */

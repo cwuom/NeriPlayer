@@ -24,7 +24,9 @@ class SyncSession(
     private val initialUploadMessage: String,
     private val inProgressError: () -> Exception,
     private val nowMs: () -> Long = System::currentTimeMillis,
-    private val deferredMessage: String
+    private val deferredMessage: String,
+    /** 用户正等着结果：排队等前一个同步结束，本机没跟上时马上再来一轮；后台同步仍直接让出，由任务稍后重试 */
+    private val requestedByUser: Boolean = false
 ) {
     private val merger = SyncDatasetMerger(merger, datasetStore)
 
@@ -37,7 +39,8 @@ class SyncSession(
         fun recordPublication(local: SyncDataset, resolution: SyncUploadResolution<SyncDatasetMergeResult, *>) {
             if (!resolution.uploadPerformed) return
             val published = resolution.merged.publication.data.playlists
-            SyncPlaylistBaseline(checkpoint = playlists).afterPublication(local.data.playlists, published)
+            SyncPlaylistBaseline(checkpoint = playlists)
+                .afterPublication(local.data.playlists, published, resolution.merged.syncResult)
                 ?.let(backend::savePlaylistCheckpoint)
         }
     }
@@ -46,9 +49,9 @@ class SyncSession(
         if (!local.awaitInitialized()) {
             return Result.failure(IllegalStateException("Local playlist initialization failed"))
         }
-        if (!SyncCoordinator.tryLock()) return Result.failure(inProgressError())
+        if (!enter()) return Result.failure(inProgressError())
         try {
-            return sync(backendFactory())
+            return syncUntilSettled(backendFactory)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -58,58 +61,102 @@ class SyncSession(
         }
     }
 
-    private suspend fun <TVersion> sync(backend: SyncBackend<TVersion>): Result<SyncResult> {
-        val mutationVersion = local.mutationVersion()
-        local.snapshot().use { localData ->
+    private suspend fun enter(): Boolean =
+        if (requestedByUser) SyncCoordinator.lockWithin(MAX_WAIT_MS) else SyncCoordinator.tryLock()
+
+    private suspend fun <TVersion> syncUntilSettled(backendFactory: () -> SyncBackend<TVersion>): Result<SyncResult> {
+        val backend = backendFactory()
+        val rounds = SyncRounds(sync(backend))
+        // 放歌时本机一直有新记录，后续同步又可能要等播放结束，自动同步关着时更不会来
+        var remaining = if (requestedByUser) MAX_CATCH_UP_ROUNDS else 0
+        while (!rounds.outcome.settled && remaining-- > 0) {
+            val next = catchUp(backendFactory)
+            rounds.add(next)
+            if (next.result.isFailure) break
+        }
+        if (rounds.needsFollowUp) backend.scheduleFollowUp()
+        val outcome = rounds.outcome
+        return if (outcome.settled || !requestedByUser) outcome.result else outcome.result.map(::awaitingLocal)
+    }
+
+    private suspend fun <TVersion> catchUp(backendFactory: () -> SyncBackend<TVersion>): SyncRound = try {
+        sync(backendFactory())
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        SyncRound(Result.failure(error))
+    }
+
+    private fun awaitingLocal(result: SyncResult) =
+        result.copy(message = deferredMessage, messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING)
+
+    private suspend fun <TVersion> sync(backend: SyncBackend<TVersion>): SyncRound {
+        SyncLocalCapture.of(local).use { capture ->
             val checkpoint = Checkpoint(backend)
             // 合并检查点只能代表已观察到的远端，拉取之后其他设备的修改必须在下次被视为远端变更
             val observedAt = nowMs()
             val fetched = backend.fetch()
-            if (fetched.isFailure) return failure(backend, fetched.exceptionOrNull())
+            if (fetched.isFailure) return SyncRound(failure(backend, fetched.exceptionOrNull()))
             val remote = fetched.getOrThrow()
             val initialRemoteMissing = remote.dataset == null
             val firstSync = checkpoint.firstSync
-            val resolved = resolveUpload(backend, localData, remote, mutationVersion, checkpoint)
+            val resolved = resolveUpload(backend, capture, remote, checkpoint)
             if (resolved.isFailure) return uploadFailure(backend, resolved.exceptionOrNull())
             val resolution = resolved.getOrThrow()
-            resolution.merged.dataset.use {
-                checkpoint.recordPublication(localData, resolution)
-                val committer = SyncSessionCommitter(local, nowMs)
-                if (!committer.commit(backend, resolution, firstSync, mutationVersion, observedAt)) {
-                    return Result.success(SyncResult(success = false, message = deferredMessage,
-                        messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+            val outcome = Result.success(SyncSessionResultPolicy.result(
+                resolution, firstSync, initialRemoteMissing, noChangeMessage, initialUploadMessage
+            ))
+            return resolution.merged.dataset.use {
+                keepingPublished(outcome, resolution.uploadPerformed) {
+                    checkpoint.recordPublication(capture.dataset, resolution)
+                    val commit = SyncSessionCommitter(local, nowMs)
+                        .commit(backend, resolution, firstSync, capture.mutationVersion, observedAt)
+                    if (!commit.recorded) SyncRound(deferred(), needsFollowUp = !commit.caughtUp)
+                    else SyncRound(outcome, published = resolution.uploadPerformed, settled = commit.applied, needsFollowUp = !commit.caughtUp)
                 }
-                return Result.success(SyncSessionResultPolicy.result(
-                    resolution, firstSync, initialRemoteMissing, noChangeMessage, initialUploadMessage
-                ))
             }
         }
     }
 
+    // 云端已经写好，写回本机出的错由下一轮重做；没有下一轮的后台同步照旧报错，由任务重试
+    private suspend fun keepingPublished(outcome: Result<SyncResult>, uploaded: Boolean, commit: suspend () -> SyncRound): SyncRound = try {
+        commit()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        if (!requestedByUser || !uploaded) throw error
+        SyncRound(outcome, published = true, settled = false, needsFollowUp = true)
+    }
+
     private suspend fun <TVersion> resolveUpload(
         backend: SyncBackend<TVersion>,
-        localData: SyncDataset,
+        capture: SyncLocalCapture,
         remote: SyncDatasetRemoteSnapshot<TVersion>,
-        mutationVersion: Long,
         checkpoint: Checkpoint
     ): Result<SyncUploadResolution<SyncDatasetMergeResult, TVersion>> {
         val remoteChanged = backend.remoteChanged(remote.version)
         val acknowledged = !checkpoint.firstSync && !remoteChanged
+        var migrating = remote.requiresMigrationUpload
         return SyncUploadRetryExecutor.execute(
             initialRemote = remote,
             initialVersion = remote.version,
             initialRemoteChangedDuringSync = remoteChanged,
             merge = { snapshot ->
+                migrating = snapshot.requiresMigrationUpload
+                // 读完整份旧归档可能要几分钟，放歌时本机每隔十几秒就有新记录，合并前换成最新的一份
+                if (requestedByUser || migrating) capture.refresh()
                 // 冲突重读可能拿到早已离线编辑、刚刚发布的新版本
                 val baseline = SyncPlaylistBaseline(acknowledged && snapshot.version == remote.version, checkpoint.playlists)
-                merger.merge(localData, snapshot.dataset, checkpoint.time, baseline)
+                merger.merge(capture.dataset, snapshot.dataset, checkpoint.time, baseline)
             },
             hasMeaningfulChange = { snapshot, merged -> merger.changed(snapshot.dataset, merged.publication, snapshot.requiresMigrationUpload) },
             upload = { merged, version ->
-                if (local.mutationVersion() != mutationVersion) {
-                    Result.failure(LocalSyncMutationConflictException(backend.mutationConflictMessage))
-                } else {
+                // 确认过的升级不能一直等不到安静的时刻，新的播放记录留给下一轮。
+                // 歌单和删除记录变了仍要重来：刚撤销的删除一旦发布，云端独有的歌就找不回来
+                if (capture.isCurrent || migrating && capture.onlyPlaybackChanged()) {
                     backend.upload(merged.publication, version)
+                } else {
+                    Result.failure(LocalSyncMutationConflictException(backend.mutationConflictMessage))
                 }
             },
             refetch = { version -> backend.refetch(version).map { it to it.version } },
@@ -119,19 +166,26 @@ class SyncSession(
         )
     }
 
-    private fun <TVersion> uploadFailure(backend: SyncBackend<TVersion>, error: Throwable?): Result<SyncResult> {
+    private fun <TVersion> uploadFailure(backend: SyncBackend<TVersion>, error: Throwable?): SyncRound {
         if (error is LocalSyncMutationConflictException) {
-            backend.scheduleFollowUp()
-            return Result.success(SyncResult(success = false, message = deferredMessage,
-                messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+            return SyncRound(deferred(), settled = false, needsFollowUp = true)
         }
-        return failure(backend, error)
+        return SyncRound(failure(backend, error))
     }
+
+    private fun deferred(): Result<SyncResult> = Result.success(SyncResult(success = false, message = deferredMessage,
+        messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
 
     private fun <TVersion> failure(backend: SyncBackend<TVersion>, error: Throwable?): Result<SyncResult> {
         if (error is CancellationException) throw error
         val failure = error ?: IOException("Sync failed")
         backend.onFailure(failure)
         return Result.failure(failure)
+    }
+
+    private companion object {
+        /** 等得太久就报告正在同步，不能让用户一直困在确认弹窗里 */
+        const val MAX_WAIT_MS = 120_000L
+        const val MAX_CATCH_UP_ROUNDS = 2
     }
 }
