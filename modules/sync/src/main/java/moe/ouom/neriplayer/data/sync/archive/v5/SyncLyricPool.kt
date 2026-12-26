@@ -116,7 +116,7 @@ internal class SyncLyricPoolBuilder(private val remote: SyncLyricPoolIndex, priv
             fresh[key] = body.size
             staged.write(body)
         }
-        use(key)
+        val _ = use(key)
     }
 
     override fun use(key: SyncLyricKey): Int {

@@ -3,6 +3,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,5 +48,16 @@ class CommonBuildVersionTest {
                 Common.getBuildVersionCode(timestamp)
             }
         }
+    }
+
+    @Test
+    fun `local builds of the same commit keep their identity for one hour`() {
+        val first = Common.localIdentity(now = 1_792_585_200_000, revision = "abc1234")
+
+        assertEquals("abc1234.10212000", first.versionName)
+        assertEquals(1_792_584_000_000, first.timestamp)
+        assertEquals(first, Common.localIdentity(now = 1_792_587_599_999, revision = "abc1234"))
+        assertNotEquals(first.uuid, Common.localIdentity(now = 1_792_587_600_000, revision = "abc1234").uuid)
+        assertNotEquals(first.uuid, Common.localIdentity(now = 1_792_585_200_000, revision = "def5678").uuid)
     }
 }

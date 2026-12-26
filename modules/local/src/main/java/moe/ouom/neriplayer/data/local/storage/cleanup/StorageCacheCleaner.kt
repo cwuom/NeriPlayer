@@ -33,18 +33,22 @@ class StorageCacheCleaner(
         }
         // 下载暂存包含活动任务和待恢复凭据，普通缓存清理不能判定其所有权
         if (kind == StorageCacheKind.DownloadStaging) return emptyResult(success = false)
-        return locations.cacheFiles.getValue(kind).fold(emptyResult()) { total, file -> total + clearFile(file, kind) }
+        // 清崩溃日志会把它的两个目录一起清掉，要先全部量完，否则后一个量到的已经是空的
+        val measured = locations.cacheFiles.getValue(kind).map { it to measure(it) }
+        return measured.fold(emptyResult()) { total, (file, before) -> total + clearFile(file, kind, before) }
     }
 
-    private suspend fun clearFile(file: File, kind: StorageCacheKind): ExtraCacheClearResult {
+    private suspend fun measure(file: File): FileStats? {
         currentCoroutineContext().ensureActive()
-        val before = storageScanOrDefault<FileStats?>(null) { files.stats(file) }
-            ?: return emptyResult(success = false)
+        return storageScanOrDefault<FileStats?>(null) { files.stats(file) }
+    }
+
+    private suspend fun clearFile(file: File, kind: StorageCacheKind, before: FileStats?): ExtraCacheClearResult {
+        if (before == null) return emptyResult(success = false)
         if (before == FileStats.Empty) return emptyResult()
-        val deleted = storageScanOrDefault(false) { files.clear(file, kind) }
         currentCoroutineContext().ensureActive()
-        val after = storageScanOrDefault<FileStats?>(null) { files.stats(file) }
-            ?: return emptyResult(success = false)
+        val deleted = storageScanOrDefault(false) { files.clear(file, kind) }
+        val after = measure(file) ?: return emptyResult(success = false)
         return ExtraCacheClearResult(
             success = deleted && after == FileStats.Empty,
             freedBytes = (before.sizeBytes - after.sizeBytes).coerceAtLeast(0),

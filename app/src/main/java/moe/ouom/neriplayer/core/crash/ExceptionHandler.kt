@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.usb.system.UsbExclusiveSystemSoundGuard
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.util.crash.CrashLogFiles
 import moe.ouom.neriplayer.util.crash.CrashReportStore
+import moe.ouom.neriplayer.util.crash.SystemRecordFiles
 import moe.ouom.neriplayer.util.crash.NativeCrashHandler
 import moe.ouom.neriplayer.common.io.clearAllFiles
 import moe.ouom.neriplayer.mod.crash.ModCrashWatch
@@ -347,6 +348,8 @@ object ExceptionHandler {
 
     fun clearCrashLogs(context: Context): Boolean {
         val appContext = context.applicationContext
+        val systemRecords = SystemRecordFiles.directory(appContext)
+        SystemRecordFiles.clear(systemRecords)
         val crashDir = resolveCrashDirectory(appContext) ?: return false
         synchronized(crashLogLock) {
             crashLogGeneration += 1L
@@ -362,7 +365,7 @@ object ExceptionHandler {
                     NPLogger.e("ExceptionHandler", "Failed to reopen crash log file", error)
                 }
         }
-        return cleared
+        return cleared && SystemRecordFiles.list(systemRecords).isEmpty()
     }
 
     /**

@@ -32,7 +32,7 @@
     <string name="audio_effects_preset_tab_style">Género</string>
     <string name="audio_effects_preset_tab_tone">Tono</string>
     <string name="audio_effects_preset_tab_scene">Escena</string>
-    <string name="audio_effects_preset_tab_device">Dispositivo</string>
+    <string name="audio_effects_preset_tab_device">Salida</string>
     <string name="audio_effects_preset_tab_mine">Míos</string>
     <string name="audio_effects_current_preset">Actual: %1$s</string>
     <string name="audio_effects_preset_custom">Personalizado</string>
