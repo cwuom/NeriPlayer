@@ -5,12 +5,14 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.facade.unchangedFinalizedMetadata
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotRoomStore
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -87,6 +89,70 @@ class StartupMetadataReuseTest {
     }
 
     @Test
+    fun `a song written during this run wins over the saved index`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        val saved = scan()
+        assertTrue(ManagedDownloadSnapshotRoomStore(context).persist(rootKey(), saved))
+        val written = saved.metadataByAudioName.mapValues { (_, metadata) -> metadata.copy(artist = "Now A") }
+        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
+            context, rootKey(), preview(saved, saved.metadataEntriesByAudioName.values.toList(), written)
+        )
+
+        assertEquals("Now A", scan().artistOf("a"))
+    }
+
+    @Test
+    fun `files of unknown size are always read again`() {
+        val metadata = DownloadedAudioMetadata(stableKey = "a|netease|")
+        val known = StoredEntry("a.json", "content://a", "content://a", null, 0L, SAVED_AT_MS)
+        val unknown = known.copy(sizeKnown = false)
+
+        assertTrue(canReuseCachedDownloadedMetadata(known, known, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(unknown, known, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(known, unknown, metadata))
+        assertFalse(canReuseCachedDownloadedMetadata(unknown, unknown, metadata))
+    }
+
+    @Test
+    fun `partly reused metadata keeps the order of the folder`() = runBlocking {
+        val names = listOf("a", "b", "c", "d")
+        names.forEach { name -> storeSong(name, artist = "Old") }
+        val folderOrder = scan().metadataByAudioName.keys.toList()
+        restartWithPreview()
+        storeSong("a", artist = "New", modifiedAtMs = LATER_MS)
+        storeSong("c", artist = "New", modifiedAtMs = LATER_MS)
+
+        val snapshot = scan()
+
+        assertEquals(folderOrder, snapshot.metadataByAudioName.keys.toList())
+        assertEquals(listOf("New", "Old", "New", "Old"), names.map { name -> snapshot.artistOf(name) })
+    }
+
+    @Test
+    fun `the saved index holds what the files say`() = runBlocking {
+        val early = JSONObject()
+            .put("name", "early")
+            .put("originalCoverUrl", "https://example.com/early.jpg")
+            .put("matchedLyric", "[00:01.00]line")
+            .put("downloadTimeMs", SAVED_AT_MS)
+        songFiles("early").let { (audio, metadata) ->
+            audio.writeBytes(ByteArray(64))
+            metadata.writeText(early.toString())
+        }
+        storeSong("open", artist = "Old", finalized = false)
+        storeSong("done", artist = "Old")
+        val scanned = scan()
+        val store = ManagedDownloadSnapshotRoomStore(context)
+
+        assertTrue(store.persist(rootKey(), scanned))
+
+        assertNull(scanned.metadataByAudioName.getValue("early.mp3").coverPath)
+        val restored = checkNotNull(store.restore(rootKey())).second
+        assertEquals(scanned.metadataByAudioName, restored.metadataByAudioName)
+        assertEquals(scanned.metadataEntriesByAudioName, restored.metadataEntriesByAudioName)
+    }
+
+    @Test
     fun `songs added or removed while the app was closed are noticed`() = runBlocking {
         storeSong("a", artist = "Old A")
         storeSong("b", artist = "Old B")
@@ -135,10 +201,14 @@ class StartupMetadataReuseTest {
         ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(context, rootKey(), preview(saved))
     }
 
-    private fun preview(saved: DownloadLibrarySnapshot): DownloadLibrarySnapshot = ManagedDownloadSnapshotIndex.compose(
+    private fun preview(
+        saved: DownloadLibrarySnapshot,
+        metadataEntries: List<StoredEntry> = emptyList(),
+        metadata: Map<String, DownloadedAudioMetadata> = saved.metadataByAudioName
+    ): DownloadLibrarySnapshot = ManagedDownloadSnapshotIndex.compose(
         audioEntries = saved.audioEntries,
-        metadataEntries = emptyList(),
-        metadataByAudioName = saved.metadataByAudioName,
+        metadataEntries = metadataEntries,
+        metadataByAudioName = metadata,
         coverEntries = emptyList(),
         lyricEntries = emptyList(),
         rootEntriesComplete = false,

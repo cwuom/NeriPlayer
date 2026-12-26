@@ -35,14 +35,10 @@ internal class ManagedDownloadStorageSidecarSnapshot(
         forceRefresh: Boolean = false
     ): DownloadLibrarySnapshot = refreshDownloadSidecarSnapshotImpl(context, snapshot, forceRefresh)
 
-    /** 现场列一遍封面目录，不碰共享快照，免得和同时进行的整库扫描互相作废；没列全时返回 null */
+    /** 现场列一遍封面目录，不碰共享快照和目录缓存，免得和同时进行的整库扫描互相作废；没列全时返回 null */
     internal suspend fun listCoverReferences(context: Context): Set<String>? = withContext(Dispatchers.IO) {
-        val covers = treeDirectories.refreshSubdirectoryEntries(
-            context = context,
-            root = directoryAccess.resolveRootBlocking(context),
-            subdirectory = COVER_SUBDIRECTORY
-        )
-        if (covers.isComplete) covers.entries.mapTo(hashSetOf(), StoredEntry::reference) else null
+        val root = directoryAccess.resolveRootBlocking(context)
+        treeDirectories.listSubdirectoryReferencesNow(context, root, COVER_SUBDIRECTORY)
     }
 
     internal suspend fun refreshDownloadSidecarSnapshotImpl(

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.storage.operation.lifecycle
 
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import android.content.Context
+import java.lang.ref.SoftReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -37,7 +38,7 @@ internal class ManagedDownloadStorageSnapshotBuilder(
     private val snapshotIndex: ManagedDownloadSnapshotIndex
 ) {
     /** 当前索引还是预览时用来比对的信息，受 [snapshotBuildLock] 保护，发布完整索引后就丢掉 */
-    private var carriedMetadata: Pair<String, SnapshotMetadata>? = null
+    private var carriedMetadata = SoftReference<Pair<String, SnapshotMetadata>>(null)
 
     internal suspend fun buildDownloadLibrarySnapshot(
         context: Context,
@@ -247,12 +248,12 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             val publication = snapshotCacheStore.publishSnapshotIfUnchanged(
                 context, cacheKey, snapshot, expectedRevision = captured.revision
             )
-            carriedMetadata = null
+            carryMetadata(cacheKey, snapshotMetadata.takeUnless { publication.published })
             // 并发提交或删除优先于本轮扫描，不能把未发布的旧目录视图交给调用方
             return@synchronized publication.snapshot
         }
         // 这次的结果不发布，留给紧接着的预热扫描，免得同一批文件又读一遍
-        carriedMetadata = if (cachedSnapshot?.isNameOnlyPreview() == true) cacheKey to snapshotMetadata else null
+        carryMetadata(cacheKey, snapshotMetadata.takeIf { cachedSnapshot.lacksMetadataFiles() })
         return@synchronized snapshot
     }
 
@@ -278,18 +279,40 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         val pendingMetadataByAudioName: Map<String, DownloadedAudioMetadata>
     )
 
+    /** [current] 是当前索引，[earlier] 是上次运行存下的或刚扫过还没发布的 */
+    private class ReusableMetadata(
+        private val current: SnapshotMetadata?,
+        private val earlier: SnapshotMetadata?
+    ) {
+        fun unchanged(audioName: String, entry: StoredEntry): DownloadedAudioMetadata? {
+            // 这次运行里写过的信息文件以当前索引为准，不能拿更早的内容盖回去
+            val source = current?.takeIf { audioName in it.entriesByAudioName } ?: earlier
+            val metadata = source?.metadataByAudioName?.get(audioName)
+            val cachedEntry = source?.entriesByAudioName?.get(audioName)
+            return metadata?.takeIf { canReuseCachedDownloadedMetadata(cachedEntry, entry, it) }
+        }
+    }
+
     // 冷启动时当前索引只是预览，看不出信息文件变没变；拿上次存下的来比对，才不会每次启动都重读整库
     private fun reusableMetadata(
         context: Context,
         cacheKey: String,
         cachedSnapshot: DownloadLibrarySnapshot?
-    ): SnapshotMetadata? {
-        if (cachedSnapshot?.isNameOnlyPreview() == true) {
-            carriedMetadata?.takeIf { it.first == cacheKey }?.let { return it.second }
-            snapshotCacheStore.readSavedSnapshot(context, cacheKey)?.let { return it.toSnapshotMetadata() }
+    ): ReusableMetadata {
+        val earlier = if (cachedSnapshot.lacksMetadataFiles()) {
+            carriedMetadata.get()?.takeIf { it.first == cacheKey }?.second
+                ?: snapshotCacheStore.readSavedSnapshot(context, cacheKey)?.toSnapshotMetadata()
+        } else {
+            null
         }
-        return cachedSnapshot?.toSnapshotMetadata()
+        return ReusableMetadata(cachedSnapshot?.toSnapshotMetadata(), earlier)
     }
+
+    private fun carryMetadata(cacheKey: String, metadata: SnapshotMetadata?) {
+        carriedMetadata = SoftReference(metadata?.let { cacheKey to it })
+    }
+
+    private fun DownloadLibrarySnapshot?.lacksMetadataFiles(): Boolean = this == null || isNameOnlyPreview()
 
     private fun DownloadLibrarySnapshot.toSnapshotMetadata() =
         SnapshotMetadata(metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName)
@@ -297,7 +320,7 @@ internal class ManagedDownloadStorageSnapshotBuilder(
     private fun readSnapshotMetadata(
         context: Context,
         metadataEntries: List<StoredEntry>,
-        reusable: SnapshotMetadata?,
+        reusable: ReusableMetadata,
         forceRefresh: Boolean
     ): SnapshotMetadata {
         val metadataEntriesByAudioName = metadataEntries
@@ -315,33 +338,18 @@ internal class ManagedDownloadStorageSnapshotBuilder(
                     )
                 )!!.second
         }
-        var reusedMetadataCount = 0
-        val metadataEntriesToParse = mutableListOf<Pair<String, StoredEntry>>()
-        val metadataByAudioName = linkedMapOf<String, DownloadedAudioMetadata>()
-        metadataEntriesByAudioName.forEach { (audioName, entry) ->
-            val cachedEntry = reusable?.entriesByAudioName?.get(audioName)
-            val cachedMetadata = reusable?.metadataByAudioName?.get(audioName)
-            if (
-                canReuseCachedDownloadedMetadata(
-                    cachedEntry = cachedEntry,
-                    currentEntry = entry,
-                    cachedMetadata = cachedMetadata
-                )
-            ) {
-                reusedMetadataCount++
-                metadataByAudioName[audioName] = requireNotNull(cachedMetadata)
-            } else {
-                metadataEntriesToParse += audioName to entry
-            }
-        }
-        metadata.parseDownloadedAudioMetadataBatch(
+        val reusedMetadata = metadataEntriesByAudioName
+            .mapNotNull { (audioName, entry) -> reusable.unchanged(audioName, entry)?.let { audioName to it } }
+            .toMap()
+        val parsedMetadata = metadata.parseDownloadedAudioMetadataBatch(
             context = context,
-            entries = metadataEntriesToParse,
+            entries = metadataEntriesByAudioName.filterKeys { it !in reusedMetadata }.toList(),
             requireAvailable = true
-        ).forEach { (audioName, metadata) ->
-            if (metadata != null) {
-                metadataByAudioName[audioName] = metadata
-            }
+        )
+        // 同一首歌对得上好几份信息文件时取排在前面的，所以沿用的和重读的要按目录里的顺序放回去
+        val metadataByAudioName = linkedMapOf<String, DownloadedAudioMetadata>()
+        metadataEntriesByAudioName.keys.forEach { audioName ->
+            (reusedMetadata[audioName] ?: parsedMetadata[audioName])?.let { metadataByAudioName[audioName] = it }
         }
         val pendingMetadataEntriesByAudioName = metadataEntries
             .mapNotNull { entry ->
@@ -389,10 +397,10 @@ internal class ManagedDownloadStorageSnapshotBuilder(
                 }
             }
         }
-        if (forceRefresh && reusedMetadataCount > 0) {
+        if (forceRefresh && reusedMetadata.isNotEmpty()) {
             NPLogger.d(
                 TAG,
-                "刷新下载目录复用未变化 metadata: reused=$reusedMetadataCount, total=${metadataEntries.size}"
+                "刷新下载目录复用未变化 metadata: reused=${reusedMetadata.size}, total=${metadataEntries.size}"
             )
         }
         return SnapshotMetadata(metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName)
@@ -434,6 +442,7 @@ internal fun canReuseCachedDownloadedMetadataImpl(
     return cachedMetadata != null &&
         cachedEntry != null &&
         cachedEntry.reference == currentEntry.reference &&
+        cachedEntry.sizeKnown && currentEntry.sizeKnown &&
         cachedEntry.sizeBytes == currentEntry.sizeBytes &&
         cachedEntry.lastModifiedMs > 0L &&
         cachedEntry.lastModifiedMs == currentEntry.lastModifiedMs
