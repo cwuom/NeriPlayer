@@ -26,7 +26,7 @@ class LyricSongMatcherTest {
     fun `title and artist decide for songs from other sources`() {
         assertTrue(matcher.match(song("紙船 (Live)", "朋友"))!!.sameSong)
         assertTrue(matcher.match(song("改名", "改名").copy(originalName = "纸船", originalArtist = "某人"))!!.sameSong)
-        assertFalse(matcher.match(song("纸船", "别人"))!!.sameSong)
+        assertEquals("a shared title proves nothing", LyricSongMatch(null, sameSong = false), matcher.match(song("纸船", "别人")))
         assertFalse(matcher.match(song("纸船", ""))!!.sameSong)
         assertNull(matcher.match(song("纸飞机", "某人")))
     }
@@ -75,6 +75,8 @@ class LyricSongMatcherTest {
 
         assertTrue(concert.match(song("想去演唱会", "某人"))!!.sameSong)
         assertTrue(concert.match(song("想去演唱會 (Live)", "某人"))!!.sameSong)
+        val live = LyricSongMatcher(listOf(LyricSongCandidate("想去演唱会 (Live)", "某人")), words)
+        assertTrue(live.match(song("想去演唱会", "某人"))!!.sameSong)
         assertNull(concert.match(song("想去海边", "某人")))
     }
 
@@ -85,6 +87,17 @@ class LyricSongMatcherTest {
 
         assertEquals(setOf(7L), both.neteaseIds)
         assertFalse(both.match(song("纸船", "别人").copy(channelId = "netease", audioId = "9"))!!.sameSong)
+    }
+
+    @Test
+    fun `a version whose own lyrics lack the words is not confirmed by the original`() {
+        val instrumental = LyricSongCandidate("纸船 (伴奏)", "某人", 9L, listOf("纯音乐，请欣赏"))
+        val both = LyricSongMatcher(listOf(proven, instrumental), words)
+
+        assertEquals(LyricSongMatch(null, sameSong = false), both.match(song("纸船 (伴奏)", "某人"), neteaseId = 9L))
+        val alone = LyricSongMatcher(listOf(instrumental), words)
+        assertEquals("nothing better, so it is shown as not checked", LyricSongMatch(null, sameSong = true), alone.match(song("纸船", "某人"), neteaseId = 9L))
+        assertTrue("a version the platform did not mention still counts", both.match(song("纸船 (Live)", "某人"), neteaseId = 10L)!!.sameSong)
     }
 
     @Test
