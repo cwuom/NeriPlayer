@@ -14,9 +14,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
-import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.SNAPSHOT_CACHE_PERSIST_DEBOUNCE_MS
 import moe.ouom.neriplayer.core.download.storage.recovery.ManagedDownloadPendingAudioWriteNames
+import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -40,9 +40,10 @@ internal interface ManagedDownloadSnapshotPersistenceStore {
 
 /** 下载还没收尾时的临时文件，删掉它们不影响已下载的歌；文件夹名和歌名里也可能带着这些标记，要按完整后缀认 */
 private fun isTemporaryReference(reference: String): Boolean {
-    val name = reference.replace("%2F", "/", ignoreCase = true).substringAfterLast('/')
-    return name.endsWith(PENDING_METADATA_SUFFIX, ignoreCase = true) ||
-        ManagedDownloadPendingAudioWriteNames.isArtifactName(name)
+    val name = reference.replace("%2F", "/", ignoreCase = true).substringAfterLast('/').replace("%20", " ")
+    val audioName = ManagedDownloadTreeNaming.metadataAudioName(name)
+    return ManagedDownloadPendingAudioWriteNames.isArtifactName(name) ||
+        audioName != null && ManagedDownloadTreeNaming.isPendingMetadataName(name, audioName)
 }
 
 internal class ManagedDownloadSnapshotCacheStore(

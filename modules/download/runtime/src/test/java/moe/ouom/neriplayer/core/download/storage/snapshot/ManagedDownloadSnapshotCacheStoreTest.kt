@@ -242,9 +242,16 @@ class ManagedDownloadSnapshotCacheStoreTest {
         cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
         val removals = cache.removalRevision
 
+        val pendingMetadata = "content://library/document/primary%3AMusic%2F.tmp%2Fnew.flac.npmeta.pending"
         cache.updateAfterDelete(
             context,
-            setOf("/music/.tmp/new.flac.npmeta.pending.json", "content://library/document/new.flac.npdl_pending.1.pending")
+            setOf(
+                "/music/.tmp/new.flac.npmeta.pending.json",
+                "content://library/document/new.flac.npdl_pending.1.pending",
+                // 重名时目录提供方会自己加编号
+                "$pendingMetadata.json%20(1)",
+                "$pendingMetadata%20(1).json"
+            )
         )
 
         // 有的目录提供方只给编号，名字要靠调用方说明

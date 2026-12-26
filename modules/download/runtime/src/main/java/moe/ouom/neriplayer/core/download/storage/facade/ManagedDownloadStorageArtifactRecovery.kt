@@ -160,15 +160,19 @@ internal class ManagedDownloadStorageArtifactRecovery(
                 managedSidecarReferences = managedSidecarReferences
             )
 
+        val metadataFiles = rootEntries.filter { ManagedDownloadTreeNaming.isMetadataName(it.name) }
         val savedMetadataEntries = unchangedFinalizedMetadata(rootEntries, saved)
         val savedReferences = savedMetadataEntries.mapTo(hashSetOf()) { it.entry.reference }
-        val readMetadataEntries = rootEntries
-            .filter { ManagedDownloadTreeNaming.isMetadataName(it.name) && it.reference !in savedReferences }
+        val readMetadataEntries = metadataFiles
+            .filter { it.reference !in savedReferences }
             .mapNotNull(::read)
         val planned = plan(savedMetadataEntries + readMetadataEntries)
         if (planned.none(managedSidecarReferences::contains)) return planned
         // 封面和歌词可能还有别的歌在用，删了就找不回来，要以现读到的为准，不能只信存下的索引
-        return plan(savedMetadataEntries.map { read(it.entry) ?: it } + readMetadataEntries)
+        val currentMetadataEntries = savedMetadataEntries.mapNotNull { read(it.entry) } + readMetadataEntries
+        // 有信息文件读不出来，就不知道它在用哪些封面和歌词，这次先都留着
+        if (currentMetadataEntries.size < metadataFiles.size) return planned - managedSidecarReferences
+        return plan(currentMetadataEntries)
     }
 
     internal fun cleanupPendingAudioWrites(context: Context): StartupRecoveryResult {

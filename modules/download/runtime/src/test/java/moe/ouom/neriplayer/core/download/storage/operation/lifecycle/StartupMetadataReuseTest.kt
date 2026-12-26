@@ -327,6 +327,25 @@ class StartupMetadataReuseTest {
         assertFalse(unused.exists())
     }
 
+    @Test
+    fun `startup cleanup keeps every cover while the file of a song cannot be read`() = runBlocking {
+        val cover = storeCover("new.jpg")
+        storeSong("done", artist = "Old A")
+        restartWithPreview()
+        val metadata = songFiles("done").last()
+        metadata.writeBytes(ByteArray(metadata.length().toInt()))
+        assertTrue(metadata.setLastModified(SAVED_AT_MS))
+        storeSong("lost", artist = "Old B", finalized = false, cover = cover)
+        val (audio, unfinished) = songFiles("lost")
+        assertTrue(audio.delete())
+
+        val result = ManagedDownloadStorage.reconcilePendingArtifactsAfterStorageMutation(context)
+
+        assertEquals(1, result.cleanedCount)
+        assertFalse(unfinished.exists())
+        assertTrue(cover.exists())
+    }
+
     private suspend fun writeFastIndex(name: String) {
         storeSong(name, artist = "Old A")
         ManagedDownloadStorage.manifestForTest().ensureManagedLibraryManifest(context)
