@@ -466,4 +466,14 @@ class LyricTranslationMatcherTest {
 
         assertEquals(mapOf(0 to "你好", 1 to "世界", 2 to "再见"), matched.mapValues { it.value.text })
     }
+
+    @Test
+    fun `a translation that starts late does not move to a short echo`() {
+        val lines = listOf(LyricEntry("きみのこえ", 1_000L, 5_000L), LyricEntry("Oh", 1_500L, 2_000L), LyricEntry("そら", 6_000L, 8_000L))
+        val translations = listOf(LyricEntry("你的声音", 1_500L, 6_000L), LyricEntry("天空", 6_000L, 9_000L))
+
+        val matched = matchTranslationsToLineIndices(lines, translations)
+
+        assertEquals(mapOf(0 to "你的声音", 2 to "天空"), matched.mapValues { it.value.text })
+    }
 }

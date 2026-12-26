@@ -55,10 +55,12 @@ private const val MAX_COMPARED_SOUNDS = 20_000_000L
 
 /** [unknown] 是不知道念什么的字占一个音、两个音……时各加多少分，[sounds] 是哪些元音字母连着算一个音 */
 private enum class Reading(sounds: String, vararg val unknown: Int) {
-    /** 一个汉字多半读两个音，也常读一个，三个的少 */
-    JAPANESE("[aeiou*]", -2, 0, -5),
-    KOREAN("ae|eo|eu|oe|ui|[aeiouEOUI*]", 1),
-    CHINESE("iao|uai|ai|ei|ao|ou|ia|ie|iu|ua|uo|ui|ue|[aeiou*]", 1);
+    /** 一个汉字多半读两个音，单独成词时也常读三个 */
+    JAPANESE("[aeiou*]", -3, 1, -1),
+
+    /** aeu 多半是 a 和 eu 两个音，比如 마음 写成 maeum */
+    KOREAN("ae(?!u)|eo|eu|oe|ui|[aeiouEOUI*]", 1),
+    CHINESE("iao|uai|ai|ei|ao|ou|ia|ie|io|iu|ua|uo|ui|ue|[aeiou*]", 1);
 
     val sounds = Regex(sounds)
 }
@@ -85,9 +87,6 @@ internal fun pairPhoneticLines(original: List<String>, phonetic: List<String>): 
     }.dropLast(1)
 }
 
-/** 有假名或韩文，念什么是写明的 */
-internal fun hasSpelledSounds(text: String): Boolean = text.any { plainKana(it) != null || isHangul(it) }
-
 /** 歌词长得离谱时不比，返回空列表 */
 private fun pairByVowels(original: List<String>, phonetic: List<String>): List<Pair<Int, Int>> {
     if (original.size.toLong() * phonetic.size > MAX_COMPARED_LINES) return emptyList()
@@ -104,10 +103,15 @@ private fun mostCompared(sung: List<String>, read: List<String>): Long {
     return sung.sumOf { it.length + 1L } * (longest + 1L) * width
 }
 
-private fun readingOf(lines: List<String>): Reading = when {
-    lines.any { line -> line.any { plainKana(it) != null } } -> Reading.JAPANESE
-    lines.any { it.any(::isHangul) } -> Reading.KOREAN
-    else -> Reading.CHINESE
+/** 歌里夹着几句别的语言时，按写得多的那种算 */
+private fun readingOf(lines: List<String>): Reading {
+    val kana = lines.sumOf { line -> line.count { plainKana(it) != null } }
+    val hangul = lines.sumOf { it.count(::isHangul) }
+    return when {
+        hangul > kana -> Reading.KOREAN
+        kana > 0 -> Reading.JAPANESE
+        else -> Reading.CHINESE
+    }
 }
 
 /** 一行里依次唱到的元音 */
@@ -158,7 +162,7 @@ private fun syllable(character: Char, reading: Reading): Char = when {
 }
 
 /** 片假名换成平假名 */
-private fun plainKana(character: Char): Char? = when (character) {
+internal fun plainKana(character: Char): Char? = when (character) {
     in 'ぁ'..'ゖ' -> character
     in 'ァ'..'ヶ' -> character - KATAKANA_SHIFT
     else -> null
@@ -167,14 +171,14 @@ private fun plainKana(character: Char): Char? = when (character) {
 private fun latinVowel(character: Char): Char? =
     LatinVowels.firstOrNull { character.lowercaseChar() in it }?.first()
 
-private fun hasTone(character: Char): Boolean = character > 'z' && latinVowel(character) != null
+private fun hasTone(character: Char): Boolean = character > 'z' && character != 'ü' && latinVowel(character) != null
 
 private fun isUnknownSound(character: Char): Boolean =
     isHan(character) || isHangul(character) || character.lowercaseChar() in CYRILLIC_VOWELS
 
 internal fun isHan(character: Char): Boolean = character in '㐀'..'鿿' || character == '々'
 
-private fun isHangul(character: Char): Boolean = character in '가'..'힣'
+internal fun isHangul(character: Char): Boolean = character in '가'..'힣'
 
 /** 总分最高的配法 */
 private class LinePairing(
