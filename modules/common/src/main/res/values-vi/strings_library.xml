@@ -28,7 +28,7 @@
     <string name="library_favorite_source_artist">Nghệ sĩ</string>
     <string name="library_local_artist_empty">Chưa có nghệ sĩ cục bộ</string>
     <string name="library_local_artist_hint">Thêm nhạc trong Thư mục để thấy nghệ sĩ ở đây</string>
-    <string name="library_local_playlist_search_hint">Tìm danh sách phát / bài cục bộ</string>
+    <string name="library_local_playlist_search_hint">Tìm danh sách phát / bài / lời hát</string>
     <string name="library_local_artist_search_hint">Tìm nghệ sĩ / bài cục bộ</string>
     <string name="library_local_search_empty">Không có nội dung cục bộ phù hợp</string>
     <string name="library_local_search_empty_hint">Thử tên danh sách phát, nghệ sĩ hoặc bài hát</string>

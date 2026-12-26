@@ -30,7 +30,7 @@
     <string name="library_favorite_source_artist">Artista</string>
     <string name="library_local_artist_empty">Nenhum artista local</string>
     <string name="library_local_artist_hint">Adicione músicas em Pastas para ver artistas aqui</string>
-    <string name="library_local_playlist_search_hint">Buscar playlists / músicas locais</string>
+    <string name="library_local_playlist_search_hint">Buscar playlists / músicas / letras</string>
     <string name="library_local_artist_search_hint">Buscar artistas / músicas locais</string>
     <string name="library_local_search_empty">Nenhum conteúdo local encontrado</string>
     <string name="library_local_search_empty_hint">Tente o nome de uma playlist, artista ou música</string>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">Songtexte</string>
+    <string name="library_lyric_reading">Gespeicherte Songtexte werden durchsucht…</string>
+    <string name="library_lyric_ask_online">Diese Textzeile online suchen</string>
+    <string name="library_lyric_asking">Diese Textzeile wird online gesucht…</string>
+    <string name="library_lyric_failed">Online-Suche fehlgeschlagen. Zum Wiederholen tippen</string>
+    <string name="library_lyric_elsewhere">Diese Zeile ist aus „%1$s“ von %2$s, nicht in deinen Playlists</string>
+    <string name="library_lyric_no_more">Online wurde kein weiterer Song aus deinen Playlists gefunden</string>
+    <string name="library_lyric_same_title">Gleicher Titel, vielleicht eine andere Version</string>
+    <string name="library_lyric_unchecked">Online gefunden, Songtext nicht geprüft</string>
+    <string name="library_lyric_empty_hint">Versuch Playlist-, Künstler- oder Songnamen oder eine Textzeile</string>
+</resources>

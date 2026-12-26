@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.database.entity
 
 import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -127,4 +128,12 @@ data class PlatformPlaylistCacheTrackArtistEntity(
     @ColumnInfo(name = "artist_id")
     val artistId: Long,
     val name: String
+)
+
+/** 查询结果，不是表 */
+data class PlatformPlaylistCacheFoundTrack(
+    @Embedded
+    val track: PlatformPlaylistCacheTrackEntity,
+    @ColumnInfo(name = "playlist_title")
+    val playlistTitle: String?
 )

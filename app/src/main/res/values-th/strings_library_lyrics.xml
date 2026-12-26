@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">เนื้อเพลง</string>
+    <string name="library_lyric_reading">กำลังค้นหาในเนื้อเพลงที่บันทึกไว้…</string>
+    <string name="library_lyric_ask_online">ค้นหาเนื้อเพลงท่อนนี้ทางออนไลน์</string>
+    <string name="library_lyric_asking">กำลังค้นหาเนื้อเพลงท่อนนี้ทางออนไลน์…</string>
+    <string name="library_lyric_failed">ค้นหาทางออนไลน์ไม่สำเร็จ แตะเพื่อลองอีกครั้ง</string>
+    <string name="library_lyric_elsewhere">เนื้อเพลงท่อนนี้มาจาก “%1$s” ของ %2$s ซึ่งไม่อยู่ในเพลย์ลิสต์ของคุณ</string>
+    <string name="library_lyric_no_more">ไม่พบเพลงอื่นในเพลย์ลิสต์ของคุณทางออนไลน์</string>
+    <string name="library_lyric_same_title">ชื่อเพลงเดียวกัน อาจเป็นเวอร์ชันอื่น</string>
+    <string name="library_lyric_unchecked">พบทางออนไลน์ ยังไม่ได้ตรวจเทียบเนื้อเพลง</string>
+    <string name="library_lyric_empty_hint">ลองชื่อเพลย์ลิสต์ ศิลปิน เพลง หรือเนื้อเพลงสักท่อน</string>
+</resources>

@@ -29,7 +29,7 @@
     <string name="library_favorite_source_artist">歌手</string>
     <string name="library_local_artist_empty">暂无本地歌手</string>
     <string name="library_local_artist_hint">在「文件夹」里添加音乐后，会按歌手自动归类</string>
-    <string name="library_local_playlist_search_hint">搜索本地歌单 / 歌曲</string>
+    <string name="library_local_playlist_search_hint">搜索歌单 / 歌曲 / 歌词</string>
     <string name="library_local_artist_search_hint">搜索本地歌手 / 歌曲</string>
     <string name="library_local_search_empty">没有找到匹配的本地内容</string>
     <string name="library_local_search_empty_hint">试试输入歌单、歌手或歌曲名称</string>
