@@ -613,13 +613,8 @@ internal fun LocalPlaylistList(
                                         onDismissRequest = { showMenu = false }
                                     ) {
                                         LocalPlaylistSyncMenuItems(
-                                            playlist = pl,
-                                            config = sourceSyncState.configsByPlaylistId[pl.id],
-                                            syncing = sourceSyncState.runtimeByPlaylistId[pl.id]?.syncing == true,
-                                            offlineMode = offlineMode,
                                             onDismissMenu = { showMenu = false },
-                                            onManageSources = { sourceSyncTarget = pl.id to displayName },
-                                            onSyncNow = { sourceSyncState.onSyncNow(pl.id) }
+                                            onManageSources = { sourceSyncTarget = pl.id to displayName }
                                         )
                                         DropdownMenuItem(
                                             text = { Text(stringResource(CoreCommonR.string.action_rename)) },
