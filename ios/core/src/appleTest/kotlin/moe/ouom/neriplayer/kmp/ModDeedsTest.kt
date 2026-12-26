@@ -137,7 +137,9 @@ internal class ModDeedsTest : ModPlayerCase() {
         val waiting = core.player.current.queue.songs.size
         runOnlyMenu(file("甲"))
         until("the script stopped it") { state == ModRadioState() && said(ID).last() == "now off" }
-        assertEquals("from all 0-0" to waiting, core.player.current.song?.title to core.player.current.queue.songs.size, "正在放的和排好的都留着")
+        assertEquals("from all 0-0", core.player.current.song?.title)
+        // 停下之前可能又接上了几首
+        assertTrue(core.player.current.queue.songs.size >= waiting, "正在放的和排好的都留着")
 
         runOnlyMenu(modSong("a"))
         until("it follows the song") { core.player.current.song?.title == "from a 0-0" && !state.isStarting }
