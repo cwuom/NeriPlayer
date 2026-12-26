@@ -58,6 +58,52 @@ class SyncSongDetailsDevicesTest {
         }
     }
 
+    // 上传其实成功了，本机却没等到结果：之后改回原来的歌名或再换一个，都不能被自己传上去的那个盖掉，
+    // 别的设备收到以后拖动过歌单也一样
+    @Test
+    fun `a title edited again after an unanswered upload survives`() = runTest {
+        val unanswered = Step(0, Action.SYNC_UNANSWERED, 0, 0)
+        val notSent = Step(0, Action.SYNC_NOT_SENT, 0, 0)
+        val edit = Step(0, Action.EDIT_SONG, 0, 0)
+        val drag = listOf(SYNC_SECOND, Step(1, Action.REORDER_PLAYLISTS, 0, 0), SYNC_SECOND)
+        for (last in listOf(edit, Step(0, Action.RESET_SONG, 0, 0))) for (later in listOf(emptyList(), drag)) {
+            for (attempts in listOf(listOf(unanswered), listOf(unanswered, notSent), listOf(notSent, unanswered))) {
+                val simulation = syncedPair()
+                simulation.run(attempts.flatMap { listOf(edit, it) } + last + later)
+                val title = if (last == edit) "title ${attempts.size + 1}" else null
+                settle(simulation)
+                assertEquals("$attempts $last $later", listOf(title, title), simulation.titles())
+            }
+        }
+    }
+
+    // 远端始终没有收到，别的设备又改成了另外的歌名：仍算两边都改过，留歌单时间较晚的
+    @Test
+    fun `an upload that never arrived does not hide an edit from another device`() = runTest {
+        val own = Step(0, Action.EDIT_SONG, 0, 0)
+        val other = Step(1, Action.EDIT_SONG, 0, 0)
+        for (edits in listOf(listOf(own, other), listOf(other, own))) {
+            val simulation = syncedPair()
+            simulation.run(listOf(own, Step(0, Action.SYNC_NOT_SENT, 0, 0)) + edits + SYNC_SECOND)
+            settle(simulation)
+            assertEquals(listOf("title 3", "title 3"), simulation.titles())
+        }
+    }
+
+    // 第一次上传后本机没有写回，歌单名又来自远端：歌名仍要记下
+    @Test
+    fun `a title is recorded although the playlist name came from another device`() = runTest {
+        val simulation = SyncSimulation(deviceCount = 2)
+        simulation.run(LIBRARY + SYNC_FIRST + SYNC_SECOND + Step(1, Action.RENAME, 0, 0) + SYNC_SECOND)
+        simulation.devices[0].forgetCheckpoint()
+        simulation.run(listOf(
+            Step(0, Action.EDIT_SONG, 0, 0), Step(0, Action.SYNC_INTERRUPTED, 0, 4), Step(0, Action.EDIT_SONG, 0, 0),
+            SYNC_SECOND, Step(1, Action.REORDER_PLAYLISTS, 0, 0), SYNC_SECOND
+        ))
+        settle(simulation)
+        assertEquals(listOf("title 2", "title 2"), simulation.titles())
+    }
+
     // 升级后第一次同步，或另一台还是旧版：听哪边可以看时间，但不能来回上传
     @Test
     fun `devices without a record of song details stop uploading`() = runTest {

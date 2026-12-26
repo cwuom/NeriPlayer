@@ -34,13 +34,22 @@ class SyncSession(
         val firstSync = backend.isFirstSync
         val time = backend.lastSyncTime
         val playlists = backend.playlistCheckpoint()
+        private var saved = playlists
+
+        fun recordUpload(local: SyncDataset, merged: SyncDatasetMergeResult) = save(
+            SyncPlaylistBaseline(checkpoint = saved)
+                .beforePublication(local.data.playlists, merged.publication.data.playlists, SyncSongDetails::publishing)
+        )
 
         fun recordPublication(local: SyncDataset, resolution: SyncUploadResolution<SyncDatasetMergeResult, *>) {
             if (!resolution.uploadPerformed) return
             val published = resolution.merged.publication.data.playlists
-            SyncPlaylistBaseline(checkpoint = playlists)
-                .afterPublication(local.data.playlists, published, SyncSongDetails::confirm)
-                ?.let(backend::savePlaylistCheckpoint)
+            save(SyncPlaylistBaseline(checkpoint = saved).afterPublication(local.data.playlists, published, SyncSongDetails::confirm))
+        }
+
+        private fun save(checkpoint: String?) {
+            backend.savePlaylistCheckpoint(checkpoint ?: return)
+            saved = checkpoint
         }
     }
 
@@ -111,6 +120,7 @@ class SyncSession(
                 if (local.mutationVersion() != mutationVersion) {
                     Result.failure(LocalSyncMutationConflictException(backend.mutationConflictMessage))
                 } else {
+                    checkpoint.recordUpload(localData, merged)
                     backend.upload(merged.publication, version)
                 }
             },

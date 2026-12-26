@@ -35,7 +35,7 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val b
             ?: host.systemPlaylist(remote.id, remote.name)
         val resolvedPlaylistId = systemDescriptor?.id ?: local.id
         val name = names.resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
-        val (own, other) = SyncSongDetails.agree(local, remote, baseline.songDetails(local.id))
+        val (own, other) = SyncSongDetails.agree(local, remote, baseline.songDetails(local.id), baseline.songDetailsSent(local.id))
         val songMergeResult = mergeMembers(own, other, resolvedPlaylistId, lastSyncTime, clearRecorded)
         val mergedSongs = SyncPlaylistDeletionPolicy.applyDeletions(
             playlistId = resolvedPlaylistId,

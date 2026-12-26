@@ -30,9 +30,15 @@ internal object SyncSongDetails {
 
     /**
      * 先让两边的歌曲信息一致，后面不管歌单听哪边、歌曲用哪一份，结果都相同。
-     * 没有记录（更新后第一次同步）或本来就一样时原样返回，仍按原来的规则合并
+     * 没有记录（更新后第一次同步）或本来就一样时原样返回，仍按原来的规则合并。
+     * [publishing] 是上传过、还不知道远端有没有收到的样子
      */
-    fun agree(local: SyncPlaylist, remote: SyncPlaylist, recorded: SongDetails?): Pair<SyncPlaylist, SyncPlaylist> {
+    fun agree(
+        local: SyncPlaylist,
+        remote: SyncPlaylist,
+        recorded: SongDetails?,
+        publishing: SongDetails? = null
+    ): Pair<SyncPlaylist, SyncPlaylist> {
         if (recorded == null) return local to remote
         val others = firstCopies(remote.songs)
         val later = local.modifiedAt.compareTo(remote.modifiedAt)
@@ -40,9 +46,14 @@ internal object SyncSongDetails {
         val fromRemote = HashMap<SongIdentity, SyncSong>()
         for ((identity, own) in firstCopies(local.songs)) {
             val other = others[identity]?.takeIf { disputed(own, it) } ?: continue
-            val versions = recorded[keyOf(identity)].orEmpty()
+            val key = keyOf(identity)
+            val theirs = fingerprint(other)
+            // 远端正是本机上传过的样子：那次其实成功了，本机和它不同就是后来又改过。
+            // 这里不看歌单时间，别的设备收到以后只要拖动过歌单，时间就会更晚
+            val received = theirs in publishing?.get(key).orEmpty()
+            val versions = if (received) followedBy(recorded[key], theirs) else recorded[key].orEmpty()
             val order = SyncPayloadOrder.details.compare(own, other)
-            if (takesRemote(fingerprint(own), fingerprint(other), versions, later, order)) {
+            if (takesRemote(fingerprint(own), theirs, versions, later, order)) {
                 fromRemote[identity] = other
             } else {
                 fromLocal[identity] = own
@@ -93,18 +104,32 @@ internal object SyncSongDetails {
      * 以前没有记录时，不一样的只能记成不清楚，下次仍看歌单时间
      */
     fun confirm(recorded: SongDetails?, local: List<SyncSong>, published: List<SyncSong>): SongDetails {
-        val own = record(local, null)
-        val sent = record(published, null)
         val details = recorded.orEmpty().toMutableMap()
-        for (key in recorded.orEmpty().keys + own.keys + sent.keys) {
-            val current = when {
-                own[key] == sent[key] -> own[key]?.last() ?: UNEDITED
-                recorded == null -> UNKNOWN
-                else -> continue
-            }
+        for ((key, shared) in sharedVersions(recorded.orEmpty(), local, published)) {
+            val current = shared ?: if (recorded == null) UNKNOWN else continue
             details[key] = followedBy(details[key], current)
         }
         return details
+    }
+
+    /** 上传前把和上次同步后不一样的歌曲信息加进 [sent]；连着几次没等到结果时都留着，什么都没有时返回 null */
+    fun publishing(recorded: SongDetails?, sent: SongDetails?, local: List<SyncSong>, published: List<SyncSong>): SongDetails? {
+        if (recorded == null) return sent
+        val next = sent.orEmpty().toMutableMap()
+        for ((key, shared) in sharedVersions(recorded, local, published)) {
+            if (shared == null || shared == (recorded[key]?.lastOrNull() ?: UNEDITED)) continue
+            next[key] = followedBy(next[key], shared)
+        }
+        return next.ifEmpty { null }
+    }
+
+    // 每首改过信息的歌在本机和要上传的两份里是不是同一个样子；不一样时为 null，要上传的来自远端，本机还没有写回
+    private fun sharedVersions(recorded: SongDetails, local: List<SyncSong>, published: List<SyncSong>): Map<String, String?> {
+        val own = record(local, null)
+        val sent = record(published, null)
+        return (recorded.keys + own.keys + sent.keys).associateWith { key ->
+            if (own[key] == sent[key]) own[key]?.last() ?: UNEDITED else null
+        }
     }
 
     fun followedBy(versions: List<String>?, version: String): List<String> = when {

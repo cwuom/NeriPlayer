@@ -36,6 +36,10 @@ class SyncRandomDevicesTest {
         verify(listOf(Action.ADD, Action.ADD, Action.EDIT_SONG, Action.EDIT_SONG, Action.RESET_SONG, Action.REORDER, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC))
 
     @Test
+    fun `song edits survive uploads whose answer never arrives`() =
+        verify(listOf(Action.ADD, Action.ADD, Action.EDIT_SONG, Action.EDIT_SONG, Action.RESET_SONG, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC_UNANSWERED, Action.SYNC_NOT_SENT))
+
+    @Test
     fun `song edits survive lost races and interruptions among all other edits`() = verify(Action.entries)
 
     private fun verify(actions: List<Action>, targets: Int = 1) = runTest(timeout = 5.minutes) {

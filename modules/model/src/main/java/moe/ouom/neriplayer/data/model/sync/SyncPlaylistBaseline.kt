@@ -8,11 +8,14 @@ import kotlinx.serialization.json.Json
 class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: String? = null) {
     @Serializable
     private data class Snapshot(
-        val local: String,
+        // 第一次上传后本机没有写回、名称又来自远端时还不知道，为 null
+        val local: String? = null,
         val remote: String? = null,
         val members: String? = null,
         // 改过信息的歌先后是什么样子；还没为这个歌单记过时为 null，旧版检查点里也没有
-        val details: Map<String, List<String>>? = null
+        val details: Map<String, List<String>>? = null,
+        // 上传过、还不知道远端有没有收到的歌曲信息
+        val publishing: Map<String, List<String>>? = null
     )
 
     private val snapshots = checkpoint?.let {
@@ -26,7 +29,7 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
 
     fun nameChanges(local: SyncPlaylist, remote: SyncPlaylist): Pair<Boolean, Boolean>? {
         if (snapshots == null) return null
-        val previous = snapshots[local.id] ?: return false to false
+        val previous = snapshots[local.id]?.takeIf { it.local != null } ?: return false to false
         val digest = MessageDigest.getInstance("SHA-256")
         return (digest.fingerprint(local.name) != previous.local) to
             (digest.fingerprint(remote.name) != (previous.remote ?: previous.local))
@@ -35,25 +38,47 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
     /** 上次同步后各首歌的信息，由 [capture] 和 [afterPublication] 的 details 给出 */
     fun songDetails(playlistId: Long): Map<String, List<String>>? = snapshots?.get(playlistId)?.details
 
+    /** 上传过、还不知道远端有没有收到的歌曲信息，由 [beforePublication] 记下，下次同步成功后清掉 */
+    fun songDetailsSent(playlistId: Long): Map<String, List<String>>? = snapshots?.get(playlistId)?.publishing
+
+    /** 请求可能已经生效、本机却没等到结果，所以上传前先记下正要发布的歌曲信息 */
+    fun beforePublication(
+        local: List<SyncPlaylist>,
+        published: List<SyncPlaylist>,
+        publishing: (known: Map<String, List<String>>?, sent: Map<String, List<String>>?, local: List<SyncSong>, published: List<SyncSong>) -> Map<String, List<String>>?
+    ): String? = updated(local, published) { previous, original, playlist ->
+        previous?.copy(publishing = publishing(previous.details, previous.publishing, original.songs, playlist.songs))
+    }
+
     /** 上传期间本地可能再次改动，只确认两边已经一致的名称和歌曲信息，成员仍要等本地应用成功 */
     fun afterPublication(
         local: List<SyncPlaylist>,
         published: List<SyncPlaylist>,
         details: (known: Map<String, List<String>>?, local: List<SyncSong>, published: List<SyncSong>) -> Map<String, List<String>>
     ): String? {
-        val originals = local.associateBy { it.id }
-        val next = snapshots.orEmpty().toMutableMap()
         val digest = MessageDigest.getInstance("SHA-256")
-        for (playlist in published) {
-            val original = originals[playlist.id] ?: continue
-            if (playlist.isDeleted || original.isDeleted) continue
-            val previous = next[playlist.id]
+        return updated(local, published) { previous, original, playlist ->
             val confirmed = if (playlist.name == original.name) {
                 Snapshot(digest.fingerprint(playlist.name), members = previous?.members)
             } else {
-                previous ?: continue
+                previous ?: Snapshot()
             }
-            next[playlist.id] = confirmed.copy(details = details(previous?.details, original.songs, playlist.songs))
+            confirmed.copy(details = details(previous?.details, original.songs, playlist.songs), publishing = null)
+        }
+    }
+
+    // 只看两边都还在的歌单，没有变化时返回 null
+    private fun updated(
+        local: List<SyncPlaylist>,
+        published: List<SyncPlaylist>,
+        change: (previous: Snapshot?, original: SyncPlaylist, playlist: SyncPlaylist) -> Snapshot?
+    ): String? {
+        val originals = local.associateBy { it.id }
+        val next = snapshots.orEmpty().toMutableMap()
+        for (playlist in published) {
+            val original = originals[playlist.id] ?: continue
+            if (playlist.isDeleted || original.isDeleted) continue
+            next[playlist.id] = change(next[playlist.id], original, playlist) ?: continue
         }
         return if (next == snapshots.orEmpty()) null else Json.encodeToString(next)
     }

@@ -131,6 +131,27 @@ class SyncSongDetailsTest {
         assertEquals("", cleared.getValue(first).last())
     }
 
+    // 与桌面端 song_details.rs 用同一组情形
+    @Test
+    fun `only new values are noted before an upload`() {
+        val sent = plain.copy(customName = "sent")
+        val elsewhere = plain.copy(id = 2, customName = "elsewhere")
+        val pending = plain.copy(id = 2, customName = "pending")
+        val known = record("before")
+        val key = known.keys.single()
+
+        val noted = SyncSongDetails.publishing(known, null, listOf(sent, pending), listOf(sent, elsewhere))
+        assertEquals(mapOf(key to listOf(SyncSongDetails.fingerprint(sent))), noted)
+        // 再试一次还是同一个歌名，或者改回了上次同步后的样子，记下的都不变
+        for (title in listOf("sent", "before")) {
+            val again = listOf(plain.copy(customName = title))
+            assertEquals(noted, SyncSongDetails.publishing(known, noted, again, again))
+        }
+        val cleared = SyncSongDetails.publishing(known, noted, listOf(plain), listOf(plain))
+        assertEquals(listOf(SyncSongDetails.fingerprint(sent), ""), cleared?.get(key))
+        assertEquals(null, SyncSongDetails.publishing(null, null, listOf(sent), listOf(sent)))
+    }
+
     private fun record(vararg titles: String): Map<String, List<String>> {
         var details: Map<String, List<String>>? = null
         for (title in titles) details = SyncSongDetails.record(listOf(plain.copy(customName = title)), details)
