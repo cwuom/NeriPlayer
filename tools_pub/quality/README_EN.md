@@ -33,6 +33,7 @@ Run from the repository root:
 | Task | Scope and behavior |
 | --- | --- |
 | `verifyModularization` | Aggregates all checks; see the list below |
+| `verifyLint` | Runs only lint for `app` and every owned library; CI runs it as a separate job |
 | `:app:check` | Includes CRAP and domain dependency checks |
 | `:app:crapReport` | Validates inputs and generates the report; over-threshold scores do not fail |
 | `:sync:verifyCrap` | Combines coverage of `:sync` and the sync models in `:model` |
