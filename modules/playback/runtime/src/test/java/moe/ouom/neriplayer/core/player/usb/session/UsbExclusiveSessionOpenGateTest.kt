@@ -121,6 +121,13 @@ class UsbExclusiveSessionOpenGateTest {
         gate.recordNativeOpenFailure("no_compatible_usb_audio_format:uac1={} uac2={rate_unsupported}", nowMs = 1_000L)
         assertNull(gate.error(1_000L, 0))
 
+        gate.recordNativeOpenFailure("sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range", nowMs = 1_000L)
+        assertNull(gate.error(1_000L, 0))
+
+        val clockFault = UsbExclusiveSessionOpenGate()
+        clockFault.recordNativeOpenFailure("sample_rate_negotiation_failed:uac2_sample_rate_set_cur_short", nowMs = 1_000L)
+        assertNotNull(clockFault.error(1_000L, 0))
+
         gate.recordNativeOpenFailure("no_compatible_usb_audio_format:uac1={LIBUSB_ERROR_NO_DEVICE}", nowMs = 1_000L)
         assertTrue(gate.error(1_000L, 0).orEmpty().endsWith("remainingMs=18000"))
 

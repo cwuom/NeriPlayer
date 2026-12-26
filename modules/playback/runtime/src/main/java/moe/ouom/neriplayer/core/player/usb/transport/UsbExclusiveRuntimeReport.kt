@@ -744,11 +744,26 @@ private const val NO_COMPATIBLE_FORMAT_PREFIX = "no_compatible_usb_audio_format"
 /** 没读到设备配置，说不上有没有合适的格式 */
 private val UNREAD_CONFIG_REASONS = listOf("active_config_failed", "invalid_libusb_device")
 
+private const val RATE_NEGOTIATION_FAILED_PREFIX = "sample_rate_negotiation_failed:"
+
+/** UAC2 的采样率不在描述符里，要问 DAC 的时钟；这几种是时钟明确答复没有这个采样率，不是通信出错 */
+private val CLOCK_REFUSES_RATE_REASONS = listOf(
+    "uac2_sample_rate_unsupported_by_range",
+    "uac2_fixed_sample_rate_mismatch",
+    "uac2_read_only_sample_rate_mismatch"
+)
+
+internal fun String.isUsbSampleRateMismatch(): Boolean =
+    startsWith(RATE_NEGOTIATION_FAILED_PREFIX, ignoreCase = true) &&
+        CLOCK_REFUSES_RATE_REASONS.any { contains(it, ignoreCase = true) }
+
 /** 看过 DAC 的全部格式，没有合适的；设备已经断开或配置没读出来的不算 */
-internal fun String.isUsbFormatMismatch(): Boolean =
-    startsWith(NO_COMPATIBLE_FORMAT_PREFIX, ignoreCase = true) &&
+internal fun String.isUsbFormatMismatch(): Boolean {
+    if (isUsbSampleRateMismatch()) return true
+    return startsWith(NO_COMPATIBLE_FORMAT_PREFIX, ignoreCase = true) &&
         UNREAD_CONFIG_REASONS.none { contains(it, ignoreCase = true) } &&
         usbExclusiveErrorCode() != UsbExclusiveErrorCode.DeviceDetached
+}
 
 internal val UsbExclusiveErrorCode.allowsAlternativeOutputRetry: Boolean
     get() = when (this) {

@@ -115,7 +115,8 @@ class UsbExclusiveFallbackPolicyTest {
     fun `a dac without a matching format plays through the system`() {
         listOf(
             "no_compatible_usb_audio_format:uac1={} uac2={iface=2/alt=1:subslot_mismatch_3}",
-            "no_compatible_usb_audio_format:uac2={iface=1/alt=1:async_feedback_scheduler_unavailable}"
+            "no_compatible_usb_audio_format:uac2={iface=1/alt=1:async_feedback_scheduler_unavailable}",
+            "sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range"
         ).forEach { reason ->
             assertFalse(reason, shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))
         }

@@ -130,7 +130,7 @@ internal class UsbExclusiveSessionOpenGate {
     }
 
     fun recordNativeOpenFailure(reason: String, nowMs: Long) {
-        // 只读过描述符，没有占用接口；马上换一首支持的歌应当能直接打开
+        // 只读过描述符，或问过时钟后已经关闭；马上换一首支持的歌应当能直接打开
         if (reason.isUsbFormatMismatch()) return
         val fuseMs = if (reason.isHighRiskNativeOpenFailure()) {
             FAILURE_FUSE_MS

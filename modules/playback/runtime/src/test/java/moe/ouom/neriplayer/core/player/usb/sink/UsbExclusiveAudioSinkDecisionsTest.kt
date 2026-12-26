@@ -217,6 +217,10 @@ class UsbExclusiveAudioSinkDecisionsTest {
             CoreCommonR.string.settings_usb_exclusive_issue_device,
             nativeFormatWarningMessageResId("no_compatible_usb_audio_format:uac1={} uac2={}")
         )
+        assertEquals(
+            CoreCommonR.string.settings_usb_exclusive_issue_sample_rate,
+            nativeFormatWarningMessageResId("sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range")
+        )
         assertNull(nativeFormatWarningMessageResId("native_open_failed"))
     }
 
@@ -226,7 +230,8 @@ class UsbExclusiveAudioSinkDecisionsTest {
             "sample_rate_unsupported:requested=44100",
             "bit_depth_unsupported:requested=8 native=16,24,32",
             "channel_count_unsupported:input=6 supported=[2]",
-            "no_compatible_usb_audio_format:uac1={} uac2={}"
+            "no_compatible_usb_audio_format:uac1={} uac2={}",
+            "sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range"
         ).forEach { reason ->
             assertTrue(reason, nativeFormatWarningMessageResId(reason) != null)
             assertFalse(reason, shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))

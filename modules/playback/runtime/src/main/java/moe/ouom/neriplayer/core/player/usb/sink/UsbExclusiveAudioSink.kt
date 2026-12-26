@@ -1864,6 +1864,7 @@ internal fun String.requiresNativeCloseForTransferFailure(): Boolean {
 }
 
 internal fun shouldRetryNativeFailure(reason: String): Boolean {
+    if (reason.isUsbFormatMismatch()) return false
     val code = reason.usbExclusiveErrorCode()
     if (code.requiresFreshNativeOpen || code.isRecoverableTransportFailure) return false
     for (prefix in NON_RETRYABLE_NATIVE_FAILURE_PREFIXES) {
