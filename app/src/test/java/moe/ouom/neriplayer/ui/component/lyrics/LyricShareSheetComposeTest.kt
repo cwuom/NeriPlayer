@@ -93,6 +93,7 @@ class LyricShareSheetComposeTest {
     @After
     fun tearDown() {
         File(context.cacheDir, "lyric_share_cards").deleteRecursively()
+        File(context.cacheDir, "lyric_lrc_export").deleteRecursively()
     }
 
     private fun song(
@@ -387,6 +388,72 @@ class LyricShareSheetComposeTest {
         assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
         assertEquals(0, dismissCount)
         export.assertIsDisplayed().assertIsEnabled()
+    }
+
+    @Test
+    fun `process death restoration reads large staged payload from cache and cleans up temp file`() {
+        var requestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+            ) {
+                check(contract is ActivityResultContracts.CreateDocument)
+                requestCode = code
+            }
+        }
+        val owner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = registry
+        }
+        // Build a large word-timed track (>600k chars -> >1.2 MB UTF-16) that would overflow a saved Bundle.
+        val source = List(6_000) { i ->
+            val t = i * 1_000L
+            LyricEntry(
+                text = "风雨同行漫漫长夜",
+                startTimeMs = t,
+                endTimeMs = t + 800L,
+                words = List(8) { w -> WordTiming(t + w * 100L, t + (w + 1) * 100L, 1) }
+            )
+        }
+        var activeCoordinator by mutableStateOf(LyricLrcExportWriteCoordinator())
+        val restorationTester = StateRestorationTester(composeRule)
+        var openSheet: (() -> Unit)? = null
+        restorationTester.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides owner) {
+                var sheetOpen by androidx.compose.runtime.remember { mutableStateOf(false) }
+                openSheet = { sheetOpen = true }
+                val exporter = rememberLyricLrcExporter({ messages += it }, activeCoordinator)
+                if (sheetOpen) {
+                    LyricShareSheet(
+                        song = song(), lyrics = source, initialLine = source.first(), queue = emptyList(),
+                        cardStyle = LyricCardStyle(), onCardStyleChange = {}, onDismiss = { sheetOpen = false },
+                        exportLyrics = source, onShowMessage = { messages += it }, lrcExporter = exporter
+                    )
+                }
+            }
+        }
+        composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
+            .assertIsDisplayed().performClick()
+        val stagedDir = File(context.cacheDir, "lyric_lrc_export")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            stagedDir.listFiles()?.any { it.name.endsWith(".lrc") } == true
+        }
+        // Replace coordinator with a fresh instance before restore to simulate full process death.
+        composeRule.runOnIdle { activeCoordinator = LyricLrcExportWriteCoordinator() }
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        val output = File.createTempFile("large-restored-lyrics", ".lrc", context.cacheDir)
+        try {
+            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(output)) }
+            composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
+            assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
+            val saved = output.readText()
+            assertTrue("expected >600k chars, got ${saved.length}", saved.length > 600_000)
+            assertTrue(saved.startsWith("[00:00.00]<00:00.00>风<00:00.10>"))
+            composeRule.waitUntil(timeoutMillis = 5_000) { stagedDir.listFiles().orEmpty().isEmpty() }
+        } finally {
+            output.delete()
+        }
     }
 
     @Test
