@@ -6,7 +6,6 @@
     <string name="tv_added_next">Sẽ phát tiếp theo</string>
     <string name="tv_add_to_queue">Thêm vào hàng đợi</string>
     <string name="tv_added_queue">Đã thêm vào hàng đợi</string>
-    <string name="tv_favorite_failed">Không cập nhật được mục yêu thích. Hãy thử lại</string>
     <string name="tv_bili_parts">Chọn một phần</string>
     <string name="tv_collection_empty">Chưa có bài hát nào ở đây</string>
     <string name="tv_library_sign_in">Đăng nhập để xem playlist của bạn</string>
