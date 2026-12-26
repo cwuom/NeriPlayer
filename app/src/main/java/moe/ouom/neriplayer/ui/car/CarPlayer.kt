@@ -47,6 +47,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -79,6 +80,7 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.common.CoverSwap
 import moe.ouom.neriplayer.ui.component.common.MorphIcon
+import moe.ouom.neriplayer.ui.screen.nowplaying.neteaseFavoriteFailureText
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -258,8 +260,10 @@ private fun CarFavoriteButton(song: SongItem?) {
     val screen = LocalBigScreen.current
     val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-    val failed = stringResource(AppR.string.tv_favorite_failed)
-    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !screen.offlineMode) { screen.tell(failed) }
+    val resources = LocalResources.current
+    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !screen.offlineMode) { reason ->
+        screen.tell(resources.neteaseFavoriteFailureText(reason))
+    }
     BigGlyphButton(
         icon = if (favorite.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
         label = stringResource(if (favorite.liked) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add),

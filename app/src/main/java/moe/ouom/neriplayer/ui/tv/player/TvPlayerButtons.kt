@@ -25,12 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
-import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.ui.bigscreen.player.GlyphShare
 import moe.ouom.neriplayer.ui.bigscreen.player.bigRepeatLabel
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.common.MorphIcon
+import moe.ouom.neriplayer.ui.screen.nowplaying.neteaseFavoriteFailureText
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
 
 private val PlaySize = 62.dp
@@ -106,8 +107,10 @@ internal fun TvSideButtons(song: SongItem?, panels: BigPanelState, showMenu: () 
     val screen = LocalBigScreen.current
     val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-    val failed = stringResource(AppR.string.tv_favorite_failed)
-    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !screen.offlineMode) { screen.tell(failed) }
+    val resources = LocalResources.current
+    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !screen.offlineMode) { reason ->
+        screen.tell(resources.neteaseFavoriteFailureText(reason))
+    }
     val queueTitle = stringResource(CoreCommonR.string.playlist_queue)
     Row(
         modifier.focusRequester(focus.side).focusProperties { left = focus.last }.focusGroup(),

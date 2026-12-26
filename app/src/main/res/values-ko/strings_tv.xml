@@ -6,7 +6,6 @@
     <string name="tv_added_next">다음에 재생합니다</string>
     <string name="tv_add_to_queue">재생목록에 추가</string>
     <string name="tv_added_queue">재생목록에 추가했습니다</string>
-    <string name="tv_favorite_failed">즐겨찾기를 바꾸지 못했습니다. 다시 시도하세요</string>
     <string name="tv_bili_parts">재생할 파트 선택</string>
     <string name="tv_collection_empty">아직 노래가 없습니다</string>
     <string name="tv_library_sign_in">로그인하면 재생목록이 보입니다</string>
