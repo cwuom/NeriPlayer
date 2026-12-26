@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.sync.merge.engine
 
+import moe.ouom.neriplayer.data.sync.change.SyncDataChangeDetector
 import moe.ouom.neriplayer.data.sync.identity.identity
 
 import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
@@ -109,6 +110,41 @@ class SyncDataMergerTest {
         assertEquals(listOf(2L, 1L), merger.merge(local, remote, 100L).mergedData.playlists.map { it.id })
         val editedLocal = local.copy(playlists = local.playlists.map { it.copy(modifiedAt = 300L) })
         assertEquals(listOf(1L, 2L), merger.merge(editedLocal, remote, 100L).mergedData.playlists.map { it.id })
+    }
+
+    @Test
+    fun `devices that disagree without a later drag choose the same order from either side`() {
+        val one = snapshot(playlist(1L), playlist(2L))
+        val other = snapshot(playlist(2L), playlist(1L))
+        assertEquals(listOf(1L, 2L), merger.merge(one, other, 100L).mergedData.playlists.map { it.id })
+        assertEquals(listOf(1L, 2L), merger.merge(other, one, 100L).mergedData.playlists.map { it.id })
+    }
+
+    @Test
+    fun `editing one playlist does not undo a drag made on another device`() {
+        val edited = snapshot(playlist(1L, modified = 300L), playlist(2L, modified = 50L))
+        val dragged = snapshot(playlist(2L), playlist(1L))
+        assertEquals(listOf(2L, 1L), merger.merge(edited, dragged, 100L).mergedData.playlists.map { it.id })
+        assertEquals(listOf(2L, 1L), merger.merge(dragged, edited, 100L).mergedData.playlists.map { it.id })
+    }
+
+    @Test
+    fun `a new playlist keeps its place and a deleted one needs no second upload`() {
+        val synced = snapshot(playlist(1L), playlist(2L))
+        val local = snapshot(playlist(3L, modified = 300L), playlist(2L), playlist(1L, modified = 300L).copy(isDeleted = true))
+        val merged = merger.merge(local, synced, 250L).mergedData
+        assertEquals(listOf(3L, 2L, 1L), merged.playlists.map { it.id })
+        assertFalse(SyncDataChangeDetector.hasDataChanged(merged, merger.merge(local, merged, 310L).mergedData))
+        assertFalse(SyncDataChangeDetector.hasDataChanged(merged, merger.merge(synced, merged, 250L).mergedData))
+    }
+
+    @Test
+    fun `deleted playlists get the same order on every device`() {
+        val deleted = listOf(9L, 10L, 2L).map { playlist(it, modified = 50L).copy(isDeleted = true) }
+        val forward = merger.merge(snapshot(*deleted.toTypedArray()), snapshot(), 100L).mergedData
+        val backward = merger.merge(snapshot(), snapshot(*deleted.reversed().toTypedArray()), 100L).mergedData
+        assertEquals(listOf(10L, 2L, 9L), forward.playlists.map { it.id })
+        assertEquals(forward.playlists.map { it.id }, backward.playlists.map { it.id })
     }
 
     @Test
