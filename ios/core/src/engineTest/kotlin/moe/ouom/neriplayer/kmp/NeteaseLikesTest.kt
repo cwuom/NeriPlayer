@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.kmp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -11,6 +12,8 @@ import moe.ouom.neriplayer.kmp.app.planLikes
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.net.ErrorKind
@@ -22,7 +25,8 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 
 class NeteaseLikesTest {
     private var clock = 1_790_000_000_000L
-    private val store = LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { clock++ })
+    private val context = LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { clock++ }
+    private val store = LibraryStore(context)
 
     /** 网易云那边的红心；请求内容是加密的，写入后变成什么样由测试给出 */
     private var liked = listOf<Int>()
@@ -30,6 +34,7 @@ class NeteaseLikesTest {
     /** 接下来几次读红心都回空表 */
     private var emptyAnswers = 0
     private var addCode = 200
+    private var likeCode = 200
     private var known = 1..100
     /** 每收到一个请求先做这个 */
     private var onRequest: (String) -> Unit = {}
@@ -42,7 +47,7 @@ class NeteaseLikesTest {
                 if (addCode == 200) liked = afterUpload ?: liked
                 """{"code":$addCode,"message":"不行"}"""
             }
-            "/radio/like" in request.url -> """{"code":200}"""
+            "/radio/like" in request.url -> """{"code":$likeCode}"""
             "/playlist/detail" in request.url -> """{"code":200,"playlist":{"trackIds":[{"id":1},{"id":2}]}}"""
             else -> """{"code":200}"""
         }
@@ -180,11 +185,94 @@ class NeteaseLikesTest {
     /** 播客的一期不是曲库里的歌，放不进歌单 */
     @Test
     fun copyingLeavesEpisodesOut() = runTest {
-        val episode = song("9").copy(artist = "夜航电台", album = "夜航电台")
-        val report = likes.addSongs(songs(3) + episode, playlistId = "55")
+        val report = likes.addSongs(songs(3) + episode(9), playlistId = "55")
         assertEquals(listOf(4, 1, 2, 1), listOf(report.total, report.added, report.existing, report.unsupported))
-        assertEquals(1, likes.addSongs(listOf(episode), playlistId = "55").unsupported)
+        assertEquals(1, likes.addSongs(listOf(episode(9)), playlistId = "55").unsupported)
         assertEquals(1, sent("/manipulate/tracks"))
+    }
+
+    /** 用户改过播客名字的，也不能当成歌放进去 */
+    @Test
+    fun copyingLeavesRenamedEpisodesOut() = runTest {
+        val renamed = SongEditStore(context).save(episode(9), SongEdit(artist = "我起的名字"))
+        assertFalse(renamed.isEpisode)
+        assertEquals(1, likes.addSongs(listOf(renamed), playlistId = "55").unsupported)
+        assertEquals(0, sent("/manipulate/tracks"))
+    }
+
+    @Test
+    fun episodesAreNeverUploaded() = runTest {
+        store.ensureFavorites()
+        like(1)
+        store.setFavorite(episode(8), true)
+        store.setFavorite(SongEditStore(context).save(episode(9), SongEdit(artist = "我起的名字")), true)
+        afterUpload = listOf(1)
+        val report = likes.sync(retrySkipped = false)
+        assertEquals(listOf(1, 0, 0), listOf(report.added, report.skipped, report.pending), "只传了普通歌曲")
+        assertEquals(setOf(1, 8, 9), local())
+        likes.sync(retrySkipped = true)
+        assertEquals(1, sent("/manipulate/tracks"))
+    }
+
+    @Test
+    fun episodesStayWhenNeteaseDropsThem() = runTest {
+        store.ensureFavorites()
+        for (id in 1..30) store.setFavorite(episode(id), true)
+        like(40, 41)
+        liked = (1..30) + listOf(40, 41)
+        likes.sync(retrySkipped = false)
+        liked = listOf(41)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals((1..30).toSet() + 41, local(), "普通歌曲照旧跟着取消")
+        // 网易云那边只剩过一首歌，单集不能让它被当成出错的空表
+        liked = emptyList()
+        likes.sync(retrySkipped = false)
+        assertEquals((1..30).toSet(), local())
+        assertEquals(0, sent("/manipulate/tracks") + sent("/radio/like"))
+    }
+
+    /** 以前的版本把单集发到过网易云：不去动它，直到用户在本机取消红心 */
+    @Test
+    fun anOldCopyGoesAwayWithTheHeart() = runTest {
+        store.ensureFavorites()
+        store.setFavorite(episode(2), true)
+        known = 1..1
+        liked = listOf(1, 2)
+        likes.sync(retrySkipped = false)
+        likes.sync(retrySkipped = false)
+        assertEquals(setOf(1, 2), local())
+        assertEquals(0, sent("/radio/like"))
+
+        store.setFavorite(episode(2), false)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(1, sent("/radio/like"))
+        assertEquals(setOf(1), local(), "不能又拉回来")
+    }
+
+    /** 还没对齐过就取消了，或者当时没取消成 */
+    @Test
+    fun anUnfinishedWithdrawalIsPickedUpByTheNextSync() = runTest {
+        store.ensureFavorites()
+        known = 1..1
+        liked = listOf(1, 2)
+        likes.withdraw(2)
+        assertEquals(0, http.requests.size, "没见过网易云有它，不用联网")
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(1, sent("/radio/like"))
+        assertEquals(setOf(1), local())
+
+        store.setFavorite(episode(3), true)
+        liked = listOf(1, 3)
+        likes.sync(retrySkipped = false)
+        store.setFavorite(episode(3), false)
+        likeCode = 500
+        assertFailsWith<NeriException> { likes.withdraw(3) }
+        likeCode = 200
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1), local())
+
+        login = null
+        likes.withdraw(4)
     }
 
     /** 只收藏到网易云时，红心看账号里的，本机的收藏不动 */

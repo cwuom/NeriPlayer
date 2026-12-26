@@ -74,7 +74,7 @@ final class AppModel {
     private(set) var isReady = false
     private(set) var startupFailure: ErrorKind?
     private(set) var accounts = AccountsState(netease: nil, bilibili: nil, youtube: nil, servers: [])
-    private(set) var favorites: Set<String> = []
+    private(set) var hearts: Hearts?
     /// 本地歌单，“我喜欢的音乐”在最前
     private(set) var playlists: [LocalPlaylist] = []
     /// 收藏了的平台歌单、专辑和歌手
@@ -258,7 +258,7 @@ final class AppModel {
     private func observe() {
         subscriptions = [
             core.observeAccounts { [weak self] state in MainActor.assumeIsolated { self?.accountsChanged(state) } },
-            core.observeFavorites { [weak self] keys in MainActor.assumeIsolated { self?.favoritesChanged(keys) } },
+            core.observeFavorites { [weak self] hearts in MainActor.assumeIsolated { self?.heartsChanged(hearts) } },
             core.observeLibrary { [weak self] revision in
                 MainActor.assumeIsolated { self?.libraryChanged(revision.int64Value) }
             },
@@ -359,8 +359,8 @@ final class AppModel {
         }
     }
 
-    private func favoritesChanged(_ keys: Set<String>) {
-        favorites = keys
+    private func heartsChanged(_ shown: Hearts) {
+        hearts = shown
         surfaces?.changed()
     }
 
@@ -375,8 +375,8 @@ final class AppModel {
 
     private func setFavorite(_ song: Song, _ wanted: Bool) async throws {
         try await core.setFavorite(song: song, favorite: wanted)
-        // 只收藏到网易云的不进本机歌单，在这里接着下
-        if wanted, settings.download.autoFavorites, settings.favoriteTarget == .netease, song.platform == .netease, accounts.netease != nil {
+        // 只收藏到网易云的不进本机歌单，在这里接着下。播客单集总是存在本机，不归这里管
+        if wanted, settings.download.autoFavorites, settings.favoriteTarget == .netease, song.fitsNeteasePlaylist, accounts.netease != nil {
             downloads.add([song], wifiOnly: true)
         }
     }
@@ -609,7 +609,7 @@ final class AppModel {
     /// 在云端或局域网的房间里
     var isListeningTogether: Bool { together.isActive || lan.isActive }
 
-    func isFavorite(_ song: Song) -> Bool { favorites.contains(song.key) }
+    func isFavorite(_ song: Song) -> Bool { hearts?.contains(song: song) ?? false }
 
     func toggleFavorite(_ song: Song) {
         let wanted = !isFavorite(song)

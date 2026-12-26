@@ -13,6 +13,9 @@ internal fun song(id: String, durationMs: Long = 200_000, platform: Platform = P
 
 internal fun songs(count: Int): List<Song> = (1..count).map { song(it.toString()) }
 
+/** 网易云播客的一期，存下来就是这个样子 */
+internal fun episode(id: Int): Song = song(id.toString()).copy(artist = "夜航电台", album = "夜航电台")
+
 /** 每个测试用一个独立的临时数据库文件 */
 internal expect fun temporaryDatabasePath(): String
 

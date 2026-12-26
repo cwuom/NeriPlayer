@@ -204,6 +204,26 @@ internal class LibraryStore(private val context: LibraryContext) {
         query("SELECT song_key FROM playlist_items WHERE playlist_id = ?", FAVORITES_ID) { it.getText(0) }.toSet()
     }
 
+    /** 收藏里的网易云歌曲编号，值是它是不是播客单集 */
+    suspend fun neteaseFavorites(): Map<Long, Boolean> = database.use {
+        // 查不到内容的也要算在内，漏掉的会被当成已经取消收藏
+        val rows = query(
+            "SELECT i.song_key, s.payload FROM playlist_items i LEFT JOIN songs s ON s.song_key = i.song_key WHERE i.playlist_id = ?", FAVORITES_ID
+        ) { row -> row.getText(0) to if (row.isNull(1)) null else row.getText(1) }.filter { it.first.startsWith("netease:") }
+        val episodes = episodes(rows.mapNotNull { it.second?.let(::decodeSong) })
+        rows.mapNotNull { (key, _) -> key.substringAfter(':').toLongOrNull()?.let { it to (key in episodes) } }.toMap()
+    }
+
+    /** 这些歌里哪些是网易云播客的单集。用户或模组改过名字的，按原来的样子认 */
+    suspend fun episodesIn(songs: List<Song>): Set<String> = database.use { episodes(songs) }
+
+    private fun Database.Session.episodes(songs: List<Song>): Set<String> {
+        val edited = editedKeys()
+        return songs.map(ShownLabels::original).filter { song ->
+            song.isEpisode || song.key in edited && storedEdit(song.key)?.let { song.copy(artist = it.artist).isEpisode } == true
+        }.mapTo(HashSet()) { it.key }
+    }
+
     suspend fun setFavorite(song: Song, favorite: Boolean) = context.edit {
         insertFavorites()
         recording(listOf(FAVORITES_ID), now()) {
