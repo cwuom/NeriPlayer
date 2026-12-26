@@ -109,8 +109,12 @@ internal fun sha256Of(file: File): String {
             digest.update(buffer, 0, read)
         }
     }
-    return digest.digest().joinToString("") { "%02x".format(it) }
+    return digest.digest().toHex()
 }
+
+internal fun sha256Of(bytes: ByteArray): String = MessageDigest.getInstance("SHA-256").digest(bytes).toHex()
+
+private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
 
 /** 目录里的运行库文件是否齐全且与内置哈希一致 */
 internal fun runtimeDirectoryIsTrusted(directory: File, libraries: List<KaraokeRuntimeLibrary>): Boolean =

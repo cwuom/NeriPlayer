@@ -79,6 +79,9 @@ private fun AppUpdateProgress.titleRes(): Int = when {
 @StringRes
 internal fun AppUpdateError.messageRes(): Int = when (this) {
     AppUpdateError.Network -> R.string.app_update_error_network
+    AppUpdateError.ProxyUnreachable -> R.string.app_update_error_proxy_unreachable
+    AppUpdateError.Offline -> R.string.app_update_error_offline
+    AppUpdateError.Clock -> R.string.app_update_error_clock
     AppUpdateError.RateLimited -> R.string.app_update_error_rate_limited
     AppUpdateError.NoRelease -> R.string.app_update_error_no_release
     AppUpdateError.InvalidMetadata -> R.string.app_update_error_invalid

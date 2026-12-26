@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
 import moe.ouom.neriplayer.core.download.StoredEntry
-import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
+import moe.ouom.neriplayer.core.download.catalog.DownloadedSongFirstMatches
 import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogState
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.identity
@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.data.model.stableKey
 internal class DownloadOptimisticCatalogEntry(
     private val downloadedSongCatalog: DownloadedSongCatalogState
 ) {
+    private val firstMatches = DownloadedSongFirstMatches()
+
     internal fun buildOptimisticDownloadedSongImpl(
         song: SongItem,
         storedAudio: StoredEntry,
@@ -38,9 +40,7 @@ internal class DownloadOptimisticCatalogEntry(
         val sourceSubAudioId = song.subAudioId
             ?.trim()
             ?.takeIf { rawSourceChannel != null && it.isNotBlank() }
-        val previousSong = downloadedSongCatalog.songs.value.firstOrNull { downloadedSong ->
-            downloadedSong.filePath == storedAudio.reference || matchesDownloadedSong(song, downloadedSong)
-        }
+        val previousSong = firstMatches.find(downloadedSongCatalog.songs.value, song, storedAudio.reference)
         val resolvedDownloadTime = previousSong?.downloadTime
             ?: storedAudio.lastModifiedMs.takeIf { it > 0L }
             ?: System.currentTimeMillis()

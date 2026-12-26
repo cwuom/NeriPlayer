@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.util.platform.tryStartActivity
 internal fun TvAboutRows() {
     TvUpdateRow()
     TvSpecSwitch(AutoSettingsSchema.appUpdate.updateCheckEnabled)
+    TvGitHubProxyRows()
     TvSpecSwitch(AutoSettingsSchema.general.alwaysRecordLogsEnabled) { AppContainer.settingsRepo.setAlwaysRecordLogsEnabled(it) }
     TvLine("NeriPlayer ${BuildConfig.VERSION_NAME}", TvText.label, Modifier.padding(start = 18.dp, top = 14.dp), alpha = 0.6f)
 }
@@ -41,9 +42,11 @@ private fun TvUpdateRow() {
     val manager = remember(tv.context) { AppUpdateManager.get(tv.context.applicationContext) }
     val state by manager.state.collectAsStateWithLifecycle()
     val status = appUpdateStatusPresentation(state)
+    // 失败时把原因也说出来：没联网、时间不对、空间不足各有各的办法
+    val reason = status.detailRes?.takeIf { state is AppUpdateState.Failed }?.let { stringResource(it) }
     TvOptionRow(
         title = stringResource(state.actionLabel),
-        summary = listOfNotNull(stringResource(status.titleRes), state.offeredVersion).joinToString(" · "),
+        summary = listOfNotNull(stringResource(status.titleRes), state.offeredVersion, reason).joinToString(" · "),
         focusKey = "update",
         onClick = {
             when (val now = state) {
@@ -52,7 +55,7 @@ private fun TvUpdateRow() {
                 is AppUpdateState.AvailableExternally -> tv.openPage(now.build.pageUrl)
                 is AppUpdateState.Downloading -> manager.cancelDownload()
                 is AppUpdateState.Installing -> manager.retryInstall()
-                is AppUpdateState.Failed -> if (now.candidate != null) manager.downloadAndInstall() else manager.check()
+                is AppUpdateState.Failed -> manager.retryFailed()
                 else -> manager.check()
             }
         }

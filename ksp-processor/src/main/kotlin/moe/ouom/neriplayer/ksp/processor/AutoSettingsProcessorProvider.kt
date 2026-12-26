@@ -733,9 +733,10 @@ private fun buildMetadataFile(
 }
 
 private fun buildSwitchBindingsFile(packageName: String, settings: List<SettingSpec>): String {
+    // 通用开关直接写存储，写入时还要做别的事的设置不能走它
     val switchSettings = settings
         .filter {
-            it.canGenerateAccessor &&
+            it.shared &&
                 it.ui == SettingUiType.Switch &&
                 it.valueType == SettingValueType.Boolean
         }

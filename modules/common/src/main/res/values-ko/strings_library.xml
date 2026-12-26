@@ -28,7 +28,7 @@
     <string name="library_favorite_source_artist">아티스트</string>
     <string name="library_local_artist_empty">로컬 아티스트 없음</string>
     <string name="library_local_artist_hint">폴더에 음악을 추가하면 여기에 아티스트가 표시됩니다</string>
-    <string name="library_local_playlist_search_hint">로컬 재생목록/곡 검색</string>
+    <string name="library_local_playlist_search_hint">재생목록/곡/가사 검색</string>
     <string name="library_local_artist_search_hint">로컬 아티스트/곡 검색</string>
     <string name="library_local_search_empty">일치하는 로컬 콘텐츠 없음</string>
     <string name="library_local_search_empty_hint">재생목록, 아티스트, 곡 제목을 입력해 보세요</string>
