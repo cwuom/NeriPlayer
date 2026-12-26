@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">운전 모드</string>
+    <string name="car_drive_leave">종료</string>
+    <string name="car_drive_say">듣고 싶은 노래 말하기</string>
+    <string name="car_drive_empty">주차한 뒤 운전 모드를 종료하면 로그인하거나 음악을 검색할 수 있습니다</string>
+    <string name="car_drive_pick">재생목록을 누르면 바로 재생됩니다</string>
+</resources>

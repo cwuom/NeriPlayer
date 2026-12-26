@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">運転モード</string>
+    <string name="car_drive_leave">終了</string>
+    <string name="car_drive_say">聴きたい曲を話す</string>
+    <string name="car_drive_empty">停車してから運転モードを終了すると、ログインや音楽のスキャンができます</string>
+    <string name="car_drive_pick">プレイリストをタップすると再生します</string>
+</resources>

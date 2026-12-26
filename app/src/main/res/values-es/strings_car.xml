@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">Modo conducción</string>
+    <string name="car_drive_leave">Salir</string>
+    <string name="car_drive_say">Di una canción</string>
+    <string name="car_drive_empty">Con el coche aparcado, sal del modo conducción para iniciar sesión o buscar música</string>
+    <string name="car_drive_pick">Toca una lista para empezar</string>
+</resources>

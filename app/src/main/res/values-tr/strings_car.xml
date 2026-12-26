@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">Sürüş modu</string>
+    <string name="car_drive_leave">Çık</string>
+    <string name="car_drive_say">Bir şarkı söyleyin</string>
+    <string name="car_drive_empty">Park ettikten sonra oturum açmak veya müzik taramak için sürüş modundan çıkın</string>
+    <string name="car_drive_pick">Başlamak için bir çalma listesine dokunun</string>
+</resources>

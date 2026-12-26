@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.car
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
@@ -89,9 +90,18 @@ internal class CarPlayerActions(val song: SongItem?, val coverUrl: String?, val 
 
 internal val CarPlayerBarHeight = 236.dp
 private val PlayerShape = RoundedCornerShape(24.dp)
-private val PlaySize = 80.dp
-private val SkipSize = 64.dp
-private val SideSize = 56.dp
+private val TransportGap = 10.dp
+private val PaneInset = 14.dp
+
+/** 播放器上三档按钮各有多大 */
+@Immutable
+internal class CarButtonSizes(val play: Dp, val skip: Dp, val side: Dp) {
+    /** 左边的播放器至少要这么宽，三个播放按钮才排得下。再窄的话最右边的“下一首”会被压扁 */
+    val paneWidth: Dp get() = play + skip * 2 + TransportGap * 2 + PaneInset * 2
+}
+
+internal val CarButtons = CarButtonSizes(play = 80.dp, skip = 64.dp, side = 56.dp)
+private val StartHeight = 64.dp
 
 /** 封面以外的内容要占这么高，剩下的都给封面 */
 private val PaneFixedHeight = 306.dp
@@ -102,7 +112,7 @@ private val MinCover = 84.dp
 internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarPlayerCard(modifier) {
     val song = actions.song ?: return@CarPlayerCard CarPlayerStart(stacked = true, Modifier.fillMaxSize().padding(16.dp))
     val play = remember { FocusRequester() }
-    BoxWithConstraints(Modifier.playFirst(play).fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    BoxWithConstraints(Modifier.playFirst(play).fillMaxSize().padding(horizontal = PaneInset, vertical = 12.dp)) {
         val cover = (maxHeight - PaneFixedHeight).coerceAtMost(maxWidth)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
@@ -153,28 +163,29 @@ internal fun Modifier.playFirst(play: FocusRequester): Modifier = focusPropertie
 private val ArrowDirections = setOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
 
 @Composable
-private fun CarPlayerCard(modifier: Modifier, content: @Composable () -> Unit) =
+internal fun CarPlayerCard(modifier: Modifier, content: @Composable () -> Unit) =
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer, PlayerShape)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
     }
 
-/** 还没有歌在放：能随机播放就给一个大按钮，点一下就有声音；什么歌都没有就直接带去登录或扫描 */
+/** 还没有歌在放：能随机播放就给一个大按钮，点一下就有声音；什么歌都没有就直接带去登录或扫描。有 [hint] 时只说这句话，行驶时不带人去设置 */
 @Composable
-private fun CarPlayerStart(stacked: Boolean, modifier: Modifier) {
+internal fun CarPlayerStart(stacked: Boolean, modifier: Modifier, @StringRes hint: Int? = null) {
     val screen = LocalBigScreen.current
     val quick = rememberBigQuickPlay()
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         if (stacked) Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
-            stringResource(if (quick != null) AppR.string.tv_start_ready else AppR.string.tv_start_empty),
+            stringResource(if (quick != null) AppR.string.tv_start_ready else hint ?: AppR.string.tv_start_empty),
             style = BigText.title, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(vertical = 14.dp)
         )
         when {
             quick != null -> BigButton(
-                stringResource(quick.labelRes), { screen.playShuffled(quick.songs) }, Modifier.fillMaxWidth().height(SkipSize), icon = Icons.Rounded.Shuffle
+                stringResource(quick.labelRes), { screen.playShuffled(quick.songs) }, Modifier.fillMaxWidth().height(StartHeight), icon = Icons.Rounded.Shuffle
             )
-            stacked -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.fillMaxWidth().height(SkipSize)) }
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.weight(1f).height(SkipSize)) }
+            hint != null -> Unit
+            stacked -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.fillMaxWidth().height(StartHeight)) }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.weight(1f).height(StartHeight)) }
         }
     }
 }
@@ -217,24 +228,24 @@ private fun CarSongText(song: SongItem, align: TextAlign) = BigSwap(song, key = 
 }
 
 @Composable
-private fun CarTransport(play: FocusRequester, modifier: Modifier) {
+internal fun CarTransport(play: FocusRequester, modifier: Modifier, sizes: CarButtonSizes = CarButtons) {
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        BigGlyphButton(Icons.Rounded.SkipPrevious, stringResource(CoreCommonR.string.player_previous), { PlayerManager.previous() }, SkipSize)
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TransportGap)) {
+        BigGlyphButton(Icons.Rounded.SkipPrevious, stringResource(CoreCommonR.string.player_previous), { PlayerManager.previous() }, sizes.skip)
         BigSurface(
             onClick = { PlayerManager.togglePlayPause() },
             shape = CircleShape,
             colors = BigSurfaceDefaults.accent(),
             focusedScale = 1.06f,
-            modifier = Modifier.focusRequester(play).size(PlaySize)
+            modifier = Modifier.focusRequester(play).size(sizes.play)
         ) {
             MorphIcon(
                 icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                size = 44.dp,
+                size = sizes.play * 0.55f,
                 contentDescription = stringResource(if (playing) CoreCommonR.string.player_pause else CoreCommonR.string.player_play)
             )
         }
-        BigGlyphButton(Icons.Rounded.SkipNext, stringResource(CoreCommonR.string.player_next), { PlayerManager.next() }, SkipSize)
+        BigGlyphButton(Icons.Rounded.SkipNext, stringResource(CoreCommonR.string.player_next), { PlayerManager.next() }, sizes.skip)
     }
 }
 
@@ -252,11 +263,11 @@ private fun CarViewButton(actions: CarPlayerActions, target: CarView) = BigIconB
     label = stringResource(if (target == CarView.Queue) CoreCommonR.string.playlist_queue else CoreCommonR.string.lyrics_title),
     onClick = { actions.onToggle(target) },
     active = actions.view == target,
-    size = SideSize
+    size = CarButtons.side
 )
 
 @Composable
-private fun CarFavoriteButton(song: SongItem?) {
+internal fun CarFavoriteButton(song: SongItem?, size: Dp = CarButtons.side) {
     val screen = LocalBigScreen.current
     val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
@@ -269,14 +280,14 @@ private fun CarFavoriteButton(song: SongItem?) {
         label = stringResource(if (favorite.liked) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add),
         enabled = favorite.enabled && song != null,
         onClick = { favorite.onRemoteClick?.invoke() ?: PlayerManager.toggleCurrentFavorite() },
-        size = SideSize
+        size = size
     )
 }
 
 @Composable
 private fun CarShuffleButton() {
     val shuffle by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
-    BigGlyphButton(Icons.Rounded.Shuffle, stringResource(CoreCommonR.string.player_shuffle), { PlayerManager.setShuffle(!shuffle) }, SideSize, on = shuffle)
+    BigGlyphButton(Icons.Rounded.Shuffle, stringResource(CoreCommonR.string.player_shuffle), { PlayerManager.setShuffle(!shuffle) }, CarButtons.side, on = shuffle)
 }
 
 @Composable
@@ -287,7 +298,7 @@ private fun CarRepeatButton() {
         label = stringResource(bigRepeatLabel(repeat)),
         on = repeat != Player.REPEAT_MODE_OFF,
         onClick = { PlayerManager.cycleRepeatMode() },
-        size = SideSize
+        size = CarButtons.side
     )
 }
 
@@ -306,7 +317,7 @@ internal enum class CarPlayMode {
 }
 
 @Composable
-private fun CarPlayModeButton() {
+internal fun CarPlayModeButton(size: Dp = CarButtons.side) {
     val shuffle by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
     val repeat by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
     val mode = CarPlayMode.of(shuffle, repeat)
@@ -321,7 +332,7 @@ private fun CarPlayModeButton() {
         label = stringResource(mode.label),
         on = mode != CarPlayMode.Plain,
         onClick = { stepPlayMode(shuffle, repeat, PlayerManager::setShuffle, PlayerManager::cycleRepeatMode) },
-        size = SideSize
+        size = size
     )
 }
 
