@@ -118,6 +118,7 @@ internal object SyncRecordPatch {
             while (buffer.size < WINDOW_RECORDS && bytes < WINDOW_BYTES) if (!load()) return
         }
 
+        @IgnorableReturnValue
         fun drop(): SyncRecordFrame {
             val frame = buffer.removeFirst()
             bytes -= frame.bytes.size
@@ -137,6 +138,7 @@ internal object SyncRecordPatch {
             if (later.isEmpty()) repeats.remove(frame)
         }
 
+        @IgnorableReturnValue
         private fun load(): Boolean {
             val frame = frames.next() ?: return false
             val position = first + buffer.size

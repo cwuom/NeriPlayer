@@ -7,6 +7,7 @@ import org.gradle.testing.jacoco.tasks.JacocoReport
 plugins {
     id("build-logic.android.feature-library")
     id("build-logic.android.mutation-testing")
+    id("build-logic.android.return-value-checks")
     alias(libs.plugins.kotlin.serialization)
 }
 

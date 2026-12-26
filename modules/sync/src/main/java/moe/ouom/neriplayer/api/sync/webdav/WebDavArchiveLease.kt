@@ -289,7 +289,7 @@ internal object WebDavArchiveLockResponse {
         return seconds
     }
 
-    private fun requireElement(lock: Element, parent: String, name: String) { child(child(lock, parent), name) }
+    private fun requireElement(lock: Element, parent: String, name: String) { val _ = child(child(lock, parent), name) }
     private fun text(parent: Element, name: String): String = child(parent, name).textContent.trim()
     private fun child(parent: Element, name: String): Element {
         return childOrNull(parent, name) ?: throw IOException("Invalid WebDAV archive lock properties")

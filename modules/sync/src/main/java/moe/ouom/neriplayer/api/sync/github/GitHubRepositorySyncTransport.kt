@@ -106,7 +106,7 @@ internal class GitHubRepositorySyncTransport(
             val requestBody = prepareBatchRequest(owner, repo, expectedHead, message, plan.batch, retainedArchivePaths, base, mutationId)
             if (requestBody != null) {
                 val sha = publishArchiveBatch(owner, repo, expectedHead, requestBody, mutationId)
-                runCatching { checkpoint(owner, repo)?.published() }
+                val _ = runCatching { checkpoint(owner, repo)?.published() }
                 return@suspendSyncTransportResult sha
             }
             val publication = ArchivePublication(owner, repo, expectedHead)
@@ -115,7 +115,7 @@ internal class GitHubRepositorySyncTransport(
             val commitSha = createSyncFileCommit(owner, repo, treeSha, expectedHead.sha, message)
             coroutineContext.ensureActive()
             publication.publish(commitSha)
-            runCatching { checkpoint(owner, repo)?.published() }
+            val _ = runCatching { checkpoint(owner, repo)?.published() }
             commitSha
         }
     }

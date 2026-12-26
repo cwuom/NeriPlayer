@@ -37,7 +37,7 @@ internal class SyncArchiveV4Objects(private val directory: File) {
         require(pointer.length() in 1..512) { "Invalid sync v4 cache pointer" }
         val ref = ProtoBuf.decodeFromByteArray<SyncArchiveV4Ref>(pointer.readBytes())
         validatePointer(ref, hash, size, index)
-        readRaw(ref)
+        val _ = readRaw(ref)
         ref
     }.getOrNull()
 
@@ -62,7 +62,7 @@ internal class SyncArchiveV4Objects(private val directory: File) {
     fun readRaw(ref: SyncArchiveV4Ref): ByteArray = SyncArchiveV4Format.decode(ref, readCompressed(ref))
 
     fun save(ref: SyncArchiveV4Ref, compressed: ByteArray) {
-        SyncArchiveV4Format.decode(ref, compressed)
+        val _ = SyncArchiveV4Format.decode(ref, compressed)
         writeAtomic(File(directory, ref.path), compressed)
         writeAtomic(File(directory, "${ref.rawHash}-${ref.index}.v4ref"), ProtoBuf.encodeToByteArray(ref))
     }
@@ -205,7 +205,7 @@ internal class SyncArchiveV4TreeReader(
                     val previouslyVerified = ref.path in paths
                     async(Dispatchers.IO) {
                         try {
-                            readObject(ref, previouslyVerified)
+                            val _ = readObject(ref, previouslyVerified)
                             ref.path
                         } catch (error: Throwable) {
                             if (currentCoroutineContext().isActive) failure.compareAndSet(null, error)

@@ -29,7 +29,7 @@ internal class SyncArchiveCache(private val directory: File) {
         require(ref.rawHash == rawHash)
         require(ref.index == index)
         require(ref.rawBytes == rawBytes)
-        SyncArchiveCodec.decodeObject(ref, readCompressed(ref))
+        val _ = SyncArchiveCodec.decodeObject(ref, readCompressed(ref))
         ref
     }.getOrNull()
 
@@ -43,7 +43,7 @@ internal class SyncArchiveCache(private val directory: File) {
     }.getOrNull()
 
     fun save(ref: SyncArchiveRef, compressed: ByteArray) {
-        SyncArchiveCodec.decodeObject(ref, compressed)
+        val _ = SyncArchiveCodec.decodeObject(ref, compressed)
         writeAtomic(File(directory, ref.path), compressed)
         File(directory, ref.path).setLastModified(System.currentTimeMillis())
         // 下载块也建立已校验的原始内容索引，首次本地发布即可复用

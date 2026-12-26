@@ -55,7 +55,7 @@ internal class RecoverableSyncPreferences(private val open: () -> SharedPreferen
         } catch (error: Exception) {
             current?.let { previous ->
                 session++
-                listeners.forEach { listener -> runCatching { previous.unregisterOnSharedPreferenceChangeListener(listener) } }
+                listeners.forEach { listener -> val _ = runCatching { previous.unregisterOnSharedPreferenceChangeListener(listener) } }
             }
             current = null
             throw if (error is SyncStorageUnavailableException) error else {
