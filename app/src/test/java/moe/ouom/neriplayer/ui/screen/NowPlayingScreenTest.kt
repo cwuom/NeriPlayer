@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingQueueReorderAutoScrollMaxPerFrame
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingQueueReorderOwner
@@ -81,10 +82,20 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUpdateNowPlayingQueueScrol
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseCompactNowPlayingPortraitLayout
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldUseNowPlayingToolbarDock
 import moe.ouom.neriplayer.ui.screen.nowplaying.syncNowPlayingQueueEntries
+import moe.ouom.neriplayer.ui.screen.nowplaying.tabletTrackKey
 import kotlin.math.pow
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
 
 class NowPlayingScreenTest {
+
+    @Test
+    fun `only tablets animate the track identity`() {
+        val song = SongItem(id = 7L, name = "Harbor", artist = "Artist", album = "Album", albumId = 0L, durationMs = 5_000L, coverUrl = null)
+        assertEquals(song.stableKey(), tabletTrackKey(song, landscape = true, portrait = false))
+        assertEquals(song.stableKey(), tabletTrackKey(song, landscape = false, portrait = true))
+        assertNull(tabletTrackKey(song, landscape = false, portrait = false))
+        assertNull(tabletTrackKey(null, landscape = true, portrait = false))
+    }
 
     @Test
     fun `download presence only accepts a published catalog entry`() {

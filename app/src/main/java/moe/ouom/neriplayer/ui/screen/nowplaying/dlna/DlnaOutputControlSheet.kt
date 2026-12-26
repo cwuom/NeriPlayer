@@ -69,6 +69,7 @@ import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDeviceOptions
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaStreamMode
 import moe.ouom.neriplayer.data.model.playback.formatPlaybackSampleRate
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetDragBlocker
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberAudioDeviceInfo
@@ -364,7 +365,7 @@ fun DlnaOutputAndVolumeSheetContent() {
             },
             title = { Text(stringResource(CoreCommonR.string.dlna_add_manual_title)) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = manualInput,
                         onValueChange = {
