@@ -296,8 +296,8 @@ class AppUpdateDownloaderTest {
         files["large.apk"] = ByteArray(2 shl 20)
         val large = candidate().copy(apk = download("large.apk"))
         val reading = CompletableDeferred<Unit>()
-        val job = launch(Dispatchers.IO) { downloader().obtain(large, null, true) { reading.complete(Unit) } }
-        // 收到第一份进度才说明响应体已经在读，此时取消才能证明能打断阻塞中的读取
+        val job = launch(Dispatchers.IO) { downloader().obtain(large, null, true) { if (it.completedBytes > 0L) reading.complete(Unit) } }
+        // 收到第一批字节才说明响应体已经在读，此时取消才能证明能打断阻塞中的读取
         withTimeout(10_000) { reading.await() }
         val cancelled = System.nanoTime()
         job.cancelAndJoin()
