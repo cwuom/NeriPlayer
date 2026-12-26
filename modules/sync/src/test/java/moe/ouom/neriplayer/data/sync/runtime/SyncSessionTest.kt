@@ -1171,7 +1171,7 @@ class SyncSessionTest {
         local = local, datasetStore = store, merger = SyncDataMerger(Messages, nowMs = { 500L }),
         noChangeMessage = "unchanged", initialUploadMessage = "initial",
         inProgressError = { IllegalStateException("busy") }, nowMs = { 900L }, deferredMessage = "pending",
-        requestedByUser = true
+        requestedTargetId = "target"
     )
 
     private fun song(id: Long) = SyncSong(id = id, name = "song $id", album = "netease", addedAt = 10)

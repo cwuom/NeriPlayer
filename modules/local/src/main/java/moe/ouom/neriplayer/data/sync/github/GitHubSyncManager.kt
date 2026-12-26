@@ -106,7 +106,7 @@ class GitHubSyncManager private constructor(context: Context) {
             initialUploadMessage = localizedContext.getString(CoreCommonR.string.sync_initial_uploaded),
             deferredMessage = localizedContext.getString(CoreCommonR.string.sync_local_changes_pending),
             inProgressError = { GitHubSyncInProgressException(localizedContext.getString(CoreCommonR.string.github_sync_in_progress)) },
-            requestedByUser = expectedTargetId != null
+            requestedTargetId = expectedTargetId
         ).execute { createGitHubSyncBackend(appContext, storage, expectedTargetId, triggerByAppStartup) }
     }
 }

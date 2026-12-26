@@ -25,9 +25,10 @@ class SyncSession(
     private val inProgressError: () -> Exception,
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val deferredMessage: String,
-    /** 用户正等着结果：排队等前一个同步结束，本机没跟上时马上再来一轮；后台同步仍直接让出，由任务稍后重试 */
-    private val requestedByUser: Boolean = false
+    /** 用户点名要同步的目标，正等着结果：排队等前一个同步结束，本机没跟上时马上再来一轮；后台同步仍直接让出，由任务稍后重试 */
+    requestedTargetId: String? = null
 ) {
+    private val requestedByUser = requestedTargetId != null
     private val merger = SyncDatasetMerger(merger, datasetStore)
 
     // 拉取可能耗时，合并和冲突重试都沿用开始拉取时的目标检查点

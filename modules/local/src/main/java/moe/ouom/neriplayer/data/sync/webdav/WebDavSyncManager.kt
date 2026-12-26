@@ -89,7 +89,7 @@ class WebDavSyncManager private constructor(context: Context) {
                 initialUploadMessage = localizedContext.getString(CoreCommonR.string.sync_initial_uploaded),
                 deferredMessage = localizedContext.getString(CoreCommonR.string.sync_local_changes_pending),
                 inProgressError = { WebDavSyncInProgressException(localizedContext.getString(CoreCommonR.string.webdav_sync_in_progress)) },
-                requestedByUser = expectedTargetId != null
+                requestedTargetId = expectedTargetId
             ).execute { createWebDavSyncBackend(appContext, expectedTargetId, triggerByAppStartup) }
         }
     }
