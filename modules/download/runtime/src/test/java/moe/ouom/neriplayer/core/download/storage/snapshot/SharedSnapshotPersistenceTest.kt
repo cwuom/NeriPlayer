@@ -129,8 +129,9 @@ class SharedSnapshotPersistenceTest {
             return true
         }
 
-        override suspend fun clear() {
-            content = null
+        override suspend fun clear(): Boolean {
+            if (writable) content = null
+            return writable
         }
     }
 }

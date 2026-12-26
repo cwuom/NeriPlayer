@@ -63,9 +63,7 @@ internal class ManagedDownloadSnapshotRoomStore(
         }
     }
 
-    override suspend fun clear() {
-        ManagedDownloadSnapshotDiskCache.delete(context.applicationContext)
-    }
+    override suspend fun clear(): Boolean = ManagedDownloadSnapshotDiskCache.delete(context.applicationContext)
 
     private suspend fun markDiskPrimary(rootKey: String) {
         val nowMs = System.currentTimeMillis()

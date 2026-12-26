@@ -1395,13 +1395,14 @@ class ManagedDownloadStorageSnapshotCacheTest {
             snapshot: DownloadLibrarySnapshot
         ): Boolean = true
 
-        override suspend fun clear() {
+        override suspend fun clear(): Boolean {
             clearStarted.countDown()
             try {
                 assertTrue(releaseClear.await(5, TimeUnit.SECONDS))
             } finally {
                 clearFinished.countDown()
             }
+            return true
         }
     }
 
@@ -1428,7 +1429,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
             return true
         }
 
-        override suspend fun clear() {
+        override suspend fun clear(): Boolean {
             events += "clear-start"
             clearStarted.countDown()
             try {
@@ -1437,6 +1438,7 @@ class ManagedDownloadStorageSnapshotCacheTest {
                 events += "clear-end"
                 clearFinished.countDown()
             }
+            return true
         }
     }
 
@@ -1450,6 +1452,6 @@ class ManagedDownloadStorageSnapshotCacheTest {
             snapshot: DownloadLibrarySnapshot
         ): Boolean = true
 
-        override suspend fun clear() = Unit
+        override suspend fun clear() = true
     }
 }

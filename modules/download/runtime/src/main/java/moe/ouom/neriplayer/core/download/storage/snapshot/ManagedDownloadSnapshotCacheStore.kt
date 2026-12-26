@@ -34,12 +34,15 @@ internal interface ManagedDownloadSnapshotPersistenceStore {
         snapshot: DownloadLibrarySnapshot
     ): Boolean
 
-    suspend fun clear()
+    /** 返回存下的索引是否真的已经不在了 */
+    suspend fun clear(): Boolean
 }
 
-/** 下载还没收尾时的临时文件，删掉它们不影响已下载的歌 */
-private fun isTemporaryReference(reference: String): Boolean =
-    PENDING_METADATA_SUFFIX in reference || PENDING_AUDIO_WRITE_MARKER in reference
+/** 下载还没收尾时的临时文件，删掉它们不影响已下载的歌；只看文件名，下载文件夹自己的名字里也可能带着这些标记 */
+private fun isTemporaryReference(reference: String): Boolean {
+    val name = reference.replace("%2F", "/", ignoreCase = true).substringAfterLast('/')
+    return PENDING_METADATA_SUFFIX in name || PENDING_AUDIO_WRITE_MARKER in name
+}
 
 internal class ManagedDownloadSnapshotCacheStore(
     private val scope: CoroutineScope,
@@ -509,7 +512,8 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     private fun discardPersistedLocked(appContext: Context?): Job? {
         var clearJobToStart: Job? = null
-        savedRemovalRevision = removalRevision
+        // 没有 context 是换目录设置，不是删歌，存下的索引照留
+        if (appContext == null) savedRemovalRevision = removalRevision
         synchronized(snapshotPersistenceLock) {
             snapshotGeneration += 1L
             snapshotPersistJob?.cancel()
@@ -518,9 +522,7 @@ internal class ManagedDownloadSnapshotCacheStore(
                 snapshotClearInFlight = true
                 if (snapshotClearJob?.isCompleted != false) {
                     val clearJob = scope.launch(start = CoroutineStart.LAZY) {
-                        snapshotPersistenceIoMutex.withLock {
-                            persistenceStoreProvider(appContext).clear()
-                        }
+                        snapshotPersistenceIoMutex.withLock { clearPersisted(appContext) }
                     }
                     snapshotClearJob = clearJob
                     clearJobToStart = clearJob
@@ -577,13 +579,18 @@ internal class ManagedDownloadSnapshotCacheStore(
             }
         }
         if (currentCache == null) return
-        val store = persistenceStoreProvider(context)
         if (currentCache.snapshot.rootEntriesComplete) {
-            if (store.persist(currentCache.key, currentCache.snapshot)) savedRemovalRevision = removals
+            val persisted = persistenceStoreProvider(context).persist(currentCache.key, currentCache.snapshot)
+            if (persisted) savedRemovalRevision = removals
         } else if (removals != savedRemovalRevision) {
             // 启动预览和没列全的扫描随时能重来，不写进文件；但文件里还留着已删的歌时要清掉
-            store.clear()
-            savedRemovalRevision = removals
+            clearPersisted(context)
         }
+    }
+
+    /** 没删成就不算数，下次保存时会再清一遍 */
+    private suspend fun clearPersisted(context: Context) {
+        val removals = removalRevision
+        if (persistenceStoreProvider(context).clear()) savedRemovalRevision = removals
     }
 }

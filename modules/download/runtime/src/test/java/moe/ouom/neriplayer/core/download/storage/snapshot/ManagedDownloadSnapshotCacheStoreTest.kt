@@ -31,6 +31,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
     private val restoreRequests = mutableListOf<String?>()
     private val persistedKeys = mutableListOf<String>()
     private var clearCount = 0
+    private var clearable = true
     private lateinit var context: Context
     private lateinit var cache: ManagedDownloadSnapshotCacheStore
 
@@ -53,9 +54,10 @@ class ManagedDownloadSnapshotCacheStoreTest {
                 return true
             }
 
-            override suspend fun clear() {
-                persisted = null
+            override suspend fun clear(): Boolean {
+                if (clearable) persisted = null
                 clearCount++
+                return clearable
             }
         }
         cache = ManagedDownloadSnapshotCacheStore(
@@ -265,6 +267,55 @@ class ManagedDownloadSnapshotCacheStoreTest {
         assertNull(cache.readSavedSnapshot(context, "root-a"))
         assertTrue(persistedKeys.isEmpty())
         assertEquals(1, cache.peekSnapshot()?.audioEntries?.size)
+    }
+
+    @Test
+    fun `a song deleted from a folder named like a leftover does not stay in the saved index`() {
+        val folder = "content://library/tree/primary%3AMusic.npdl_pending/document/primary%3AMusic.npdl_pending"
+        persisted = "root-a" to snapshot(audio())
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+
+        cache.updateAfterDelete(context, setOf("$folder%2F.tmp%2Fnew.npdl_pending.flac"))
+        scope.testScheduler.advanceUntilIdle()
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
+
+        cache.updateAfterDelete(context, setOf("$folder%2Fsong.flac"))
+        scope.testScheduler.advanceUntilIdle()
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+    }
+
+    @Test
+    fun `a saved index that could not be deleted is deleted with the next save`() {
+        val preview = snapshot(audio()).copy(rootEntriesComplete = false)
+        persisted = "root-a" to snapshot(audio(), storedEntry("other.flac"))
+        cache.putSnapshot(context, "root-a", preview)
+        clearable = false
+
+        cache.updateAfterDelete(context, setOf("/music/other.flac"))
+        scope.testScheduler.advanceUntilIdle()
+        assertTrue(clearCount > 0)
+        assertTrue(persisted != null)
+
+        clearable = true
+        cache.putSnapshot(context, "root-a", preview)
+        scope.testScheduler.advanceUntilIdle()
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        val clears = clearCount
+        cache.putSnapshot(context, "root-a", preview)
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(clears, clearCount)
+    }
+
+    @Test
+    fun `applying the folder setting at startup keeps the saved index`() {
+        persisted = "root-a" to snapshot(audio())
+
+        cache.invalidate()
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+        scope.testScheduler.advanceUntilIdle()
+
+        assertEquals(0, clearCount)
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
     }
 
     @Test

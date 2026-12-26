@@ -47,9 +47,9 @@ internal class SharedSnapshotPersistence(
             return store.persist(cacheKey, snapshot).also { persisted -> if (persisted) remember(content) }
         }
 
-        override suspend fun clear() {
+        override suspend fun clear(): Boolean {
             remember(null)
-            try {
+            return try {
                 store.clear()
             } finally {
                 remember(null)
