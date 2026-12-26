@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.activity
 
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.os.SystemClock
 import androidx.test.core.app.ActivityScenario
@@ -24,7 +25,8 @@ class MainActivityInterfaceChoiceTest {
         val saved = DeviceInterface.chosen(context)
         choose(InterfaceChoice.Auto)
         try {
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            // 换过应用图标的设备上 MainActivity 这个入口是关着的
+            ActivityScenario.launch<MainActivity>(Intent(context, AppHostActivity::class.java)).use { scenario ->
                 var phone = false
                 scenario.onActivity { phone = it.usesPhonePortraitLock() }
                 assumeTrue("只有手机锁定竖屏", phone)
