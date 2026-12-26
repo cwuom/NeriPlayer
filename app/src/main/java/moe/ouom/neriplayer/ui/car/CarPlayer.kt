@@ -206,8 +206,10 @@ private fun CarCover(actions: CarPlayerActions, size: Dp) {
 
 @Composable
 private fun CarSongText(song: SongItem, align: TextAlign) = TvSwap(song, key = { it.stableKey() }) { shown ->
+    // 暂停以后字也停下，不然便宜的车机会一直在画
+    val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        TvLine(shown.displayName(), TvText.section, scrolling = true)
+        TvLine(shown.displayName(), TvText.section, scrolling = playing)
         TvLine(shown.displayArtist(), TvText.body, alpha = 0.72f)
     }
 }

@@ -55,8 +55,7 @@ class TvModConfirmTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val script = "/**\n * @neri 1\n * @id com.example.radio\n * @name Night Radio\n * @permission network\n * @permission player.read\n" +
-        " * @connect example.com\n */\n"
+    private val script = "/**\n * @neri 1\n * @id com.example.radio\n * @name Night Radio\n * @permission network example.com\n * @permission player.read\n */\n"
     private val installs = ArrayList<Set<*>>()
     private val manager = mock(ModManager::class.java, Answer { call ->
         when (call.method.name) {

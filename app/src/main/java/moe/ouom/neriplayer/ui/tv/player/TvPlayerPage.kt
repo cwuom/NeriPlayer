@@ -42,9 +42,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -90,7 +92,7 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     val controls = remember { TvControlsVisibility() }
     val used = controls.lastUsedAt
-    LaunchedEffect(used, playing, panels.content) {
+    LaunchedEffect(open, used, playing, panels.content) {
         controls.shown = true
         if (!playing || panels.content != null) return@LaunchedEffect
         delay(ControlsIdleMillis)
@@ -121,8 +123,8 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: TvPanelState
     val lyrics = rememberTvLyrics(now.song)
     val quiet = animateFloatAsState(if (shown) 0f else 1f, NeriMotion.smooth(), label = "tv_player_quiet")
     val focus = remember { TvPlayerFocus() }
-    // 收起动画没放完就又打开时，页面还是原来那一个，也要重新接住焦点
-    LaunchedEffect(now.open) { if (now.open) focus.play.requestWhenLaidOut(frames = 8) }
+    // 收起动画没放完就又打开时，页面还是原来那一个，也要重新接住焦点；屏幕转了方向，按钮是新的一排，同样要接
+    LaunchedEffect(now.open, frame.wide) { if (now.open && panels.content == null) focus.play.requestWhenLaidOut(frames = 8) }
     val side: @Composable (Modifier) -> Unit = { modifier ->
         TvSideButtons(now.song, panels, showMenu, focus, modifier.graphicsLayer { alpha = 1f - quiet.value })
     }
@@ -132,10 +134,9 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: TvPanelState
         TvPlayerLyrics(lyrics, frame.lyricSize, Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge), bottomFade = SideFade, emptyHint = false)
         TvPlayerBlock(
             now, frame, focus, quiet,
-            Modifier.align(Alignment.CenterStart).offset(x = frame.center - frame.block / 2).width(frame.block).graphicsLayer {
-                translationX = toMiddle.toPx() * alone.value
-                translationY = IdleShift.toPx() * quiet.value
-            }
+            Modifier.align(Alignment.CenterStart).offset(x = frame.center - frame.block / 2).width(frame.block)
+                .offset { IntOffset((toMiddle.toPx() * alone.value).roundToInt(), 0) }
+                .graphicsLayer { translationY = IdleShift.toPx() * quiet.value }
         )
         side(Modifier.align(Alignment.BottomEnd).padding(end = edge, bottom = BottomSpace + 6.dp))
     } else {
@@ -149,7 +150,7 @@ private fun TvPortraitPlayer(
     now: TvPlayerNow, frame: TvPlayerFrame, lyrics: TvLyrics, focus: TvPlayerFocus, quiet: State<Float>, side: @Composable (Modifier) -> Unit
 ) = Column(Modifier.fillMaxSize().padding(vertical = TvMetrics.edge), horizontalAlignment = Alignment.CenterHorizontally) {
     TvPlayerCover(now, frame.cover)
-    TvPlayerTitle(now.song, Modifier.width(frame.block).padding(top = 22.dp), portrait = true)
+    TvPlayerTitle(now, Modifier.width(frame.block).padding(top = 22.dp), portrait = true)
     TvPlayerLyrics(lyrics, frame.lyricSize, Modifier.weight(1f).fillMaxWidth().padding(horizontal = frame.lyricsStart), bottomFade = 70.dp)
     TvPlayerProgress(now.song, quiet, Modifier.width(frame.block))
     Row(Modifier.width(frame.block).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -163,7 +164,7 @@ private fun TvPortraitPlayer(
 private fun TvPlayerBlock(now: TvPlayerNow, frame: TvPlayerFrame, focus: TvPlayerFocus, quiet: State<Float>, modifier: Modifier) =
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         TvPlayerCover(now, frame.cover)
-        TvPlayerTitle(now.song, Modifier.fillMaxWidth().padding(top = 16.dp))
+        TvPlayerTitle(now, Modifier.fillMaxWidth().padding(top = 16.dp))
         TvPlayerProgress(now.song, quiet, Modifier.fillMaxWidth().padding(top = 4.dp))
         TvTransportButtons(now.playing, focus, Modifier.fillMaxWidth().padding(top = 6.dp).graphicsLayer { alpha = 1f - quiet.value }, frame.buttonScale)
     }
@@ -181,11 +182,11 @@ private fun TvPlayerCover(now: TvPlayerNow, size: Dp) {
 }
 
 @Composable
-private fun TvPlayerTitle(song: SongItem?, modifier: Modifier, portrait: Boolean = false) =
-    TvSwap(song, key = { it?.stableKey() }, modifier) { shown ->
+private fun TvPlayerTitle(now: TvPlayerNow, modifier: Modifier, portrait: Boolean = false) =
+    TvSwap(now.song, key = { it?.stableKey() }, modifier) { shown ->
         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (portrait) Alignment.CenterHorizontally else Alignment.Start) {
-            TvLine(shown?.displayName().orEmpty(), if (portrait) TvText.page else TvText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = true)
-            TvLine(shown?.displayArtist().orEmpty(), if (portrait) TvText.section.copy(fontWeight = FontWeight.Normal) else TvText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = true, alpha = 0.66f)
+            TvLine(shown?.displayName().orEmpty(), if (portrait) TvText.page else TvText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = now.playing)
+            TvLine(shown?.displayArtist().orEmpty(), if (portrait) TvText.section.copy(fontWeight = FontWeight.Normal) else TvText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = now.playing, alpha = 0.66f)
         }
     }
 

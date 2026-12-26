@@ -68,11 +68,13 @@ import moe.ouom.neriplayer.ui.tv.component.TvBackdrop
 import moe.ouom.neriplayer.ui.tv.component.TvFocusLayer
 import moe.ouom.neriplayer.ui.tv.component.TvKeySoundHost
 import moe.ouom.neriplayer.ui.tv.component.TvKeyboardHost
+import moe.ouom.neriplayer.ui.tv.component.TvLeavingContent
 import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.component.TvPivotSpec
 import moe.ouom.neriplayer.ui.tv.component.TvScreenSpace
 import moe.ouom.neriplayer.ui.tv.component.TvText
+import moe.ouom.neriplayer.ui.tv.component.inertWhile
 import moe.ouom.neriplayer.ui.tv.component.opensTvMenu
 import moe.ouom.neriplayer.ui.tv.component.tvAmbienceSupported
 import moe.ouom.neriplayer.ui.tv.component.tvDensity
@@ -149,7 +151,12 @@ internal fun TvApp(
             enter = fadeIn(tween(PlayerFadeMillis)) + slideInVertically(NeriMotion.smooth()) { it / PlayerRise },
             exit = fadeOut(tween(PlayerLeaveMillis)) + slideOutVertically(tween(PlayerLeaveMillis)) { it / PlayerRise }
         ) {
-            TvPlayerPage(state.visual.song, state.visual.displayCoverUrl, open = state.nowPlaying.show) { state.nowPlaying.show = false }
+            val open = state.nowPlaying.show
+            TvLeavingContent(!open) {
+                Box(Modifier.fillMaxSize().inertWhile(!open)) {
+                    TvPlayerPage(state.visual.song, state.visual.displayCoverUrl, open) { state.nowPlaying.show = false }
+                }
+            }
         }
         TvMessages()
         dialogs()

@@ -143,7 +143,7 @@ internal val Key.movesFocus: Boolean
 internal fun TvBackHandler(enabled: Boolean = true, onBack: () -> Unit) {
     val sounds = LocalTvKeySounds.current
     val input = LocalInputModeManager.current
-    BackHandler(enabled) {
+    BackHandler(enabled && !LocalTvLeaving.current) {
         if (input.inputMode == InputMode.Keyboard) sounds?.onBack()
         onBack()
     }

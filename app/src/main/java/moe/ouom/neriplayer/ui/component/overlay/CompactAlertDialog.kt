@@ -87,6 +87,8 @@ internal fun CompactAlertContent(
     measurePolicy = CompactAlertPolicy
 )
 
+private const val UnboundedRoom = 1 shl 15
+
 private object CompactAlertPolicy : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val (icons, titles, texts, buttons) = measurables
@@ -96,13 +98,14 @@ private object CompactAlertPolicy : MultiContentMeasurePolicy {
         val gap = PaneGap.roundToPx()
         val inner = (constraints.maxWidth - edge * 2).coerceAtLeast(0)
         val side = minOf(ActionPaneWidth.roundToPx(), (inner - gap).coerceAtLeast(0) * 2 / 5)
-        val room = if (constraints.hasBoundedHeight) (constraints.maxHeight - padding * 2).coerceAtLeast(0) else Constraints.Infinity
+        // 标题和按钮自己能滚动，量它们时高度必须有个头
+        val room = ((if (constraints.hasBoundedHeight) constraints.maxHeight else UnboundedRoom) - padding * 2).coerceAtLeast(0)
         val bodyWidth = (inner - gap - side).coerceAtLeast(0)
         val body = texts.single().measure(Constraints(maxWidth = bodyWidth, maxHeight = room))
         val icon = icons.singleOrNull()?.measure(Constraints(maxWidth = inner, maxHeight = room))
         val slots = CompactAlertSlots(icon, titles.singleOrNull(), body, buttons.single(), padding, edge)
         val stacked = !tight && bodyWidth >= MinStackedWidth.roundToPx() && with(slots) { stackedHeight(bodyWidth) } <= room
-        return with(slots) { if (stacked) stack(bodyWidth) else split(side, bodyWidth, room) }
+        return with(slots) { if (stacked) stack(bodyWidth, room) else split(side, bodyWidth, room) }
     }
 }
 
@@ -110,7 +113,7 @@ private class CompactAlertSlots(
     private val icon: Placeable?, private val title: Measurable?, private val body: Placeable, private val actions: Measurable,
     private val padding: Int, private val edge: Int
 ) {
-    private fun MeasureScope.titleStart(): Int = icon?.let { it.width + IconGap.roundToPx() } ?: 0
+    private fun MeasureScope.titleStart(shown: Placeable? = icon): Int = shown?.let { it.width + IconGap.roundToPx() } ?: 0
 
     fun MeasureScope.stackedHeight(width: Int): Int {
         val titleHeight = title?.minIntrinsicHeight((width - titleStart()).coerceAtLeast(0)) ?: 0
@@ -118,16 +121,16 @@ private class CompactAlertSlots(
     }
 
     /** 标题这一行连同它和正文之间的空，没有标题时不留 */
-    private fun MeasureScope.header(titleHeight: Int): Int =
-        maxOf(titleHeight, icon?.height ?: 0).let { if (it == 0) 0 else it + TitleGap.roundToPx() }
+    private fun MeasureScope.header(titleHeight: Int, shown: Placeable? = icon): Int =
+        maxOf(titleHeight, shown?.height ?: 0).let { if (it == 0) 0 else it + TitleGap.roundToPx() }
 
-    fun MeasureScope.stack(width: Int): MeasureResult {
-        val heading = title?.measure(Constraints(maxWidth = (width - titleStart()).coerceAtLeast(0)))
-        val buttons = actions.measure(Constraints(maxWidth = width))
+    fun MeasureScope.stack(width: Int, room: Int): MeasureResult {
+        val heading = title?.measure(Constraints(maxWidth = (width - titleStart()).coerceAtLeast(0), maxHeight = room))
+        val buttons = actions.measure(Constraints(maxWidth = width, maxHeight = room))
         val top = header(heading?.height ?: 0)
         val height = top + body.height + ActionGap.roundToPx() + buttons.height
         return layout(width + edge * 2, height + padding * 2) {
-            placeHeader(heading, edge, padding, top - TitleGap.roundToPx(), titleStart())
+            placeHeader(icon, heading, edge, padding, top - TitleGap.roundToPx(), titleStart())
             body.placeRelative(edge, padding + top)
             buttons.placeRelative(edge + width - buttons.width, padding + height - buttons.height)
         }
@@ -136,18 +139,20 @@ private class CompactAlertSlots(
     /** 左边上面是标题、下面是按钮，分别和右边正文的头尾对齐 */
     fun MeasureScope.split(side: Int, width: Int, room: Int): MeasureResult {
         val buttons = actions.measure(Constraints(maxWidth = side, maxHeight = room))
-        val left = if (room == Constraints.Infinity) room else (room - buttons.height - TitleGap.roundToPx()).coerceAtLeast(0)
-        val heading = title?.measure(Constraints(maxWidth = (side - titleStart()).coerceAtLeast(0), maxHeight = left))
-        val height = maxOf(body.height, header(heading?.height ?: 0) + buttons.height)
+        val left = (room - buttons.height - TitleGap.roundToPx()).coerceAtLeast(0)
+        // 按钮以外剩的高度连图标都放不下时不画图标，不能让它把按钮挤出去
+        val shown = icon?.takeIf { it.height <= left }
+        val heading = title?.measure(Constraints(maxWidth = (side - titleStart(shown)).coerceAtLeast(0), maxHeight = left))
+        val height = maxOf(body.height, header(heading?.height ?: 0, shown) + buttons.height)
         val bodyStart = edge + side + PaneGap.roundToPx()
         return layout(bodyStart + width + edge, height + padding * 2) {
-            placeHeader(heading, edge, padding, maxOf(heading?.height ?: 0, icon?.height ?: 0), titleStart())
+            placeHeader(shown, heading, edge, padding, maxOf(heading?.height ?: 0, shown?.height ?: 0), titleStart(shown))
             buttons.placeRelative(edge, padding + height - buttons.height)
             body.placeRelative(bodyStart, padding + (height - body.height) / 2)
         }
     }
 
-    private fun Placeable.PlacementScope.placeHeader(heading: Placeable?, x: Int, y: Int, height: Int, titleStart: Int) {
+    private fun Placeable.PlacementScope.placeHeader(icon: Placeable?, heading: Placeable?, x: Int, y: Int, height: Int, titleStart: Int) {
         icon?.let { it.placeRelative(x, y + (height - it.height) / 2) }
         heading?.let { it.placeRelative(x + titleStart, y + (height - it.height) / 2) }
     }

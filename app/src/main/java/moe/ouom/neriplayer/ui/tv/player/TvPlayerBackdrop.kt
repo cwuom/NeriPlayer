@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.ui.tv.player
 
 import android.graphics.Bitmap
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -11,8 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clipToBounds
@@ -57,9 +62,9 @@ private val BackdropTone = ColorFilter.colorMatrix(
 internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     val context = LocalContext.current
     val offline = LocalTv.current.offlineMode
-    val drift = rememberDrift(playing && remember(context) { tvAmbienceSupported(context) })
+    val drift = rememberDrift(playing && coverUrl != null && remember(context) { tvAmbienceSupported(context) })
     Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {
-        Crossfade(coverUrl, animationSpec = tween(BackdropFadeMillis), label = "tv_player_backdrop") { url ->
+        rememberCoverTurns(coverUrl).Crossfade(animationSpec = tween(BackdropFadeMillis)) { url ->
             if (url != null) AsyncImage(
                 model = remember(url, offline) {
                     // 小图放大到整个屏幕，色阶少了会看到一圈圈的纹路
@@ -81,6 +86,15 @@ internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
         }
         Box(Modifier.fillMaxSize().background(Scrim))
     }
+}
+
+/** 一次只换一张：连着切歌时等这一张换完，直接到最后那一首，大图不会越叠越多 */
+@Composable
+private fun rememberCoverTurns(url: String?): Transition<String?> {
+    var shown by remember { mutableStateOf(url) }
+    val turns = updateTransition(shown, label = "tv_player_backdrop")
+    LaunchedEffect(url, turns.isRunning) { if (!turns.isRunning) shown = url }
+    return turns
 }
 
 /** 流动到第几秒。系统关掉动画时不动，暂停时停在原处 */

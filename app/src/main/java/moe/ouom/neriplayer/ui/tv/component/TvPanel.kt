@@ -170,7 +170,7 @@ private fun BoxScope.TvSidePanel(panel: TvPanelContent, open: Boolean, slide: An
                 .pointerInput(Unit) { detectTapGestures { } }
                 .onFocusChanged { focused = it.hasFocus }
                 .focusRequester(requester)
-                .focusProperties { onEnter = { if (!open) cancelFocusChange() } }
+                .inertWhile(!open)
                 .focusTrap()
                 .tvKeyboardPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 16.dp)
@@ -179,7 +179,7 @@ private fun BoxScope.TvSidePanel(panel: TvPanelContent, open: Boolean, slide: An
             if (!panel.subtitle.isNullOrBlank()) {
                 TvLine(panel.subtitle, TvText.label, Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), scrolling = true, alpha = 0.7f)
             }
-            Column(Modifier.padding(top = 14.dp).weight(1f), content = panel.body)
+            TvLeavingContent(!open) { Column(Modifier.padding(top = 14.dp).weight(1f), content = panel.body) }
         }
     }
 }

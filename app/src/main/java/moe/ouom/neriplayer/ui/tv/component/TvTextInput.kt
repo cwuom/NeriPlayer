@@ -81,7 +81,7 @@ internal fun TvTextInput(
     LaunchedEffect(Unit) { if (requester.requestWhenLaidOut()) keyboard?.show() }
     LocalTvKeyboard.current.TrackField()
     TvKeyboardClosedEffect(finish::run)
-    BackHandler { finish.run() }
+    BackHandler(enabled = !LocalTvLeaving.current) { finish.run() }
     BasicTextField(
         value = value,
         onValueChange = {
