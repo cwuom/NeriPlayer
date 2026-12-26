@@ -26,7 +26,8 @@ struct OwnHome: View {
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
     @State private var model = HomeModel()
-    @State private var kept = Mine()
+    /// 还没读出来时是空的
+    @State private var kept: Mine?
     @State private var refreshes = 0
     @State private var width: CGFloat = 0
     /// 推荐到了第几批，早上六点以后要重新取
@@ -43,7 +44,7 @@ struct OwnHome: View {
 
     /// 关掉 YouTube 以后不列它的内容，点了也打不开，封面更不用去取
     private var mine: Mine {
-        var shown = kept
+        var shown = kept ?? Mine()
         if !app.settings.content.usesYouTube {
             shown.recent.removeAll { $0.platform == .youtube }
             shown.opened.removeAll { $0.ref?.platform == .youtube }
@@ -57,22 +58,25 @@ struct OwnHome: View {
             LazyVStack(alignment: .leading, spacing: 30) {
                 HomeGreeting().padding(.horizontal, 20).padding(.top, 4).padding(.bottom, -6)
                 ModCards(bar: .home, spacing: 30)
-                ForEach(rows) { row in
-                    if let beside = row.beside {
-                        HStack(spacing: 14) { block(row.first).pageInset(0); block(beside).pageInset(0) }.padding(.horizontal, 20).environment(\.homeCardHeight, 188)
-                    } else {
-                        // 两张大卡片挨着，别的栏目隔开一些
-                        block(row.first).padding(.bottom, row.isCloseToNext ? -16 : 0)
+                // 自己听过的排在最上面。等它读出来再一起摆，不然先摆好的会被往下推
+                if kept != nil {
+                    ForEach(rows) { row in
+                        if let beside = row.beside {
+                            HStack(spacing: 14) { block(row.first).pageInset(0); block(beside).pageInset(0) }.padding(.horizontal, 20).environment(\.homeCardHeight, 188)
+                        } else {
+                            // 两张大卡片挨着，别的栏目隔开一些
+                            block(row.first).padding(.bottom, row.isCloseToNext ? -16 : 0)
+                        }
                     }
+                    NavigationLink(value: Route.setting(.home)) {
+                        Label("首页内容", systemImage: "slider.horizontal.3").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 18).padding(.vertical, 10).background(.fill.quaternary, in: .capsule)
+                    }
+                    .buttonStyle(.pressable(0.95))
+                    .frame(maxWidth: .infinity)
                 }
-                NavigationLink(value: Route.setting(.home)) {
-                    Label("首页内容", systemImage: "slider.horizontal.3").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 18).padding(.vertical, 10).background(.fill.quaternary, in: .capsule)
-                }
-                .buttonStyle(.pressable(0.95))
-                .frame(maxWidth: .infinity)
             }
             .padding(.bottom, 28)
-            .animation(Motion.gentle, value: rows)
+            .animation(kept == nil ? nil : Motion.gentle, value: rows)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // 上面的内容后到时，停在顶部的页面不能被顶到中间去
@@ -88,6 +92,11 @@ struct OwnHome: View {
             ToolbarItem { Button("刷新", systemImage: "arrow.clockwise") { refreshes += 1 }.haptic(.selection, trigger: refreshes) }
         }
         .task(id: app.libraryRevision) { await loadMine() }
+        .task {
+            // 本机的内容迟迟读不出来时，页面也不能一直空着
+            guard (try? await Task.sleep(for: .milliseconds(400))) != nil, kept == nil else { return }
+            show(Mine())
+        }
         .task(id: shelvesToken) { try? await app.mods.core.sources.refreshHome(isForced: refreshes > 0) }
         .onChange(of: app.mods.homeTurn?.owner, initial: true) { _, owner in check(owner) }
         .onChange(of: app.mods.arranging.shelves, initial: true) { _, revision in model.arrange(revision, by: app.mods.core.lists) }
@@ -104,7 +113,9 @@ struct OwnHome: View {
     }
 
     private func retry() {
-        model.retry(blocks.compactMap { if case .shelf(let id) = $0, isOpen(id) { id } else { nil } }, token: token, from: app.core)
+        let shown: [ShelfId] = blocks.compactMap { if case .shelf(let id) = $0, isOpen(id) { id } else { nil } }
+        model.retry(shown, token: token, from: app.core)
+        model.check(shown, token: token, from: app.core)
     }
 
     @ViewBuilder
@@ -117,7 +128,8 @@ struct OwnHome: View {
         case .shelf(.dailySongs):
             Group {
                 if app.accounts.netease == nil {
-                    SignInCard(covers: model.state(.recommendedPlaylists).value?.collections.prefix(3).compactMap(\.coverUrl) ?? [])
+                    let popular = model.state(.recommendedPlaylists)
+                    SignInCard(covers: popular.value?.collections.prefix(3).compactMap(\.coverUrl) ?? [], isWaiting: popular.isLoading)
                 } else {
                     DailyCard(state: model.state(.dailySongs), retry: retry)
                 }
@@ -162,6 +174,7 @@ struct OwnHome: View {
         case .added: true
         // 没登录时这里是登录的入口
         case .shelf(.dailySongs): true
+        case .shelf(let id) where model.isBlank(id): false
         // 没取到的几排合成一条提示，放在第一个没取到的位置上
         case .shelf(let id) where model.failure(id) != nil: id == firstFailed
         case .shelf(let id): isOpen(id)
@@ -172,7 +185,7 @@ struct OwnHome: View {
     private func isOpen(_ id: ShelfId) -> Bool { id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube) }
 
     private var firstFailed: ShelfId? {
-        blocks.lazy.compactMap { if case .shelf(let id) = $0, id != .dailySongs, isOpen(id) { id } else { nil } }.first { model.failure($0) != nil }
+        blocks.lazy.compactMap { if case .shelf(let id) = $0, id != .dailySongs, isOpen(id), !model.isBlank(id) { id } else { nil } }.first { model.failure($0) != nil }
     }
 
     private func loadMine() async {
@@ -180,16 +193,22 @@ struct OwnHome: View {
         async let opened = app.core.recentCollections(limit: 12)
         async let playlists = app.core.playlists()
         async let report = app.core.listening(range: .recent(30), order: .time, limit: 30)
-        let lists = (try? await playlists) ?? []
-        let heard = try? await report
-        let next = Mine(
+        var next = Mine(
             recent: ((try? await recent) ?? []).map(\.song),
             opened: (try? await opened) ?? [],
-            favorites: lists.first { $0.isFavorites },
-            artists: heard?.artists ?? []
+            favorites: ((try? await playlists) ?? []).first { $0.isFavorites },
+            artists: kept?.artists ?? []
         )
         guard !Task.isCancelled else { return }
-        withAnimation(Motion.gentle) { kept = next }
+        show(next)
+        // 常听的歌手要翻统计，慢一些，又排在下面，不让整页等它
+        next.artists = (try? await report)?.artists ?? []
+        guard !Task.isCancelled else { return }
+        show(next)
+    }
+
+    private func show(_ next: Mine) {
+        withAnimation(kept == nil ? .easeOut(duration: 0.2) : Motion.gentle) { kept = next }
     }
 }
 

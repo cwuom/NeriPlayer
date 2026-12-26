@@ -9,7 +9,7 @@ struct DailyCard: View {
 
     var body: some View {
         let songs = state.value?.songs ?? []
-        FeatureCard(covers: distinctCovers(songs), hint: detail(songs)) {
+        FeatureCard(covers: distinctCovers(songs), isWaiting: state.isLoading, hint: detail(songs)) {
             HStack(spacing: 11) {
                 DateLeaf()
                 Text(ShelfId.dailySongs.title).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.75)
@@ -38,10 +38,12 @@ struct DailyCard: View {
 /// 还没登录时放在每日推荐的位置上，封面借正在流行的歌单
 struct SignInCard: View {
     let covers: [String]
+    /// 封面还在路上
+    let isWaiting: Bool
     @State private var showsLogin = false
 
     var body: some View {
-        FeatureCard(covers: covers, hint: Text("查看每日推荐和你的歌单")) {
+        FeatureCard(covers: covers, isWaiting: isWaiting, hint: Text("查看每日推荐和你的歌单")) {
             Text("登录网易云音乐").font(.title3.weight(.bold)).lineLimit(2).minimumScaleFactor(0.75)
         } link: { label in
             Button { showsLogin = true } label: { label }
@@ -78,6 +80,8 @@ private struct DateLeaf: View {
 /// 按钮和整张卡片并排放，不嵌套在一起，点按钮时不会顺带打开卡片
 private struct FeatureCard<Heading: View, Link: View, Action: View>: View {
     let covers: [String]
+    /// 封面还没到时先留好位置，不然到了以后旁边的字要重新换行
+    let isWaiting: Bool
     let hint: Text
     @ViewBuilder let heading: Heading
     @ViewBuilder let link: (AnyView) -> Link
@@ -103,7 +107,7 @@ private struct FeatureCard<Heading: View, Link: View, Action: View>: View {
                 Spacer(minLength: FeaturePill.height)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            DailyDeck(covers: Array(covers.prefix(3)))
+            DailyDeck(covers: Array(covers.prefix(3)), room: covers.isEmpty && isWaiting ? 3 : min(3, covers.count))
         }
         .foregroundStyle(.white)
         .padding(.leading, 18)
@@ -131,10 +135,12 @@ extension EnvironmentValues {
 /// 三张封面叠成一摞：最前面的最大，后面两张逐级缩小、压暗，各从右边探出一截
 private struct DailyDeck: View {
     let covers: [String]
+    /// 留几张封面的位置
+    let room: Int
     private static let front: CGFloat = 88, peek: CGFloat = 16
 
     var body: some View {
-        if !covers.isEmpty {
+        if room > 0 {
             ZStack(alignment: .leading) {
                 ForEach(Array(covers.enumerated().reversed()), id: \.offset) { index, cover in
                     let size = Self.front * (1 - 0.14 * CGFloat(index))
@@ -145,7 +151,7 @@ private struct DailyDeck: View {
                         .offset(x: Self.front + Self.peek * CGFloat(index) - size)
                 }
             }
-            .frame(width: Self.front + Self.peek * CGFloat(covers.count - 1), height: Self.front, alignment: .leading)
+            .frame(width: Self.front + Self.peek * CGFloat(room - 1), height: Self.front, alignment: .leading)
             .accessibilityHidden(true)
         }
     }
