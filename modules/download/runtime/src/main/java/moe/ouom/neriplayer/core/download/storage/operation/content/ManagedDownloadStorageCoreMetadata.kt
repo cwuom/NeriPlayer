@@ -179,7 +179,7 @@ internal class ManagedDownloadStorageCoreMetadata(
         )
         if (deletedReferences.isNotEmpty()) {
             deletion.forgetDeletedReferencesFromCaches(deletedReferences)
-            snapshotCacheStore.updateAfterDelete(context, deletedReferences.toSet())
+            snapshotCacheStore.updateAfterDelete(context, deletedReferences.toSet(), temporaryOnly = true)
         }
         return deletedReferences.containsAll(references)
     }

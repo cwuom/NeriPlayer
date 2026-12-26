@@ -199,7 +199,11 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     ),
     LanguageDiscovery(Language, "manual:youtube_content_hide_explicit", "manual:youtube_content_hide_videos"),
 
-    UpdateOptions(AppUpdate, "app_update_check_enabled", "app_update_channel", "app_update_delta_enabled"),
+    UpdateOptions(
+        AppUpdate,
+        "app_update_check_enabled", "app_update_channel", "app_update_delta_enabled",
+        "app_update_github_proxy_enabled", "app_update_github_proxy_address"
+    ),
     AboutBuild(About, "manual:about_debug", "manual:about_app_icon");
 
     val targets: List<String> = rows.map { if (':' in it) it else "setting:$it" }

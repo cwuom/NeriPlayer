@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.policy.withRecoveredRemoteSourceStableK
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import org.json.JSONObject
 import kotlin.math.abs
@@ -403,6 +404,35 @@ internal fun matchesDownloadedSong(
         song.artist == downloadedSong.artist
 }
 
+/** [matchesDownloadedSong] 成立时，两边的键至少有一个相同，改动匹配规则时要一起改 */
+internal fun downloadedSongMatchKeys(song: SongItem): Set<String> = matchKeys(
+    references = listOf(song.localFilePath, song.mediaUri),
+    stableKeys = song.catalogStableIdentityKeys(),
+    trackKey = buildRemoteTrackKey(song.channelId, song.audioId, song.subAudioId),
+    legacyKey = downloadedSongCatalogIdentityKey(song.id, song.name, song.artist)
+)
+
+internal fun downloadedSongMatchKeys(song: DownloadedSong): Set<String> = matchKeys(
+    references = listOf(song.filePath, song.mediaUri),
+    stableKeys = listOfNotNull(song.catalogStableKey()),
+    trackKey = buildRemoteTrackKey(song.sourceChannelId, song.sourceAudioId, song.sourceSubAudioId),
+    legacyKey = downloadedSongCatalogIdentityKey(song.id, song.name, song.artist)
+)
+
+private fun matchKeys(
+    references: List<String?>,
+    stableKeys: Collection<String>,
+    trackKey: String?,
+    legacyKey: String
+): Set<String> = buildSet {
+    references.filterNotNull().forEach { reference -> add(downloadedSongReferenceMatchKey(reference)) }
+    stableKeys.forEach { stableKey -> add("stable:$stableKey") }
+    trackKey?.let { add("track:$it") }
+    add("legacy:$legacyKey")
+}
+
+internal fun downloadedSongReferenceMatchKey(reference: String): String = "reference:$reference"
+
 internal fun findDownloadedSongCatalogMatch(
     song: SongItem,
     downloadedSongs: List<DownloadedSong>
@@ -663,9 +693,9 @@ private fun JSONObject.toCatalogSong(includeOriginalLyrics: Boolean): Downloaded
         downloadTime = optLong("downloadTime"),
         coverPath = optString("coverPath").takeIf(String::isNotBlank),
         coverUrl = optString("coverUrl").takeIf(String::isNotBlank),
-        matchedLyric = optPresentCatalogString("matchedLyric"),
-        matchedTranslatedLyric = optPresentCatalogString("matchedTranslatedLyric"),
-        matchedRomanizedLyric = optPresentCatalogString("matchedRomanizedLyric"),
+        matchedLyric = optCatalogLyric("matchedLyric"),
+        matchedTranslatedLyric = optCatalogLyric("matchedTranslatedLyric"),
+        matchedRomanizedLyric = optCatalogLyric("matchedRomanizedLyric"),
         matchedLyricSource = optString("matchedLyricSource").takeIf(String::isNotBlank),
         matchedSongId = optString("matchedSongId").takeIf(String::isNotBlank),
         userLyricOffsetMs = optLong("userLyricOffsetMs"),
@@ -677,17 +707,17 @@ private fun JSONObject.toCatalogSong(includeOriginalLyrics: Boolean): Downloaded
         originalCoverUrl = optPresentCatalogString("originalCoverUrl")
             ?.takeIf { it.isEmpty() || it.isNotBlank() },
         originalLyric = if (includeOriginalLyrics) {
-            optPresentCatalogString("originalLyric")
+            optCatalogLyric("originalLyric")
         } else {
             null
         },
         originalTranslatedLyric = if (includeOriginalLyrics) {
-            optPresentCatalogString("originalTranslatedLyric")
+            optCatalogLyric("originalTranslatedLyric")
         } else {
             null
         },
         originalRomanizedLyric = if (includeOriginalLyrics) {
-            optPresentCatalogString("originalRomanizedLyric")
+            optCatalogLyric("originalRomanizedLyric")
         } else {
             null
         },
@@ -717,6 +747,9 @@ private fun JSONObject.optPresentCatalogString(fieldName: String): String? {
     if (!has(fieldName) || isNull(fieldName)) return null
     return optString(fieldName)
 }
+
+private fun JSONObject.optCatalogLyric(fieldName: String): String? =
+    SyncLyricTexts.share(optPresentCatalogString(fieldName))
 
 private fun downloadedSongCatalogIdentityKey(
     id: Long,

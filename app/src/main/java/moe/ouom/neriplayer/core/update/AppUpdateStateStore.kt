@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.longPreferencesKey
@@ -25,6 +26,11 @@ internal interface AppUpdateMemory {
     suspend fun skippedBuildUuid(): String?
 
     suspend fun setSkippedBuildUuid(buildUuid: String?)
+
+    /** 启动时只主动提议一次 GitHub 代理，之后只在更新页提示 */
+    suspend fun isGitHubProxyOffered(): Boolean
+
+    suspend fun setGitHubProxyOffered()
 }
 
 internal class AppUpdateStateStore(private val dataStore: DataStore<Preferences>) : AppUpdateMemory {
@@ -32,6 +38,7 @@ internal class AppUpdateStateStore(private val dataStore: DataStore<Preferences>
 
     private val lastCheckKey = longPreferencesKey("last_automatic_check_at")
     private val skippedKey = stringPreferencesKey("skipped_build_uuid")
+    private val proxyOfferedKey = booleanPreferencesKey("github_proxy_offered")
 
     override suspend fun lastAutomaticCheckAt(): Long = dataStore.data.first()[lastCheckKey] ?: 0L
 
@@ -45,5 +52,11 @@ internal class AppUpdateStateStore(private val dataStore: DataStore<Preferences>
         dataStore.edit { preferences ->
             if (buildUuid == null) preferences.remove(skippedKey) else preferences[skippedKey] = buildUuid
         }
+    }
+
+    override suspend fun isGitHubProxyOffered(): Boolean = dataStore.data.first()[proxyOfferedKey] == true
+
+    override suspend fun setGitHubProxyOffered() {
+        dataStore.edit { it[proxyOfferedKey] = true }
     }
 }

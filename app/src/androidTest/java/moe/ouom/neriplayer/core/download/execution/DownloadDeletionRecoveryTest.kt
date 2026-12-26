@@ -34,7 +34,8 @@ class DownloadDeletionRecoveryTest {
         withDatabase { db ->
             val songs = listOf(song(701), song(702))
             val store = DownloadRecoveryRoomStore(context, db)
-            val waiting = store.upsertWaitingStorageMutationWithRequests(songs, nowMs = 100L)
+            // 自动下载的歌只在 WIFI 下排队，前面的用例断过网，模拟器可能还停在移动网络
+            val waiting = store.upsertWaitingStorageMutationWithRequests(songs, nowMs = 100L, userInitiated = true)
             val batch = DownloadExecutionRoomStore.createBatchSnapshot(context, songs, database = db)
             DownloadExecutionRoomStore.attachBatchIdentity(
                 context, batch, waiting.requestsByOperationId.values.toList(), database = db

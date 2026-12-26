@@ -80,6 +80,19 @@ class ApkDeltaPatcherTest {
     }
 
     @Test
+    fun `output stops at the size the patch promised`() {
+        val base = temporary.newFile("old.bin").apply { writeBytes(byteArrayOf(0)) }
+        val blob = ByteArray(300_000) { 7 }
+        val patch = writePatch(
+            base.readBytes(), blob.copyOf(10), blob.size.toLong(), listOf(Triple(0L, blob.size.toLong(), 0L)), ByteArray(0), blob
+        )
+        val output = temporary.newFile("new.bin")
+
+        assertPatchFails("larger than the target") { patcher.apply(base, patch, output, temporary.newFolder("work")) }
+        assertFalse(output.exists())
+    }
+
+    @Test
     fun `recompressed ranges must match the recorded size exactly`() {
         val plain = "lyrics ".repeat(400).toByteArray()
         val blob = byteArrayOf(1, 2, 3) + plain + byteArrayOf(4, 5)

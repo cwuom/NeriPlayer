@@ -126,7 +126,7 @@ internal interface LanPlayerHost {
     fun syncLyriconSong(song: SongItem?)
     suspend fun loadUnsharedLyrics(song: SongItem): List<LyricEntry>
     suspend fun loadUnsharedTranslatedLyrics(song: SongItem): List<LyricEntry>
-    suspend fun loadUnsharedRomanizedLyrics(song: SongItem): List<LyricEntry>
+    suspend fun loadUnsharedRomanizedLyrics(song: SongItem, original: List<LyricEntry>): List<LyricEntry>
 
     fun currentShareableStreamUrls(): List<String>
     fun currentPlaybackCacheKeyForRecovery(): String?
