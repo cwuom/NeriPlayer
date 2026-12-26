@@ -34,7 +34,6 @@ internal fun BigModDetail(vm: ModsViewModel, modId: String) = OriginalAppText {
     LaunchedEffect(mod == null) { if (mod == null) panels.close() }
     if (mod == null) return@OriginalAppText
     LaunchedEffect(modId) { vm.loadSettings(modId) }
-    DisposableEffect(vm) { onDispose(vm::cancelLoading) }
     val steps = remember { BigSteps() }
     BigStepped(steps) {
         if (mod.manifest.description.isNotBlank()) BigModNote(mod.manifest.description)
@@ -80,6 +79,8 @@ private fun BigModManage(mod: InstalledMod, vm: ModsViewModel, steps: BigSteps) 
 @Composable
 private fun BigModUpdates(mod: InstalledMod, vm: ModsViewModel, steps: BigSteps) {
     val busy by vm.busy.collectAsStateWithLifecycle()
+    // 等着的时候去看别的了，查到的更新不能再跳出来盖住那一页
+    DisposableEffect(vm) { onDispose(vm::cancelLoading) }
     mod.updateNotice?.let { notice ->
         val url = notice.url
         BigOptionRow(

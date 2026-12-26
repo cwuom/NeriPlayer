@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -29,6 +30,9 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigFocusMemory
@@ -78,7 +82,7 @@ internal fun BigPageHost(
                         .focusRequester(requester)
                         .focusGroup()
                 ) {
-                    states.holder.SaveableStateProvider(page.key) { content(page) }
+                    states.Keep(page) { content(page) }
                 }
             }
         }
@@ -137,20 +141,42 @@ private fun BigFocusHolder(hold: BigFocusHold, content: FocusRequester) {
 
 /** 各页的滚动位置和填过的内容。离开了的详情页不再保留，下次打开从头看起 */
 @Stable
-internal class BigPageStates(val holder: SaveableStateHolder) {
+internal class BigPageStates(private val holder: SaveableStateHolder) {
+    private class Store : ViewModelStoreOwner {
+        override val viewModelStore = ViewModelStore()
+    }
+
     private var keys = emptyList<String>()
+    private val stores = HashMap<String, Store>()
 
     fun forgetLeft(navigator: BigNavigator) {
         val now = navigator.pageKeys
-        keys.filterNot(now::contains).forEach(holder::removeState)
+        keys.filterNot(now::contains).forEach { key ->
+            holder.removeState(key)
+            stores.remove(key)?.viewModelStore?.clear()
+        }
         keys = now
+    }
+
+    /** 模组的页面跟着这一层走：退出去就停下它的脚本，再打开是新的一页。别的页面和手机上一样共用整个界面的 */
+    @Composable
+    fun Keep(page: BigPage, content: @Composable () -> Unit) = holder.SaveableStateProvider(page.key) {
+        if (page !is BigPage.Mod) return@SaveableStateProvider content()
+        CompositionLocalProvider(LocalViewModelStoreOwner provides stores.getOrPut(page.key, ::Store), content = content)
+    }
+
+    fun close() {
+        stores.values.forEach { it.viewModelStore.clear() }
+        stores.clear()
     }
 }
 
 @Composable
 internal fun rememberBigPageStates(): BigPageStates {
     val holder = rememberSaveableStateHolder()
-    return remember(holder) { BigPageStates(holder) }
+    val states = remember(holder) { BigPageStates(holder) }
+    DisposableEffect(states) { onDispose(states::close) }
+    return states
 }
 
 private const val EntryWaitMillis = 6_000L

@@ -29,10 +29,12 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigIconButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
 import moe.ouom.neriplayer.ui.bigscreen.component.BigMetrics
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.component.bigKeyboardPadding
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.focus.focusRing
+import moe.ouom.neriplayer.ui.component.focus.keyScrollPastEnds
 import moe.ouom.neriplayer.ui.screen.mod.page.ModLinkScreen
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPageOpener
 import moe.ouom.neriplayer.ui.screen.mod.page.ModPagePane
@@ -47,7 +49,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.shownMods
 @Composable
 internal fun BigModPage(link: ModPageLink) {
     val screen = LocalBigScreen.current
-    val leave = { screen.navigator.back() }
+    val leave = { screen.navigator.back(); Unit }
     if (link.target.isNative) return Box(Modifier.fillMaxSize().padding(top = BigMetrics.top).focusRing()) { ModLinkScreen(link, leave, screen.offlineMode) }
     BigModPane(link, BigMetrics.edge, Modifier.padding(top = BigMetrics.top), onFinished = leave)
 }
@@ -58,7 +60,8 @@ internal fun BigModPane(link: ModPageLink, edge: Dp, modifier: Modifier = Modifi
     val page = rememberModPage(link, mods = shownMods)
     val state = page.shown()
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
-    Column(modifier.fillMaxSize()) {
+    val list = rememberLazyListState()
+    Column(modifier.fillMaxSize().bigKeyboardPadding()) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             Row(
                 Modifier.fillMaxWidth().padding(start = edge, end = BigMetrics.edge), verticalAlignment = Alignment.CenterVertically,
@@ -69,7 +72,7 @@ internal fun BigModPane(link: ModPageLink, edge: Dp, modifier: Modifier = Modifi
                 BigIconButton(Icons.Rounded.Refresh, stringResource(CoreCommonR.string.action_refresh), page::refresh, size = 42.dp)
             }
         }
-        ModPagePane(page, rememberLazyListState(), LocalBigScreen.current.offlineMode, Modifier.weight(1f).focusRing(), refreshing = page.pulling)
+        ModPagePane(page, list, LocalBigScreen.current.offlineMode, Modifier.weight(1f).focusRing().keyScrollPastEnds(list, first = true), refreshing = page.pulling)
     }
 }
 

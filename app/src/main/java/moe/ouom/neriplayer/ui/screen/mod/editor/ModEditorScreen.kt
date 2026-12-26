@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.activity.TemporaryOrientationHost
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.mod.engine.ScriptPosition
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.screen.mod.ModInstallSheet
@@ -281,7 +282,7 @@ private fun ModEditorNoticeRow(notice: ModEditorNotice, onShow: (ScriptPosition)
 private fun LeaveDialog(viewModel: ModEditorViewModel, onDismiss: () -> Unit) = MiuixSettingsDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(CoreCommonR.string.mod_editor_leave_title)) },
-    text = { Text(stringResource(CoreCommonR.string.mod_editor_leave_message)) },
+    text = { DialogMessage(stringResource(CoreCommonR.string.mod_editor_leave_message)) },
     confirmButton = {
         MiuixSettingsButton({
             onDismiss()
@@ -300,7 +301,7 @@ private fun LeaveDialog(viewModel: ModEditorViewModel, onDismiss: () -> Unit) = 
 private fun RevertDialog(viewModel: ModEditorViewModel, onDismiss: () -> Unit) = MiuixSettingsDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(CoreCommonR.string.mod_editor_discard_title)) },
-    text = { Text(stringResource(CoreCommonR.string.mod_editor_discard_message)) },
+    text = { DialogMessage(stringResource(CoreCommonR.string.mod_editor_discard_message)) },
     confirmButton = { MiuixSettingsButton(onDismiss) { Text(stringResource(CoreCommonR.string.mod_editor_keep)) } },
     dismissButton = {
         MiuixSettingsTextButton({

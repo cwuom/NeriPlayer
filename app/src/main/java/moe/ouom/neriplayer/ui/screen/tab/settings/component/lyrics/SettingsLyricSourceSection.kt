@@ -22,6 +22,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics
  * File: moe.ouom.neriplayer.ui.screen.tab.settings.component/SettingsLyricSourceSection
  */
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import androidx.compose.material.icons.Icons
@@ -123,7 +124,7 @@ internal fun SettingsLyricSourceSection(
         confirmButton = {
             MiuixSettingsTextButton(
                 onClick = { showSourceDialog = false },
-                text = { Text(stringResource(CoreCommonR.string.action_close)) }
+                text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
             )
         }
     )

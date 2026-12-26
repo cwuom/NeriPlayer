@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.dialog
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import androidx.compose.ui.graphics.graphicsLayer
@@ -240,7 +241,7 @@ internal fun ColorPickerDialog(
         confirmButton = {
             MiuixSettingsTextButton(
                 onClick = onDismiss,
-                text = { Text(stringResource(CoreCommonR.string.action_close)) }
+                text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
             )
         }
     )
@@ -364,7 +365,7 @@ internal fun DpiSettingDialog(
             MiuixSettingsTextButton(
                 // 原样应用不把车载临时上限写回平板的请求值
                 onClick = { if (hasEdited) onApply(sliderValue) else onDismiss() },
-                text = { Text(stringResource(CoreCommonR.string.action_apply)) }
+                text = { DialogMessage(stringResource(CoreCommonR.string.action_apply)) }
             )
         },
         dismissButton = {

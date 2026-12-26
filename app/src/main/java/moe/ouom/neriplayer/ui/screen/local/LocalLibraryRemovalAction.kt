@@ -49,7 +49,7 @@ internal fun LocalLibraryRemovalAction(
         onDismissRequest = { confirming = false },
         title = { Text(stringResource(AppR.string.local_library_remove)) },
         text = {
-            Text(pluralStringResource(AppR.plurals.local_library_remove_confirm, selectedSongs.size, selectedSongs.size))
+            DialogMessage(pluralStringResource(AppR.plurals.local_library_remove_confirm, selectedSongs.size, selectedSongs.size))
         },
         confirmButton = {
             HapticTextButton(

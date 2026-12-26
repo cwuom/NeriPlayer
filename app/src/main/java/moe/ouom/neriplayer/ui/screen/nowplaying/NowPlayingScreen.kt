@@ -1511,7 +1511,7 @@ fun NowPlayingScreen(
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
                                     layout = layout,
-                                    trackKey = currentSong?.stableKey()
+                                    trackKey = currentSong?.stableKey()?.takeIf { tabletLandscape || tabletPortrait }
                                 )
                             }
                             val portraitTrackIdentity: @Composable () -> Unit = { trackIdentity(coverPagePresentation.trackIdentityLayout) }

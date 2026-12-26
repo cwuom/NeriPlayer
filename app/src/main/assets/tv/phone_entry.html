@@ -86,10 +86,13 @@ function hmac(secret, message) {
   return sha256(join(block.map(x => x ^ 0x5c), sha256(join(block.map(x => x ^ 0x36), message))))
 }
 
-function seal(message, secret, nonce) {
+// 几兆的文件要算好几秒，一段段来，网页才不会像死了一样
+const pause = () => new Promise(done => setTimeout(done))
+async function seal(message, secret, nonce) {
   const cipherKey = hmac(secret, text('cipher'))
   const body = Uint8Array.from(message)
   for (let block = 0; block * 32 < body.length; block++) {
+    if (block % 4096 === 4095) await pause()
     const stream = hmac(cipherKey, join(nonce, [block >>> 24, block >>> 16 & 255, block >>> 8 & 255, block & 255]))
     for (let i = 0; i < 32 && block * 32 + i < body.length; i++) body[block * 32 + i] ^= stream[i]
   }
@@ -144,7 +147,7 @@ function show() {
     const values = Object.fromEntries(inputs.map(input => [input.name, input.type === 'password' ? input.value : input.value.trim()]))
     const nonce = crypto.getRandomValues(new Uint8Array(16))
     try {
-      const answer = await fetch('/', { method: 'POST', body: seal(pack(values, file ? await read(file) : []), key, nonce) })
+      const answer = await fetch('/', { method: 'POST', body: await seal(pack(values, file ? await read(file) : []), key, nonce) })
       if (!answer.ok) throw new Error(String(answer.status))
       form.remove()
       note.textContent = page.sent

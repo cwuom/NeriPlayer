@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.playback
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import androidx.compose.material3.Text
@@ -63,7 +64,7 @@ internal fun PlaybackServiceIdleShutdownSetting(
         confirmButton = {
             MiuixSettingsTextButton(
                 onClick = { showDialog = false },
-                text = { Text(stringResource(CoreCommonR.string.action_close)) }
+                text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
             )
         }
     )

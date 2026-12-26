@@ -126,8 +126,10 @@ private class CompactAlertSlots(
 
     fun MeasureScope.stack(width: Int, room: Int): MeasureResult {
         val heading = title?.measure(Constraints(maxWidth = (width - titleStart()).coerceAtLeast(0), maxHeight = room))
-        val buttons = actions.measure(Constraints(maxWidth = width, maxHeight = room))
         val top = header(heading?.height ?: 0)
+        // 预估的行数可能比真的少，多出来的按钮在自己这一块里滚动，不能伸到弹窗外面
+        val left = (room - top - body.height - ActionGap.roundToPx()).coerceAtLeast(0)
+        val buttons = actions.measure(Constraints(maxWidth = width, maxHeight = left))
         val height = top + body.height + ActionGap.roundToPx() + buttons.height
         return layout(width + edge * 2, height + padding * 2) {
             placeHeader(icon, heading, edge, padding, top - TitleGap.roundToPx(), titleStart())

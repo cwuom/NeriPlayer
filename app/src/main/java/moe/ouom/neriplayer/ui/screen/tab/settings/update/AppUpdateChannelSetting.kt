@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
@@ -74,7 +75,7 @@ internal fun AppUpdateChannelSetting(
             confirmButton = {
                 MiuixSettingsTextButton(
                     onClick = { picking = false },
-                    text = { Text(stringResource(CoreCommonR.string.action_close)) }
+                    text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
                 )
             }
         )
@@ -104,7 +105,7 @@ internal fun AppUpdateChannelSetting(
             dismissButton = {
                 MiuixSettingsTextButton(
                     onClick = { pendingPreview = null },
-                    text = { Text(stringResource(CoreCommonR.string.action_cancel)) }
+                    text = { DialogMessage(stringResource(CoreCommonR.string.action_cancel)) }
                 )
             }
         )

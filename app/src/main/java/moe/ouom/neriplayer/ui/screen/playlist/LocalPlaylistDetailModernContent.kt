@@ -818,7 +818,7 @@ internal fun LocalPlaylistDetailModernContent(
                             )
                         },
                         text = {
-                            Text(
+                            DialogMessage(
                                 if (deletesDownloadedSongs) {
                                     deleteDownloadedSongsMessage(count - importedSongsToRemove.size, importedSongsToRemove.size)
                                 } else {
@@ -1091,7 +1091,7 @@ internal fun LocalPlaylistDetailModernContent(
                             )
                         },
                         text = {
-                            Text(
+                            DialogMessage(
                                 "${
                                     pluralStringResource(
                                         AppR.plurals.local_playlist_sync_netease_partial_confirm_unsupported,

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.component.common
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -63,11 +64,17 @@ internal fun <T> CoverSwap(value: T, modifier: Modifier = Modifier, key: (T) -> 
     label = "cover-swap"
 ) { content(it) }
 
-/** 换了一首歌这类变化之后，新内容从下面一点浮上来停稳。第一次出现时不动，旧内容也不会留着多画一份 */
+/**
+ * 换了一首歌这类变化之后，新内容从下面一点浮上来停稳
+ *
+ * 第一次出现时不动，旧内容也不会留着多画一份。还没停稳又换了，就从现在露出的样子接着走，连着切歌时字不会一直闪没。
+ * [enabled] 为 false 时直接换
+ */
 @Composable
-internal fun Modifier.settleOnChange(key: Any?, shift: Dp = 10.dp): Modifier {
-    val last = remember { SettledKey(key) }
-    val shown = remember(key) { Animatable(if (last.key == key) 1f else 0f).also { last.key = key } }
+internal fun Modifier.settleOnChange(key: Any?, shift: Dp = 10.dp, enabled: Boolean = true): Modifier {
+    if (!enabled) return this
+    val last = remember { Settling(key) }
+    val shown = remember(key) { last.turnTo(key) }
     LaunchedEffect(shown) { shown.animateTo(1f, NeriMotion.smooth()) }
     return graphicsLayer {
         alpha = shown.value.coerceIn(0f, 1f)
@@ -75,4 +82,15 @@ internal fun Modifier.settleOnChange(key: Any?, shift: Dp = 10.dp): Modifier {
     }
 }
 
-private class SettledKey(var key: Any?)
+private class Settling(private var key: Any?) {
+    private var shown = Animatable(1f)
+
+    fun turnTo(next: Any?): Animatable<Float, AnimationVector1D> {
+        if (next == key) return shown
+        key = next
+        shown = Animatable(shown.value.takeIf { it < SettledEnough } ?: 0f)
+        return shown
+    }
+}
+
+private const val SettledEnough = 0.85f

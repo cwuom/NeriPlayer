@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import kotlin.coroutines.coroutineContext
 import kotlin.math.sin
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.animation.isNewAmbientFrameSlot
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.playback.visual.nowPlayingBlurImageRequest
@@ -40,6 +41,7 @@ import moe.ouom.neriplayer.ui.tv.component.tvAmbienceSupported
 private const val BackdropBlur = 20f
 private const val BackdropSizePx = 96
 private const val BackdropFadeMillis = 900
+private const val CoverSearchMillis = 800L
 private const val DriftFrameNanos = 1_000_000_000L / 30L
 private const val NanosPerSecond = 1_000_000_000f
 
@@ -64,7 +66,8 @@ private val BackdropTone = ColorFilter.colorMatrix(
 internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     val context = LocalContext.current
     val offline = LocalBigScreen.current.offlineMode
-    val drift = rememberDrift(playing && coverUrl != null && remember(context) { tvAmbienceSupported(context) })
+    var painted by remember { mutableStateOf(false) }
+    val drift = rememberDrift(playing && painted && remember(context) { tvAmbienceSupported(context) })
     Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {
         rememberCoverTurns(coverUrl).Crossfade(animationSpec = tween(BackdropFadeMillis)) { url ->
             if (url != null) AsyncImage(
@@ -75,6 +78,8 @@ internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
                 },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                onSuccess = { painted = true },
+                onError = { painted = false },
                 colorFilter = BackdropTone,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                     val time = drift.value
@@ -90,12 +95,16 @@ internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     }
 }
 
-/** 一次只换一张：连着切歌时等这一张换完，直接到最后那一首，大图不会越叠越多 */
+/** 一次只换一张：连着切歌时等这一张换完，直接到最后那一首，大图不会越叠越多。封面还在找的时候先留着上一张，免得黑一下 */
 @Composable
 private fun rememberCoverTurns(url: String?): Transition<String?> {
     var shown by remember { mutableStateOf(url) }
     val turns = updateTransition(shown, label = "tv_player_backdrop")
-    LaunchedEffect(url, turns.isRunning) { if (!turns.isRunning) shown = url }
+    LaunchedEffect(url, turns.isRunning) {
+        if (turns.isRunning) return@LaunchedEffect
+        if (url == null) delay(CoverSearchMillis)
+        shown = url
+    }
     return turns
 }
 

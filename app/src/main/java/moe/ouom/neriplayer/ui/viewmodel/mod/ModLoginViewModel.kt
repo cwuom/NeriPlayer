@@ -40,8 +40,8 @@ internal class ModLoginViewModel(private val accounts: ModAccounts = AppContaine
     val state = mutableState.asStateFlow()
     private var job: Job? = null
 
-    /** 退出要等平台回话，等的时候又登录的话，晚到的退出会把新账号清掉 */
-    private var leaving: Job? = null
+    /** 各个模组正在退出的那一次。退出要等平台回话，等的时候又登录的话，晚到的退出会把新账号清掉 */
+    private val leaving = HashMap<String, Job>()
 
     fun login(mod: InstalledMod, values: Map<String, String>) {
         val addresses = mod.contributions.source?.login?.fields.orEmpty()
@@ -94,7 +94,7 @@ internal class ModLoginViewModel(private val accounts: ModAccounts = AppContaine
         mutableState.value = State(modId, busy = true)
         job = viewModelScope.launch {
             try {
-                leaving?.join()
+                leaving[modId]?.join()
                 if (action() != false) mutableState.value = State(modId, done = true)
             } catch (error: IOException) {
                 fail(modId, modFailureText(error, CoreCommonR.string.mod_login_failed))
@@ -102,8 +102,10 @@ internal class ModLoginViewModel(private val accounts: ModAccounts = AppContaine
         }
     }
 
+    /** 上一次还没退完时不再退一遍 */
     fun logout(modId: String, onFailed: (UiText) -> Unit) {
-        leaving = viewModelScope.launch {
+        if (leaving[modId]?.isActive == true) return
+        leaving[modId] = viewModelScope.launch {
             try {
                 accounts.logout(modId)
             } catch (error: IOException) {

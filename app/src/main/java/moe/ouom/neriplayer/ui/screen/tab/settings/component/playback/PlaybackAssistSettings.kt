@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.playback.TrackInsightSourcePolicy
 import moe.ouom.neriplayer.ui.component.insight.titleRes
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
@@ -98,7 +99,7 @@ private fun TrackInsightSourceDialog(
         confirmButton = {
             MiuixSettingsTextButton(
                 onClick = onDismiss,
-                text = { Text(stringResource(CoreCommonR.string.action_close)) }
+                text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
             )
         }
     )

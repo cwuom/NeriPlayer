@@ -33,6 +33,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -153,7 +155,19 @@ private fun LazyListScope.pageRows(slot: PageSlot, block: ListBlock, scene: Page
 }
 
 @Composable
-internal fun PageRowItem(row: PageRow, scene: PageScene) = PageSwipeRow(row.swipe.takeIf { row.enabled }, scene) {
+internal fun PageRowItem(row: PageRow, scene: PageScene) {
+    // 遥控器和键盘滑不了一行，要滑出来的那两件事放进三个点里
+    val keys = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+    PageRowFace(remember(row, keys) { if (keys) row.withSwipeInMenu() else row }, scene)
+}
+
+internal fun PageRow.withSwipeInMenu(): PageRow {
+    val hidden = listOfNotNull(swipe?.start, swipe?.end).filter { button -> button.action != null && menu.none { it.title == button.title } }
+    return copy(swipe = null, menu = menu + hidden)
+}
+
+@Composable
+private fun PageRowFace(row: PageRow, scene: PageScene) = PageSwipeRow(row.swipe.takeIf { row.enabled }, scene) {
     val action = row.action?.takeIf { row.enabled }
     ModRow(
         row.title, Modifier.dimmedUnless(row.enabled), row.detail, descriptionLines = 4, warning = row.danger,

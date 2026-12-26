@@ -51,6 +51,9 @@ internal class ModsViewModel(
     private val mutableSettings = MutableStateFlow<Map<String, JsonPrimitive>>(emptyMap())
     private var settingsOwner: String? = null
     private var loading: Job? = null
+
+    /** 正在下载的是哪个模组的更新，新装的还不知道是谁，为空 */
+    private var updating: String? = null
     private var settingsJob: Job? = null
 
     /** 当前打开的模组的设置值 */
@@ -81,7 +84,7 @@ internal class ModsViewModel(
     private suspend fun inspect(read: suspend () -> ModPackage): ModInstallPreview = withContext(Dispatchers.Default) { manager.inspect(read()) }
 
     /** 更新走和安装一样的确认页，新增的权限和主机在那里标出来 */
-    fun checkUpdate(mod: InstalledMod) = load {
+    fun checkUpdate(mod: InstalledMod) = load(mod.id) {
         val found = inspect { loader.fromUrl(mod.manifest.updateUrl) }
         when {
             found.manifest.id != mod.id -> throw IOException("the update belongs to ${found.manifest.id}")
@@ -97,9 +100,7 @@ internal class ModsViewModel(
     fun install(preview: ModInstallPreview, grants: Set<ModPermission>) {
         mutablePreview.value = null
         busy {
-            val mod = manager.install(preview, grants)
-            // 没有新权限的更新沿用原来的授权，用户这次自己勾上的要另外记下
-            (grants - defaultModGrants(preview)).filterNot(mod::isGranted).forEach { manager.setGranted(mod.id, it, true) }
+            val mod = manager.install(preview, grants, ticked = grants - defaultModGrants(preview))
             val outcome = if (mod.halt == null) CoreCommonR.string.mod_installed else CoreCommonR.string.mod_installed_with_error
             messageQueue.send(feedbackText(outcome, mod.manifest.name))
         }
@@ -120,11 +121,11 @@ internal class ModsViewModel(
 
     fun setAssisted(modId: String, assisted: Boolean) = manager.setAssisted(modId, assisted)
 
-    /** 正在下载更新时也要能卸载，先停下那边 */
+    /** 正在给它下载更新时先停下，不然卸载完又跳出来问要不要装。别的模组正忙着也照样卸载，不能悄悄不做 */
     fun uninstall(modId: String) {
         viewModelScope.launch {
-            loading?.cancelAndJoin()
-            busy { manager.uninstall(modId) }
+            if (updating == modId) loading?.cancelAndJoin()
+            busy { manager.uninstall(modId) } ?: attempt { manager.uninstall(modId) }
         }
     }
 
@@ -165,8 +166,9 @@ internal class ModsViewModel(
         loading?.cancel()
     }
 
-    private fun load(read: suspend () -> ModInstallPreview?) {
+    private fun load(modId: String? = null, read: suspend () -> ModInstallPreview?) {
         loading = busy { read()?.let { mutablePreview.value = it } } ?: return
+        updating = modId
     }
 
     /** 上一件事还没做完时不做，返回空 */
@@ -174,17 +176,22 @@ internal class ModsViewModel(
         if (!mutableBusy.compareAndSet(expect = false, update = true)) return null
         return viewModelScope.launch {
             try {
-                action()
-            } catch (error: IOException) {
-                NPLogger.w("Mods", "mod operation failed", error)
-                messageQueue.send(modInstallFailureText(error))
-            } catch (error: ManifestException) {
-                NPLogger.w("Mods", "mod script rejected", error)
-                messageQueue.send(modManifestText(error))
+                attempt(action)
             } finally {
                 mutableBusy.value = false
             }
         }
+    }
+
+    /** 做不成时告诉用户原因 */
+    private suspend fun attempt(action: suspend () -> Unit) = try {
+        action()
+    } catch (error: IOException) {
+        NPLogger.w("Mods", "mod operation failed", error)
+        messageQueue.send(modInstallFailureText(error))
+    } catch (error: ManifestException) {
+        NPLogger.w("Mods", "mod script rejected", error)
+        messageQueue.send(modManifestText(error))
     }
 }
 

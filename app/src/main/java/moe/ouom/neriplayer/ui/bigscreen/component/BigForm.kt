@@ -92,7 +92,7 @@ internal fun BigForm(
     val ready = !busy && filled()
     Column(Modifier.keyScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (intro != null) Text(
-            intro, style = BigText.body, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+            intro, style = BigText.body, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.padding(start = 18.dp, end = 18.dp, bottom = 6.dp)
         )
         BigOptionRow(
             title = stringResource(if (file == null) AppR.string.tv_phone_entry else AppR.string.tv_phone_file),

@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.core.mcp.mcpClientConfig
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
@@ -113,7 +114,7 @@ internal fun ListeningMcpDialog(repository: SettingsRepository, onDismiss: () ->
                         }
                     }
                 },
-                text = { Text(stringResource(if (address == null) R.string.mcp_start else R.string.mcp_stop)) }
+                text = { DialogMessage(stringResource(if (address == null) R.string.mcp_start else R.string.mcp_stop)) }
             )
         },
         confirmButton = {

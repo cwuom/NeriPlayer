@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  * Created: 2025/8/8
  */
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.ui.screen.playlist.importer.LocalPlaylistCreateRowActions
 import androidx.compose.material.icons.rounded.Add
@@ -667,7 +668,7 @@ internal fun LocalPlaylistList(
                         onDismissRequest = { showDeleteDialog = false },
                         title = { Text(stringResource(CoreCommonR.string.action_delete)) },
                         text = {
-                            Text(stringResource(CoreCommonR.string.library_delete_playlist_confirm, displayName))
+                            DialogMessage(stringResource(CoreCommonR.string.library_delete_playlist_confirm, displayName))
                         },
                         confirmButton = {
                             HapticTextButton(
@@ -749,7 +750,7 @@ internal fun LocalPlaylistList(
             onDismissRequest = { showDeleteSelectedConfirm = false },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
             text = {
-                Text(
+                DialogMessage(
                     pluralStringResource(
                         AppR.plurals.library_delete_selected_confirm,
                         selection.keys.size,

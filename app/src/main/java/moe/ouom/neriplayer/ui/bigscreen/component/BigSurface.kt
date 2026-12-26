@@ -16,6 +16,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -138,6 +139,9 @@ internal fun BigSurface(
     }
     val scale = animateFloatAsState(bigScale(focused, pressed, focusedScale), BigScaleSpring, label = "big_scale")
     val container = animateColorAsState(if (focused) colors.focusedContainer else colors.container, label = "big_container")
+    // 字色等底色走过一半再换，先换的话有一瞬间字和底一样深
+    val glow = animateFloatAsState(if (focused) 1f else 0f, label = "big_glow")
+    val lit by remember { derivedStateOf { glow.value > 0.5f } }
     Box(
         modifier = modifier
             .zIndex(if (focused) 1f else 0f)
@@ -161,7 +165,7 @@ internal fun BigSurface(
             ),
         contentAlignment = contentAlignment
     ) {
-        CompositionLocalProvider(LocalContentColor provides if (focused) colors.focusedContent else colors.content) {
+        CompositionLocalProvider(LocalContentColor provides if (lit) colors.focusedContent else colors.content) {
             content(focused)
         }
     }

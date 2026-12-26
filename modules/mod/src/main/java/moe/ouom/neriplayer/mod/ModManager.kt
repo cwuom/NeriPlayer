@@ -532,14 +532,15 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
      * 写入脚本并试运行一次，拿到它声明的接入点。[grants] 是用户在确认页勾选的权限
      *
      * 试运行失败时模组仍会留下但保持关闭，用户可以到日志里看原因。[assisted] 是第一次由 AI 工具交上来的。
+     * [ticked] 是更新时用户自己新勾上的权限，写进去以后脚本第一次运行就用得到。
      * [check] 在写入前的最后一刻看一眼现在装着的那一个，不合适就抛出，什么都不会改
      */
     suspend fun install(
-        preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, check: (InstalledMod?) -> Unit = {}
+        preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean = false, ticked: Set<ModPermission> = emptySet(), check: (InstalledMod?) -> Unit = {}
     ): InstalledMod {
         val known = registry.find(preview.manifest.id) != null
         val mod = runtime.replace(preview.manifest.id, { check(registry.find(preview.manifest.id)) }) {
-            withContext(Dispatchers.IO) { commit(preview, grants, assisted) }
+            withContext(Dispatchers.IO) { commit(preview, grants, ticked, assisted) }
         }
         faults.reset(mod.id)
         traces.note(mod.id, if (known) ModTraces.UPDATED else ModTraces.INSTALLED, subject = mod.manifest.version, items = mod.grants.size)
@@ -552,10 +553,10 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     }
 
     /** 脚本和索引都写进磁盘才算数，写不进去时恢复成原来的样子 */
-    private fun commit(preview: ModInstallPreview, grants: Set<ModPermission>, assisted: Boolean): InstalledMod {
+    private fun commit(preview: ModInstallPreview, grants: Set<ModPermission>, ticked: Set<ModPermission>, assisted: Boolean): InstalledMod {
         val previous = registry.find(preview.manifest.id)
-        // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去
-        val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { previous?.isGranted(it) != false }
+        // 不用确认的更新沿用原来的授权。以写入这一刻为准，预览之后用户收回的权限不能又给回去；这次自己勾上的除外
+        val allowed = if (preview.needsConsent) grants else grants.filterTo(HashSet()) { it in ticked || previous?.isGranted(it) != false }
         val granted = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id)
         val replaced = store.writeCode(preview.manifest.id, preview.code, previous?.takeUnless(::isOriginal)?.let { store.findCode(it.id, it.sha256) })
         effects.forget(preview.manifest.id)

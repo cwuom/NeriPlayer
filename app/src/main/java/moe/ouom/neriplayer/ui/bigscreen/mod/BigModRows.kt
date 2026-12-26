@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigSectionTitle
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
+import moe.ouom.neriplayer.ui.component.focus.readingStop
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.playback.visual.mod.manifestIconVector
 import moe.ouom.neriplayer.ui.screen.mod.modByline
@@ -118,10 +119,10 @@ private fun bigModIcon(manifest: ModManifest): ImageVector = remember(manifest.i
 @Composable
 internal fun BigModHeading(text: String) = BigSectionTitle(text, Modifier.padding(start = 18.dp, top = 18.dp, bottom = 4.dp))
 
-/** 只给人看的说明，焦点不在上面停 */
+/** 只给人看的说明，焦点不在上面停；长到一屏看不全的才停一下 */
 @Composable
 internal fun BigModNote(text: String, warning: Boolean = false, maxLines: Int = Int.MAX_VALUE) = Text(
     text, style = BigText.label, maxLines = maxLines,
     color = if (warning) MaterialTheme.colorScheme.error else LocalContentColor.current.copy(alpha = 0.72f),
-    modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp)
+    modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp).readingStop(if (maxLines == Int.MAX_VALUE) text.length else 0)
 )

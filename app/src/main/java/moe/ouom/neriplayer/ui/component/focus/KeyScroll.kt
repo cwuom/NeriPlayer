@@ -1,25 +1,42 @@
 package moe.ouom.neriplayer.ui.component.focus
 
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.BringIntoViewSpec
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.onFocusedBoundsChanged
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
-import kotlin.math.roundToInt
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -67,38 +84,89 @@ internal fun keyScrollDistance(offset: Float, size: Float, containerSize: Float)
 /**
  * 方向键已经没有下一个控件可去时，改成滚动页面
  *
- * 大段文字上没有能停的控件，不这样做就永远翻不到那里
+ * 大段文字上没有能停的控件，不这样做就永远翻不到那里。选中的那一段比整屏还长时，也先一屏屏看完再往下走。
+ * [first] 抢在控件前面处理：滑条这类控件会把上下键也吃掉，焦点就出不来了
  */
 @Composable
-internal fun Modifier.keyScrollPastEnds(state: ScrollState): Modifier {
+internal fun Modifier.keyScrollPastEnds(state: ScrollableState, first: Boolean = false): Modifier {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val steps = remember(state, scope) { KeyScrollSteps(state, scope) }
-    return onKeyEvent { event ->
+    val view = remember { KeyScrollView() }
+    val steps = remember(state, scope) { KeyScrollSteps(state, scope, view::height) }
+    val onKey = onKey@{ event: KeyEvent ->
         val direction = when (event.key) {
             Key.DirectionUp -> FocusDirection.Up
             Key.DirectionDown -> FocusDirection.Down
-            else -> return@onKeyEvent false
+            else -> return@onKey false
         }
-        if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
-        if (focus.moveFocus(direction)) return@onKeyEvent true
-        steps.scroll(if (direction == FocusDirection.Up) -KeyScrollStep else KeyScrollStep)
+        if (event.type != KeyEventType.KeyDown) return@onKey false
+        val down = direction == FocusDirection.Down
+        if (view.hidesMore(down) || !focus.moveFocus(direction)) steps.scroll(if (down) KeyScrollStep else -KeyScrollStep)
         true
+    }
+    return onGloballyPositioned { view.container = it }
+        .onFocusedBoundsChanged { view.focused = it }
+        .then(if (first) Modifier.onPreviewKeyEvent(onKey) else Modifier.onKeyEvent(onKey))
+}
+
+/** 能看到的这一块，和里面选中的那一项 */
+private class KeyScrollView {
+    var container: LayoutCoordinates? = null
+    var focused: LayoutCoordinates? = null
+
+    fun height(): Int = container?.size?.height ?: 0
+
+    /** 选中的那一项一屏装不下，这个方向上还有没露出来的 */
+    fun hidesMore(down: Boolean): Boolean {
+        val outside = container?.takeIf { it.isAttached } ?: return false
+        val inside = focused?.takeIf { it.isAttached } ?: return false
+        val bounds = outside.localBoundingBoxOf(inside, clipBounds = false)
+        return bounds.height > height() && if (down) bounds.bottom > height() + 1f else bounds.top < -1f
     }
 }
 
 /**
- * 连按或按住时从上一次的目标接着往前算，不然新的一步会打断上一步，按得越快走得越慢
+ * 连按或按住时接着上一次没走完的往前算，不然新的一步会打断上一步，按得越快走得越慢
  *
- * 只接自己滚的那一次。页面也会为了露出选中项自己滚，那时旧的目标早就不对了
+ * 到头了就不再记着，往回按时马上能动
  */
-private class KeyScrollSteps(private val state: ScrollState, private val scope: CoroutineScope) {
-    private var target = 0
+private class KeyScrollSteps(private val state: ScrollableState, private val scope: CoroutineScope, private val viewport: () -> Int) {
+    private var left = 0f
     private var scrolling: Job? = null
 
     fun scroll(screens: Float) {
-        val from = if (scrolling?.isActive == true) target else state.value
-        target = (from + state.viewportSize * screens).roundToInt().coerceIn(0, state.maxValue)
-        scrolling = scope.launch { state.animateScrollTo(target, NeriMotion.spring(stiffness = Spring.StiffnessMediumLow)) }
+        if (scrolling?.isActive != true) left = 0f
+        left += viewport() * screens
+        val goal = left
+        scrolling = scope.launch {
+            var done = 0f
+            state.scroll {
+                animate(0f, goal, animationSpec = NeriMotion.spring(stiffness = Spring.StiffnessMediumLow)) { at, _ ->
+                    val step = at - done
+                    done = at
+                    left = if (abs(scrollBy(step)) < abs(step) - 0.5f) 0f else goal - done
+                }
+            }
+        }
     }
 }
+
+/**
+ * 给长的说明文字一个能停的位置
+ *
+ * 上下都有控件时，方向键会从文字上面跳过去，长到一屏看不全的就读不到了。[length] 是字数，短的不用停；手指操作时也不用
+ */
+@Composable
+internal fun Modifier.readingStop(length: Int): Modifier {
+    if (length < LongText || LocalInputModeManager.current.inputMode != InputMode.Keyboard) return this
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val shade by animateFloatAsState(if (focused) 0.08f else 0f, label = "reading-stop")
+    val color = LocalContentColor.current
+    return drawBehind {
+        val out = 8.dp.toPx()
+        if (shade > 0f) drawRoundRect(color.copy(alpha = shade), Offset(-out, -out / 2), Size(size.width + out * 2, size.height + out), CornerRadius(out))
+    }.focusable(interactionSource = interactions)
+}
+
+private const val LongText = 240

@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.withoutLocalCopies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -60,7 +61,7 @@ private fun ExistingFavoritesDialog(count: Int, onDownload: () -> Unit, onSkip: 
         onDismissRequest = onSkip,
         title = { Text(stringResource(CoreCommonR.string.settings_auto_download_favorites_existing_title)) },
         text = {
-            Text(
+            DialogMessage(
                 pluralStringResource(
                     CoreCommonR.plurals.settings_auto_download_favorites_existing_message,
                     count,

@@ -109,6 +109,8 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
     val controls = remember { TvControlsVisibility() }
     val used = controls.lastUsedAt
     LaunchedEffect(open, used, playing, panels.content) {
+        // 正在收起来的时候保持现在的样子
+        if (!open) return@LaunchedEffect
         controls.shown = true
         if (!playing || panels.content != null) return@LaunchedEffect
         delay(ControlsIdleMillis)

@@ -5,6 +5,8 @@ import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,13 +19,22 @@ import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -101,7 +112,8 @@ internal fun BigModConfirmHost(vm: ModsViewModel) {
     val panels = LocalBigScreen.current.panels
     val preview = vm.preview.collectAsStateWithLifecycle().value ?: return
     val byline = modByline(preview.manifest)
-    LaunchedEffect(preview) { panels.show(preview.manifest.name, byline) { BigModConfirm(vm, preview) } }
+    // 面板都关了才读好的，说明用户已经不想装了
+    LaunchedEffect(preview) { if (panels.content == null) vm.dismissPreview() else panels.show(preview.manifest.name, byline) { BigModConfirm(vm, preview) } }
 }
 
 /** 按钮一直在最上面，权限再多也不用走到最后才能决定 */
@@ -111,20 +123,20 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
     // 不看了就当没装；这时可能已经换成了下一个，不能把它也丢掉
     DisposableEffect(preview) { onDispose { if (vm.preview.value === preview) vm.dismissPreview() } }
     var grants by remember(preview) { mutableStateOf(defaultModGrants(preview)) }
-    // 链接读得慢，等的时候多按的那一下确定不能算同意，字都还没看见
-    val armed by produceState(false, preview) {
+    val guard = remember(preview) { BigConfirmGuard() }
+    LaunchedEffect(guard, guard.early) {
         delay(ConfirmGuardMillis)
-        value = true
+        guard.armed = true
     }
-    val ready by animateFloatAsState(if (armed) 1f else 0.45f, NeriMotion.smooth(), label = "mod-confirm")
+    val ready by animateFloatAsState(if (guard.armed) 1f else 0.45f, NeriMotion.smooth(), label = "mod-confirm")
     Column {
         if (preview.manifest.description.isNotBlank()) BigModNote(preview.manifest.description, maxLines = 3)
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton(
                 stringResource(if (preview.isUpdate) CoreCommonR.string.mod_action_update else CoreCommonR.string.mod_action_install),
-                icon = Icons.Rounded.Check, colors = BigSurfaceDefaults.accent(), modifier = Modifier.weight(1.4f).graphicsLayer { alpha = ready },
+                icon = Icons.Rounded.Check, colors = BigSurfaceDefaults.accent(), modifier = Modifier.weight(1.4f).graphicsLayer { alpha = ready }.then(guard.watch),
                 onClick = {
-                    if (armed) {
+                    if (guard.allows()) {
                         vm.install(preview, grants)
                         panels.close()
                     }
@@ -140,6 +152,42 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
         }
     }
 }
+
+/**
+ * 链接读得慢，等的时候多按的那几下确定不能算同意，字都还没看见
+ *
+ * 按钮亮了以后重新按下去的才算；没亮就按住、亮了才松手的不算。还在连着按的话，就一直等到停手
+ */
+@Stable
+internal class BigConfirmGuard {
+    var armed by mutableStateOf(false)
+
+    /** 没亮时按了几次 */
+    var early by mutableIntStateOf(0)
+        private set
+
+    /** 这一下是在按钮亮了以后按下去的吗，读屏软件直接点的时候为空 */
+    private var fresh: Boolean? = null
+
+    private fun pressed() {
+        fresh = armed
+        if (!armed) early++
+    }
+
+    val watch = Modifier.onPreviewKeyEvent { event ->
+        if (event.type == KeyEventType.KeyDown && event.key in ConfirmKeys && event.nativeKeyEvent.repeatCount == 0) pressed()
+        false
+    }.pointerInput(this) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            pressed()
+        }
+    }
+
+    fun allows(): Boolean = (fresh ?: armed).also { fresh = null }
+}
+
+private val ConfirmKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)
 
 @Composable
 private fun BigModWarnings(preview: ModInstallPreview) {

@@ -26,6 +26,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.dialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
@@ -79,7 +80,7 @@ internal fun SettingsPreferenceDialogs(
             confirmButton = {
                 MiuixSettingsTextButton(
                     onClick = { onShowDefaultStartDestinationDialogChange(false) },
-                    text = { Text(stringResource(CoreCommonR.string.action_close)) }
+                    text = { DialogMessage(stringResource(CoreCommonR.string.action_close)) }
                 )
             }
         )

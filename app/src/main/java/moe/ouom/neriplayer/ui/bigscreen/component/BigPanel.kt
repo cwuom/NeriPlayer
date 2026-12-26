@@ -138,6 +138,9 @@ private const val PanelFocusRetryMillis = 90L
 private const val PanelLeaveMillis = 170
 private val PanelWidth = 360.dp
 
+/** 标题和下面各行的字对齐，行自己左右留 18dp */
+private val PanelTextInset = 18.dp
+
 /** 窄屏上旁边要留一条，点那里就能关掉 */
 private const val PanelMaxFraction = 0.86f
 
@@ -175,9 +178,9 @@ private fun BoxScope.BigSidePanel(panel: BigPanelContent, open: Boolean, slide: 
                 .bigKeyboardPadding()
                 .padding(start = 20.dp, end = 20.dp, top = 26.dp, bottom = 16.dp)
         ) {
-            BigSectionTitle(panel.title, Modifier.padding(horizontal = 12.dp))
+            BigSectionTitle(panel.title, Modifier.padding(horizontal = PanelTextInset))
             if (!panel.subtitle.isNullOrBlank()) {
-                BigLine(panel.subtitle, BigText.label, Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), scrolling = true, alpha = 0.7f)
+                BigLine(panel.subtitle, BigText.label, Modifier.padding(start = PanelTextInset, end = PanelTextInset, top = 2.dp), scrolling = true, alpha = 0.7f)
             }
             BigLeavingContent(!open) { Column(Modifier.padding(top = 14.dp).weight(1f), content = panel.body) }
         }

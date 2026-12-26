@@ -149,9 +149,9 @@ internal fun NowPlayingWideLyrics(
         fullPage, compactHeight, phoneLandscape, availableWidth,
         content.lyrics.isNotEmpty(), preferences
     )
-    // 换歌、歌词刚找到时整块浮上来，不会一下子跳成另一首的词
+    // 平板上换歌、歌词刚找到时整块浮上来，不会一下子跳成另一首的词
     val shown = content.synced.playbackSessionKey to content.lyrics.isEmpty()
-    BoxWithConstraints(Modifier.fillMaxSize().settleOnChange(shown, shift = 18.dp)) {
+    BoxWithConstraints(Modifier.fillMaxSize().settleOnChange(shown, shift = 18.dp, enabled = !phoneLandscape)) {
         val viewport = resolveNowPlayingWideLyricViewport(maxHeight)
         if (presentation.fullPage) {
             NowPlayingFullWideLyrics(

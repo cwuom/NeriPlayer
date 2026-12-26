@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSyncResult
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
@@ -77,7 +78,7 @@ internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
                     MiuixSettingsTextButton(
                         onClick = { applyTarget(target) },
                         enabled = !busy,
-                        text = { Text(stringResource(CoreCommonR.string.favorite_netease_sync_now)) }
+                        text = { DialogMessage(stringResource(CoreCommonR.string.favorite_netease_sync_now)) }
                     )
                 }
             },

@@ -40,9 +40,9 @@ internal sealed interface BigPage {
         override val key get() = "songs:${collection.key}"
     }
 
-    /** 模组自己画的一页 */
-    data class Mod(val link: ModPageLink) : BigPage {
-        override val key = "mod:${link.encode()}"
+    /** 模组自己画的一页。同一页能一层层重复打开，[level] 把它们分开，每一层有自己的内容 */
+    data class Mod(val link: ModPageLink, val level: Int = 0) : BigPage {
+        override val key = "mod:$level:${link.encode()}"
     }
 }
 
@@ -96,9 +96,10 @@ internal class BigNavigator(sectionState: MutableState<BigSection>) {
     }
 
     fun open(target: BigPage) {
-        if (page == target) return
-        memoryOf(page).rememberForReturn()
-        details += target
+        val top = page
+        if (top == target || top is BigPage.Mod && target is BigPage.Mod && top.link == target.link) return
+        memoryOf(top).rememberForReturn()
+        details += if (target is BigPage.Mod) target.copy(level = details.size) else target
     }
 
     fun back(): Boolean {
