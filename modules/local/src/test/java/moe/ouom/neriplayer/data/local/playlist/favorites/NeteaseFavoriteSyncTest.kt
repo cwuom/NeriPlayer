@@ -675,6 +675,63 @@ class NeteaseFavoriteSyncTest {
     }
 
     @Test
+    fun `liking a song again after a sync lost the answer to its removal sends it again`() = runBlocking {
+        setLocal()
+        remote += 1L
+        shared = setOf(1L)
+        unlike = { remote -= it; throw IOException("no answer") }
+        val sync = sync()
+        assertEquals(NeteaseFavoriteSyncResult.Failed, sync.refresh())
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = true, expectedAccount = 9L))
+        sync.refresh()
+
+        assertEquals(setOf(1L), localIds())
+        assertEquals(setOf(1L), remote)
+    }
+
+    @Test
+    fun `a like NetEase shows late is still taken back`() = runBlocking {
+        setLocal()
+        details[1L] = """{"id":1,"name":"song-1","ar":[{"name":"artist"}],"dt":1000}"""
+        like = { throw IOException("no answer") }
+        val sync = sync()
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+        sync.setLiked(song(1L), like = false, expectedAccount = null)
+
+        remote += 1L
+        sync.refresh()
+
+        assertEquals(emptySet<Long>(), localIds())
+        assertEquals(emptySet<Long>(), remote)
+    }
+
+    @Test
+    fun `saving only on NetEase takes back a like whose answer was lost`() = runBlocking {
+        like = { remote += it; throw IOException("no answer") }
+        val sync = sync(FavoriteTarget.NETEASE)
+        sync.setLiked(song(1L), like = true, expectedAccount = null)
+
+        assertEquals(NeteaseFavoriteWriteResult.Saved, sync.setLiked(song(1L), like = false, expectedAccount = null))
+
+        assertEquals(emptySet<Long>(), remote)
+    }
+
+    @Test
+    fun `a heart shown for one account is not changed in another`() = runBlocking {
+        for (target in listOf(FavoriteTarget.NETEASE, FavoriteTarget.BOTH)) {
+            setLocal()
+            account = 8L
+
+            assertEquals(
+                NeteaseFavoriteWriteResult.Failed(null),
+                sync(target).setLiked(song(1L), like = true, expectedAccount = 9L)
+            )
+            assertEquals(emptySet<Long>(), remote)
+        }
+    }
+
+    @Test
     fun `a removal NetEase did not get is not sent to another account`() = runBlocking {
         setLocal(1L)
         details[1L] = """{"id":1,"name":"song-1","ar":[{"name":"artist"}],"dt":1000}"""

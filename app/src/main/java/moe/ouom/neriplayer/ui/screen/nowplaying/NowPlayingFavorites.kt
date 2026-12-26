@@ -8,10 +8,14 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync
@@ -24,6 +28,7 @@ import moe.ouom.neriplayer.ui.screen.playback.nextFavoriteStateAfterTap
 import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import kotlin.time.Duration.Companion.seconds
 
 internal val LocalNowPlayingFavorite = compositionLocalOf<NowPlayingFavoriteState?> { null }
 
@@ -123,7 +128,7 @@ private fun rememberNowPlayingNeteaseAccount(): NowPlayingNeteaseAccount {
 /** 一次点按。连点几下时每次都是新的一个，先点的做完不会盖掉后点的 */
 private class FavoriteTap(val wanted: Boolean)
 
-/** [liked] 是存着的状态。点了先按点的显示，存好或失败以后再看存着的 */
+/** [liked] 是存着的状态。点了先按点的显示，做完以后再看存着的 */
 @Composable
 private fun rememberNeteaseTaps(
     song: SongItem,
@@ -133,20 +138,20 @@ private fun rememberNeteaseTaps(
     onFailure: suspend (reason: String?) -> Unit
 ): NowPlayingFavoriteState {
     val scope = rememberStorageSafeScope()
+    val stored by rememberUpdatedState(liked)
     var latest by remember(song) { mutableStateOf<FavoriteTap?>(null) }
     return NowPlayingFavoriteState(
         liked = latest?.wanted ?: liked,
         enabled = enabled,
         onRemoteClick = {
             val tap = FavoriteTap(nextFavoriteStateAfterTap(latest?.wanted ?: liked))
-            val settle = { if (latest === tap) latest = null }
             latest = tap
             scope.launch {
-                val result = try {
-                    netease.setLiked(song, tap.wanted, netease.favorites?.account, settle)
-                } finally {
-                    settle()
-                }
+                var savedHere = false
+                val result = netease.setLiked(song, tap.wanted, netease.favorites?.account) { savedHere = true }
+                // 播放器的歌单要晚一点才跟上本机，等它也变了再看存着的，免得红心闪一下
+                if (savedHere) withTimeoutOrNull(1.seconds) { snapshotFlow { stored }.first { it == tap.wanted } }
+                if (latest === tap) latest = null
                 if (result is NeteaseFavoriteWriteResult.Failed) onFailure(result.reason)
             }
         },

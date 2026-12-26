@@ -94,6 +94,25 @@ class NowPlayingFavoriteStateTest {
     }
 
     @Test
+    fun `the heart stays lit while the player's list is still catching up`() {
+        render(FavoriteTarget.BOTH)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { checkNotNull(heart.onRemoteClick)() }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnUiThread { sent[0].onSavedHere() }
+        sent[0].answer.complete(NeteaseFavoriteWriteResult.Failed(null))
+        repeat(5) {
+            rule.mainClock.advanceTimeByFrame()
+            assertTrue(heart.liked)
+        }
+
+        rule.runOnUiThread { playlists = favorites(song) }
+        rule.mainClock.autoAdvance = true
+        assertHeart(lit = true)
+        assertEquals(listOf<String?>(null), failures)
+    }
+
+    @Test
     fun `the heart goes back when this device could not save it`() {
         render(FavoriteTarget.BOTH)
         tap()
