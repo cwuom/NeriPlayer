@@ -68,6 +68,13 @@ interface ManagedDownloadArtifactDao {
         state: String
     ): List<ManagedLibraryItemEntity>
 
+    /** 整库核对只需要身份，不搬运每首歌的完整记录 */
+    @Query(
+        "SELECT stable_key FROM managed_library_item " +
+            "WHERE library_id = :rootKey AND state = :state"
+    )
+    suspend fun findStableKeysByState(rootKey: String, state: String): List<String>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfAbsent(entity: ManagedLibraryItemEntity): Long
 
