@@ -38,6 +38,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigFocusMemory
+import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigFocusTrail
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigKeySounds
 import moe.ouom.neriplayer.ui.bigscreen.component.bigAppear
 import moe.ouom.neriplayer.ui.bigscreen.component.movesFocus
@@ -68,6 +69,11 @@ internal fun BigPageHost(
         val enter = suspend { entry.run(memory, requester, bar, hold::take.takeIf { navigator.canGoBack }) }
         val side = remember { travel.moveTo(navigator.section, navigator.depth) }
         var focused by remember { mutableStateOf(false) }
+        val trail = LocalBigFocusTrail.current
+        DisposableEffect(trail, requester) {
+            trail?.holdSpare(requester)
+            onDispose { trail?.dropSpare(requester) }
+        }
         LaunchedEffect(entries) { if (keys() && !entry.inBar) enter() }
         var seated by remember { mutableStateOf(false) }
         LaunchedEffect(focused) {

@@ -217,7 +217,7 @@ internal fun BigOptionRow(
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
         Column(Modifier.weight(1f)) {
-            BigLine(title, BigText.title, scrolling = focused)
+            Text(title, style = BigText.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (!summary.isNullOrBlank()) {
                 Text(
                     summary, style = BigText.label, color = LocalContentColor.current.copy(alpha = 0.7f),

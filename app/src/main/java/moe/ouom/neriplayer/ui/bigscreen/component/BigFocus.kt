@@ -22,6 +22,9 @@ internal val LocalBigFocusMemory = compositionLocalOf<BigFocusMemory?> { null }
  */
 internal class BigFocusTrail(private val outer: BigFocusTrail?) {
     private var last: FocusRequester? = null
+
+    /** 原来那一项已经没了就去这里，比如刚刚卸载的那一行。不管的话会退到整层的第一项，也就是导航栏 */
+    private var spare: FocusRequester? = null
     private var held = false
 
     fun onFocused(requester: FocusRequester) {
@@ -34,9 +37,19 @@ internal class BigFocusTrail(private val outer: BigFocusTrail?) {
         held = true
     }
 
+    fun holdSpare(requester: FocusRequester) {
+        spare = requester
+        outer?.holdSpare(requester)
+    }
+
+    fun dropSpare(requester: FocusRequester) {
+        if (spare === requester) spare = null
+        outer?.dropSpare(requester)
+    }
+
     /** 那一项还在就把焦点还给它 */
     suspend fun returnFocus(): Boolean = try {
-        last?.requestWhenLaidOut() ?: false
+        last?.requestWhenLaidOut() == true || spare?.requestWhenLaidOut() == true
     } finally {
         held = false
     }
