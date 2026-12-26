@@ -59,12 +59,12 @@ class StartupLibraryRepairTest {
     fun setUp() {
         harness.setUp()
         context = onWifi(harness.context)
-        ManagedDownloadStorage.invalidateSnapshotCache()
+        ManagedDownloadStorage.invalidateSnapshotForTest()
     }
 
     @After
     fun tearDown() {
-        ManagedDownloadStorage.invalidateSnapshotCache()
+        ManagedDownloadStorage.invalidateSnapshotForTest()
         harness.tearDown()
     }
 
@@ -98,7 +98,16 @@ class StartupLibraryRepairTest {
     }
 
     @Test
-    fun `settled songs need finished metadata a finished record and no open operation`() = runBlocking {
+    fun `cover repair notices a cover that was deleted since the last scan`() = runBlocking {
+        storeSong(withCover = true)
+        ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
+        assertTrue(coverFile().delete())
+
+        assertNull(whileSongIsLocked { repairCovers() })
+    }
+
+    @Test
+    fun `settled songs need finished metadata and a finished record`() = runBlocking {
         val finished = DownloadedAudioMetadata(
             stableKey = STABLE_KEY, downloadFinalized = true, metadataEmbeddingState = EMBEDDED, operationId = "op-1"
         )
@@ -109,10 +118,21 @@ class StartupLibraryRepairTest {
         assertTrue(settled.contains(STABLE_KEY, finished))
         assertFalse(settled.contains(STABLE_KEY, finished.copy(downloadFinalized = false)))
         assertFalse(settled.contains("other", finished))
+    }
 
-        harness.fixture.upsert(request(testSong(SONG_ID), operationId = "op-1"), "CORE_COMMITTED")
+    @Test
+    fun `a song with an open operation is not settled`() = runBlocking {
+        val finished = DownloadedAudioMetadata(
+            stableKey = STABLE_KEY, downloadFinalized = true, metadataEmbeddingState = EMBEDDED, operationId = "op-1"
+        )
+        recordArtifact(ManagedDownloadArtifactState.FINALIZED)
+
+        harness.fixture.upsert(request(testSong(1L), operationId = "op-other"), "CORE_COMMITTED")
+        assertTrue(SettledPublications.read(context).contains(STABLE_KEY, finished))
+        assertFalse(SettledPublications.read(context).contains(STABLE_KEY, finished.copy(operationId = "op-other")))
+
+        harness.fixture.upsert(request(testSong(SONG_ID), operationId = "op-2"), "RETRYABLE")
         assertFalse(SettledPublications.read(context).contains(STABLE_KEY, finished))
-        assertTrue(SettledPublications.read(context).contains(STABLE_KEY, finished.copy(operationId = "op-2")))
     }
 
     @Test
@@ -136,9 +156,13 @@ class StartupLibraryRepairTest {
         }
     }
 
+    private fun libraryRoot(): File = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
+
+    private fun coverFile(): File = File(libraryRoot(), "Covers/Song.jpg")
+
     private fun storeSong(withCover: Boolean = true) {
-        val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
-        val cover = File(root, "Covers/Song.jpg")
+        val root = libraryRoot()
+        val cover = coverFile()
         if (withCover) {
             cover.parentFile?.mkdirs()
             cover.writeBytes(ByteArray(8))
