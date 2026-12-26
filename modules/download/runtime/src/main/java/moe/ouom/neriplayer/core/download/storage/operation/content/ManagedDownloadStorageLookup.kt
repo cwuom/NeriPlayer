@@ -551,6 +551,8 @@ internal class ManagedDownloadStorageFastIndex(
     }
 
     internal fun restoreFastIndexPreviewBlocking(context: Context): Boolean {
+        val cacheKey = snapshotCacheStore.currentKey(context)
+        val removalRevision = snapshotCacheStore.removalRevision
         val index = runCatching { readFastIndexWithRootEntriesBlocking(context) }
             .getOrElse { error ->
                 NPLogger.w(TAG, "读取 Managed SAF fast index 失败，回退完整重建: ${error.message}", error)
@@ -608,7 +610,10 @@ internal class ManagedDownloadStorageFastIndex(
                 audioFileName = entry.audioName
             )
         }
-        val cacheKey = snapshotCacheStore.currentKey(context)
+        if (cacheKey != snapshotCacheStore.currentKey(context) || removalRevision != snapshotCacheStore.removalRevision) {
+            NPLogger.d(TAG, "读取预览期间换了目录或删过歌，丢弃这份预览")
+            return false
+        }
         snapshotCacheStore.putSnapshot(
             context = context,
             cacheKey = cacheKey,

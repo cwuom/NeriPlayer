@@ -2,15 +2,24 @@ package moe.ouom.neriplayer.core.download.storage.operation.lifecycle
 
 import android.content.Context
 import java.io.File
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.SnapshotEntryBucket.LYRIC
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationCoordinator
+import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationResult
+import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutator
+import moe.ouom.neriplayer.core.download.index.ManagedLibraryIndexEntry
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
+import moe.ouom.neriplayer.core.download.storage.MANAGED_LIBRARY_INDEX_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCommitWriter
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.facade.unchangedFinalizedMetadata
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageFastIndex
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotRoomStore
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -26,6 +35,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mock
 import org.mockito.Mockito.spy
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -39,8 +49,11 @@ class StartupMetadataReuseTest {
     private val harness = DownloadClearTestHarness(directory)
     private val context: Context get() = harness.context
 
+    private var previousJobs = emptySet<Job>()
+
     @Before
     fun setUp() {
+        previousJobs = ManagedDownloadStorage.snapshotJobsForTest()
         harness.setUp()
         ManagedDownloadStorage.invalidateSnapshotForTest()
     }
@@ -95,7 +108,7 @@ class StartupMetadataReuseTest {
     fun `a song written during this run wins over the saved index`() = runBlocking {
         storeSong("a", artist = "Old A")
         val saved = scan()
-        assertTrue(ManagedDownloadSnapshotRoomStore(context).persist(rootKey(), saved))
+        saveIndex(saved)
         val written = saved.metadataByAudioName.mapValues { (_, metadata) -> metadata.copy(artist = "Now A") }
         ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
             context, rootKey(), preview(saved, saved.metadataEntriesByAudioName.values.toList(), written)
@@ -160,11 +173,40 @@ class StartupMetadataReuseTest {
     }
 
     @Test
+    fun `a preview read before the library was reset is not shown after it`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        val written = ManagedDownloadStorage.fastIndexForTest().run {
+            ManagedDownloadStorage.manifestForTest().ensureManagedLibraryManifest(context)
+            upsertCompleteFastIndexEntry(
+                context,
+                ManagedLibraryIndexEntry(
+                    stableKey = "a|netease|",
+                    artifactId = "a",
+                    audioName = "a.mp3",
+                    audioReference = songFiles("a").first().absolutePath,
+                    metadataName = null,
+                    state = "FINALIZED",
+                    downloadTimeMs = null,
+                    updatedAtMs = SAVED_AT_MS
+                )
+            )
+        }
+        assertTrue(written.toString(), written is ManagedLibraryFastIndexMutationResult.Updated)
+
+        assertTrue(restorePreviewWhile {})
+        assertEquals("a.mp3", cache.peekSnapshot()?.audioEntries?.single()?.name)
+        assertFalse(restorePreviewWhile { cache.invalidate(context) })
+
+        assertNull(cache.peekSnapshot())
+    }
+
+    @Test
     fun `songs missing from a listing that was cut short still match the saved index`() = runBlocking {
         storeSong("a", artist = "Old A")
         storeSong("b", artist = "Old B")
         val saved = scan()
-        assertTrue(ManagedDownloadSnapshotRoomStore(context).persist(rootKey(), saved))
+        saveIndex(saved)
         val onlyA = saved.metadataByAudioName.filterKeys { it == "a.mp3" }
         ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
             context, rootKey(), preview(saved, listOf(saved.metadataEntriesByAudioName.getValue("a.mp3")), onlyA)
@@ -205,7 +247,7 @@ class StartupMetadataReuseTest {
         val scanned = scan()
         val store = ManagedDownloadSnapshotRoomStore(context)
 
-        assertTrue(store.persist(rootKey(), scanned))
+        saveIndex(scanned)
 
         assertNull(scanned.metadataByAudioName.getValue("early.mp3").coverPath)
         val restored = checkNotNull(store.restore(rootKey())).second
@@ -255,10 +297,16 @@ class StartupMetadataReuseTest {
         songFiles("done").forEach { file -> assertTrue(file.exists()) }
     }
 
+    /** 先停掉应用自己排队的保存，免得两边同时写一个文件 */
+    private suspend fun saveIndex(saved: DownloadLibrarySnapshot) {
+        (ManagedDownloadStorage.snapshotJobsForTest() - previousJobs).forEach { job -> job.cancelAndJoin() }
+        assertTrue(ManagedDownloadSnapshotRoomStore(context).persist(rootKey(), saved))
+    }
+
     /** 上次运行存下了完整索引，这次启动内存里只有预览 */
     private suspend fun restartWithPreview() {
         val saved = scan()
-        assertTrue(ManagedDownloadSnapshotRoomStore(context).persist(rootKey(), saved))
+        saveIndex(saved)
         ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(context, rootKey(), preview(saved))
     }
 
@@ -301,6 +349,24 @@ class StartupMetadataReuseTest {
             ),
             snapshotIndex = ManagedDownloadSnapshotIndex
         ).buildDownloadLibrarySnapshotBlocking(context, forceRefresh = true)
+    }
+
+    /** 列出索引分片时执行 [update] */
+    private fun restorePreviewWhile(update: () -> Unit): Boolean {
+        val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context)
+        val directories = spy(ManagedDownloadStorage.treeDirectoriesForTest())
+        doAnswer { listing -> listing.callRealMethod().also { update() } }
+            .`when`(directories).listSubdirectoryEntries(context, root, MANAGED_LIBRARY_INDEX_DIR_NAME)
+        return ManagedDownloadStorageFastIndex(
+            commitWriter = mock(ManagedDownloadStorageCommitWriter::class.java),
+            fastIndexMutationCoordinator = mock(ManagedLibraryFastIndexMutationCoordinator::class.java),
+            fastIndexMutator = mock(ManagedLibraryFastIndexMutator::class.java),
+            snapshotCacheStore = ManagedDownloadStorage.snapshotCacheStoreForTest(),
+            treeDirectories = directories,
+            directoryAccess = ManagedDownloadStorage.directoryAccessForTest(),
+            manifest = ManagedDownloadStorage.manifestForTest(),
+            snapshotIndex = ManagedDownloadSnapshotIndex
+        ).restoreFastIndexPreviewBlocking(context)
     }
 
     private suspend fun rootKey(): String = ManagedDownloadStorage.currentSnapshotRootKey(context)
