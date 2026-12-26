@@ -35,9 +35,10 @@ def run_once(command: list[str]) -> tuple[int, bool]:
         report = []
         for line in process.stdout:
             sys.stdout.write(line)
+            # 不逐行刷新的话，CI 日志会憋到缓冲区写满才出现，时间戳也全部挤在一起
+            sys.stdout.flush()
             if report or FAILURE_START.search(line):
                 report.append(line)
-        sys.stdout.flush()
         return process.wait(), failed_on_network(report)
 
 

@@ -53,6 +53,16 @@ class NetworkClassificationTest(unittest.TestCase):
         ]))
 
 
+class OutputTest(unittest.TestCase):
+    def test_every_line_is_passed_on_as_soon_as_it_arrives(self):
+        calls = []
+        stdout = type("Recorder", (), {"write": lambda _, text: calls.append(text), "flush": lambda _: calls.append("flush")})()
+        with patch("sys.stdout", stdout):
+            result = retry.run_once([sys.executable, "-c", "print('first'); print('second')"])
+        self.assertEqual((0, False), result)
+        self.assertEqual(["first\n", "flush", "second\n", "flush"], calls)
+
+
 class RetryLoopTest(unittest.TestCase):
     def setUp(self):
         self.sleeps = []

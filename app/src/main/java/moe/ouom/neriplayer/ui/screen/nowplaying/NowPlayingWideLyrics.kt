@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.data.settings.lyrics.scaledLyricFontSize
 import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.component.common.appearLate
+import moe.ouom.neriplayer.ui.component.common.settleOnChange
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.LyricVisualSpec
 import moe.ouom.neriplayer.ui.playback.gesture.modGestures
@@ -137,6 +139,8 @@ internal fun NowPlayingWideLyrics(
     compactHeight: Boolean,
     phoneLandscape: Boolean,
     availableWidth: Dp,
+    /** 换歌时要不要浮上来。小折叠手机半折时也走这里，它和手机一样直接换 */
+    settles: Boolean,
     content: NowPlayingWideLyricsContent,
     preferences: NowPlayingWideLyricsPreferences,
     playback: NowPlayingSyncedLyricPlayback,
@@ -148,7 +152,9 @@ internal fun NowPlayingWideLyrics(
         fullPage, compactHeight, phoneLandscape, availableWidth,
         content.lyrics.isNotEmpty(), preferences
     )
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    // 平板上换歌、歌词刚找到时整块浮上来，不会一下子跳成另一首的词
+    val shown = content.synced.playbackSessionKey to content.lyrics.isEmpty()
+    BoxWithConstraints(Modifier.fillMaxSize().settleOnChange(shown, shift = 18.dp, enabled = settles)) {
         val viewport = resolveNowPlayingWideLyricViewport(maxHeight)
         if (presentation.fullPage) {
             NowPlayingFullWideLyrics(
@@ -156,7 +162,7 @@ internal fun NowPlayingWideLyrics(
                 lowPowerRendering, actions, onSeekTo
             )
         } else if (presentation.coverMode == NowPlayingWideLyricsMode.NO_LYRICS) {
-            NowPlayingEmptyWideLyrics(maxHeight)
+            NowPlayingEmptyWideLyrics(maxHeight, Modifier.appearLate(content.synced.playbackSessionKey))
         } else {
             NowPlayingPopulatedCoverLyrics(
                 content, preferences, presentation, viewport, playback, actions, onSeekTo
@@ -284,7 +290,7 @@ private fun NowPlayingAdvancedWideLyrics(
 }
 
 @Composable
-private fun NowPlayingEmptyWideLyrics(availableHeight: Dp) {
+private fun NowPlayingEmptyWideLyrics(availableHeight: Dp, modifier: Modifier) {
     val iconSize = 36.dp
     val spacing = 12.dp
     val style = MaterialTheme.typography.titleMedium
@@ -305,13 +311,13 @@ private fun NowPlayingEmptyWideLyrics(availableHeight: Dp) {
     }
     if (availableHeight < iconSize + spacing + lineHeight) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = modifier.fillMaxSize(),
             horizontalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterHorizontally),
             verticalAlignment = Alignment.CenterVertically
         ) { content() }
     } else {
         Column(
-            modifier = Modifier.fillMaxSize().padding(horizontal = 28.dp),
+            modifier = modifier.fillMaxSize().padding(horizontal = 28.dp),
             verticalArrangement = Arrangement.spacedBy(spacing, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally
         ) { content() }

@@ -33,6 +33,7 @@
 | 任务 | 范围与行为 |
 | --- | --- |
 | `verifyModularization` | 汇总全部检查，详见下方列表 |
+| `verifyLint` | 只跑 `app` 和全部自有库的 lint，CI 把它放在单独的任务里 |
 | `:app:check` | 包含 CRAP 与域依赖检查 |
 | `:app:crapReport` | 校验输入并生成报告，分数超限不失败 |
 | `:sync:verifyCrap` | 合并 `:sync` 与 `:model` 中同步模型的覆盖率 |
@@ -183,6 +184,7 @@
 - `:model` 不依赖项目实现
 - 库不依赖 `app`，受管生产包不回流 `app`
 - 库主源码单文件少于 2000 行
+- 电视（`ui/tv`）和车机（`ui/car`）互不引用，共用的放在 `ui/bigscreen`，只有 `ui/AppBigScreenHost.kt` 同时认识两边
 - 库生产目录及 `APP_FAMILIES` 每个目录最多 16 个直接 Kotlin/Java 文件
 
 ### 字节码域依赖

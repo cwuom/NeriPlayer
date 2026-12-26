@@ -138,7 +138,7 @@ internal fun lyricSourcePreferenceLabel(source: LyricSourcePreference): Int = wh
     LyricSourcePreference.AmllTtml -> CoreCommonR.string.settings_lyric_source_amll_ttml
 }
 
-private fun lyricSourcePreferenceDescription(source: LyricSourcePreference): Int = when (source) {
+internal fun lyricSourcePreferenceDescription(source: LyricSourcePreference): Int = when (source) {
     LyricSourcePreference.Automatic -> CoreCommonR.string.settings_lyric_source_automatic_desc
     LyricSourcePreference.CloudMusic -> CoreCommonR.string.settings_lyric_source_cloud_music_desc
     LyricSourcePreference.Kugou -> CoreCommonR.string.settings_lyric_source_kugou_desc
