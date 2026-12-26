@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.ui.bigscreen.player
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -66,7 +66,9 @@ internal fun BigPlayerLyrics(lyrics: BigLyrics, sizeSp: Float, modifier: Modifie
     val showTranslation by repo.showLyricTranslationFlow.collectAsStateWithLifecycle(initialValue = true)
     val usePhonetic by repo.lyricTranslationUsePhoneticFlow.collectAsStateWithLifecycle(initialValue = false)
     val scale by repo.lyricFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
-    Box(modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup(), contentAlignment = Alignment.Center) {
+    BoxWithConstraints(modifier.focusProperties { onEnter = { cancelFocusChange() } }.focusGroup(), contentAlignment = Alignment.Center) {
+        // 又宽又矮的车机屏上，留白和淡出都要跟着变小，不然只看得到正在唱的这一句
+        val height = maxHeight
         when {
             lyrics.state.lyrics.isNotEmpty() -> {
                 val phonetic = usePhonetic && lyrics.state.phoneticLyrics.isNotEmpty()
@@ -91,10 +93,10 @@ internal fun BigPlayerLyrics(lyrics: BigLyrics, sizeSp: Float, modifier: Modifie
                     useAdditiveBlend = MaterialTheme.colorScheme.background.luminance() < 0.5f,
                     onSeekTo = { if (touch) PlayerManager.seekTo(it) },
                     playbackSpeed = sound.speed,
-                    offset = 150.dp,
+                    offset = minOf(150.dp, height * 0.278f),
                     playedLyricViewportFraction = 0.36f,
-                    topFadeLength = 70.dp,
-                    bottomFadeLength = bottomFade,
+                    topFadeLength = minOf(70.dp, height * 0.14f),
+                    bottomFadeLength = minOf(bottomFade, height * 0.24f),
                     brightness = BigLyricBrightness
                 )
             }
