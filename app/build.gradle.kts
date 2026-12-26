@@ -294,6 +294,8 @@ tasks.withType<Test>().configureEach {
         excludes = listOf("jdk.internal.*")
     }
     maxHeapSize = "3g"
+    // 测试画出来的页面图片，声明后从缓存恢复时也会一起回来
+    if (name == "testDebugUnitTest") outputs.dir(layout.buildDirectory.dir("outputs/page-pictures"))
     // Android 单元测试中的 Context 可能没有真实文件目录，临时文件统一放到任务临时目录
     systemProperty("java.io.tmpdir", temporaryDir.absolutePath)
     systemProperty(

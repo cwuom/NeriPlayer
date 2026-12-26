@@ -1075,6 +1075,7 @@ adb logcat | grep NeriPlayer
 9. 测试放置位置：
    - 单元测试放在被测代码所在模块的 `src/test/`，宿主集成测试放在 `app/src/test/`。
    - 设备或 Compose UI 测试放在对应模块的 `src/androidTest/`，应用宿主集成测试放在 `app/src/androidTest/`。
+   - 想让审查的人看到页面前后的样子，在测试里调用 `PagePictures.save(名字, view)`。PR 的 CI 会和主线上一次的图片比较，有变化的页面列在运行摘要里，并排图片在 `page-pictures-changes` 附件里，不会因此失败。页面内容不能随时间或编译变化。
 10. 行为变更涉及 README、使用手册、设置文案、用户流程或同步格式时，同步更新文档。
 
 #### CRAP 质量门禁

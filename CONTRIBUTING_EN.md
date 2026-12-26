@@ -1074,6 +1074,7 @@ Complete at least the following checks before submitting.
    - Protocol or room-state changes also need real create / join / ws flow verification.
 9. Where tests go:
    - Unit tests go in `src/test/` of the module under test, and host integration tests in `app/src/test/`.
+   - To show reviewers a page before and after a change, call `PagePictures.save(name, view)` in a test. CI on a pull request compares the pictures with the latest ones from the default branch, lists the pages that look different in the run summary, and puts them side by side in the `page-pictures-changes` artifact. It never fails the build. The page must not change with time or with each build.
    - Device or Compose UI tests go in `src/androidTest/` of the matching module, and app-host integration tests in `app/src/androidTest/`.
 10. When a behavior change touches the README, the user guide, settings copy, user flows, or sync formats, update the docs too.
 
