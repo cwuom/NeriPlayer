@@ -326,10 +326,11 @@ Kurulan dosya aynıdır. Uygulama televizyonda veya Android araç ekranında ça
 
 - **Televizyonda kumanda yeter**: uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Seçtiğiniz yer aydınlanır, koltuktan rahatça görünür
 - **Yazmadan giriş yapın**: NetEase Cloud Music ve Bilibili için televizyondaki kodu telefonunuzla okutmanız yeterlidir. Eşitleme için gereken belirteç ve sunucu adresleri de aynı şekilde telefonda yazılabilir
+- **Modlar ve kaynaklar burada da çalışır**: kodu okutun, dosyayı telefonunuzda seçin, televizyon kursun. LX Music kaynak betikleri de olur
 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Üç farklı biçimde araç ekranı. Yatay ekranda solda oynatıcı, sağda kelime kelime aydınlanan sözler; alttaki çok geniş ekranda sağda kütüphane; dikey ekranda albümler ve altta oynatıcı" />
 
-- **Araçta oynatıcı hep görünür**: listelere bakarken veya sözleri okurken şarkı geçme ve duraklatma düğmeleri kaybolmaz. Düğmeler ve yazılar daha büyüktür, tek dokunuş yeter
+- **Araçta oynatıcı hep görünür**: listelere bakarken veya sözleri okurken şarkı geçme ve duraklatma düğmeleri kaybolmaz. Düğmeler ve yazılar daha büyüktür, tek dokunuş yeter; kurduğunuz kaynaklar burada da çalışır
 - **Yatay, dikey ve çok geniş ekranlara uyar**: oynatıcı yatay ekranda solda, dikey ekranda altta durur
 
 Araca başka uygulama kurulup kurulamayacağına üretici karar verir. Uygulama cihazı yanlış tanırsa ayarlardaki Arayüz bölümünden değiştirebilirsiniz.
