@@ -33,7 +33,7 @@ fun matchTranslationsToLineIndices(
         return emptyMap()
     }
 
-    val owned = ownedTranslations(lines, effectiveTranslations)
+    val lineStarts = lines.map { it.startTimeMs }.toSet()
     val matchesByIndex = linkedMapOf<Int, LyricEntry>()
     var translationIndex = 0
     var lineIndex = 0
@@ -72,7 +72,7 @@ fun matchTranslationsToLineIndices(
                 nextLine = nextLine,
                 translation = effectiveTranslations[translationIndex],
                 toleranceMs = toleranceMs,
-                owned = owned
+                lineStarts = lineStarts
             )
             when (decision) {
                 TranslationLineDecision.SkipStale -> translationIndex++
@@ -86,7 +86,7 @@ fun matchTranslationsToLineIndices(
                             line = representativeLine,
                             nextLine = nextLine,
                             toleranceMs = toleranceMs,
-                            owned = owned
+                            lineStarts = lineStarts
                         )
                         searchedForExactMatch = true
                     }
@@ -148,28 +148,15 @@ private sealed interface TranslationLineDecision {
     data object Stop : TranslationLineDecision
 }
 
-/**
- * 起止时间和某一行正文完全相同的翻译属于那一行, 比如借用原文时间的音译
- *
- * 同一段时间上的翻译比正文还多时不算, 多出来的可能属于还没唱完的前一行
- */
-private fun ownedTranslations(lines: List<LyricEntry>, translations: List<LyricEntry>): Set<Pair<Long, Long>> {
-    val sung = lines.filterNot { isLyricCreditMetadataLine(it.text) }.groupBy(::spanOf)
-    val translated = translations.groupBy(::spanOf)
-    return translated.keys.filter { translated[it].orEmpty().size <= sung[it].orEmpty().size }.toSet()
-}
-
-private fun spanOf(entry: LyricEntry): Pair<Long, Long> = entry.startTimeMs to entry.endTimeMs
-
 private fun decideTranslationForLine(
     line: LyricEntry,
     nextLine: LyricEntry?,
     translation: LyricEntry,
     toleranceMs: Long,
-    owned: Set<Pair<Long, Long>>
+    lineStarts: Set<Long>
 ): TranslationLineDecision {
-    // 属于后面某一行的翻译, 前一行还没唱完也不能先拿走
-    if (translation.startTimeMs > line.startTimeMs && spanOf(translation) in owned) {
+    // 借了后面某一行时间的音译, 前一行还没唱完也不能先拿走
+    if (translation.borrowsTime && translation.startTimeMs > line.startTimeMs && translation.startTimeMs in lineStarts) {
         return TranslationLineDecision.Stop
     }
     val currentDistanceMs = calculateStartDistanceToLineMs(
@@ -231,7 +218,7 @@ private fun findExactTranslationMatchAhead(
     line: LyricEntry,
     nextLine: LyricEntry?,
     toleranceMs: Long,
-    owned: Set<Pair<Long, Long>>
+    lineStarts: Set<Long>
 ): Int? {
     val lineEndMs = normalizeExclusiveEndTime(line.startTimeMs, line.endTimeMs)
     for (index in startIndex until translations.size) {
@@ -243,7 +230,7 @@ private fun findExactTranslationMatchAhead(
         ) {
             break
         }
-        val decision = decideTranslationForLine(line, nextLine, translation, toleranceMs, owned)
+        val decision = decideTranslationForLine(line, nextLine, translation, toleranceMs, lineStarts)
         if (decision is TranslationLineDecision.Match && decision.exact) {
             return index
         }
