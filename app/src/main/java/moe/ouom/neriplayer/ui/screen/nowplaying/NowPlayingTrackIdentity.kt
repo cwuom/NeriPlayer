@@ -132,7 +132,7 @@ internal fun NowPlayingTrackIdentity(
     animatedVisibilityScope: AnimatedVisibilityScope,
     onArtistClick: () -> Unit,
     layout: NowPlayingTrackIdentityLayout = NowPlayingTrackIdentityLayout.Expanded,
-    trackKey: String? = null
+    trackKey: String?
 ) {
     val clipboard = LocalClipboard.current
     val clipboardScope = rememberCoroutineScope()

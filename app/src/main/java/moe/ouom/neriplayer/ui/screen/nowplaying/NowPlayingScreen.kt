@@ -287,6 +287,10 @@ internal fun resolveNowPlayingCoverPagePresentation(
     )
 }
 
+/** 平板上换歌时歌名和歌手跟着浮上来，手机直接换 */
+internal fun tabletTrackKey(song: SongItem?, landscape: Boolean, portrait: Boolean): String? =
+    if (landscape || portrait) song?.stableKey() else null
+
 internal data class PlaybackActionToolbarLayout(
     val horizontalPadding: Dp,
     val minimumInteractiveComponentSize: Dp,
@@ -1511,7 +1515,7 @@ fun NowPlayingScreen(
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
                                     layout = layout,
-                                    trackKey = currentSong?.stableKey()?.takeIf { tabletLandscape || tabletPortrait }
+                                    trackKey = tabletTrackKey(currentSong, tabletLandscape, tabletPortrait)
                                 )
                             }
                             val portraitTrackIdentity: @Composable () -> Unit = { trackIdentity(coverPagePresentation.trackIdentityLayout) }
