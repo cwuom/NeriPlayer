@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.ui.component.lyrics.buildPhoneticLyricEntries
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
+import moe.ouom.neriplayer.lyrics.parser.parsePhoneticTimeline
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.resolvePreferredLyricContent
@@ -189,9 +190,10 @@ private suspend fun resolveRawTranslation(
 internal suspend fun resolveBackgroundPhonetic(
     inputs: NowPlayingLyricsBackgroundInputs,
     netease: NowPlayingNeteaseFallback,
-    sources: NowPlayingLyricsSources
+    sources: NowPlayingLyricsSources,
+    original: List<LyricEntry> = emptyList()
 ): List<LyricEntry> = try {
-    resolveBackgroundPhoneticUnchecked(inputs, netease, sources)
+    resolveBackgroundPhoneticUnchecked(inputs, netease, sources, original)
 } catch (cancelled: CancellationException) {
     throw cancelled
 } catch (error: Exception) {
@@ -202,12 +204,13 @@ internal suspend fun resolveBackgroundPhonetic(
 private suspend fun resolveBackgroundPhoneticUnchecked(
     inputs: NowPlayingLyricsBackgroundInputs,
     netease: NowPlayingNeteaseFallback,
-    sources: NowPlayingLyricsSources
+    sources: NowPlayingLyricsSources,
+    original: List<LyricEntry>
 ): List<LyricEntry> {
     val song = inputs.song
-    song.confirmedLyricFor(ManagedLyricVariant.ROMANIZED)?.let { return parseAvailableLyric(it) }
+    song.confirmedLyricFor(ManagedLyricVariant.ROMANIZED)?.let { return parsePhoneticTimeline(it, original) }
     val text = effectiveRawLyric(inputs, ManagedLyricVariant.ROMANIZED)
-    if (text != null) return parsePlaybackLyricTimeline(text)
+    if (text != null) return parsePhoneticTimeline(text, original)
     val embedded = parseEmbeddedPhoneticLyrics(effectiveRawLyric(inputs, ManagedLyricVariant.ORIGINAL).orEmpty())
     if (embedded.isNotEmpty()) return embedded
     if (netease.romanized.isNotBlank()) return parsePlaybackLyricTimeline(netease.romanized)

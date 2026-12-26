@@ -69,6 +69,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVid
 import moe.ouom.neriplayer.platform.youtube.media.isYouTubeMusicSong
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
+import moe.ouom.neriplayer.lyrics.parser.parsePhoneticTimeline
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.parser.alignSubtitleLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
@@ -705,6 +706,12 @@ object PlayerLyricsProvider {
         return parseLocalLyricOverride(text, song.durationMs, "用户编辑歌词解析失败").orEmpty()
     }
 
+    /** 用户填的音译可能只有文字，跟着原文取时间 */
+    internal fun confirmedRomanizedLyrics(song: SongItem): List<LyricEntry>? =
+        parseConfirmedUserLyricEntries(song, song.matchedRomanizedLyric)?.ifEmpty {
+            parsePhoneticTimeline(song.matchedRomanizedLyric.orEmpty(), parseConfirmedUserLyricEntries(song, song.matchedLyric).orEmpty())
+        }
+
     private fun parseSafeLyricEntries(
         rawLyric: String,
         durationMs: Long,
@@ -1002,7 +1009,7 @@ object PlayerLyricsProvider {
         amllLyricsEnabled: Boolean = true
     ): List<LyricEntry> {
         return withContext(Dispatchers.IO) {
-            parseConfirmedUserLyricEntries(song, song.matchedRomanizedLyric)?.let { return@withContext it }
+            confirmedRomanizedLyrics(song)?.let { return@withContext it }
             tryGetPreferredLyricSourceResult(
                 song = song,
                 preference = defaultLyricSource,

@@ -105,7 +105,9 @@ internal class NowPlayingLyricsLoadStages(
         val cached = sources.cachedOriginal(song)?.takeIf { it.isNotEmpty() } ?: return state
         return overlayConfirmedUserLyrics(song, state.copy(
             lyrics = cached,
-            plainLyrics = cached.flattenWordTimedEntries()
+            plainLyrics = cached.flattenWordTimedEntries(),
+            // 原文换了，没有时间的音译要重新配一次
+            confirmedLyricsKey = null
         ))
     }
 
