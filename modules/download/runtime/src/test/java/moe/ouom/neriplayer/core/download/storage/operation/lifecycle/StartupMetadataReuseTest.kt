@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationRe
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutator
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryIndexEntry
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
+import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.MANAGED_LIBRARY_INDEX_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCommitWriter
@@ -308,6 +309,24 @@ class StartupMetadataReuseTest {
         songFiles("done").forEach { file -> assertTrue(file.exists()) }
     }
 
+    @Test
+    fun `startup cleanup keeps a cover the saved index does not know to be in use`() = runBlocking {
+        val (old, used, unused) = listOf("old.jpg", "new.jpg", "own.jpg").map(::storeCover)
+        storeSong("done", artist = "Old A", cover = old)
+        restartWithPreview()
+        rewriteUnnoticed("done", artist = "Old A", cover = used)
+        listOf("lost" to used, "gone" to unused).forEach { (name, cover) ->
+            storeSong(name, artist = "Old B", finalized = false, cover = cover)
+            assertTrue(songFiles(name).first().delete())
+        }
+
+        val result = ManagedDownloadStorage.reconcilePendingArtifactsAfterStorageMutation(context)
+
+        assertEquals(3, result.cleanedCount)
+        assertTrue(used.exists())
+        assertFalse(unused.exists())
+    }
+
     private suspend fun writeFastIndex(name: String) {
         storeSong(name, artist = "Old A")
         ManagedDownloadStorage.manifestForTest().ensureManagedLibraryManifest(context)
@@ -412,6 +431,11 @@ class StartupMetadataReuseTest {
         return listOf(File(root, "$name.mp3"), File(root, "$name.mp3$METADATA_SUFFIX"))
     }
 
+    private fun storeCover(name: String): File {
+        val covers = File(songFiles(name).first().parentFile, COVER_SUBDIRECTORY).apply { mkdirs() }
+        return File(covers, name).apply { writeBytes(ByteArray(16)) }
+    }
+
     private fun entriesInRoot() = songFiles("done").first().parentFile?.listFiles().orEmpty()
         .map(ManagedDownloadStoredEntryMapper::fromFile)
 
@@ -419,7 +443,8 @@ class StartupMetadataReuseTest {
         name: String,
         artist: String,
         modifiedAtMs: Long = SAVED_AT_MS,
-        finalized: Boolean = true
+        finalized: Boolean = true,
+        cover: File? = null
     ) {
         val (audio, metadata) = songFiles(name)
         audio.writeBytes(ByteArray(64))
@@ -429,16 +454,17 @@ class StartupMetadataReuseTest {
                 .put("name", name)
                 .put("artist", artist)
                 .put("downloadFinalized", finalized)
+                .put("coverPath", cover?.absolutePath)
                 .toString()
         )
         assertTrue(metadata.setLastModified(modifiedAtMs))
     }
 
     /** 内容变了但大小和时间都不变：读到旧内容就说明没有重新打开文件 */
-    private fun rewriteUnnoticed(name: String, artist: String) {
+    private fun rewriteUnnoticed(name: String, artist: String, cover: File? = null) {
         val metadata = songFiles(name).last()
         val (size, modifiedAtMs) = metadata.length() to metadata.lastModified()
-        storeSong(name, artist, modifiedAtMs)
+        storeSong(name, artist, modifiedAtMs, cover = cover)
         assertEquals(size, metadata.length())
     }
 

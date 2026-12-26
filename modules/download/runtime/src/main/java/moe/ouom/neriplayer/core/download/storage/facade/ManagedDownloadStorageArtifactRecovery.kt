@@ -97,24 +97,13 @@ internal class ManagedDownloadStorageArtifactRecovery(
             }
             val rootEntries = (refresh.rootEntries + temporary.entries)
                 .filterNot(StoredEntry::isDirectory)
-            val savedMetadataEntries = unchangedFinalizedMetadata(
-                entries = rootEntries,
-                saved = snapshotCacheStore.readSavedSnapshot(context, rootKeyForResolvedRoot(root))
-            )
-            val savedReferences = savedMetadataEntries.mapTo(hashSetOf()) { it.entry.reference }
-            val parsedMetadataEntries = rootEntries
-                .filter { ManagedDownloadTreeNaming.isMetadataName(it.name) && it.reference !in savedReferences }
-                .mapNotNull { entry ->
-                    val metadata = parseDownloadedAudioMetadata(context, entry) ?: return@mapNotNull null
-                    ManagedDownloadParsedMetadataEntry(entry, metadata.withoutLyricContents())
-                }
-            val managedSidecarReferences = refresh.coverEntries
-                .plus(refresh.lyricEntries)
-                .mapTo(linkedSetOf(), StoredEntry::reference)
-            val referencesToDelete = ManagedDownloadUnfinalizedCleanupPlanner.planReferencesToDelete(
+            val referencesToDelete = planUnfinalizedCleanup(
+                context = context,
                 rootEntries = rootEntries,
-                parsedMetadataEntries = savedMetadataEntries + parsedMetadataEntries,
-                managedSidecarReferences = managedSidecarReferences
+                managedSidecarReferences = refresh.coverEntries
+                    .plus(refresh.lyricEntries)
+                    .mapTo(linkedSetOf(), StoredEntry::reference),
+                saved = snapshotCacheStore.readSavedSnapshot(context, rootKeyForResolvedRoot(root))
             )
             if (referencesToDelete.isEmpty()) {
                 StartupRecoveryResult()
@@ -152,6 +141,34 @@ internal class ManagedDownloadStorageArtifactRecovery(
             NPLogger.w(TAG, "清理未完成下载半成品失败: ${error.javaClass.simpleName}")
             StartupRecoveryResult(failedCount = 1)
         }
+    }
+
+    private fun planUnfinalizedCleanup(
+        context: Context,
+        rootEntries: List<StoredEntry>,
+        managedSidecarReferences: Set<String>,
+        saved: DownloadLibrarySnapshot?
+    ): Set<String> {
+        fun read(entry: StoredEntry): ManagedDownloadParsedMetadataEntry? =
+            parseDownloadedAudioMetadata(context, entry)
+                ?.let { ManagedDownloadParsedMetadataEntry(entry, it.withoutLyricContents()) }
+
+        fun plan(metadataEntries: List<ManagedDownloadParsedMetadataEntry>): Set<String> =
+            ManagedDownloadUnfinalizedCleanupPlanner.planReferencesToDelete(
+                rootEntries = rootEntries,
+                parsedMetadataEntries = metadataEntries,
+                managedSidecarReferences = managedSidecarReferences
+            )
+
+        val savedMetadataEntries = unchangedFinalizedMetadata(rootEntries, saved)
+        val savedReferences = savedMetadataEntries.mapTo(hashSetOf()) { it.entry.reference }
+        val readMetadataEntries = rootEntries
+            .filter { ManagedDownloadTreeNaming.isMetadataName(it.name) && it.reference !in savedReferences }
+            .mapNotNull(::read)
+        val planned = plan(savedMetadataEntries + readMetadataEntries)
+        if (planned.none(managedSidecarReferences::contains)) return planned
+        // 封面和歌词可能还有别的歌在用，删了就找不回来，要以现读到的为准，不能只信存下的索引
+        return plan(savedMetadataEntries.map { read(it.entry) ?: it } + readMetadataEntries)
     }
 
     internal fun cleanupPendingAudioWrites(context: Context): StartupRecoveryResult {

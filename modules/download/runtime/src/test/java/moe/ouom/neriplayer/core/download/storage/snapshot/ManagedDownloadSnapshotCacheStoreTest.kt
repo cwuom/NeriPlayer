@@ -244,7 +244,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
 
         cache.updateAfterDelete(
             context,
-            setOf("/music/.tmp/new.flac.npmeta.pending.json", "content://library/document/new.npdl_pending.flac")
+            setOf("/music/.tmp/new.flac.npmeta.pending.json", "content://library/document/new.flac.npdl_pending.1.pending")
         )
 
         // 有的目录提供方只给编号，名字要靠调用方说明
@@ -280,13 +280,26 @@ class ManagedDownloadSnapshotCacheStoreTest {
         persisted = "root-a" to snapshot(audio())
         cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
 
-        cache.updateAfterDelete(context, setOf("$folder%2F.tmp%2Fnew.npdl_pending.flac"))
+        cache.updateAfterDelete(context, setOf("$folder%2F.tmp%2Fnew.flac.npdl_pending.1.pending"))
         scope.testScheduler.advanceUntilIdle()
         assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
 
         cache.updateAfterDelete(context, setOf("$folder%2Fsong.flac"))
         scope.testScheduler.advanceUntilIdle()
         assertNull(cache.readSavedSnapshot(context, "root-a"))
+    }
+
+    @Test
+    fun `a deleted song titled like a leftover does not stay in the saved index`() {
+        listOf("Song.npdl_pending.flac", "Song.npmeta.pending.json.flac").forEach { name ->
+            persisted = "root-a" to snapshot(storedEntry(name))
+            cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+
+            cache.updateAfterDelete(context, setOf("/music/$name"))
+            scope.testScheduler.advanceUntilIdle()
+
+            assertNull(name, cache.readSavedSnapshot(context, "root-a"))
+        }
     }
 
     @Test
