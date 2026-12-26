@@ -209,6 +209,27 @@ class ManagedDownloadSnapshotCacheStoreTest {
     }
 
     @Test
+    fun `a listing cut short right after a deletion does not bring the song back`() {
+        val both = snapshot(audio(), storedEntry("other.flac"))
+        cache.putSnapshot(context, "root-a", both)
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(listOf("root-a"), persistedKeys)
+
+        cache.updateAfterDelete(context, setOf("/music/other.flac"))
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+        scope.testScheduler.advanceUntilIdle()
+
+        assertEquals(1, clearCount)
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        cache.putSnapshot(context, "root-a", snapshot(audio()))
+        scope.testScheduler.advanceUntilIdle()
+        cache.putSnapshot(context, "root-a", snapshot().copy(rootEntriesComplete = false))
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(1, clearCount)
+        assertEquals(listOf("root-a", "root-a"), persistedKeys)
+    }
+
+    @Test
     fun `removing leftovers of an unfinished download keeps the saved index`() {
         persisted = "root-a" to snapshot(audio())
         cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
@@ -218,6 +239,9 @@ class ManagedDownloadSnapshotCacheStoreTest {
             context,
             setOf("/music/.tmp/new.flac.npmeta.pending.json", "content://library/document/new.npdl_pending.flac")
         )
+
+        // 有的目录提供方只给编号，名字要靠调用方说明
+        cache.updateAfterDelete(context, setOf("content://library/document/42"), temporaryOnly = true)
 
         assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
         assertEquals(removals, cache.removalRevision)

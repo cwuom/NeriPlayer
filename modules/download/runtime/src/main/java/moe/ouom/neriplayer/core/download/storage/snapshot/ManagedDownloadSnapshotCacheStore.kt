@@ -111,6 +111,10 @@ internal class ManagedDownloadSnapshotCacheStore(
     var removalRevision: Long = 0L
         private set
 
+    /** 存下的索引已经反映到第几次删除 */
+    @Volatile
+    private var savedRemovalRevision: Long = 0L
+
     fun captureSnapshot(
         context: Context,
         restorePersisted: Boolean = true
@@ -452,7 +456,8 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     fun updateAfterDelete(
         context: Context,
-        deletedReferences: Set<String>
+        deletedReferences: Set<String>,
+        temporaryOnly: Boolean = deletedReferences.all(::isTemporaryReference)
     ): Boolean {
         if (deletedReferences.isEmpty()) {
             return true
@@ -477,7 +482,7 @@ internal class ManagedDownloadSnapshotCacheStore(
                 references = deletedReferences
             )
             putSnapshotLocked(appContext, cacheKey, updatedSnapshot)
-            if (!deletedReferences.all(::isTemporaryReference)) {
+            if (!temporaryOnly) {
                 removalRevision += 1L
                 // 没列全的索引不会写进文件，文件里还留着已删条目，只能整份清掉，等扫描完再存
                 if (!updatedSnapshot.rootEntriesComplete) clearJobToStart = discardPersistedLocked(appContext)
@@ -504,6 +509,7 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     private fun discardPersistedLocked(appContext: Context?): Job? {
         var clearJobToStart: Job? = null
+        savedRemovalRevision = removalRevision
         synchronized(snapshotPersistenceLock) {
             snapshotGeneration += 1L
             snapshotPersistJob?.cancel()
@@ -559,21 +565,25 @@ internal class ManagedDownloadSnapshotCacheStore(
                     snapshotClearJob?.takeUnless(Job::isCompleted)
                 }
                 clearJob?.join()
-                snapshotPersistenceIoMutex.withLock {
-                    val currentCache = synchronized(snapshotMutationLock) {
-                        synchronized(snapshotPersistenceLock) {
-                            // 启动预览和没列全的扫描随时能重来，写进文件会盖掉存下的完整索引
-                            snapshotCache
-                                ?.takeIf { it.key == expectedKey }
-                                ?.takeIf { it.snapshot.rootEntriesComplete && !snapshotClearInFlight }
-                        }
-                    } ?: return@withLock
-                    persistenceStoreProvider(appContext).persist(
-                        cacheKey = currentCache.key,
-                        snapshot = currentCache.snapshot
-                    )
-                }
+                snapshotPersistenceIoMutex.withLock { persistCurrentSnapshot(appContext, expectedKey) }
             }
+        }
+    }
+
+    private suspend fun persistCurrentSnapshot(context: Context, expectedKey: String) {
+        val (currentCache, removals) = synchronized(snapshotMutationLock) {
+            synchronized(snapshotPersistenceLock) {
+                snapshotCache?.takeIf { it.key == expectedKey && !snapshotClearInFlight } to removalRevision
+            }
+        }
+        if (currentCache == null) return
+        val store = persistenceStoreProvider(context)
+        if (currentCache.snapshot.rootEntriesComplete) {
+            if (store.persist(currentCache.key, currentCache.snapshot)) savedRemovalRevision = removals
+        } else if (removals != savedRemovalRevision) {
+            // 启动预览和没列全的扫描随时能重来，不写进文件；但文件里还留着已删的歌时要清掉
+            store.clear()
+            savedRemovalRevision = removals
         }
     }
 }

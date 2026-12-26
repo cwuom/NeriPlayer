@@ -82,6 +82,17 @@ class ManagedDownloadSnapshotPersistenceLifecycleTest {
     }
 
     @Test
+    fun incompleteSnapshotNeverReplacesTheDurableCopy() = runBlocking {
+        val original = snapshot()
+        assertTrue(ManagedDownloadSnapshotRoomStore(context, database).persist("root-a", original))
+
+        cacheStore().putSnapshot(context, "root-a", original.copy(rootEntriesComplete = false))
+        awaitPersistence()
+
+        assertSnapshot(original, checkNotNull(coldRestore("root-a")))
+    }
+
+    @Test
     fun restoringAnExistingSnapshotDoesNotConsumeItsDurableCopy() = runBlocking {
         val original = snapshot()
         assertTrue(ManagedDownloadSnapshotRoomStore(context, database).persist("root-a", original))
@@ -210,7 +221,7 @@ class ManagedDownloadSnapshotPersistenceLifecycleTest {
         assertFalse(ManagedDownloadSnapshotDiskCache.cacheFile(context).exists())
         assertFalse(legacyFile.exists())
 
-        val replacement = original.copy(rootEntriesComplete = true)
+        val replacement = original.copy(sidecarEntriesComplete = true)
         cache.putSnapshot(context, "root-a", replacement)
         awaitPersistence()
         repeat(2) { assertSnapshot(replacement, checkNotNull(coldRestore("root-a"))) }
@@ -293,7 +304,7 @@ class ManagedDownloadSnapshotPersistenceLifecycleTest {
             metadataByAudioName = mapOf(audio.name to metadata),
             coverEntries = emptyList(),
             lyricEntries = emptyList(),
-            rootEntriesComplete = false,
+            rootEntriesComplete = true,
             sidecarEntriesComplete = false
         )
     }

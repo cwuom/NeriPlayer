@@ -143,6 +143,20 @@ class StartupMetadataReuseTest {
     }
 
     @Test
+    fun `an ordinary lookup that is overtaken lists the folder again`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        val lyric = StoredEntry("a.lrc", "/lyrics/a.lrc", "/lyrics/a.lrc", null, 1L, 1L)
+
+        val snapshot = scanWhile(updates = 1, forceRefresh = false) {
+            cache.updateAfterStoredEntryWrite(context, lyric, LYRIC)
+        }
+
+        assertTrue(snapshot.rootEntriesComplete)
+        assertEquals(setOf("a.mp3"), snapshot.metadataByAudioName.keys)
+    }
+
+    @Test
     fun `a scan overtaken again and again gives up`() = runBlocking {
         storeSong("a", artist = "Old A")
         restartWithPreview()
@@ -174,31 +188,28 @@ class StartupMetadataReuseTest {
 
     @Test
     fun `a preview read before the library was reset is not shown after it`() = runBlocking {
-        storeSong("a", artist = "Old A")
+        writeFastIndex("a")
         val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
-        val written = ManagedDownloadStorage.fastIndexForTest().run {
-            ManagedDownloadStorage.manifestForTest().ensureManagedLibraryManifest(context)
-            upsertCompleteFastIndexEntry(
-                context,
-                ManagedLibraryIndexEntry(
-                    stableKey = "a|netease|",
-                    artifactId = "a",
-                    audioName = "a.mp3",
-                    audioReference = songFiles("a").first().absolutePath,
-                    metadataName = null,
-                    state = "FINALIZED",
-                    downloadTimeMs = null,
-                    updatedAtMs = SAVED_AT_MS
-                )
-            )
-        }
-        assertTrue(written.toString(), written is ManagedLibraryFastIndexMutationResult.Updated)
 
         assertTrue(restorePreviewWhile {})
         assertEquals("a.mp3", cache.peekSnapshot()?.audioEntries?.single()?.name)
         assertFalse(restorePreviewWhile { cache.invalidate(context) })
 
         assertNull(cache.peekSnapshot())
+    }
+
+    @Test
+    fun `a late preview does not replace a finished scan`() = runBlocking {
+        writeFastIndex("a")
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        val scanned = scan()
+        cache.invalidate(context)
+
+        assertTrue(restorePreviewWhile { cache.putSnapshot(context, runBlocking { rootKey() }, scanned) })
+        assertEquals(scanned, cache.peekSnapshot())
+
+        assertTrue(restorePreviewWhile {})
+        assertEquals(scanned, cache.peekSnapshot())
     }
 
     @Test
@@ -297,6 +308,25 @@ class StartupMetadataReuseTest {
         songFiles("done").forEach { file -> assertTrue(file.exists()) }
     }
 
+    private suspend fun writeFastIndex(name: String) {
+        storeSong(name, artist = "Old A")
+        ManagedDownloadStorage.manifestForTest().ensureManagedLibraryManifest(context)
+        val written = ManagedDownloadStorage.fastIndexForTest().upsertCompleteFastIndexEntry(
+            context,
+            ManagedLibraryIndexEntry(
+                stableKey = "$name|netease|",
+                artifactId = name,
+                audioName = "$name.mp3",
+                audioReference = songFiles(name).first().absolutePath,
+                metadataName = null,
+                state = "FINALIZED",
+                downloadTimeMs = null,
+                updatedAtMs = SAVED_AT_MS
+            )
+        )
+        assertTrue(written.toString(), written is ManagedLibraryFastIndexMutationResult.Updated)
+    }
+
     /** 先停掉应用自己排队的保存，免得两边同时写一个文件 */
     private suspend fun saveIndex(saved: DownloadLibrarySnapshot) {
         (ManagedDownloadStorage.snapshotJobsForTest() - previousJobs).forEach { job -> job.cancelAndJoin() }
@@ -332,7 +362,11 @@ class StartupMetadataReuseTest {
         )
 
     /** 每次刚列完目录就先执行 [update]，前 [updates] 次扫描都会被它抢先 */
-    private fun scanWhile(updates: Int, update: () -> Unit): DownloadLibrarySnapshot {
+    private fun scanWhile(
+        updates: Int,
+        forceRefresh: Boolean = true,
+        update: () -> Unit
+    ): DownloadLibrarySnapshot {
         val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context)
         val directories = spy(ManagedDownloadStorage.treeDirectoriesForTest())
         var left = updates
@@ -348,7 +382,7 @@ class StartupMetadataReuseTest {
                 ManagedDownloadStorage.treeChildRegistryForTest(), directories
             ),
             snapshotIndex = ManagedDownloadSnapshotIndex
-        ).buildDownloadLibrarySnapshotBlocking(context, forceRefresh = true)
+        ).buildDownloadLibrarySnapshotBlocking(context, forceRefresh)
     }
 
     /** 列出索引分片时执行 [update] */

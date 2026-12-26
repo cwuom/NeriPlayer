@@ -141,8 +141,9 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         // 启动时放歌也会更新索引，整库扫描就作废了，只剩预览；信息文件已经读过，马上重扫一遍很快
         var retries = SUPERSEDED_SCAN_RETRIES
         while (scan.superseded && retries-- > 0) {
+            // 一定要重新列目录，否则会直接拿到抢先的那份不完整索引
             scan = rebuildDownloadLibrarySnapshotBlocking(
-                context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade
+                context, forceRefresh = true, includeMetadataLessAudioForLegacyUpgrade
             )
         }
         return scan.snapshot

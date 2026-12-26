@@ -750,6 +750,7 @@ internal class DownloadCatalogScan(
     }
 
     internal suspend fun restoreFastIndexPreview(context: Context): Boolean {
+        val rootKey = ManagedDownloadStorage.currentSnapshotRootKey(context)
         val snapshot = ManagedDownloadStorage.restoreFastIndexPreview(context) ?: return false
         val rebuildPlan = ManagedLibraryRebuilder.plan(
             snapshot = snapshot,
@@ -762,9 +763,10 @@ internal class DownloadCatalogScan(
             failureLogPrefix = "解析 Managed fast index 预览失败",
             verifySnapshotReferences = false
         ))
-        if (songs.isEmpty()) return false
+        // 整理歌曲期间换了目录，这些歌就不能再显示出来
+        if (songs.isEmpty() || rootKey != ManagedDownloadStorage.currentSnapshotRootKey(context)) return false
         catalogPublication.publishDownloadedSongs(context, songs, persistCatalog = false)
-        downloadedSongCatalog.updateRootKey(ManagedDownloadStorage.currentSnapshotRootKey(context))
+        downloadedSongCatalog.updateRootKey(rootKey)
         NPLogger.d(TAG, "从 Managed SAF fast index 恢复预览: songs=${songs.size}")
         return true
     }
