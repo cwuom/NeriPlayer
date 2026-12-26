@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.storage
 
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.core.download.storage.metadata.serialization.toJson
+import moe.ouom.neriplayer.core.download.storage.metadata.withSharedLyrics
 import moe.ouom.neriplayer.data.identity.stableKey
 
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
@@ -42,7 +43,7 @@ internal object ManagedDownloadStorageJsonCodec {
     fun downloadedAudioMetadataFromJsonObject(
         root: JSONObject
     ): DownloadedAudioMetadata {
-        return ManagedDownloadedAudioMetadataDecoder(root).decode()
+        return ManagedDownloadedAudioMetadataDecoder(root).decode().withSharedLyrics()
     }
 
     fun workingResumeMetadataToJson(

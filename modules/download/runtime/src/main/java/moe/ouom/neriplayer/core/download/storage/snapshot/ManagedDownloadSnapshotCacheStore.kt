@@ -85,6 +85,8 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     private val snapshotMutationLock = Any()
     private val snapshotPersistenceLock = Any()
+    // 索引带着整库歌词，冷启动时多个入口同时读取会把同一份文件解析好几遍
+    private val snapshotRestoreLock = Any()
     // Room 和磁盘清理必须与延迟写入串行，避免旧快照在 invalidate 后复活
     private val snapshotPersistenceIoMutex = Mutex()
 
@@ -317,30 +319,26 @@ internal class ManagedDownloadSnapshotCacheStore(
             return null
         }
         val appContext = context.applicationContext
+        return synchronized(snapshotRestoreLock) {
+            val current = snapshotCache?.takeIf { it.key == expectedKey }
+            current?.snapshot ?: restorePersistedLocked(appContext, expectedKey)
+        }
+    }
+
+    private fun restorePersistedLocked(
+        appContext: Context,
+        expectedKey: String?
+    ): DownloadLibrarySnapshot? {
         val generation = synchronized(snapshotPersistenceLock) {
             if (snapshotClearInFlight) {
                 return null
             }
             snapshotGeneration
         }
-        val roomRestored = runCatching {
-            runBlocking {
-                persistenceStoreProvider(appContext).restore(expectedKey)
-            }
-        }.getOrElse { error ->
-            NPLogger.w(
-                "ManagedDownloadStorage",
-                "读取 Room 下载索引失败，回退磁盘快照: ${error.message}",
-                error
-            )
-            null
-        }
-        val restored = roomRestored
-            ?: ManagedDownloadSnapshotDiskCache.restore(appContext, expectedKey)
-            ?: return null
+        val restored = readPersisted(appContext, expectedKey) ?: return null
         NPLogger.d(
             "ManagedDownloadStorage",
-            "恢复下载索引: source=${if (roomRestored != null) "room" else "disk"}, key=${restored.first}, " +
+            "恢复下载索引: key=${restored.first}, " +
                 "audio=${restored.second.audioEntries.size}, rootComplete=${restored.second.rootEntriesComplete}"
         )
         return synchronized(snapshotMutationLock) {
@@ -357,6 +355,25 @@ internal class ManagedDownloadSnapshotCacheStore(
                 replaceSnapshotLocked(SnapshotCache(key = restored.first, snapshot = restored.second))
                 restored.second
             }
+        }
+    }
+
+    private fun readPersisted(
+        appContext: Context,
+        expectedKey: String?
+    ): Pair<String, DownloadLibrarySnapshot>? {
+        return runCatching {
+            runBlocking {
+                persistenceStoreProvider(appContext).restore(expectedKey)
+            }
+        }.getOrElse { error ->
+            // 只有数据库标记写不进去才需要绕开它直接读文件，读不出内容时重读一遍结果不会变
+            NPLogger.w(
+                "ManagedDownloadStorage",
+                "读取下载索引失败，直接读取磁盘快照: ${error.message}",
+                error
+            )
+            ManagedDownloadSnapshotDiskCache.restore(appContext, expectedKey)
         }
     }
 

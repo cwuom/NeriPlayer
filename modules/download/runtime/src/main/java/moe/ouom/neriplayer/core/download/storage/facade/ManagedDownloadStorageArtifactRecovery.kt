@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadUnfinalizedClean
 import moe.ouom.neriplayer.core.download.pendingAudioWriteNames
 import moe.ouom.neriplayer.core.download.storage.MANAGED_DOWNLOAD_STORAGE_TAG as TAG
 import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
+import moe.ouom.neriplayer.core.download.storage.metadata.withoutLyricContents
 import moe.ouom.neriplayer.core.download.storage.operation.*
 import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
 import moe.ouom.neriplayer.core.download.storage.operation.content.*
@@ -98,7 +99,7 @@ internal class ManagedDownloadStorageArtifactRecovery(
                 .filter { entry -> ManagedDownloadTreeNaming.isMetadataName(entry.name) }
                 .mapNotNull { entry ->
                     val metadata = parseDownloadedAudioMetadata(context, entry) ?: return@mapNotNull null
-                    ManagedDownloadParsedMetadataEntry(entry, metadata)
+                    ManagedDownloadParsedMetadataEntry(entry, metadata.withoutLyricContents())
                 }
             val managedSidecarReferences = refresh.coverEntries
                 .plus(refresh.lyricEntries)
