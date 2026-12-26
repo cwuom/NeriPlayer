@@ -68,6 +68,7 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
 import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryMethods
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSourceEntry
@@ -85,8 +86,8 @@ internal enum class BigLibraryTab(@param:StringRes val labelRes: Int, val icon: 
     Server(CoreCommonR.string.server_my_music, Icons.Rounded.Dns)
 }
 
-internal fun bigLibraryTabs(youtubeEnabled: Boolean, serverEnabled: Boolean, international: Boolean): List<BigLibraryTab> {
-    val platforms = if (international) listOf(BigLibraryTab.YouTube, BigLibraryTab.Netease, BigLibraryTab.Bilibili)
+internal fun bigLibraryTabs(youtubeEnabled: Boolean, serverEnabled: Boolean, international: Boolean, localOnly: Boolean): List<BigLibraryTab> {
+    val platforms = if (localOnly) emptyList() else if (international) listOf(BigLibraryTab.YouTube, BigLibraryTab.Netease, BigLibraryTab.Bilibili)
     else listOf(BigLibraryTab.Netease, BigLibraryTab.YouTube, BigLibraryTab.Bilibili)
     return listOf(BigLibraryTab.Playlists, BigLibraryTab.Albums, BigLibraryTab.Artists, BigLibraryTab.Folders) +
         platforms.filter { it != BigLibraryTab.YouTube || youtubeEnabled } + listOfNotNull(BigLibraryTab.Server.takeIf { serverEnabled })
@@ -140,10 +141,11 @@ internal fun BigLibraryPage() {
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val serverEnabled = rememberMusicServerSearchEnabled()
+    val localOnly = rememberLocalOnlySetting()
     val mods = rememberModSources(*ModLibraryMethods).orEmpty()
     val buttons = rememberBigModButtons(ModBars.LIBRARY)
-    val tabs = remember(youtubeEnabled, serverEnabled, international, mods, buttons) {
-        bigLibraryTabs(youtubeEnabled, serverEnabled, international).map { BigLibrarySection(it.name, tab = it) } +
+    val tabs = remember(youtubeEnabled, serverEnabled, international, localOnly, mods, buttons) {
+        bigLibraryTabs(youtubeEnabled, serverEnabled, international, localOnly).map { BigLibrarySection(it.name, tab = it) } +
             bigModSections(mods, buttons)
     }
     var wanted by rememberSaveable { mutableStateOf(BigLibraryTab.Playlists.name) }

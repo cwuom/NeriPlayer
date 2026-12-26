@@ -70,4 +70,32 @@ class BigNavigatorTest {
         assertEquals(BigSection.Settings, bigSectionOf(Destinations.Settings.route))
         assertEquals(BigSection.Home, bigSectionOf(Destinations.Home.route))
     }
+
+    @Test
+    fun `playing only local music leaves the library and the settings`() {
+        navigator.select(BigSection.Settings)
+        navigator.open(album)
+        navigator.show(bigSections(localOnly = true))
+        // 正在看的那一栏还在，就不动它
+        assertEquals(album, navigator.page)
+
+        navigator.select(BigSection.Home)
+        assertEquals(BigPage.Root(BigSection.Library), navigator.page)
+        navigator.select(BigSection.Search)
+        assertEquals(BigPage.Root(BigSection.Library), navigator.page)
+
+        navigator.show(bigSections(localOnly = false))
+        assertEquals(BigSection.Home, navigator.start)
+        navigator.select(BigSection.Search)
+        assertEquals(BigSection.Search, navigator.section)
+    }
+
+    @Test
+    fun `a section that is hidden while it is open gives way to the first one`() {
+        navigator.open(album)
+        navigator.show(bigSections(localOnly = true))
+
+        assertEquals(BigPage.Root(BigSection.Library), navigator.page)
+        assertFalse(navigator.canGoBack)
+    }
 }

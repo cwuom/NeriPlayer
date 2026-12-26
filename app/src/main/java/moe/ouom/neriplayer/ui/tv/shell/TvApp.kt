@@ -47,7 +47,6 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageContent
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageEntry
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageHost
-import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigSectionOf
 import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigNavigator
@@ -191,9 +190,9 @@ private fun KeyEvent.opensPlayer(state: BigAppState, environment: BigEnvironment
 /** 返回键：先退回上一级，再回到导航栏，再回首页，最后才离开应用 */
 @Composable
 internal fun TvShellBackHandlers(navigator: BigNavigator, entry: BigPageEntry, barFocused: Boolean, toBar: () -> Boolean) {
-    BigBackHandler(enabled = !navigator.canGoBack && barFocused && navigator.section != BigSection.Home) {
+    BigBackHandler(enabled = !navigator.canGoBack && barFocused && navigator.section != navigator.start) {
         entry.stayInBar()
-        navigator.select(BigSection.Home)
+        navigator.select(navigator.start)
     }
     BigBackHandler(enabled = !navigator.canGoBack && !barFocused) {
         entry.stayInBar()

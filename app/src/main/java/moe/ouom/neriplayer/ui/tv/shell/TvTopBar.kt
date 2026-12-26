@@ -93,7 +93,7 @@ internal fun TvTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        BigSection.entries.forEach { section ->
+        navigator.sections.forEach { section ->
             val current = navigator.section == section
             TvBarItem(
                 section, current, if (current) Modifier.focusRequester(selected) else Modifier,

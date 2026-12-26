@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,9 +54,10 @@ private val TabGap = 6.dp
 /** 宽度够时图标和字排成一行，不够就叠起来，不让字被截断 */
 private val InlineTabWidth = 128.dp
 
-/** 四个大按钮平分整行；进了下一级时左边多出返回键，很多车机没有实体返回键 */
+/** 几个大按钮平分整行；进了下一级时左边多出返回键，很多车机没有实体返回键 */
 @Composable
 internal fun CarTabs(
+    sections: List<BigSection>,
     section: BigSection?,
     canGoBack: Boolean,
     requester: FocusRequester,
@@ -73,11 +75,11 @@ internal fun CarTabs(
         Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CoreCommonR.string.action_back), onBack, size = TabHeight
     )
     BoxWithConstraints(Modifier.weight(1f)) {
-        val inline = maxWidth / BigSection.entries.size >= InlineTabWidth
+        val inline = maxWidth / sections.size >= InlineTabWidth
         // 用旋钮或方向键从内容回到这一排时，先停在当前栏目上
         val entry = Modifier.focusProperties { onEnter = { if (section != null) selected.requestFocus() } }.focusGroup()
-        Row(entry.then(Modifier.slidingTab(section?.ordinal)), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
-            BigSection.entries.forEach {
+        Row(entry.then(Modifier.slidingTab(section?.let(sections::indexOf)?.takeIf { it >= 0 }, sections.size)), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
+            sections.forEach {
                 val current = it == section
                 CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f), movedByUser) { onSelect(it) }
             }
@@ -87,15 +89,16 @@ internal fun CarTabs(
 
 /** 选中的底色从上一个栏目滑到这一个；看歌词和队列时哪个都没选，底色淡掉 */
 @Composable
-private fun Modifier.slidingTab(index: Int?): Modifier {
+private fun Modifier.slidingTab(index: Int?, count: Int): Modifier {
     var last by remember { mutableIntStateOf(index ?: 0) }
     SideEffect { if (index != null) last = index }
-    val at = animateFloatAsState((index ?: last).toFloat(), NeriMotion.snappy(), label = "car_tab")
+    // 栏目多了或少了时宽度跟着变，底色直接出现在新位置，不从外面滑进来
+    val at = key(count) { animateFloatAsState((index ?: last).toFloat(), NeriMotion.snappy(), label = "car_tab") }
     val shown = animateFloatAsState(if (index != null) 1f else 0f, NeriMotion.smooth(), label = "car_tab_shown")
     val color = BigSurfaceDefaults.selected().container
     return drawBehind {
         val gap = TabGap.toPx()
-        val width = (size.width - gap * (BigSection.entries.size - 1)) / BigSection.entries.size
+        val width = (size.width - gap * (count - 1)) / count
         val outline = BigMetrics.cardShape.createOutline(Size(width, size.height), layoutDirection, this)
         val left = at.value * (width + gap)
         translate(left = if (layoutDirection == LayoutDirection.Rtl) size.width - left - width else left) {

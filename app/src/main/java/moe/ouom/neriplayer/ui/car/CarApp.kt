@@ -66,7 +66,6 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigMessages
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageContent
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageEntry
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageHost
-import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigSectionOf
 import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigNavigator
@@ -238,10 +237,11 @@ private fun CarContent(navigation: CarNavigation, entry: BigPageEntry, modifier:
     val bar = remember { FocusRequester() }
     // 看歌词和队列时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
     val pages = rememberBigPageStates()
-    BigBackHandler(enabled = !navigation.canGoBack && navigator.section != BigSection.Home) { navigator.select(BigSection.Home) }
+    BigBackHandler(enabled = !navigation.canGoBack && navigator.section != navigator.start) { navigator.select(navigator.start) }
     BigBackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {
         CarTabs(
+            sections = navigator.sections,
             section = navigator.section.takeIf { navigation.view == CarView.Pages },
             canGoBack = navigation.canGoBack,
             requester = bar,

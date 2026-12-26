@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.ui.bigscreen.library.rememberBigDeviceScan
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.labelRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.lyricSourcePreferenceDescription
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.lyricSourcePreferenceLabel
@@ -119,6 +120,9 @@ internal fun BigHomeRows() {
         onClick = { if (!scan.running) scan.start() }
     )
     BigSpecSwitch(AutoSettingsSchema.general.localLibraryAutoRefreshEnabled)
+    BigSpecSwitch(AutoSettingsSchema.general.localOnlyMode)
+    // 首页收起来以后，选它显示什么就没有意义了
+    if (rememberLocalOnlySetting()) return
     if (rememberIsInternational()) return BigInternationalHomeRows()
     with(AutoSettingsSchema.personalization) {
         BigEntrySwitch(homeCardContinue, repo.homeCardContinueFlow, repo::setHomeCardContinue)
@@ -165,7 +169,7 @@ internal fun BigInterfaceRows() {
         onSelect = changeLanguage
     )
     BigRegionRow()
-    BigSpecSwitch(AutoSettingsSchema.general.youtubeEnabled)
+    BigSpecSwitch(AutoSettingsSchema.general.youtubeEnabled, enabled = !rememberLocalOnlySetting())
     BigSpecSwitch(AutoSettingsSchema.general.exploreSearchHistoryEnabled)
 }
 

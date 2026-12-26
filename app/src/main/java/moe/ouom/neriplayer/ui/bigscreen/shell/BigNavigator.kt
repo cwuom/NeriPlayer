@@ -8,6 +8,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -21,6 +22,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 
 internal enum class BigSection(@StringRes val labelRes: Int, val icon: ImageVector) {
     Home(AppR.string.nav_home, Icons.Rounded.Home),
@@ -28,6 +30,10 @@ internal enum class BigSection(@StringRes val labelRes: Int, val icon: ImageVect
     Search(CoreCommonR.string.action_search, Icons.Rounded.Search),
     Settings(AppR.string.nav_settings, Icons.Rounded.Settings)
 }
+
+/** 只听本地音乐时和手机上一样，只留媒体库和设置 */
+internal fun bigSections(localOnly: Boolean): List<BigSection> =
+    if (localOnly) listOf(BigSection.Library, BigSection.Settings) else BigSection.entries
 
 internal sealed interface BigPage {
     val key: String
@@ -73,9 +79,16 @@ internal class BigFocusMemory {
 }
 
 @Stable
-internal class BigNavigator(sectionState: MutableState<BigSection>) {
+internal class BigNavigator(sectionState: MutableState<BigSection>, sections: List<BigSection> = BigSection.entries) {
     var section by sectionState
         private set
+
+    /** 导航栏上现在有的几栏 */
+    var sections by mutableStateOf(sections)
+        private set
+
+    /** 一直按返回最后停在的那一栏 */
+    val start: BigSection get() = sections.first()
     private val details = mutableStateListOf<BigPage>()
     private val memories = HashMap<String, BigFocusMemory>()
 
@@ -88,11 +101,19 @@ internal class BigNavigator(sectionState: MutableState<BigSection>) {
 
     fun memoryOf(page: BigPage): BigFocusMemory = memories.getOrPut(page.key, ::BigFocusMemory)
 
+    /** 要去的那一栏收起来了就去第一栏 */
     fun select(target: BigSection) {
-        if (target == section && details.isEmpty()) return
+        val shown = if (target in sections) target else start
+        if (shown == section && details.isEmpty()) return
         details.clear()
         memories.clear()
-        section = target
+        section = shown
+    }
+
+    fun show(sections: List<BigSection>) {
+        if (this.sections == sections) return
+        this.sections = sections
+        if (section !in sections) select(start)
     }
 
     fun open(target: BigPage) {
@@ -111,6 +132,9 @@ internal class BigNavigator(sectionState: MutableState<BigSection>) {
 
 @Composable
 internal fun rememberBigNavigator(): BigNavigator {
-    val section = rememberSaveable { mutableStateOf(BigSection.Home) }
-    return remember(section) { BigNavigator(section) }
+    val sections = bigSections(rememberLocalOnlySetting())
+    val section = rememberSaveable { mutableStateOf(sections.first()) }
+    val navigator = remember(section) { BigNavigator(section, sections) }
+    SideEffect { navigator.show(sections) }
+    return navigator
 }
