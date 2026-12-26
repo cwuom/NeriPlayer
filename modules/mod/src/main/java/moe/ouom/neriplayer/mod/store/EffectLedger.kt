@@ -92,7 +92,8 @@ internal class EffectLedger(
     @Synchronized
     fun forget(modId: String) {
         fun Set<String>.others() = filterNotTo(HashSet()) { it.startsWith("$modId/") }
-        change(Record(record.passed.others(), record.stopped.others(), record.trials.others()))
+        val old = record
+        change(Record(old.passed.others(), old.stopped.others(), old.trials.others()))
     }
 
     private fun change(next: Record): Boolean {

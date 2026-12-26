@@ -10,7 +10,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.page.backTargetPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.buildSettingsSearchEntries
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.destination
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsCardOf
-import moe.ouom.neriplayer.ui.settings.retiredSettingKeys
+import moe.ouom.neriplayer.ui.settings.hiddenSettingKeys
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.mockito.Mockito
@@ -44,7 +44,7 @@ class SettingsCardsTest {
     @Test
     fun everySearchResultLeadsToACardOnItsPage() {
         val lost = listOf(false, true).flatMap { international ->
-            buildSettingsSearchEntries(resources, international, unavailableKeys = retiredSettingKeys)
+            buildSettingsSearchEntries(resources, international, unavailableKeys = hiddenSettingKeys)
         }.filterNot { it.targetId.startsWith("page:") }
             .filter { settingsCardOf(it.targetId)?.page != it.page }
             .map { "${it.id} -> ${it.targetId} on ${it.page}" }
@@ -55,10 +55,10 @@ class SettingsCardsTest {
 
     @Test
     fun everyVisibleSettingHasASearchResult() {
-        val found = buildSettingsSearchEntries(resources, unavailableKeys = retiredSettingKeys)
+        val found = buildSettingsSearchEntries(resources, unavailableKeys = hiddenSettingKeys)
             .map { it.id }.toSet()
         val missing = AutoSettingsMetadata.settings
-            .filter { it.ui != SettingUiType.None && it.titleRes != 0 && it.keyName !in retiredSettingKeys }
+            .filter { it.ui != SettingUiType.None && it.titleRes != 0 && it.keyName !in hiddenSettingKeys }
             .map { "setting:${it.keyName}" }
             .filterNot { it in found }
 

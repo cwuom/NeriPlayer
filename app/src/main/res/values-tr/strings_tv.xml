@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Ses kalitesi</string>
     <string name="tv_settings_interface">Arayüz</string>
     <string name="tv_interface">Arayüz</string>
-    <string name="tv_interface_desc">Otomatik, bu cihaza uygun olanı seçer. Modlar, yedek dosyaları ve az kullanılan diğer seçenekler telefon ve tablet arayüzündedir</string>
+    <string name="tv_interface_desc">Otomatik, bu cihaza uygun olanı seçer. Mod yazma, yedek dosyaları ve az kullanılan diğer seçenekler telefon ve tablet arayüzündedir</string>
     <string name="tv_signed_in">Giriş yapıldı</string>
     <string name="tv_sign_in_scan">Giriş yap</string>
     <string name="tv_open_player">Oynatıcıyı aç</string>
@@ -40,6 +40,18 @@
     <string name="tv_interface_touch">Telefon ve tablet</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Araç</string>
+    <string name="tv_phone_entry">Telefonda doldur</string>
+    <string name="tv_phone_entry_desc">Kodu tarayın ve kumanda yerine telefonunuzda yazın</string>
+    <string name="tv_phone_entry_scan">Telefonunuzu aynı Wi-Fi ağına bağlayın ve bu kodu kamerayla tarayın. Yalnızca güvendiğiniz bir ağda kullanın</string>
+    <string name="tv_phone_entry_sent">Gönderildi. Bu sayfayı kapatabilirsiniz</string>
+    <string name="tv_phone_entry_failed">Gönderilemedi. TV’ye dönüp kodu yeniden tarayın</string>
+    <string name="tv_phone_entry_too_large">Bu dosya çok büyük. Telefon en fazla %1$d MB gönderebilir. Daha büyük dosyalar için bağlantı kullanın</string>
+    <string name="tv_on">Açık</string>
+    <string name="tv_mod_use">Bu modu kullan</string>
+    <string name="tv_mod_install">Mod yükle</string>
+    <string name="tv_mod_install_desc">Ses kaynağı betikleri ve modlar; telefonunuzdan gönderin veya bağlantıdan yükleyin</string>
+    <string name="tv_phone_file">Telefondan gönder</string>
+    <string name="tv_phone_file_desc">Kodu tarayın, ardından telefonunuzda dosya seçin veya bağlantı yapıştırın</string>
     <plurals name="tv_scan_added">
         <item quantity="one">Kitaplığına %1$d şarkı eklendi</item>
         <item quantity="other">Kitaplığına %1$d şarkı eklendi</item>

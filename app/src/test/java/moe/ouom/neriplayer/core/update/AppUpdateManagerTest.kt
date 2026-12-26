@@ -141,6 +141,46 @@ class AppUpdateManagerTest {
         assertTrue(installer.installed.isEmpty())
     }
 
+    /** 从预览通道换回正式通道以后，没下完的预览版不能再拿出来 */
+    @Test
+    fun `a download that ends after its result was discarded is not offered again`() = runTest {
+        val manager = availableManager()
+        packages.gate = CompletableDeferred()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        manager.discardResult()
+        assertTrue("the download goes on", manager.state.value is AppUpdateState.Downloading)
+
+        manager.cancelDownload()
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `a download whose result is discarded before it begins does not start`() = runTest {
+        val manager = availableManager()
+        manager.downloadAndInstall()
+        manager.discardResult()
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+        assertTrue(installer.installed.isEmpty())
+    }
+
+    @Test
+    fun `an install that stops after its result was discarded is not offered again`() = runTest {
+        val manager = availableManager()
+        packages.gate = CompletableDeferred()
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        manager.discardResult()
+        packages.gate!!.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value is AppUpdateState.Installing)
+
+        manager.onInstallStatus(AppUpdateInstallStatus.Aborted, null, null)
+        assertNull((manager.state.value as AppUpdateState.Failed).candidate)
+    }
+
     @Test
     fun `progress arriving after cancel does not revive the download`() = runTest {
         val manager = availableManager()

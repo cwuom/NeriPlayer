@@ -72,7 +72,7 @@ object AutoSettingsSchema {
     @AutoSettingsSection(
         order = 10
     )
-    object general {
+    object general : TvSettingsSection() {
         val metadata = autoSettingsSection(
             titleRes = CoreCommonR.string.settings_general,
             descriptionRes = CoreCommonR.string.settings_general_desc,

@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.trace.TraceEntry
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.startActivityOrShowUnavailable
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -121,7 +122,7 @@ private fun Context.shareText(text: String) = startActivityOrShowUnavailable(
 private fun ModTraceClearDialog(onDismiss: () -> Unit, onClear: () -> Unit) = MiuixSettingsDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(CoreCommonR.string.mod_trace_clear_title)) },
-    text = { Text(stringResource(CoreCommonR.string.mod_trace_clear_message)) },
+    text = { DialogMessage(stringResource(CoreCommonR.string.mod_trace_clear_message)) },
     confirmButton = {
         MiuixSettingsButton(onClick = {
             onClear()

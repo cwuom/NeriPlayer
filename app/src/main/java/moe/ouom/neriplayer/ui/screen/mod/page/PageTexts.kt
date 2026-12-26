@@ -47,13 +47,14 @@ import moe.ouom.neriplayer.mod.page.PageTextAlign
 import moe.ouom.neriplayer.mod.page.PageTextStyle
 import moe.ouom.neriplayer.mod.page.ParagraphKind
 import moe.ouom.neriplayer.mod.page.TextBlock
+import moe.ouom.neriplayer.ui.component.focus.readingStop
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 
 /** 一段文字。直接写在页面上时占满一行，装在别的内容块里时只占它需要的地方 */
 @Composable
 internal fun PageText(block: TextBlock, scene: PageScene, modifier: Modifier = Modifier) {
     val nested = LocalPageInset.current == 0.dp
-    val outer = if (nested) modifier else modifier.fillMaxWidth().padding(horizontal = wordInset)
+    val outer = (if (nested) modifier else modifier.fillMaxWidth().padding(horizontal = wordInset)).readingStop()
     val boxed = outer.pageBox(block.box)
     OnPageFill(block.box) {
         if (block.selectable) SelectionContainer(boxed) { PageWords(block, scene, Modifier) } else PageWords(block, scene, boxed)

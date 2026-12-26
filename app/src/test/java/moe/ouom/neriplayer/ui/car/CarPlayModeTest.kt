@@ -25,12 +25,12 @@ class CarPlayModeTest {
     }
 
     @Test
-    fun `every combination set on another screen leads to the mode that was announced`() {
+    fun `every combination set on another screen leads to the next mode`() {
         for (on in listOf(false, true)) for (mode in listOf(Player.REPEAT_MODE_OFF, Player.REPEAT_MODE_ALL, Player.REPEAT_MODE_ONE)) {
             shuffle = on
             repeat = mode
-            val announced = CarPlayMode.of(on, mode).next
-            assertEquals("shuffle=$on repeat=$mode", announced, press())
+            val next = CarPlayMode.entries[(CarPlayMode.of(on, mode).ordinal + 1) % CarPlayMode.entries.size]
+            assertEquals("shuffle=$on repeat=$mode", next, press())
         }
     }
 

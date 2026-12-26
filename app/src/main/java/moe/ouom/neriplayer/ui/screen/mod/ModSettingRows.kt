@@ -63,7 +63,7 @@ internal fun ModSettingRows(
                 change(JsonPrimitive(it))
             }
             ModSettingType.Select -> ModSelectSetting(setting, value?.content, change)
-            ModSettingType.Slider -> ModSliderSetting(setting, value?.doubleOrNull ?: setting.min, change)
+            ModSettingType.Slider -> ModSliderSetting(setting, setting.sliderValue(value), change)
             ModSettingType.Text -> ModTextSetting(setting, value?.content.orEmpty(), live, change)
             ModSettingType.Button -> ModRow(
                 setting.title, Modifier.alpha(if (running) 1f else DISABLED_ALPHA), setting.description,
@@ -131,6 +131,10 @@ private fun ModSliderSetting(setting: ModSetting, value: Double, onChange: (Json
             onValueChangeFinished = { onChange(JsonPrimitive(modSliderValue(setting, draft))) }
         )
     }
+
+/** 更新以后设置可能换了类型，存着的旧值不一定是个能用的数 */
+internal fun ModSetting.sliderValue(value: JsonPrimitive?): Double =
+    (value?.doubleOrNull?.takeIf(Double::isFinite) ?: min).coerceIn(min, max)
 
 internal fun modSliderSteps(setting: ModSetting): Int =
     if (setting.step <= 0.0) 0 else (((setting.max - setting.min) / setting.step).roundToInt() - 1).coerceIn(0, MAX_STEPS)

@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.tab.library
  */
 
 import androidx.compose.ui.graphics.Shape
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -629,7 +630,7 @@ internal fun FavoritePlaylistList(
             onDismissRequest = { showDeleteSelectedConfirm = false },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
             text = {
-                Text(
+                DialogMessage(
                     pluralStringResource(
                         AppR.plurals.library_delete_selected_confirm,
                         selection.keys.size,

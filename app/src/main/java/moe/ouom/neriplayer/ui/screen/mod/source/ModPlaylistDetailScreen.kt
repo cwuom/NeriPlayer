@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.mod.AppMods
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.mod.source.ModTarget
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
@@ -100,7 +101,7 @@ private fun ModSongRemovalDialog(title: String, count: Int, onDismiss: () -> Uni
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.mod_removal_playlist, title, count)) },
-        text = { Text(stringResource(CoreCommonR.string.mod_playlist_remove_note)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.mod_playlist_remove_note)) },
         confirmButton = {
             MiuixSettingsButton(onClick = {
                 onDismiss()

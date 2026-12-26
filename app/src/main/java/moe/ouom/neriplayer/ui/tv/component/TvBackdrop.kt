@@ -10,33 +10,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.ui.bigscreen.component.BigAmbience
 import moe.ouom.neriplayer.ui.playback.visual.nowPlayingBlurImageRequest
-
-/** 焦点停在哪张封面上，背景就换成它的颜色 */
-@Stable
-internal class TvAmbience {
-    var cover by mutableStateOf<String?>(null)
-        private set
-
-    fun show(url: String?) {
-        if (!url.isNullOrBlank()) cover = url
-    }
-}
-
-/** 车机上不换背景，所以默认没有 */
-internal val LocalTvAmbience = staticCompositionLocalOf<TvAmbience?> { null }
 
 /** 焦点快速划过去时不换，停住了才换 */
 private const val SettleMillis = 350L
@@ -49,7 +34,7 @@ internal fun tvAmbienceSupported(context: Context): Boolean =
     context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true
 
 @Composable
-internal fun TvBackdrop(ambience: TvAmbience, fallback: String?, offlineMode: Boolean, modifier: Modifier = Modifier) {
+internal fun TvBackdrop(ambience: BigAmbience, fallback: String?, offlineMode: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val background = MaterialTheme.colorScheme.background
     val wanted = ambience.cover ?: fallback

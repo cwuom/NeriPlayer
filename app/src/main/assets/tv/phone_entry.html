@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>NeriPlayer</title>
+<style>
+:root { --back: #faf8f5; --card: #fff; --text: #1d1b18; --soft: #6c675f; --line: #d8d2c8; --main: #6a5a1c; --on: #fff }
+@media (prefers-color-scheme: dark) { :root { --back: #15130f; --card: #211e19; --text: #ece7de; --soft: #a8a195; --line: #453f35; --main: #e2c65c; --on: #2a2204 } }
+* { box-sizing: border-box }
+body { margin: 0; padding: 28px 20px; background: var(--back); color: var(--text); font: 16px/1.5 system-ui, sans-serif }
+main { max-width: 460px; margin: 0 auto }
+h1 { margin: 0 0 20px; font-size: 24px; line-height: 1.3 }
+label { display: block; margin: 0 0 18px; color: var(--soft); font-size: 14px }
+input { display: block; width: 100%; margin-top: 6px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--text); font-size: 16px }
+input:focus { outline: 2px solid var(--main); outline-offset: 1px }
+button { width: 100%; padding: 14px; border: 0; border-radius: 999px; background: var(--main); color: var(--on); font-size: 17px; font-weight: 600 }
+button:disabled { opacity: .5 }
+p { margin: 18px 0 0; color: var(--soft) }
+</style>
+</head>
+<body>
+<main>
+<h1 id="title"></h1>
+<form id="form" autocomplete="off"></form>
+<p id="note" role="status"></p>
+</main>
+<script>
+'use strict'
+const page = /*PAGE*/null
+const key = Uint8Array.from((location.hash.slice(1).match(/../g) || []).map(pair => parseInt(pair, 16)))
+
+// 局域网里的网页不是 https，浏览器不给用自带的加密接口，只好自己算
+const rounds = [], start = []
+const fraction = x => (x - Math.floor(x)) * 4294967296 | 0
+for (let n = 2; rounds.length < 64; n++) {
+  let prime = true
+  for (let d = 2; d * d <= n; d++) if (n % d === 0) prime = false
+  if (!prime) continue
+  if (start.length < 8) start.push(fraction(Math.pow(n, 1 / 2)))
+  rounds.push(fraction(Math.pow(n, 1 / 3)))
+}
+
+function sha256(bytes) {
+  const data = new Uint8Array(((bytes.length + 8 >> 6) + 1) * 64)
+  data.set(bytes)
+  data[bytes.length] = 128
+  const view = new DataView(data.buffer)
+  view.setUint32(data.length - 4, bytes.length * 8)
+  const state = start.slice(), word = new Int32Array(64)
+  const turn = (x, n) => x >>> n | x << 32 - n
+  for (let block = 0; block < data.length; block += 64) {
+    for (let i = 0; i < 16; i++) word[i] = view.getInt32(block + i * 4)
+    for (let i = 16; i < 64; i++) {
+      const a = word[i - 15], b = word[i - 2]
+      word[i] = word[i - 16] + (turn(a, 7) ^ turn(a, 18) ^ a >>> 3) + word[i - 7] + (turn(b, 17) ^ turn(b, 19) ^ b >>> 10) | 0
+    }
+    let [a, b, c, d, e, f, g, h] = state
+    for (let i = 0; i < 64; i++) {
+      const one = h + (turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)) + (e & f ^ ~e & g) + rounds[i] + word[i] | 0
+      const two = (turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)) + (a & b ^ a & c ^ b & c) | 0
+      h = g; g = f; f = e; e = d + one | 0; d = c; c = b; b = a; a = one + two | 0
+    }
+    ;[a, b, c, d, e, f, g, h].forEach((value, i) => { state[i] = state[i] + value | 0 })
+  }
+  const out = new DataView(new ArrayBuffer(32))
+  state.forEach((value, i) => out.setInt32(i * 4, value))
+  return new Uint8Array(out.buffer)
+}
+
+function join(...parts) {
+  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.length
+  }
+  return all
+}
+const text = value => new TextEncoder().encode(value)
+
+function hmac(secret, message) {
+  const block = new Uint8Array(64)
+  block.set(secret)
+  return sha256(join(block.map(x => x ^ 0x5c), sha256(join(block.map(x => x ^ 0x36), message))))
+}
+
+// 几兆的文件要算好几秒，一段段来，网页才不会像死了一样
+const pause = () => new Promise(done => setTimeout(done))
+async function seal(message, secret, nonce) {
+  const cipherKey = hmac(secret, text('cipher'))
+  const body = Uint8Array.from(message)
+  for (let block = 0; block * 32 < body.length; block++) {
+    if (block % 4096 === 4095) await pause()
+    const stream = hmac(cipherKey, join(nonce, [block >>> 24, block >>> 16 & 255, block >>> 8 & 255, block & 255]))
+    for (let i = 0; i < 32 && block * 32 + i < body.length; i++) body[block * 32 + i] ^= stream[i]
+  }
+  return join(nonce, body, hmac(hmac(secret, text('check')), join(nonce, body)))
+}
+
+// 文字在前，文件在后，最前面 4 个字节是文字有多长
+function pack(values, file) {
+  const words = text(JSON.stringify(values)), size = new Uint8Array(4)
+  new DataView(size.buffer).setUint32(0, words.length)
+  return join(size, words, file)
+}
+
+const read = file => new Promise((done, failed) => {
+  const reader = new FileReader()
+  reader.onload = () => done(new Uint8Array(reader.result))
+  reader.onerror = () => failed(reader.error)
+  reader.readAsArrayBuffer(file)
+})
+
+function show() {
+  const form = document.getElementById('form'), note = document.getElementById('note')
+  document.documentElement.lang = page.language
+  document.documentElement.dir = 'auto'
+  document.getElementById('title').textContent = page.title
+  const add = (title, looks) => {
+    const label = document.createElement('label'), input = Object.assign(document.createElement('input'), looks)
+    label.textContent = title
+    input.autocapitalize = 'off'
+    input.spellcheck = false
+    label.append(input)
+    form.append(label)
+    return input
+  }
+  const picker = page.file ? add(page.file.label, { type: 'file' }) : null
+  const inputs = page.fields.map(field => add(field.label, {
+    name: field.key, type: field.secret ? 'password' : 'text', placeholder: field.hint, required: field.required
+  }))
+  const button = document.createElement('button')
+  button.textContent = page.send
+  form.append(button)
+  form.onsubmit = async event => {
+    event.preventDefault()
+    const file = picker && picker.files[0]
+    if (picker && !file && inputs.every(input => !input.value.trim())) return picker.click()
+    if (file && (!file.size || file.size > page.file.max)) {
+      note.textContent = file.size ? page.file.tooLarge : page.file.empty
+      return
+    }
+    // 内容已经取走了，发送途中再改也送不过去，先锁住
+    const lock = locked => form.querySelectorAll('input, button').forEach(item => { item.disabled = locked })
+    lock(true)
+    note.textContent = ''
+    const values = Object.fromEntries(inputs.map(input => [input.name, input.type === 'password' ? input.value : input.value.trim()]))
+    const nonce = crypto.getRandomValues(new Uint8Array(16))
+    try {
+      const answer = await fetch('/', { method: 'POST', body: await seal(pack(values, file ? await read(file) : []), key, nonce) })
+      if (!answer.ok) throw new Error(String(answer.status))
+      form.remove()
+      note.textContent = page.sent
+    } catch (_) {
+      note.textContent = page.failed
+      lock(false)
+    }
+  }
+}
+if (typeof document !== 'undefined') show()
+</script>
+</body>
+</html>

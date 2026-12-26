@@ -145,4 +145,17 @@ class BlockLogicTest {
         assertEquals(TextDecoration.combine(listOf(TextDecoration.Underline, TextDecoration.LineThrough)), all.textDecoration)
         assertEquals(scheme.primary, spanLook(PageSpan("a"), scheme, linked = true).color)
     }
+
+    /** 遥控器滑不了一行，滑出来的两件事进三个点里；已经在里面的不重复，没有动作的不放 */
+    @Test
+    fun whatASwipeDoesMovesIntoTheMenuForARemote() {
+        fun button(title: String, run: Long? = 1L) = ModPageButton(title, action = run?.let { ModPageAction(run = it) })
+        val row = PageRow("1", "Song", menu = listOf(button("Share")), swipe = PageSwipe(start = button("Like"), end = button("Remove")))
+        val shown = row.withSwipeInMenu()
+        assertNull(shown.swipe)
+        assertEquals(listOf("Share", "Like", "Remove"), shown.menu.map { it.title })
+        val repeated = row.copy(swipe = PageSwipe(start = button("Share"), end = button("Nothing", run = null)))
+        assertEquals(listOf("Share"), repeated.withSwipeInMenu().menu.map { it.title })
+        assertEquals(row.copy(swipe = null), row.copy(swipe = null).withSwipeInMenu())
+    }
 }

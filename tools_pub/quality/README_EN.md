@@ -162,6 +162,7 @@ Entry point: `module_boundaries.py`, which runs without the Android SDK.
 - `:model` cannot depend on project implementations
 - Libraries cannot depend on `app`, and protected production packages cannot move back into `app`
 - Library production files stay under 2000 lines
+- TV (`ui/tv`) and car (`ui/car`) never refer to each other. What they share lives in `ui/bigscreen`, and only `ui/AppBigScreenHost.kt` knows both
 - Library production directories and `APP_FAMILIES` directories allow at most 16 direct Kotlin/Java files
 
 ### Bytecode domain dependencies

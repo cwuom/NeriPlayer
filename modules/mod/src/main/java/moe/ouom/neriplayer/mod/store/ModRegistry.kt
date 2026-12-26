@@ -50,8 +50,35 @@ internal class ModRegistry(
 
     fun find(id: String): InstalledMod? = state.value.firstOrNull { it.id == id }
 
-    fun put(mod: InstalledMod) = edit { mods ->
-        if (mods.any { it.id == mod.id }) mods.map { if (it.id == mod.id) mod else it } else mods + mod
+    fun put(mod: InstalledMod) {
+        replace(mod.id) { mod }
+    }
+
+    /** 照着现在的那一份写一份新的，中间插不进别的改动。返回换下来的那一份 */
+    fun replace(id: String, successor: (InstalledMod?) -> InstalledMod): InstalledMod? {
+        var previous: InstalledMod? = null
+        edit { mods ->
+            val old = mods.firstOrNull { it.id == id }.also { previous = it }
+            val mod = successor(old)
+            if (old == null) mods + mod else mods.map { if (it.id == id) mod else it }
+        }
+        return previous
+    }
+
+    /** [written] 没能写进磁盘，换回 [previous]。写的这会儿用户收回的权限、拨过的开关照样算数 */
+    fun takeBack(written: InstalledMod, previous: InstalledMod?) {
+        if (previous == null) return remove(written.id)
+        change(written.id) { now ->
+            previous.copy(
+                enabled = now.enabled,
+                activatedAt = now.activatedAt,
+                grants = previous.grants - (written.grants - now.grants),
+                assisted = if (now.assisted == written.assisted) previous.assisted else now.assisted,
+                synced = now.synced,
+                lxMode = now.lxMode,
+                quality = now.quality
+            )
+        }
     }
 
     fun change(id: String, transform: (InstalledMod) -> InstalledMod) = edit { mods ->

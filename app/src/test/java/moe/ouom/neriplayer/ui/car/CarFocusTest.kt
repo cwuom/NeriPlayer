@@ -29,11 +29,11 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import moe.ouom.neriplayer.ui.tv.component.TvButton
-import moe.ouom.neriplayer.ui.tv.shell.TvNavigator
-import moe.ouom.neriplayer.ui.tv.shell.TvPageEntry
-import moe.ouom.neriplayer.ui.tv.shell.TvPageHost
-import moe.ouom.neriplayer.ui.tv.shell.TvSection
+import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageEntry
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageHost
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -55,20 +55,20 @@ class CarFocusTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             input = LocalInputModeManager.current
-            val entry = remember { TvPageEntry() }
+            val entry = remember { BigPageEntry() }
             val bar = remember { FocusRequester() }
             val play = remember { FocusRequester() }
-            val navigator = remember { TvNavigator(mutableStateOf(TvSection.Home)) }
+            val navigator = remember { BigNavigator(mutableStateOf(BigSection.Home)) }
             val content = remember { FocusRequester() }
             Row(Modifier.contentFirst(content).fillMaxSize()) {
                 Column(Modifier.onFocusChanged { entry.outside = it.hasFocus }.playFirst(play)) {
-                    TvButton("Progress", {}, modifier = Modifier.testTag("progress"))
-                    TvButton("Play", {}, modifier = Modifier.testTag("play").focusRequester(play))
+                    BigButton("Progress", {}, modifier = Modifier.testTag("progress"))
+                    BigButton("Play", {}, modifier = Modifier.testTag("play").focusRequester(play))
                 }
-                TvPageHost(navigator, bar, entry, 0, { false }, Modifier.weight(1f).focusRequester(content).onPreviewKeyEvent(entry::onKey)) {
+                BigPageHost(navigator, bar, entry, 0, { false }, Modifier.weight(1f).focusRequester(content).onPreviewKeyEvent(entry::onKey)) {
                     Row {
-                        if (retryShown) TvButton("Retry", {}, modifier = Modifier.testTag("retry"))
-                        TvButton("Album", {}, modifier = Modifier.testTag("album"))
+                        if (retryShown) BigButton("Retry", {}, modifier = Modifier.testTag("retry"))
+                        BigButton("Album", {}, modifier = Modifier.testTag("album"))
                     }
                 }
             }

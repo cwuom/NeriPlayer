@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Qualità audio</string>
     <string name="tv_settings_interface">Interfaccia</string>
     <string name="tv_interface">Interfaccia</string>
-    <string name="tv_interface_desc">Automatico sceglie quella adatta a questo dispositivo. Mod, file di backup e altre opzioni usate di rado sono nell’interfaccia per telefono e tablet</string>
+    <string name="tv_interface_desc">Automatico sceglie quella adatta a questo dispositivo. Scrittura di mod, file di backup e altre opzioni usate di rado sono nell’interfaccia per telefono e tablet</string>
     <string name="tv_signed_in">Accesso effettuato</string>
     <string name="tv_sign_in_scan">Accedi</string>
     <string name="tv_open_player">Apri lettore</string>
@@ -40,6 +40,18 @@
     <string name="tv_interface_touch">Telefono e tablet</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Auto</string>
+    <string name="tv_phone_entry">Compila dal telefono</string>
+    <string name="tv_phone_entry_desc">Scansiona un codice e scrivi sul telefono invece di usare il telecomando</string>
+    <string name="tv_phone_entry_scan">Collega il telefono alla stessa rete Wi-Fi e scansiona questo codice con la fotocamera. Usalo solo su una rete fidata</string>
+    <string name="tv_phone_entry_sent">Inviato. Ora puoi chiudere questa pagina</string>
+    <string name="tv_phone_entry_failed">Invio non riuscito. Torna alla TV e scansiona di nuovo il codice</string>
+    <string name="tv_phone_entry_too_large">Questo file è troppo grande. Il telefono può inviare fino a %1$d MB. Usa un link per i file più grandi</string>
+    <string name="tv_on">Attivo</string>
+    <string name="tv_mod_use">Usa questa mod</string>
+    <string name="tv_mod_install">Installa una mod</string>
+    <string name="tv_mod_install_desc">Script di sorgenti audio e mod, inviati dal telefono o caricati da un link</string>
+    <string name="tv_phone_file">Invia dal telefono</string>
+    <string name="tv_phone_file_desc">Scansiona un codice, poi scegli un file o incolla un link sul telefono</string>
     <plurals name="tv_scan_added">
         <item quantity="one">%1$d brano aggiunto alla libreria</item>
         <item quantity="many">%1$d di brani aggiunti alla libreria</item>

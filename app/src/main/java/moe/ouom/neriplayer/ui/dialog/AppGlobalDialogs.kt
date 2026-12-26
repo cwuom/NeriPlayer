@@ -100,7 +100,7 @@ internal fun MobileDataDownloadInterruptionDialog(
         onDismissRequest = onWaitWifi,
         title = { Text(stringResource(CoreCommonR.string.mobile_data_download_interruption_title)) },
         text = {
-            Text(
+            DialogMessage(
                 pluralStringResource(
                     AppR.plurals.mobile_data_download_interruption_message,
                     request.taskCount,

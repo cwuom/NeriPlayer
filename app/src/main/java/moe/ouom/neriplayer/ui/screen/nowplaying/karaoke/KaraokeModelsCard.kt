@@ -357,7 +357,7 @@ internal fun KaraokeDownloadProgress(progress: KaraokeInstallState.Downloading, 
 }
 
 @Composable
-private fun karaokeProgressText(progress: KaraokeInstallState.Downloading): String {
+internal fun karaokeProgressText(progress: KaraokeInstallState.Downloading): String {
     if (progress.totalBytes <= 0L) return stringResource(CoreCommonR.string.karaoke_downloading_connecting)
     val text = when (progress.stage) {
         KaraokeDownloadStage.RUNTIME -> CoreCommonR.string.karaoke_downloading_runtime

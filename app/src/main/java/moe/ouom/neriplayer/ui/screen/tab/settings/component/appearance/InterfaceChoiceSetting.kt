@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ListItem
@@ -27,7 +28,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickabl
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
-import moe.ouom.neriplayer.ui.tv.settings.labelRes
 import moe.ouom.neriplayer.util.platform.DeviceInterface
 import moe.ouom.neriplayer.util.platform.InterfaceChoice
 import moe.ouom.neriplayer.util.platform.isTelevision
@@ -76,3 +76,11 @@ internal fun InterfaceChoiceSetting() {
         }
     )
 }
+
+internal val InterfaceChoice.labelRes: Int
+    @StringRes get() = when (this) {
+        InterfaceChoice.Auto -> AppR.string.playlist_import_order_auto
+        InterfaceChoice.Touch -> AppR.string.tv_interface_touch
+        InterfaceChoice.Tv -> AppR.string.tv_interface_tv
+        InterfaceChoice.Car -> AppR.string.tv_interface_car
+    }

@@ -182,7 +182,8 @@ import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
 import moe.ouom.neriplayer.ui.util.ProvideLaidOutWindowInfo
 import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.onboarding.StartupOnboardingScreen
-import moe.ouom.neriplayer.ui.tv.welcome.TvWelcomePage
+import moe.ouom.neriplayer.ui.AppBigScreenCanvas
+import moe.ouom.neriplayer.ui.bigscreen.welcome.BigWelcomePage
 import moe.ouom.neriplayer.ui.screen.safemode.SafeModeScreen
 import moe.ouom.neriplayer.ui.screen.safemode.safeModeReason
 import moe.ouom.neriplayer.ui.sync.upgrade.StartupSyncUpgradePrompt
@@ -955,7 +956,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         }
         val appInterface = rememberAppInterface()
         if (appInterface != AppInterface.Touch) {
-            TvWelcomePage(appInterface == AppInterface.Car, disclaimerAccepted, acceptDisclaimer, onLanguageChanged)
+            BigWelcomePage(disclaimerAccepted, acceptDisclaimer, onLanguageChanged) { AppBigScreenCanvas(appInterface.isCar, it) }
             return
         }
         StartupOnboardingScreen(

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -49,6 +50,14 @@ private val FocusedLyricMaskSafePadding = 24.dp
 // 歌词组件在普通逐行文本的上下各留 12dp
 private val AdvancedLyricLinePadding = 12.dp
 
+/** 不是正在唱的行有多亮，逐词歌词里还没唱到的字再打几折 */
+@Immutable
+class LyricBrightness(val inactiveLine: Float, val unsungWord: Float, val inactiveUnsungWord: Float = unsungWord) {
+    companion object {
+        val Default = LyricBrightness(inactiveLine = 0.28f, unsungWord = 0.2f)
+    }
+}
+
 @Composable
 fun AdvancedLyricsView(
     lyrics: List<LyricEntry>,
@@ -78,6 +87,7 @@ fun AdvancedLyricsView(
     topFadeLength: Dp = 112.dp,
     bottomFadeLength: Dp = 196.dp,
     bottomContentInset: Dp = 0.dp,
+    brightness: LyricBrightness = LyricBrightness.Default,
     onLyricLongClick: ((LyricEntry) -> Unit)? = null,
     onSeekTo: (Long) -> Unit = {}
 ) {
@@ -209,7 +219,9 @@ fun AdvancedLyricsView(
                 focusedLineScale = 1.015f,
                 unfocusedLineScale = 0.965f,
                 activeLineAlpha = 1f,
-                inactiveLineAlpha = 0.28f,
+                inactiveLineAlpha = brightness.inactiveLine,
+                unsungWordAlpha = brightness.unsungWord,
+                inactiveUnsungWordAlpha = brightness.inactiveUnsungWord,
                 blendMode = resolveAdvancedLyricsBlendMode(useAdditiveBlend)
             )
         }

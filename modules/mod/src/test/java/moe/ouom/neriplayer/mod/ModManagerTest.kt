@@ -214,6 +214,25 @@ class ModManagerTest {
         assertEquals("the script on disk still matches", "old", who(harness.create()))
     }
 
+    @Test
+    fun updateThatCannotBeSavedDoesNotSwitchAStoppedEffectOnAgain() = runBlocking {
+        val snow = "neri.ui.effect('snow', { shader: '%s' })"
+        harness.install(neri(snow.format("s"), "permission ui.effect"))
+        harness.waitFor("the effect") { manager.appearance.value.layers.isNotEmpty() }
+        manager.stopEffect(manager.appearance.value.layers.single(), "slow")
+        harness.waitFor("the effect to stop") { manager.appearance.value.layers.isEmpty() }
+        val index = folder.root.resolve("index.json")
+        harness.waitFor("the index on disk") { index.exists() }
+        assertTrue(index.delete() && index.resolve("blocked").mkdirs())
+        assertThrows(IOException::class.java) { runBlocking { harness.install(neri(snow.format("t"), "permission ui.effect")) } }
+        assertTrue(manager.appearance.value.layers.isEmpty())
+        // 这时退出应用，下次打开也不能又动起来
+        assertTrue("$ID/snow" in folder.root.resolve("effects.json").readText())
+        index.deleteRecursively()
+        harness.install(neri(snow.format("t"), "permission ui.effect"))
+        harness.waitFor("the new version's effect") { manager.appearance.value.layers.isNotEmpty() }
+    }
+
     /** 空间满了时自带模组同步不了，已经装好的还要能用，也不能让等着它们的页面一直等 */
     @Test
     fun modsStillWorkWhenTheBundledOnesCannotBeSynced() = runBlocking {
@@ -294,6 +313,29 @@ class ModManagerTest {
         manager.setGranted(ID, ModPermission.Storage, false)
         val updated = manager.install(preview, preview.manifest.requestedPermissions)
         assertFalse(updated.isGranted(ModPermission.Storage))
+        assertTrue(updated.isGranted(ModPermission.Menu))
+    }
+
+    /** 新版还要了别的权限、要重新确认时也一样 */
+    @Test
+    fun permissionTakenBackStaysBackEvenWhenTheUpdateAsksForMore() = runBlocking {
+        harness.install(neri("", "permission storage"))
+        val preview = manager.inspect(neri("//2", "permission storage", "permission ui.menu"))
+        assertTrue(preview.needsConsent)
+        manager.setGranted(ID, ModPermission.Storage, false)
+        val updated = manager.install(preview, preview.manifest.requestedPermissions)
+        assertFalse(updated.isGranted(ModPermission.Storage))
+        assertTrue("the new one was agreed to", updated.isGranted(ModPermission.Menu))
+    }
+
+    /** 权限以前收回过，更新时自己又勾上了，新版第一次运行就要能用 */
+    @Test
+    fun permissionTickedDuringAnUpdateWorksFromTheFirstRun() = runBlocking {
+        harness.install(neri("", "permission storage", "permission ui.menu"))
+        manager.setGranted(ID, ModPermission.Storage, false)
+        val preview = manager.inspect(neri("//2", "permission storage", "permission ui.menu"))
+        val updated = manager.install(preview, preview.manifest.requestedPermissions, ticked = setOf(ModPermission.Storage))
+        assertTrue(updated.isGranted(ModPermission.Storage))
         assertTrue(updated.isGranted(ModPermission.Menu))
     }
 

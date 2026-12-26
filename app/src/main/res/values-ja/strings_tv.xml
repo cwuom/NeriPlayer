@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">音質</string>
     <string name="tv_settings_interface">画面</string>
     <string name="tv_interface">画面の種類</string>
-    <string name="tv_interface_desc">自動ではこの端末に合うものを選びます。モジュールやバックアップファイルなど、あまり使わない機能はスマホとタブレットの画面にあります</string>
+    <string name="tv_interface_desc">自動ではこの端末に合うものを選びます。モジュールの作成やバックアップファイルなど、あまり使わない機能はスマホとタブレットの画面にあります</string>
     <string name="tv_signed_in">ログイン済み</string>
     <string name="tv_sign_in_scan">ログイン</string>
     <string name="tv_open_player">プレーヤーを開く</string>
@@ -40,6 +40,18 @@
     <string name="tv_interface_touch">スマホとタブレット</string>
     <string name="tv_interface_tv">テレビ</string>
     <string name="tv_interface_car">車載</string>
+    <string name="tv_phone_entry">スマートフォンで入力</string>
+    <string name="tv_phone_entry_desc">コードを読み取ってスマートフォンで入力できます。リモコンで文字を打つ必要はありません</string>
+    <string name="tv_phone_entry_scan">スマートフォンを同じ Wi-Fi につなぎ、カメラでこのコードを読み取ってください。信頼できるネットワークでのみ使ってください</string>
+    <string name="tv_phone_entry_sent">送信しました。このページは閉じてかまいません</string>
+    <string name="tv_phone_entry_failed">送信できませんでした。テレビに戻ってもう一度コードを読み取ってください</string>
+    <string name="tv_phone_entry_too_large">ファイルが大きすぎます。スマートフォンから送れるのは %1$d MB までです。それより大きい場合はリンクを使ってください</string>
+    <string name="tv_on">オン</string>
+    <string name="tv_mod_use">このモジュールを使う</string>
+    <string name="tv_mod_install">モジュールをインストール</string>
+    <string name="tv_mod_install_desc">音源スクリプトやモジュールをスマートフォンから送るか、リンクから読み込みます</string>
+    <string name="tv_phone_file">スマートフォンから送る</string>
+    <string name="tv_phone_file_desc">コードを読み取り、スマートフォンでファイルを選ぶかリンクを貼り付けます</string>
     <plurals name="tv_scan_added">
         <item quantity="other">%1$d曲をライブラリに追加しました</item>
     </plurals>

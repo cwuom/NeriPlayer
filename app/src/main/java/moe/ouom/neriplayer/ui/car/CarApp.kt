@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.car
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -44,29 +43,35 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.AppNowPlayingState
 import moe.ouom.neriplayer.ui.AppPlaybackActions
 import moe.ouom.neriplayer.ui.NowPlayingPresentationEffects
+import moe.ouom.neriplayer.ui.bigscreen.component.BigBackHandler
+import moe.ouom.neriplayer.ui.bigscreen.component.BigKeySoundHost
+import moe.ouom.neriplayer.ui.bigscreen.component.BigKeyboardHost
+import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelHost
+import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSteadyFrame
+import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
+import moe.ouom.neriplayer.ui.bigscreen.component.bigAppear
+import moe.ouom.neriplayer.ui.bigscreen.component.rememberMoved
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPages
+import moe.ouom.neriplayer.ui.bigscreen.player.BigPlayerLyrics
+import moe.ouom.neriplayer.ui.bigscreen.player.BigQueuePanel
+import moe.ouom.neriplayer.ui.bigscreen.player.rememberBigLyrics
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigMessages
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageContent
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageEntry
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageHost
+import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
+import moe.ouom.neriplayer.ui.bigscreen.shell.bigSectionOf
+import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigNavigator
+import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigPageStates
 import moe.ouom.neriplayer.ui.component.common.rememberPredictiveDismissState
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
-import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
-import moe.ouom.neriplayer.ui.tv.component.TvKeyboardHost
-import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
-import moe.ouom.neriplayer.ui.tv.component.TvPanelState
-import moe.ouom.neriplayer.ui.tv.component.TvSteadyFrame
-import moe.ouom.neriplayer.ui.tv.player.TvPlayerLyrics
-import moe.ouom.neriplayer.ui.tv.player.TvQueuePanel
-import moe.ouom.neriplayer.ui.tv.shell.LocalTv
-import moe.ouom.neriplayer.ui.tv.shell.TvAppState
-import moe.ouom.neriplayer.ui.tv.shell.TvEnvironment
-import moe.ouom.neriplayer.ui.tv.shell.TvMessages
-import moe.ouom.neriplayer.ui.tv.shell.TvPageContent
-import moe.ouom.neriplayer.ui.tv.shell.TvPageEntry
-import moe.ouom.neriplayer.ui.tv.shell.TvPageHost
-import moe.ouom.neriplayer.ui.tv.shell.TvSection
-import moe.ouom.neriplayer.ui.tv.shell.rememberTvNavigator
-import moe.ouom.neriplayer.ui.tv.shell.rememberTvPageStates
-import moe.ouom.neriplayer.ui.tv.shell.tvSectionOf
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 内容区现在放什么；播放器一直在旁边，不会被盖住 */
@@ -80,22 +85,22 @@ internal enum class CarView { Pages, Lyrics, Queue }
  */
 @Composable
 internal fun CarApp(
-    state: TvAppState,
+    state: BigAppState,
     shortcuts: @Composable (navigate: (String) -> Unit) -> Unit,
     dialogs: @Composable () -> Unit
 ) = CarCanvas { wide ->
     val context = LocalContext.current
     val scope = rememberStorageSafeScope()
-    val navigator = rememberTvNavigator()
-    val panels = remember { TvPanelState() }
+    val navigator = rememberBigNavigator()
+    val panels = remember { BigPanelState() }
     var view by rememberSaveable { mutableStateOf(CarView.Pages) }
     val playback = rememberQuietPlayback(state.playback)
-    val environment = remember(context, playback) { TvEnvironment(context, scope, navigator, panels, playback) { view = CarView.Lyrics } }
+    val environment = remember(context, playback) { BigEnvironment(context, scope, navigator, panels, playback) { view = CarView.Lyrics } }
     SideEffect { environment.offlineMode = state.offlineMode }
     shortcuts { route ->
         panels.close()
         view = CarView.Pages
-        navigator.select(tvSectionOf(route))
+        navigator.select(bigSectionOf(route))
     }
     // 从通知或桌面快捷方式要求打开播放页时换成歌词
     LaunchedEffect(state.nowPlaying.show) {
@@ -104,6 +109,7 @@ internal fun CarApp(
         view = CarView.Lyrics
         state.nowPlaying.show = false
     }
+    BigModPages(environment) { view = CarView.Pages }
     NowPlayingPresentationEffects(
         nowPlayingShown = { view == CarView.Lyrics },
         lifecycleResumed = state.lifecycleResumed,
@@ -111,13 +117,13 @@ internal fun CarApp(
         keepScreenOn = state.keepScreenOn
     )
     CompositionLocalProvider(
-        LocalTv provides environment,
+        LocalBigScreen provides environment,
         LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }
     ) {
-        TvPanelHost(panels, Modifier.fillMaxSize()) {
+        BigPanelHost(panels, Modifier.fillMaxSize()) {
             CarShell(state, environment, view, onView = { view = it }, wide = wide)
         }
-        TvMessages()
+        BigMessages()
         dialogs()
     }
 }
@@ -143,23 +149,23 @@ private fun rememberQuietPlayback(playback: AppPlaybackActions): AppPlaybackActi
 
 /** 让开系统栏和屏幕缺口，再按剩下的大小决定按钮和字多大 */
 @Composable
-internal fun CarCanvas(content: @Composable BoxScope.(wide: Boolean) -> Unit) = TvKeyboardHost {
+internal fun CarCanvas(content: @Composable BoxScope.(wide: Boolean) -> Unit) = BigKeyboardHost {
     val base = LocalDensity.current
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        TvSteadyFrame(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { size ->
+        BigSteadyFrame(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout))) { size ->
             CompositionLocalProvider(
                 LocalDensity provides remember(size, base) { carDensity(size.width, size.height, base) },
-                LocalTvSpace provides CarSpace,
+                LocalBigSpace provides CarSpace,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground
             ) {
-                Box(Modifier.fillMaxSize()) { content(isWideCarScreen(size.width, size.height)) }
+                BigKeySoundHost { Box(Modifier.fillMaxSize()) { content(isWideCarScreen(size.width, size.height)) } }
             }
         }
     }
 }
 
 @Stable
-private class CarNavigation(val state: TvAppState, val environment: TvEnvironment, val view: CarView, val onView: (CarView) -> Unit) {
+private class CarNavigation(val state: BigAppState, val environment: BigEnvironment, val view: CarView, val onView: (CarView) -> Unit) {
     val canGoBack: Boolean get() = view != CarView.Pages || environment.navigator.canGoBack
 
     fun back() {
@@ -170,20 +176,30 @@ private class CarNavigation(val state: TvAppState, val environment: TvEnvironmen
 }
 
 @Composable
-private fun CarShell(state: TvAppState, environment: TvEnvironment, view: CarView, onView: (CarView) -> Unit, wide: Boolean) {
+private fun CarShell(state: BigAppState, environment: BigEnvironment, view: CarView, onView: (CarView) -> Unit, wide: Boolean) {
     val navigation = CarNavigation(state, environment, view, onView)
     val content = remember { FocusRequester() }
-    val entry = remember { TvPageEntry() }
-    val player = Modifier.onFocusChanged { entry.outside = it.hasFocus }
+    val entry = remember { BigPageEntry() }
+    CarFrame(wide, content, page = { CarContent(navigation, entry, it) }) { modifier ->
+        val player = modifier.onFocusChanged { entry.outside = it.hasFocus }
+        if (wide) CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth()))
+        else CarPlayerBar(navigation.playerActions(), player.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+    }
+}
+
+/** 屏幕宽时播放器在左边，窄时在下面。转屏换排法时页面整个搬过去，搜索词、分类、看到哪和填了一半的内容都还在 */
+@Composable
+internal fun CarFrame(wide: Boolean, content: FocusRequester, page: @Composable (Modifier) -> Unit, player: @Composable (Modifier) -> Unit) {
+    val moved = rememberMoved<Modifier> { page(it.focusRequester(content).focusGroup()) }
     if (wide) {
         Row(Modifier.contentFirst(content).fillMaxSize().padding(start = 12.dp, top = 8.dp, bottom = 10.dp)) {
-            CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth()))
-            CarContent(navigation, entry, Modifier.weight(1f).fillMaxHeight().focusRequester(content).focusGroup())
+            player(Modifier)
+            moved(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(Modifier.contentFirst(content).fillMaxSize().padding(top = 8.dp)) {
-            CarContent(navigation, entry, Modifier.weight(1f).fillMaxWidth().focusRequester(content).focusGroup())
-            CarPlayerBar(navigation.playerActions(), player.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+            moved(Modifier.weight(1f).fillMaxWidth())
+            player(Modifier)
         }
     }
 }
@@ -206,18 +222,26 @@ private fun carPlayerWidth(): Dp {
     return with(LocalDensity.current) { (window.width * 0.36f).toDp() }.coerceIn(236.dp, 340.dp)
 }
 
+private val ViewShift = 36.dp
+
 @Composable
-private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: Modifier) {
+private fun CarLyrics(song: SongItem?, modifier: Modifier) =
+    BigPlayerLyrics(rememberBigLyrics(song), LyricSizeSp, modifier.padding(horizontal = 24.dp))
+
+private const val LyricSizeSp = 30f
+
+@Composable
+private fun CarContent(navigation: CarNavigation, entry: BigPageEntry, modifier: Modifier) {
     val environment = navigation.environment
     val navigator = environment.navigator
     val bar = remember { FocusRequester() }
-    var barFocused by remember { mutableStateOf(false) }
     // 看歌词和队列时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
-    val pages = rememberTvPageStates()
-    BackHandler(enabled = !navigation.canGoBack && navigator.section != TvSection.Home) { navigator.select(TvSection.Home) }
-    BackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
+    val pages = rememberBigPageStates()
+    BigBackHandler(enabled = !navigation.canGoBack && navigator.section != navigator.start) { navigator.select(navigator.start) }
+    BigBackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {
         CarTabs(
+            sections = navigator.sections,
             section = navigator.section.takeIf { navigation.view == CarView.Pages },
             canGoBack = navigation.canGoBack,
             requester = bar,
@@ -226,18 +250,19 @@ private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: 
                 navigation.onView(CarView.Pages)
                 navigator.select(it)
             },
-            modifier = Modifier.onFocusChanged {
-                barFocused = it.hasFocus
-                entry.barFocused = it.hasFocus
-            }
+            movedByUser = entry::barByUser,
+            modifier = Modifier.onFocusChanged { entry.onBarFocus(it.hasFocus) }
         )
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
             when (navigation.view) {
-                CarView.Pages -> TvPageHost(navigator, bar, entry, 0, { environment.panels.content != null }, Modifier.fillMaxSize(), pages) {
-                    TvPageContent(it, navigation.state)
+                CarView.Pages -> BigPageHost(navigator, bar, entry, 0, { environment.panels.content != null }, Modifier.fillMaxSize(), pages) {
+                    BigPageContent(it, navigation.state)
                 }
-                CarView.Lyrics -> TvPlayerLyrics(navigation.state.visual.song, Modifier.fillMaxSize().padding(horizontal = 24.dp))
-                CarView.Queue -> Column(Modifier.fillMaxSize().padding(horizontal = 12.dp), verticalArrangement = Arrangement.Top) { TvQueuePanel(onPlay = PlayerManager::playFromQueue) }
+                // 歌词和队列从播放器那边出来
+                CarView.Lyrics -> CarLyrics(navigation.state.visual.song, Modifier.fillMaxSize().bigAppear(fromX = -ViewShift))
+                CarView.Queue -> Column(Modifier.fillMaxSize().bigAppear(fromX = -ViewShift).padding(horizontal = 12.dp), verticalArrangement = Arrangement.Top) {
+                    BigQueuePanel(onPlay = PlayerManager::playFromQueue)
+                }
             }
         }
     }

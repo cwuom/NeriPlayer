@@ -341,6 +341,20 @@ class LyricCreditFilterTest {
     }
 
     @Test
+    fun `titles, credits and notices alone leave nothing to sing`() {
+        fun sung(vararg texts: String) = texts.mapIndexed { index, text -> entry(text, index * 1_000L) }.hasSungLines()
+
+        assertFalse(sung())
+        assertFalse(sung("纯音乐，请欣赏"))
+        assertFalse(sung("作曲 : AniFace", "", "此歌曲为没有填词的纯音乐，请您欣赏"))
+        assertFalse(sung("海边 - 某某", "作曲：某某", "电吉他：某某", "编曲：某某"))
+        assertTrue(sung("作词 : 井迪", "我们啊 爱得沉重"))
+        assertTrue(sung("hello goodbye"))
+        // 整首都是角色对白时，制作名单不会写到这么后面
+        assertTrue(listOf(entry("作词：某某", 0L), entry("他说：你好吗", 30_000L), entry("她说：还不错", 75_000L)).hasSungLines())
+    }
+
+    @Test
     fun `generic list overload filters arbitrary line types`() {
         val lines = listOf("作词：某某", "正文一", "正文二", "版权所有")
 

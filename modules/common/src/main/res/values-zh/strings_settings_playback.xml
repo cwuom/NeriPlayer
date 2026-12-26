@@ -5,6 +5,8 @@
     <!-- Settings / Playback & Lyrics -->
     <string name="settings_haptic">触感反馈</string>
     <string name="settings_haptic_desc">开启后点击按钮时会有震动反馈</string>
+    <string name="settings_tv_key_sound">按键音</string>
+    <string name="settings_tv_key_sound_desc">用遥控器或旋钮移动、确定和返回时有提示音</string>
     <string name="settings_audio_quality">音质与音源</string>
     <string name="settings_audio_quality_expand">各平台音质、移动数据和替代音源</string>
     <string name="settings_show_lyric_translation">显示歌词翻译</string>

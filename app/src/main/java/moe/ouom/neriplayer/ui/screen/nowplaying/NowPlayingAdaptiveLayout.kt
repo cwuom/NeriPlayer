@@ -1,6 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import android.content.res.Configuration
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
@@ -39,6 +41,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingLeadingProgress
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingTrailingControls
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.currentNowPlayingCoverViewport
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverSize
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 
 private val NowPlayingCompactLandscapeHeight = 520.dp
@@ -338,7 +341,7 @@ internal fun NowPlayingTabletPortraitLayout(
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(vertical = 12.dp)
                     .testTag("nowPlayingTabletPortraitLyrics")
             ) {
-                if (lyricsVisible) lyrics()
+                NowPlayingFadingSlot(lyricsVisible, lyrics)
             }
             NowPlayingTrailingControls(
                 controlsAtBottom, progressAtBottom, false, centeredProgress, centeredControls
@@ -347,6 +350,10 @@ internal fun NowPlayingTabletPortraitLayout(
         }
     }
 }
+
+@Composable
+private fun NowPlayingFadingSlot(visible: Boolean, content: @Composable () -> Unit) =
+    AnimatedVisibility(visible, Modifier.fillMaxSize(), enter = fadeIn(NeriMotion.smooth()), exit = fadeOut(NeriMotion.smooth())) { content() }
 
 @Composable
 internal fun NowPlayingWideLayout(

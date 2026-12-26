@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Qualidade do som</string>
     <string name="tv_settings_interface">Interface</string>
     <string name="tv_interface">Interface</string>
-    <string name="tv_interface_desc">Automático escolhe a mais adequada para este aparelho. Mods, arquivos de backup e outras opções pouco usadas ficam na interface de celular e tablet</string>
+    <string name="tv_interface_desc">Automático escolhe a mais adequada para este aparelho. Escrever mods, arquivos de backup e outras opções pouco usadas ficam na interface de celular e tablet</string>
     <string name="tv_signed_in">Conectado</string>
     <string name="tv_sign_in_scan">Entrar</string>
     <string name="tv_open_player">Abrir player</string>
@@ -40,6 +40,18 @@
     <string name="tv_interface_touch">Celular e tablet</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Carro</string>
+    <string name="tv_phone_entry">Preencher no celular</string>
+    <string name="tv_phone_entry_desc">Leia um código e digite no celular, sem usar o controle remoto</string>
+    <string name="tv_phone_entry_scan">Conecte o celular à mesma rede Wi-Fi e leia este código com a câmera. Use apenas em uma rede de confiança</string>
+    <string name="tv_phone_entry_sent">Enviado. Você já pode fechar esta página</string>
+    <string name="tv_phone_entry_failed">Não foi possível enviar. Volte à TV e leia o código de novo</string>
+    <string name="tv_phone_entry_too_large">Este arquivo é grande demais. O celular pode enviar até %1$d MB. Use um link para arquivos maiores</string>
+    <string name="tv_on">Ativado</string>
+    <string name="tv_mod_use">Usar este mod</string>
+    <string name="tv_mod_install">Instalar um mod</string>
+    <string name="tv_mod_install_desc">Scripts de fontes de áudio e mods, enviados do celular ou carregados de um link</string>
+    <string name="tv_phone_file">Enviar do celular</string>
+    <string name="tv_phone_file_desc">Leia um código e escolha um arquivo ou cole um link no celular</string>
     <plurals name="tv_scan_added">
         <item quantity="one">%1$d música adicionada à biblioteca</item>
         <item quantity="many">%1$d de músicas adicionadas à biblioteca</item>

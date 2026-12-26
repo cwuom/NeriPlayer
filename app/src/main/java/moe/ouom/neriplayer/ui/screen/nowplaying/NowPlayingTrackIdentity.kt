@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import moe.ouom.neriplayer.ui.component.common.settleOnChange
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -130,7 +131,8 @@ internal fun NowPlayingTrackIdentity(
     sharedTransitionScope: SharedTransitionScope,
     animatedVisibilityScope: AnimatedVisibilityScope,
     onArtistClick: () -> Unit,
-    layout: NowPlayingTrackIdentityLayout = NowPlayingTrackIdentityLayout.Expanded
+    layout: NowPlayingTrackIdentityLayout = NowPlayingTrackIdentityLayout.Expanded,
+    trackKey: String?
 ) {
     val clipboard = LocalClipboard.current
     val clipboardScope = rememberCoroutineScope()
@@ -145,7 +147,7 @@ internal fun NowPlayingTrackIdentity(
             initialOffsetY = { it / 4 }
         ) + fadeIn(animationSpec = tween(durationMillis = 400, delayMillis = 150))
     ) {
-        Column(horizontalAlignment = presentation.horizontalAlignment) {
+        Column(Modifier.settleOnChange(trackKey), horizontalAlignment = presentation.horizontalAlignment) {
             NowPlayingTrackTitle(
                 display.name, marqueeEnabled, titleColor, owner, presentation.titleStyle
             )

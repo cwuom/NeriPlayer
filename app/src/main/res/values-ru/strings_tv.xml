@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Качество звука</string>
     <string name="tv_settings_interface">Интерфейс</string>
     <string name="tv_interface">Интерфейс</string>
-    <string name="tv_interface_desc">В режиме «Авто» выбирается подходящий для этого устройства. Моды, файлы резервных копий и другие редкие настройки находятся в интерфейсе для телефона и планшета</string>
+    <string name="tv_interface_desc">В режиме «Авто» выбирается подходящий для этого устройства. Создание модов, файлы резервных копий и другие редкие настройки находятся в интерфейсе для телефона и планшета</string>
     <string name="tv_signed_in">Вход выполнен</string>
     <string name="tv_sign_in_scan">Войти</string>
     <string name="tv_open_player">Открыть плеер</string>
@@ -40,6 +40,18 @@
     <string name="tv_interface_touch">Телефон и планшет</string>
     <string name="tv_interface_tv">Телевизор</string>
     <string name="tv_interface_car">Автомобиль</string>
+    <string name="tv_phone_entry">Заполнить на телефоне</string>
+    <string name="tv_phone_entry_desc">Отсканируйте код и вводите текст на телефоне, а не пультом</string>
+    <string name="tv_phone_entry_scan">Подключите телефон к той же сети Wi-Fi и отсканируйте код камерой. Только в сети, которой доверяете</string>
+    <string name="tv_phone_entry_sent">Отправлено. Эту страницу можно закрыть</string>
+    <string name="tv_phone_entry_failed">Не удалось отправить. Вернитесь к телевизору и отсканируйте код ещё раз</string>
+    <string name="tv_phone_entry_too_large">Файл слишком большой. С телефона можно отправить до %1$d МБ. Для файлов большего размера используйте ссылку</string>
+    <string name="tv_on">Вкл.</string>
+    <string name="tv_mod_use">Использовать этот мод</string>
+    <string name="tv_mod_install">Установить мод</string>
+    <string name="tv_mod_install_desc">Скрипты источников музыки и моды: отправьте с телефона или загрузите по ссылке</string>
+    <string name="tv_phone_file">Отправить с телефона</string>
+    <string name="tv_phone_file_desc">Отсканируйте код и выберите файл или вставьте ссылку на телефоне</string>
     <plurals name="tv_scan_added">
         <item quantity="one">В медиатеку добавлена %1$d песня</item>
         <item quantity="few">В медиатеку добавлены %1$d песни</item>

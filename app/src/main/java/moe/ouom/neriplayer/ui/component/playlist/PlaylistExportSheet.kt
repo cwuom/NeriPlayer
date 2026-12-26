@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import moe.ouom.neriplayer.ui.component.overlay.DialogButtonHeight
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
 import moe.ouom.neriplayer.ui.component.overlay.SheetTitleInset
 import moe.ouom.neriplayer.ui.component.overlay.sheetEdgeFade
@@ -205,7 +206,7 @@ internal fun PlaylistExportSheet(
             },
             title = { Text(confirmationTitle ?: stringResource(CoreCommonR.string.playlist_batch_export_confirm_title)) },
             text = {
-                Text(
+                DialogMessage(
                     confirmationMessage?.invoke(export.targetName) ?: pluralStringResource(
                         AppR.plurals.playlist_batch_export_confirm_message,
                         selectedCount,

@@ -162,6 +162,7 @@
 - `:model` 不依赖项目实现
 - 库不依赖 `app`，受管生产包不回流 `app`
 - 库主源码单文件少于 2000 行
+- 电视（`ui/tv`）和车机（`ui/car`）互不引用，共用的放在 `ui/bigscreen`，只有 `ui/AppBigScreenHost.kt` 同时认识两边
 - 库生产目录及 `APP_FAMILIES` 每个目录最多 16 个直接 Kotlin/Java 文件
 
 ### 字节码域依赖

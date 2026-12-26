@@ -40,6 +40,26 @@ fun <T> List<T>.withoutLyricCredits(textOf: (T) -> String): List<T> {
     return filterIndexed { index, _ -> !removed[index] }
 }
 
+/**
+ * 除了歌名、制作人员和“纯音乐，请欣赏”这类声明，还有没有能唱的
+ *
+ * 制作名单都写在开头。唱了一阵以后还有“某某：……”，多半是对唱的词，宁可当成有歌词
+ */
+fun List<LyricEntry>.hasSungLines(): Boolean {
+    val kinds = classifyLyricCreditLines(map(LyricEntry::text))
+    if (hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))) return true
+    for (index in indices) {
+        if (this[index].startTimeMs >= CREDITS_END_MS && kinds[index].isUnsureCredit()) {
+            return true
+        }
+    }
+    return false
+}
+
+private const val CREDITS_END_MS = 60_000L
+
+private fun LyricCreditLineKind.isUnsureCredit(): Boolean = this == LyricCreditLineKind.WEAK_CREDIT || this == LyricCreditLineKind.LIKELY_CREDIT
+
 fun isLyricCreditOrNoticeLine(text: String): Boolean {
     val kind = classifyLyricCreditLine(text)
     return kind.isStrongCredit() || kind == LyricCreditLineKind.PROMOTION
