@@ -46,6 +46,9 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
         return (digest.members(local) != previous) to (digest.members(remote) != previous)
     }
 
+    /** 这个同步目标上次成功同步后的歌单先后，没有检查点时为 null */
+    val playlistOrder: List<Long>? get() = snapshots?.keys?.toList()
+
     companion object {
         fun capture(playlists: List<SyncPlaylist>, result: SyncResult): String {
             val pending = result.pendingRenames.associate { it.playlistId to it.remotePlaylistName }

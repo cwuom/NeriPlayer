@@ -28,7 +28,8 @@ class SyncRandomDevicesTest {
     // 已知的缺口：两台设备同时改了同一个歌单（歌曲先后、名字）、修改时间又被拖动歌单刷成一样时，
     // 固定的同步先后会让改动在两个目标之间来回换，不丢歌，这里的种子没有碰到
     @Test
-    fun `two sync targets on the same devices settle on one library`() = verify(Action.entries, targets = 2)
+    fun `two sync targets on the same devices settle on one library`() =
+        verify(Action.entries, targets = 2)
 
     private fun verify(actions: List<Action>, targets: Int = 1) = runTest(timeout = 5.minutes) {
         repeat(SCENARIOS) { seed ->
@@ -53,11 +54,14 @@ class SyncRandomDevicesTest {
         return when {
             libraries.map(::shown).distinct().size > 1 -> "devices disagree: ${libraries.map(::shown)}"
             simulation.remoteVersions() != settled -> "uploads never stop although nobody edits"
-            else -> membershipProblem(simulation, libraries.first())
+            else -> contentProblem(simulation, libraries.first())
         }
     }
 
-    private fun membershipProblem(simulation: SyncSimulation, library: List<SyncPlaylist>): String? {
+    private fun contentProblem(simulation: SyncSimulation, library: List<SyncPlaylist>): String? {
+        val visible = library.filterNot(SyncPlaylist::isDeleted).map(SyncPlaylist::id).toSet()
+        val expected = simulation.expectedPlaylists()
+        if (visible != expected) return "playlists are $visible instead of $expected"
         val returned = simulation.returnedSongs(library)
         if (returned.isNotEmpty()) return "removed songs came back: $returned"
         val missing = simulation.missingSongs(library)

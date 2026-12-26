@@ -66,6 +66,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     private val added = HashMap<SyncCausalToken, Addition>()
     private val removed = HashSet<SyncCausalToken>()
     private val playlistDeletedAt = HashMap<Long, Long>()
+    private val playlistEditedAt = HashMap<Long, Long>()
 
     private data class Addition(val playlist: Long, val song: Long, val at: Long)
 
@@ -77,6 +78,9 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     }
 
     fun remoteVersions() = remotes.map(Remote::version)
+
+    /** 删除和修改谁晚听谁的，不看是哪台设备做的 */
+    fun expectedPlaylists(): Set<Long> = playlistEditedAt.filter { (id, at) -> at > (playlistDeletedAt[id] ?: 0L) }.keys
 
     fun returnedSongs(library: List<SyncPlaylist>): Set<SyncCausalToken> = present(library).keys intersect removed
 
@@ -178,6 +182,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             if (active.size < 2) return
             val at = tick()
             data = data.copy(playlists = (active.drop(1) + active.take(1)).map { it.copy(modifiedAt = at) } + deleted)
+            active.forEach { playlistEditedAt[it.id] = at }
             mutations++
         }
 
@@ -202,6 +207,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             val current = playlist.copy(songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION)
             val exists = data.playlists.any { it.id == playlist.id }
             data = data.copy(playlists = if (exists) data.playlists.map { if (it.id == playlist.id) current else it } else data.playlists + current)
+            if (!playlist.isDeleted) playlistEditedAt[playlist.id] = playlist.modifiedAt
             mutations++
         }
 

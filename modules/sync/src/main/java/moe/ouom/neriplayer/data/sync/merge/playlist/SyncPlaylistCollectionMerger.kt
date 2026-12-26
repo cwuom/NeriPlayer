@@ -32,7 +32,7 @@ internal class SyncPlaylistCollectionResult(
 
 internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, baseline: SyncPlaylistBaseline) {
     private val playlistMerger = SyncPlaylistMerger(host, baseline)
-    private val playlistOrder = SyncPlaylistOrder(host)
+    private val playlistOrder = SyncPlaylistOrder(host, baseline)
 
     fun merge(
         local: SyncData,
