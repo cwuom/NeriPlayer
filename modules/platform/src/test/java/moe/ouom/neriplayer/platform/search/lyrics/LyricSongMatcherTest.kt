@@ -49,12 +49,12 @@ class LyricSongMatcherTest {
     }
 
     @Test
-    fun `a title proven by the first platform is trusted on the next one`() {
+    fun `a title proven by the first platform is kept on the next one, but its line is not passed on`() {
         val others = List(5) { LyricSongCandidate("歌名$it", "歌手$it") }
         val answer = others + LyricSongCandidate("灯塔", "别人", lines = listOf("夜里的海")) + LyricSongCandidate("纸船 (Live)", "翻唱的人")
         val next = LyricSongMatcher(answer, words, earlier = matcher)
 
-        assertEquals("纸船漂过清晨的河", next.match(song("纸船", "翻唱的人"))!!.excerpt?.text)
+        assertEquals("another song may share the title", LyricSongMatch(null, sameSong = true), next.match(song("纸船", "翻唱的人")))
         assertEquals("not checked", LyricSongMatch(null, sameSong = true), next.match(song("歌名2", "歌手2")))
         assertNull("only the first few without lyrics count", next.match(song("歌名3", "歌手3")))
         assertNull("its lyrics do not have the words", next.match(song("灯塔", "别人")))
@@ -67,6 +67,15 @@ class LyricSongMatcherTest {
 
         assertTrue(both.match(song("Boat & Tide", "Somebody"))!!.sameSong)
         assertTrue(both.match(song("Boat and Tide (Live)", "Somebody"))!!.sameSong)
+    }
+
+    @Test
+    fun `a title with a word for live in it is found as it is written`() {
+        val concert = LyricSongMatcher(listOf(LyricSongCandidate("想去演唱会", "某人")), words)
+
+        assertTrue(concert.match(song("想去演唱会", "某人"))!!.sameSong)
+        assertTrue(concert.match(song("想去演唱會 (Live)", "某人"))!!.sameSong)
+        assertNull(concert.match(song("想去海边", "某人")))
     }
 
     @Test

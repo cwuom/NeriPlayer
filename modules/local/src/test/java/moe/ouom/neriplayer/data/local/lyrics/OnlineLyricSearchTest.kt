@@ -101,7 +101,7 @@ class OnlineLyricSearchTest {
         val better = search(sameTitle, source("qq", candidate("纸船", "翻唱的人"))).find(library, "漂过清晨")
         val unchecked = search(similar, source("qq")).find(library, "漂过清晨")
 
-        assertEquals(listOf(true to "漂过清晨"), better.hits.map { it.sameSong to it.excerpt?.text })
+        assertEquals("the line belongs to the other singer's song", listOf(true to null), better.hits.map { it.sameSong to it.excerpt })
         assertEquals("shown, but without a line that proves it", listOf("风筝" to null), unchecked.hits.map { it.song.name to it.excerpt })
         assertEquals(listOf("netease", "qq", "netease", "qq"), asked)
     }
