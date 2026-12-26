@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -68,6 +69,7 @@ class StartupLateScanRecoveryTest {
     private val state = DownloadStartupRecoveryState()
     private val gate = DownloadAdmissionGate()
     private val scanMayFinish = CompletableDeferred<Unit>()
+    private val scansToOvertake = AtomicInteger()
     private val recoverySteps = Collections.synchronizedList(mutableListOf<String>())
     private lateinit var context: Context
     private lateinit var musicFolder: File
@@ -130,7 +132,10 @@ class StartupLateScanRecoveryTest {
         musicFolder = directory.newFolder("music")
         context = object : ContextWrapper(harness.context) {
             override fun getApplicationContext(): Context = this
-            override fun getExternalFilesDir(type: String?): File = musicFolder
+            override fun getExternalFilesDir(type: String?): File {
+                overtakeScanBeforePublication()
+                return musicFolder
+            }
         }
         ManagedDownloadStorage.invalidateSnapshotForTest()
     }
@@ -214,6 +219,39 @@ class StartupLateScanRecoveryTest {
 
         scanMayFinish.complete(Unit)
         deletionsSettle = true
+        assertPublished()
+
+        awaitRecovery()
+        assertEquals(RECOVERY, recoverySteps)
+    }
+
+    @Test
+    fun `a late scan that was overtaken and listed the folder again hands over once`() = runTest {
+        startUp()
+        val lateScan = scope.async(start = CoroutineStart.UNDISPATCHED) {
+            scan.scanLocalFilesAwaitImpl(context, forceRefresh = true)
+        }
+        scansToOvertake.set(1)
+        scanMayFinish.complete(Unit)
+
+        val outcome = lateScan.await()
+        assertEquals("the first listing must be overtaken", 0, scansToOvertake.get())
+        assertTrue(outcome.toString(), outcome is ManagedLibraryRefreshOutcome.Published)
+        awaitRecovery()
+        assertPublished()
+
+        awaitIdle()
+        assertEquals(RECOVERY, recoverySteps)
+    }
+
+    @Test
+    fun `a scan overtaken until it gave up leaves the recovery to the next one`() = runBlocking {
+        scanMayFinish.complete(Unit)
+        scansToOvertake.set(LISTINGS_PER_SCAN)
+        startUp()
+        assertEquals("every listing must be overtaken", 0, scansToOvertake.get())
+        assertEquals(emptyList<String>(), recoverySteps)
+
         assertPublished()
 
         awaitRecovery()
@@ -338,6 +376,17 @@ class StartupLateScanRecoveryTest {
         ).recoverAndScanStartupCatalog(context, checkNotNull(gate.openTicketOrNull()), null)
     }
 
+    /** 扫描发布索引前会再确认一次当前目录，趁这时改一下索引，这遍扫描就被抢先了 */
+    private fun overtakeScanBeforePublication() {
+        val callers = Throwable().stackTrace.map(StackTraceElement::getMethodName)
+        // 改索引时也会来问目录，那次不能再算
+        val nested = callers.count { it == "overtakeScanBeforePublication" } > 1
+        if (nested || "publishSnapshotIfUnchanged" !in callers) return
+        if (scansToOvertake.getAndUpdate { left -> maxOf(left - 1, 0) } == 0) return
+        val index = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        index.putSnapshot(context, index.currentKey(context), index.currentSnapshotOrPartial(context))
+    }
+
     private suspend fun assertPublished() {
         val outcome = scan.scanLocalFilesAwaitImpl(context, forceRefresh = true)
         assertTrue(outcome.toString(), outcome is ManagedLibraryRefreshOutcome.Published)
@@ -421,5 +470,6 @@ class StartupLateScanRecoveryTest {
         const val PUBLISHED_AUDIO = "published audio"
         val RECOVERY = listOf(PENDING_AUDIO, PUBLISHED_AUDIO)
         const val WAIT_LIMIT_MS = 30_000L
+        const val LISTINGS_PER_SCAN = 3
     }
 }
