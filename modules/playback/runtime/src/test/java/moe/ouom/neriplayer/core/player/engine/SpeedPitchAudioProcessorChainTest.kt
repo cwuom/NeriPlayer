@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.audio.processing
+package moe.ouom.neriplayer.core.player.engine
 
 import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
@@ -12,6 +12,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.sin
+import moe.ouom.neriplayer.core.player.audio.processing.StereoBalanceAudioProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue

@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.audio.processing
+package moe.ouom.neriplayer.core.player.engine
 
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
@@ -15,7 +15,7 @@ import java.nio.ByteBuffer
  * 播放线程会一直停在里面，之后的歌也都放不出来，见 https://github.com/androidx/media/issues/3623
  */
 @UnstableApi
-class SpeedPitchAudioProcessorChain(
+internal class SpeedPitchAudioProcessorChain(
     vararg processors: AudioProcessor
 ) : DefaultAudioSink.DefaultAudioProcessorChain(*processors) {
     private val chain: Array<AudioProcessor> = super.getAudioProcessors()
