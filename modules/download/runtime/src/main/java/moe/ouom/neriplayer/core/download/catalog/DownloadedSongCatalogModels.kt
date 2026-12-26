@@ -403,6 +403,35 @@ internal fun matchesDownloadedSong(
         song.artist == downloadedSong.artist
 }
 
+/** [matchesDownloadedSong] 成立时，两边的键至少有一个相同，改动匹配规则时要一起改 */
+internal fun downloadedSongMatchKeys(song: SongItem): Set<String> = matchKeys(
+    references = listOf(song.localFilePath, song.mediaUri),
+    stableKeys = song.catalogStableIdentityKeys(),
+    trackKey = buildRemoteTrackKey(song.channelId, song.audioId, song.subAudioId),
+    legacyKey = downloadedSongCatalogIdentityKey(song.id, song.name, song.artist)
+)
+
+internal fun downloadedSongMatchKeys(song: DownloadedSong): Set<String> = matchKeys(
+    references = listOf(song.filePath, song.mediaUri),
+    stableKeys = listOfNotNull(song.catalogStableKey()),
+    trackKey = buildRemoteTrackKey(song.sourceChannelId, song.sourceAudioId, song.sourceSubAudioId),
+    legacyKey = downloadedSongCatalogIdentityKey(song.id, song.name, song.artist)
+)
+
+private fun matchKeys(
+    references: List<String?>,
+    stableKeys: Collection<String>,
+    trackKey: String?,
+    legacyKey: String
+): Set<String> = buildSet {
+    references.filterNotNull().forEach { reference -> add(downloadedSongReferenceMatchKey(reference)) }
+    stableKeys.forEach { stableKey -> add("stable:$stableKey") }
+    trackKey?.let { add("track:$it") }
+    add("legacy:$legacyKey")
+}
+
+internal fun downloadedSongReferenceMatchKey(reference: String): String = "reference:$reference"
+
 internal fun findDownloadedSongCatalogMatch(
     song: SongItem,
     downloadedSongs: List<DownloadedSong>

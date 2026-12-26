@@ -28,6 +28,7 @@ import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -104,6 +105,16 @@ class StartupLibraryRepairTest {
         assertTrue(coverFile().delete())
 
         assertNull(whileSongIsLocked { repairCovers() })
+    }
+
+    @Test
+    fun `cover repair leaves the shared index alone`() = runBlocking {
+        storeSong(withCover = false)
+        val scanned = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
+        coverFile().apply { parentFile?.mkdirs() }.writeBytes(ByteArray(8))
+
+        assertNotNull(whileSongIsLocked { repairCovers() })
+        assertSame(scanned, ManagedDownloadStorage.snapshotCacheStoreForTest().peekSnapshot())
     }
 
     @Test

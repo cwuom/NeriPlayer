@@ -1,7 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
 import moe.ouom.neriplayer.core.download.StoredEntry
-import moe.ouom.neriplayer.core.download.catalog.matchesDownloadedSong
+import moe.ouom.neriplayer.core.download.catalog.DownloadedSongFirstMatches
 import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogState
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.identity
@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.data.model.stableKey
 internal class DownloadOptimisticCatalogEntry(
     private val downloadedSongCatalog: DownloadedSongCatalogState
 ) {
+    private val firstMatches = DownloadedSongFirstMatches()
+
     internal fun buildOptimisticDownloadedSongImpl(
         song: SongItem,
         storedAudio: StoredEntry,
@@ -38,7 +40,7 @@ internal class DownloadOptimisticCatalogEntry(
         val sourceSubAudioId = song.subAudioId
             ?.trim()
             ?.takeIf { rawSourceChannel != null && it.isNotBlank() }
-        val previousSong = findCatalogEntry(song, storedAudio)
+        val previousSong = firstMatches.find(downloadedSongCatalog.songs.value, song, storedAudio.reference)
         val resolvedDownloadTime = previousSong?.downloadTime
             ?: storedAudio.lastModifiedMs.takeIf { it > 0L }
             ?: System.currentTimeMillis()
@@ -81,12 +83,5 @@ internal class DownloadOptimisticCatalogEntry(
             sourcePlaylistContextId = song.playlistContextId?.takeIf { remoteSource != null },
             localFileName = storedAudio.logicalName
         )
-    }
-
-    // 启动时会对整个曲库逐首调用，每次都遍历目录的话，几千首歌就是上千万次比对
-    private fun findCatalogEntry(song: SongItem, storedAudio: StoredEntry): DownloadedSong? {
-        val index = downloadedSongCatalog.index
-        return index.songsByLocalReference[storedAudio.reference]
-            ?: index.find(song)?.takeIf { downloadedSong -> matchesDownloadedSong(song, downloadedSong) }
     }
 }

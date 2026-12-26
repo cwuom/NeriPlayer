@@ -23,7 +23,6 @@ import moe.ouom.neriplayer.core.download.artifact.*
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactPublicationLease
 import moe.ouom.neriplayer.core.download.artifact.finalizedPublicationLeaseOrNull
-import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.persistence.CoreCommitJournalRecovery
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -345,21 +344,21 @@ internal class DownloadArtifactRecovery(
                     return@launch
                 }
                 val snapshot = runCatching {
-                    // 封面目录整个列一次，好过每首歌单独查一次封面还在不在
-                    ManagedDownloadStorage.refreshDownloadSidecarSnapshot(
+                    ManagedDownloadStorage.buildDownloadLibrarySnapshot(
                         context = appContext,
-                        snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(
-                            context = appContext,
-                            forceRefresh = false
-                        )
+                        forceRefresh = false
                     )
                 }.getOrElse { error ->
                     if (error is CancellationException) throw error
                     NPLogger.w(TAG, "读取下载快照失败，推迟封面修复: ${error.javaClass.simpleName}")
                     return@launch
                 }
+                // 封面目录整个列一次，好过每首歌单独查一次封面还在不在；没列全就照旧逐首查
+                val listedCovers = tryDownloadStorageRecovery("列出封面目录") {
+                    ManagedDownloadStorage.listCoverReferences(appContext)
+                }.orEmpty()
                 val candidates = snapshot.audioEntries.mapNotNull { audio ->
-                    missingCoverCandidate(appContext, snapshot, audio)
+                    missingCoverCandidate(appContext, snapshot, listedCovers, audio)
                 }
                 if (candidates.isEmpty()) {
                     return@launch
@@ -836,6 +835,7 @@ internal class DownloadArtifactRecovery(
     private suspend fun missingCoverCandidate(
         appContext: Context,
         snapshot: DownloadLibrarySnapshot,
+        listedCovers: Set<String>,
         audio: StoredEntry
     ): Pair<SongItem, StoredEntry>? {
         val metadata = metadataForAudioEntry(snapshot, audio) ?: tryDownloadStorageRecovery("读取封面元数据") {
@@ -844,9 +844,8 @@ internal class DownloadArtifactRecovery(
         if (!isFinalizedDownloadedMetadata(metadata)) return null
         val song = buildSongFromDurableMetadata(audio, metadata) ?: return null
         if (AudioDownloadTransferPolicy.buildCoverDownloadCandidateUrls(song).isEmpty()) return null
-        val recordedCover = withRecordedCover(song, audio, metadata).coverPath
-        val coverPresent = ManagedDownloadArtifactPlanner.trustedMetadataReference(recordedCover, snapshot) != null
-        return if (coverPresent) null else song to audio
+        val coverListed = withRecordedCover(song, audio, metadata).coverPath in listedCovers
+        return if (coverListed) null else song to audio
     }
 
     // 启动时内存目录可能尚未恢复，封面以 sidecar 记录为准；

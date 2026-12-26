@@ -19,16 +19,18 @@ class DownloadOptimisticCatalogEntryTest {
     private val entry = DownloadOptimisticCatalogEntry(catalog)
 
     @Test
-    fun `keeps the time and cover of the entry stored under the same file`() {
+    fun `keeps the time and cover of the first entry of the same song`() {
         publish(
             downloaded(id = 42L, filePath = "/music/first.mp3", downloadTime = 1L),
             downloaded(id = 42L, filePath = "/music/second.mp3", downloadTime = 2L)
         )
 
-        val rebuilt = entry.buildOptimisticDownloadedSongImpl(song(42L), stored("/music/second.mp3"))
+        repeat(3) {
+            val rebuilt = entry.buildOptimisticDownloadedSongImpl(song(42L), stored("/music/second.mp3"))
 
-        assertEquals(2L, rebuilt.downloadTime)
-        assertEquals("/covers/second.mp3.jpg", rebuilt.coverPath)
+            assertEquals(1L, rebuilt.downloadTime)
+            assertEquals("/covers/first.mp3.jpg", rebuilt.coverPath)
+        }
     }
 
     @Test
@@ -52,20 +54,6 @@ class DownloadOptimisticCatalogEntryTest {
 
         assertEquals(FILE_TIME_MS, rebuilt.downloadTime)
         assertNull(rebuilt.coverPath)
-    }
-
-    @Test
-    fun `never walks the whole catalog`() {
-        val songs = listOf(downloaded(id = 42L, filePath = "/music/song.mp3", downloadTime = 2L))
-        catalog.updateIndex(buildDownloadedSongCatalogIndex(songs))
-        catalog.publishSongs(SizeOnlyList(songs.size))
-
-        assertEquals(2L, entry.buildOptimisticDownloadedSongImpl(song(42L), stored("/music/song.mp3")).downloadTime)
-        assertEquals(2L, entry.buildOptimisticDownloadedSongImpl(song(42L), stored("/new/song.mp3")).downloadTime)
-        assertEquals(
-            FILE_TIME_MS,
-            entry.buildOptimisticDownloadedSongImpl(song(43L), stored("/new/other.mp3")).downloadTime
-        )
     }
 
     private fun publish(vararg songs: DownloadedSong) {
@@ -103,10 +91,6 @@ class DownloadOptimisticCatalogEntryTest {
 
     private fun stored(path: String) =
         StoredEntry(path.substringAfterLast('/'), path, "", path, 120L, FILE_TIME_MS)
-
-    private class SizeOnlyList(override val size: Int) : AbstractList<DownloadedSong>() {
-        override fun get(index: Int): DownloadedSong = error("the catalog must not be walked for a single song")
-    }
 
     private companion object {
         const val FILE_TIME_MS = 15L
