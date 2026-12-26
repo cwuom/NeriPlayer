@@ -557,13 +557,13 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val replaced = registry.find(preview.manifest.id).let { old ->
             store.writeCode(preview.manifest.id, preview.code, old?.takeUnless(::isOriginal)?.let { store.findCode(it.id, it.sha256) })
         }
-        // 代码写完再看一次。以登记这一刻为准，预览之后用户收回的权限不能又给回去；这次新要的、自己勾上的除外
+        effects.forget(preview.manifest.id)
+        // 都写完再看一次。以登记这一刻为准，预览之后用户收回的权限不能又给回去；这次新要的、自己勾上的除外
         val previous = registry.find(preview.manifest.id)
         val allowed = grants.filterTo(HashSet()) {
             it in ticked || previous?.isGranted(it) != false || preview.needsConsent && preview.installed?.isGranted(it) != true
         }
         val granted = allowed.intersect(preview.manifest.requestedPermissions).mapTo(HashSet(), ModPermission::id)
-        effects.forget(preview.manifest.id)
         val mod = InstalledMod(
             manifest = preview.manifest,
             sha256 = preview.sha256,

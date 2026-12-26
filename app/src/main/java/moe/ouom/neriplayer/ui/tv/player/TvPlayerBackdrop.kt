@@ -70,6 +70,7 @@ internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     // 换歌时新旧两张同时在屏幕上，谁先读完不一定，各记各的
     val painted = remember { mutableStateSetOf<String>() }
     val turns = rememberCoverTurns(coverUrl)
+    LaunchedEffect(turns.currentState, turns.targetState) { painted.retainAll { it == turns.currentState || it == turns.targetState } }
     val visible = turns.currentState in painted || turns.targetState in painted
     val drift = rememberDrift(playing && visible && remember(context) { tvAmbienceSupported(context) })
     Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {

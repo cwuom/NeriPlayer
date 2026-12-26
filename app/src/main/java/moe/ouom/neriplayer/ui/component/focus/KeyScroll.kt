@@ -22,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -192,11 +193,13 @@ internal fun Modifier.readingStop(): Modifier {
     val focused by interactions.collectIsFocusedAsState()
     val shade by animateFloatAsState(if (focused) 0.08f else 0f, label = "reading-stop")
     val color = LocalContentColor.current
-    return onSizeChanged { long = it.height > window.containerSize.height * LongText }.drawBehind {
+    return onSizeChanged { long = it.height > window.containerSize.run { minOf(width, height) } * LongText }.drawBehind {
         val out = 8.dp.toPx()
         if (shade > 0f) drawRoundRect(color.copy(alpha = shade), Offset(-out, -out / 2), Size(size.width + out * 2, size.height + out), CornerRadius(out))
-    }.focusable(enabled = long, interactionSource = interactions)
+    }
+        // 刚滚进屏幕的那一刻就要停得住，不能等到下一帧
+        .focusProperties { canFocus = long }.focusable(interactionSource = interactions)
 }
 
-/** 占到屏幕高度的这么多就算长 */
-private const val LongText = 0.2f
+/** 占到屏幕高度的这么多就算长，电视上大约三行 */
+private const val LongText = 0.12f

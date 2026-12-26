@@ -26,10 +26,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -57,6 +55,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSteadyFrame
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
 import moe.ouom.neriplayer.ui.bigscreen.component.bigAppear
+import moe.ouom.neriplayer.ui.bigscreen.component.rememberMoved
 import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPages
 import moe.ouom.neriplayer.ui.bigscreen.player.BigPlayerLyrics
 import moe.ouom.neriplayer.ui.bigscreen.player.BigQueuePanel
@@ -192,8 +191,7 @@ private fun CarShell(state: BigAppState, environment: BigEnvironment, view: CarV
 /** 屏幕宽时播放器在左边，窄时在下面。转屏换排法时页面整个搬过去，搜索词、分类、看到哪和填了一半的内容都还在 */
 @Composable
 internal fun CarFrame(wide: Boolean, content: FocusRequester, page: @Composable (Modifier) -> Unit, player: @Composable (Modifier) -> Unit) {
-    val shown by rememberUpdatedState(page)
-    val moved = remember { movableContentOf { modifier: Modifier -> shown(modifier.focusRequester(content).focusGroup()) } }
+    val moved = rememberMoved<Modifier> { page(it.focusRequester(content).focusGroup()) }
     if (wide) {
         Row(Modifier.contentFirst(content).fillMaxSize().padding(start = 12.dp, top = 8.dp, bottom = 10.dp)) {
             player(Modifier)

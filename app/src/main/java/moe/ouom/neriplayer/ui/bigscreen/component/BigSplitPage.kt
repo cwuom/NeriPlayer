@@ -25,7 +25,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
@@ -59,6 +62,7 @@ internal fun BigSplitPage(
     onSelect: (String) -> Unit,
     content: @Composable (start: Dp) -> Unit
 ) = BoxWithConstraints(Modifier.fillMaxSize()) {
+    val pane = rememberMoved(content)
     val current = remember { FocusRequester() }
     if (maxWidth >= BigSplitMinWidth) {
         // 从导航栏往下走先到分类，不会因为右边离得近就跳进内容里
@@ -67,14 +71,21 @@ internal fun BigSplitPage(
         }
         Row(Modifier.fillMaxSize().then(categoriesFirst).focusGroup()) {
             BigPaneList(panes, selected, current, onSelect)
-            Box(Modifier.weight(1f).fillMaxHeight().firstItemFirst()) { content(20.dp) }
+            Box(Modifier.weight(1f).fillMaxHeight().firstItemFirst()) { pane(20.dp) }
         }
     } else {
         Column(Modifier.fillMaxSize()) {
             BigPaneRow(panes, selected, current, onSelect)
-            Box(Modifier.weight(1f).fillMaxWidth()) { content(BigMetrics.edge) }
+            Box(Modifier.weight(1f).fillMaxWidth()) { pane(BigMetrics.edge) }
         }
     }
+}
+
+/** 宽窄两种排法里是同一块内容。换排法时整块搬过去，滚到哪、填了什么都还在 */
+@Composable
+internal fun <T> rememberMoved(content: @Composable (T) -> Unit): @Composable (T) -> Unit {
+    val shown by rememberUpdatedState(content)
+    return remember { movableContentOf { value: T -> shown(value) } }
 }
 
 /** 从左边按右键进来时，停在上次那一项；第一次进来停在最上面，而不是离得最近的那一行 */

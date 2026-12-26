@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigSongRow
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.component.nearEnd
 import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
+import moe.ouom.neriplayer.ui.bigscreen.component.rememberMoved
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.i18n.asString
@@ -83,15 +84,16 @@ internal fun BigCollectionPage(collection: BigCollection) {
     val source = rememberBigCollection(collection, screen.offlineMode)
     val content = source.content
     BoxWithConstraints(Modifier.fillMaxSize()) {
+        val songs = rememberMoved<Unit> { BigCollectionBody(collection, source) }
         if (maxWidth >= TwoColumnWidth && maxHeight >= TwoColumnHeight) {
             Row(Modifier.fillMaxSize().padding(start = BigMetrics.edge, top = BigMetrics.top)) {
                 BigCollectionHero(collection, content, Modifier.width(HeroWidth))
-                Box(Modifier.weight(1f).fillMaxHeight().padding(start = 28.dp)) { BigCollectionBody(collection, source) }
+                Box(Modifier.weight(1f).fillMaxHeight().padding(start = 28.dp)) { songs(Unit) }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(top = BigMetrics.top)) {
                 BigCollectionHeader(collection, content, buttonsBelow = this@BoxWithConstraints.maxWidth < HeaderRowWidth)
-                Box(Modifier.weight(1f).fillMaxWidth().padding(start = BigMetrics.edge - 14.dp)) { BigCollectionBody(collection, source) }
+                Box(Modifier.weight(1f).fillMaxWidth().padding(start = BigMetrics.edge - 14.dp)) { songs(Unit) }
             }
         }
     }
