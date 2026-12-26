@@ -163,15 +163,15 @@ internal class PlaybackMoment(val realtimeMs: Long, val positionMs: Long)
  * 暂停或缓冲时结果是 null
  *
  * 时间在更新之前取，位置在更新之后读。中间不管耽搁多久，进度只会算快，不会把正常播放当成跟不上
+ * 真的跟不上又正好差一点时可能这次没认出来，下次断音会再看；换错了却要到重启应用才能换回来
  */
 internal fun ExoPlayer.requestPlaybackMoment(onResult: (PlaybackMoment?) -> Unit) {
     val playback = Handler(playbackLooper)
     createMessage { _, _ ->
-        // Media3 处理完这条消息才安排更新位置，再排两次才能排到更新后面
-        playback.post {
-            val realtimeMs = SystemClock.elapsedRealtime()
-            playback.post { Handler(applicationLooper).post { onResult(playbackMoment(realtimeMs)) } }
-        }
+        // 前面可能已经排着一次更新，Media3 会把两次合成一次提前做，所以时间在这里就要取好
+        val realtimeMs = SystemClock.elapsedRealtime()
+        // 处理完这条消息才会安排更新，再排两次才能排到更新后面
+        playback.post { playback.post { Handler(applicationLooper).post { onResult(playbackMoment(realtimeMs)) } } }
     }.send()
 }
 
