@@ -22,9 +22,14 @@ import org.robolectric.Robolectric
 class PieDocumentsProvider : DocumentsProvider() {
     lateinit var card: File
     var renameFails = false
+
+    /** 应用能否直接看到这张卡，U 盘通常不能 */
+    var visible = true
     var beforeRename: () -> Unit = {}
 
     val tree: Uri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "$VOLUME:Music")
+
+    val folder: Uri = DocumentsContract.buildDocumentUriUsingTree(tree, "$VOLUME:Music")
 
     fun document(path: String): Uri = DocumentsContract.buildDocumentUriUsingTree(tree, "$VOLUME:Music/$path")
 
@@ -74,6 +79,7 @@ class PieDocumentsProvider : DocumentsProvider() {
         val after = uniqueFile(before.parentFile!!, displayName)
         if (renameFails) throw FileNotFoundException("Missing file for $documentId at $before")
         check(before.renameTo(after)) { "Failed to rename to $after" }
+        if (!visible) throw NullPointerException("file")
         fileOf(documentId)
         return idOf(after)
     }

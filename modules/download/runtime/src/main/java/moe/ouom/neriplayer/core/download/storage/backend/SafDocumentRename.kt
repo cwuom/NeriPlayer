@@ -12,7 +12,9 @@ import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadRefere
  * SAF 改名的统一入口
  *
  * 安卓 9 的系统文件提供方管着内部存储和 SD 卡，它先把文件改好名，再用旧名字查一次文件，
- * 查不到就抛 FileNotFoundException：文件已经是新名字，调用方却以为失败。安卓 10 起没有这个问题
+ * 查不到就抛 FileNotFoundException；应用看不见的 U 盘没有旧路径可查，会在通知媒体扫描时抛空指针。
+ * 两种情况下文件都已经是新名字，调用方却以为失败。安卓 10 起没有这个问题
+ *
  * 所以改名前先记下原文件的大小、时间和系统会用的新名字，报错后全部对得上才当作成功
  */
 internal object SafDocumentRename {
@@ -43,18 +45,22 @@ internal object SafDocumentRename {
         val target = source?.let { predictTarget(resolver, documentUri, displayName) }
         return try {
             DocumentsContract.renameDocument(resolver, documentUri, displayName)
-        } catch (error: FileNotFoundException) {
+        } catch (error: Exception) {
             if (
                 target == null ||
+                !isThrownAfterRename(error) ||
                 lookUp(resolver, documentUri) != Lookup.Absent ||
                 lookUp(resolver, target) != source
             ) {
                 throw error
             }
-            NPLogger.d(TAG, "安卓 9 改名已完成但系统报文件不存在，按成功处理: $displayName")
+            NPLogger.d(TAG, "安卓 9 改名已完成但系统报错，按成功处理: $displayName, error=$error")
             target
         }
     }
+
+    private fun isThrownAfterRename(error: Exception): Boolean =
+        error is FileNotFoundException || error is NullPointerException
 
     /** 系统会把文件改成哪个名字：同名已被占用时依次试 (1)、(2)…；推算不出来时返回空 */
     private fun predictTarget(resolver: ContentResolver, documentUri: Uri, displayName: String): Uri? {

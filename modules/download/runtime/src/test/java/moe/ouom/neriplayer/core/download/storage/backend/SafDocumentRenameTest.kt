@@ -61,6 +61,16 @@ class SafDocumentRenameTest {
     }
 
     @Test
+    fun `a finished rename on a drive apps cannot see returns the new document`() {
+        card.visible = false
+        card.file("song.tmp").writeText("music")
+
+        assertEquals(card.document("song.flac"), rename("song.tmp", "song.flac"))
+
+        assertEquals("music", card.file("song.flac").readText())
+    }
+
+    @Test
     fun `a taken name returns the numbered document the system created`() {
         card.file("song.flac").writeText("other")
         card.file("song (1).flac").writeText("another")
@@ -126,9 +136,7 @@ class SafDocumentRenameTest {
     fun `writing and replacing a file in the chosen folder works`() = runBlocking {
         val backend = SafStorageBackend(context, Dispatchers.Unconfined)
         val target = StorageTarget.SafTarget(
-            parent = StorageReference.SafRef(card.document("").let {
-                DocumentsContract.buildDocumentUriUsingTree(card.tree, "0000-0000:Music")
-            }),
+            parent = StorageReference.SafRef(card.folder),
             displayName = "song.flac.npmeta.json",
             mimeType = "application/json"
         )
