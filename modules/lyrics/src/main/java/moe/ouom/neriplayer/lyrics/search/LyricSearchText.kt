@@ -36,7 +36,7 @@ fun findLyricExcerpt(lines: List<String>, key: String): LyricExcerpt? {
 /** 单独写在后面的重音和浊音符号跟着前面的字一起标出来 */
 private fun endOfCharacter(text: String, index: Int): Int {
     var end = index + 1
-    while (end < text.length && (text[end] in COMBINING_ACCENTS || text[end].isVoicingMark())) end++
+    while (end < text.length && text[end].isAttachedMark()) end++
     return end
 }
 
@@ -93,7 +93,9 @@ private fun Char.isVoicingMark(): Boolean = this in VOICING_MARKS || this in HAL
 private fun Char.narrowed(): Char = if (this in '！'..'～') this - FULL_WIDTH_OFFSET else this
 
 /** 撇号和单独的重音、浊音符号不把单词断开，don't 和 dont 一样 */
-private fun Char.isPartOfWord(): Boolean = this in "'’‘`" || this in COMBINING_ACCENTS || isVoicingMark()
+private fun Char.isPartOfWord(): Boolean = this in "'’‘`" || isAttachedMark()
+
+private fun Char.isAttachedMark(): Boolean = this in COMBINING_ACCENTS || isVoicingMark()
 
 private fun Char.isAccentedLatin(): Boolean = this in ACCENTED_LATIN || this in MORE_ACCENTED_LATIN
 
@@ -107,7 +109,11 @@ private fun Char.withoutAccent(): Char = when (this) {
     else -> Normalizer.normalize(toString(), Normalizer.Form.NFD).first().lowercaseChar()
 }
 
-private fun Char.isWide(): Boolean = this in '가'..'힣' || this in HALF_WIDTH_KANA ||
+private fun Char.isWide(): Boolean = isHangul() || this in HALF_WIDTH_KANA || isHanOrKana()
+
+private fun Char.isHangul(): Boolean = this in '가'..'힣'
+
+private fun Char.isHanOrKana(): Boolean =
     characterKind(this).let { it == CharacterKind.HAN || it == CharacterKind.KANA }
 
 private const val FULL_WIDTH_OFFSET = 0xFEE0
