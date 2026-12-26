@@ -104,6 +104,17 @@ class BigModPageTest {
         }
     }
 
+    /** 页面里点了又打开同一种页，退一步要回到上一层，不是把两层一起关掉 */
+    @Test
+    fun aPageOpenedFromItselfDoesNotStackUp() {
+        val other = ModPageLink("a.b", ModPageTarget("other"))
+        listOf(fake.link, fake.link, other, fake.link).forEach { navigator.open(BigPage.Mod(it)) }
+        assertEquals("the same link right on top opens once", 3, navigator.depth)
+        assertEquals("each level has its own key", 4, navigator.pageKeys.toSet().size)
+        navigator.back()
+        assertEquals(other, (navigator.page as BigPage.Mod).link)
+    }
+
     @Test
     fun aPageThatClosesItselfGoesBackOneStep() {
         navigator.open(BigPage.Mod(fake.link))

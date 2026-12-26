@@ -43,8 +43,9 @@ class ModsViewModelTest {
             "getAgreedOptions" -> agreed
             "settings" -> saved.also { whileReading() }
             "inspect" -> preview
-            "install" -> InstalledMod(preview.manifest, sha256 = "").also { calls += "install" }
-            "setGranted" -> Unit.also { calls += "grant ${call.getArgument<ModPermission>(1).id}" }
+            "install" -> InstalledMod(preview.manifest, sha256 = "").also {
+                calls += "install ticked=" + call.getArgument<Set<ModPermission>>(3).joinToString { permission -> permission.id }
+            }
             "uninstall" -> Unit.also { calls += "uninstall ${call.getArgument<String>(0)}" }
             else -> RETURNS_DEFAULTS.answer(call)
         }
@@ -95,24 +96,36 @@ class ModsViewModelTest {
         assertNull(vm.preview.value)
     }
 
+    /** 正在下载的就是它自己的更新，卸载完不能又跳出来问要不要装 */
     @Test
-    fun uninstallingDoesNotGetLostWhileAnUpdateIsDownloading() {
-        vm.openUrl("https://example.com/radio.js")
-        vm.uninstall("com.example.radio")
+    fun uninstallingStopsTheUpdateOfTheSameMod() {
+        vm.checkUpdate(InstalledMod(manifest, sha256 = "old"))
+        vm.uninstall(manifest.id)
         answered.countDown()
-        waitUntil { calls.isNotEmpty() }
+        waitUntil { calls.isNotEmpty() && !vm.busy.value }
         assertEquals(listOf("uninstall com.example.radio"), calls)
         assertNull(vm.preview.value)
     }
 
-    /** 以前收回过联网，更新时又自己勾上 */
+    /** 卸载一个，不耽误正在下载的另一个 */
     @Test
-    fun aPermissionTickedAgainDuringAnUpdateIsGranted() {
+    fun uninstallingLeavesTheDownloadOfAnotherModAlone() {
+        vm.checkUpdate(InstalledMod(manifest, sha256 = "old"))
+        vm.uninstall("another.mod")
+        assertEquals("not kept waiting", listOf("uninstall another.mod"), calls)
+        answered.countDown()
+        waitUntil { !vm.busy.value }
+        assertEquals(manifest.id, vm.preview.value?.manifest?.id)
+    }
+
+    /** 以前收回过联网，更新时又自己勾上，要在写进去的那一刻就算数 */
+    @Test
+    fun aPermissionTickedAgainDuringAnUpdateIsPassedOnAsTicked() {
         preview = ModInstallPreview(manifest, code, InstalledMod(manifest, sha256 = "old", grants = setOf(ModPermission.PlayerRead.id)))
         vm.install(preview, setOf(ModPermission.Network, ModPermission.PlayerRead))
-        assertEquals(listOf("install", "grant ${ModPermission.Network.id}"), calls)
+        assertEquals(listOf("install ticked=${ModPermission.Network.id}"), calls)
         calls.clear()
         vm.install(preview, setOf(ModPermission.PlayerRead))
-        assertEquals("nothing extra without a new tick", listOf("install"), calls)
+        assertEquals("nothing extra without a new tick", listOf("install ticked="), calls)
     }
 }

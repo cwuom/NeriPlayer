@@ -58,6 +58,21 @@ class ContentMotionTest {
         }
     }
 
+    /** 连着切歌时接着现在的样子走，字不会每按一下就从头闪一次 */
+    @Test
+    fun `changing again before it settled goes on from where it is`() {
+        rule.mainClock.autoAdvance = false
+        rule.setContent { Box(Modifier.settleOnChange(song)) { Box(Modifier.size(10.dp).testTag("title")) } }
+        rule.mainClock.advanceTimeByFrame()
+        song = "b"
+        frames(5)
+        val halfway = top()
+        assertTrue("$halfway", halfway > 1.dp && halfway < 9.dp)
+        song = "c"
+        frames(1)
+        assertTrue("$halfway -> ${top()}", top() <= halfway + 0.5.dp)
+    }
+
     @Test
     fun `an icon on its way out is no longer read aloud`() {
         var playing by mutableStateOf(false)

@@ -77,7 +77,7 @@ class BigModConfirmTest {
     @Before
     fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
 
-    private fun sendFromThePhone() {
+    private fun sendFromThePhone(waiting: Boolean = true) {
         rule.setContent {
             val scope = rememberCoroutineScope()
             val screen = BigEnvironment(rule.activity, scope, BigNavigator(mutableStateOf(BigSection.entries.first())), panels, mock(AppPlaybackActions::class.java)) {}
@@ -88,12 +88,14 @@ class BigModConfirmTest {
                 }
             }
         }
-        rule.runOnIdle { vm.openBytes(script.toByteArray()) }
-        waitFor { vm.preview.value != null }
+        rule.runOnIdle {
+            if (waiting) panels.show("Install") { BigButton("Load", {}) }
+            vm.openBytes(script.toByteArray())
+        }
+        waitFor { !vm.busy.value }
         rule.waitForIdle()
         repeat(3) { rule.mainClock.advanceTimeByFrame() }
         rule.waitForIdle()
-        rule.onNodeWithText("Night Radio").assertExists()
     }
 
     /** 读模组在后台线程，读完要回主线程，这里替它把主线程的活跑掉 */
@@ -121,9 +123,33 @@ class BigModConfirmTest {
         assertNull(panels.content)
     }
 
+    /** 按钮还没亮就按住，亮了才松手，也是没看清就按的 */
+    @Test
+    fun aPressHeldSinceBeforeTheButtonWasReadyDoesNotInstall() {
+        sendFromThePhone()
+        rule.onRoot().performKeyInput { keyDown(Key.DirectionCenter) }
+        rule.mainClock.advanceTimeBy(1_500)
+        rule.onRoot().performKeyInput { keyUp(Key.DirectionCenter) }
+        rule.waitForIdle()
+        assertTrue(installs.isEmpty())
+        rule.mainClock.advanceTimeBy(1_200)
+        press(Key.DirectionCenter)
+        waitFor { installs.size == 1 }
+    }
+
+    /** 读完以前就退出来了，说明不想装，不能再跳出来 */
+    @Test
+    fun nothingPopsUpAfterThePanelWasClosed() {
+        sendFromThePhone(waiting = false)
+        assertNull(panels.content)
+        assertNull(vm.preview.value)
+        rule.onNodeWithText("Night Radio").assertDoesNotExist()
+    }
+
     @Test
     fun leavingThePageInstallsNothing() {
         sendFromThePhone()
+        rule.onNodeWithText("Night Radio").assertExists()
         rule.mainClock.advanceTimeBy(1_200)
         rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
         rule.waitForIdle()

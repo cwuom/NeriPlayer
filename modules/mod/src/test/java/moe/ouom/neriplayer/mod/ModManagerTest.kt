@@ -297,6 +297,17 @@ class ModManagerTest {
         assertTrue(updated.isGranted(ModPermission.Menu))
     }
 
+    /** 权限以前收回过，更新时自己又勾上了，新版第一次运行就要能用 */
+    @Test
+    fun permissionTickedDuringAnUpdateWorksFromTheFirstRun() = runBlocking {
+        harness.install(neri("", "permission storage", "permission ui.menu"))
+        manager.setGranted(ID, ModPermission.Storage, false)
+        val preview = manager.inspect(neri("//2", "permission storage", "permission ui.menu"))
+        val updated = manager.install(preview, preview.manifest.requestedPermissions, ticked = setOf(ModPermission.Storage))
+        assertTrue(updated.isGranted(ModPermission.Storage))
+        assertTrue(updated.isGranted(ModPermission.Menu))
+    }
+
     @Test
     fun settingsChangedTogetherAreAllKept() = runBlocking {
         val keys = List(20) { "s$it" }

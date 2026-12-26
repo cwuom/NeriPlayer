@@ -63,4 +63,14 @@ class ModLoginViewModelTest {
         assertEquals(listOf("logout", "login"), calls)
         assertTrue(vm.state.value.done)
     }
+
+    @Test
+    fun pressingSignOutTwiceSignsOutOnce() {
+        vm.logout("a.b") {}
+        vm.logout("a.b") {}
+        assertEquals(listOf("logout"), calls)
+        leaving!!.resume(Unit)
+        vm.logout("a.b") {}
+        assertEquals("a later one counts again", listOf("logout", "logout"), calls)
+    }
 }
