@@ -22,6 +22,7 @@ internal object ManagedDownloadSnapshotJsonCodec {
         with(JsonWriter(output)) {
             beginObject()
             name("cacheKey").value(cacheKey)
+            name("metadataAsRead").value(true)
             name("audioEntries").writeEntries(snapshot.audioEntries)
             name("pendingAudioEntries").writeEntries(snapshot.pendingAudioEntries)
             name("metadataEntries").writeEntries(snapshot.metadataEntriesByAudioName.values)
@@ -48,6 +49,7 @@ internal object ManagedDownloadSnapshotJsonCodec {
         var pendingMetadata = emptyMap<String, DownloadedAudioMetadata>()
         var covers = emptyList<StoredEntry>()
         var lyrics = emptyList<StoredEntry>()
+        var metadataAsRead = false
         var rootComplete = true
         var sidecarComplete = true
         reader.beginObject()
@@ -60,6 +62,7 @@ internal object ManagedDownloadSnapshotJsonCodec {
                         return null
                     }
                 }
+                "metadataAsRead" -> metadataAsRead = reader.readCompleteFlag()
                 "audioEntries" -> audio = reader.readEntries()
                 "pendingAudioEntries" -> pendingAudio = reader.readEntries()
                 "metadataEntries" -> metadataEntries = reader.readEntries()
@@ -76,7 +79,8 @@ internal object ManagedDownloadSnapshotJsonCodec {
         if (cacheKey == null || reader.peek() != JsonToken.END_DOCUMENT) return null
         return cacheKey to ManagedDownloadSnapshotIndex.compose(
             audioEntries = audio,
-            metadataEntries = metadataEntries,
+            // 旧版本存的索引给早期歌曲补过内容，和信息文件对不上，去掉修改时间让它们重读一次
+            metadataEntries = if (metadataAsRead) metadataEntries else metadataEntries.map { it.copy(lastModifiedMs = 0L) },
             metadataByAudioName = metadata,
             coverEntries = covers,
             lyricEntries = lyrics,
@@ -97,7 +101,10 @@ internal object ManagedDownloadSnapshotJsonCodec {
         beginObject()
         entries.forEach { (name, metadata) ->
             name(name)
-            writeJsonValue(ManagedDownloadStorageJsonCodec.downloadedAudioMetadataToJson(metadata))
+            val json = ManagedDownloadStorageJsonCodec.downloadedAudioMetadataToJson(metadata)
+            // 索引要和信息文件里读到的一样，不替早期歌曲补恢复信息
+            if (metadata.restorableMetadata == null) json.remove("restorableMetadata")
+            writeJsonValue(json)
         }
         endObject()
     }

@@ -13,5 +13,7 @@ data class LyricEntry(
     val startTimeMs: Long,
     val endTimeMs: Long,
     val words: List<WordTiming>? = null,
-    val translation: String? = null
+    val translation: String? = null,
+    /** 时间是从原文某一行借来的，只属于同时开始的那一行 */
+    val borrowsTime: Boolean = false
 )

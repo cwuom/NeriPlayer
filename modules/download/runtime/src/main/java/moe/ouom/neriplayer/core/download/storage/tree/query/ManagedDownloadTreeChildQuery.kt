@@ -68,6 +68,10 @@ internal object ManagedDownloadTreeChildQuery {
     fun queryChildrenNow(context: Context, parent: DocumentFile): QueryResult =
         queryChildrenBlocking(context, parent)
 
+    /** 不搭正在进行的整库扫描的车，免得拿到它更早列出的内容；同样有等待上限，等不到时返回 null */
+    fun queryChildrenApart(context: Context, parent: DocumentFile): QueryResult? =
+        queryRunner.query("apart:${parent.uri}") { queryChildrenBlocking(context, parent) }
+
     private fun queryChildrenBlocking(context: Context, parent: DocumentFile): QueryResult {
         val parentUri = parent.uri
         val documentId = try {

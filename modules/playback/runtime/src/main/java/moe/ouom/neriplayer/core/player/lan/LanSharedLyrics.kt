@@ -15,7 +15,7 @@ internal suspend fun resolveLanSharedLyrics(song: SongItem, playerHost: LanPlaye
     // 房主沿正常来源查歌词，避免读取房间刚回传的封面或标题快照
     val lyrics = playerHost.loadUnsharedLyrics(song)
     val translations = playerHost.loadUnsharedTranslatedLyrics(song)
-    val romanized = playerHost.loadUnsharedRomanizedLyrics(song)
+    val romanized = playerHost.loadUnsharedRomanizedLyrics(song, lyrics)
     return LanSharedPresentation(song.displayName(), song.displayArtist(), song.displayAlbum(playerHost.application),
         song.userLyricOffsetMs, lyrics.map(::shareLanLyricLine), translations.map(::shareLanLyricLine),
         romanized.map(::shareLanLyricLine))
@@ -23,11 +23,11 @@ internal suspend fun resolveLanSharedLyrics(song: SongItem, playerHost: LanPlaye
 
 internal fun shareLanLyricLine(line: LyricEntry): LanSharedLyricLine = LanSharedLyricLine(
     line.text, line.startTimeMs, line.endTimeMs,
-    line.words?.map { LanSharedWordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation)
+    line.words?.map { LanSharedWordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation, line.borrowsTime)
 
 internal fun restoreLanLyricLine(line: LanSharedLyricLine): LyricEntry = LyricEntry(
     line.text, line.startTimeMs, line.endTimeMs,
-    line.words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation)
+    line.words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, line.translation, line.borrowsTime)
 
 /** In-memory session data only. The private received file is never a persisted library item. */
 object LanSharedPresentationStore {
