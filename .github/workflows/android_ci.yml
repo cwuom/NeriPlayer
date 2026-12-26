@@ -847,7 +847,8 @@ jobs:
       - release-start
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: always()
+    # A failed gate must still be reported here; a run replaced by a newer push must not show up as a failure
+    if: ${{ !cancelled() }}
     steps:
       - name: Require every CI gate to pass
         shell: python
