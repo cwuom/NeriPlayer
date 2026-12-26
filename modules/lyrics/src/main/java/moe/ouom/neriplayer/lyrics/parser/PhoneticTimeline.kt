@@ -18,10 +18,6 @@ private val LrcTagLineRegex = Regex(
     RegexOption.IGNORE_CASE
 )
 
-/** 解析音译；网上的罗马音常常只有文字，这时借用 [original] 的时间 */
-fun parsePhoneticTimeline(text: String, original: List<LyricEntry>): List<LyricEntry> =
-    parsePlaybackLyricTimeline(text).ifEmpty { timePlainPhonetic(text, original) }
-
 /** 音译是不是只有文字，要跟着原文取时间；带着时间标记却没解析出来的是别的格式，不能把标记当成音译显示 */
 fun isPlainPhonetic(text: String): Boolean = untimedLines(text).isNotEmpty()
 

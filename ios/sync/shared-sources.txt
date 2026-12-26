@@ -62,6 +62,7 @@ modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/live/
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/insight/MoodListening.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/insight/TrackInsightCodec.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricEntryTransforms.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/PlaybackLyricTimeline.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/lyrics/LyricsEditorSeed.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/lyrics/amll/*.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/lyrics/kugou/*.kt

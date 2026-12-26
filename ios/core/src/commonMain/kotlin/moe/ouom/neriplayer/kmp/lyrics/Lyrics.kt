@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.lyrics.parser.convertPlainLyricsToEntries
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.lyrics.parser.timePlainPhonetic
 
 /** 歌词出自哪里；默认提前多少按来源区分 */
 @Serializable
@@ -100,14 +101,27 @@ internal object LyricsAssembler {
 
     /** 译文和音译都可以没有 */
     fun fromText(text: String, durationMs: Long, translation: String? = null, romanized: String? = null): Lyrics {
+        val reading = romanized?.takeIf(String::isNotBlank)
         if (timestamp.containsMatchIn(text) || text.contains("<tt") || wordTimes.containsMatchIn(text)) {
+            val source = parseNeteaseLyricsAuto(text)
             return assemble(
-                parseNeteaseLyricsAuto(text), translation?.let(::parseNeteaseLyricsAuto).orEmpty(),
-                romanized?.takeIf(String::isNotBlank)?.let(::parseNeteaseLyricsAuto) ?: parseEmbeddedPhoneticLyrics(text)
+                source, translation?.let(::parseNeteaseLyricsAuto).orEmpty(),
+                reading?.let { parseReading(it, source) } ?: parseEmbeddedPhoneticLyrics(text)
             )
         }
-        val lines = convertPlainLyricsToEntries(text.withoutJsonCredits(), durationMs).map { it.toLine(null, null) }
-        return Lyrics(lines, isSynced = false)
+        val lines = convertPlainLyricsToEntries(text.withoutJsonCredits(), durationMs)
+        val readings = reading?.let { readingsByLine(it, lines) }.orEmpty()
+        return Lyrics(lines.mapIndexed { index, line -> line.toLine(null, readings[index]) }, isSynced = false)
+    }
+
+    /** 网上的罗马音常常只有文字，和安卓一样按元音找到原文的那一行，借用它的时间 */
+    private fun parseReading(text: String, source: List<LyricEntry>): List<LyricEntry> =
+        parseNeteaseLyricsAuto(text).ifEmpty { timePlainPhonetic(text, source) }
+
+    /** 原文也没有时间，用行号代替。均分出来的时间不能用，不知道歌有多长时它们全是零 */
+    private fun readingsByLine(text: String, source: List<LyricEntry>): Map<Int, String> {
+        val numbered = source.mapIndexed { index, line -> line.copy(startTimeMs = index.toLong(), endTimeMs = index + 1L) }
+        return timePlainPhonetic(text, numbered).associate { it.startTimeMs.toInt() to it.text }
     }
 
     fun assemble(source: List<LyricEntry>, translations: List<LyricEntry>, romanized: List<LyricEntry> = emptyList()): Lyrics {

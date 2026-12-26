@@ -175,6 +175,28 @@ internal class ModHooksTest : ModPlayerCase() {
         assertEquals(untouched, core.lyrics.load(song, text))
     }
 
+    /** 音译没有时间时，模组读到的也是带时间的；模组只改原文，音译还在自己那一行 */
+    @Test
+    fun romajiWithoutTimesReachesModsWithTheTimesOfItsLines() = withPlayer {
+        val song = file("甲")
+        core.lyrics.save(song, LyricTexts("[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "", "kimi no koe ga kikoeru"))
+        val reader = install(
+            script("reader", listOf("player.read"), "neri.on('player.track', async () => console.log('read ' + (await neri.player.lyrics()).romanized))"), "player.read"
+        )
+        install(
+            script(
+                "stars", listOf("lyrics.modify"),
+                "neri.hook('lyrics.load', ({ lyric, kind }) => kind === 'original' ? lyric.replace('青い', '赤い') : undefined)"
+            ), "lyrics.modify"
+        )
+        val shown = core.lyrics.load(song, null)
+        assertEquals(listOf("赤い空を見上げて" to null, "君の声が聞こえる" to "kimi no koe ga kikoeru"), shown.lines.map { it.text to it.romanized })
+        play("甲")
+        until("the mod read the romaji") { said(reader).any { it.startsWith("read ") } }
+        assertEquals("read [00:05.00]kimi no koe ga kikoeru", said(reader).single { it.startsWith("read ") })
+        assertEquals("kimi no koe ga kikoeru", core.lyrics.texts(song, null).romanization)
+    }
+
     @Test
     fun aModFindsTheAudioThePlatformRefuses() = withPlayer {
         val permissions = listOf("playback.modify", "network *.example.com")

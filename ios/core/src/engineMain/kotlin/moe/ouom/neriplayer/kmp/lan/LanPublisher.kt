@@ -164,7 +164,8 @@ internal fun Lyrics.toShared(names: LanSharedPresentation): LanSharedPresentatio
         LanSharedLyricLine(line.text, line.startMs, maxOf(line.startMs, line.endMs), line.words.takeIf { it.isNotEmpty() }?.map { LanSharedWordTiming(it.startMs, maxOf(it.startMs, it.endMs), it.text.length) })
     },
     translations = lines.mapNotNull { line -> line.translation?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs)) } },
-    romanized = lines.mapNotNull { line -> line.romanized?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs)) } }
+    // 这里的音译已经跟着某一行了，写明时间是那一行的。不写的话，上一行还没唱完又没有音译时，收到的人会把它放到上一行
+    romanized = lines.mapNotNull { line -> line.romanized?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs), borrowsTime = true) } }
 )
 
 internal fun LanSharedPresentation.toLyrics(): Lyrics? =

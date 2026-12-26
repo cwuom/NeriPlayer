@@ -30,7 +30,7 @@ internal class ModLyricEdits(private val manager: ModManager, private val audio:
         val item = songs.item(song)
         val lines = lyrics.entries { it.text to null }
         val translations = lyrics.entries { line -> line.translation?.let { it to null } }
-        val readings = lyrics.entries { line -> line.romanized?.let { it to null } }
+        val readings = lyrics.entries(borrowsTime = true) { line -> line.romanized?.let { it to null } }
         val newLines = lines.changedByMods(audio, item, ModLyricKind.Original)
         val newTranslations = translations.changedByMods(audio, item, ModLyricKind.Translation)
         val newReadings = readings.changedByMods(audio, item, ModLyricKind.Romanization)
@@ -41,11 +41,15 @@ internal class ModLyricEdits(private val manager: ModManager, private val audio:
     }
 }
 
-/** 换成安卓那边的一行。[content] 给出这一行的文字和译文，给不出的行跳过。逐字时间只属于原文 */
-internal fun Lyrics.entries(content: (LyricLine) -> Pair<String, String?>?): List<LyricEntry> = lines.mapNotNull { line ->
+/**
+ * 换成安卓那边的一行。[content] 给出这一行的文字和译文，给不出的行跳过。逐字时间只属于原文。
+ *
+ * [borrowsTime] 用在音译上：它们已经跟着某一行了，重新配对时不能挪到还没唱完的上一行
+ */
+internal fun Lyrics.entries(borrowsTime: Boolean = false, content: (LyricLine) -> Pair<String, String?>?): List<LyricEntry> = lines.mapNotNull { line ->
     val (text, translation) = content(line) ?: return@mapNotNull null
     val words = if (text == line.text) line.words.map(LyricWord::timing).ifEmpty { null } else null
-    LyricEntry(text, line.startMs, line.endMs, words, translation)
+    LyricEntry(text, line.startMs, line.endMs, words, translation, borrowsTime)
 }
 
 private fun LyricWord.timing() = WordTiming(startMs, endMs, text.length)

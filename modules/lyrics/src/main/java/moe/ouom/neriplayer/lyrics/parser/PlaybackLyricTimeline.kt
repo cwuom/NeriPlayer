@@ -11,6 +11,10 @@ fun parsePlaybackLyricTimeline(text: String): List<LyricEntry> {
     return if (lines.isEmpty()) lines else RecentTimelines.publish(text, lines)
 }
 
+/** 解析音译；网上的罗马音常常只有文字，这时借用 [original] 的时间 */
+fun parsePhoneticTimeline(text: String, original: List<LyricEntry>): List<LyricEntry> =
+    parsePlaybackLyricTimeline(text).ifEmpty { timePlainPhonetic(text, original) }
+
 private object RecentTimelines {
     // 原文、翻译和音译各一份
     private const val CAPACITY = 3

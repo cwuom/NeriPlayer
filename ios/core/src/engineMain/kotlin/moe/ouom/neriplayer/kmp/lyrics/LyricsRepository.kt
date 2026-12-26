@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
+import moe.ouom.neriplayer.lyrics.parser.isPlainPhonetic
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.search.api.SearchApi
@@ -114,6 +115,13 @@ internal class LyricsRepository(
     /** 编辑器里的原文；已经改过的给改过的 */
     suspend fun texts(song: Song, embedded: String?): LyricTexts = withContext(Dispatchers.Default) {
         textsOf(load(song, embedded), edits.edit(song.key))
+    }
+
+    /** 给模组看的，三段都是带时间的文本。用户填的音译没有时间时，给配好时间的那份 */
+    suspend fun timedTexts(song: Song): LyricTexts = withContext(Dispatchers.Default) {
+        val lyrics = load(song, null)
+        val texts = textsOf(lyrics, edits.edit(song.key))
+        if (lyrics.isSynced && isPlainPhonetic(texts.romanization)) texts.copy(romanization = textOf(lyrics) { it.romanized }) else texts
     }
 
     private fun textsOf(lyrics: Lyrics, edit: SongEdit?) = LyricTexts(
