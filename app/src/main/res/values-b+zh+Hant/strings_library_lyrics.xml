@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">歌詞</string>
+    <string name="library_lyric_reading">正在搜尋已儲存的歌詞…</string>
+    <string name="library_lyric_ask_online">連網尋找這句歌詞</string>
+    <string name="library_lyric_asking">正在連網尋找這句歌詞…</string>
+    <string name="library_lyric_failed">連網尋找失敗，點一下重試</string>
+    <string name="library_lyric_elsewhere">這句歌詞出自《%1$s》（%2$s），不在你的播放清單裡</string>
+    <string name="library_lyric_no_more">連網沒有在你的播放清單裡找到更多歌曲</string>
+    <string name="library_lyric_same_title">同名歌曲，可能是別的版本</string>
+    <string name="library_lyric_empty_hint">試試輸入播放清單、藝人、歌曲名稱，或一句歌詞</string>
+</resources>

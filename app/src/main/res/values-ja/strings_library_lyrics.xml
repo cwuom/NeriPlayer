@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">歌詞</string>
+    <string name="library_lyric_reading">保存済みの歌詞を検索中…</string>
+    <string name="library_lyric_ask_online">この歌詞をオンラインで探す</string>
+    <string name="library_lyric_asking">この歌詞をオンラインで検索中…</string>
+    <string name="library_lyric_failed">オンラインで検索できませんでした。タップして再試行</string>
+    <string name="library_lyric_elsewhere">この歌詞は「%1$s」（%2$s）のものですが、プレイリストにはありません</string>
+    <string name="library_lyric_no_more">オンラインで探しても、プレイリスト内にほかの曲は見つかりませんでした</string>
+    <string name="library_lyric_same_title">同じ曲名です。別バージョンの可能性があります</string>
+    <string name="library_lyric_empty_hint">プレイリスト名、アーティスト名、曲名、歌詞の一節をお試しください</string>
+</resources>

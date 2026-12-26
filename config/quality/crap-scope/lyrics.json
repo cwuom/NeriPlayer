@@ -6,6 +6,7 @@
     "moe/ouom/neriplayer/lyrics/align/**/*.kt",
     "moe/ouom/neriplayer/lyrics/output/**/*.kt",
     "moe/ouom/neriplayer/lyrics/offset/**/*.kt",
-    "moe/ouom/neriplayer/lyrics/embedded/**/*.kt"
+    "moe/ouom/neriplayer/lyrics/embedded/**/*.kt",
+    "moe/ouom/neriplayer/lyrics/search/**/*.kt"
   ]
 }

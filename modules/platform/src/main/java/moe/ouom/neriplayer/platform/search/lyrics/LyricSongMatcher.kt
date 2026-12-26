@@ -20,8 +20,9 @@ data class LyricSongMatch(val excerpt: LyricExcerpt?, val sameSong: Boolean)
 class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String) {
     private val targets = relevant(candidates.map { Target(it, findLyricExcerpt(it.lines, key)) })
 
-    /** 排在最前面的候选，曲库里没有时可以告诉用户这是哪首歌 */
-    val best: LyricSongCandidate? = targets.firstOrNull()?.candidate
+    /** 歌词里确实有这句话的第一首歌，曲库里没有时可以告诉用户它叫什么 */
+    val proven: LyricSongCandidate? = targets.firstOrNull { it.excerpt != null }?.candidate
+    val isEmpty: Boolean get() = targets.isEmpty()
 
     private val targetsById = targets.filter { it.candidate.neteaseId != null }.associateBy { it.candidate.neteaseId }
     val neteaseIds: Set<Long> = targetsById.keys.filterNotNull().toSet()

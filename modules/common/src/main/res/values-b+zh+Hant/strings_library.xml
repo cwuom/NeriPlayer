@@ -28,7 +28,7 @@
     <string name="library_favorite_source_artist">藝人</string>
     <string name="library_local_artist_empty">尚無本機藝人</string>
     <string name="library_local_artist_hint">在「資料夾」裡新增音樂後，會依藝人自動歸類</string>
-    <string name="library_local_playlist_search_hint">搜尋本機播放清單 / 歌曲</string>
+    <string name="library_local_playlist_search_hint">搜尋播放清單 / 歌曲 / 歌詞</string>
     <string name="library_local_artist_search_hint">搜尋本機藝人 / 歌曲</string>
     <string name="library_local_search_empty">沒有找到相符的本機內容</string>
     <string name="library_local_search_empty_hint">試試輸入播放清單、藝人或歌曲名稱</string>

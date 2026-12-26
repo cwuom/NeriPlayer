@@ -43,7 +43,7 @@ class LyricSongMatcherTest {
         val similar = LyricSongCandidate("灯塔", "别人", 3L, listOf("夜里的海"))
         val mixed = LyricSongMatcher(listOf(similar, proven), words)
 
-        assertEquals(proven, mixed.best)
+        assertEquals(proven, mixed.proven)
         assertNull(mixed.match(song("灯塔", "别人")))
         assertEquals(setOf(7L), mixed.neteaseIds)
     }
@@ -53,6 +53,7 @@ class LyricSongMatcherTest {
         val names = List(20) { LyricSongCandidate("歌名$it", "歌手$it") }
         val unproven = LyricSongMatcher(names, words)
 
+        assertNull(unproven.proven)
         assertNotNull(unproven.match(song("歌名3", "歌手3")))
         assertNull("the title alone proves nothing", unproven.match(song("歌名3", "别人")))
         assertNull(unproven.match(song("歌名15", "歌手15")))
@@ -62,7 +63,8 @@ class LyricSongMatcherTest {
     fun `no candidates match nothing`() {
         val empty = LyricSongMatcher(listOf(LyricSongCandidate("……", "某人")), words)
 
-        assertNull(empty.best)
+        assertTrue(empty.isEmpty)
+        assertNull(empty.proven)
         assertNull(empty.match(song("……", "某人")))
     }
 

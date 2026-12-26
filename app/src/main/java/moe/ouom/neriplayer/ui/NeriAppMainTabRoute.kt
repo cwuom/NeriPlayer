@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.ui.screen.host.HomeHostRuntimeState
 import moe.ouom.neriplayer.ui.screen.host.HomeHostScreen
 import moe.ouom.neriplayer.ui.screen.host.LibraryHostScreen
 import moe.ouom.neriplayer.ui.screen.playlist.importer.LocalOpenPlaylistImport
+import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LocalPlayLyricHits
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsRoute
@@ -126,7 +127,8 @@ internal fun AppMainTabRoute(
     }
     val libraryContent: @Composable () -> Unit = {
         CompositionLocalProvider(
-            LocalOpenPlaylistImport provides { navController.navigate(Destinations.PlaylistImport.route) }
+            LocalOpenPlaylistImport provides { navController.navigate(Destinations.PlaylistImport.route) },
+            LocalPlayLyricHits provides playback::playSongsAndOpenNowPlaying
         ) {
             LibraryHostScreen(
                 onSongClick = playback::playSongsAndOpenNowPlaying,

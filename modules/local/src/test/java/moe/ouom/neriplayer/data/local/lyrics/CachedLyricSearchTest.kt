@@ -197,7 +197,8 @@ class CachedLyricSearchTest {
         val reply = JSONObject().put("code", 200).put("lrc", JSONObject().put("lyric", "[00:01.00]$line"))
         translation?.let { reply.put("tlyric", JSONObject().put("lyric", "[00:01.00]$it")) }
         lyricsFile(id).writeText(reply.toString())
-        modified?.let { lyricsFile(id).setLastModified(it) }
+        // 播放器写歌词时先写临时文件再改名，目录的修改时间也会变
+        modified?.let { time -> listOf(lyricsFile(id), directory).forEach { it.setLastModified(time) } }
     }
 
     private fun netease(id: Long, name: String) = song(id, name).copy(channelId = "netease", audioId = id.toString())

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">Testi</string>
+    <string name="library_lyric_reading">Ricerca nei testi salvati…</string>
+    <string name="library_lyric_ask_online">Cerca questo testo online</string>
+    <string name="library_lyric_asking">Ricerca di questo testo online…</string>
+    <string name="library_lyric_failed">Ricerca online non riuscita. Tocca per riprovare</string>
+    <string name="library_lyric_elsewhere">Questo verso è di «%1$s» di %2$s, che non è nelle tue playlist</string>
+    <string name="library_lyric_no_more">Online non è stato trovato nessun altro brano delle tue playlist</string>
+    <string name="library_lyric_same_title">Stesso titolo, forse un’altra versione</string>
+    <string name="library_lyric_empty_hint">Prova con una playlist, un artista, un brano o un verso del testo</string>
+</resources>

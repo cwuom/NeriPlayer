@@ -28,7 +28,7 @@
     <string name="library_favorite_source_artist">アーティスト</string>
     <string name="library_local_artist_empty">ローカルの歌手はいません</string>
     <string name="library_local_artist_hint">フォルダで音楽を追加するとアーティストが表示されます</string>
-    <string name="library_local_playlist_search_hint">ローカルのプレイリストや曲を検索</string>
+    <string name="library_local_playlist_search_hint">プレイリスト・曲・歌詞を検索</string>
     <string name="library_local_artist_search_hint">ローカルの歌手や曲を検索</string>
     <string name="library_local_search_empty">一致するローカル項目はありません</string>
     <string name="library_local_search_empty_hint">プレイリスト名、アーティスト名、曲名をお試しください</string>

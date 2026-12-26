@@ -28,7 +28,7 @@
     <string name="library_favorite_source_artist">Artis</string>
     <string name="library_local_artist_empty">Tidak ada artis lokal</string>
     <string name="library_local_artist_hint">Tambahkan musik di Folder untuk melihat artis di sini</string>
-    <string name="library_local_playlist_search_hint">Cari playlist / lagu lokal</string>
+    <string name="library_local_playlist_search_hint">Cari playlist / lagu / lirik</string>
     <string name="library_local_artist_search_hint">Cari artis / lagu lokal</string>
     <string name="library_local_search_empty">Tidak ada konten lokal yang cocok</string>
     <string name="library_local_search_empty_hint">Coba nama playlist, artis, atau lagu</string>

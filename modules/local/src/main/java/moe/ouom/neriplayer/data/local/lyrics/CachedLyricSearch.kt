@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.lyrics
 
 import android.database.sqlite.SQLiteException
 import java.io.File
+import java.lang.ref.WeakReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -33,7 +34,10 @@ class CachedLyricSearch(
 ) {
     private val cache = NeteaseLyricCache(lyricsDirectory)
     private val turn = Mutex()
-    private var indexed: Pair<LyricLibrary, Long>? = null
+
+    /** 上次整理完时的曲库和缓存目录。不能留住曲库，里面的歌曲换过一批后旧的就该回收 */
+    private var indexedLibrary = WeakReference<LyricLibrary>(null)
+    private var indexedRevision = 0L
 
     /** [key] 是 [lyricSearchKey] 归一过的搜索词 */
     fun search(library: LyricLibrary, key: String): Flow<CachedLyricResult> = flow {
@@ -56,13 +60,14 @@ class CachedLyricSearch(
     ) {
         hits.add(index.find(key))
         // 先取时间再读文件：整理期间写入的歌词，下次还会再看一遍
-        val state = library to cache.revision()
-        if (indexed?.first === library && indexed?.second == state.second) return
+        val revision = cache.revision()
+        if (indexedLibrary.get() === library && indexedRevision == revision) return
         emit(CachedLyricResult(hits.shown(), finished = false))
         refresh(index, library) { rows ->
             if (hits.add(rows.filter { key in it.body }.map { it.key })) emit(CachedLyricResult(hits.shown(), finished = false))
         }
-        indexed = state
+        indexedLibrary = WeakReference(library)
+        indexedRevision = revision
     }
 
     private suspend fun refresh(index: LyricSearchIndex, library: LyricLibrary, onRows: suspend (List<LyricIndexRow>) -> Unit) {
@@ -94,27 +99,29 @@ class CachedLyricSearch(
 
     /** 已经找到的歌。要显示的那句现读原来的歌词，读不到或对不上的就不要 */
     private inner class Hits(private val library: LyricLibrary, private val key: String) {
-        private val hits = LinkedHashMap<Any, LyricHit>()
         private val owned = library.entries.mapTo(HashSet()) { it.lyricKey }
+        private var hits = emptyList<LyricHit>()
 
-        fun shown(): List<LyricHit> = hits.values.toList()
+        fun shown(): List<LyricHit> = hits
 
         suspend fun add(lyricKeys: Collection<String>): Boolean {
-            val before = hits.size
+            val before = hits
             val wanted = lyricKeys.toHashSet()
-            library.entries.forEach { if (it.lyricKey in wanted) add(it) }
+            add(library.entries.filter { it.lyricKey in wanted })
             val elsewhere = wanted.filterNot(owned::contains).mapNotNull(::neteaseIdOfKey)
             if (elsewhere.isNotEmpty() && hits.size < MAX_HITS) {
-                LyricLibrary(cachedPlaylistSongs(elsewhere).asSequence()).entries.forEach { add(it) }
+                add(LyricLibrary(cachedPlaylistSongs(elsewhere).asSequence()).entries)
             }
-            return hits.size > before
+            return hits.size > before.size
         }
 
-        private suspend fun add(entry: LyricLibraryEntry) {
-            if (hits.size >= MAX_HITS || entry.displayKey() in hits) return
-            currentCoroutineContext().ensureActive()
-            val excerpt = tracksOf(entry).firstNotNullOfOrNull { findLyricExcerpt(it, key) } ?: return
-            hits[entry.displayKey()] = entry.toHit(excerpt)
+        private suspend fun add(entries: List<LyricLibraryEntry>) {
+            for (entry in entries) {
+                if (hits.size >= MAX_HITS) return
+                currentCoroutineContext().ensureActive()
+                val excerpt = tracksOf(entry).firstNotNullOfOrNull { findLyricExcerpt(it, key) } ?: continue
+                hits = (hits + entry.toHit(excerpt)).withoutRepeats()
+            }
         }
 
         private fun tracksOf(entry: LyricLibraryEntry): List<List<String>> {

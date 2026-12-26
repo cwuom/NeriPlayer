@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">歌词</string>
+    <string name="library_lyric_reading">正在搜索已保存的歌词…</string>
+    <string name="library_lyric_ask_online">联网查找这句歌词</string>
+    <string name="library_lyric_asking">正在联网查找这句歌词…</string>
+    <string name="library_lyric_failed">联网查找失败，点按重试</string>
+    <string name="library_lyric_elsewhere">这句歌词出自《%1$s》（%2$s），不在你的歌单里</string>
+    <string name="library_lyric_no_more">联网没有在你的歌单里找到更多歌曲</string>
+    <string name="library_lyric_same_title">同名歌曲，可能是别的版本</string>
+    <string name="library_lyric_empty_hint">试试输入歌单、歌手、歌曲名称，或者一句歌词</string>
+</resources>

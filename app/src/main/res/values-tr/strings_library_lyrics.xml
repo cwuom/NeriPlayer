@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">Şarkı sözleri</string>
+    <string name="library_lyric_reading">Kayıtlı sözlerde aranıyor…</string>
+    <string name="library_lyric_ask_online">Bu sözü çevrimiçi ara</string>
+    <string name="library_lyric_asking">Bu söz çevrimiçi aranıyor…</string>
+    <string name="library_lyric_failed">Çevrimiçi aranamadı. Yeniden denemek için dokunun</string>
+    <string name="library_lyric_elsewhere">Bu söz %2$s adlı sanatçının “%1$s” şarkısından; listelerinizde yok</string>
+    <string name="library_lyric_no_more">Çevrimiçi aramada listelerinizden başka şarkı bulunamadı</string>
+    <string name="library_lyric_same_title">Aynı ad, başka bir sürüm olabilir</string>
+    <string name="library_lyric_empty_hint">Liste, sanatçı, şarkı adı veya bir söz deneyin</string>
+</resources>

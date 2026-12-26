@@ -32,11 +32,12 @@ class LyricLibrary(songs: Sequence<LyricLibrarySong>) {
 }
 
 internal class LyricLibraryEntry(val item: LyricLibrarySong, val lyricKey: String?) {
-    /** 下载过的歌和它的在线版本是两首，搜出来却完全一样，只该显示一次 */
-    fun displayKey(): Any = Triple(lyricKey, item.song.displayName(), item.song.displayArtist())
-
     fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(item.song, item.playlist, excerpt, sameSong)
 }
+
+/** 下载过的歌和它的在线版本是两首，搜出来却完全一样，只留先给出的那首 */
+fun List<LyricHit>.withoutRepeats(): List<LyricHit> =
+    distinctBy { it.song.stableKey() }.distinctBy { it.song.displayName() to it.song.displayArtist() }
 
 /**
  * 歌词在索引里的编号：跟着歌曲存的歌词按内容编号，改过就成了另一条；其余的是按网易云编号缓存的文件

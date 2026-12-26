@@ -1,0 +1,161 @@
+package moe.ouom.neriplayer.ui.screen.tab.library.lyrics
+
+import android.app.Application
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertHasClickAction
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.lyrics.CachedLyricResult
+import moe.ouom.neriplayer.data.local.lyrics.CachedLyricSearch
+import moe.ouom.neriplayer.data.local.lyrics.LyricHit
+import moe.ouom.neriplayer.data.local.lyrics.OnlineLyricResult
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.history.PlayedEntry
+import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
+import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
+import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class LibraryLyricSearchItemsTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val application = ApplicationProvider.getApplicationContext<Application>()
+    private val played = mutableListOf<Pair<List<Long>, Int>>()
+
+    @Before
+    fun initializeContainer() {
+        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+    }
+
+    @Test
+    fun `a result shows the song, its playlist and the line, and plays from there`() {
+        show(
+            OnlineLyricResult(emptyList()),
+            hit(1L, "纸船", "常听", LyricExcerpt("纸船漂过清晨的河", 2, 6)),
+            hit(2L, "灯塔", "海", LyricExcerpt("清晨的灯塔", 0, 2))
+        )
+
+        composeRule.onNodeWithText("某人 · 常听").assertExists()
+        composeRule.onNodeWithText("纸船漂过清晨的河", substring = true).assertExists()
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_ask_online)).assertHasClickAction()
+        composeRule.onNodeWithText("灯塔").performClick()
+
+        composeRule.runOnIdle { assertEquals(listOf(listOf(1L, 2L) to 1), played) }
+    }
+
+    @Test
+    fun `a song that is in no playlist is named without a tap target`() {
+        show(OnlineLyricResult(emptyList(), LyricSongCandidate("风筝", "别人")))
+
+        composeRule.onNodeWithText(application.getString(AppR.string.library_lyric_elsewhere, "风筝", "别人")).assertHasNoClickAction()
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_section)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `a song that only shares the title says so`() {
+        show(OnlineLyricResult(listOf(hit(3L, "风筝", "翻唱", LyricExcerpt("风筝越过屋顶", 0, 2)).copy(sameSong = false))))
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_same_title), substring = true).assertExists()
+    }
+
+    @Test
+    fun `a failed request can be tapped again`() {
+        show(OnlineLyricResult(emptyList(), failed = true))
+
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_failed)).assertHasClickAction()
+    }
+
+    @Test
+    fun `the matching part is marked`() {
+        val marked = LyricExcerpt("纸船漂过清晨的河", 2, 6).marked(Color.Red)
+
+        assertEquals("纸船漂过清晨的河", marked.text)
+        assertEquals(listOf(2 to 6), marked.spanStyles.map { it.start to it.end })
+    }
+
+    @Test
+    fun `every place a song can come from is searched, playlists first`() {
+        fun line(text: String) = "[00:01.00]$text"
+        val library = lyricLibraryOf(
+            application,
+            playlists = listOf(LocalPlaylist(id = 5L, name = "常听", songs = mutableListOf(song(1L, "一", line("清晨一"))))),
+            favorites = listOf(
+                favorite("专辑", song(1L, "一", line("清晨一")), song(2L, "二", line("清晨二"))),
+                favorite("删掉的", song(9L, "九", line("清晨九"))).copy(isDeleted = true)
+            ),
+            downloads = listOf(song(3L, "三", line("清晨三"))),
+            history = listOf(
+                PlayedEntry(
+                    id = 4L, name = "四", artist = "某人", album = "", durationMs = 0L, coverUrl = null,
+                    matchedLyric = line("清晨四"), playedAt = 1L
+                )
+            )
+        )
+
+        val found = runBlocking {
+            CachedLyricSearch(folder.root, { emptyList() }).search(library, lyricSearchKey("清晨")).last().hits
+        }
+
+        assertEquals(
+            listOf(
+                "一" to "常听", "二" to "专辑",
+                "三" to text(CoreCommonR.string.downloaded_songs), "四" to text(CoreCommonR.string.library_recent_played)
+            ),
+            found.map { it.song.name to it.playlist }
+        )
+    }
+
+    private fun show(answer: OnlineLyricResult, vararg cached: LyricHit) {
+        val search = LibraryLyricSearch()
+        runBlocking {
+            withTimeoutOrNull(2_000L) {
+                search.search(
+                    "纸船漂过",
+                    LyricSearchSources({ flowOf(CachedLyricResult(cached.toList(), finished = true)) }, { _, _ -> answer }),
+                    otherMatches = { false }
+                )
+            }
+        }
+        composeRule.setContent {
+            CompositionLocalProvider(LocalPlayLyricHits provides { songs, index -> played += songs.map { it.id } to index }) {
+                MaterialTheme { LazyColumn { lyricSearchItems(search, offlineMode = true) } }
+            }
+        }
+    }
+
+    private fun text(id: Int) = application.getString(id)
+
+    private fun favorite(name: String, vararg songs: SongItem) =
+        FavoritePlaylist(id = name.hashCode().toLong(), name = name, coverUrl = null, trackCount = songs.size, source = "netease", songs = songs.toList())
+
+    private fun hit(id: Long, name: String, playlist: String, excerpt: LyricExcerpt) = LyricHit(song(id, name), playlist, excerpt)
+
+    private fun song(id: Long, name: String, lyric: String? = null) = SongItem(
+        id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null, matchedLyric = lyric
+    )
+}

@@ -5,8 +5,6 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.data.local.media.displayArtist
-import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongMatcher
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongSource
@@ -37,7 +35,7 @@ class OnlineLyricSearch(
             answered = true
             val hits = matcher.hitsIn(library)
             if (hits.isNotEmpty()) return@withContext OnlineLyricResult(hits)
-            elsewhere = elsewhere ?: matcher.best
+            elsewhere = elsewhere ?: matcher.proven
         }
         OnlineLyricResult(emptyList(), elsewhere, failed = !answered)
     }
@@ -56,12 +54,12 @@ class OnlineLyricSearch(
     }
 
     private suspend fun LyricSongMatcher.hitsIn(library: LyricLibrary): List<LyricHit> {
-        if (best == null) return emptyList()
+        if (isEmpty) return emptyList()
         val cached = LyricLibrary(cachedPlaylistSongs(neteaseIds, titles).asSequence())
         val found = (library.entries.asSequence() + cached.entries)
             .mapNotNull { entry -> match(entry.item.song)?.let { entry.toHit(it.excerpt, it.sameSong) } }
-            .distinctBy { it.song.displayName() to it.song.displayArtist() }
             .toList()
+            .withoutRepeats()
         // 只有歌名一样的多半是别的歌，有确定的就不拿出来
         return found.filter { it.sameSong }.ifEmpty { found }.take(MAX_HITS)
     }

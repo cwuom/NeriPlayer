@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">Lyrics</string>
+    <string name="library_lyric_reading">Searching saved lyrics…</string>
+    <string name="library_lyric_ask_online">Look this lyric up online</string>
+    <string name="library_lyric_asking">Looking this lyric up online…</string>
+    <string name="library_lyric_failed">Couldn’t look it up online. Tap to try again</string>
+    <string name="library_lyric_elsewhere">This line is from “%1$s” by %2$s, which isn’t in your playlists</string>
+    <string name="library_lyric_no_more">No other song in your playlists was found online</string>
+    <string name="library_lyric_same_title">Same title, may be another version</string>
+    <string name="library_lyric_empty_hint">Try a playlist, artist, song name, or a line of lyrics</string>
+</resources>
