@@ -44,10 +44,15 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
         return near.firstOrNull { it.excerpt != null && it.hasTitle(names) }?.let { LyricSongMatch(it.excerpt, sameSong = false) }
     }
 
-    /** 平台也会给出只是用词相近的歌。有歌词能证明的就只看这些，哪个平台都证明不了时才看排在前面的几首 */
+    /**
+     * 平台也会给出只是用词相近的歌。哪个平台都证明不了时，看排在前面的几首；
+     * 有歌词能证明的就看这些，给了歌词却对不上的不要，没给歌词的只留最前面的
+     */
     private fun relevant(found: List<Target>): List<Target> {
         val usable = found.filter { it.titleKey.isNotEmpty() }
-        return if (provenLines.isEmpty()) usable.take(UNPROVEN_LIMIT) else usable.filter { it.excerpt != null }
+        if (provenLines.isEmpty()) return usable.take(UNPROVEN_LIMIT)
+        val (proven, others) = usable.partition { it.excerpt != null }
+        return proven + others.filter { it.candidate.lines.isEmpty() }.take(UNCHECKED_LIMIT)
     }
 
     private class Target(val candidate: LyricSongCandidate, val excerpt: LyricExcerpt?) {
@@ -77,6 +82,7 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
 
     private companion object {
         const val UNPROVEN_LIMIT = 10
+        const val UNCHECKED_LIMIT = 3
         const val ARTIST_MATCH = 0.75
     }
 }
