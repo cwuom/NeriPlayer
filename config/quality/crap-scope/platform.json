@@ -31,7 +31,8 @@
     "moe/ouom/neriplayer/platform/completion/VideoTitleReader.kt",
     "moe/ouom/neriplayer/platform/completion/VideoTitleText.kt",
     "moe/ouom/neriplayer/platform/completion/SongVideoMatcher.kt",
-    "moe/ouom/neriplayer/platform/completion/SongTrackSearch.kt"
+    "moe/ouom/neriplayer/platform/completion/SongTrackSearch.kt",
+    "moe/ouom/neriplayer/platform/search/lyrics/**/*.kt"
   ],
   "method_scopes": [
     {

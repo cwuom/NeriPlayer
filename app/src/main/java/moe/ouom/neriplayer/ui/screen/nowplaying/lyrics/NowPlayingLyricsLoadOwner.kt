@@ -367,7 +367,7 @@ private fun NowPlayingLyricsSnapshot.restorePoint(preferred: PreferredLyricSourc
 private fun LanSharedPresentation.toLoadedLyricsState(): LoadedLyricsState {
     fun lines(values: List<LanSharedLyricLine>) = values.map { line ->
         val words = line.words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }
-        LyricEntry(line.text, line.startTimeMs, line.endTimeMs, words, line.translation)
+        LyricEntry(line.text, line.startTimeMs, line.endTimeMs, words, line.translation, line.borrowsTime)
     }
     val original = lines(lyrics)
     val translated = lines(translations)

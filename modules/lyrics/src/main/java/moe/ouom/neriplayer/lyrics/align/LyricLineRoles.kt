@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.lyrics.align
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.isLyricCreditOrNoticeLine
+import moe.ouom.neriplayer.lyrics.parser.isLyricSectionTag
 
 /** 歌词里哪些行是唱出来的，哪些只是同一时间的译文 */
 internal class LyricLineRoles(
@@ -12,15 +13,6 @@ internal class LyricLineRoles(
 )
 
 private enum class LineScript { HAN, KANA, LATIN, OTHER }
-
-private const val SECTION_NAMES = "verse|pre-?chorus|post-?chorus|chorus|bridge|intro|outro|hook|refrain|interlude|" +
-    "instrumental|break|solo|主歌|副歌|前奏|间奏|間奏|尾奏|サビ|[ABC]メロ"
-
-/** 方括号里可以带演唱者，圆括号里常常是和声歌词，只认单独的段落名 */
-private val SectionTagRegex = Regex(
-    """[\[【](?:$SECTION_NAMES)(?:[\s\d:：].*)?[]】]|[(（](?:$SECTION_NAMES)[\s\d]*[)）]""",
-    RegexOption.IGNORE_CASE
-)
 
 /**
  * [timed] 为 false 时行时间是编的，不能靠它认译文
@@ -40,7 +32,7 @@ internal fun assignLineRoles(entries: List<LyricEntry>, timed: Boolean): LyricLi
 }
 
 private fun isLyric(text: String): Boolean =
-    ScriptCount(text).letters > 0 && !isLyricCreditOrNoticeLine(text) && !SectionTagRegex.matches(text.trim())
+    ScriptCount(text).letters > 0 && !isLyricCreditOrNoticeLine(text) && !isLyricSectionTag(text)
 
 /** 和前一行同时开始的行 -> 这一组的第一行 */
 private fun sameTimePairs(entries: List<LyricEntry>, lyrics: List<Int>): Map<Int, Int> {

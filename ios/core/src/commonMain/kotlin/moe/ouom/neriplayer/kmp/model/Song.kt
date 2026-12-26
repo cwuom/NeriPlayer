@@ -100,7 +100,11 @@ data class CollectionRef(
     /** 音乐服务器的歌单是否对其他用户公开 */
     val isPublic: Boolean = false
 ) {
-    val key: String get() = "$platform:$kind:$id"
+    /** 网易云的排行榜就是歌单，收藏后读回来也是歌单，要认得出是同一个 */
+    val key: String get() {
+        val isNeteaseChart = platform == Platform.NETEASE && kind == CollectionKind.CHART
+        return "$platform:${if (isNeteaseChart) CollectionKind.PLAYLIST else kind}:$id"
+    }
 }
 
 data class CollectionDetail(

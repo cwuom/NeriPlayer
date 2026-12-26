@@ -30,7 +30,7 @@
     <string name="library_favorite_source_artist">Sanatçı</string>
     <string name="library_local_artist_empty">Yerel sanatçı yok</string>
     <string name="library_local_artist_hint">Sanatçıları burada görmek için Klasörler\'de müzik ekleyin</string>
-    <string name="library_local_playlist_search_hint">Yerel liste / şarkı ara</string>
+    <string name="library_local_playlist_search_hint">Liste / şarkı / söz ara</string>
     <string name="library_local_artist_search_hint">Yerel sanatçı / şarkı ara</string>
     <string name="library_local_search_empty">Eşleşen yerel içerik yok</string>
     <string name="library_local_search_empty_hint">Liste, sanatçı veya şarkı adı deneyin</string>

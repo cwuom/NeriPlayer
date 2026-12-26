@@ -28,7 +28,7 @@
     <string name="library_favorite_source_artist">ศิลปิน</string>
     <string name="library_local_artist_empty">ไม่มีศิลปินในเครื่อง</string>
     <string name="library_local_artist_hint">เพิ่มเพลงในโฟลเดอร์เพื่อดูศิลปินที่นี่</string>
-    <string name="library_local_playlist_search_hint">ค้นหาเพลย์ลิสต์ / เพลงในเครื่อง</string>
+    <string name="library_local_playlist_search_hint">ค้นหาเพลย์ลิสต์ / เพลง / เนื้อเพลง</string>
     <string name="library_local_artist_search_hint">ค้นหาศิลปิน / เพลงในเครื่อง</string>
     <string name="library_local_search_empty">ไม่พบเนื้อหาในเครื่องที่ตรงกัน</string>
     <string name="library_local_search_empty_hint">ลองชื่อเพลย์ลิสต์ ศิลปิน หรือเพลง</string>

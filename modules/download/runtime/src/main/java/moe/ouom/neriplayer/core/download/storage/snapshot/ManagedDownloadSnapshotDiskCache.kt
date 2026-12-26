@@ -36,16 +36,17 @@ internal object ManagedDownloadSnapshotDiskCache {
         }.getOrNull()
     }
 
-    fun delete(context: Context) {
+    /** 两份都不在了才返回 true */
+    fun delete(context: Context): Boolean {
         // 显式失效同时清理兼容文件，避免下次冷启动重新读到旧代次
-        listOf(cacheFile(context), File(context.filesDir, SNAPSHOT_CACHE_FILE_NAME)).forEach { file ->
+        return listOf(cacheFile(context), File(context.filesDir, SNAPSHOT_CACHE_FILE_NAME)).map { file ->
             runCatching {
                 if (file.exists() && !file.delete()) {
                     throw IOException("无法删除下载索引缓存: ${file.name}")
                 }
             }.onFailure {
                 NPLogger.w(TAG, "清理下载索引缓存失败: ${it.message}", it)
-            }
-        }
+            }.isSuccess
+        }.all { deleted -> deleted }
     }
 }

@@ -89,6 +89,11 @@ class ManagedDownloadTreeDirectoriesEntriesTest {
         assertEquals(listOf("Song.jpg", "Other.jpg"), coverRefresh.entries.names())
         assertTrue(coverRefresh.isComplete)
         assertEquals(
+            coverRefresh.entries.mapTo(hashSetOf(), StoredEntry::reference),
+            directories.listSubdirectoryReferencesNow(context, root, "Covers")
+        )
+        assertNull(directories.listSubdirectoryReferencesNow(context, missingRoot, "Covers"))
+        assertEquals(
             listOf(
                 ManagedDownloadRootHandle.FileRoot(covers),
                 ManagedDownloadRootHandle.FileRoot(numberedCovers)
@@ -217,6 +222,7 @@ class ManagedDownloadTreeDirectoriesEntriesTest {
                     ManagedDownloadTreeDirectories.SubdirectoryEntriesRefresh(emptyList(), isComplete = false),
                     directories.refreshSubdirectoryEntries(context, root, "Lyrics")
                 )
+                assertNull(directories.listSubdirectoryReferencesNow(context, root, "Covers"))
                 assertEquals(
                     listOf(ManagedDownloadRootHandle.TreeRoot(coversDirectory)),
                     directories.findSubdirectories(context, root, "Covers")

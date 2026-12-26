@@ -315,6 +315,7 @@ private val SettingSearchAliases = mapOf(
     "kugou_lyric_default_offset_ms" to listOf("kugou lyrics offset", "kugou geci pianyi"),
     "lrclib_lyric_default_offset_ms" to listOf("lrclib lyrics offset"),
     "amll_ttml_lyric_default_offset_ms" to listOf("amll ttml lyrics offset"),
+    "app_update_github_proxy_enabled" to listOf("mirror", "ghproxy", "gh-proxy", "daili", "镜像", "反代", "加速"),
     "bypass_proxy" to listOf("proxy", "vpn", "direct", "daili"),
     "listening_mcp_mods" to listOf("mcp", "ai", "llm", "mod", "claude", "cursor", "mozu"),
     "listening_mcp_usb_only" to listOf("mcp", "usb", "adb", "localhost"),

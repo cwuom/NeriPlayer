@@ -106,7 +106,12 @@ internal class LyricsLoader(
         ).changedByMods(modAudio(), song, ModLyricKind.Translation)
     }
 
-    suspend fun getRomanizedLyrics(song: SongItem, useLanPresentation: Boolean = true): List<LyricEntry> {
+    /** 音译只有文字时跟着 [original] 取时间；已经读过原文的调用方直接传进来，免得再查一遍 */
+    suspend fun getRomanizedLyrics(
+        song: SongItem,
+        useLanPresentation: Boolean = true,
+        original: (suspend () -> List<LyricEntry>)? = null
+    ): List<LyricEntry> {
         lanPresentationForLyrics(song, useLanPresentation)?.let { shared ->
             return shared.romanized.map { moe.ouom.neriplayer.core.player.lan.restoreLanLyricLine(it) }
         }
@@ -119,7 +124,8 @@ internal class LyricsLoader(
             editableLyricsMatcher = editableLyricsMatcher(),
             preferWordTimedLyrics = playerPreferences.lyricSource.preferWordTimedLyrics,
             defaultLyricSource = playerPreferences.lyricSource.defaultLyricSource,
-            amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled
+            amllLyricsEnabled = playerPreferences.lyricSource.amllLyricsEnabled,
+            original = original ?: { getLyrics(song, useLanPresentation = useLanPresentation) }
         ).changedByMods(modAudio(), song, ModLyricKind.Romanization)
     }
 

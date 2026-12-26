@@ -94,7 +94,7 @@ class SongCommentsTest {
         var asked = 0
         var token: String? = "checked"
         source.useGuard(object : NeteaseGuard {
-            override fun token(done: (String?) -> Unit) { asked++; done(token) }
+            override fun token(userAgent: String?, done: (String?) -> Unit) { asked++; done(token) }
         })
         assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null) }.kind)
         assertEquals(0, asked)

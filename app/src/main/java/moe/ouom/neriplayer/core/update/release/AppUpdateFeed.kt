@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.update.release
 
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 import kotlinx.serialization.json.Json
 
 /** GitHub Release 与发布流水线写出的 build-metadata.json / delta-manifest.json */
@@ -26,7 +27,9 @@ internal data class GitHubRelease(
     val draft: Boolean = false,
     val prerelease: Boolean = false,
     @SerialName("published_at") val publishedAt: String? = null,
-    val assets: List<GitHubReleaseAsset> = emptyList()
+    val assets: List<GitHubReleaseAsset> = emptyList(),
+    /** 经代理取得，说明文字可能被改过 */
+    @Transient val relayed: Boolean = false
 ) {
     fun asset(name: String): GitHubReleaseAsset? = assets.firstOrNull { it.name == name }
 }
@@ -35,7 +38,11 @@ internal data class GitHubRelease(
 internal data class GitHubReleaseAsset(
     val name: String,
     @SerialName("browser_download_url") val downloadUrl: String,
-    val size: Long = 0
+    val size: Long = 0,
+    val id: Long = 0,
+    /** 形如 sha256:… */
+    val digest: String? = null,
+    @Transient val apiUrl: String? = null
 )
 
 @Serializable

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_lyric_section">Lời bài hát</string>
+    <string name="library_lyric_reading">Đang tìm trong lời đã lưu…</string>
+    <string name="library_lyric_ask_online">Tìm câu hát này trên mạng</string>
+    <string name="library_lyric_asking">Đang tìm câu hát này trên mạng…</string>
+    <string name="library_lyric_failed">Không tìm được trên mạng. Nhấn để thử lại</string>
+    <string name="library_lyric_elsewhere">Câu hát này trong bài “%1$s” của %2$s, không có trong danh sách phát của bạn</string>
+    <string name="library_lyric_no_more">Không tìm thấy thêm bài nào trong danh sách phát của bạn trên mạng</string>
+    <string name="library_lyric_same_title">Trùng tên bài, có thể là phiên bản khác</string>
+    <string name="library_lyric_unchecked">Tìm thấy trên mạng, chưa đối chiếu lời</string>
+    <string name="library_lyric_empty_hint">Thử tên danh sách phát, nghệ sĩ, bài hát hoặc một câu hát</string>
+</resources>
