@@ -13,9 +13,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.InterfaceChoiceDialog
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.interfaceChoiceNameRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
-import moe.ouom.neriplayer.ui.tv.settings.labelRes
 import moe.ouom.neriplayer.util.platform.DeviceInterface
 import moe.ouom.neriplayer.util.platform.InterfaceChoice
 
@@ -35,7 +35,7 @@ internal fun DebugInterfaceSection() {
             glyph = rememberVectorPainter(Icons.Rounded.Tv),
             hue = DebugIndigo,
             title = title,
-            description = stringResource(AppR.string.debug_interface_switch_desc, stringResource(choice.labelRes)),
+            description = stringResource(AppR.string.debug_interface_switch_desc, stringResource(interfaceChoiceNameRes(choice))),
             onClick = { choosing = true },
             divider = false
         )

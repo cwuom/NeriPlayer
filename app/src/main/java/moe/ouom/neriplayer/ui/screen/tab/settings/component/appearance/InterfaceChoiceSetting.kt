@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ListItem
@@ -55,6 +56,9 @@ internal fun InterfaceChoiceSetting() {
     )
     if (choosing) InterfaceChoiceDialog(title, choice) { choosing = false }
 }
+
+@StringRes
+internal fun interfaceChoiceNameRes(choice: InterfaceChoice): Int = choice.labelRes
 
 @Composable
 internal fun InterfaceChoiceDialog(title: String, choice: InterfaceChoice, onDismiss: () -> Unit) {

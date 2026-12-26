@@ -14,7 +14,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.InterfaceChoiceSetting
-import moe.ouom.neriplayer.ui.tv.settings.labelRes
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.interfaceChoiceNameRes
 import moe.ouom.neriplayer.util.platform.DeviceInterface
 import moe.ouom.neriplayer.util.platform.InterfaceChoice
 import org.junit.After
@@ -41,11 +41,11 @@ class DebugInterfaceSectionTest {
     private fun show(content: @Composable () -> Unit) = compose.setContent { MaterialTheme { Column { content() } } }
 
     private fun now(choice: InterfaceChoice) =
-        context.getString(AppR.string.debug_interface_switch_desc, context.getString(choice.labelRes))
+        context.getString(AppR.string.debug_interface_switch_desc, context.getString(interfaceChoiceNameRes(choice)))
 
     private fun pick(choice: InterfaceChoice) {
         compose.onNodeWithText(context.getString(AppR.string.debug_interface_switch)).performClick()
-        compose.onNodeWithText(context.getString(choice.labelRes)).performClick()
+        compose.onNodeWithText(context.getString(interfaceChoiceNameRes(choice))).performClick()
         compose.waitForIdle()
         assertEquals(choice, DeviceInterface.chosen(context))
         compose.onNodeWithText(now(choice)).assertIsDisplayed()
