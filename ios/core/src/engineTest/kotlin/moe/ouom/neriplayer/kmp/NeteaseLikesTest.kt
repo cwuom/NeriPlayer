@@ -177,6 +177,16 @@ class NeteaseLikesTest {
         assertEquals(2 to "不行", likes.addSongs(songs(4), "").let { it.failed to it.reason })
     }
 
+    /** 播客的一期不是曲库里的歌，放不进歌单 */
+    @Test
+    fun copyingLeavesEpisodesOut() = runTest {
+        val episode = song("9").copy(artist = "夜航电台", album = "夜航电台")
+        val report = likes.addSongs(songs(3) + episode, playlistId = "55")
+        assertEquals(listOf(4, 1, 2, 1), listOf(report.total, report.added, report.existing, report.unsupported))
+        assertEquals(1, likes.addSongs(listOf(episode), playlistId = "55").unsupported)
+        assertEquals(1, sent("/manipulate/tracks"))
+    }
+
     /** 只收藏到网易云时，红心看账号里的，本机的收藏不动 */
     @Test
     fun cloudOnlyHeartsLeaveTheDeviceAlone() = runTest {

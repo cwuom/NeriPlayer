@@ -43,7 +43,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun page(song: Song, sort: CommentSort, page: Int, cursor: String?): CommentPage = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.page(song.id, sort, page, cursor)
+            Platform.NETEASE -> netease.page(song, sort, page, cursor)
             Platform.MOD -> desk().page(song, sort, page)
             else -> bili.page(song.id, sort, page)
         }
@@ -52,7 +52,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun replies(song: Song, rootId: String, page: Int, cursor: String?): CommentPage = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.replies(song.id, rootId, cursor)
+            Platform.NETEASE -> netease.replies(song, rootId, cursor)
             Platform.MOD -> desk().page(song, CommentSort.HOT, page, parent = rootId)
             else -> bili.replies(song.id, rootId, page)
         }
@@ -61,7 +61,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setLiked(song: Song, commentId: String, liked: Boolean) = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.setLiked(song.id, commentId, liked)
+            Platform.NETEASE -> netease.setLiked(song, commentId, liked)
             Platform.MOD -> desk().setLiked(song, commentId, liked)
             else -> bili.setLiked(song.id, commentId, liked)
         }
@@ -71,7 +71,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun send(song: Song, text: String, rootId: String?, parentId: String?): SongComment? = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.send(song.id, text, parentId ?: rootId)
+            Platform.NETEASE -> netease.send(song, text, parentId ?: rootId)
             Platform.MOD -> {
                 desk().send(song, text, parentId ?: rootId)
                 null

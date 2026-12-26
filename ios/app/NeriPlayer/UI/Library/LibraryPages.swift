@@ -389,7 +389,7 @@ struct AddToPlaylistSheet: View {
     private enum Place: Hashable { case local, netease, server(String), mod(String) }
 
     private var places: [Place] {
-        let canCopy = app.accounts.netease != nil && songs.contains { $0.platform == .netease }
+        let canCopy = app.accounts.netease != nil && songs.contains(where: \.fitsNeteasePlaylist)
         let servers = app.accounts.servers.filter { server in songs.contains { $0.serverId == server.id && !$0.isStation } }
         return [.local] + (canCopy ? [.netease] : []) + servers.map { .server($0.id) } + app.mods.sources.filter(\.canAdd).map { .mod($0.id) }
     }

@@ -19,6 +19,9 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 
 class SongCommentsTest {
+    /** 曲库里的歌带着专辑编号，不用先问是不是播客 */
+    private fun song(id: String, platform: Platform = Platform.NETEASE) = song(id, 200_000, platform).copy(albumId = "1")
+
     private fun comments(http: FakeHttp, bili: BiliApi = BiliApi(http)) = SongComments(NeteaseComments(NeteaseTransport(http)), BiliComments(bili))
 
     @Test

@@ -10,7 +10,7 @@ struct NeteaseCopySheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let supported = songs.count { $0.platform == .netease }
+        let supported = songs.count(where: \.fitsNeteasePlaylist)
         NavigationStack {
             List {
                 NeteaseTargets(playlists: playlists, retry: { attempt += 1 }) { target in
@@ -18,7 +18,7 @@ struct NeteaseCopySheet: View {
                     dismiss()
                 }
                 if supported < songs.count {
-                    Section {} footer: { Text("只有网易云的歌能加进去，其他平台的 \(songs.count - supported) 首会跳过") }
+                    Section {} footer: { Text("只有网易云曲库里的歌能加进去，其余 \(songs.count - supported) 首会跳过") }
                 }
             }
             .navigationTitle("同步到网易云")

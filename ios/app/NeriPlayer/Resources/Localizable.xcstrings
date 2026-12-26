@@ -52969,90 +52969,90 @@
         }
       }
     },
-    "只有网易云的歌能加进去，其他平台的 %lld 首会跳过": {
+    "只有网易云曲库里的歌能加进去，其余 %lld 首会跳过": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only NetEase songs can be added. %lld from other platforms will be skipped."
+            "value": "Only songs from the NetEase library can be added. %lld others will be skipped."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Seuls les titres NetEase peuvent être ajoutés. %lld d’autres plateformes seront ignorés."
+            "value": "Seuls les titres du catalogue NetEase peuvent être ajoutés. %lld autres seront ignorés."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur NetEase-Songs lassen sich hinzufügen. %lld von anderen Plattformen werden übersprungen."
+            "value": "Nur Songs aus dem NetEase-Katalog lassen sich hinzufügen. %lld weitere werden übersprungen."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавить можно только треки NetEase. Треки других платформ будут пропущены: %lld"
+            "value": "Добавить можно только треки из каталога NetEase. Остальные будут пропущены: %lld"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Yalnızca NetEase şarkıları eklenebilir. Diğer platformlardan %lld şarkı atlanacak"
+            "value": "Yalnızca NetEase kataloğundaki şarkılar eklenebilir. Diğer %lld şarkı atlanacak"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Solo se pueden añadir canciones de NetEase. Se omitirán %lld de otras plataformas."
+            "value": "Solo se pueden añadir canciones del catálogo de NetEase. Se omitirán las otras %lld."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Só dá para adicionar músicas da NetEase. %lld de outras plataformas serão ignoradas."
+            "value": "Só dá para adicionar músicas do catálogo da NetEase. As outras %lld serão ignoradas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Si possono aggiungere solo brani NetEase. %lld di altre piattaforme verranno saltati."
+            "value": "Si possono aggiungere solo brani del catalogo NetEase. Gli altri %lld verranno saltati."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "只有網易雲的歌能加入，其他平台的 %lld 首會略過"
+            "value": "只有網易雲曲庫裡的歌能加入，其餘 %lld 首會略過"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "追加できるのはNetEaseの曲だけです。他のサービスの%lld曲はスキップします"
+            "value": "追加できるのはNetEaseの楽曲ライブラリにある曲だけです。残りの%lld曲はスキップします"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "NetEase 곡만 추가할 수 있습니다. 다른 플랫폼의 %lld곡은 건너뜁니다"
+            "value": "NetEase 음원 라이브러리에 있는 곡만 추가할 수 있습니다. 나머지 %lld곡은 건너뜁니다"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hanya lagu NetEase yang bisa ditambahkan. %lld lagu dari platform lain dilewati"
+            "value": "Hanya lagu dari katalog NetEase yang bisa ditambahkan. %lld lainnya dilewati"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chỉ thêm được bài NetEase. %lld bài từ nền tảng khác sẽ bị bỏ qua"
+            "value": "Chỉ thêm được bài trong kho nhạc NetEase. %lld bài còn lại sẽ bị bỏ qua"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เพิ่มได้เฉพาะเพลง NetEase เพลงจากแพลตฟอร์มอื่น %lld เพลงจะถูกข้าม"
+            "value": "เพิ่มได้เฉพาะเพลงในคลังเพลงของ NetEase อีก %lld เพลงจะถูกข้าม"
           }
         }
       }

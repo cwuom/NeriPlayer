@@ -193,7 +193,7 @@ class NeteaseLikes internal constructor(
     suspend fun addSongs(songs: List<Song>, playlistId: String): CopyReport = guarded {
         withContext(Dispatchers.Default) {
             val login = requireLogin()
-            val ids = songs.filter { it.platform == Platform.NETEASE }.mapNotNull { it.id.toLongOrNull() }.distinct()
+            val ids = songs.filter { it.fitsNeteasePlaylist }.mapNotNull { it.id.toLongOrNull() }.distinct()
             val target = playlistId.ifEmpty { likedPlaylist(login) }
             val existing = if (ids.isEmpty()) emptySet() else cloud.trackIds(target).toHashSet()
             val missing = ids.filter { it !in existing }

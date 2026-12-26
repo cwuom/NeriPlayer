@@ -61,9 +61,26 @@ data class Song(
     /** 音乐服务器上存的网络电台，没有结尾，不能拖动、下载和评分。[id] 是 `radio:账号标识/电台标识` */
     val isStation: Boolean get() = platform == Platform.SUBSONIC && id.startsWith(STATION)
 
+    /** 可能是网易云播客的一期。歌单里存的歌不带歌手编号，同步来的老数据连专辑编号也没有，这些要问过网易云才知道 */
+    internal val mayBeEpisode: Boolean
+        get() = platform == Platform.NETEASE && (!hasCatalogNumber || album.startsWith(EPISODE_ALBUM))
+
+    /** 平台没给编号时写的是 0，不能当成曲库里有这个歌手 */
+    private val hasCatalogNumber: Boolean get() = (listOf(albumId) + artists.map { it.id }).any { (it?.toLongOrNull() ?: 0L) > 0L }
+
+    /** 看样子就是网易云播客的一期：没有专辑和歌手的编号，两处都写着播客的名字。规则和安卓的 neteasePodcastNameOrNull 一致 */
+    val isEpisode: Boolean
+        get() = mayBeEpisode && (album.isNotBlank() && album == artist || album.startsWith(EPISODE_ALBUM))
+
+    /** 能不能放进网易云的歌单。播客的一期不是曲库里的歌 */
+    val fitsNeteasePlaylist: Boolean get() = platform == Platform.NETEASE && !isEpisode
+
     companion object {
         internal const val BORROWED = "lan-session:"
         internal const val STATION = "radio:"
+
+        /** 网易云的歌曲详情里，单集的专辑名用它开头 */
+        private const val EPISODE_ALBUM = "[DJ节目]"
     }
 }
 

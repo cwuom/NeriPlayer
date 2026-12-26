@@ -144,7 +144,7 @@ internal fun JsonObject.requireNeteaseOk(label: String): JsonObject {
     val kind = when (code) {
         301, 302, 50000005 -> ErrorKind.LOGIN_REQUIRED
         404 -> ErrorKind.UNAVAILABLE
-        405, 406, 460, 462, 512, -460, -447 -> ErrorKind.RATE_LIMITED
+        405, 406, 408, 415, 416, 460, 462, 512, -460, -447 -> ErrorKind.RATE_LIMITED
         else -> ErrorKind.BAD_RESPONSE
     }
     throw NeriException(kind, "netease $label: code=$code ${string("message") ?: string("msg").orEmpty()}")

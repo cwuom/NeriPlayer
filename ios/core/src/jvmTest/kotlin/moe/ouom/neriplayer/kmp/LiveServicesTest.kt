@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp
 
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
@@ -24,7 +25,9 @@ import moe.ouom.neriplayer.kmp.model.SearchKind
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
+import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseSongFacts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
@@ -133,6 +136,22 @@ class LiveServicesTest {
             val busy = source.page(target, CommentSort.HOT, 1, null).comments.maxBy { it.replyCount }
             println("${target.platform} replies=${source.replies(target, busy.id, 1, null).comments.size} of ${busy.replyCount}")
         }
+    }
+
+    /** 换一个什么都没记住的去找，要找回同一期 */
+    @Test
+    fun episodeComments() = live("episode comments") {
+        val transport = NeteaseTransport(http)
+        val seen = NeteaseEpisodes(transport)
+        val podcasts = NeteasePodcasts(transport, seen)
+        val show = podcasts.hot().first { it.trackCount > 5 }
+        val listed = podcasts.programs(show.id, 0).songs
+        for (episode in listOf(listed.first(), listed.last())) {
+            val comments = NeteaseComments(transport)
+            assertEquals(NeteaseComments(transport, seen).thread(episode), comments.thread(episode))
+            println("episode ${episode.id} of ${show.trackCount}: ${comments.thread(episode)} total=${comments.page(episode, CommentSort.HOT, 1, null).total}")
+        }
+        assertEquals("R_SO_4_186016", NeteaseComments(transport).thread(song("186016")))
     }
 
     @Test

@@ -93,6 +93,7 @@ import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
+import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
 import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
@@ -197,7 +198,8 @@ class MusicCore internal constructor(
     private val netease = NeteaseApi(neteaseTransport)
     private val discovery = NeteaseDiscovery(neteaseTransport)
     private val neteaseLibrary = NeteaseLibrary(neteaseTransport)
-    private val podcasts = NeteasePodcasts(neteaseTransport)
+    private val episodes = NeteaseEpisodes(neteaseTransport)
+    private val podcasts = NeteasePodcasts(neteaseTransport, episodes)
     private val bili = BiliApi(http)
     private val biliCollections = BiliCollections(bili)
     private val youtube = YouTubeApi(http).also { it.preferences = YouTubeRules { content } }
@@ -275,7 +277,7 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    val comments: SongComments = SongComments(NeteaseComments(neteaseTransport), BiliComments(bili))
+    val comments: SongComments = SongComments(NeteaseComments(neteaseTransport, episodes), BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
         lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) }

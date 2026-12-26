@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.kmp.netease
 
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
@@ -20,7 +19,7 @@ import moe.ouom.neriplayer.kmp.net.long
 import moe.ouom.neriplayer.kmp.net.string
 
 /** 网易云的播客。一档播客当成一张歌单，每一期当成一首歌，字段的取法和安卓的 NeteasePodcastMapping 一致 */
-internal class NeteasePodcasts(private val transport: NeteaseTransport) {
+internal class NeteasePodcasts(private val transport: NeteaseTransport, private val episodes: NeteaseEpisodes = NeteaseEpisodes(transport)) {
     suspend fun recommended(): List<CollectionRef> =
         transport.api("/djradio/recommend/v1").requireNeteaseOk("recommended podcasts").required("djRadios").mapNotNull { it.toPodcast() }
 
@@ -47,18 +46,13 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
 
     /** 从新到旧。没有音频的一期放不了，不列出来，翻页要按服务器给的条数算 */
     suspend fun programs(podcastId: String, offset: Int): SearchPage {
-        val root = transport.api(
-            "/dj/program/byradio", mapOf("radioId" to podcastId, "limit" to PROGRAM_PAGE.toString(), "offset" to offset.toString(), "asc" to "false")
-        ).requireNeteaseOk("episodes")
-        val rows = root.required("programs")
-        val episodes = rows.mapNotNull { row -> row.toEpisode()?.let { it to row } }
-        val end = offset + rows.size
-        val hasMore = rows.isNotEmpty() && (root.bool("more") || end < (root.int("count") ?: 0))
+        val page = episodes.page(podcastId, PROGRAM_PAGE, offset)
+        val listed = page.rows.mapNotNull { row -> row.toEpisode()?.let { it to row } }
         return SearchPage(
-            songs = episodes.map { it.first },
-            hasMore = hasMore,
-            cursor = end.toString().takeIf { hasMore },
-            episodes = episodes.associate { (song, row) -> song.key to EpisodeFacts(row.long("createTime") ?: 0L, row.long("listenerCount") ?: 0L) }
+            songs = listed.map { it.first },
+            hasMore = page.hasMore,
+            cursor = page.end.toString().takeIf { page.hasMore },
+            episodes = listed.associate { (song, row) -> song.key to EpisodeFacts(row.long("createTime") ?: 0L, row.long("listenerCount") ?: 0L) }
         )
     }
 
@@ -87,9 +81,10 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
         if (answer.int("code") != 200) throw NeriException(ErrorKind.BAD_RESPONSE, "netease did not confirm the podcast subscription")
     }
 
+    /** [Song.isEpisode] 靠这里写进去的样子认出单集，要一起改 */
     private fun JsonElement?.toEpisode(): Song? {
         val song = this["mainSong"]
-        val id = song.long("id")?.takeIf { it > 0 } ?: long("mainTrackId")?.takeIf { it > 0 } ?: return null
+        val id = episodeSongId() ?: return null
         val title = (string("name")?.ifBlank { null } ?: song.string("name"))?.trim()?.ifEmpty { null } ?: return null
         val radio = this["radio"].string("name")?.ifBlank { null } ?: this["dj"].string("nickname").orEmpty()
         return Song(
@@ -97,10 +92,6 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
             durationMs = long("duration")?.takeIf { it > 0 } ?: song.long("duration") ?: 0L, coverUrl = httpsUrl(string("coverUrl"))
         )
     }
-
-    /** 该有的列表没了，是平台的回答变了样，不能当成没有内容 */
-    private fun JsonElement?.required(key: String): List<JsonElement> =
-        this[key] as? JsonArray ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease podcast answer has no $key")
 
     private companion object {
         const val RADIO_PAGE = 30
