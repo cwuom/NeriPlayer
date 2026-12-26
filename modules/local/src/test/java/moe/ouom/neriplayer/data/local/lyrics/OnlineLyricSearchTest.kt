@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.lyrics
 
+import android.database.sqlite.SQLiteException
 import java.io.IOException
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
@@ -103,6 +104,14 @@ class OnlineLyricSearchTest {
         assertEquals(listOf(true to "漂过清晨"), better.hits.map { it.sameSong to it.excerpt?.text })
         assertEquals("shown, but without a line that proves it", listOf("风筝" to null), unchecked.hits.map { it.song.name to it.excerpt })
         assertEquals(listOf("netease", "qq", "netease", "qq"), asked)
+    }
+
+    @Test
+    fun `cached playlists that cannot be read leave the other playlists`() {
+        val source = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
+        val search = OnlineLyricSearch(listOf(source), { _, _ -> throw SQLiteException() })
+
+        assertEquals(listOf("常听"), search.find(library(song("纸船", "某人") to "常听"), "漂过清晨").hits.map { it.playlist })
     }
 
     @Test

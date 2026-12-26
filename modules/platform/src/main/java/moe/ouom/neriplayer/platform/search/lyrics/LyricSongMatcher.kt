@@ -21,10 +21,7 @@ data class LyricSongMatch(val excerpt: LyricExcerpt?, val sameSong: Boolean)
  * [earlier] 是前一个平台的结果：它用歌词证明过的歌名，这个平台不给歌词也信得过
  */
 class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlier: LyricSongMatcher? = null) {
-    private val provenLines: Map<String, LyricExcerpt> = earlier?.provenLines.orEmpty() +
-        candidates.filter { titleKeyOf(it).isNotEmpty() }
-            .mapNotNull { song -> findLyricExcerpt(song.lines, key)?.let { titleKeyOf(song) to it } }
-            .reversed()
+    private val provenLines: Map<String, LyricExcerpt> = earlier?.provenLines.orEmpty() + provenLinesIn(candidates, key)
     private val targets = relevant(candidates.map { Target(it, provenLines[titleKeyOf(it)]) })
 
     /** 歌词里确实有这句话的第一首歌，曲库里没有时可以告诉用户它叫什么 */
@@ -86,6 +83,12 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
         const val ARTIST_MATCH = 0.75
     }
 }
+
+/** 歌词里确实有这句话的歌名和那句原文，同名的以排在前面的为准 */
+private fun provenLinesIn(candidates: List<LyricSongCandidate>, key: String): List<Pair<String, LyricExcerpt>> = candidates
+    .filter { titleKeyOf(it).isNotEmpty() }
+    .mapNotNull { song -> findLyricExcerpt(song.lines, key)?.let { titleKeyOf(song) to it } }
+    .reversed()
 
 private fun titleKeyOf(song: LyricSongCandidate): String = compactKey(importTitleCore(song.title))
 

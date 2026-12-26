@@ -175,14 +175,14 @@ class LibraryLyricSearchItemsTest {
         }
         composeRule.runOnIdle { assertEquals(LyricSearchStep.IDLE, search.view.step) }
 
-        onScreen = true
-        composeRule.waitUntil(20_000L) { search.view.step == LyricSearchStep.DONE }
+        composeRule.runOnIdle { onScreen = true }
+        composeRule.waitUntil(20_000L) { composeRule.runOnIdle { search.view.step == LyricSearchStep.DONE } }
         composeRule.runOnIdle {
             assertEquals(listOf("纸船" to "常听"), search.view.hits.map { it.song.name to it.playlist })
             assertFalse(search.online)
         }
 
-        query = ""
+        composeRule.runOnIdle { query = "" }
         composeRule.runOnIdle { assertEquals(LyricSearchView(), search.view) }
     }
 

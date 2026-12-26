@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.lyrics
 
+import android.database.sqlite.SQLiteException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -34,14 +35,16 @@ class OnlineLyricSearch(
         for (index in sources.indices) {
             matcher = LyricSongMatcher(ask(index, words) ?: continue, key, earlier = matcher)
             val hits = matcher.hitsIn(library)
-            val certain = hits.filter { it.sameSong && it.excerpt != null }
+            val certain = hits.filter(LyricHit::isCertain)
             if (certain.isNotEmpty()) return@withContext OnlineLyricResult(certain.take(MAX_HITS))
             unsure += hits
         }
-        // 只有歌名一样的多半是别的歌，有歌手也对得上的就不拿出来
-        val hits = unsure.filter { it.sameSong }.ifEmpty { unsure }.withoutRepeats().take(MAX_HITS)
-        OnlineLyricResult(hits, elsewhere = matcher?.proven, failed = matcher == null)
+        OnlineLyricResult(bestOf(unsure), elsewhere = matcher?.proven, failed = matcher == null)
     }
+
+    /** 只有歌名一样的多半是别的歌，有歌手也对得上的就不拿出来 */
+    private fun bestOf(unsure: List<LyricHit>): List<LyricHit> =
+        unsure.filter { it.sameSong }.ifEmpty { unsure }.withoutRepeats().take(MAX_HITS)
 
     private suspend fun ask(index: Int, words: String): List<LyricSongCandidate>? {
         val question = index to words
@@ -60,10 +63,17 @@ class OnlineLyricSearch(
 
     private suspend fun LyricSongMatcher.hitsIn(library: LyricLibrary): List<LyricHit> {
         if (isEmpty) return emptyList()
-        val cached = LyricLibrary(cachedPlaylistSongs(neteaseIds, titles).asSequence())
-        return (library.entries + cached.entries)
+        return (library.entries + cachedLibrary().entries)
             .mapNotNull { entry -> match(entry.item.song, entry.item.song.neteaseLyricId())?.let { entry.toHit(it.excerpt, it.sameSong) } }
             .withoutRepeats()
+    }
+
+    /** 缓存的歌单读不出来时，内存里的歌单还能照常找 */
+    private suspend fun LyricSongMatcher.cachedLibrary(): LyricLibrary = try {
+        LyricLibrary(cachedPlaylistSongs(neteaseIds, titles).asSequence())
+    } catch (error: SQLiteException) {
+        NPLogger.w(TAG, "Cached playlists could not be searched", error)
+        LyricLibrary(emptySequence())
     }
 
     private companion object {

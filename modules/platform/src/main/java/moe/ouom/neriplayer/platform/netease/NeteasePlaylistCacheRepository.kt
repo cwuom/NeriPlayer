@@ -29,7 +29,6 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import android.content.Context
-import android.database.sqlite.SQLiteException
 import com.google.gson.Gson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -131,15 +130,11 @@ class NeteasePlaylistCacheRepository private constructor(
         }
     }
 
-    /** 在缓存过的歌单里按编号或歌名找歌，返回歌和它所在的歌单名。读不出来时当作没有 */
-    suspend fun findSongs(songIds: Collection<Long>, names: Collection<String>): List<Pair<SongItem, String?>> = try {
+    /** 在缓存过的歌单里按编号或歌名找歌，返回歌和它所在的歌单名 */
+    suspend fun findSongs(songIds: Collection<Long>, names: Collection<String>): List<Pair<SongItem, String?>> =
         roomStore.findTracks(PLATFORM, songIds, names).mapNotNull { (track, playlist) ->
             track.toSongItem()?.let { it to playlist }
         }
-    } catch (error: SQLiteException) {
-        NPLogger.w(TAG, "Failed to search the NetEase playlist cache", error)
-        emptyList()
-    }
 
     private fun PlatformPlaylistCacheTrackRecord.toSongItem(): SongItem? {
         val songId = itemId?.takeIf { it > 0L } ?: return null

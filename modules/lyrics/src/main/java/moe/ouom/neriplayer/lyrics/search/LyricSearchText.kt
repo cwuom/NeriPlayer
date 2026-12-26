@@ -60,14 +60,22 @@ private inline fun foldLyric(text: String, emit: (Char, Int) -> Unit) {
 }
 
 private fun foldCharacter(character: Char): Char {
-    val narrow = if (character in '！'..'～') character - FULL_WIDTH_OFFSET else character
+    val narrow = character.narrowed()
     return when {
-        narrow in "'’‘`" || narrow in COMBINING_ACCENTS -> DROPPED
+        narrow.isPartOfWord() -> DROPPED
         !narrow.isSearchable() -> SEPARATOR
-        narrow in ACCENTED_LATIN || narrow in MORE_ACCENTED_LATIN -> narrow.withoutAccent()
+        narrow.isAccentedLatin() -> narrow.withoutAccent()
         else -> ChineseScript.SIMPLIFIED.converter.convert(narrow.lowercaseChar())
     }
 }
+
+/** 全角的字母、数字和标点换成半角 */
+private fun Char.narrowed(): Char = if (this in '！'..'～') this - FULL_WIDTH_OFFSET else this
+
+/** 撇号和单独的重音符号不把单词断开，don't 和 dont 一样 */
+private fun Char.isPartOfWord(): Boolean = this in "'’‘`" || this in COMBINING_ACCENTS
+
+private fun Char.isAccentedLatin(): Boolean = this in ACCENTED_LATIN || this in MORE_ACCENTED_LATIN
 
 /** 泰文、印地文的元音符号不算字母，但去掉就成了另一个词 */
 private fun Char.isSearchable(): Boolean = isLetterOrDigit() || category.code == "Mn" || category.code == "Mc"

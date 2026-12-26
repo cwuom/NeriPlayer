@@ -179,9 +179,10 @@ class LibraryLyricSearchTest {
         assertEquals(emptyList<String>(), names())
         replaced.cancel()
 
-        start("灯塔照着")
+        val last = start("灯塔照着")
         advanceTimeBy(1_000L)
         assertEquals(listOf("纸船"), names())
+        last.cancel()
         search.clear()
         assertEquals(emptyList<String>(), names())
     }

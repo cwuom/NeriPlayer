@@ -22,7 +22,10 @@ data class LyricHit(
     val playlist: String?,
     val excerpt: LyricExcerpt?,
     val sameSong: Boolean = true
-)
+) {
+    /** 是同一首歌，歌词里也确实有这句话 */
+    val isCertain: Boolean get() = sameSong && excerpt != null
+}
 
 /** 搜歌词时要看的全部歌曲。同一首歌在几个歌单里时，歌单名用先给出的那个 */
 class LyricLibrary(songs: Sequence<LyricLibrarySong>) {
@@ -50,19 +53,19 @@ fun List<LyricHit>.withoutRepeats(): List<LyricHit> =
     distinctBy { it.song.stableKey() }.distinctBy { it.song.displayName() to it.song.displayArtist() }
 
 /**
- * 歌词在索引里的编号：跟着歌曲存的歌词按内容编号，改过就成了另一条；没存原文的，看按网易云编号缓存的文件。
- * 存的是空白表示用户清空过歌词，播放时不显示，这里也就不去看缓存
+ * 歌词在索引里的编号：跟着歌曲存的歌词按内容编号，改过就成了另一条；没存原文的，看按网易云编号缓存的文件
  *
  * [String.hashCode] 算过一次就记在字符串里，几千首歌每次搜索都算也不费时间
  */
-private fun lyricKeysOf(song: SongItem): List<String> {
-    val lyric = song.storedLyric()
-    val translation = song.storedTranslation()
-    val stored = if (lyric.isNullOrBlank() && translation.isNullOrBlank()) null
+private fun lyricKeysOf(song: SongItem): List<String> =
+    listOfNotNull(storedLyricKey(song.storedLyric(), song.storedTranslation()), song.cachedLyricKey())
+
+private fun storedLyricKey(lyric: String?, translation: String?): String? =
+    if (lyric.isNullOrBlank() && translation.isNullOrBlank()) null
     else "t:${lyric.orEmpty().length}:${lyric.hashCode()}:${translation.hashCode()}"
-    val cached = if (lyric == null) song.neteaseLyricId()?.let(::neteaseLyricKey) else null
-    return listOfNotNull(stored, cached)
-}
+
+/** 存的是空白表示用户清空过歌词，播放时不显示，这里也就不去看缓存 */
+private fun SongItem.cachedLyricKey(): String? = if (storedLyric() == null) neteaseLyricId()?.let(::neteaseLyricKey) else null
 
 /** 这首歌在网易云的编号，从网易云下载的本地文件也认得出来 */
 internal fun SongItem.neteaseLyricId(): Long? = NeteaseTrackInsightSource.subjectOf(this) ?: neteaseSongIdOfLocalCopyOrNull()

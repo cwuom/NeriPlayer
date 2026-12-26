@@ -86,28 +86,38 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         if (answered == question) return
         answered = null
         if (lyricSearchWeight(words) < MIN_WEIGHT) return clear()
-        // 接着输入时留着上一批结果，列表不会每敲一个字就闪一下；整句换掉了就不留
-        val typingOn = words.startsWith(shownWords) || shownWords.startsWith(words)
-        view = LyricSearchView(LyricSearchStep.READING, if (typingOn) view.hits else emptyList())
-        shownWords = words
+        startReading(words)
         delay(TYPING_PAUSE_MS)
         // 第一次归一要读简繁对照表，不能占着界面线程
         val key = withContext(background) { lyricSearchKey(words) }
-        val weight = lyricSearchWeight(key)
-        if (weight < MIN_WEIGHT) return clear()
+        if (lyricSearchWeight(key) < MIN_WEIGHT) return clear()
+        val complete = searchSaved(sources, key)
+        val online = sources.online.takeIf { lyricSearchWeight(key) >= MIN_ONLINE_WEIGHT }
+        if (online == null) {
+            view = view.copy(step = LyricSearchStep.DONE)
+        } else {
+            // 本机没搜完整时，没有结果不代表真的没有，不能就这样把歌词发出去
+            waitToAsk(sources.asksItself && complete, otherMatches)
+            while (!ask(online, words, key)) requests.receive()
+        }
+        answered = question
+    }
+
+    /** 接着输入时留着上一批结果，列表不会每敲一个字就闪一下；整句换掉了就不留 */
+    private fun startReading(words: String) {
+        val typingOn = words.startsWith(shownWords) || shownWords.startsWith(words)
+        view = LyricSearchView(LyricSearchStep.READING, if (typingOn) view.hits else emptyList())
+        shownWords = words
+    }
+
+    /** 返回本机的歌词是不是都看过了 */
+    private suspend fun searchSaved(sources: LyricSearchSources, key: String): Boolean {
         var complete = true
         sources.cached(key).collect { result ->
             complete = result.complete
             view = LyricSearchView(LyricSearchStep.READING, result.hits)
         }
-        if (sources.online != null && weight >= MIN_ONLINE_WEIGHT) {
-            // 本机没搜完整时，没有结果不代表真的没有，不能就这样把歌词发出去
-            waitToAsk(sources.asksItself && complete, otherMatches)
-            while (!ask(sources.online, words, key)) requests.receive()
-        } else {
-            view = view.copy(step = LyricSearchStep.DONE)
-        }
-        answered = question
+        return complete
     }
 
     private suspend fun waitToAsk(asksItself: Boolean, otherMatches: suspend () -> Boolean) {
