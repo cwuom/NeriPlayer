@@ -8,6 +8,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
+import moe.ouom.neriplayer.platform.search.lyrics.LyricSongMatch
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongMatcher
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongSource
 
@@ -18,7 +19,7 @@ data class OnlineLyricResult(
     val failed: Boolean = false
 )
 
-/** 请平台按歌词找出歌名，再看曲库里有没有这些歌。前一个平台没有找到确定的，才问后一个 */
+/** 请平台按歌词找出歌名，再看曲库里有没有这些歌。前一个平台用歌词证明过的歌曲库里没有，才问后一个 */
 class OnlineLyricSearch(
     private val sources: List<LyricSongSource>,
     private val cachedPlaylistSongs: suspend (ids: Collection<Long>, titles: Collection<String>) -> List<LyricLibrarySong>,
@@ -34,10 +35,10 @@ class OnlineLyricSearch(
         val unsure = ArrayList<LyricHit>()
         for (index in sources.indices) {
             matcher = LyricSongMatcher(ask(index, words) ?: continue, key, earlier = matcher)
-            val hits = matcher.hitsIn(library)
-            val certain = hits.filter(LyricHit::isCertain)
-            if (certain.isNotEmpty()) return@withContext OnlineLyricResult(certain.take(MAX_HITS))
-            unsure += hits
+            val found = matcher.songsIn(library)
+            val proven = found.filter { it.match.proven }
+            if (proven.isNotEmpty()) return@withContext OnlineLyricResult(proven.toHits().take(MAX_HITS))
+            unsure += found.toHits()
         }
         OnlineLyricResult(bestOf(unsure), elsewhere = matcher?.proven, failed = matcher == null)
     }
@@ -61,12 +62,17 @@ class OnlineLyricSearch(
         }
     }
 
-    private suspend fun LyricSongMatcher.hitsIn(library: LyricLibrary): List<LyricHit> {
-        if (isEmpty) return emptyList()
-        return (library.entries + cachedLibrary().entries)
-            .mapNotNull { entry -> match(entry.item.song, entry.item.song.neteaseLyricId())?.let { entry.toHit(it.excerpt, it.sameSong) } }
-            .withoutRepeats()
-    }
+    private suspend fun LyricSongMatcher.songsIn(library: LyricLibrary): List<Found> =
+        if (isEmpty) emptyList() else matchesIn(library.entries + cachedLibrary().entries)
+
+    private fun LyricSongMatcher.matchesIn(entries: List<LyricLibraryEntry>): List<Found> =
+        entries.mapNotNull { entry -> match(entry.item.song, entry.item.song.neteaseLyricId())?.let { Found(entry, it) } }
+
+    private class Found(val entry: LyricLibraryEntry, val match: LyricSongMatch)
+
+    /** 确定的排在前面，看起来一样的几首里也就留下最确定的 */
+    private fun List<Found>.toHits(): List<LyricHit> =
+        map { it.entry.toHit(it.match.excerpt, it.match.sameSong) }.sortedWith(surestFirst).withoutRepeats()
 
     /** 缓存的歌单读不出来时，内存里的歌单还能照常找 */
     private suspend fun LyricSongMatcher.cachedLibrary(): LyricLibrary = try {
@@ -83,5 +89,7 @@ class OnlineLyricSearch(
         /** 底层会反复重试，网络很差时能拖两分钟，这里到点就当作没问到 */
         const val ANSWER_TIMEOUT_MS = 15_000L
         const val MAX_HITS = 50
+
+        val surestFirst = compareByDescending(LyricHit::isCertain).thenByDescending(LyricHit::sameSong)
     }
 }

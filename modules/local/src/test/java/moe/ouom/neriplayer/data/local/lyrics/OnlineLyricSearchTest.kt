@@ -22,7 +22,7 @@ class OnlineLyricSearchTest {
 
     @Test
     fun `the song named by the platform is found in the playlists`() {
-        val library = library(song("灯塔", "别人") to "海", song("纸船", "某人") to "常听")
+        val library = library(song("灯塔", "别人") to "海", netease("纸船", "某人", 7L) to "常听")
         val search = search(source("netease", candidate("纸船", "某人", id = 7L, "纸船漂过清晨的河")), source("qq"))
 
         val result = search.find(library, "漂过清晨")
@@ -93,6 +93,41 @@ class OnlineLyricSearchTest {
     }
 
     @Test
+    fun `the song with the proven id comes first, its other versions follow without a line`() {
+        val answer = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"), candidate("风筝", "某人", 8L))
+        val library = library(
+            song("纸船 (Live)", "某人") to "现场", song("风筝", "某人") to "常听", song("纸船", "翻唱的人") to "翻唱", netease("纸船", "某人", 7L) to "常听"
+        )
+
+        val result = search(answer, source("qq")).find(library, "漂过清晨")
+
+        assertEquals("songs that were not proven are left out", listOf("纸船" to "漂过清晨", "纸船 (Live)" to null), result.hits.map { it.song.name to it.excerpt?.text })
+        assertEquals(listOf("netease"), asked)
+    }
+
+    @Test
+    fun `another version in the playlists ends the search`() {
+        val answer = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"), candidate("风筝", "某人", 8L))
+        val library = library(song("风筝", "某人") to "常听", song("纸船 (Live)", "某人") to "现场")
+
+        val result = search(answer, source("qq")).find(library, "漂过清晨")
+
+        assertEquals(listOf("纸船 (Live)" to null), result.hits.map { it.song.name to it.excerpt })
+        assertNull("the song is in a playlist, only the version may differ", result.elsewhere)
+        assertEquals(listOf("netease"), asked)
+    }
+
+    @Test
+    fun `of two songs that look the same the confirmed one is kept`() {
+        val source = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
+        val search = OnlineLyricSearch(listOf(source), { _, _ -> listOf(LyricLibrarySong(netease("纸船", "某人", 7L), "云端歌单")) })
+
+        val result = search.find(library(song("纸船 (伴奏)", "某人").copy(customName = "纸船") to "常听"), "漂过清晨")
+
+        assertEquals(listOf("云端歌单" to "漂过清晨"), result.hits.map { it.playlist to it.excerpt?.text })
+    }
+
+    @Test
     fun `an uncertain match does not keep the next platform from being asked`() {
         val library = library(song("纸船", "翻唱的人") to "翻唱", song("风筝", "某人") to "常听")
         val sameTitle = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
@@ -154,6 +189,8 @@ class OnlineLyricSearchTest {
 
     private fun library(vararg songs: Pair<SongItem, String?>) =
         LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist) })
+
+    private fun netease(name: String, artist: String, id: Long) = song(name, artist).copy(channelId = "netease", audioId = id.toString())
 
     private fun song(name: String, artist: String) = SongItem(
         id = (name + artist).hashCode().toLong(), name = name, artist = artist, album = "", albumId = 0L, durationMs = 0L, coverUrl = null

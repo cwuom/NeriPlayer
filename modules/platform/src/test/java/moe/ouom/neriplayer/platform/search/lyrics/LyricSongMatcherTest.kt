@@ -13,6 +13,7 @@ class LyricSongMatcherTest {
     private val words = lyricSearchKey("漂过清晨")
     private val proven = LyricSongCandidate("纸船", "某人 / 朋友", 7L, listOf("纸船漂过清晨的河"))
     private val matcher = LyricSongMatcher(listOf(proven), words)
+    private val unchecked = LyricSongMatch(null, sameSong = true, proven = true)
 
     @Test
     fun `the same id is the same song whatever it is called now`() {
@@ -97,19 +98,27 @@ class LyricSongMatcherTest {
         assertEquals(LyricSongMatch(null, sameSong = false), both.match(song("纸船 (伴奏)", "某人"), neteaseId = 9L))
         val alone = LyricSongMatcher(listOf(instrumental), words)
         assertEquals("nothing better, so it is shown as not checked", LyricSongMatch(null, sameSong = true), alone.match(song("纸船", "某人"), neteaseId = 9L))
+        assertEquals("a version the platform did not mention still counts", unchecked, both.match(song("纸船 (Live)", "某人"), neteaseId = 10L))
     }
 
     @Test
-    fun `another version is found, but only its own lyrics confirm it`() {
-        val unchecked = LyricSongMatch(null, sameSong = true)
-        assertEquals("the platform did not mention it", unchecked, matcher.match(song("纸船 (Live)", "某人"), neteaseId = 10L))
-        assertEquals(unchecked, matcher.match(song("纸船 (伴奏)", "某人")))
-        assertEquals("renamed by the user", unchecked, matcher.match(song("纸船", "某人").copy(originalName = "纸船 (伴奏)")))
-        assertEquals("the same version often has several ids", "纸船漂过清晨的河", matcher.match(song("纸船", "某人"), neteaseId = 11L)!!.excerpt?.text)
+    fun `only the song with the proven id shows the line`() {
+        assertEquals("纸船漂过清晨的河", matcher.match(song("纸船", "某人"), neteaseId = 7L)!!.excerpt?.text)
+        listOf(
+            song("纸船", "某人"), song("纸船 (Live)", "某人"), song("纸船", "某人 (粤语)"), song("某人 - 纸船 官方MV", "上传的人")
+        ).forEach { assertEquals("${it.name} ${it.artist}", unchecked, matcher.match(it)) }
+        assertEquals("another id may be another recording", unchecked, matcher.match(song("纸船", "某人"), neteaseId = 11L))
+    }
 
-        val live = LyricSongCandidate("纸船 (Live)", "某人", 12L, listOf("现场的纸船漂过清晨"))
-        val both = LyricSongMatcher(listOf(proven, live), words)
-        assertEquals("现场的纸船漂过清晨", both.match(song("纸船 (现场版)", "某人"))!!.excerpt?.text)
+    @Test
+    fun `a known id without lyrics is the proven song when the platform names it so`() {
+        val live = LyricSongCandidate("纸船 (Live)", "某人", 10L)
+        val cover = LyricSongCandidate("纸船", "别人", 11L)
+        val all = LyricSongMatcher(listOf(proven, live, cover), words)
+
+        assertEquals(unchecked, all.match(song("纸船 (Live)", "某人"), neteaseId = 10L))
+        assertEquals("the file itself says nothing", unchecked, all.match(song("01", ""), neteaseId = 10L))
+        assertEquals("another artist", LyricSongMatch(null, sameSong = true), all.match(song("01", ""), neteaseId = 11L))
     }
 
     @Test
