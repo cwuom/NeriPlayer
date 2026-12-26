@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">Журналов сбоев нет</string>
     <string name="crash_log_hint">Сохраняются при сбое приложения</string>
     <string name="crash_log_clear_confirm">Удалить все журналы сбоев?</string>
+    <string name="memory_snapshot_export_title">Экспортировать снимок памяти?</string>
+    <string name="memory_snapshot_export_message">Этот файл — копия памяти приложения, в нём могут быть данные для входа. Передавайте его только тем, кому доверяете.</string>
     <string name="startup_crash_report_title">Приложение аварийно завершилось</string>
     <string name="startup_crash_report_title_jvm">Обнаружен прошлый сбой JVM</string>
     <string name="startup_crash_report_title_native">Обнаружен прошлый нативный сбой</string>

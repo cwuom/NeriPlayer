@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.startup.logging
 
 import android.app.Application
+import android.os.Build
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +44,7 @@ internal object DiagnosticLogCoordinator {
         scope.launch {
             val settings = SettingsRepository(app)
             val systemState = SystemStateLogger(app)
+            val systemRecords = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) SystemProfilingRecorder(app) else null
             var settingsJob: Job? = null
             combine(settings.devModeEnabledFlow, settings.alwaysRecordLogsEnabledFlow, ::Pair)
                 .distinctUntilChanged()
@@ -51,6 +53,7 @@ internal object DiagnosticLogCoordinator {
                     StartupLogInitializer.sync(app, devModeEnabled = devMode, alwaysRecordLogsEnabled = alwaysRecord)
                     val recording = NPLogger.isFileLoggingEnabled
                     systemState.setEnabled(recording)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) systemRecords?.setEnabled(recording)
                     if (recording && settingsJob?.isActive != true) {
                         settingsJob = scope.launch { logSettings(app.dataStore.data.resubscribeOnFailure("settings")) }
                     } else if (!recording) {

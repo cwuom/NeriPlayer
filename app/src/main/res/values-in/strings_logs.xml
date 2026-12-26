@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">Tidak ada log crash</string>
     <string name="crash_log_hint">Log crash disimpan saat aplikasi mogok</string>
     <string name="crash_log_clear_confirm">Hapus semua log crash?</string>
+    <string name="memory_snapshot_export_title">Ekspor salinan memori?</string>
+    <string name="memory_snapshot_export_message">File ini adalah salinan memori aplikasi dan dapat berisi data login. Berikan hanya kepada orang yang Anda percayai.</string>
     <string name="startup_crash_report_title">Aplikasi sebelumnya keluar tidak normal</string>
     <string name="startup_crash_report_title_jvm">Crash JVM terdeteksi sebelumnya</string>
     <string name="startup_crash_report_title_native">Crash native terdeteksi sebelumnya</string>

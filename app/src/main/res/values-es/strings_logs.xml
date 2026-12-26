@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">No hay registros de fallos</string>
     <string name="crash_log_hint">Se guardan cuando la app falla</string>
     <string name="crash_log_clear_confirm">¿Borrar los registros de fallos?</string>
+    <string name="memory_snapshot_export_title">¿Exportar la copia de la memoria?</string>
+    <string name="memory_snapshot_export_message">Este archivo es una copia de la memoria de la app y puede contener datos de inicio de sesión. Dáselo solo a alguien de confianza.</string>
     <string name="startup_crash_report_title">Se detectó un cierre inesperado</string>
     <string name="startup_crash_report_title_jvm">Se detectó un fallo de JVM</string>
     <string name="startup_crash_report_title_native">Se detectó un fallo nativo</string>

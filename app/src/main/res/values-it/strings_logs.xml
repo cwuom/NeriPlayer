@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">Nessun log dei crash</string>
     <string name="crash_log_hint">I log dei crash vengono salvati quando l\'app si arresta</string>
     <string name="crash_log_clear_confirm">Cancellare tutti i log dei crash?</string>
+    <string name="memory_snapshot_export_title">Esportare la copia della memoria?</string>
+    <string name="memory_snapshot_export_message">Questo file è una copia della memoria dell\'app e può contenere dati di accesso. Dallo solo a persone di cui ti fidi.</string>
     <string name="startup_crash_report_title">Rilevata chiusura anomala</string>
     <string name="startup_crash_report_title_jvm">Rilevato crash JVM precedente</string>
     <string name="startup_crash_report_title_native">Rilevato crash nativo precedente</string>

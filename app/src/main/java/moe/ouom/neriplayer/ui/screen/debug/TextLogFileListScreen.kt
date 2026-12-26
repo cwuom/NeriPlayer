@@ -89,16 +89,17 @@ internal fun TextLogFileListScreen(
     onLogFileClick: (String) -> Unit,
     fileIcon: ImageVector,
     fileHue: Color,
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    listFiles: () -> List<File> = { listTextLogFiles(resolveDirectory()) },
     clearFiles: () -> Int = { deleteTextLogFiles(resolveDirectory()) }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
     val showClearConfirmDialog = remember { mutableStateOf(false) }
     // listing touches the disk; doing it during composition stalled the enter transition
     val logFilesState = remember { mutableStateOf<List<File>?>(null) }
     LaunchedEffect(Unit) {
-        logFilesState.value = withContext(Dispatchers.IO) { listTextLogFiles(resolveDirectory()) }
+        logFilesState.value = withContext(Dispatchers.IO) { listFiles() }
     }
 
     if (showClearConfirmDialog.value) {
