@@ -74,6 +74,7 @@ class BigModConfirmTest {
     })
     private val vm = ModsViewModel(manager, mock(ModScriptLoader::class.java))
     private val panels = BigPanelState()
+    private val navigator = BigNavigator(mutableStateOf(BigSection.entries.first()))
 
     @Before
     fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
@@ -81,7 +82,7 @@ class BigModConfirmTest {
     private fun sendFromThePhone(waiting: Boolean = true) {
         rule.setContent {
             val scope = rememberCoroutineScope()
-            val screen = BigEnvironment(rule.activity, scope, BigNavigator(mutableStateOf(BigSection.entries.first())), panels, mock(AppPlaybackActions::class.java)) {}
+            val screen = BigEnvironment(rule.activity, scope, navigator, panels, mock(AppPlaybackActions::class.java)) {}
             CompositionLocalProvider(LocalBigScreen provides screen) {
                 BigPanelHost(panels) {
                     BigModConfirmHost(vm)

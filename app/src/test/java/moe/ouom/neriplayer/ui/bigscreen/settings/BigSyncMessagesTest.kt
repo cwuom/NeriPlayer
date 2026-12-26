@@ -37,6 +37,7 @@ class BigSyncMessagesTest {
 
     private val scope = MainScope()
     private val panels = BigPanelState()
+    private val navigator = BigNavigator(mutableStateOf(BigSection.Settings))
     private var error by mutableStateOf<UiText?>(null)
     private var cleared = 0
 
@@ -47,7 +48,7 @@ class BigSyncMessagesTest {
     @Test
     fun anErrorBehindAPanelIsToldWhenThePanelCloses() {
         rule.setContent {
-            val screen = BigEnvironment(rule.activity, scope, BigNavigator(mutableStateOf(BigSection.Settings)), panels, mock(AppPlaybackActions::class.java)) {}
+            val screen = BigEnvironment(rule.activity, scope, navigator, panels, mock(AppPlaybackActions::class.java)) {}
             CompositionLocalProvider(LocalBigScreen provides screen) {
                 BigSyncMessages(null, error) {
                     cleared++

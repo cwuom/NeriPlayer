@@ -30,6 +30,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -69,7 +70,7 @@ private class PhoneEntryLink(val address: String? = null, val failed: Boolean = 
 internal fun BigPhoneEntry(form: PhoneEntryForm, onBack: () -> Unit, onEntered: (PhoneEntry) -> Unit) {
     val context = LocalContext.current
     val text = PhoneEntryText(
-        language = context.resources.configuration.locales[0].toLanguageTag(),
+        language = LocalConfiguration.current.locales[0].toLanguageTag(),
         title = stringResource(if (form.file == null) AppR.string.tv_phone_entry else AppR.string.tv_phone_file),
         send = stringResource(CoreCommonR.string.action_send),
         sent = stringResource(AppR.string.tv_phone_entry_sent),
