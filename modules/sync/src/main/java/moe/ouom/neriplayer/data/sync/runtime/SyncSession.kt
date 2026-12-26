@@ -67,19 +67,23 @@ class SyncSession(
     private suspend fun <TVersion> syncUntilSettled(backendFactory: () -> SyncBackend<TVersion>): Result<SyncResult> {
         val backend = backendFactory()
         val rounds = SyncRounds(sync(backend))
-        // 放歌时本机一直有新记录，后续同步又可能要等播放结束，自动同步关着时更不会来
-        var remaining = if (requestedByUser) MAX_CATCH_UP_ROUNDS else 0
-        while (!rounds.outcome.settled && remaining-- > 0) {
-            val next = catchUp(backendFactory)
-            rounds.add(next)
-            if (next.result.isFailure) break
-        }
+        if (requestedByUser) catchUp(rounds, backendFactory)
         if (rounds.needsFollowUp) backend.scheduleFollowUp()
         val outcome = rounds.outcome
         return if (outcome.settled || !requestedByUser) outcome.result else outcome.result.map(::awaitingLocal)
     }
 
-    private suspend fun <TVersion> catchUp(backendFactory: () -> SyncBackend<TVersion>): SyncRound = try {
+    // 放歌时本机一直有新记录，后续同步又可能要等播放结束，自动同步关着时更不会来
+    private suspend fun <TVersion> catchUp(rounds: SyncRounds, backendFactory: () -> SyncBackend<TVersion>) {
+        repeat(MAX_CATCH_UP_ROUNDS) {
+            if (rounds.outcome.settled) return
+            val next = syncAgain(backendFactory)
+            rounds.add(next)
+            if (next.result.isFailure) return
+        }
+    }
+
+    private suspend fun <TVersion> syncAgain(backendFactory: () -> SyncBackend<TVersion>): SyncRound = try {
         sync(backendFactory())
     } catch (cancelled: CancellationException) {
         throw cancelled
