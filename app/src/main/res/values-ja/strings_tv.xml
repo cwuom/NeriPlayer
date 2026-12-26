@@ -6,7 +6,6 @@
     <string name="tv_added_next">次に再生します</string>
     <string name="tv_add_to_queue">再生キューに追加</string>
     <string name="tv_added_queue">再生キューに追加しました</string>
-    <string name="tv_favorite_failed">お気に入りを更新できませんでした。もう一度お試しください</string>
     <string name="tv_bili_parts">再生するパートを選択</string>
     <string name="tv_collection_empty">まだ曲がありません</string>
     <string name="tv_library_sign_in">ログインするとプレイリストが表示されます</string>

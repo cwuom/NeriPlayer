@@ -6,7 +6,6 @@
     <string name="tv_added_next">Будет играть следующим</string>
     <string name="tv_add_to_queue">Добавить в очередь</string>
     <string name="tv_added_queue">Добавлено в очередь</string>
-    <string name="tv_favorite_failed">Не удалось обновить избранное. Попробуйте ещё раз</string>
     <string name="tv_bili_parts">Выберите часть</string>
     <string name="tv_collection_empty">Здесь пока нет песен</string>
     <string name="tv_library_sign_in">Войдите, чтобы увидеть свои плейлисты</string>

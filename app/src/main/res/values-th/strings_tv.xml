@@ -6,7 +6,6 @@
     <string name="tv_added_next">จะเล่นเป็นเพลงถัดไป</string>
     <string name="tv_add_to_queue">เพิ่มในคิว</string>
     <string name="tv_added_queue">เพิ่มในคิวแล้ว</string>
-    <string name="tv_favorite_failed">อัปเดตรายการโปรดไม่ได้ ลองอีกครั้ง</string>
     <string name="tv_bili_parts">เลือกตอนที่จะเล่น</string>
     <string name="tv_collection_empty">ยังไม่มีเพลงที่นี่</string>
     <string name="tv_library_sign_in">ลงชื่อเข้าใช้เพื่อดูเพลย์ลิสต์ของคุณ</string>

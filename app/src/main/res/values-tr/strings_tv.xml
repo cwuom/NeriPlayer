@@ -6,7 +6,6 @@
     <string name="tv_added_next">Sırada bu çalacak</string>
     <string name="tv_add_to_queue">Kuyruğa ekle</string>
     <string name="tv_added_queue">Kuyruğa eklendi</string>
-    <string name="tv_favorite_failed">Favoriler güncellenemedi. Yeniden dene</string>
     <string name="tv_bili_parts">Bir bölüm seç</string>
     <string name="tv_collection_empty">Burada henüz şarkı yok</string>
     <string name="tv_library_sign_in">Listelerini görmek için giriş yap</string>

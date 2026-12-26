@@ -4,5 +4,6 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/playback/Bil
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/netease/crypto/CryptoMode.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/bilibili/playback/quality/BiliAudioSelector.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/recommend/NeteaseRoamingMode.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/request/NeteaseWebPlayer.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/comments/NeteaseEmoteCatalog.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/playlist/LocalPlaylistSortOrder.kt

@@ -6,7 +6,6 @@
     <string name="tv_added_next">Wird als Nächstes abgespielt</string>
     <string name="tv_add_to_queue">Zur Warteschlange hinzufügen</string>
     <string name="tv_added_queue">Zur Warteschlange hinzugefügt</string>
-    <string name="tv_favorite_failed">Favoriten konnten nicht aktualisiert werden. Versuche es noch einmal</string>
     <string name="tv_bili_parts">Teil auswählen</string>
     <string name="tv_collection_empty">Hier sind noch keine Songs</string>
     <string name="tv_library_sign_in">Melde dich an, um deine Playlists zu sehen</string>

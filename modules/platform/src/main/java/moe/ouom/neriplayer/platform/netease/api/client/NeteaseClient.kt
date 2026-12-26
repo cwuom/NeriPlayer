@@ -31,10 +31,12 @@ import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddT
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseFollowedArtistsParams
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobble
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE
 import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME
 import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SONG_ALREADY_LIKED_CODE
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobbleIdentity
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseDesktopLikeRequest
+import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistSubscriptionRequest
 import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseDesktopLikeRefused
 import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseLikeAnswered
 import moe.ouom.neriplayer.common.json.JsonUtil.jsonQuote
@@ -46,6 +48,7 @@ import moe.ouom.neriplayer.common.io.readBytesLimited
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.network.http.nonReplayable
 import okio.ByteString.Companion.encodeUtf8
 import okhttp3.CookieJar
@@ -61,6 +64,7 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.GZIPInputStream
+import kotlin.time.Duration.Companion.milliseconds
 
 internal fun buildNeteaseRadarPlaylistMetadataParams(playlistId: Long): Map<String, Any> {
     require(playlistId > 0L) { "playlistId must be positive" }
@@ -103,6 +107,7 @@ class NeteaseClient internal constructor(
 
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
+        const val PLAYLIST_TOKEN_TIMEOUT_MS = 40_000L
     }
 
     private val neteaseMainUrl = "https://$NETEASE_MAIN_HOST/".toHttpUrl()
@@ -987,10 +992,37 @@ class NeteaseClient internal constructor(
             }
         }
 
-        fun setPlaylistSubscribed(playlistId: Long, subscribed: Boolean) {
+        /**
+         * 收藏要带现取的校验令牌，拿不到时照常发送，由网易云决定接不接受。
+         *
+         * 取令牌要好几秒，[stillWanted] 在真正发送前再问一次；返回 false 表示没有发送。
+         */
+        suspend fun setPlaylistSubscribed(
+            playlistId: Long,
+            subscribed: Boolean,
+            stillWanted: suspend () -> Boolean = { true }
+        ): Boolean {
             require(playlistId > 0L)
-            val path = if (subscribed) "/playlist/subscribe" else "/playlist/unsubscribe"
-            validate { writeFavorite(path, mapOf("id" to playlistId.toString())) }
+            // 每一步都可能等很久，分开核对账号，换过账号就不再往下走
+            validate {
+                withContext(Dispatchers.IO) {
+                    ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true)
+                }
+            }
+            // 网页卡住时脚本可能一直没有回音，不能让后面的同步跟着等
+            val checkToken = if (!subscribed) "" else validate {
+                withTimeoutOrNull(PLAYLIST_TOKEN_TIMEOUT_MS.milliseconds) { playlistVerificationToken() }.orEmpty()
+            }
+            if (!stillWanted()) return false
+            validate {
+                val cookies = session.requestCookiesForUrl(neteaseMainUrl)
+                val request = buildNeteasePlaylistSubscriptionRequest(playlistId, subscribed, cookies, checkToken)
+                val response = JSONObject(executeRequestCancellable(ownCookieClient(session, once), request))
+                val alreadySubscribed =
+                    subscribed && response.optInt("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE
+                if (!alreadySubscribed) requireFavoriteSaved(response)
+            }
+            return true
         }
 
         /** 新歌单只有自己看得到，返回编号 */
@@ -1038,6 +1070,14 @@ class NeteaseClient internal constructor(
         usePersistedCookies = true, once = once
     )
 
+    /**
+     * 给自己写好 Cookie 的请求用。会话的 CookieJar 会混进默认的 os=pc / appver，和请求自称的身份对不上；
+     * 手工放进请求头的 Cookie 跟着重定向走，会把登录凭据带到别的地址。
+     */
+    private fun ownCookieClient(session: NeteaseRequestSession, once: Boolean): OkHttpClient =
+        (if (once) session.onceClient else session.okHttpClient).newBuilder()
+            .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
+
     internal fun createSongLiker(once: Boolean = false): (Long) -> String {
         val session = sessionStore.currentSession()
         // 发出去却没拿到答复的歌曲可能已经写进去了，再试时不能走网页端
@@ -1072,12 +1112,8 @@ class NeteaseClient internal constructor(
             deviceName = deviceName()
         )
         val request = buildNeteaseDesktopLikeRequest(identity, params, System.currentTimeMillis())
-        // 会话的 CookieJar 会混进网页端的 os=pc / appver，和加密正文里的身份对不上
-        // Cookie 是手工放进请求头的，跟着重定向走会把登录凭据带到别的地址
-        val client = (if (once) session.onceClient else session.okHttpClient).newBuilder()
-            .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
         val response = try {
-            client.newCall(request).execute().use { answer ->
+            ownCookieClient(session, once).newCall(request).execute().use { answer ->
                 if (webAllowed && isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
             }
         } catch (error: IOException) {

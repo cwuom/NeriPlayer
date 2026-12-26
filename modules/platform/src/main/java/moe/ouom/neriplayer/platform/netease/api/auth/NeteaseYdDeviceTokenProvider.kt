@@ -19,6 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_WEB_USER_AGENT
 import org.json.JSONObject
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -26,10 +27,6 @@ private const val NETEASE_YD_TOKEN_TAG = "NERI-NeteaseYdToken"
 private const val NETEASE_YD_TOKEN_URL = "https://music.163.com/"
 private const val NETEASE_YD_TOKEN_APP_ID = "9d0ef7e0905d422cba1ecf7e73d77e67"
 private const val NETEASE_YD_TOKEN_BRIDGE = "__NERI_NETEASE_YD_BRIDGE__"
-private const val NETEASE_YD_TOKEN_UA =
-    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " +
-        "AppleWebKit/537.36 (KHTML, like Gecko) " +
-        "Chrome/149.0.0.0 Safari/537.36 Edg/149.0.0.0"
 private const val NETEASE_YD_PAGE_TIMEOUT_MS = 15_000L
 private const val NETEASE_YD_READY_TIMEOUT_MS = 12_000L
 private const val NETEASE_YD_TOKEN_TIMEOUT_MS = 12_000L
@@ -102,7 +99,7 @@ class NeteaseYdDeviceTokenProvider internal constructor(
         return webViewFactory(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
-            settings.userAgentString = NETEASE_YD_TOKEN_UA
+            settings.userAgentString = NETEASE_WEB_USER_AGENT
             CookieManager.getInstance().setAcceptCookie(true)
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = WebChromeClient()
@@ -235,7 +232,8 @@ class NeteaseYdDeviceTokenProvider internal constructor(
             webView.evaluateJavascript(script, ValueCallback { value ->
                 deferred.complete(value)
             })
-            deferred.await()
+            // 页面卡死时回调不会来，渲染进程也不算退出，不能一直等下去
+            withTimeoutOrNull(NETEASE_YD_READY_TIMEOUT_MS.milliseconds) { deferred.await() }
         }
     }
 
