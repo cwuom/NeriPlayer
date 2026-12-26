@@ -113,6 +113,17 @@ class KaraokeDownloaderProxyTest {
     }
 
     @Test
+    fun `a proxy that answers with too much does not cost what is already downloaded`() {
+        part.writeBytes(weights.copyOf(300_000))
+        // 说是接着给，其实又从头给了一遍，而且没有说明长度
+        answers["a"] = { MockResponse.Builder().code(206).chunkedBody(Buffer().write(weights), 64 * 1024).build() }
+
+        download()
+
+        assertEquals(listOf("a bytes=300000-", "b bytes=300000-"), requests)
+    }
+
+    @Test
     fun `a proxy that cannot resume does not cost what is already downloaded`() {
         part.writeBytes(weights.copyOf(300_000))
         val seen = ArrayList<Long>()
@@ -177,6 +188,19 @@ class KaraokeDownloaderProxyTest {
 
         assertArrayEquals(weights, part.readBytes())
         assertEquals(listOf("a", "b"), requests.map { it.substringBefore(' ') })
+    }
+
+    @Test
+    fun `a proxy turned on during a failing direct download is still tried`() {
+        proxies.value = emptyList()
+        answers[GITHUB] = {
+            proxies.value = listOf(proxy("a"))
+            MockResponse(code = 503)
+        }
+
+        download()
+
+        assertEquals(listOf(GITHUB, "a"), requests)
     }
 
     @Test

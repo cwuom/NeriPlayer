@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
@@ -27,6 +28,7 @@ import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentAction
 import moe.ouom.neriplayer.ui.component.lyrics.WordAlignmentActions
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeModelActions
+import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeProxyOffer
 import moe.ouom.neriplayer.ui.screen.nowplaying.karaoke.KaraokeSetupContent
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -112,6 +114,34 @@ class GitHubProxyOfferTest {
     }
 
     @Test
+    fun `an automatic retry in the background does not close the explanation`() {
+        var install by mutableStateOf<KaraokeInstallState>(KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK))
+        var actions by mutableStateOf(listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY))
+        setContent {
+            KaraokeProxyOffer(install) { calls += "karaoke" }
+            WordAlignmentActions(actions) { calls += "lyrics" }
+        }
+        listOf("karaoke", "lyrics").forEachIndexed { index, expected ->
+            composeRule.waitUntil(TIMEOUT_MS) { buttons().fetchSemanticsNodes().size == 2 }
+            buttons()[index].performClick()
+            composeRule.runOnIdle {
+                install = KaraokeInstallState.Downloading(KaraokeDownloadStage.MODEL, 0L, 0L)
+                actions = emptyList()
+            }
+            composeRule.waitForIdle()
+            assertFalse(isButtonShown())
+
+            composeRule.onNodeWithText(text(R.string.github_proxy_consent_confirm)).performClick()
+            composeRule.waitUntil(TIMEOUT_MS) { calls.lastOrNull() == expected }
+            turnProxy(on = false)
+            composeRule.runOnIdle {
+                install = KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)
+                actions = listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY)
+            }
+        }
+    }
+
+    @Test
     fun `nothing is offered while the proxy is already on`() {
         turnProxy(on = true)
         setContent { WordAlignmentActions(listOf(WordAlignmentAction.RETRY, WordAlignmentAction.USE_PROXY)) {} }
@@ -123,8 +153,9 @@ class GitHubProxyOfferTest {
 
     private fun button() = composeRule.onNodeWithText(text(R.string.app_update_action_use_proxy))
 
-    private fun isButtonShown() =
-        composeRule.onAllNodesWithText(text(R.string.app_update_action_use_proxy)).fetchSemanticsNodes().isNotEmpty()
+    private fun buttons() = composeRule.onAllNodesWithText(text(R.string.app_update_action_use_proxy))
+
+    private fun isButtonShown() = buttons().fetchSemanticsNodes().isNotEmpty()
 
     private fun waitForButton() = composeRule.waitUntil(TIMEOUT_MS) { isButtonShown() }
 

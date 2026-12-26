@@ -264,13 +264,12 @@ internal fun WordAlignmentStatusText(status: WordAlignmentStatus, style: TextSty
 
 @Composable
 internal fun WordAlignmentActions(actions: List<WordAlignmentAction>, onAction: (WordAlignmentAction) -> Unit) {
-    if (actions.isEmpty()) return
-    FlowRow {
-        actions.forEach { action ->
-            if (action == WordAlignmentAction.USE_PROXY) {
-                GitHubProxyOffer(onEnabled = { onAction(action) }) { ask -> WordAlignmentActionButton(action, ask) }
-            } else {
-                WordAlignmentActionButton(action) { onAction(action) }
+    GitHubProxyOffer(onEnabled = { onAction(WordAlignmentAction.USE_PROXY) }) { askProxy ->
+        if (actions.isEmpty()) return@GitHubProxyOffer
+        FlowRow {
+            actions.forEach { action ->
+                val onClick = if (action == WordAlignmentAction.USE_PROXY) askProxy else ({ onAction(action) })
+                if (onClick != null) WordAlignmentActionButton(action, onClick)
             }
         }
     }

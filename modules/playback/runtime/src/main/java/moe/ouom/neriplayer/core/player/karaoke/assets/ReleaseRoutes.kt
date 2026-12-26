@@ -30,8 +30,13 @@ internal class ReleaseRoutes(private val proxies: Flow<List<GitHubProxy>>) {
             try {
                 return request(ReleaseRoute(proxy?.wrap(address) ?: address, proxy)).also { working = proxy }
             } catch (error: KaraokeInstallException) {
-                // 直接连也不行就没有别的线路了；本机写不进文件，换线路也没有用
-                if (proxy == null || error.failure == KaraokeInstallFailure.STORAGE) throw error
+                // 本机写不进文件，换线路也没有用
+                if (error.failure == KaraokeInstallFailure.STORAGE) throw error
+                if (proxy == null) {
+                    // 直接连的时候用户可能刚开启代理，那就再走代理试试
+                    if (failed.containsAll(proxies.first())) throw error
+                    continue
+                }
                 NPLogger.w(TAG, "proxy failed: host=${proxy.host}, reason=${error.failure}")
                 failed += proxy
                 if (working == proxy) working = null

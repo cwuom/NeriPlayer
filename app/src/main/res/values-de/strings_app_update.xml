@@ -60,7 +60,7 @@
     <string name="app_update_error_clock">Die sichere Verbindung ist fehlgeschlagen. Prüf Datum und Uhrzeit des Geräts.</string>
     <string name="app_update_action_use_proxy">GitHub-Proxy nutzen</string>
     <string name="github_proxy_consent_title">GitHub-Proxy nutzen?</string>
-    <string name="github_proxy_consent_use">Wenn GitHub in diesem Netz nicht erreichbar ist, können Downloads über einen Proxy laufen. Er wird nur für App-Updates und die Dateien für Karaoke und wortgenaue Songtexte genutzt.</string>
+    <string name="github_proxy_consent_use">Solange dies an ist, laufen Downloads zuerst über einen Proxy. Gedacht für Netze, in denen GitHub nicht erreichbar ist, und nur für App-Updates und die Dateien für Karaoke und wortgenaue Songtexte.</string>
     <string name="github_proxy_consent_third_party">Die Proxys werden von Dritten betrieben, nicht von NeriPlayer: %1$s. Sie können deine IP-Adresse und die geladenen Dateien sehen.</string>
     <string name="github_proxy_consent_signature">Android installiert nur Updates, die mit demselben Schlüssel wie die jetzige App signiert sind. Dateien für Karaoke und Songtexte werden nur genutzt, wenn sie zu den offiziellen Prüfsummen passen.</string>
     <string name="github_proxy_consent_confirm">Einschalten</string>

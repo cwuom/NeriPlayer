@@ -39,6 +39,7 @@ internal fun KaraokeComputeSection(state: KaraokeUiState, onSelect: (KaraokeComp
             }
             karaokeOffersNpuDownload(state) -> KaraokeNpuDownload(state, actions.onDownload)
         }
+        KaraokeProxyOffer(install, onEnabled = actions.onDownload)
     }
 }
 
@@ -87,5 +88,4 @@ private fun KaraokeNpuDownload(state: KaraokeUiState, onDownload: () -> Unit) {
     ) {
         Text(stringResource(CoreCommonR.string.karaoke_compute_npu_download, formatFileSize(state.npu.pendingBytes)))
     }
-    KaraokeProxyOffer(install, onEnabled = onDownload)
 }

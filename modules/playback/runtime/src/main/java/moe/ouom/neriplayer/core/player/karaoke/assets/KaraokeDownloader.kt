@@ -94,7 +94,7 @@ internal class KaraokeDownloader(
                 response.body.byteStream().use { input ->
                     writeBody(input, part, start, remote.sizeBytes, context, onProgress)
                 }
-                if (part.length() < remote.sizeBytes) dropIncomplete(part, existing)
+                if (part.length() != remote.sizeBytes) dropReceived(part, remote, existing)
             }
         }
         val intact = part.length() == remote.sizeBytes && sha256Of(part) == remote.sha256
@@ -102,14 +102,15 @@ internal class KaraokeDownloader(
         return intact
     }
 
-    /** 没有断线却给少了，多半是说明网页；这次收到的不要，以前下载的留着 */
-    private fun dropIncomplete(part: File, existing: Long): Nothing {
+    /** 没有断线，长度却不对，多半是说明网页，或者代理没按要求续传；这次收到的不要，以前下载的留着 */
+    private fun dropReceived(part: File, remote: KaraokeRemoteFile, existing: Long): Nothing {
+        val isShort = part.length() < remote.sizeBytes
         try {
             RandomAccessFile(part, "rw").use { it.setLength(existing) }
         } catch (error: IOException) {
             throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
         }
-        throw KaraokeInstallException(KaraokeInstallFailure.NETWORK)
+        throw KaraokeInstallException(if (isShort) KaraokeInstallFailure.NETWORK else KaraokeInstallFailure.CORRUPTED)
     }
 
     /** 代理出错时可能正常返回一个说明网页，不能把它当成文件内容 */
@@ -186,7 +187,7 @@ internal class KaraokeDownloader(
                 } catch (error: IOException) {
                     throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
                 }
-                // 比该有的还长，内容不对，写完以后的校验会把它删掉
+                // 比该有的还长，内容不对，不必再收
                 if (position > expectedBytes) break
                 if (position - reported >= PROGRESS_STEP_BYTES) {
                     reported = position

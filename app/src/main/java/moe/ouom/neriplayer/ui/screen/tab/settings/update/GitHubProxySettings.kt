@@ -76,11 +76,13 @@ internal fun GitHubProxyConsentDialog(address: String, onEnable: () -> Unit, onD
 }
 
 /**
- * 模型因为连不上 GitHub 而下载失败时用：没有开启代理才显示 [button]，点了先说明代理由谁提供，
+ * 模型因为连不上 GitHub 而下载失败时用。[content] 得到的 ask 在没有开启代理时才有值，调用后先说明代理由谁提供，
  * 用户同意、设置存好以后才调用 [onEnabled]
+ *
+ * 后台会自动重试，失败说明和按钮随时可能换成进度；这一层要一直留着，用户正在看的说明才不会跟着消失
  */
 @Composable
-internal fun GitHubProxyOffer(onEnabled: () -> Unit, button: @Composable (ask: () -> Unit) -> Unit) {
+internal fun GitHubProxyOffer(onEnabled: () -> Unit, content: @Composable (ask: (() -> Unit)?) -> Unit) {
     val repository = rememberAutoSettingSpecRepository()
     val schema = AutoSettingsSchema.appUpdate
     val enabled by remember(repository) { repository.flow(schema.gitHubProxyEnabled) }.collectAsState(null)
@@ -88,7 +90,7 @@ internal fun GitHubProxyOffer(onEnabled: () -> Unit, button: @Composable (ask: (
     val scope = rememberStorageSafeScope()
     var asking by rememberSaveable { mutableStateOf(false) }
 
-    if (enabled == false) button { asking = true }
+    content({ asking = true }.takeIf { enabled == false })
     if (asking) {
         GitHubProxyConsentDialog(
             address = address,
