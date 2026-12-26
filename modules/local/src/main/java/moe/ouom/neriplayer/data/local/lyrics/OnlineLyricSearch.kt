@@ -4,19 +4,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongMatcher
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongSource
 
-/** [hits] 为空时，[elsewhere] 是平台搜到但曲库里没有的那首歌；[failed] 表示一个平台都没问到 */
+/** [elsewhere] 是平台认出来、但曲库里没有的那首歌；[failed] 表示一个平台都没问到 */
 data class OnlineLyricResult(
     val hits: List<LyricHit>,
     val elsewhere: LyricSongCandidate? = null,
     val failed: Boolean = false
 )
 
-/** 请平台按歌词找出歌名，再看曲库里有没有这些歌。前一个平台的结果都不在曲库里时，才问后一个 */
+/** 请平台按歌词找出歌名，再看曲库里有没有这些歌。前一个平台没有找到确定的，才问后一个 */
 class OnlineLyricSearch(
     private val sources: List<LyricSongSource>,
     private val cachedPlaylistSongs: suspend (ids: Collection<Long>, titles: Collection<String>) -> List<LyricLibrarySong>,
@@ -28,23 +29,27 @@ class OnlineLyricSearch(
     }
 
     suspend fun search(library: LyricLibrary, words: String, key: String): OnlineLyricResult = withContext(dispatcher) {
-        var elsewhere: LyricSongCandidate? = null
-        var answered = false
+        var matcher: LyricSongMatcher? = null
+        val unsure = ArrayList<LyricHit>()
         for (index in sources.indices) {
-            val matcher = LyricSongMatcher(ask(index, words) ?: continue, key)
-            answered = true
+            matcher = LyricSongMatcher(ask(index, words) ?: continue, key, earlier = matcher)
             val hits = matcher.hitsIn(library)
-            if (hits.isNotEmpty()) return@withContext OnlineLyricResult(hits)
-            elsewhere = elsewhere ?: matcher.proven
+            val certain = hits.filter { it.sameSong && it.excerpt != null }
+            if (certain.isNotEmpty()) return@withContext OnlineLyricResult(certain.take(MAX_HITS))
+            unsure += hits
         }
-        OnlineLyricResult(emptyList(), elsewhere, failed = !answered)
+        // 只有歌名一样的多半是别的歌，有歌手也对得上的就不拿出来
+        val hits = unsure.filter { it.sameSong }.ifEmpty { unsure }.withoutRepeats().take(MAX_HITS)
+        OnlineLyricResult(hits, elsewhere = matcher?.proven, failed = matcher == null)
     }
 
     private suspend fun ask(index: Int, words: String): List<LyricSongCandidate>? {
         val question = index to words
         synchronized(answers) { answers[question] }?.let { return it }
         return try {
-            sources[index].search(words).also { answer -> synchronized(answers) { answers[question] = answer } }
+            val answer = withTimeoutOrNull(ANSWER_TIMEOUT_MS) { sources[index].search(words) }
+            if (answer == null) NPLogger.w(TAG, "Lyric search source $index took too long")
+            answer?.also { synchronized(answers) { answers[question] = it } }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -56,17 +61,17 @@ class OnlineLyricSearch(
     private suspend fun LyricSongMatcher.hitsIn(library: LyricLibrary): List<LyricHit> {
         if (isEmpty) return emptyList()
         val cached = LyricLibrary(cachedPlaylistSongs(neteaseIds, titles).asSequence())
-        val found = (library.entries.asSequence() + cached.entries)
-            .mapNotNull { entry -> match(entry.item.song)?.let { entry.toHit(it.excerpt, it.sameSong) } }
-            .toList()
+        return (library.entries + cached.entries)
+            .mapNotNull { entry -> match(entry.item.song, entry.item.song.neteaseLyricId())?.let { entry.toHit(it.excerpt, it.sameSong) } }
             .withoutRepeats()
-        // 只有歌名一样的多半是别的歌，有确定的就不拿出来
-        return found.filter { it.sameSong }.ifEmpty { found }.take(MAX_HITS)
     }
 
     private companion object {
         const val TAG = "OnlineLyricSearch"
         const val MAX_ANSWERS = 8
+
+        /** 底层会反复重试，网络很差时能拖两分钟，这里到点就当作没问到 */
+        const val ANSWER_TIMEOUT_MS = 15_000L
         const val MAX_HITS = 50
     }
 }

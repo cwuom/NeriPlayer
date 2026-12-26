@@ -14,7 +14,11 @@ internal class LyricIndexRow(val key: String, val stamp: Long, val body: String)
  *
  * 放在歌词缓存的目录里，跟着它一起算占用、一起清除；里面的内容都能从原来的歌词重新算出来
  */
-internal class LyricSearchIndex private constructor(private val database: SQLiteDatabase) : Closeable {
+internal class LyricSearchIndex private constructor(
+    private val database: SQLiteDatabase,
+    /** 刚建出来的，里面还是空的 */
+    val isNew: Boolean
+) : Closeable {
     /** 只读索引那棵树，不碰歌词正文 */
     fun stamps(): Map<String, Long> = database.rawQuery("SELECT key, stamp FROM lyric", null).use { cursor ->
         HashMap<String, Long>(cursor.count * 2).apply {
@@ -72,16 +76,20 @@ internal class LyricSearchIndex private constructor(private val database: SQLite
         private fun openOnce(file: File): LyricSearchIndex {
             val database = SQLiteDatabase.openOrCreateDatabase(file, null)
             try {
-                if (database.version != VERSION) database.recreate()
+                val isNew = database.version != VERSION
+                if (isNew) database.recreate()
+                return LyricSearchIndex(database, isNew)
             } catch (error: SQLiteException) {
                 database.close()
                 throw error
             }
-            return LyricSearchIndex(database)
         }
 
         private fun SQLiteDatabase.recreate() {
             execSQL("DROP TABLE IF EXISTS lyric")
+            // 一首歌的歌词有两三 KB，默认 4 KB 的页常常只放得下一首，近一半空着
+            execSQL("PRAGMA page_size = 16384")
+            execSQL("VACUUM")
             execSQL("CREATE TABLE lyric(id INTEGER PRIMARY KEY, key TEXT NOT NULL, stamp INTEGER NOT NULL, body TEXT NOT NULL)")
             execSQL("CREATE UNIQUE INDEX lyric_stamp ON lyric(key, stamp)")
             version = VERSION

@@ -36,6 +36,36 @@ class LyricSongMatcherTest {
         assertTrue(matcher.match(song("【4K】某人 - 纸船 官方MV", "上传的人"))!!.sameSong)
         assertNull(matcher.match(song("纸船折法教程", "某人")))
         assertNull(matcher.match(song("纸船漂流记", "某人")))
+        assertNull(matcher.match(song("某人 - 纸船漂流记", "上传的人")))
+    }
+
+    @Test
+    fun `a short title inside another song of the same artist is not that song`() {
+        val short = LyricSongMatcher(listOf(LyricSongCandidate("ME!", "Somebody", lines = listOf("漂过清晨"))), words)
+
+        assertTrue(short.match(song("Somebody - ME! (Official Video)", "Channel"))!!.sameSong)
+        assertNull(short.match(song("Somebody - Remember Summer (Official Video)", "Channel")))
+        assertNull(short.match(song("Somebody - You Told Me Once (Official Video)", "Channel")))
+    }
+
+    @Test
+    fun `a title proven by the first platform is trusted on the next one`() {
+        val answer = listOf(LyricSongCandidate("灯塔", "别人"), LyricSongCandidate("纸船 (Live)", "翻唱的人"))
+        val next = LyricSongMatcher(answer, words, earlier = matcher)
+
+        assertEquals("纸船漂过清晨的河", next.match(song("纸船", "翻唱的人"))!!.excerpt?.text)
+        assertNull("other titles only share some words", next.match(song("灯塔", "别人")))
+        assertEquals(proven, LyricSongMatcher(emptyList(), words, earlier = matcher).proven)
+    }
+
+    @Test
+    fun `an imported file can bring its own platform id`() {
+        assertTrue(matcher.match(song("01", ""), neteaseId = 7L)!!.sameSong)
+    }
+
+    @Test
+    fun `the anonymous client is only created for a search`() {
+        NeteaseLyricSongSource { error("must not be created before it is needed") }
     }
 
     @Test

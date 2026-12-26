@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.local.lyrics
 
 import java.io.File
 import java.io.IOException
+import moe.ouom.neriplayer.data.identity.neteaseSongIdOfLocalCopyOrNull
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -23,15 +24,24 @@ data class LyricHit(
     val sameSong: Boolean = true
 )
 
-/** 搜歌词时要看的全部歌曲。同一首歌在几个歌单里时，只留先给出的那一处 */
+/** 搜歌词时要看的全部歌曲。同一首歌在几个歌单里时，歌单名用先给出的那个 */
 class LyricLibrary(songs: Sequence<LyricLibrarySong>) {
-    internal val entries: List<LyricLibraryEntry> = songs
-        .distinctBy { it.song.stableKey() }
-        .map { LyricLibraryEntry(it, lyricKeyOf(it.song)) }
-        .toList()
+    internal val entries: List<LyricLibraryEntry> = LinkedHashMap<String, LyricLibraryEntry>().apply {
+        songs.forEach { item -> getOrPut(item.song.stableKey()) { LyricLibraryEntry(item) }.addLyricsOf(item.song) }
+    }.values.toList()
 }
 
-internal class LyricLibraryEntry(val item: LyricLibrarySong, val lyricKey: String?) {
+internal class LyricLibraryEntry(val item: LyricLibrarySong) {
+    /**
+     * 歌词编号，以及带着这份歌词的歌
+     *
+     * 同一首歌在歌单、下载和播放记录里各存一份，匹配来的歌词可能只在其中一份里，所以每份都要看
+     */
+    var lyrics: Map<String, SongItem> = emptyMap()
+        private set
+
+    fun addLyricsOf(song: SongItem) = lyricKeysOf(song).forEach { key -> if (key !in lyrics) lyrics = lyrics + (key to song) }
+
     fun toHit(excerpt: LyricExcerpt?, sameSong: Boolean = true) = LyricHit(item.song, item.playlist, excerpt, sameSong)
 }
 
@@ -40,16 +50,22 @@ fun List<LyricHit>.withoutRepeats(): List<LyricHit> =
     distinctBy { it.song.stableKey() }.distinctBy { it.song.displayName() to it.song.displayArtist() }
 
 /**
- * 歌词在索引里的编号：跟着歌曲存的歌词按内容编号，改过就成了另一条；其余的是按网易云编号缓存的文件
+ * 歌词在索引里的编号：跟着歌曲存的歌词按内容编号，改过就成了另一条；没存原文的，看按网易云编号缓存的文件。
+ * 存的是空白表示用户清空过歌词，播放时不显示，这里也就不去看缓存
  *
  * [String.hashCode] 算过一次就记在字符串里，几千首歌每次搜索都算也不费时间
  */
-private fun lyricKeyOf(song: SongItem): String? {
+private fun lyricKeysOf(song: SongItem): List<String> {
     val lyric = song.storedLyric()
-    if (lyric.isNullOrBlank()) return NeteaseTrackInsightSource.subjectOf(song)?.let(::neteaseLyricKey)
-    val translation = song.storedTranslation().orEmpty()
-    return "t:${lyric.length}:${lyric.hashCode()}:${translation.hashCode()}"
+    val translation = song.storedTranslation()
+    val stored = if (lyric.isNullOrBlank() && translation.isNullOrBlank()) null
+    else "t:${lyric.orEmpty().length}:${lyric.hashCode()}:${translation.hashCode()}"
+    val cached = if (lyric == null) song.neteaseLyricId()?.let(::neteaseLyricKey) else null
+    return listOfNotNull(stored, cached)
 }
+
+/** 这首歌在网易云的编号，从网易云下载的本地文件也认得出来 */
+internal fun SongItem.neteaseLyricId(): Long? = NeteaseTrackInsightSource.subjectOf(this) ?: neteaseSongIdOfLocalCopyOrNull()
 
 private fun SongItem.storedLyric(): String? = matchedLyric ?: originalLyric
 

@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">Ces paroles viennent de « %1$s » de %2$s, absent de vos playlists</string>
     <string name="library_lyric_no_more">Aucun autre titre de vos playlists n’a été trouvé en ligne</string>
     <string name="library_lyric_same_title">Même titre, peut-être une autre version</string>
+    <string name="library_lyric_unchecked">Trouvé en ligne, paroles non vérifiées</string>
     <string name="library_lyric_empty_hint">Essayez une playlist, un artiste, un titre ou une ligne de paroles</string>
 </resources>

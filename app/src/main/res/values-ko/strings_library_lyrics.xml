@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">이 가사는 %2$s의 ‘%1$s’에 나오지만 재생목록에 없습니다</string>
     <string name="library_lyric_no_more">온라인 검색으로도 재생목록에서 다른 곡을 찾지 못했습니다</string>
     <string name="library_lyric_same_title">제목이 같은 곡입니다. 다른 버전일 수 있습니다</string>
+    <string name="library_lyric_unchecked">온라인에서 찾음, 가사는 확인하지 않음</string>
     <string name="library_lyric_empty_hint">재생목록, 아티스트, 곡 제목 또는 가사 한 구절을 입력해 보세요</string>
 </resources>

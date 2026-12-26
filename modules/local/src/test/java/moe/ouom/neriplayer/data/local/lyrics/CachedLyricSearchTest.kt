@@ -133,10 +133,45 @@ class CachedLyricSearchTest {
     fun `a damaged index is built again`() {
         writeLyrics(1L, "纸船漂过清晨的河")
         val library = library(netease(1L, "纸船") to null)
-        search().find(library, "清晨")
+        val search = search()
+        search.find(library, "清晨")
         indexFile().writeBytes(ByteArray(8_192) { 7 })
 
-        assertEquals(listOf("纸船" to null), search().find(library, "清晨"))
+        assertEquals("nothing else changed, the lyrics are still read again", listOf("纸船" to null), search.find(library, "清晨"))
+    }
+
+    @Test
+    fun `an index that cannot be used is reported as an incomplete search`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        assertTrue(File(indexFile(), "in the way").mkdirs())
+
+        val result = runBlocking { search().search(library(netease(1L, "纸船") to null), lyricSearchKey("清晨")).last() }
+
+        assertTrue(result.finished)
+        assertFalse(result.complete)
+        assertEquals(emptyList<LyricHit>(), result.hits)
+    }
+
+    @Test
+    fun `every copy of a song brings its lyrics, the first one names the playlist`() {
+        val plain = song(5L, "首班车")
+        val library = library(
+            plain to "常听",
+            plain.copy(matchedLyric = "[00:01.00]清晨的第一班车") to "最近播放",
+            song(6L, "只有译文").copy(matchedTranslatedLyric = "[00:01.00]清晨的译文") to "英文"
+        )
+
+        assertEquals(setOf("首班车" to "常听", "只有译文" to "英文"), search().find(library, "清晨的").toSet())
+    }
+
+    @Test
+    fun `cleared lyrics stay hidden, a file downloaded from the platform uses the cached ones`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        writeLyrics(2L, "清晨的灯塔")
+        val file = song(77L, "灯塔").copy(localFilePath = "/music/b.mp3", mediaUri = "/music/b.mp3", sourceStableKey = "2|netease|")
+        val library = library(netease(1L, "纸船").copy(matchedLyric = "") to null, file to "本地")
+
+        assertEquals(listOf("灯塔" to "本地"), search().find(library, "清晨"))
     }
 
     @Test
@@ -174,6 +209,20 @@ class CachedLyricSearchTest {
         val songs = List(80) { song(it + 1L, "歌 $it", matchedLyric = "[00:01.00]清晨的第 $it 班车") to null }
 
         assertEquals(50, search().find(library(*songs.toTypedArray()), "清晨的第").size)
+    }
+
+    @Test
+    fun `cached playlists are asked in small parts and no longer than needed`() {
+        repeat(420) { writeLyrics(it + 1L, "清晨的第 $it 首") }
+        search().find(library(), "清晨")
+        assertEquals(420, askedIds.flatten().toSet().size)
+        assertTrue(askedIds.all { it.size <= 200 })
+        askedIds.clear()
+
+        cachedPlaylistSongs = List(420) { LyricLibrarySong(netease(it + 1L, "歌 $it"), "云端歌单") }
+
+        assertEquals(50, search().find(library(), "清晨").size)
+        assertEquals(1, askedIds.size)
     }
 
     private fun search() = CachedLyricSearch(directory, { ids -> askedIds += ids; cachedPlaylistSongs })

@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">這句歌詞出自《%1$s》（%2$s），不在你的播放清單裡</string>
     <string name="library_lyric_no_more">連網沒有在你的播放清單裡找到更多歌曲</string>
     <string name="library_lyric_same_title">同名歌曲，可能是別的版本</string>
+    <string name="library_lyric_unchecked">連網找到，歌詞沒有核對</string>
     <string name="library_lyric_empty_hint">試試輸入播放清單、藝人、歌曲名稱，或一句歌詞</string>
 </resources>

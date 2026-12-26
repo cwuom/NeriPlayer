@@ -4,9 +4,12 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricResult
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.OnlineLyricResult
@@ -43,7 +46,9 @@ internal data class LyricSearchView(
 internal class LyricSearchSources(
     val cached: (key: String) -> Flow<CachedLyricResult>,
     /** 不能联网时为空 */
-    val online: (suspend (words: String, key: String) -> OnlineLyricResult)?
+    val online: (suspend (words: String, key: String) -> OnlineLyricResult)?,
+    /** 可以不等用户点就联网 */
+    val asksItself: Boolean = true
 )
 
 /**
@@ -52,41 +57,58 @@ internal class LyricSearchSources(
  * 本机什么都没找到时自己去联网；已经有结果的，用户点了才去，免得每输入几个字就发一次请求
  */
 @Stable
-internal class LibraryLyricSearch {
+internal class LibraryLyricSearch(private val background: CoroutineDispatcher = Dispatchers.Default) {
     var view by mutableStateOf(LyricSearchView())
         private set
 
+    /** 能不能联网。结果里的封面也按这个来，只听本地音乐时不去下载 */
+    var online by mutableStateOf(false)
+
     private val requests = Channel<Unit>(Channel.CONFLATED)
+
+    /** 已经搜完的那一次。切到别的页面再回来时不用重搜，联网找到的歌也还在 */
+    private var answered: Any? = null
 
     fun askOnline() {
         requests.trySend(Unit)
     }
 
     fun clear() {
+        answered = null
         view = LyricSearchView()
     }
 
     /** [otherMatches] 等歌单搜索结束后告诉这里有没有别的结果 */
     suspend fun search(words: String, sources: LyricSearchSources, otherMatches: suspend () -> Boolean) {
-        val key = lyricSearchKey(words)
-        val weight = lyricSearchWeight(key)
-        if (weight < MIN_WEIGHT) return clear()
+        val question = words to sources
+        if (answered == question) return
+        answered = null
+        if (lyricSearchWeight(words) < MIN_WEIGHT) return clear()
         // 输入停下来之前留着上一批结果，列表不会每敲一个字就闪一下
         view = LyricSearchView(LyricSearchStep.READING, view.hits)
         delay(TYPING_PAUSE_MS)
-        sources.cached(key).collect { view = LyricSearchView(LyricSearchStep.READING, it.hits) }
-        val online = sources.online
-        if (online == null || weight < MIN_ONLINE_WEIGHT) {
-            view = view.copy(step = LyricSearchStep.DONE)
-            return
+        // 第一次归一要读简繁对照表，不能占着界面线程
+        val key = withContext(background) { lyricSearchKey(words) }
+        val weight = lyricSearchWeight(key)
+        if (weight < MIN_WEIGHT) return clear()
+        var complete = true
+        sources.cached(key).collect { result ->
+            complete = result.complete
+            view = LyricSearchView(LyricSearchStep.READING, result.hits)
         }
-        waitToAsk(otherMatches)
-        while (!ask(online, words, key)) requests.receive()
+        if (sources.online != null && weight >= MIN_ONLINE_WEIGHT) {
+            // 本机没搜完整时，没有结果不代表真的没有，不能就这样把歌词发出去
+            waitToAsk(sources.asksItself && complete, otherMatches)
+            while (!ask(sources.online, words, key)) requests.receive()
+        } else {
+            view = view.copy(step = LyricSearchStep.DONE)
+        }
+        answered = question
     }
 
-    private suspend fun waitToAsk(otherMatches: suspend () -> Boolean) {
+    private suspend fun waitToAsk(asksItself: Boolean, otherMatches: suspend () -> Boolean) {
         requests.tryReceive()
-        if (view.hits.isNotEmpty() || otherMatches()) {
+        if (!asksItself || view.hits.isNotEmpty() || otherMatches()) {
             view = view.copy(step = LyricSearchStep.OFFERING)
             requests.receive()
         } else {

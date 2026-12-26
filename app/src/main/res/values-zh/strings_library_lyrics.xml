@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">这句歌词出自《%1$s》（%2$s），不在你的歌单里</string>
     <string name="library_lyric_no_more">联网没有在你的歌单里找到更多歌曲</string>
     <string name="library_lyric_same_title">同名歌曲，可能是别的版本</string>
+    <string name="library_lyric_unchecked">联网找到，歌词没有核对</string>
     <string name="library_lyric_empty_hint">试试输入歌单、歌手、歌曲名称，或者一句歌词</string>
 </resources>

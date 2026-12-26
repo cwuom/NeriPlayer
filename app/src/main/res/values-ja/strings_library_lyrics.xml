@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">この歌詞は「%1$s」（%2$s）のものですが、プレイリストにはありません</string>
     <string name="library_lyric_no_more">オンラインで探しても、プレイリスト内にほかの曲は見つかりませんでした</string>
     <string name="library_lyric_same_title">同じ曲名です。別バージョンの可能性があります</string>
+    <string name="library_lyric_unchecked">オンラインで見つかりました（歌詞は未確認）</string>
     <string name="library_lyric_empty_hint">プレイリスト名、アーティスト名、曲名、歌詞の一節をお試しください</string>
 </resources>

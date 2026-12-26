@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -22,6 +25,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricResult
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricSearch
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
+import moe.ouom.neriplayer.data.local.lyrics.LyricLibrary
 import moe.ouom.neriplayer.data.local.lyrics.OnlineLyricResult
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
@@ -30,7 +34,9 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
 import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,6 +90,12 @@ class LibraryLyricSearchItemsTest {
     }
 
     @Test
+    fun `a song whose lyrics could not be compared says so`() {
+        show(OnlineLyricResult(listOf(hit(3L, "风筝", "常听", excerpt = null))))
+        composeRule.onNodeWithText(text(AppR.string.library_lyric_unchecked), substring = true).assertExists()
+    }
+
+    @Test
     fun `a failed request can be tapped again`() {
         show(OnlineLyricResult(emptyList(), failed = true))
 
@@ -101,7 +113,7 @@ class LibraryLyricSearchItemsTest {
     @Test
     fun `every place a song can come from is searched, playlists first`() {
         fun line(text: String) = "[00:01.00]$text"
-        val library = lyricLibraryOf(
+        val songs = lyricLibrarySongs(
             application,
             playlists = listOf(LocalPlaylist(id = 5L, name = "常听", songs = mutableListOf(song(1L, "一", line("清晨一"))))),
             favorites = listOf(
@@ -119,7 +131,7 @@ class LibraryLyricSearchItemsTest {
         )
 
         val found = runBlocking {
-            CachedLyricSearch(folder.root, { emptyList() }).search(library, lyricSearchKey("清晨")).last().hits
+            CachedLyricSearch(folder.root, { emptyList() }).search(LyricLibrary(songs), lyricSearchKey("清晨")).last().hits
         }
 
         assertEquals(
@@ -129,6 +141,31 @@ class LibraryLyricSearchItemsTest {
             ),
             found.map { it.song.name to it.playlist }
         )
+    }
+
+    @Test
+    fun `typing finds a saved lyric, a page that is not shown waits`() {
+        val playlist = LocalPlaylist(id = 5L, name = "常听", songs = mutableListOf(song(1L, "纸船", "[00:01.00]纸船漂过清晨的河")))
+        val playlists = listOf(playlist)
+        var query by mutableStateOf("漂过清晨")
+        var onScreen by mutableStateOf(false)
+        lateinit var search: LibraryLyricSearch
+        composeRule.setContent {
+            CompositionLocalProvider(LocalPlayLyricHits provides { _, _ -> }, LocalPageOnScreen provides onScreen) {
+                search = rememberLibraryLyricSearch(playlists, query, offlineMode = true, typedHere = true, otherMatches = false)
+            }
+        }
+        composeRule.runOnIdle { assertEquals(LyricSearchStep.IDLE, search.view.step) }
+
+        onScreen = true
+        composeRule.waitUntil(20_000L) { search.view.step == LyricSearchStep.DONE }
+        composeRule.runOnIdle {
+            assertEquals(listOf("纸船" to "常听"), search.view.hits.map { it.song.name to it.playlist })
+            assertFalse(search.online)
+        }
+
+        query = ""
+        composeRule.runOnIdle { assertEquals(LyricSearchView(), search.view) }
     }
 
     private fun show(answer: OnlineLyricResult, vararg cached: LyricHit) {
@@ -144,7 +181,7 @@ class LibraryLyricSearchItemsTest {
         }
         composeRule.setContent {
             CompositionLocalProvider(LocalPlayLyricHits provides { songs, index -> played += songs.map { it.id } to index }) {
-                MaterialTheme { LazyColumn { lyricSearchItems(search, offlineMode = true) } }
+                MaterialTheme { LazyColumn { lyricSearchItems(search) } }
             }
         }
     }
@@ -154,7 +191,7 @@ class LibraryLyricSearchItemsTest {
     private fun favorite(name: String, vararg songs: SongItem) =
         FavoritePlaylist(id = name.hashCode().toLong(), name = name, coverUrl = null, trackCount = songs.size, source = "netease", songs = songs.toList())
 
-    private fun hit(id: Long, name: String, playlist: String, excerpt: LyricExcerpt) = LyricHit(song(id, name), playlist, excerpt)
+    private fun hit(id: Long, name: String, playlist: String, excerpt: LyricExcerpt?) = LyricHit(song(id, name), playlist, excerpt)
 
     private fun song(id: Long, name: String, lyric: String? = null) = SongItem(
         id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null, matchedLyric = lyric

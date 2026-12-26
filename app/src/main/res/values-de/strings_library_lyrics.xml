@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">Diese Zeile ist aus „%1$s“ von %2$s, nicht in deinen Playlists</string>
     <string name="library_lyric_no_more">Online wurde kein weiterer Song aus deinen Playlists gefunden</string>
     <string name="library_lyric_same_title">Gleicher Titel, vielleicht eine andere Version</string>
+    <string name="library_lyric_unchecked">Online gefunden, Songtext nicht geprüft</string>
     <string name="library_lyric_empty_hint">Versuch Playlist-, Künstler- oder Songnamen oder eine Textzeile</string>
 </resources>

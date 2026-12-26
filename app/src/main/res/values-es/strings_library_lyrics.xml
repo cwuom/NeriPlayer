@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">Este verso es de «%1$s», de %2$s, que no está en tus listas</string>
     <string name="library_lyric_no_more">No se encontró en línea ninguna otra canción de tus listas</string>
     <string name="library_lyric_same_title">Mismo título; puede ser otra versión</string>
+    <string name="library_lyric_unchecked">Encontrada en línea, letra sin comprobar</string>
     <string name="library_lyric_empty_hint">Prueba con una lista, un artista, una canción o un verso de la letra</string>
 </resources>

@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">Lirik ini dari “%1$s” oleh %2$s, yang tidak ada di playlist Anda</string>
     <string name="library_lyric_no_more">Tidak ada lagu lain di playlist Anda yang ditemukan secara online</string>
     <string name="library_lyric_same_title">Judul sama, mungkin versi lain</string>
+    <string name="library_lyric_unchecked">Ditemukan online, lirik belum dicocokkan</string>
     <string name="library_lyric_empty_hint">Coba nama playlist, artis, lagu, atau sebaris lirik</string>
 </resources>

@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">Este verso é de “%1$s”, de %2$s, que não está nas suas playlists</string>
     <string name="library_lyric_no_more">Nenhuma outra música das suas playlists foi encontrada online</string>
     <string name="library_lyric_same_title">Mesmo título; pode ser outra versão</string>
+    <string name="library_lyric_unchecked">Encontrada online, letra não conferida</string>
     <string name="library_lyric_empty_hint">Tente uma playlist, um artista, uma música ou um trecho da letra</string>
 </resources>

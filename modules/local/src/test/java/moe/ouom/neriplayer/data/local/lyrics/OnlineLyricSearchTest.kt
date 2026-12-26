@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.data.local.lyrics
 
 import java.io.IOException
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
@@ -86,6 +89,34 @@ class OnlineLyricSearchTest {
 
         assertEquals(listOf(false), alone.hits.map { it.sameSong })
         assertEquals(listOf("常听"), together.hits.map { it.playlist })
+    }
+
+    @Test
+    fun `an uncertain match does not keep the next platform from being asked`() {
+        val library = library(song("纸船", "翻唱的人") to "翻唱", song("风筝", "某人") to "常听")
+        val sameTitle = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
+        val similar = source("netease", candidate("风筝", "某人", 8L, "别的一句"))
+
+        val better = search(sameTitle, source("qq", candidate("纸船", "翻唱的人"))).find(library, "漂过清晨")
+        val unchecked = search(similar, source("qq")).find(library, "漂过清晨")
+
+        assertEquals(listOf(true to "漂过清晨"), better.hits.map { it.sameSong to it.excerpt?.text })
+        assertEquals("shown, but without a line that proves it", listOf("风筝" to null), unchecked.hits.map { it.song.name to it.excerpt })
+        assertEquals(listOf("netease", "qq", "netease", "qq"), asked)
+    }
+
+    @Test
+    fun `a platform that does not answer in time is skipped`() = runTest {
+        val silent = LyricSongSource { awaitCancellation() }
+        val library = library(song("纸船", "某人") to "常听")
+        fun searching(vararg sources: LyricSongSource) =
+            OnlineLyricSearch(sources.toList(), { _, _ -> emptyList() }, StandardTestDispatcher(testScheduler))
+
+        val found = searching(silent, source("qq", candidate("纸船", "某人"))).search(library, "漂过清晨", "漂过清晨")
+        val nothing = searching(silent).search(library, "漂过清晨", "漂过清晨")
+
+        assertEquals(listOf("纸船"), found.hits.map { it.song.name })
+        assertTrue(nothing.failed)
     }
 
     @Test

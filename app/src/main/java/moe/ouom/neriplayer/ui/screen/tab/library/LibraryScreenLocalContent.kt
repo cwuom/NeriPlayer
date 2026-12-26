@@ -148,6 +148,8 @@ internal fun LocalPlaylistList(
         mutableIntStateOf(LOCAL_CATEGORY_PLAYLIST)
     }
     var localSearchQuery by rememberSaveable { mutableStateOf("") }
+    // 几个分类共用一个搜索框，记下切换时带过来的词
+    var carriedSearchQuery by rememberSaveable { mutableStateOf("") }
     var localArtistSortMode by rememberSaveable {
         mutableStateOf(readLocalArtistSortMode(context))
     }
@@ -261,8 +263,11 @@ internal fun LocalPlaylistList(
         displayedFavoritesPlaylist != null ||
             displayedPlaylists.isNotEmpty() ||
             displayedLocalFilesPlaylist != null
+    // 显示用的歌单里，本地文件只剩下载的歌；搜歌词要连导入的一起搜
     val lyricSearch = rememberLibraryLyricSearch(
-        shownPlaylists, playlistQuery, offlineMode, otherMatches = hasPlaylistSearchMatches.takeUnless { matches.pending }
+        playlists, playlistQuery, offlineMode,
+        typedHere = playlistQuery != carriedSearchQuery,
+        otherMatches = hasPlaylistSearchMatches.takeUnless { matches.pending }
     )
     SideEffect {
         val playlistStartIndex = 1 +
@@ -306,6 +311,7 @@ internal fun LocalPlaylistList(
                 onCategorySelected = { category ->
                     if (selectedLocalCategory != category) {
                         exitSelection()
+                        carriedSearchQuery = localSearchQuery
                         selectedLocalCategory = category
                     }
                 }
@@ -654,7 +660,7 @@ internal fun LocalPlaylistList(
                 }
             }
         }
-        if (!selectionMode) lyricSearchItems(lyricSearch, offlineMode)
+        if (!selectionMode) lyricSearchItems(lyricSearch)
     }
     }
     // 删除确认不能放在新建歌单那一项里：搜索时那一项不存在，确认框也就弹不出来

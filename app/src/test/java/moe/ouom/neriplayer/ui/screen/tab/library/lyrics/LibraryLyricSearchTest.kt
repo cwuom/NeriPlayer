@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.library.lyrics
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.flowOf
@@ -22,10 +23,11 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LibraryLyricSearchTest {
-    private val search = LibraryLyricSearch()
+    private val search = LibraryLyricSearch(background = Dispatchers.Unconfined)
     private val asked = mutableListOf<String>()
     private var answer = OnlineLyricResult(emptyList())
     private var cached = emptyList<LyricHit>()
+    private var complete = true
 
     @Test
     fun `short words are not searched`() = runTest {
@@ -81,6 +83,38 @@ class LibraryLyricSearchTest {
         assertEquals(LyricSearchStep.OFFERING, search.view.step)
         assertEquals(emptyList<String>(), asked)
         job.cancel()
+    }
+
+    @Test
+    fun `words from another page and an interrupted search are only sent after a tap`() = runTest {
+        val carried = start("家里的录音", asksItself = false)
+        advanceTimeBy(60_000L)
+        assertEquals(LyricSearchStep.OFFERING, search.view.step)
+        carried.cancel()
+
+        complete = false
+        val interrupted = start("纸船漂过")
+        advanceTimeBy(60_000L)
+        assertEquals(LyricSearchStep.OFFERING, search.view.step)
+        interrupted.cancel()
+
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    @Test
+    fun `coming back to a finished search does not repeat it`() = runTest {
+        answer = OnlineLyricResult(listOf(hit(1L, "纸船")))
+        val sources = sources()
+        repeat(2) {
+            launch { search.search("纸船漂过", sources) { false } }
+            advanceUntilIdle()
+        }
+        assertEquals(listOf("纸船漂过"), asked)
+        assertEquals(listOf("纸船"), names())
+
+        start("纸船漂过")
+        advanceUntilIdle()
+        assertEquals("songs changed, so it is looked up again", 2, asked.size)
     }
 
     @Test
@@ -147,17 +181,15 @@ class LibraryLyricSearchTest {
     private fun TestScope.start(
         words: String,
         online: Boolean = true,
+        asksItself: Boolean = true,
         otherMatches: suspend () -> Boolean = { false }
-    ): Job = launch {
-        search.search(
-            words,
-            LyricSearchSources(
-                cached = { flowOf(CachedLyricResult(cached, finished = true)) },
-                online = if (online) { text, _ -> asked += text; answer } else null
-            ),
-            otherMatches
-        )
-    }
+    ): Job = launch { search.search(words, sources(online, asksItself), otherMatches) }
+
+    private fun sources(online: Boolean = true, asksItself: Boolean = true) = LyricSearchSources(
+        cached = { flowOf(CachedLyricResult(cached, finished = true, complete = complete)) },
+        online = if (online) { text, _ -> asked += text; answer } else null,
+        asksItself = asksItself
+    )
 
     private fun names() = search.view.hits.map { it.song.name }
 

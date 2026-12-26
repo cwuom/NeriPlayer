@@ -214,8 +214,10 @@ class PlatformPlaylistCacheRoomStoreTest {
             return artists.filter { it.platform == platform && it.cacheKey == cacheKey }
                 .sortedWith(compareBy({ it.trackPosition }, { it.artistPosition }))
         }
-        override suspend fun findTracks(platform: String, itemIds: List<Long>, names: List<String>) = tracks
-            .filter { it.platform == platform && (it.itemId in itemIds || it.name in names) }
+        override suspend fun findTracksById(platform: String, itemIds: List<Long>) = found(platform) { it.itemId in itemIds }
+        override suspend fun findTracksByName(platform: String, names: List<String>) = found(platform) { it.name in names }
+        private fun found(platform: String, matches: (PlatformPlaylistCacheTrackEntity) -> Boolean) = tracks
+            .filter { it.platform == platform && matches(it) }
             .map { PlatformPlaylistCacheFoundTrack(it, caches[platform to it.cacheKey]?.title) }
         override suspend fun upsertCache(cache: PlatformPlaylistCacheEntity) { caches[cache.platform to cache.cacheKey] = cache }
         override suspend fun insertTracks(tracks: List<PlatformPlaylistCacheTrackEntity>) { this.tracks += tracks }

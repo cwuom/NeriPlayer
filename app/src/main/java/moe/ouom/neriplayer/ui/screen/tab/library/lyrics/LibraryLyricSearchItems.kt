@@ -46,14 +46,14 @@ import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 
 /** 歌单下面的歌词结果：对上的歌，最后一行说明进度或者可以联网 */
-internal fun LazyListScope.lyricSearchItems(search: LibraryLyricSearch, offlineMode: Boolean) {
+internal fun LazyListScope.lyricSearchItems(search: LibraryLyricSearch) {
     val view = search.view
     if (view.step == LyricSearchStep.IDLE || view.foundNothing) return
     if (view.hits.isNotEmpty()) {
         item(key = "local_lyric_header") { LyricSectionHeader() }
         itemsIndexed(view.hits, key = { _, hit -> "local_lyric_${hit.song.stableKey()}" }) { index, hit ->
             val play = LocalPlayLyricHits.current
-            LyricHitRow(hit, offlineMode) { play?.invoke(view.hits.map { it.song }, index) }
+            LyricHitRow(hit, !search.online) { play?.invoke(view.hits.map { it.song }, index) }
         }
     }
     item(key = "local_lyric_status") { LyricSearchStatus(view, search::askOnline) }
@@ -94,14 +94,15 @@ private fun LyricHitRow(hit: LyricHit, offlineMode: Boolean, onClick: () -> Unit
     )
 }
 
-/** 为什么搜到这首歌：对上的那句歌词，或者只是歌名一样 */
+/** 为什么搜到这首歌：对上的那句歌词；没对上的要说明白，免得以为歌词里真有这一句 */
 @Composable
 private fun LyricHitReason(hit: LyricHit) {
-    if (!hit.sameSong) {
-        Text(stringResource(AppR.string.library_lyric_same_title), color = MaterialTheme.colorScheme.tertiary)
+    val excerpt = hit.excerpt
+    if (excerpt == null || !hit.sameSong) {
+        val reason = if (hit.sameSong) AppR.string.library_lyric_unchecked else AppR.string.library_lyric_same_title
+        Text(stringResource(reason), color = MaterialTheme.colorScheme.tertiary)
         return
     }
-    val excerpt = hit.excerpt ?: return
     val accent = MaterialTheme.colorScheme.primary
     Text(remember(excerpt, accent) { excerpt.marked(accent) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
 }

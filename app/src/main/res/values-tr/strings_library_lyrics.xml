@@ -8,5 +8,6 @@
     <string name="library_lyric_elsewhere">Bu söz %2$s adlı sanatçının “%1$s” şarkısından; listelerinizde yok</string>
     <string name="library_lyric_no_more">Çevrimiçi aramada listelerinizden başka şarkı bulunamadı</string>
     <string name="library_lyric_same_title">Aynı ad, başka bir sürüm olabilir</string>
+    <string name="library_lyric_unchecked">Çevrimiçi bulundu, sözler doğrulanmadı</string>
     <string name="library_lyric_empty_hint">Liste, sanatçı, şarkı adı veya bir söz deneyin</string>
 </resources>

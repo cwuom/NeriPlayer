@@ -674,7 +674,7 @@ object AppContainer {
         )
     }
     internal val libraryLyrics by lazy {
-        createLibraryLyrics(lyricsCacheDirectory(application), neteasePlaylistCacheRepo, neteaseClient, qqMusicSearchApi)
+        createLibraryLyrics(lyricsCacheDirectory(application), neteasePlaylistCacheRepo, qqMusicSearchApi)
     }
     val lanListenTogether by lazy { moe.ouom.neriplayer.core.di.lan.AppLanModule.create() }
     val listenTogetherApi by lazy { ListenTogetherApi(sharedOkHttpClient) }

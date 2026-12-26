@@ -19,8 +19,14 @@ fun interface LyricSongSource {
     suspend fun search(words: String): List<LyricSongCandidate>
 }
 
-/** 网易云有专门的歌词搜索，结果里带着歌词，可以核对这句话是不是真的在里面 */
-class NeteaseLyricSongSource(private val client: NeteaseClient) : LyricSongSource {
+/**
+ * 网易云有专门的歌词搜索，结果里带着歌词，可以核对这句话是不是真的在里面
+ *
+ * 登录过的客户端发什么请求都带着账号的 Cookie，[client] 要给一个没登录的，用到时才创建
+ */
+class NeteaseLyricSongSource(client: () -> NeteaseClient) : LyricSongSource {
+    private val client by lazy(client)
+
     override suspend fun search(words: String): List<LyricSongCandidate> = parseNeteaseLyricSongs(
         client.searchSongsCancellable(words, limit = RESULT_LIMIT, type = LYRIC_SEARCH_TYPE, usePersistedCookies = false)
     )

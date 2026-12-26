@@ -16,14 +16,15 @@ internal class LibraryLyrics(val cached: CachedLyricSearch, val online: OnlineLy
 internal fun createLibraryLyrics(
     lyricsDirectory: File,
     playlists: NeteasePlaylistCacheRepository,
-    netease: NeteaseClient,
     qqMusic: SearchApi
 ): LibraryLyrics {
     val cachedSongs: suspend (Collection<Long>, Collection<String>) -> List<LyricLibrarySong> = { ids, titles ->
         playlists.findSongs(ids, titles).map { (song, playlist) -> LyricLibrarySong(song, playlist) }
     }
+    // 输入的歌词不该和账号连在一起，这里用一个从不登录的客户端
+    val anonymous = NeteaseLyricSongSource { NeteaseClient { error("Lyric search never posts comments") } }
     return LibraryLyrics(
         cached = CachedLyricSearch(lyricsDirectory, { ids -> cachedSongs(ids, emptyList()) }),
-        online = OnlineLyricSearch(listOf(NeteaseLyricSongSource(netease), QQMusicLyricSongSource(qqMusic)), cachedSongs)
+        online = OnlineLyricSearch(listOf(anonymous, QQMusicLyricSongSource(qqMusic)), cachedSongs)
     )
 }
