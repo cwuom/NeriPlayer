@@ -21,12 +21,17 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricResult
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricSearch
 import moe.ouom.neriplayer.data.local.lyrics.LyricHit
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrary
 import moe.ouom.neriplayer.data.local.lyrics.OnlineLyricResult
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
@@ -35,6 +40,7 @@ import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
 import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -54,9 +60,21 @@ class LibraryLyricSearchItemsTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private val played = mutableListOf<Pair<List<Long>, Int>>()
 
+    private var processName: String? = null
+
     @Before
     fun initializeContainer() {
+        processName = application.applicationInfo.processName
+        application.applicationInfo.processName = Application.getProcessName()
         if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+        LocalMediaHostAccess.bind(
+            downloads = AndroidLocalMediaDownloads, covers = AndroidLocalMediaCovers, crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
+        )
+    }
+
+    @After
+    fun restoreProcessName() {
+        application.applicationInfo.processName = processName
     }
 
     @Test
