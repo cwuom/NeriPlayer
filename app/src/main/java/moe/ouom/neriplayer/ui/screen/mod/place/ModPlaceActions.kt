@@ -71,4 +71,4 @@ internal fun ModPlayerButton(fits: Boolean, buttonSize: Dp) {
     }
 }
 
-private fun playingSong(): ModSubject? = PlayerManager.currentSongFlow.value?.let(ModSubject::Song)
+internal fun playingSong(): ModSubject? = PlayerManager.currentSongFlow.value?.let(ModSubject::Song)

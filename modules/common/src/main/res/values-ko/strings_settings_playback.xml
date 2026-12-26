@@ -4,6 +4,8 @@
     <string name="notification_channel_live_lyrics_description">현재 곡, 가사, 재생 컨트롤</string>
     <string name="settings_haptic">햅틱 반응</string>
     <string name="settings_haptic_desc">버튼을 누를 때 진동</string>
+    <string name="settings_tv_key_sound">조작음</string>
+    <string name="settings_tv_key_sound_desc">리모컨이나 노브로 이동, 선택, 뒤로 가기를 할 때 짧은 소리를 냅니다</string>
     <string name="settings_audio_quality">음질 및 음원</string>
     <string name="settings_audio_quality_expand">플랫폼별 음질, 모바일 데이터, 대체 음원</string>
     <string name="settings_show_lyric_translation">번역 표시</string>

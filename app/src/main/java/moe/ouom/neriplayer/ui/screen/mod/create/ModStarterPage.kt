@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.mod.authoring.ModStarter
 import moe.ouom.neriplayer.mod.authoring.ModStarterGroup
 import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.ui.component.mcp.ListeningMcpDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.mod.ModAvatar
 import moe.ouom.neriplayer.ui.screen.mod.ModIconTile
@@ -167,7 +168,7 @@ private fun ModUnfinishedCard(draft: ModUnfinished, onDelete: () -> Unit, onOpen
     if (deleting) MiuixSettingsDialog(
         onDismissRequest = { deleting = false },
         title = { Text(stringResource(CoreCommonR.string.mod_create_delete_draft)) },
-        text = { Text(stringResource(CoreCommonR.string.mod_editor_discard_message)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.mod_editor_discard_message)) },
         confirmButton = { MiuixSettingsButton(onDelete) { Text(stringResource(CoreCommonR.string.mod_editor_discard)) } },
         dismissButton = { MiuixSettingsTextButton({ deleting = false }) { Text(stringResource(CoreCommonR.string.action_cancel)) } }
     )

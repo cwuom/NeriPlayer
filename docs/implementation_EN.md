@@ -195,14 +195,23 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 ### Three interfaces
 
-- `rememberAppInterface()` decides which one is drawn: phone and tablet (`ui/screen`), TV (`ui/tv`), or car (`ui/car`). "Interface" in the settings can fix one of them. The choice describes this device only and is left out of sync and backups.
+- `rememberAppInterface()` decides which one is drawn: phone and tablet (`ui/screen`), TV (`ui/tv`), or car (`ui/car`). `ui/AppBigScreenHost.kt` connects TV and car to the root of the app. "Interface" in the settings can fix one of them. The choice describes this device only and is left out of sync and backups.
 - Auto first looks at the TV mode, Leanback, and automotive features reported by the system. Many boxes and aftermarket head units report an ordinary tablet, so the hardware decides next: no touchscreen means a TV; a touchscreen mounted sideways without a battery means a car. Computers and ChromeOS are neither.
-- TV and car share the pages and controls in `ui/tv` and differ only in the frame, the player, and the sizing rules. Both share nothing with the touch interface except the playback, account, and download layers.
+- The code lives in three folders, so a change to one interface cannot reach the other:
+
+  | Folder | Contents |
+  | --- | --- |
+  | `ui/bigscreen` | Pages and controls shared by TV and car: Home, Library, Search, Settings, mods, lyrics, seek bar, panels, focus, and keyboard |
+  | `ui/tv` | TV only: canvas size, top bar, backdrop, the large block on Home, and the player page |
+  | `ui/car` | Car only: canvas size, the fixed player, and the tab bar |
+
+- `ui/tv` and `ui/car` never refer to each other, and `ui/bigscreen` refers to neither. The frames pass in what differs: `LocalBigSpace` gives the margins and the card size, and `homeHeader` of `BigPageContent` gives the block at the top of Home. `module_boundaries.py` checks this, so CI rejects a wrong reference.
+- Both share nothing with the touch interface except the playback, account, download, and mod layers.
 
 ### TV interface
 
 - The window is always laid out as 540dp high, whatever density the system reports, so 720p, 1080p, and 4K show the same amount of content. 4:3 and upright screens follow a minimum width instead. The interface is always dark and keeps clear of the edges a TV may cut off.
-- Focus rules: moving Left or Right in the top bar switches the page. The row that takes the focus moves to the top as a whole (`TvSectionSpec`). While a panel is open, the arrow keys stay inside it, and closing it returns to the previous item (`TvFocusTrail`). When the focused control of a page disappears by itself, focus returns to that page (`TvPageEntry`).
+- Focus rules: moving Left or Right in the top bar switches the page. The row that takes the focus moves to the top as a whole (`BigSectionSpec`). While a panel is open, the arrow keys stay inside it, and closing it returns to the previous item (`BigFocusTrail`). When the focused control of a page disappears by itself, focus returns to that page (`BigPageEntry`).
 - Back closes a panel, leaves a detail page, moves to the top bar, returns to Home, then exits.
 
 ### Car interface
@@ -214,9 +223,9 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 ### Keyboard on TV and in the car
 
-- A text field is an ordinary button until it is pressed. Then `TvTextInput` takes its place and opens the keyboard. Done, Up, Down, Back, and closing the keyboard all finish the input, and the focus returns to that button.
-- The window neither resizes nor pans for the keyboard (`TvKeyboardHost`), and the input method is asked not to cover the whole screen. Only the column under the keyboard gives up height (`tvKeyboardPadding`).
-- Some cars hide the system bar while the keyboard is open, which changes the insets several times. `TvSteadyFrame` holds the interface at its previous place and size while typing.
+- A text field is an ordinary button until it is pressed. Then `BigTextInput` takes its place and opens the keyboard. Done, Up, Down, Back, and closing the keyboard all finish the input, and the focus returns to that button.
+- The window neither resizes nor pans for the keyboard (`BigKeyboardHost`), and the input method is asked not to cover the whole screen. Only the column under the keyboard gives up height (`bigKeyboardPadding`).
+- Some cars hide the system bar while the keyboard is open, which changes the insets several times. `BigSteadyFrame` holds the interface at its previous place and size while typing.
 
 ### Keys in the touch interface
 

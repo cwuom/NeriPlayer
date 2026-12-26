@@ -4,6 +4,8 @@
     <string name="notification_channel_live_lyrics_description">Bài hiện tại, lời và điều khiển phát</string>
     <string name="settings_haptic">Rung phản hồi</string>
     <string name="settings_haptic_desc">Rung khi nhấn nút</string>
+    <string name="settings_tv_key_sound">Âm phím</string>
+    <string name="settings_tv_key_sound_desc">Phát âm thanh ngắn khi di chuyển, chọn hoặc quay lại bằng điều khiển hoặc núm xoay</string>
     <string name="settings_audio_quality">Chất lượng và nguồn</string>
     <string name="settings_audio_quality_expand">Chất lượng từng nền tảng, dữ liệu di động và nguồn dự phòng</string>
     <string name="settings_show_lyric_translation">Hiện bản dịch</string>

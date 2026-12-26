@@ -25,6 +25,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
@@ -39,6 +40,20 @@ internal suspend fun FocusRequester.requestWhenLaidOut(frames: Int = FocusReques
         if (runCatching { requestFocus() }.getOrDefault(false)) return true
     }
     return false
+}
+
+/**
+ * 用手指或空中鼠标点过以后，没有哪一项拿着焦点。再按遥控器时由 [take] 挑一项接住
+ *
+ * 不接的话方向键会去找盖在下面的那一页，而那里又进不去，怎么按都没有反应
+ */
+@Composable
+internal fun OnKeysReturn(take: suspend () -> Unit) {
+    val input = LocalInputModeManager.current
+    val latest by rememberUpdatedState(take)
+    LaunchedEffect(input) {
+        snapshotFlow { input.inputMode }.drop(1).collectLatest { if (it == InputMode.Keyboard) latest() }
+    }
 }
 
 /**

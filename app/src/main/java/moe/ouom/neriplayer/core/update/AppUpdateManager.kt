@@ -110,6 +110,9 @@ internal class AppUpdateManager(
     // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
     private val checkGeneration = AtomicInteger()
 
+    // 下载途中换了通道：下载不打断，但没装成的话不再拿出来
+    private var outdated: AppUpdateCandidate? = null
+
     // 下载和启动清理共用：清理拿不到锁说明有下载在用这些文件
     private val fileLock = Mutex()
 
@@ -144,9 +147,8 @@ internal class AppUpdateManager(
         checkJob?.cancel()
         checkRequest?.cancel()
         val current = state.value
-        if (!current.isBusy || current is AppUpdateState.Checking) {
-            mutableState.value = AppUpdateState.Idle
-        }
+        current.candidate?.let { outdated = it }
+        if (!current.isBusy || current is AppUpdateState.Checking) mutableState.value = AppUpdateState.Idle
     }
 
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
@@ -238,6 +240,8 @@ internal class AppUpdateManager(
         downloadJob = scope.launch {
             val settings = preferences.first()
             val installed = withContext(io) { installedApk() }
+            // 刚点下载就换了通道
+            if (candidate.current() == null) return@launch
             NPLogger.i(
                 TAG,
                 "开始下载更新: version=${candidate.version}, channel=${candidate.channel}, apk=${candidate.apk.name}, size=${candidate.apk.size}, " +
@@ -257,21 +261,21 @@ internal class AppUpdateManager(
                 installer.install(apk)
             } catch (error: CancellationException) {
                 NPLogger.i(TAG, "下载更新已取消: version=${candidate.version}")
-                mutableState.value = if (isOnChannelOf(candidate)) AppUpdateState.Available(candidate) else AppUpdateState.Idle
+                mutableState.value = candidate.stillOffered()?.let { AppUpdateState.Available(it) } ?: AppUpdateState.Idle
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
                 // 资源已下架、发布信息不对或换过通道时丢弃候选版本，重试会重新检查
-                val stale = (error as? AppUpdateException)?.error in OUTDATED_CANDIDATE || !isOnChannelOf(candidate)
-                mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
+                val stale = (error as? AppUpdateException)?.error in OUTDATED_CANDIDATE
+                mutableState.value = failure(error, candidate.stillOffered().takeUnless { stale }, apk)
             }
         }
     }
 
-    /** 下载期间可能换过通道，旧通道的安装包不能再留给用户安装 */
-    private suspend fun isOnChannelOf(candidate: AppUpdateCandidate): Boolean =
-        withContext(NonCancellable) { preferences.first().channel == candidate.channel }
+    /** 下载期间可能换过通道，旧通道的安装包不能再留给用户安装。读设置要等，等完再看结果有没有作废 */
+    private suspend fun AppUpdateCandidate.stillOffered(): AppUpdateCandidate? =
+        takeIf { withContext(NonCancellable) { preferences.first().channel == channel } }?.current()
 
     fun cancelDownload() {
         downloadJob?.cancel()
@@ -304,7 +308,7 @@ internal class AppUpdateManager(
             } catch (error: Exception) {
                 ensureActive()
                 val invalid = error is AppUpdateException && error.error == AppUpdateError.Verification
-                mutableState.value = failure(error, candidate, apk.takeUnless { invalid })
+                mutableState.value = failure(error, candidate.current(), apk.takeUnless { invalid })
             }
         }
     }
@@ -319,10 +323,10 @@ internal class AppUpdateManager(
             // 自更新成功时进程通常已被系统结束，能收到说明安装器保留了旧进程
             AppUpdateInstallStatus.Success -> mutableState.value = AppUpdateState.Idle
             AppUpdateInstallStatus.Aborted -> installing?.let {
-                mutableState.value = AppUpdateState.Failed(AppUpdateError.InstallAborted, it.candidate, it.apk, message)
+                mutableState.value = AppUpdateState.Failed(AppUpdateError.InstallAborted, it.candidate.current(), it.apk, message)
             }
             AppUpdateInstallStatus.Failed -> mutableState.value = AppUpdateState.Failed(
-                AppUpdateError.Install, installing?.candidate, installing?.apk, message
+                AppUpdateError.Install, installing?.candidate?.current(), installing?.apk, message
             )
         }
     }
@@ -337,7 +341,7 @@ internal class AppUpdateManager(
         val installing = state.value as? AppUpdateState.Installing ?: return
         if (installing.confirmation != AppUpdateConfirmation.Apk) return
         mutableState.value = if (success) AppUpdateState.Idle else {
-            AppUpdateState.Failed(AppUpdateError.InstallAborted, installing.candidate, installing.apk)
+            AppUpdateState.Failed(AppUpdateError.InstallAborted, installing.candidate.current(), installing.apk)
         }
     }
 
@@ -345,7 +349,7 @@ internal class AppUpdateManager(
     fun onConfirmationUnavailable() {
         val installing = state.value as? AppUpdateState.Installing ?: return
         NPLogger.w(TAG, "系统安装确认页无法打开: version=${installing.candidate.version}")
-        mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate, installing.apk, null)
+        mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate.current(), installing.apk, null)
     }
 
     /** 返回这一次检查自己的结果；被换通道或更新的检查作废时返回 null */
@@ -431,6 +435,9 @@ internal class AppUpdateManager(
             usingDelta = delta != null
         )
     }
+
+    /** 换过通道的不再拿出来，界面会引导重新检查 */
+    private fun AppUpdateCandidate.current(): AppUpdateCandidate? = takeUnless { it === outdated }
 
     private fun failure(error: Exception, candidate: AppUpdateCandidate?, apk: File?): AppUpdateState.Failed {
         NPLogger.w(TAG, "更新流程失败: ${error.message}", error)
