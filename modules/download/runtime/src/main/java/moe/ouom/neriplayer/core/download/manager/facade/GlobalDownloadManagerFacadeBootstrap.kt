@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.facade
 
 import android.content.Context
+import androidx.annotation.VisibleForTesting
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,6 +38,7 @@ import moe.ouom.neriplayer.core.download.manager.recovery.LegacyPreviewClips
 import moe.ouom.neriplayer.core.download.manager.runtime.DownloadScheduling
 import moe.ouom.neriplayer.core.download.manager.state.DownloadStartupRecoveryState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongDeleteState
+import moe.ouom.neriplayer.core.download.manager.state.PostponedArtifactRecovery
 import moe.ouom.neriplayer.core.download.observability.DownloadStartupRecoveryJournal
 import moe.ouom.neriplayer.core.download.observability.DownloadStartupTrace
 import moe.ouom.neriplayer.core.download.policy.runDownloadStartupRecoverySafely
@@ -388,7 +390,8 @@ internal class DownloadStartup(
         )
     }
 
-    private suspend fun recoverAndScanStartupCatalog(
+    @VisibleForTesting
+    internal suspend fun recoverAndScanStartupCatalog(
         appContext: Context,
         startupAdmissionTicket: Long,
         restoredDirectoryOperationId: String?
@@ -437,6 +440,11 @@ internal class DownloadStartup(
         }
         // 让首屏协程先获得一次调度机会，避免为目录扫描固定空等
         yield()
+        // 等待期间也可能换目录，收尾要认的是扫描开始时的目录
+        val recovery = PostponedArtifactRecovery(
+            rootKey = ManagedDownloadStorage.currentSnapshotRootKey(appContext),
+            admissionTicket = startupAdmissionTicket
+        )
         val refreshOutcome = withTimeoutOrNull(STARTUP_INITIAL_SCAN_WAIT_TIMEOUT_MS.milliseconds) {
             catalogScan.scanLocalFilesAwaitImpl(
                 appContext,
@@ -455,12 +463,15 @@ internal class DownloadStartup(
                     operationId
                 )
             }
+            // 先记下再安排对账，扫描恰好在超时前后发布时由对账扫描接手
+            startupRecoveryState.postponedArtifactRecovery.postpone(recovery)
             catalogPublication.scheduleCatalogReconcile(appContext, forceRefresh = true)
             return
         }
         if (refreshOutcome is ManagedLibraryRefreshOutcome.Published) {
             admission.scheduleStartupArtifactRecovery(appContext)
         } else {
+            startupRecoveryState.postponedArtifactRecovery.postpone(recovery)
             NPLogger.w(
                 TAG,
                 "初始下载目录扫描未发布，保留 artifact 收尾凭据等待后续重试: " +

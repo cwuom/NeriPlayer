@@ -103,6 +103,10 @@ internal class DownloadCatalogScan(
                         context,
                         forceRefresh = nextForceRefresh
                     )
+                    // 每轮发布都要通知，后面排队的强刷可能失败
+                    (latestOutcome as? ManagedLibraryRefreshOutcome.Published)?.let { published ->
+                        port.schedulePostponedArtifactRecovery(context, published.rootKey)
+                    }
                     val preserveReason = (latestOutcome as? ManagedLibraryRefreshOutcome.Preserved)?.reason
                     if (nextForceRefresh && automaticEmptyConfirmations < MAX_AUTOMATIC_EMPTY_CONFIRMATIONS &&
                         (preserveReason == ManagedLibraryRefreshPreserveReason.EMPTY_ROOT_CONFIRMATION_PENDING ||
@@ -814,6 +818,8 @@ internal interface DownloadCatalogScanPort {
     fun isDownloadedSongDeletionActive(): Boolean
 
     suspend fun isFullLibraryDeleteCancellationSettled(context: Context): Boolean
+
+    fun schedulePostponedArtifactRecovery(context: Context, publishedRootKey: String?)
 
     fun <T> withCatalogRefreshMonitor(block: () -> T): T
 }
