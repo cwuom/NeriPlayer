@@ -29,6 +29,13 @@ class StorageSafeScopeUsageTest {
             emptyList<String>(),
             unsafeWrites("val scope = rememberCoroutineScope()\n}\nval scope = rememberStorageSafeScope()\n$write")
         )
+        val inner = "Dialog {\nval scope = rememberStorageSafeScope()\n}\n"
+        assertEquals(
+            listOf("settingsRepository.setTheme("),
+            unsafeWrites("val scope = rememberCoroutineScope()\n$inner$write")
+        )
+        val handedToClass = "fun remember() {\nval scope = rememberCoroutineScope()\n}\nclass Actions(val scope: CoroutineScope) {\n"
+        assertEquals(listOf("settingsRepository.setTheme("), unsafeWrites("$handedToClass$write"))
         assertEquals(
             listOf("rememberActions(repo, scope)"),
             unsafeWrites("val scope = rememberCoroutineScope()\nval actions = rememberActions(repo, scope)")
@@ -44,17 +51,23 @@ class StorageSafeScopeUsageTest {
         val endsHere = listOf(
             "runCatching { repo.setTheme(1) }",
             "runCatching { repo.setTheme(1) }.onFailure { log(it) }",
+            "runCatching { repo.setTheme(1) }.onFailure { if (it is CancellationException) throw it; log(it) }",
             "try { repo.setTheme(1) } catch (_: Exception) { log() }",
-            "try { repo.setTheme(1) } catch (e: CancellationException) { throw e } catch (e: IOException) { log(e) }"
+            "try { repo.setTheme(1) } catch (e: CancellationException) { throw e } catch (e: Exception) { log(e) }",
+            "try { settingsRepository.setTheme(1) } catch (e: IOException) { log(e) }",
+            "fun save(repo: SettingsRepository) = try { repo.setTheme(1) } catch (e: IOException) { log(e) }"
         )
         val passedOn = listOf(
             "try { refresh() } catch (_: Exception) {}; repo.setTheme(1)",
             "try { repo.setTheme(1) } finally { close() }",
-            "try { repo.setTheme(1) } catch (e: IOException) { throw e }",
+            "try { repo.setTheme(1) } catch (e: Exception) { throw e }",
+            "try { repo.setTheme(1) } catch (e: IOException) { log(e) }",
             "try { repo.setTheme(1) } catch (e: IllegalStateException) { log(e) }",
             "runCatching { repo.setTheme(1) }.getOrThrow()",
             "runCatching { repo.setTheme(1) }\n    .getOrThrow()",
-            "runCatching { repo.setTheme(1) }.onFailure { log(it) }.getOrThrow()"
+            "runCatching { repo.setTheme(1) }.onFailure { log(it) }.getOrThrow()",
+            "runCatching { repo.setTheme(1) }.onFailure { throw it }",
+            "runCatching { repo.setTheme(1) }.onSuccess { log() }.getOrElse { throw it }"
         )
         fun check(code: String) = unsafeWrites("val scope = rememberCoroutineScope()\nscope.launch { $code }")
         for (code in endsHere) assertEquals(code, emptyList<String>(), check(code))
@@ -64,7 +77,7 @@ class StorageSafeScopeUsageTest {
     private fun unsafeWrites(source: String): List<String> {
         val launched = launch.findAll(source)
             .filter { isUnsafe(source, it.groupValues[1], before = it.range.first) }
-            .mapNotNull { storageWrite.find(withoutHandledBlocks(blockFrom(source, it.range.last)))?.value }
+            .mapNotNull { storageWrite.find(withoutHandledBlocks(blockFrom(source, it.range.last), source))?.value }
         // 连同设置仓库一起交给别处的作用域，写入发生在另一个文件里
         val handedOver = callWithStorage.findAll(source)
             .filter { isUnsafe(source, it.groupValues[1], before = it.range.first) }
@@ -72,32 +85,52 @@ class StorageSafeScopeUsageTest {
         return (launched + handedOver).toList()
     }
 
-    /** 看离它最近的那个同名作用域是怎么来的 */
-    private fun isUnsafe(source: String, scope: String, before: Int) = scopeDeclaration.findAll(source.take(before))
-        .lastOrNull { it.groupValues[1] == scope }?.groupValues?.get(2) == "rememberCoroutineScope"
+    /** 看离它最近、还没出范围的同名作用域是怎么来的；都出了范围时多半是传进来的，看最近创建的那个 */
+    private fun isUnsafe(source: String, scope: String, before: Int): Boolean {
+        val declared = scopeDeclaration.findAll(source.take(before)).filter { it.groupValues[1] == scope }.toList()
+        val nearest = declared.lastOrNull { staysOpen(source, it.range.last + 1, before) } ?: declared.lastOrNull()
+        return nearest?.groupValues?.get(2) == "rememberCoroutineScope"
+    }
 
-    private fun withoutHandledBlocks(body: String): String {
+    private fun staysOpen(source: String, from: Int, to: Int): Boolean {
+        var depth = 0
+        return (from until to).none { index ->
+            if (source[index] == '{') depth++
+            source[index] == '}' && --depth < 0
+        }
+    }
+
+    private fun withoutHandledBlocks(body: String, source: String): String {
         val start = handled.find(body) ?: return body
         val block = blockFrom(body, start.range.last)
         val after = body.afterBlock(start.range.last, block)
-        val swallowed = if (start.groupValues[1] == "try") catchesStorageFailure(after) else !rethrows(after)
-        return body.take(start.range.first) + withoutHandledBlocks((if (swallowed) "" else block) + after)
+        val swallowed = if (start.groupValues[1] == "try") catchesStorageFailure(after, failuresOf(block, source)) else !rethrows(after)
+        return body.take(start.range.first) + withoutHandledBlocks((if (swallowed) "" else block) + after, source)
+    }
+
+    /** 写设置只会抛 IOException，写数据库抛的是 SQLiteException，看不出写哪里时按数据库算 */
+    private fun failuresOf(block: String, source: String): Set<String> {
+        val onlySettings = storageWrite.findAll(block).map { it.value.substringBefore('.') }.all { target ->
+            "ettings" in target || Regex("""\b$target: SettingsRepository\b""").containsMatchIn(source)
+        }
+        return if (onlySettings) anyFailure + "IOException" else anyFailure
     }
 
     /** 第一个接得住写入失败的 catch 说了算，它里面再抛出去就等于没处理 */
-    private tailrec fun catchesStorageFailure(after: String): Boolean {
+    private tailrec fun catchesStorageFailure(after: String, failures: Set<String>): Boolean {
         val clause = catchClause.find(after) ?: return false
         val block = blockFrom(after, clause.range.last)
-        if (clause.groupValues[1] in storageFailures) return !throws.containsMatchIn(block)
-        return catchesStorageFailure(after.afterBlock(clause.range.last, block))
+        if (clause.groupValues[1] in failures) return !throws.containsMatchIn(block)
+        return catchesStorageFailure(after.afterBlock(clause.range.last, block), failures)
     }
 
-    /** runCatching 后面一串调用里有 getOrThrow 的，失败还是会抛出去 */
+    /** runCatching 后面一串调用里有 getOrThrow，或者哪个回调又抛了出去，失败就没有停在这里 */
     private tailrec fun rethrows(after: String): Boolean {
         val call = chainedCall.find(after) ?: return false
-        if (call.groupValues[1] == "getOrThrow") return true
         val open = call.range.last
-        return rethrows(if (after[open] == '{') after.afterBlock(open, blockFrom(after, open)) else after.drop(open + 1))
+        val block = if (after[open] == '{') blockFrom(after, open) else null
+        if (call.groupValues[1] == "getOrThrow" || throws.containsMatchIn(call.value + block.orEmpty())) return true
+        return rethrows(if (block != null) after.afterBlock(open, block) else after.drop(open + 1))
     }
 
     private fun String.afterBlock(openBrace: Int, block: String) = drop(openBrace + block.length + 2)
@@ -116,8 +149,10 @@ class StorageSafeScopeUsageTest {
         val launch = Regex("""\b(\w+)\.launch(?:\([^)]*\))? \{""")
         val handled = Regex("""\b(runCatching|try|saveSafely) *(?:\([^)]*\) *)?\{""")
         val catchClause = Regex("""^\s*catch *\(\w+: *(\w+)\) *\{""")
-        val storageFailures = setOf("Exception", "Throwable", "IOException")
-        val throws = Regex("""\bthrow\b""")
+        val anyFailure = setOf("Exception", "Throwable")
+
+        /** 取消不是写入失败，照常往外抛 */
+        val throws = Regex("""(?<!is CancellationException\) )\bthrow\b""")
         val chainedCall = Regex("""^\s*\.(\w+)(?:\([^()]*\))?(?: *\{)?""")
         val callWithStorage = Regex("""\b\w+\((?=[^()]*\b\w*(?:[rR]epo(?:sitory)?|[pP]references)\b(?!\.))[^()]*\b(\w*[sS]cope)\b[^()]*\)""")
         val storageWrite = Regex(
