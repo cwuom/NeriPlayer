@@ -40,6 +40,23 @@ class ManagedDownloadStorageLookupTest {
     }
 
     @Test
+    fun `audio lookup finds files older versions saved with control characters`() {
+        val expected = storedEntry(
+            name = "Artist - A\tB.mp3",
+            reference = "/music/old.mp3",
+            mediaUri = "/music/old.mp3"
+        )
+
+        assertEquals(
+            expected,
+            ManagedDownloadStorageLookup.findAudioEntry(
+                audioEntries = listOf(expected),
+                baseNames = listOf("Artist - A_B")
+            )
+        )
+    }
+
+    @Test
     fun `snapshot indexes metadata by audio file name when map key differs`() {
         val audioName =
             "Stella-rium (弾き語りver.) - 鹿乃 - アルストロメリア - netease.mp3"

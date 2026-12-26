@@ -44,7 +44,10 @@ class PieDocumentsProvider : DocumentsProvider() {
             selection: String?,
             selectionArgs: Array<out String>?,
             sortOrder: String?
-        ): Cursor? = provider.query(uri, projection, null, null)
+        ): Cursor? {
+            if (provider.queriesDenied) throw SecurityException("Permission Denial: reading $uri")
+            return provider.query(uri, projection, null, null)
+        }
 
         override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = provider.call(method, arg, extras)
 
@@ -61,6 +64,7 @@ class PieDocumentsProvider : DocumentsProvider() {
 
     lateinit var card: File
     var renameFails = false
+    var queriesDenied = false
 
     /** 应用能否直接看到这张卡，U 盘通常不能 */
     var visible = true

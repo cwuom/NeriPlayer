@@ -115,14 +115,42 @@ class SafDocumentRenameTest {
     }
 
     @Test
-    fun `a name the system would rewrite is not guessed`() {
+    fun `an equal file that takes the name at the last moment is not mistaken for ours`() {
         card.file("song.tmp").writeText("music")
-        card.file("long.tmp").writeText("music")
+        card.beforeRename = {
+            card.file("song.flac").writeText("other")
+            card.file("song.flac").setLastModified(card.file("song.tmp").lastModified())
+        }
 
-        assertThrows(FileNotFoundException::class.java) { rename("song.tmp", "a\tb.flac") }
-        assertThrows(FileNotFoundException::class.java) { rename("long.tmp", "长".repeat(100) + ".flac") }
+        assertThrows(FileNotFoundException::class.java) { rename("song.tmp", "song.flac") }
 
-        assertTrue(card.file("a_b.flac").exists())
+        assertEquals("music", card.file("song (1).flac").readText())
+        assertEquals("other", card.file("song.flac").readText())
+    }
+
+    @Test
+    fun `a permission problem while checking keeps the answer of the system`() {
+        card.file("song.tmp").writeText("music")
+        card.beforeRename = { card.queriesDenied = true }
+
+        assertThrows(FileNotFoundException::class.java) { rename("song.tmp", "song.flac") }
+    }
+
+    @Test
+    fun `a song whose name sounds like an error message is renamed too`() {
+        card.file("song.tmp").writeText("music")
+
+        assertEquals(card.document("Access Denied.flac"), rename("song.tmp", "Access Denied.flac"))
+    }
+
+    @Test
+    fun `a file is left alone when the system would store another name`() {
+        card.file("song.tmp").writeText("music")
+
+        assertThrows(IllegalStateException::class.java) { rename("song.tmp", "a\tb.flac") }
+        assertThrows(IllegalStateException::class.java) { rename("song.tmp", "长".repeat(100) + ".flac") }
+
+        assertEquals(listOf("song.tmp"), card.file("").list().orEmpty().toList())
     }
 
     @Test
