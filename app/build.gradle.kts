@@ -294,8 +294,13 @@ tasks.withType<Test>().configureEach {
         excludes = listOf("jdk.internal.*")
     }
     maxHeapSize = "3g"
-    // 测试画出来的页面图片，声明后从缓存恢复时也会一起回来
-    if (name == "testDebugUnitTest") outputs.dir(layout.buildDirectory.dir("outputs/page-pictures"))
+    if (name == "testDebugUnitTest") {
+        // 测试画出来的页面图片，声明后从缓存恢复时也会一起回来
+        val pagePictures = layout.buildDirectory.dir("outputs/page-pictures")
+        outputs.dir(pagePictures)
+        // Gradle 不会清这里，页面改名或删掉后旧图片会一直留着
+        doFirst { pagePictures.get().asFile.deleteRecursively() }
+    }
     // Android 单元测试中的 Context 可能没有真实文件目录，临时文件统一放到任务临时目录
     systemProperty("java.io.tmpdir", temporaryDir.absolutePath)
     systemProperty(
