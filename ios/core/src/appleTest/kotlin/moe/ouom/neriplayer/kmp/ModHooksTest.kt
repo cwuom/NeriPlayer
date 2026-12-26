@@ -175,6 +175,66 @@ internal class ModHooksTest : ModPlayerCase() {
         assertEquals(untouched, core.lyrics.load(song, text))
     }
 
+    /** 音译没有时间时，模组读到的也是带时间的；模组只改原文，音译还在自己那一行 */
+    @Test
+    fun romajiWithoutTimesReachesModsWithTheTimesOfItsLines() = withPlayer {
+        val song = file("甲")
+        core.lyrics.save(song, LyricTexts("[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "", "kimi no koe ga kikoeru"))
+        val reader = install(
+            script("reader", listOf("player.read"), "neri.on('player.track', async () => console.log('read ' + (await neri.player.lyrics()).romanized))"), "player.read"
+        )
+        install(
+            script(
+                "stars", listOf("lyrics.modify"),
+                "neri.hook('lyrics.load', ({ lyric, kind }) => kind === 'original' ? lyric.replace('青い', '赤い') : undefined)"
+            ), "lyrics.modify"
+        )
+        val shown = core.lyrics.load(song, null)
+        assertEquals(listOf("赤い空を見上げて" to null, "君の声が聞こえる" to "kimi no koe ga kikoeru"), shown.lines.map { it.text to it.romanized })
+        play("甲")
+        until("the mod read the romaji") { said(reader).any { it.startsWith("read ") } }
+        assertEquals("read [00:05.00]kimi no koe ga kikoeru", said(reader).single { it.startsWith("read ") })
+        assertEquals("kimi no koe ga kikoeru", core.lyrics.texts(song, null).romanization)
+    }
+
+    /** 模组改音译的文字、改没有时间的原文、删掉一行，音译都还在自己那一行 */
+    @Test
+    fun aModThatRewritesLyricsKeepsRomajiOnItsLine() = withPlayer {
+        install(
+            script(
+                "rewrite", listOf("lyrics.modify"),
+                "neri.hook('lyrics.load', ({ lyric, kind }) => kind === 'romanization' ? lyric.replace('kimi', 'Kimi').replace('sora wo mite', '／／').replace(/sora$/, 'SORA') : kind === 'original' ? lyric.replace('きみ', 'キミ').replace(/.*削除.*\\n/, '').replace(/.*時間をつける/, '[00:07.00]時間あり').replace(/.*字をつける/, '[0,2000](0,1000,0)逐(1000,1000,0)字').replace(/(\\[.*\\])に\\n.*さん/, '$1に\\n$1さん') : undefined)"
+            ), "lyrics.modify"
+        )
+        suspend fun shown(song: Song, lyric: String, romanized: String, translation: String = ""): List<Pair<String, String?>> {
+            core.lyrics.save(song, LyricTexts(lyric, translation, romanized))
+            return core.lyrics.load(song, null).lines.map { it.text to it.romanized }
+        }
+        assertEquals(
+            listOf("青い空を見上げて" to null, "君の声が聞こえる" to "Kimi no koe ga kikoeru"),
+            shown(file("甲"), "[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "kimi no koe ga kikoeru", "[00:01.00]//\n[00:05.00]听见你的声音")
+        )
+        assertEquals(listOf(null, "听见你的声音"), core.lyrics.load(file("甲"), null).lines.map { it.translation })
+        assertEquals(
+            listOf("キミのこえ" to "Kimi no koe", "你的声音" to null, "そらをみて" to null),
+            shown(file("乙"), "[00:01.23]きみのこえ\n[00:01.23]你的声音\n[00:05.00]そらをみて", "kimi no koe\nsora wo mite")
+        )
+        assertEquals(listOf("キミのこえ" to "Kimi no koe", "そらをみて" to null), shown(file("丙"), "きみのこえ\nそらをみて", "kimi no koe\n//"))
+        assertFalse(core.lyrics.load(file("丙"), null).isSynced, "没有时间的歌词改了文字还是没有时间")
+        assertEquals(listOf("そらをみて" to "SORA"), shown(file("戊"), "削除\nそらをみて", "//\nsora"))
+        assertFalse(core.lyrics.load(file("戊"), null).isSynced, "删掉一行也不会有时间")
+        assertEquals(listOf("時間あり" to null), shown(file("己"), "時間をつける", ""))
+        assertTrue(core.lyrics.load(file("己"), null).isSynced, "模组自己给了时间")
+        assertEquals(listOf("逐字" to null), shown(file("庚"), "字をつける", ""))
+        assertTrue(core.lyrics.load(file("庚"), null).isSynced, "行的时间没变，但给了逐字时间")
+        assertEquals(listOf("いち" to null, "に" to null, "さん" to null), shown(file("辛"), "いち\nに\nさん", ""))
+        assertTrue(core.lyrics.load(file("辛"), null).isSynced, "把一行挪到了另一行的时间")
+        assertEquals(
+            listOf("青い空を見上げて" to null, "君の声が聞こえる" to "Kimi no koe ga kikoeru"),
+            shown(file("丁"), "[500,300](500,300,0)削除\n[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "kimi no koe ga kikoeru")
+        )
+    }
+
     @Test
     fun aModFindsTheAudioThePlatformRefuses() = withPlayer {
         val permissions = listOf("playback.modify", "network *.example.com")

@@ -352,7 +352,7 @@ class MusicCore internal constructor(
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
         config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
-        lyricTexts = { lyricsRepository.texts(it, null) },
+        lyricTexts = { lyricsRepository.timedTexts(it) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
             override val syncsServerFavorites: Boolean get() = serverLikes.isOn
