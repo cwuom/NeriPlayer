@@ -28,6 +28,17 @@ class LyricSearchTextTest {
     }
 
     @Test
+    fun `half width and decomposed kana are the same as full width kana`() {
+        assertEquals("アイシテル", lyricSearchKey("ｱｲｼﾃﾙ"))
+        assertEquals("ガラスノパズルー", lyricSearchKey("ｶﾞﾗｽﾉﾊﾟｽﾞﾙｰ"))
+        assertEquals(lyricSearchKey("がぱ"), lyricSearchKey("か\u3099は\u309A"))
+        assertEquals("a mark that fits nothing is ignored", "あい", lyricSearchKey("あ\u3099いﾞﾟ"))
+
+        val excerpt = findLyricExcerpt(listOf("夜のｶﾞﾗｽ、ｱｲｼﾃﾙ"), lyricSearchKey("ガラス"))!!
+        assertEquals("ｶﾞﾗｽ", excerpt.text.substring(excerpt.start, excerpt.end))
+    }
+
+    @Test
     fun `vowel signs of other scripts are kept`() {
         assertEquals("รักเธอที่สุด", lyricSearchKey("รักเธอที่สุด"))
         assertEquals("दिल से", lyricSearchKey("दिल, से"))

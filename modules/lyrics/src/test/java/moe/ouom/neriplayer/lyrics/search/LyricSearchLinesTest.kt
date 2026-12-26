@@ -33,6 +33,13 @@ class LyricSearchLinesTest {
     }
 
     @Test
+    fun `credits are not searched when there are no timestamps either`() {
+        val tracks = lyricSearchTracks("作词：某人\n作曲：某人\n纸船漂过\n他说：清晨的河")
+
+        assertEquals(listOf(listOf("纸船漂过", "他说：清晨的河")), tracks)
+    }
+
+    @Test
     fun `missing lyrics give nothing`() {
         assertEquals(emptyList<List<String>>(), lyricSearchTracks(null, "", "  ", "[ti:标题]"))
     }

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lyrics.search
 
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
+import moe.ouom.neriplayer.lyrics.parser.withoutLyricCredits
 
 /**
  * 从存下来的歌词里取出能搜的句子，原文和译文各是一份
@@ -19,6 +20,6 @@ private fun tracksOf(content: String): List<List<String>> {
     )
 }
 
-/** 没有时间的歌词整行都是正文；方括号和花括号开头的是 LRC 标签和接口带的说明 */
+/** 没有时间的歌词一行就是一句；方括号和花括号开头的是 LRC 标签和接口带的说明 */
 private fun untimedLines(content: String): List<String> =
-    content.lines().map { it.trim() }.filter { it.isNotEmpty() && it[0] !in "[{<" }
+    content.lines().map { it.trim() }.filter { it.isNotEmpty() && it[0] !in "[{<" }.withoutLyricCredits { it }
