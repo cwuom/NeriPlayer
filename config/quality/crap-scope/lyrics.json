@@ -1,6 +1,8 @@
 {
   "source_patterns": [
     "moe/ouom/neriplayer/lyrics/parser/PlainLyrics.kt",
+    "moe/ouom/neriplayer/lyrics/parser/PhoneticTimeline.kt",
+    "moe/ouom/neriplayer/lyrics/parser/PhoneticLinePairing.kt",
     "moe/ouom/neriplayer/lyrics/parser/LyricWordTiming.kt",
     "moe/ouom/neriplayer/lyrics/parser/LyricCreditFilter.kt",
     "moe/ouom/neriplayer/lyrics/align/**/*.kt",

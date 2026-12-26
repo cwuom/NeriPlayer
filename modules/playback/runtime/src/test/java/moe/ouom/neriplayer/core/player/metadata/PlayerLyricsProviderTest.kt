@@ -341,6 +341,22 @@ class PlayerLyricsProviderTest {
     }
 
     @Test
+    fun `confirmed romanization without timestamps follows the confirmed original`() {
+        val edited = SongItem(2, "Signal", "Artist", "__local_files__", 0, 60_000, null, lyricSyncEdited = true,
+            matchedLyric = "[00:01.00]青い空\n[00:05.00]小さな夢", matchedRomanizedLyric = "aoi sora\nchiisana yume")
+        fun read(song: SongItem) = PlayerLyricsProvider.confirmedRomanizedLyrics(song)?.map { it.text to it.startTimeMs }
+        assertEquals(listOf("aoi sora" to 1_000L, "chiisana yume" to 5_000L), read(edited))
+        assertEquals(listOf("aoi" to 2_000L), read(edited.copy(matchedRomanizedLyric = "[00:02.00]aoi")))
+        for (silent in listOf(edited.copy(matchedRomanizedLyric = ""), edited.copy(matchedLyric = null))) {
+            assertEquals(emptyList<Pair<String, Long>>(), read(silent))
+        }
+        val collapsed = listOf("aoi", "sora", "yume").joinToString("\n") { "[00:01.00]$it" }
+        assertEquals(emptyList<Pair<String, Long>>(), read(edited.copy(durationMs = 0, matchedRomanizedLyric = collapsed)))
+        assertEquals(2, read(edited.copy(durationMs = 0))?.size)
+        for (unset in listOf(edited.copy(matchedRomanizedLyric = null), edited.copy(lyricSyncEdited = false))) assertNull(read(unset))
+    }
+
+    @Test
     fun `isTransientHttp2StreamReset detects cancel and refused stream failures`() {
         assertTrue(IOException("stream was reset: CANCEL").isTransientHttp2StreamReset())
 

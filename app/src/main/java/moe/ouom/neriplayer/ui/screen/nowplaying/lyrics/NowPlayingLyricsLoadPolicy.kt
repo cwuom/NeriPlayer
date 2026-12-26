@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.ui.screen.lyrics.resolveEffectivePhoneticLyrics
 import moe.ouom.neriplayer.lyrics.align.AlignedLyrics
 import moe.ouom.neriplayer.lyrics.parser.flattenWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.isNeteaseYrc
+import moe.ouom.neriplayer.lyrics.parser.parsePhoneticTimeline
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.script.ChineseScriptConverter
 import moe.ouom.neriplayer.core.download.DownloadedLyricsBundle
@@ -185,7 +186,7 @@ internal fun buildNowPlayingFastLyricsState(
     val bypassTranslatedLyrics = shouldBypassCollapsedStoredLyric(rawTranslatedLyrics)
     val lyrics = parseFastLyric(rawLyrics, bypassRawLyrics)
     val translatedLyrics = parseFastLyric(rawTranslatedLyrics, bypassTranslatedLyrics)
-    val phoneticLyrics = parseFastLyric(rawPhoneticLyrics, bypass = false)
+    val phoneticLyrics = rawPhoneticLyrics?.let { parsePhoneticTimeline(it, lyrics) }.orEmpty()
     return LoadedLyricsState(
         rawLyrics = rawLyrics.takeUnless { bypassRawLyrics },
         rawTranslatedLyrics = rawTranslatedLyrics.takeUnless { bypassTranslatedLyrics },
@@ -280,7 +281,7 @@ private fun overlayConfirmedTranslation(text: String?, fallback: LoadedLyricsSta
 private fun overlayConfirmedPhonetic(text: String?, fallback: LoadedLyricsState): LoadedLyricsState {
     if (text == null) return fallback
     // 独立音译分轨一旦明确提供，也不能再从旧原文中回退嵌入音译
-    return fallback.copy(rawPhoneticLyrics = text, phoneticLyrics = parseFastLyric(text, bypass = false),
+    return fallback.copy(rawPhoneticLyrics = text, phoneticLyrics = parsePhoneticTimeline(text, fallback.lyrics),
         embeddedPhoneticLyrics = emptyList(), preferredSource = null)
 }
 

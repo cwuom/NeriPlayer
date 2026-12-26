@@ -96,6 +96,20 @@ class NowPlayingLyricsFastStageTest {
     }
 
     @Test
+    fun `romanization saved without timestamps shows on edited and cached originals`() = runTest {
+        val sources = object : FakeNowPlayingLyricsSources() {
+            override fun cachedOriginal(song: SongItem) = listOf(LyricEntry("青い空", 3000, 4000))
+        }
+        val stages = NowPlayingLyricsLoadStages(sources, StandardTestDispatcher(testScheduler))
+        val edited = localSong.copy(lyricSyncEdited = true, matchedRomanizedLyric = "aoi sora")
+        val local = stages.readFast(request(edited.copy(matchedLyric = "[00:01.00]青い空"))).state
+        assertEquals(listOf("aoi sora" to 1000L), local.phoneticLyrics.map { it.text to it.startTimeMs })
+        val server = edited.copy(channelId = "subsonic", mediaUri = "neri-server://server/song/id", localFileName = null)
+        val cached = stages.readFast(request(server)).state
+        assertEquals(listOf("aoi sora" to 3000L), cached.phoneticLyrics.map { it.text to it.startTimeMs })
+    }
+
+    @Test
     fun `confirmed edits overlay stale preferred local and downloaded first frames per variant`() = runTest {
         val preferred = PreferredLyricSourceResult(
             listOf(LyricEntry("preferred original", 1000, 2000)),
