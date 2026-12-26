@@ -102,6 +102,28 @@ class PodcastPagesTest {
     }
 
     @Test
+    fun `a refresh that fails halfway still replaces the old list when it is tried again`() = runTest {
+        val pages = pages()
+        pages.open { page(1, 2, more = false) }
+        runCurrent()
+        var broken = true
+        pages.open(keepItems = true) { offset ->
+            asked += offset
+            if (offset == 0) page() else if (broken) throw IOException("offline") else page(2, 3, more = false)
+        }
+        runCurrent()
+        assertEquals("the old list stays while there is nothing new", listOf(1, 2), pages.state.value.items)
+        assertNotNull(pages.state.value.error)
+
+        broken = false
+        pages.retry()
+        assertTrue(pages.state.value.refreshing)
+        runCurrent()
+        assertEquals("the empty first page is not asked for again", listOf(0, 30, 30), asked)
+        assertEquals(PodcastListState(listOf(2, 3)), pages.state.value)
+    }
+
+    @Test
     fun `offline neither asks for the next page nor tries again`() = runTest {
         val pages = pages()
         var broken = false
