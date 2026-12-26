@@ -36,6 +36,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
     private val restoreRequests = mutableListOf<String?>()
     private val persistedKeys = mutableListOf<String>()
     private var clearCount = 0
+    private var clearable = true
     private lateinit var context: Context
     private lateinit var cache: ManagedDownloadSnapshotCacheStore
 
@@ -58,9 +59,10 @@ class ManagedDownloadSnapshotCacheStoreTest {
                 return true
             }
 
-            override suspend fun clear() {
-                persisted = null
+            override suspend fun clear(): Boolean {
+                if (clearable) persisted = null
                 clearCount++
+                return clearable
             }
         }
         cache = ManagedDownloadSnapshotCacheStore(
@@ -182,6 +184,163 @@ class ManagedDownloadSnapshotCacheStoreTest {
         scope.testScheduler.advanceUntilIdle()
 
         assertEquals(listOf("root-a"), persistedKeys)
+    }
+
+    @Test
+    fun `a startup preview does not replace the saved index`() {
+        val preview = snapshot(audio(), metadata = DownloadedAudioMetadata(stableKey = "stable"))
+            .copy(rootEntriesComplete = false)
+        persisted = "root-a" to snapshot(audio())
+
+        cache.putSnapshot(context, "root-a", preview)
+        scope.testScheduler.advanceUntilIdle()
+
+        assertTrue(persistedKeys.isEmpty())
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
+        assertNull(cache.readSavedSnapshot(context, "root-b"))
+        assertSame(preview, cache.peekSnapshot())
+    }
+
+    @Test
+    fun `a listing that failed or was cut short does not replace the saved index`() {
+        persisted = "root-a" to snapshot(audio())
+
+        cache.putSnapshot(context, "root-a", snapshot().copy(rootEntriesComplete = false))
+        cache.updateAfterStoredEntryWrite(context, audio(), SnapshotEntryBucket.AUDIO)
+        scope.testScheduler.advanceUntilIdle()
+        assertTrue(persistedKeys.isEmpty())
+
+        cache.putSnapshot(context, "root-a", snapshot())
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(listOf("root-a"), persistedKeys)
+    }
+
+    @Test
+    fun `a listing cut short right after a deletion does not bring the song back`() {
+        val both = snapshot(audio(), storedEntry("other.flac"))
+        cache.putSnapshot(context, "root-a", both)
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(listOf("root-a"), persistedKeys)
+
+        cache.updateAfterDelete(context, setOf("/music/other.flac"))
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+        scope.testScheduler.advanceUntilIdle()
+
+        assertEquals(1, clearCount)
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        cache.putSnapshot(context, "root-a", snapshot(audio()))
+        scope.testScheduler.advanceUntilIdle()
+        cache.putSnapshot(context, "root-a", snapshot().copy(rootEntriesComplete = false))
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(1, clearCount)
+        assertEquals(listOf("root-a", "root-a"), persistedKeys)
+    }
+
+    @Test
+    fun `removing leftovers of an unfinished download keeps the saved index`() {
+        persisted = "root-a" to snapshot(audio())
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+        val removals = cache.removalRevision
+
+        val pendingMetadata = "content://library/document/primary%3AMusic%2F.tmp%2Fnew.flac.npmeta.pending"
+        cache.updateAfterDelete(
+            context,
+            setOf(
+                "/music/.tmp/new.flac.npmeta.pending.json",
+                "content://library/document/new.flac.npdl_pending.1.pending",
+                // 重名时目录提供方会自己加编号
+                "$pendingMetadata.json%20(1)",
+                "$pendingMetadata%20(1).json"
+            )
+        )
+
+        // 有的目录提供方只给编号，名字要靠调用方说明
+        cache.updateAfterDelete(context, setOf("content://library/document/42"), temporaryOnly = true)
+
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
+        assertEquals(removals, cache.removalRevision)
+        cache.updateAfterDelete(context, setOf("/music/song.flac"))
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        assertTrue(cache.removalRevision > removals)
+    }
+
+    @Test
+    fun `a song deleted during the startup preview does not stay in the saved index`() {
+        val preview = snapshot(audio(), metadata = DownloadedAudioMetadata(stableKey = "stable"))
+            .copy(rootEntriesComplete = false)
+        persisted = "root-a" to snapshot(audio(), storedEntry("other.flac"))
+        cache.putSnapshot(context, "root-a", preview)
+
+        assertTrue(cache.updateAfterDelete(context, setOf("/music/other.flac")))
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        scope.testScheduler.advanceUntilIdle()
+
+        assertEquals(1, clearCount)
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        assertTrue(persistedKeys.isEmpty())
+        assertEquals(1, cache.peekSnapshot()?.audioEntries?.size)
+    }
+
+    @Test
+    fun `a song deleted from a folder named like a leftover does not stay in the saved index`() {
+        val folder = "content://library/tree/primary%3AMusic.npdl_pending/document/primary%3AMusic.npdl_pending"
+        persisted = "root-a" to snapshot(audio())
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+
+        cache.updateAfterDelete(context, setOf("$folder%2F.tmp%2Fnew.flac.npdl_pending.1.pending"))
+        scope.testScheduler.advanceUntilIdle()
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
+
+        cache.updateAfterDelete(context, setOf("$folder%2Fsong.flac"))
+        scope.testScheduler.advanceUntilIdle()
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+    }
+
+    @Test
+    fun `a deleted song titled like a leftover does not stay in the saved index`() {
+        listOf("Song.npdl_pending.flac", "Song.npmeta.pending.json.flac").forEach { name ->
+            persisted = "root-a" to snapshot(storedEntry(name))
+            cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+
+            cache.updateAfterDelete(context, setOf("/music/$name"))
+            scope.testScheduler.advanceUntilIdle()
+
+            assertNull(name, cache.readSavedSnapshot(context, "root-a"))
+        }
+    }
+
+    @Test
+    fun `a saved index that could not be deleted is deleted with the next save`() {
+        val preview = snapshot(audio()).copy(rootEntriesComplete = false)
+        persisted = "root-a" to snapshot(audio(), storedEntry("other.flac"))
+        cache.putSnapshot(context, "root-a", preview)
+        clearable = false
+
+        cache.updateAfterDelete(context, setOf("/music/other.flac"))
+        scope.testScheduler.advanceUntilIdle()
+        assertTrue(clearCount > 0)
+        assertTrue(persisted != null)
+
+        clearable = true
+        cache.putSnapshot(context, "root-a", preview)
+        scope.testScheduler.advanceUntilIdle()
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        val clears = clearCount
+        cache.putSnapshot(context, "root-a", preview)
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(clears, clearCount)
+    }
+
+    @Test
+    fun `applying the folder setting at startup keeps the saved index`() {
+        persisted = "root-a" to snapshot(audio())
+
+        cache.invalidate()
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+        scope.testScheduler.advanceUntilIdle()
+
+        assertEquals(0, clearCount)
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
     }
 
     @Test
@@ -336,7 +495,7 @@ class ManagedDownloadSnapshotCacheStoreTest {
 
                 override suspend fun persist(cacheKey: String, snapshot: DownloadLibrarySnapshot) = true
 
-                override suspend fun clear() = Unit
+                override suspend fun clear() = true
             }
         }
     )
