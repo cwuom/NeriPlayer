@@ -68,8 +68,12 @@ class SyncSession(
     private suspend fun <TVersion> syncUntilSettled(backendFactory: () -> SyncBackend<TVersion>): Result<SyncResult> {
         val backend = backendFactory()
         val rounds = SyncRounds(sync(backend))
-        if (requestedByUser) catchUp(rounds, backendFactory)
-        if (rounds.needsFollowUp) backend.scheduleFollowUp()
+        try {
+            if (requestedByUser) catchUp(rounds, backendFactory)
+        } finally {
+            // 界面关掉会取消补做，已经写进云端的那一轮仍要有后台来接手
+            if (rounds.needsFollowUp) backend.scheduleFollowUp()
+        }
         val outcome = rounds.outcome
         return if (outcome.settled || !requestedByUser) outcome.result else outcome.result.map(::awaitingLocal)
     }
