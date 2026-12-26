@@ -109,6 +109,12 @@ private class AutoSettingsProcessor(
         codeGenerator.writeKotlin(
             dependencies = dependencies,
             packageName = packageName,
+            fileName = "AutoSettings",
+            content = buildInterfaceFile(packageName, catalog.settings)
+        )
+        codeGenerator.writeKotlin(
+            dependencies = dependencies,
+            packageName = packageName,
             fileName = "AutoSettingsRepository",
             content = buildRepositoryFile(packageName, catalog.settings)
         )
@@ -272,7 +278,9 @@ private data class SettingSpec(
     val valueName: String = repositoryName.ifBlank { propertyName }
     val flowName: String = "${valueName}Flow"
     val setterName: String = "set${valueName.replaceFirstChar { it.uppercaseChar() }}"
-    val canGenerateAccessor: Boolean = access == SettingAccessMode.ReadWrite
+    val canGenerateAccessor: Boolean = access != SettingAccessMode.KeyOnly
+    val shared: Boolean = access == SettingAccessMode.ReadWrite
+    val modifier: String = if (shared) "override " else ""
     val sortKey: String = key ?: propertyName
 }
 
@@ -489,6 +497,21 @@ private fun buildKeysFile(packageName: String, settings: List<SettingSpec>): Str
     }
 }
 
+private fun buildInterfaceFile(packageName: String, settings: List<SettingSpec>): String = buildString {
+    appendGeneratedHeader(packageName)
+    appendLine("import kotlinx.coroutines.flow.Flow")
+    appendLine()
+    appendLine("/** 可以直接读写的设置，SettingsRepository 把它们委托给 [AutoSettingsRepository] */")
+    appendLine("interface AutoSettings {")
+    settings.filter { it.shared }.forEach { setting ->
+        val type = setting.valueType.kotlinType()
+        appendLine("    val ${setting.flowName}: Flow<$type>")
+        appendLine("    suspend fun ${setting.setterName}(value: $type)")
+        appendLine()
+    }
+    appendLine("}")
+}
+
 private fun buildRepositoryFile(packageName: String, settings: List<SettingSpec>): String {
     val accessibleSettings = settings.filter { it.canGenerateAccessor }
 
@@ -501,9 +524,9 @@ private fun buildRepositoryFile(packageName: String, settings: List<SettingSpec>
         appendLine("import kotlinx.coroutines.flow.map")
         appendLine("import moe.ouom.neriplayer.data.settings.dataStore")
         appendLine()
-        appendLine("class AutoSettingsRepository(private val context: Context) {")
+        appendLine("class AutoSettingsRepository(private val context: Context) : AutoSettings {")
         accessibleSettings.forEach { setting ->
-            appendLine("    val ${setting.flowName}: Flow<${setting.valueType.kotlinType()}> =")
+            appendLine("    ${setting.modifier}val ${setting.flowName}: Flow<${setting.valueType.kotlinType()}> =")
             appendLine("        context.dataStore.data.map { prefs ->")
             appendLine(
                 "            ${setting.normalizeReadExpression("prefs[AutoSettingsKeys.${setting.keyName}] ?: ${setting.defaultLiteral()}")}"
@@ -512,7 +535,7 @@ private fun buildRepositoryFile(packageName: String, settings: List<SettingSpec>
             appendLine()
         }
         accessibleSettings.forEach { setting ->
-            appendLine("    suspend fun ${setting.setterName}(value: ${setting.valueType.kotlinType()}) {")
+            appendLine("    ${setting.modifier}suspend fun ${setting.setterName}(value: ${setting.valueType.kotlinType()}) {")
             appendLine("        val normalized = ${setting.normalizeWriteExpression("value")}")
             appendLine("        context.dataStore.edit { prefs ->")
             appendLine("            prefs[AutoSettingsKeys.${setting.keyName}] = normalized")

@@ -745,8 +745,8 @@ Use this for cover, lyrics, and track info completion.
 #### 5. Add a setting
 
 1. Register the key, default value, type, and UI metadata in `data/settings/AutoSettingsSchema.kt`.
-2. Simple switches use the KSP-generated `AutoSettingsRepository` and `AutoSettingsSwitchItems`.
-3. Settings with side effects, mutual exclusion, permissions, or startup snapshot needs use a handwritten setter.
+2. A plain setting is ready to use as `SettingsRepository.xxxFlow` and `setXxx(value)` once it is registered. KSP generates both, so do not write functions that only pass the call on. The UI of simple switches uses `AutoSettingsSwitchItems`.
+3. Settings with side effects, mutual exclusion, permissions, or startup snapshot needs use a handwritten setter. Register a setting with `access = SettingAccessMode.Wrapped` and wrap it in `SettingsRepository` when the app uses its own type for it or does more on save. Use `KeyOnly` when all reading and writing is handwritten.
 4. When a setting affects early startup, update the matching snapshot: `BootstrapSettingsSnapshot`, `ThemePreferenceSnapshot`, or `PlaybackPreferenceSnapshot`.
 5. Put the UI entry in the matching `SettingsPage` in `SettingsScreen.kt` or under `ui/screen/tab/settings/component/`.
 6. Settings page responsibilities:

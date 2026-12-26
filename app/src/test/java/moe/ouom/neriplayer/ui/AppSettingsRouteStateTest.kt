@@ -109,11 +109,11 @@ class AppSettingsRouteStateTest {
 
                 repository.setContentRegion(ContentRegion.INTERNATIONAL)
                 repository.setInternationalHomeSectionVisible(InternationalHomeSectionIds.FEED, false)
-                repository.setYouTubeEnabled(false)
+                repository.setYoutubeEnabled(false)
                 val withoutYouTube = appSettingsRouteStateFlow(repository).first().other
                 assertEquals(true, withoutYouTube.internationalizationEnabled)
                 assertEquals(true, InternationalHomeSectionIds.FEED in withoutYouTube.homeCards.internationalLayout.hidden)
-                repository.setYouTubeEnabled(true)
+                repository.setYoutubeEnabled(true)
                 assertEquals(withoutYouTube, appSettingsRouteStateFlow(repository).first().other)
             }
         } finally {
