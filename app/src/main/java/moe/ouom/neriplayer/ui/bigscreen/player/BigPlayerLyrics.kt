@@ -30,11 +30,13 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.isLyricCreditOrNoticeLine
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
+import moe.ouom.neriplayer.ui.component.common.appearLate
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.LyricBrightness
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
@@ -98,7 +100,9 @@ internal fun BigPlayerLyrics(lyrics: BigLyrics, sizeSp: Float, modifier: Modifie
             }
             lyrics.state.plainLyrics.isNotEmpty() -> BigPlainLyrics(lyrics.state.plainLyrics)
             emptyHint -> Text(
-                stringResource(CoreCommonR.string.lyrics_no_lyrics), style = BigText.section,
+                stringResource(CoreCommonR.string.lyrics_no_lyrics),
+                modifier = Modifier.appearLate(source.currentSongFlow.collectAsStateWithLifecycle().value?.stableKey()),
+                style = BigText.section,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

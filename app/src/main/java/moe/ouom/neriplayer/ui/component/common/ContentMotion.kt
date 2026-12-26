@@ -27,6 +27,8 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion
 private const val IconLeaveMillis = 90
 private const val IconEnterMillis = 140
 private const val CoverMillis = 320
+private const val LateWaitMillis = 1_200
+private const val LateFadeMillis = 260
 
 /** 图标变样时缩放着换过去，比如播放变成暂停、空心变成实心 */
 @Composable
@@ -63,6 +65,18 @@ internal fun <T> CoverSwap(value: T, modifier: Modifier = Modifier, key: (T) -> 
     contentAlignment = Alignment.Center,
     label = "cover-swap"
 ) { content(it) }
+
+/**
+ * “暂无歌词”这类话等一会儿再淡出来：刚换歌时歌词还在读，马上写出来只会闪一下
+ *
+ * [key] 变了就重新等
+ */
+@Composable
+internal fun Modifier.appearLate(key: Any?): Modifier {
+    val shown = remember(key) { Animatable(0f) }
+    LaunchedEffect(shown) { shown.animateTo(1f, tween(LateFadeMillis, delayMillis = LateWaitMillis)) }
+    return graphicsLayer { alpha = shown.value }
+}
 
 /**
  * 换了一首歌这类变化之后，新内容从下面一点浮上来停稳

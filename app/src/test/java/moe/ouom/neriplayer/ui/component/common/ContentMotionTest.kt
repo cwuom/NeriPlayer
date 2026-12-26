@@ -1,6 +1,10 @@
 package moe.ouom.neriplayer.ui.component.common
 
 import android.app.Application
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -12,6 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -22,11 +28,13 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class)
@@ -71,6 +79,31 @@ class ContentMotionTest {
         song = "c"
         frames(1)
         assertTrue("$halfway -> ${top()}", top() <= halfway + 0.5.dp)
+    }
+
+    /** 歌词还在读的那一会儿不写“暂无歌词”，换一首歌重新等 */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a late notice stays invisible for a while and waits again for the next song`() {
+        lateinit var view: View
+        rule.mainClock.autoAdvance = false
+        rule.setContent {
+            view = LocalView.current
+            Box(Modifier.background(Color.White).appearLate(song)) { Box(Modifier.size(20.dp).background(Color.Red)) }
+        }
+        fun visible(): Boolean = rule.runOnUiThread {
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            bitmap.getPixel(5, 5) == android.graphics.Color.RED
+        }
+        listOf("a", "b").forEach {
+            song = it
+            frames(3)
+            rule.mainClock.advanceTimeBy(900)
+            assertFalse(it, visible())
+            rule.mainClock.advanceTimeBy(900)
+            assertTrue(it, visible())
+        }
     }
 
     @Test
