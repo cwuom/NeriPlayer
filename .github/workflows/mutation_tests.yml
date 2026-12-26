@@ -9,6 +9,11 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - 'build-logic/convention/src/main/kotlin/*utation*'
       - 'tools_pub/quality/mutation_report.py'
+      # 范围和下限写在这几个模块自己的脚本里；版本目录改得太勤，PIT 升级交给每周那次检查
+      - 'modules/sync/build.gradle.kts'
+      - 'modules/lyrics/build.gradle.kts'
+      - 'modules/playback/logic/build.gradle.kts'
+      - 'modules/download/logic/build.gradle.kts'
   workflow_dispatch:
 
 permissions:
