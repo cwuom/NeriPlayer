@@ -131,6 +131,19 @@ class SyncSongDetailsTest {
         assertEquals("", cleared.getValue(first).last())
     }
 
+    // 远端是本机上传过的样子时听本机的，歌单时间一样、两个样子又都轮到过也不例外；与桌面端用同一组情形
+    @Test
+    fun `a value that was sent never beats a later edit`() {
+        val known = record("title", "", "title", "")
+        val uploaded = listOf(plain.copy(customName = "title"))
+        val sent = SyncSongDetails.publishing(known, null, uploaded, uploaded)
+        for (title in listOf("", "zzz")) for (remoteTime in listOf(200L, 300L, 400L)) {
+            val local = playlist(300, plain.copy(customName = title))
+            val (own, other) = SyncSongDetails.agree(local, playlist(remoteTime, uploaded.single()), known, sent)
+            assertEquals("$title $remoteTime", listOf(title, title), listOf(own, other).map { it.songs.single().customName })
+        }
+    }
+
     // 与桌面端 song_details.rs 用同一组情形
     @Test
     fun `only new values are noted before an upload`() {

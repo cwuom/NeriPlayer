@@ -8,8 +8,7 @@ import kotlinx.serialization.json.Json
 class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: String? = null) {
     @Serializable
     private data class Snapshot(
-        // 第一次上传后本机没有写回、名称又来自远端时还不知道，为 null
-        val local: String? = null,
+        val local: String,
         val remote: String? = null,
         val members: String? = null,
         // 改过信息的歌先后是什么样子；还没为这个歌单记过时为 null，旧版检查点里也没有
@@ -29,7 +28,7 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
 
     fun nameChanges(local: SyncPlaylist, remote: SyncPlaylist): Pair<Boolean, Boolean>? {
         if (snapshots == null) return null
-        val previous = snapshots[local.id]?.takeIf { it.local != null } ?: return false to false
+        val previous = snapshots[local.id] ?: return false to false
         val digest = MessageDigest.getInstance("SHA-256")
         return (digest.fingerprint(local.name) != previous.local) to
             (digest.fingerprint(remote.name) != (previous.remote ?: previous.local))
@@ -61,7 +60,8 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
             val confirmed = if (playlist.name == original.name) {
                 Snapshot(digest.fingerprint(playlist.name), members = previous?.members)
             } else {
-                previous ?: Snapshot()
+                // 本机还是原来的名称，先记下两边各自叫什么，和待定的改名一样
+                previous ?: Snapshot(digest.fingerprint(original.name), digest.fingerprint(playlist.name))
             }
             confirmed.copy(details = details(previous?.details, original.songs, playlist.songs), publishing = null)
         }

@@ -77,6 +77,30 @@ class SyncSongDetailsDevicesTest {
         }
     }
 
+    // 已知的缺口：一台还没等到上传结果时，另一台收到后又改了同一首歌，这次改动可能被前一台盖回去，
+    // 因为它分不清远端是没收到，还是收到后又被改过；所以有设备在等结果时，只让它自己改歌名
+    @Test
+    fun `replaced titles stay replaced when answers get lost`() = runTest(timeout = 5.minutes) {
+        repeat(300) { seed ->
+            val random = Random(seed)
+            val simulation = SyncSimulation(deviceCount = random.nextInt(2, 4))
+            simulation.run(LIBRARY)
+            simulation.settle(random)
+            val waiting = HashSet<Int>()
+            for (step in randomSteps(random, simulation.devices.size, count = 40, SONG_ACTIONS)) {
+                when (step.action) {
+                    Action.EDIT_SONG, Action.RESET_SONG -> if (waiting.any { it != step.device }) continue
+                    Action.SYNC -> waiting -= step.device
+                    Action.SYNC_UNANSWERED, Action.SYNC_NOT_SENT -> waiting += step.device
+                    else -> Unit
+                }
+                simulation.run(listOf(step.copy(playlist = 0, song = 0)))
+            }
+            settle(simulation)
+            assertEquals("seed $seed", emptySet<String>(), simulation.returnedTitles(simulation.devices[0].playlists()))
+        }
+    }
+
     // 远端始终没有收到，别的设备又改成了另外的歌名：仍算两边都改过，留歌单时间较晚的
     @Test
     fun `an upload that never arrived does not hide an edit from another device`() = runTest {
@@ -136,13 +160,12 @@ class SyncSongDetailsDevicesTest {
     // 自动同步总是按同一个次序同步全部设备和目标；从另一个目标收到的旧歌名可能胜出，所以只要求停得下来、各设备一致
     @Test
     fun `random song edits settle on two sync targets`() = runTest(timeout = 5.minutes) {
-        val actions = listOf(Action.EDIT_SONG, Action.EDIT_SONG, Action.RESET_SONG, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC)
         repeat(120) { seed ->
             val random = Random(seed)
             val simulation = SyncSimulation(deviceCount = random.nextInt(2, 4), targetCount = 2)
             simulation.run(LIBRARY)
             syncInOrder(simulation, rounds = 2)
-            simulation.run(randomSteps(random, simulation.devices.size, count = 30, actions))
+            simulation.run(randomSteps(random, simulation.devices.size, count = 30, SONG_ACTIONS))
             syncInOrder(simulation, rounds = 8)
             val settled = simulation.remoteVersions()
             syncInOrder(simulation, rounds = 4)
@@ -155,7 +178,6 @@ class SyncSongDetailsDevicesTest {
     // 旧版只开了一个目标，其余两台两个都开：时间相同时要和旧版选出同一个，否则会一直来回上传
     @Test
     fun `an outdated device on one target settles with others on two`() = runTest(timeout = 5.minutes) {
-        val actions = listOf(Action.EDIT_SONG, Action.EDIT_SONG, Action.RESET_SONG, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC)
         repeat(120) { seed ->
             val random = Random(seed)
             val simulation = SyncSimulation(deviceCount = 3, targetCount = 2)
@@ -165,8 +187,8 @@ class SyncSongDetailsDevicesTest {
                 for ((index, device) in simulation.devices.withIndex()) for (target in 0..minOf(index, 1)) device.sync(target)
             }
             syncAll(rounds = 2)
-            simulation.run(randomSteps(random, simulation.devices.size, count = 30, actions)
-                .map { if (it.device == 0 && it.action == Action.SYNC) SYNC_FIRST else it })
+            simulation.run(randomSteps(random, simulation.devices.size, count = 30, SONG_ACTIONS)
+                .map { if (it.device == 0) it.copy(song = 0) else it })
             syncAll(rounds = 8)
             val settled = simulation.remoteVersions()
             syncAll(rounds = 4)
@@ -200,6 +222,10 @@ class SyncSongDetailsDevicesTest {
     }
 
     private companion object {
+        val SONG_ACTIONS = listOf(
+            Action.EDIT_SONG, Action.EDIT_SONG, Action.RESET_SONG, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC,
+            Action.SYNC_UNANSWERED, Action.SYNC_NOT_SENT
+        )
         val SYNC_FIRST = Step(0, Action.SYNC, 0, 0)
         val SYNC_SECOND = Step(1, Action.SYNC, 0, 0)
         val LIBRARY = listOf(Step(0, Action.ADD, 0, 0), Step(0, Action.ADD, 0, 1), Step(0, Action.ADD, 1, 0))

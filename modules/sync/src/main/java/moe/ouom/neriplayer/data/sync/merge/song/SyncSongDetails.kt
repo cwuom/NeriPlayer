@@ -48,12 +48,11 @@ internal object SyncSongDetails {
             val other = others[identity]?.takeIf { disputed(own, it) } ?: continue
             val key = keyOf(identity)
             val theirs = fingerprint(other)
-            // 远端正是本机上传过的样子：那次其实成功了，本机和它不同就是后来又改过。
+            val order = SyncPayloadOrder.details.compare(own, other)
+            // 远端正是本机上传过的样子：那次其实成功了，本机和它不同就是后来又改过，听本机的。
             // 这里不看歌单时间，别的设备收到以后只要拖动过歌单，时间就会更晚
             val received = theirs in publishing?.get(key).orEmpty()
-            val versions = if (received) followedBy(recorded[key], theirs) else recorded[key].orEmpty()
-            val order = SyncPayloadOrder.details.compare(own, other)
-            if (takesRemote(fingerprint(own), theirs, versions, later, order)) {
+            if (!received && takesRemote(fingerprint(own), theirs, recorded[key].orEmpty(), later, order)) {
                 fromRemote[identity] = other
             } else {
                 fromLocal[identity] = own
