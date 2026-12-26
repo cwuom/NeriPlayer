@@ -53,7 +53,9 @@ internal object DiagnosticLogCoordinator {
                     StartupLogInitializer.sync(app, devModeEnabled = devMode, alwaysRecordLogsEnabled = alwaysRecord)
                     val recording = NPLogger.isFileLoggingEnabled
                     systemState.setEnabled(recording)
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) systemRecords?.setEnabled(recording)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+                        systemRecords?.record(SystemProfilingRecorder.wantedKinds(recording, devMode))
+                    }
                     if (recording && settingsJob?.isActive != true) {
                         settingsJob = scope.launch { logSettings(app.dataStore.data.resubscribeOnFailure("settings")) }
                     } else if (!recording) {

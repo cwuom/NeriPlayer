@@ -91,7 +91,8 @@ internal fun TextLogFileListScreen(
     fileHue: Color,
     snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
     listFiles: () -> List<File> = { listTextLogFiles(resolveDirectory()) },
-    clearFiles: () -> Int = { deleteTextLogFiles(resolveDirectory()) }
+    clearFiles: () -> Int = { deleteTextLogFiles(resolveDirectory()) },
+    remainingFiles: () -> List<File> = { emptyList() }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
@@ -108,8 +109,8 @@ internal fun TextLogFileListScreen(
             onConfirm = {
                 showClearConfirmDialog.value = false
                 coroutineScope.launch {
-                    val clearedCount = withContext(Dispatchers.IO) { clearFiles() }
-                    logFilesState.value = emptyList()
+                    val (clearedCount, remaining) = withContext(Dispatchers.IO) { clearFiles() to remainingFiles() }
+                    logFilesState.value = remaining
                     snackbarHostState.showNeriSnackbar(
                         context.resources.getQuantityString(clearedCountRes, clearedCount, clearedCount)
                     )
