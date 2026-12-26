@@ -186,7 +186,7 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 
 - **Çevrimdışı mod**: Ağ durumunu algılar ve çevrimdışıyken yalnızca yerel dosyaları ve önbelleği kullanır.
 - **Güvenli mod**: Bir JVM / Native çökmesi veya sistem ANR'sinden sonra günlükleri dışa aktarmak için güvenli moda girin.
-- **Geliştirici modu**: Hata ayıklama problarını ve günlük görüntüleyiciyi etkinleştirmek için sürüm numarasına 7 kez dokunun.
+- **Geliştirici modu**: Hata ayıklama problarını ve günlük görüntüleyiciyi etkinleştirmek için sürüm numarasına 7 kez dokunun. TV ve araç arayüzlerini telefonda da gösterebilir.
 
 ---
 

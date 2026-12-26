@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.activity
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import moe.ouom.neriplayer.util.platform.InterfaceChoice
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -60,6 +61,25 @@ class NowPlayingOrientationPolicyTest {
         }
         val normalMode = Configuration.UI_MODE_TYPE_NORMAL or Configuration.UI_MODE_NIGHT_YES
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, open.returnToPortrait().requestedOrientation(320, normalMode))
+    }
+
+    @Test
+    fun aPhoneTurnsWithTheChosenInterfaceAndGoesBackToPortrait() {
+        val open = NowPlayingOrientationState().onPlayerOpenChanged(true)
+        val expected = mapOf(
+            InterfaceChoice.Tv to ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE,
+            InterfaceChoice.Car to ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
+        )
+        for ((choice, orientation) in expected) {
+            for (state in listOf(NowPlayingOrientationState(), open, open.returnToPortrait())) {
+                assertEquals(orientation, state.requestedOrientation(360, choice = choice))
+                assertEquals(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED, state.requestedOrientation(600, choice = choice))
+            }
+        }
+        for (choice in listOf(InterfaceChoice.Auto, InterfaceChoice.Touch)) {
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, NowPlayingOrientationState().requestedOrientation(360, choice = choice))
+            assertEquals(ActivityInfo.SCREEN_ORIENTATION_FULL_USER, open.requestedOrientation(360, choice = choice))
+        }
     }
 
     @Test
