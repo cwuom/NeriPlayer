@@ -197,7 +197,7 @@ See [Using mods](#using-mods) for how to use them and what to look out for.
 
 - **Offline mode**: detects network state and uses only local files and cache when offline.
 - **Safe mode**: after a JVM / Native crash or system ANR, enter safe mode to export logs.
-- **Developer mode**: tap the version number 7 times to enable debug probes and the log viewer.
+- **Developer mode**: tap the version number 7 times to enable debug probes and the log viewer. It can also show the TV and car interfaces on a phone.
 - **In-app updates**: check manually anytime in Settings → About → App updates and choose the Release, Nightly, or CI channel. Automatic checks are off by default; turn them on during setup or on that page. They apply to Release only. Delta packages are preferred, every package is verified with SHA-256 before installing, and a failed patch falls back to the full APK.
   If installation stops, tap **Retry** to try opening the verified APK in the system installer. If that fails, open the release page and download the APK for your device’s architecture.
 

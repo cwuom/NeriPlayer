@@ -53,9 +53,14 @@ internal fun InterfaceChoiceSetting() {
         trailingContent = { SettingChevron() },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
-    if (!choosing) return
+    if (choosing) InterfaceChoiceDialog(title, choice) { choosing = false }
+}
+
+@Composable
+internal fun InterfaceChoiceDialog(title: String, choice: InterfaceChoice, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     MiuixSettingsDialog(
-        onDismissRequest = { choosing = false },
+        onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             ScrollableDialogColumn {
@@ -64,7 +69,7 @@ internal fun InterfaceChoiceSetting() {
                         title = stringResource(option.labelRes),
                         selected = option == choice,
                         onClick = {
-                            choosing = false
+                            onDismiss()
                             DeviceInterface.choose(context, option)
                         }
                     )
@@ -72,7 +77,7 @@ internal fun InterfaceChoiceSetting() {
             }
         },
         confirmButton = {
-            MiuixSettingsTextButton(onClick = { choosing = false }) { Text(stringResource(CoreCommonR.string.action_close)) }
+            MiuixSettingsTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_close)) }
         }
     )
 }

@@ -154,6 +154,10 @@
     <string name="debug_section_platforms_desc">Call each platform API directly and inspect the raw response</string>
     <string name="debug_section_diagnostics">Diagnostics &amp; logs</string>
     <string name="debug_section_diagnostics_desc">Track down playback, sync and crash issues</string>
+    <string name="debug_section_interface">Interface preview</string>
+    <string name="debug_section_interface_desc">See the TV and car interfaces on any device</string>
+    <string name="debug_interface_switch">Switch interface</string>
+    <string name="debug_interface_switch_desc">Now: %1$s. To come back from the TV or car interface, open Settings → Interface there</string>
     <string name="debug_section_stability">Stability tests</string>
     <string name="debug_section_stability_desc">Trigger failures on purpose to verify capture and recovery</string>
     <string name="debug_bili_section_search">Search</string>

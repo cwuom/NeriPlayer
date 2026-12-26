@@ -135,6 +135,8 @@ internal object DeviceInterface {
         return choiceState.asStateFlow()
     }
 
+    fun chosen(context: Context): InterfaceChoice = choice(context).value ?: InterfaceChoice.Auto
+
     fun choose(context: Context, choice: InterfaceChoice) {
         prefs(context).edit { putString(KEY_CHOICE, choice.storageKey) }
         choiceState.value = choice

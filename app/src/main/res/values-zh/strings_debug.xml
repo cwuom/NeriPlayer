@@ -153,6 +153,10 @@
     <string name="debug_section_platforms_desc">直接调用各平台接口并查看原始返回</string>
     <string name="debug_section_diagnostics">诊断与日志</string>
     <string name="debug_section_diagnostics_desc">排查播放、同步与崩溃问题</string>
+    <string name="debug_section_interface">界面预览</string>
+    <string name="debug_section_interface_desc">在任何设备上看电视和车机界面</string>
+    <string name="debug_interface_switch">切换显示界面</string>
+    <string name="debug_interface_switch_desc">当前：%1$s。从电视或车机界面换回来，在里面的「设置 → 界面」选</string>
     <string name="debug_section_stability">稳定性测试</string>
     <string name="debug_section_stability_desc">主动触发异常，验证捕获与恢复流程</string>
     <string name="debug_bili_section_search">搜索</string>
