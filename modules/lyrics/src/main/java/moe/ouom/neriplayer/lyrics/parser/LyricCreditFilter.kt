@@ -48,7 +48,12 @@ fun <T> List<T>.withoutLyricCredits(textOf: (T) -> String): List<T> {
 fun List<LyricEntry>.hasSungLines(): Boolean {
     val kinds = classifyLyricCreditLines(map(LyricEntry::text))
     if (hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))) return true
-    return indices.any { this[it].startTimeMs >= CREDITS_END_MS && kinds[it].isUnsureCredit() }
+    for (index in indices) {
+        if (this[index].startTimeMs >= CREDITS_END_MS && kinds[index].isUnsureCredit()) {
+            return true
+        }
+    }
+    return false
 }
 
 private const val CREDITS_END_MS = 60_000L
