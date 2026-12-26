@@ -38,6 +38,15 @@ class NowPlayingNeteasePlaylistOwnerTest {
     }
 
     @Test
+    fun `a conflicting audio id never changes which song is added`() {
+        val restored = song.copy(channelId = null, audioId = "456")
+        for (source in PlaybackAudioSource.entries) {
+            assertEquals(source.name, 123L, neteaseCollectionSongId(restored, audio.copy(source = source)))
+        }
+        assertEquals(123L, neteaseCollectionSongId(restored, null))
+    }
+
+    @Test
     fun `downloaded NetEase songs use the id they were downloaded from`() {
         val local = PlaybackAudioInfo(PlaybackAudioSource.LOCAL)
         val downloaded = song.copy(id = 9L, channelId = null, localFilePath = "/music/song.flac", sourceStableKey = "123|netease|")

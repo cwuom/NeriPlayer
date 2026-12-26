@@ -49,9 +49,10 @@ internal class NeteaseCollectionFeedback {
  */
 internal fun neteaseCollectionSongId(song: SongItem?, audioInfo: PlaybackAudioInfo?): Long? {
     if (song == null) return null
-    // 正在放网易云的音频时，向网易云请求的就是 song.id
-    val playsNetease = audioInfo?.source == PlaybackAudioSource.NETEASE && !song.isLocalSong()
-    return if (playsNetease) song.id.takeIf { it > 0L } else FavoritesPlaylist.originalNeteaseSongId(song)
+    if (song.isLocalSong()) return FavoritesPlaylist.originalNeteaseSongId(song)
+    // 在线播放向网易云请求的是 song.id，audioId 和它不一致时也以它为准，换没换音源都加入同一首
+    if (audioInfo?.source == PlaybackAudioSource.NETEASE) return song.id.takeIf { it > 0L }
+    return FavoritesPlaylist.originalNeteaseSongId(song.copy(audioId = null))
 }
 
 internal data class NowPlayingNeteasePlaylistState(
