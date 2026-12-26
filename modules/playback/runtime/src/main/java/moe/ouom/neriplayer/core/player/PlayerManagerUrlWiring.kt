@@ -8,7 +8,7 @@ import moe.ouom.neriplayer.core.player.lifecycle.engine.PlayerManagerPlaybackPla
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
-import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResume
+import moe.ouom.neriplayer.core.player.hold.PlaybackSourceHold
 import moe.ouom.neriplayer.core.player.network.isPlaybackNetworkUsable
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
@@ -170,7 +170,7 @@ internal object PlayerManagerUrlWiring {
         playbackCandidates: PlaybackCandidateFailover,
         playbackStartupWatchdog: PlaybackStartupWatchdog,
         neteaseFallbackResolver: NeteaseFallbackResolver,
-        networkResume: PlaybackNetworkResume,
+        sourceHold: PlaybackSourceHold,
         statePersistence: PlayerStatePersistence,
         queueStore: PlayerQueueStateStore
     ): PlaybackUrlRefresher = PlaybackUrlRefresher(
@@ -190,7 +190,7 @@ internal object PlayerManagerUrlWiring {
         playbackCandidates = playbackCandidates,
         playbackStartupWatchdog = playbackStartupWatchdog,
         neteaseFallbackResolver = neteaseFallbackResolver,
-        networkResume = networkResume,
+        sourceHold = sourceHold,
         statePersistence = statePersistence,
         queueStore = queueStore,
         downloads = { PlayerDependencies.downloads },

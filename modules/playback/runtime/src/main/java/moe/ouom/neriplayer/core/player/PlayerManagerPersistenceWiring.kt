@@ -4,6 +4,11 @@ import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.dlna.playback.PlayerManagerDlnaPlaybackBridgePort
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
 import moe.ouom.neriplayer.core.player.heartbeat.PlayerManagerPlaybackHeartbeatPort
+import moe.ouom.neriplayer.core.player.hold.HeldPlayback
+import moe.ouom.neriplayer.core.player.hold.PlaybackSourceHold
+import moe.ouom.neriplayer.core.player.hold.PlaybackStorageHold
+import moe.ouom.neriplayer.core.player.hold.PlayerManagerHeldPlaybackPort
+import moe.ouom.neriplayer.core.player.hold.PlayerManagerStorageHoldPort
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.settingsRepo
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -150,23 +155,25 @@ internal object PlayerManagerPersistenceWiring {
         application = { PlayerManager.application }
     )
 
-    fun createPlaybackNetworkResume(
+    fun createPlaybackSourceHold(
         engine: PlayerEngineHandles,
+        runtimeSession: PlayerRuntimeSession,
         nowPlaying: NowPlayingStateOwner,
         playbackStatus: PlaybackStatusOwner,
         playbackResume: PlaybackResumeOwner,
         playbackAttempt: PlaybackAttemptOwner,
         currentMedia: CurrentPlaybackMediaOwner
-    ): PlaybackNetworkResume = PlaybackNetworkResume(
-        engine = engine,
-        nowPlaying = nowPlaying,
-        playbackStatus = playbackStatus,
-        playbackResume = playbackResume,
-        playbackAttempt = playbackAttempt,
-        currentMedia = currentMedia,
-        monitor = PlaybackNetworkResumeOwner,
-        port = PlayerManagerPlaybackNetworkResumePort
-    )
+    ): PlaybackSourceHold {
+        val held = HeldPlayback(
+            engine, nowPlaying, playbackStatus, playbackResume, playbackAttempt, PlayerManagerHeldPlaybackPort
+        )
+        return PlaybackSourceHold(
+            network = PlaybackNetworkResume(
+                engine, nowPlaying, currentMedia, held, PlaybackNetworkResumeOwner, PlayerManagerPlaybackNetworkResumePort
+            ),
+            storage = PlaybackStorageHold(held, PlayerManagerStorageHoldPort) { runtimeSession.mainScope }
+        )
+    }
 
     fun createListenTogetherStreams(
         nowPlaying: NowPlayingStateOwner,
