@@ -105,15 +105,6 @@ class FfmpegPreferredMediaCodecSelectorTest {
     }
 
     @Test
-    fun `formats the audio chip can play stay with the platform`() {
-        val selector = FfmpegPreferredMediaCodecSelector(MediaCodecSelector.DEFAULT, emptySet())
-        val mp3 = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_MPEG).build()
-
-        assertSame(MediaCodecSelector.DEFAULT, selector.forFormat(mp3) { it === mp3 })
-        assertSame(selector, selector.forFormat(mp3) { false })
-    }
-
-    @Test
     fun `only common lossy formats can move to the app`() {
         fun format(mime: String, codecs: String? = null) =
             Format.Builder().setSampleMimeType(mime).setCodecs(codecs).build()

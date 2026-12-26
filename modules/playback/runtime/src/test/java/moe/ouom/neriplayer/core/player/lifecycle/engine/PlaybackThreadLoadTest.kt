@@ -42,7 +42,7 @@ class PlaybackThreadLoadTest {
         File(temp.root, "cgroup").writeText("4:cpuset:/background\n3:cpu:/background\n2:memory:/\n0::/uid_1\n")
         File(temp.root, "status").writeText("Name:\tneri\nCpus_allowed_list:\t0-3\n")
         thread(11, "ExoPlayer:Playb", 5_000_000L, 1_000_000L)
-        File(temp.root, "task/11/cgroup").writeText("4:cpuset:/audio-app\n")
+        File(temp.root, "task/11/cgroup").writeText("0::/audio-app\n")
         File(temp.root, "task/11/status").writeText("Cpus_allowed_list:\t0-7\n")
         thread(12, "idle", 9_000_000L, 0L)
 
@@ -54,8 +54,8 @@ class PlaybackThreadLoadTest {
 
         assertEquals(
             listOf(
-                "playback thread load: elapsedMs=500, main=(group=cpuset:/background|cpu:/background cpus=0-3), " +
-                    "threadsMs=[ExoPlayer:Playb/11 run=120.0 wait=300.5 group=cpuset:/audio-app cpus=0-7, " +
+                "playback thread load: elapsedMs=500, main=(group=cpuset:/background|cpu:/background|:/uid_1 cpus=0-3), " +
+                    "threadsMs=[ExoPlayer:Playb/11 run=120.0 wait=300.5 group=:/audio-app cpus=0-7, " +
                     "idle/12 run=0.0 wait=0.0]"
             ),
             reports

@@ -95,10 +95,6 @@ internal class PlayerEngineHandles(
     @Volatile
     var decoderStarvationFallbackActive = false
         private set
-    // 换过以后，能直接交给音频芯片的歌仍留给系统；又断音说明芯片其实没接手，之后一律用内置 FFmpeg
-    @Volatile
-    var offloadKeptAfterStarvation = true
-        private set
 
     /**
      * 预热回调持有 owner 锁时发布缓存，释放方在主线程摘除；两边都经过这把锁，
@@ -219,13 +215,8 @@ internal class PlayerEngineHandles(
         audioOffloadStallFallbackActive = true
     }
 
-    /** 返回 false 表示已经没有别的可换 */
-    fun activateDecoderStarvationFallback(): Boolean {
-        if (!decoderStarvationFallbackActive) {
-            decoderStarvationFallbackActive = true
-            return true
-        }
-        return offloadKeptAfterStarvation.also { offloadKeptAfterStarvation = false }
+    fun activateDecoderStarvationFallback() {
+        decoderStarvationFallbackActive = true
     }
 
     /**

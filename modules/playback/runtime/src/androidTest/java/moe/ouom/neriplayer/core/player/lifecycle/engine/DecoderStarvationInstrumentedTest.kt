@@ -2,8 +2,10 @@ package moe.ouom.neriplayer.core.player.lifecycle.engine
 
 import android.content.Context
 import android.media.MediaCodec
+import android.net.Uri
 import android.os.SystemClock
 import androidx.annotation.OptIn
+import androidx.core.net.toUri
 import androidx.media3.common.MediaItem
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -12,6 +14,8 @@ import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.File
+import java.nio.ByteBuffer
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -19,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import moe.ouom.neriplayer.core.player.audio.output.OffloadTrackSelector
 import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
+import moe.ouom.neriplayer.core.player.audio.output.reselectDecoder
 import moe.ouom.neriplayer.core.player.engine.ReactiveRenderersFactory
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import org.junit.After
@@ -38,6 +43,9 @@ class DecoderStarvationInstrumentedTest {
     private val underruns = CopyOnWriteArrayList<Long>()
     private val decoders = CopyOnWriteArrayList<String>()
     private val switchPositionMs = AtomicLong(-1L)
+
+    @Volatile
+    private var bundledDecoder = false
 
     @After
     fun tearDown() {
@@ -98,30 +106,107 @@ class DecoderStarvationInstrumentedTest {
         assertFalse(decoders.any { it.startsWith("ffmpeg") })
     }
 
+    /** 剪掉开头的 M4A 换解码器时，Media3 会跳回上一次拖动到的位置 */
+    @Test
+    fun trimmedSongKeepsItsPositionWhenTheDecoderChanges() {
+        onMain { start(fallback = false, slow = false, song = trimmedSong()) }
+        awaitTrue("没有开始播放") { position() > 2_000L }
+        changeDecoder(bundled = true, name = "播放中")
+
+        act { it.pause() }
+        changeDecoder(bundled = false, name = "暂停时")
+        val paused = position()
+        Thread.sleep(300)
+        assertEquals("暂停时位置动了", paused, position())
+
+        act { it.seekTo(5_000L) }
+        onMain { engine.player.play() }
+        awaitTrue("拖动后没有接着放") { position() > 6_000L }
+        changeDecoder(bundled = true, name = "拖动以后")
+        val from = position()
+        awaitTrue("换完以后没有接着放") { position() > from + 500L }
+    }
+
+    private fun changeDecoder(bundled: Boolean, name: String) {
+        var before = 0L
+        onMain {
+            before = engine.player.currentPosition
+            bundledDecoder = bundled
+            engine.player.reselectDecoder()
+        }
+        awaitTrue("$name 没有换解码器") { decoders.last().startsWith("ffmpeg") == bundled }
+        repeat(10) {
+            val now = position()
+            assertTrue("$name 从 $before ms 跳到了 $now ms", now in before - 100L..before + 2_500L)
+            Thread.sleep(100)
+        }
+    }
+
+    /** 播放正常时，时间和位置的差应该一直不变。播放线程睡着时读到的位置会落后，判断前必须更新过 */
+    @Test
+    fun positionIsUpdatedBeforeTheFinalCheck() {
+        onMain { start(fallback = false, slow = false) }
+        awaitTrue("没有开始播放") { position() > 1_500L }
+
+        val stale = mutableListOf<Long>()
+        val updated = CopyOnWriteArrayList<Long>()
+        repeat(25) {
+            onMain {
+                stale += lag()
+                engine.player.runAfterPositionUpdate { updated += lag() }
+            }
+            Thread.sleep(170)
+        }
+        awaitTrue("没有都更新完") { updated.size == stale.size }
+
+        val spread = updated.max() - updated.min()
+        assertTrue("更新后还差 $spread ms，更新前差 ${stale.max() - stale.min()} ms", spread < 150L)
+    }
+
+    private fun lag() = SystemClock.elapsedRealtime() - engine.player.currentPosition
+
+    /** 把剪辑起点改到第 11 帧中间 */
+    private fun trimmedSong(): Uri {
+        val context = instrumentation.targetContext
+        val bytes = context.assets.open("compatible-playback.m4a").use { it.readBytes() }
+        val editList = String(bytes, Charsets.ISO_8859_1).indexOf("elst")
+        ByteBuffer.wrap(bytes).putInt(editList + 16, 10 * 1_024 + 500)
+        return File(context.cacheDir, "trimmed.m4a").apply { writeBytes(bytes) }.toUri()
+    }
+
     private fun act(action: (ExoPlayer) -> Unit) {
         onMain { action(engine.player) }
         Thread.sleep(250)
     }
 
-    private fun start(fallback: Boolean, slow: Boolean = true) {
+    private fun start(fallback: Boolean, slow: Boolean = true, song: Uri = SONG.toUri()) {
         val context = instrumentation.targetContext
         val selector = OffloadTrackSelector(context, SystemAudioOffload(requiresPcm = { true })) {}
         val renderers = (if (slow) SlowPlatformDecoderRenderers(context) else ReactiveRenderersFactory(context))
-            .setDecoderStarvation(engine::decoderStarvationFallbackActive, engine::offloadKeptAfterStarvation)
+            .setDecoderStarvation { bundledDecoder || engine.decoderStarvationFallbackActive }
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
-        val player = ExoPlayer.Builder(context, renderers).setTrackSelector(selector).build()
+        val player = ExoPlayer.Builder(context, renderers)
+            .setTrackSelector(selector)
+            .experimentalSetDynamicSchedulingEnabled(true)
+            .build()
         engine.attachPlayer(player)
         player.volume = 0f
         player.addAnalyticsListener(recorder())
         if (fallback) {
             player.addAnalyticsListener(
-                DecoderStarvationFallback(engine, {}, {
-                    switchPositionMs.set(player.currentPosition)
-                    selector.onDecoderChoiceChanged()
-                })
+                DecoderStarvationFallback(
+                    engine = engine,
+                    sampleThreadLoad = {},
+                    applyDecoderChoice = {
+                        switchPositionMs.set(player.currentPosition)
+                        player.reselectDecoder()
+                    },
+                    currentMoment = { player.currentPlaybackMoment(SystemClock.elapsedRealtime()) },
+                    runAfterPositionUpdate = { action -> player.runAfterPositionUpdate(action) }
+                )
             )
         }
-        player.setMediaItem(MediaItem.fromUri(SONG))
+        player.setMediaItem(MediaItem.fromUri(song))
         player.prepare()
         player.play()
     }

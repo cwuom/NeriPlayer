@@ -87,6 +87,8 @@ internal class PlaybackEngineFactory(
         engine = engine,
         sampleThreadLoad = PlaybackThreadLoad({ runtimeSession.ioScope }, SystemClock::elapsedRealtime)::sample,
         applyDecoderChoice = audioOffload::applyDecoderChoice,
+        currentMoment = { engine.player.currentPlaybackMoment(SystemClock.elapsedRealtime()) },
+        runAfterPositionUpdate = { action -> engine.player.runAfterPositionUpdate(action) },
         usbExclusive = { playerPreferences.output.usbExclusivePlaybackEnabled }
     )
 
@@ -136,10 +138,9 @@ internal class PlaybackEngineFactory(
         )
         val renderersFactory = ReactiveRenderersFactory(app, routeMonitor::onTrackPlayback)
             .setSystemAudioOffload(engine.systemAudioOffload)
-            .setDecoderStarvation(
-                starved = { engine.decoderStarvationFallbackActive && !playerPreferences.output.usbExclusivePlaybackEnabled },
-                keepsOffload = engine::offloadKeptAfterStarvation
-            )
+            .setDecoderStarvation {
+                engine.decoderStarvationFallbackActive && !playerPreferences.output.usbExclusivePlaybackEnabled
+            }
             .setEnableAudioFloatOutput(enableFloatOutput)
             // 硬解初始化失败时允许 Media3 尝试低优先级的兼容解码器
             .setEnableDecoderFallback(true)

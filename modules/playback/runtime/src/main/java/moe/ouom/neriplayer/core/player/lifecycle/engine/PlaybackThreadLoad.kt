@@ -76,7 +76,8 @@ internal class PlaybackThreadLoad(
     private fun limitsOf(owner: String) = "group=${schedulingGroup(owner)} cpus=${allowedCpus(owner)}"
 
     private fun schedulingGroup(owner: String): String = read("${owner}cgroup").lineSequence()
-        .filter { line -> line.substringAfter(':').startsWith("cpu") }
+        // 旧系统按 cpu、cpuset 分行写，新系统只有一行 0::/路径
+        .filter { line -> line.substringAfter(':').let { it.startsWith("cpu") || it.startsWith(":/") } }
         .joinToString("|") { it.substringAfter(':') }
 
     private fun allowedCpus(owner: String): String = read("${owner}status").lineSequence()

@@ -31,7 +31,17 @@ class DecoderStarvationFallbackTest {
     private var samples = 0
     private var decoderChoices = 0
     private var usbExclusive = false
-    private val fallback = DecoderStarvationFallback(engine, { samples++ }, { decoderChoices++ }, { usbExclusive })
+    private var moment: PlaybackMoment? = null
+    private var mainThreadBusy = false
+    private val pending = mutableListOf<() -> Unit>()
+    private val fallback = DecoderStarvationFallback(
+        engine = engine,
+        sampleThreadLoad = { samples++ },
+        applyDecoderChoice = { decoderChoices++ },
+        currentMoment = { moment },
+        runAfterPositionUpdate = { if (mainThreadBusy) pending += it else it() },
+        usbExclusive = { usbExclusive }
+    )
 
     @After
     fun tearDown() = scope.cancel()
@@ -160,26 +170,84 @@ class DecoderStarvationFallbackTest {
         assertTrue(engine.decoderStarvationFallbackActive)
     }
 
-    /** 系统说能卸载，选轨时却没用上，歌还在系统解码器上卡，这时才放弃卸载 */
+    /** 换过以后又出现系统解码器，是刚关掉 USB 独占的歌还没重新选 */
     @Test
-    fun `offload is given up when the platform decoder starves again`() {
+    fun `a song that was started for USB exclusive output can switch later`() {
+        start(aac)
+        starve()
+        start(aac, "ffmpeg8.0-aac")
+        assertEquals(1, decoderChoices)
+
+        usbExclusive = true
+        start(aac)
+        starve()
+        assertEquals(1, decoderChoices)
+
+        usbExclusive = false
+        starve()
+        assertEquals(2, decoderChoices)
+    }
+
+    @Test
+    fun `each decoder is asked to switch only once`() {
         start(aac)
 
-        listOf(0L, 600L, 1_200L).forEach { underrun(it) }
-        assertTrue(engine.offloadKeptAfterStarvation)
+        repeat(20) { underrun(it * 600L) }
 
-        listOf(1_300L, 1_900L).forEach { underrun(it) }
-        assertTrue("切换前的断音不能算进来", engine.offloadKeptAfterStarvation)
+        assertEquals(1, decoderChoices)
+    }
 
-        underrun(2_500L)
-        assertFalse(engine.offloadKeptAfterStarvation)
-        assertEquals(2, decoderChoices)
+    /** 主线程忙过一阵后连着送来两轮缓冲，前一轮带的还是旧位置 */
+    @Test
+    fun `several late rebuffers are judged by the latest position`() {
+        start(aac)
+        underrun(0L, positionMs = 10_000L)
+        underrun(400L, positionMs = 10_390L)
 
-        repeat(6) { underrun(3_000L + it * 600L) }
-        assertEquals("没有别的可换了", 2, decoderChoices)
+        mainThreadBusy = true
+        rebuffer(1_200L, 1_201L, positionMs = 10_880L)
+        rebuffer(1_202L, 1_203L, positionMs = 11_130L)
+        assertEquals("只确认一次", 1, pending.size)
+        runPending()
+
+        assertUnchanged()
+    }
+
+    @Test
+    fun `a pause or a new rebuffer before the check calls the switch off`() {
+        val interruptions = mapOf<String, () -> Unit>(
+            "暂停" to { fallback.onPlayWhenReadyChanged(at(1_201L), false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) },
+            "又在缓冲" to { moment = null },
+            // 拖动后有三秒不计数，只能放在最后
+            "拖动进度" to { seek(1_201L) },
+        )
+        for ((name, interrupt) in interruptions) {
+            start(aac)
+            mainThreadBusy = true
+            listOf(0L, 600L, 1_200L).forEach { underrun(it) }
+            interrupt()
+            runPending()
+            assertFalse(name, engine.decoderStarvationFallbackActive)
+        }
     }
 
     /** 每一项都发生在两次断音之后，下一次断音不能和之前的合在一起算 */
+    /** 播放器在确认途中被释放，确认就不会再回来 */
+    @Test
+    fun `a check that never comes back does not block the next song`() {
+        start(aac)
+        mainThreadBusy = true
+        starve()
+        pending.clear()
+        mainThreadBusy = false
+        assertUnchanged()
+
+        start(aac)
+        starve()
+
+        assertTrue(engine.decoderStarvationFallbackActive)
+    }
+
     @Test
     fun `gaps on both sides of an interruption are not added up`() {
         val interruptions = mapOf<String, () -> Unit>(
@@ -272,6 +340,11 @@ class DecoderStarvationFallbackTest {
         fallback.onAudioInputFormatChanged(at(0L), format, null)
     }
 
+    private fun runPending() {
+        mainThreadBusy = false
+        pending.toList().also { pending.clear() }.forEach { it() }
+    }
+
     private fun starve() = repeat(6) { underrun(it * 600L) }
 
     /** 进度停在原地，和声音完全断掉一样 */
@@ -293,15 +366,19 @@ class DecoderStarvationFallbackTest {
         C.ENCODING_PCM_16BIT, 44_100, 12, false, false, 176_400
     )
 
-    private fun at(realtimeMs: Long, bufferedMs: Long = 180_000L, positionMs: Long = 0L) = AnalyticsListener.EventTime(
-        realtimeMs, Timeline.EMPTY, 0, null, positionMs, Timeline.EMPTY, 0, null, positionMs, bufferedMs
-    )
+    private fun at(realtimeMs: Long, bufferedMs: Long = 180_000L, positionMs: Long = 0L): AnalyticsListener.EventTime {
+        moment = PlaybackMoment(realtimeMs, positionMs)
+        return AnalyticsListener.EventTime(
+            realtimeMs, Timeline.EMPTY, 0, null, positionMs, Timeline.EMPTY, 0, null, positionMs, bufferedMs
+        )
+    }
 
     private fun atLive(realtimeMs: Long, positionMs: Long, windowMovedMs: Long): AnalyticsListener.EventTime {
         val timeline = SinglePeriodTimeline(
             3_600_000_000L, 60_000_000L, windowMovedMs * 1_000L, 0L, true, true, true, null, MediaItem.EMPTY
         )
         val period = MediaSource.MediaPeriodId(timeline.getUidOfPeriod(0))
+        moment = PlaybackMoment(realtimeMs, positionMs + windowMovedMs)
         return AnalyticsListener.EventTime(
             realtimeMs, timeline, 0, period, positionMs, timeline, 0, period, positionMs, 180_000L
         )

@@ -59,7 +59,6 @@ import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChain
 import moe.ouom.neriplayer.core.player.audio.chain.AudioChainSink
 import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
-import moe.ouom.neriplayer.core.player.audio.output.blocksPassthrough
 import moe.ouom.neriplayer.core.player.audio.effects.AudioEffectsAudioSink
 import moe.ouom.neriplayer.core.player.audio.output.LiveSoundAudioSink
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntime
@@ -86,12 +85,10 @@ open class ReactiveRenderersFactory(
     private lateinit var usbExclusiveAudioSink: UsbExclusiveAudioSink
     private var systemOffload: SystemAudioOffload? = null
     private var decoderStarved: () -> Boolean = { false }
-    private var starvedKeepsOffload: () -> Boolean = { false }
 
-    /** [starved] 返回 true 后，和用户打开兼容播放模式一样改用内置 FFmpeg，[keepsOffload] 时系统卸载的歌除外 */
-    internal fun setDecoderStarvation(starved: () -> Boolean, keepsOffload: () -> Boolean) = apply {
+    /** [starved] 返回 true 后，和用户打开兼容播放模式一样改用内置 FFmpeg */
+    internal fun setDecoderStarvation(starved: () -> Boolean) = apply {
         decoderStarved = starved
-        starvedKeepsOffload = keepsOffload
     }
 
     internal fun setSystemAudioOffload(policy: SystemAudioOffload) = apply {
@@ -146,11 +143,7 @@ open class ReactiveRenderersFactory(
         val platformRendererIndex = out.indexOfFirst { it is MediaCodecAudioRenderer }
         if (platformRendererIndex >= 0) {
             out[platformRendererIndex] = PlatformAudioRenderer(
-                context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink,
-                keepsOffload = { format ->
-                    decoderStarved() && starvedKeepsOffload() && format.blocksPassthrough() &&
-                        audioSink.getFormatOffloadSupport(format).isFormatSupported
-                }
+                context, codecAdapterFactory, mediaCodecSelector, enableDecoderFallback, eventHandler, eventListener, audioSink
             )
         }
         val ffmpegRendererIndex = out.indexOfFirst { it is FfmpegAudioRenderer }
@@ -321,29 +314,23 @@ private class PlatformAudioRenderer(
     enableDecoderFallback: Boolean,
     eventHandler: Handler,
     eventListener: AudioRendererEventListener,
-    audioSink: AudioSink,
-    private val keepsOffload: (Format) -> Boolean
+    audioSink: AudioSink
 ) : MediaCodecAudioRenderer(
     context, codecAdapterFactory, selector, enableDecoderFallback, eventHandler, eventListener, audioSink
 ) {
     override fun supportsFormat(mediaCodecSelector: MediaCodecSelector, format: Format): Int =
-        super.supportsFormat(mediaCodecSelector.forFormat(format, keepsOffload), format)
+        super.supportsFormat(mediaCodecSelector.forFormat(format), format)
 
     override fun getDecoderInfos(
         mediaCodecSelector: MediaCodecSelector,
         format: Format,
         requiresSecureDecoder: Boolean
-    ): List<MediaCodecInfo> = super.getDecoderInfos(
-        mediaCodecSelector.forFormat(format, keepsOffload), format, requiresSecureDecoder
-    )
+    ): List<MediaCodecInfo> = super.getDecoderInfos(mediaCodecSelector.forFormat(format), format, requiresSecureDecoder)
 }
 
-/** [keepsOffload] 的格式整段交给音频芯片，不经过手机的解码器，换成内置 FFmpeg 反而更费电 */
 @UnstableApi
-internal fun MediaCodecSelector.forFormat(
-    format: Format,
-    keepsOffload: (Format) -> Boolean = { false }
-): MediaCodecSelector = if (format.isXheAac() || keepsOffload(format)) MediaCodecSelector.DEFAULT else this
+internal fun MediaCodecSelector.forFormat(format: Format): MediaCodecSelector =
+    if (format.isXheAac()) MediaCodecSelector.DEFAULT else this
 
 internal fun Format.canDecodeInApp(): Boolean = sampleMimeType in COMPATIBLE_PLAYBACK_MIME_TYPES && !isXheAac()
 

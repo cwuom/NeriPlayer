@@ -2,12 +2,14 @@
 
 package moe.ouom.neriplayer.core.player.lifecycle.engine
 
+import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.DecoderReuseEvaluation
+import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -27,6 +29,8 @@ internal class DecoderStarvationFallback(
     private val engine: PlayerEngineHandles,
     private val sampleThreadLoad: () -> Unit,
     private val applyDecoderChoice: () -> Unit,
+    private val currentMoment: () -> PlaybackMoment?,
+    private val runAfterPositionUpdate: (() -> Unit) -> Unit,
     private val usbExclusive: () -> Boolean = { false },
     private val detector: DecoderStarvationDetector = DecoderStarvationDetector()
 ) : AnalyticsListener {
@@ -34,6 +38,8 @@ internal class DecoderStarvationFallback(
     private var platformDecoder: String? = null
     private var speed = 1f
     private var buffering = false
+    private var confirming = false
+    private var switchRequested = false
     private var output: AudioEffectsOutput? = null
 
     override fun onAudioInputFormatChanged(
@@ -51,6 +57,8 @@ internal class DecoderStarvationFallback(
         initializationDurationMs: Long
     ) {
         platformDecoder = decoderName.takeUnless { it.startsWith(FFMPEG_DECODER_PREFIX, ignoreCase = true) }
+        switchRequested = false
+        confirming = false
         detector.reset()
     }
 
@@ -124,28 +132,54 @@ internal class DecoderStarvationFallback(
         if (related) sampleThreadLoad()
     }
 
+    /** 主线程忙过一阵后，排着队的事件带的是旧位置，等它们都处理完、位置也更新过，再算一次 */
     private fun checkProgress(eventTime: AnalyticsListener.EventTime) {
-        if (detector.isStarved(eventTime.realtimeMs, eventTime.steadyPositionMs(), speed)) switchToBundledDecoder()
+        if (confirming || !detector.isStarved(eventTime.realtimeMs, eventTime.steadyPositionMs(), speed)) return
+        confirming = true
+        runAfterPositionUpdate {
+            confirming = false
+            val moment = currentMoment()
+            if (moment != null && detector.isStarved(moment.realtimeMs, moment.positionMs, speed)) switchToBundledDecoder()
+        }
     }
 
     private fun switchToBundledDecoder() {
         val decoder = platformDecoder ?: return
-        if (usbExclusive() || format?.canDecodeInApp() != true || !engine.activateDecoderStarvationFallback()) return
+        if (switchRequested || usbExclusive() || format?.canDecodeInApp() != true) return
         NPLogger.w(
             "NERI-PlaybackDecoder",
-            "platform decoder cannot keep up, switching to bundled FFmpeg: decoder=$decoder, " +
-                "mime=${format?.sampleMimeType}, keepsOffload=${engine.offloadKeptAfterStarvation}"
+            "platform decoder cannot keep up, switching to bundled FFmpeg: decoder=$decoder, mime=${format?.sampleMimeType}"
         )
-        detector.reset()
+        // 刚关掉 USB 独占的歌还在用系统解码器，所以换过以后也要能再选一次；没有别的可选时每个解码器只试一次
+        switchRequested = true
+        engine.activateDecoderStarvationFallback()
         applyDecoderChoice()
     }
 }
 
-/** 直播电台的时间窗会一直往前移，同一处声音在窗口里的位置越来越小，换算成不受窗口影响的位置才能比较 */
+internal class PlaybackMoment(val realtimeMs: Long, val positionMs: Long)
+
+/** 正在出声时的位置，暂停或缓冲时返回 null */
+internal fun Player.currentPlaybackMoment(realtimeMs: Long): PlaybackMoment? =
+    if (isPlaying) PlaybackMoment(realtimeMs, currentTimeline.steadyPositionMs(currentPeriodIndex, currentPosition)) else null
+
+/** 缓冲满时播放线程一次能睡半秒，睡着时位置不更新。先叫醒它更新一次，再回到主线程 */
+internal fun ExoPlayer.runAfterPositionUpdate(action: () -> Unit) {
+    val playback = Handler(playbackLooper)
+    createMessage { _, _ ->
+        // Media3 处理完这条消息才安排更新位置，多排一次才能排到更新后面
+        playback.post { playback.post { Handler(applicationLooper).post(action) } }
+    }.send()
+}
+
 private fun AnalyticsListener.EventTime.steadyPositionMs(): Long {
     val index = currentMediaPeriodId?.let { currentTimeline.getIndexOfPeriod(it.periodUid) } ?: C.INDEX_UNSET
-    if (index == C.INDEX_UNSET) return currentPlaybackPositionMs
-    return currentPlaybackPositionMs - currentTimeline.getPeriod(index, Timeline.Period()).positionInWindowMs
+    return currentTimeline.steadyPositionMs(index, currentPlaybackPositionMs)
 }
+
+/** 直播电台的时间窗会一直往前移，同一处声音在窗口里的位置越来越小，换算成不受窗口影响的位置才能比较 */
+private fun Timeline.steadyPositionMs(periodIndex: Int, positionMs: Long): Long =
+    if (periodIndex !in 0 until periodCount) positionMs
+    else positionMs - getPeriod(periodIndex, Timeline.Period()).positionInWindowMs
 
 private const val FFMPEG_DECODER_PREFIX = "ffmpeg"
