@@ -56,6 +56,7 @@ internal class PlaybackSeek(
         if (!acceptSeekCommand(commandSource)) return
         val resolvedPositionMs = positionMs.coerceAtLeast(0L)
         playbackAttempt.advancePositionGeneration()
+        nowPlaying.currentSong.value?.let { song -> port.moveRetryPosition(song, resolvedPositionMs) }
         logSeekRequested(resolvedPositionMs, commandSource)
         if (dlnaPlayback.tryInterceptSeek(
                 resolvedPositionMs, commandSource, ::syncSeekOutputs
@@ -259,6 +260,7 @@ internal interface PlaybackSeekPort {
     fun ensureInitialized()
     fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
     fun debugStackHint(): String
+    fun moveRetryPosition(song: SongItem, positionMs: Long)
     fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long)
     fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>? = null, currentIndex: Int? = null, positionMs: Long? = null, shouldPlay: Boolean? = null)
     fun refreshCurrentSongUrl(resumePositionMs: Long, allowFallback: Boolean, reason: String, bypassCooldown: Boolean, resumePlaybackAfterRefresh: Boolean, resumedPlaybackCommandSource: PlaybackCommandSource?, youtubeRecoveryStrategy: YouTubePlaybackRecoveryStrategy?)

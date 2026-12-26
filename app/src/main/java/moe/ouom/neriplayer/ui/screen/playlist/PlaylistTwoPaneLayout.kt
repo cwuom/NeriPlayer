@@ -1,5 +1,9 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import android.content.res.Configuration
+import android.util.DisplayMetrics
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,9 +35,12 @@ import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.AppNavigationRailWidth
+import moe.ouom.neriplayer.ui.navigation.shouldUseAppNavigationRail
 import moe.ouom.neriplayer.ui.util.ResizeWindowForImeEffect
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
+import kotlin.math.roundToInt
 
 /** 头部放在平板侧栏里时按手机尺寸排版, 不走宽屏横排 */
 internal val LocalPlaylistHeroInPane = staticCompositionLocalOf { false }
@@ -61,10 +68,30 @@ private const val PlaylistTwoPaneMinWidthDp = 840
 /** 横屏平板才拆成两栏; 竖屏平板宽度够但高度更富余, 仍用单列让列表多露几行 */
 @Composable
 internal fun rememberPlaylistTwoPaneLayout(): Boolean {
-    val configuration = LocalConfiguration.current
-    return LocalPlaylistTwoPaneAllowed.current &&
-        isPlaylistTwoPaneWindow(configuration.screenWidthDp, configuration.screenHeightDp)
+    val page = playlistPageSize(LocalConfiguration.current, LocalDensity.current.density)
+    return LocalPlaylistTwoPaneAllowed.current && isPlaylistTwoPaneWindow(page)
 }
+
+/**
+ * 歌单页在布局里的大小；平板左边有导航侧栏，拿不到整个窗口的宽度
+ *
+ * 应用内的界面缩放改的是 [layoutDensity]，系统报告的窗口尺寸不跟着变，要换算过来
+ */
+internal fun playlistPageSize(configuration: Configuration, layoutDensity: Float): DpSize {
+    val uiScale = layoutDensity * DisplayMetrics.DENSITY_DEFAULT / configuration.densityDpi
+    val width = configuration.screenWidthDp.dp / uiScale
+    val height = configuration.screenHeightDp.dp / uiScale
+    val hasRail = shouldUseAppNavigationRail(
+        smallestScreenWidthDp = configuration.smallestScreenWidthDp,
+        availableWidth = width,
+        uiMode = configuration.uiMode,
+        availableHeight = height
+    )
+    return DpSize(if (hasRail) width - AppNavigationRailWidth else width, height)
+}
+
+internal fun isPlaylistTwoPaneWindow(size: DpSize): Boolean =
+    isPlaylistTwoPaneWindow(size.width.value.roundToInt(), size.height.value.roundToInt())
 
 internal fun isPlaylistTwoPaneWindow(widthDp: Int, heightDp: Int): Boolean =
     widthDp >= PlaylistTwoPaneMinWidthDp && widthDp > heightDp

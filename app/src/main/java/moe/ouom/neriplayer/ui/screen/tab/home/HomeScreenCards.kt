@@ -392,6 +392,7 @@ private fun NeteasePlaylistFavoriteMenu(
             },
             onClick = {
                 onDismiss()
+                val success = if (isFavorite) CoreCommonR.string.home_unfavorited else CoreCommonR.string.favorite_success
                 scope.launch {
                     val result = AppContainer.neteasePlaylistFavoriteSync.setFavorite(
                         playlist = FavoritePlaylist(
@@ -404,9 +405,8 @@ private fun NeteasePlaylistFavoriteMenu(
                         ),
                         favorite = !isFavorite,
                         offlineMode = offlineMode
-                    )
-                    val success = if (isFavorite) CoreCommonR.string.home_unfavorited else CoreCommonR.string.favorite_success
-                    onShowSnackbar(resources.getString(result.errorMessage ?: success))
+                    ) { onShowSnackbar(resources.getString(success)) }
+                    result.errorMessage?.let { onShowSnackbar(resources.getString(it)) }
                 }
             }
         )

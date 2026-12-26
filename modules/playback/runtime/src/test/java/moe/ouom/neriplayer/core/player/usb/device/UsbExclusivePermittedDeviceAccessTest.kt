@@ -311,6 +311,25 @@ class UsbExclusivePermittedDeviceAccessTest {
     }
 
     @Test
+    fun `the system can play on the chosen dac only when it lists that dac as an output`() {
+        val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
+        attach(dac)
+        grant(dac)
+        fun usable(vararg outputs: AudioDeviceInfo) = systemUsbAudioOutput(context(usbManager, audioManager(*outputs)))
+        val speaker = audioOutput(id = 2, type = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER, name = "Speaker")
+        val dacOutput = audioOutput(id = 4, type = AudioDeviceInfo.TYPE_USB_DEVICE, name = "DAC One")
+
+        assertSame(dacOutput, usable(speaker, dacOutput))
+        assertNull("only the phone speaker", usable(speaker))
+        assertNull("another device", usable(audioOutput(id = 5, type = AudioDeviceInfo.TYPE_USB_HEADSET, name = "Dock DAC")))
+        assertNull("a microphone", usable(audioOutput(id = 6, type = AudioDeviceInfo.TYPE_USB_DEVICE, name = "DAC One", sink = false)))
+
+        val unreadable = audioManager()
+        `when`(unreadable.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenThrow(IllegalStateException("audio server died"))
+        assertNull("nothing can be read", systemUsbAudioOutput(context(usbManager, unreadable)))
+    }
+
+    @Test
     fun `missing permission audio service or output list reports no exclusive output`() {
         val dac = usbDevice("/dev/bus/usb/001/002", "DAC One", streamingInterface())
         attach(dac)
@@ -343,6 +362,7 @@ class UsbExclusivePermittedDeviceAccessTest {
 
         assertTrue(isSystemUsbAudioRoutingAbsent(context))
         assertTrue(hasPermittedUsbAudioOutput(context))
+        assertNull("the system itself cannot play on it", systemUsbAudioOutput(context))
         assertTrue(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac_one"))
         assertFalse(hasPermittedUsbAudioOutput(context, "usb:4660:22136:dac_two"))
     }

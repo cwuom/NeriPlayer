@@ -174,7 +174,8 @@ internal object UsbExclusiveOutputFormatResolver {
         val channelsFromDescriptors: Boolean = false
     ) {
         constructor(device: AudioDeviceInfo) : this(
-            sampleRates = device.sampleRates.filter { it > 0 },
+            // 空列表是系统不知道支持哪些采样率，不是都不支持
+            sampleRates = device.sampleRates.filter { it > 0 }.ifEmpty { standardUsbAudioSampleRates },
             channelCounts = device.channelCounts.filter { it > 0 }
         )
     }

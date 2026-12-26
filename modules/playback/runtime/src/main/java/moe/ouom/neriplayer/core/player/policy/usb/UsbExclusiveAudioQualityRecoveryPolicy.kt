@@ -12,7 +12,7 @@ import moe.ouom.neriplayer.core.player.policy.usb.quality.ignoreUsbQuality
 internal data class UsbExclusiveAudioQualityRecoveryState(
     val handle: Long = 0L,
     val completedTransfers: Long = -1L,
-    val isoPacketErrors: Long = 0L,
+    val lostIsoMs: Long = 0L,
     val isoPacketErrorTransfers: Long = 0L,
     val isoPacketErrorScore: Int = 0,
     val playerSignalBytes: Long = 0L,

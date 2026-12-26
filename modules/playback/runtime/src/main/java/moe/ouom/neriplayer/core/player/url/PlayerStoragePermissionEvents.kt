@@ -60,7 +60,7 @@ internal class StoragePermissionEvents(
             )
             localStoragePermissionLostEvent(reference, StoragePermissionFallback.SKIPPED)
         } else {
-            PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.error_no_play_url))
+            PlayerEvent.ShowError(port.getLocalizedString(CoreCommonR.string.player_playback_local_file_unavailable))
         }
         sideEffects.emitError { port.postPlayerEvent(event) }
         return SongUrlResult.Failure

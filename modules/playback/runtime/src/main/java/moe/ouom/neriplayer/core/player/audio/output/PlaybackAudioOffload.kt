@@ -75,9 +75,10 @@ internal class PlaybackAudioOffload(
     /** 本来就没用芯片解码的歌，卸载设置不会变，要另外让 Media3 重新选解码器，正在放的歌才会马上换过去 */
     fun applyCompatiblePlayback() {
         if (!engine.isPlayerInitialized()) return
-        updateAudioOffloadPreferences("compatible_playback")
-        (engine.player.trackSelector as? OffloadTrackSelector)?.onDecoderChoiceChanged()
+        engine.player.reselectDecoder { updateAudioOffloadPreferences("compatible_playback") }
     }
+
+    fun applyDecoderChoice() = engine.player.reselectDecoder()
 
     fun updateAudioOffloadPreferences(reason: String) {
         if (!engine.isPlayerInitialized()) return

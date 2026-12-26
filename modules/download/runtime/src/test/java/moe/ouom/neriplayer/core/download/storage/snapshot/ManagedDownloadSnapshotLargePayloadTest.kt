@@ -2,8 +2,6 @@ package moe.ouom.neriplayer.core.download.storage.snapshot
 
 import android.content.Context
 import java.io.File
-import java.net.URLClassLoader
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.SyncMetadataDao
@@ -23,34 +21,12 @@ class ManagedDownloadSnapshotLargePayloadTest {
 
     @Test
     fun `disk store persists and restores a large lyrics library with a 256 MiB heap`() {
-        val log = temporaryFolder.newFile()
-        val java = File(System.getProperty("java.home"), "bin/java")
-        val process = ProcessBuilder(
-            java.absolutePath,
-            "-Xmx256m",
-            "-cp",
-            childClassPath(),
-            ManagedDownloadSnapshotLargePayloadProcess::class.java.name,
+        runInChildJvm(
+            vmOptions = listOf("-Xmx256m"),
+            log = temporaryFolder.newFile(),
+            mainClass = ManagedDownloadSnapshotLargePayloadProcess::class.java,
             temporaryFolder.newFolder().absolutePath
-        ).redirectErrorStream(true).redirectOutput(log).start()
-        try {
-            assertTrue("Snapshot subprocess timed out", process.waitFor(60, TimeUnit.SECONDS))
-            assertEquals(log.readText(), 0, process.exitValue())
-        } finally {
-            if (process.isAlive) process.destroyForcibly()
-            assertTrue(process.waitFor(10, TimeUnit.SECONDS))
-        }
-    }
-
-    private fun childClassPath(): String {
-        val entries = linkedSetOf<String>()
-        entries += requireNotNull(System.getProperty("java.class.path"))
-            .split(File.pathSeparator)
-            .filter(String::isNotBlank)
-        generateSequence(javaClass.classLoader) { it.parent }.filterIsInstance<URLClassLoader>().forEach { loader ->
-            loader.urLs.filter { it.protocol == "file" }.forEach { entries += File(it.toURI()).absolutePath }
-        }
-        return entries.joinToString(File.pathSeparator)
+        )
     }
 }
 

@@ -45,9 +45,17 @@ internal class NeteaseComments(private val transport: NeteaseTransport) {
 
     private suspend fun verifiedToken(): String {
         if (!transport.isLoggedIn()) throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease comments need an account")
-        val source = guard ?: throw NeriException(ErrorKind.UNAVAILABLE, "no comment guard")
-        val token = withTimeoutOrNull(GUARD_TIMEOUT_MS) { suspendCancellableCoroutine { waiting -> source.token { if (waiting.isActive) waiting.resume(it) } } }
-        return token?.takeIf { it.isNotBlank() } ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease comment verification unavailable")
+        if (guard == null) throw NeriException(ErrorKind.UNAVAILABLE, "no comment guard")
+        return checkToken(userAgent = null) ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease comment verification unavailable")
+    }
+
+    /** 现取一段校验码，取不到或等太久时是 null。[userAgent] 见 [NeteaseGuard] */
+    suspend fun checkToken(userAgent: String?): String? {
+        val source = guard ?: return null
+        val token = withTimeoutOrNull(GUARD_TIMEOUT_MS) {
+            suspendCancellableCoroutine { waiting -> source.token(userAgent) { if (waiting.isActive) waiting.resume(it) } }
+        }
+        return token?.takeIf { it.isNotBlank() }
     }
 
     /** [page] 从 1 开始。最新排序按时间往回翻，必须带上一页的游标 */

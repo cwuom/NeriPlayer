@@ -6,7 +6,6 @@
     <string name="tv_added_next">Plays next</string>
     <string name="tv_add_to_queue">Add to queue</string>
     <string name="tv_added_queue">Added to the queue</string>
-    <string name="tv_favorite_failed">Couldn\'t update favorites. Try again</string>
     <string name="tv_bili_parts">Choose a part</string>
     <string name="tv_collection_empty">No songs here yet</string>
     <string name="tv_library_sign_in">Sign in to see your playlists</string>

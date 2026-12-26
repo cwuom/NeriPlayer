@@ -45,6 +45,7 @@ private fun PreferenceDialogs(
         showDefaultStartDestinationDialog = dialogs.startDestination,
         onShowDefaultStartDestinationDialogChange = { dialogs.startDestination = it },
         homeStartAvailable = homeStart.available,
+        exploreStartAvailable = homeStart.exploreAvailable,
         effectiveDefaultStartDestination = homeStart.destination,
         onDefaultStartDestinationChange = bindings.homeActions.onDefaultStartDestinationChange,
         showColorPickerDialog = dialogs.colorPicker,

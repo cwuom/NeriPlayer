@@ -92,9 +92,27 @@ void verifiesFullSpeedProfileAndOutputIntervalScaling() {
     assert(decoded.sample.normalized.rateQ32 == UINT64_C(96) * (UINT64_C(1) << 32));
 }
 
+void acceptsThreeByteFeedbackAtHighSpeed() {
+    const EndpointSnapshot output = endpoint(0x06, 0x05, 512, 1);
+    const EndpointSnapshot feedback = endpoint(0x86, 0x11, 3, 3);
+    const auto profile = neri::usb::uac2::buildUac2FeedbackTimingProfile(
+        UsbBusSpeed::High,
+        output,
+        feedback
+    );
+    assert(profile.status == Uac2FeedbackProfileStatus::Valid);
+
+    constexpr std::array<uint8_t, 3> payload { 0x00, 0x80, 0x01 };
+    const auto decoded = neri::usb::feedback::decodeFeedbackSample(
+        profile.decodeProfile,
+        FeedbackDecodeInput { payload.data(), payload.size(), 1'000'000, 1 }
+    );
+    assert(decoded.status == FeedbackMathStatus::Ok);
+}
+
 void rejectsMalformedProfilesAndReservedBits() {
     const EndpointSnapshot output = endpoint(0x06, 0x05, 512, 2);
-    EndpointSnapshot feedback = endpoint(0x86, 0x11, 3, 3);
+    EndpointSnapshot feedback = endpoint(0x86, 0x11, 2, 3);
     auto profile = neri::usb::uac2::buildUac2FeedbackTimingProfile(
         UsbBusSpeed::High,
         output,
@@ -221,6 +239,7 @@ void exposesStableNames() {
 int main() {
     verifiesHighSpeedProfileAndCadence();
     verifiesFullSpeedProfileAndOutputIntervalScaling();
+    acceptsThreeByteFeedbackAtHighSpeed();
     rejectsMalformedProfilesAndReservedBits();
     acceptsUac1AsyncEndpointsOnlyInLegacyMode();
     exposesStableNames();

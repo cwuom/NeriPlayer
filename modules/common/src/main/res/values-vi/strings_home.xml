@@ -14,6 +14,8 @@
     <string name="content_region_international">Quốc tế</string>
     <string name="settings_youtube_enabled">Bật YouTube</string>
     <string name="settings_youtube_enabled_desc">Ẩn YouTube và dừng các yêu cầu liên quan</string>
+    <string name="settings_local_only_mode">Chỉ nghe nhạc trên máy</string>
+    <string name="settings_local_only_mode_desc">Chỉ giữ Thư viện và Cài đặt, phát nhạc có trên thiết bị này. Trang chủ, Khám phá, YouTube và thẻ thư viện của các nền tảng khác được ẩn, và không tải đề xuất</string>
     <string name="home_netease_daily_songs">Gợi ý mỗi ngày</string>
     <string name="home_netease_private_fm">Radio riêng</string>
     <string name="home_daily_card_subtitle">%1$d bài dành cho bạn · Làm mới lúc 6:00 hằng ngày</string>

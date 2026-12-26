@@ -43,7 +43,7 @@ internal class FakePlaybackWatchdogPort(
     var urlRefreshInFlight = false
     var audioRouteMuted = false
     var pendingPause = false
-    var holdForNetwork = false
+    var holdForLostSource = false
     val calls = mutableListOf<String>()
 
     override fun mainScope(): CoroutineScope = scope
@@ -119,9 +119,9 @@ internal class FakePlaybackWatchdogPort(
         calls += "wakeLock($requestToken,$reason)"
     }
 
-    override fun holdPlaybackForNetworkIfOffline(reason: String): Boolean {
+    override fun holdPlaybackIfSourceLost(reason: String): Boolean {
         calls += "hold($reason)"
-        return holdForNetwork
+        return holdForLostSource
     }
 
     override fun postPlaybackFailedError(errorCode: String) {

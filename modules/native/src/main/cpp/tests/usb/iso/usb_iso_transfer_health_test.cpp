@@ -6,6 +6,7 @@
 int main() {
     using neri::usb::kIsoPacketErrorFailureScore;
     using neri::usb::completedIsoPacketBytes;
+    using neri::usb::lostIsoMilliseconds;
     using neri::usb::shouldFailForIsoPacketErrors;
     using neri::usb::updateIsoPacketErrorScore;
 
@@ -24,6 +25,16 @@ int main() {
 
     score = updateIsoPacketErrorScore(kIsoPacketErrorFailureScore, 0);
     assert(score == kIsoPacketErrorFailureScore - 1);
+
+    assert(lostIsoMilliseconds(0, 8000) == 0);
+    assert(lostIsoMilliseconds(3, 1000) == 3);
+    // 高速下一次 1 ms 的干扰会连坏 8 个包，不能当成断线
+    assert(lostIsoMilliseconds(8, 8000) == 1);
+    assert(lostIsoMilliseconds(9, 8000) == 2);
+    assert(!shouldFailForIsoPacketErrors(updateIsoPacketErrorScore(0, lostIsoMilliseconds(8, 8000))));
+    assert(shouldFailForIsoPacketErrors(updateIsoPacketErrorScore(0, lostIsoMilliseconds(64, 8000))));
+    assert(lostIsoMilliseconds(std::numeric_limits<int>::max(), 1) == kIsoPacketErrorFailureScore);
+    assert(lostIsoMilliseconds(1, 0) == kIsoPacketErrorFailureScore);
 
     assert(completedIsoPacketBytes(true, 192, 192) == 192);
     assert(completedIsoPacketBytes(true, 192, 96) == 96);

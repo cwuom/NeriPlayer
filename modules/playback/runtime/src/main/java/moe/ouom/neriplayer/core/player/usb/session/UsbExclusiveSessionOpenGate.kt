@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.core.player.policy.usb.isUsbDeviceDetachOpenGate
 import moe.ouom.neriplayer.core.player.policy.usb.shouldHandleUsbAudioAttachAfterDetach
 import moe.ouom.neriplayer.core.player.policy.usb.shouldIgnoreStaleUsbDeviceDetachOpenBlock
 import moe.ouom.neriplayer.core.player.policy.usb.shouldPreserveUsbDeviceDetachOpenBlock
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbFormatMismatch
 import moe.ouom.neriplayer.core.player.usb.transport.requiresFreshNativeOpen
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 
@@ -129,6 +130,8 @@ internal class UsbExclusiveSessionOpenGate {
     }
 
     fun recordNativeOpenFailure(reason: String, nowMs: Long) {
+        // 只读过描述符，或问过时钟后已经关闭；马上换一首支持的歌应当能直接打开
+        if (reason.isUsbFormatMismatch()) return
         val fuseMs = if (reason.isHighRiskNativeOpenFailure()) {
             FAILURE_FUSE_MS
         } else {
