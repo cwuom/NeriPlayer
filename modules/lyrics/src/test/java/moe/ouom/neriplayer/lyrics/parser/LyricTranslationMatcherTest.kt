@@ -427,4 +427,65 @@ class LyricTranslationMatcherTest {
         assertNull(matched[0])
         assertEquals("正文译", matched[1]?.text)
     }
+
+    @Test
+    fun `a reading with the time of the next lyric is not taken by the one still being sung`() {
+        val lines = listOf(LyricEntry("ああ", 1_000L, 4_500L), LyricEntry("きみのこえ", 4_000L, 6_000L), LyricEntry("さよなら", 7_000L, 9_000L))
+        val readings = listOf(borrowed("kimi no koe", lines[1]), borrowed("sayonara", lines[2]))
+
+        val matched = matchTranslationsToLineIndices(lines, readings)
+
+        assertEquals(mapOf(1 to "kimi no koe", 2 to "sayonara"), matched.mapValues { it.value.text })
+    }
+
+    @Test
+    fun `a long note over the next two lyrics does not take the reading of the second`() {
+        val lines = listOf(LyricEntry("ああ", 1_000L, 5_600L), LyricEntry("きみ", 3_000L, 3_600L), LyricEntry("そら", 4_000L, 6_000L))
+
+        val matched = matchTranslationsToLineIndices(lines, listOf(borrowed("sora", lines[2])))
+
+        assertEquals(mapOf(2 to "sora"), matched.mapValues { it.value.text })
+    }
+
+    @Test
+    fun `two translations at one time still cover two overlapping lyrics`() {
+        val lines = listOf(LyricEntry("A", 1_000L, 4_000L), LyricEntry("B", 1_100L, 4_200L), LyricEntry("C", 6_000L, 7_300L))
+        val translations = listOf(LyricEntry("甲", 1_100L, 1_100L), LyricEntry("乙", 1_100L, 6_000L), LyricEntry("丙", 6_000L, 7_300L))
+
+        val matched = matchTranslationsToLineIndices(lines, translations)
+
+        assertEquals(mapOf(0 to "甲", 1 to "乙", 2 to "丙"), matched.mapValues { it.value.text })
+    }
+
+    @Test
+    fun `translations a little later than overlapping lyrics keep their order`() {
+        val lines = listOf(LyricEntry("Hello", 1_000L, 4_000L), LyricEntry("World", 1_500L, 3_500L), LyricEntry("Goodbye", 5_000L, 8_000L))
+        val translations = listOf(LyricEntry("你好", 1_500L, 2_000L), LyricEntry("世界", 2_000L, 5_000L), LyricEntry("再见", 5_000L, 8_000L))
+
+        val matched = matchTranslationsToLineIndices(lines, translations)
+
+        assertEquals(mapOf(0 to "你好", 1 to "世界", 2 to "再见"), matched.mapValues { it.value.text })
+    }
+
+    @Test
+    fun `a translation with its own times stays with the line being sung`() {
+        // LRC 的结束时间是下一行的开始，所以和短和声的起止碰巧相同
+        val lines = listOf(LyricEntry("きみのこえ", 1_000L, 5_000L), LyricEntry("Oh", 1_500L, 5_000L), LyricEntry("そら", 5_000L, 8_000L))
+        val translations = listOf(LyricEntry("你的声音", 1_500L, 5_000L), LyricEntry("天空", 5_000L, 8_000L))
+
+        val matched = matchTranslationsToLineIndices(lines, translations)
+
+        assertEquals(mapOf(0 to "你的声音", 2 to "天空"), matched.mapValues { it.value.text })
+    }
+
+    @Test
+    fun `a borrowed time that is no longer in the lyrics is matched like any other`() {
+        val lines = listOf(LyricEntry("きみのこえ", 1_000L, 3_000L), LyricEntry("そら", 3_990L, 6_000L))
+
+        val matched = matchTranslationsToLineIndices(lines, listOf(borrowed("sora", LyricEntry("そら", 4_000L, 6_000L))))
+
+        assertEquals(mapOf(1 to "sora"), matched.mapValues { it.value.text })
+    }
+
+    private fun borrowed(text: String, from: LyricEntry) = LyricEntry(text, from.startTimeMs, from.endTimeMs, borrowsTime = true)
 }

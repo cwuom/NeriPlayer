@@ -73,7 +73,8 @@ internal fun TvPlayerLyrics(song: SongItem?, modifier: Modifier = Modifier) {
                     baseFontSizeSp = LyricBaseSizeSp,
                     lyricOffsetMs = lyrics.offsetMs,
                     rawLyrics = lyrics.state.rawLyrics,
-                    rawTranslatedLyrics = if (phonetic) lyrics.state.rawPhoneticLyrics else lyrics.state.rawTranslatedLyrics,
+                    // 音译可能是没有时间的纯文字，只有解析好的那份配上了时间
+                    rawTranslatedLyrics = if (phonetic) null else lyrics.state.rawTranslatedLyrics,
                     translatedLyrics = if (phonetic) lyrics.state.phoneticLyrics else lyrics.state.translatedLyrics,
                     showLyricTranslation = showTranslation || phonetic,
                     showPhoneticAsTranslation = phonetic,

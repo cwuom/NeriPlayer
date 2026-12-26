@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.PlatformPlaylistCacheDao
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheEntity
+import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheFoundTrack
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheTrackArtistEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheTrackEntity
 import org.junit.Assert.assertEquals
@@ -51,6 +52,15 @@ class PlatformPlaylistCacheRoomStoreTest {
             PlatformPlaylistCacheTrackRecord(itemKey = "b", name = "B", artist = "Z", durationMs = 3_000L)
         )
     )
+
+    @Test fun `cached songs are found by id or name together with their playlist`() = runTest {
+        store.replace(record)
+
+        val found = store.findTracks("netease", itemIds = List(1_200) { it.toLong() }, names = listOf("B", "Missing"))
+
+        assertEquals(listOf("A" to "Daily", "B" to "Daily"), found.map { (track, playlist) -> track.name to playlist })
+        assertEquals(emptyList<Any>(), store.findTracks("bili_favorite", listOf(1L), listOf("A")))
+    }
 
     @Test fun `a replaced cache reads back with tracks and their artists in order`() = runTest {
         store.replace(record)
@@ -204,6 +214,11 @@ class PlatformPlaylistCacheRoomStoreTest {
             return artists.filter { it.platform == platform && it.cacheKey == cacheKey }
                 .sortedWith(compareBy({ it.trackPosition }, { it.artistPosition }))
         }
+        override suspend fun findTracksById(platform: String, itemIds: List<Long>) = found(platform) { it.itemId in itemIds }
+        override suspend fun findTracksByName(platform: String, names: List<String>) = found(platform) { it.name in names }
+        private fun found(platform: String, matches: (PlatformPlaylistCacheTrackEntity) -> Boolean) = tracks
+            .filter { it.platform == platform && matches(it) }
+            .map { PlatformPlaylistCacheFoundTrack(it, caches[platform to it.cacheKey]?.title) }
         override suspend fun upsertCache(cache: PlatformPlaylistCacheEntity) { caches[cache.platform to cache.cacheKey] = cache }
         override suspend fun insertTracks(tracks: List<PlatformPlaylistCacheTrackEntity>) { this.tracks += tracks }
         override suspend fun insertArtists(artists: List<PlatformPlaylistCacheTrackArtistEntity>) { this.artists += artists }

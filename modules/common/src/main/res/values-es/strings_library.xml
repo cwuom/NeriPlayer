@@ -30,7 +30,7 @@
     <string name="library_favorite_source_artist">Artista</string>
     <string name="library_local_artist_empty">No hay artistas locales</string>
     <string name="library_local_artist_hint">Añade música en Carpetas para ver artistas aquí</string>
-    <string name="library_local_playlist_search_hint">Buscar listas locales o canciones</string>
+    <string name="library_local_playlist_search_hint">Buscar listas, canciones o letras</string>
     <string name="library_local_artist_search_hint">Buscar artistas locales o canciones</string>
     <string name="library_local_search_empty">No hay contenido local coincidente</string>
     <string name="library_local_search_empty_hint">Prueba con el nombre de una lista, artista o canción</string>

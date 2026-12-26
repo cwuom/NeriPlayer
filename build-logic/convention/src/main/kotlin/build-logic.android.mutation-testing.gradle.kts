@@ -28,6 +28,8 @@ val mutationAnalysis = tasks.register<JavaExec>("mutationAnalysis") {
     val classpathFile = temporaryDir.resolve("classpath.txt")
     val testTemporaryDirectory = temporaryDir.resolve("tmp")
     doFirst {
+        // 这次中途失败时不能留下上次的摘要
+        reportDirectory.get().asFile.deleteRecursively()
         testTemporaryDirectory.mkdirs()
         val entries = listOf(productionClasses.get().asFile) + unitTests.get().testClassesDirs + unitTests.get().classpath
         classpathFile.writeText(entries.filter { it.exists() }.joinToString("\n") { it.absolutePath })
@@ -58,7 +60,8 @@ tasks.register<Exec>("mutationTest") {
     workingDir(rootProject.projectDir)
     argumentProviders.add {
         val floor = if (requestedClasses.isPresent) 0 else mutationTesting.minimumDetected.get()
-        listOf("--title", project.path, "--minimum-detected", "$floor")
+        val scope = requestedClasses.map { " (only `${it.joinToString()}`)" }.getOrElse("")
+        listOf("--title", "${project.path}$scope", "--minimum-detected", "$floor")
     }
     commandLine(
         "python3", "-B", "tools_pub/quality/mutation_report.py",

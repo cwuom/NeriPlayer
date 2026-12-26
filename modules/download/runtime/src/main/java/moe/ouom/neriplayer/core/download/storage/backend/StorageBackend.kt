@@ -736,7 +736,7 @@ internal class SafStorageBackend(
                     ".${safTarget.displayName}.${UUID.randomUUID()}.backup"
                 }
                 val renamedUri = try {
-                    DocumentsContract.renameDocument(context.contentResolver, existingUri, backupName)
+                    SafDocumentRename.rename(context.contentResolver, existingUri, backupName)
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: SecurityException) {
@@ -784,7 +784,7 @@ internal class SafStorageBackend(
     ): SafCommitStep<Uri> {
         val parentUri = safTarget.parent.uri
         val finalUri = try {
-            DocumentsContract.renameDocument(context.contentResolver, temporaryUri, safTarget.displayName)
+            SafDocumentRename.rename(context.contentResolver, temporaryUri, safTarget.displayName)
         } catch (error: CancellationException) {
             rollbackSafReplacement(
                 parentUri = parentUri,
@@ -1010,7 +1010,7 @@ internal class SafStorageBackend(
             }
         }
         val renamedUri = try {
-            DocumentsContract.renameDocument(
+            SafDocumentRename.rename(
                 context.contentResolver,
                 safReference.uri,
                 displayName
@@ -1235,7 +1235,7 @@ internal class SafStorageBackend(
         displayName: String
     ): StorageWriteResult {
         val finalUri = try {
-            DocumentsContract.renameDocument(context.contentResolver, temporaryUri, displayName)
+            SafDocumentRename.rename(context.contentResolver, temporaryUri, displayName)
         } catch (error: CancellationException) {
             cleanupTemporarySafWriteCancellation(temporaryUri, error)
             throw error
@@ -1504,7 +1504,7 @@ internal class SafStorageBackend(
     private fun quarantineBackup(backupUri: Uri, displayName: String) {
         val keepName = ".$displayName.${UUID.randomUUID()}$SAF_UNRESOLVED_BACKUP_SUFFIX"
         val error = try {
-            val renamed = DocumentsContract.renameDocument(context.contentResolver, backupUri, keepName)
+            val renamed = SafDocumentRename.rename(context.contentResolver, backupUri, keepName)
             if (renamed == null) {
                 IllegalStateException("provider rename returned no uri")
             } else {
@@ -1582,7 +1582,7 @@ internal class SafStorageBackend(
 
     private fun restoreBackupAndConfirm(uri: Uri, displayName: String): Throwable? {
         val restoredUri = try {
-            DocumentsContract.renameDocument(context.contentResolver, uri, displayName)
+            SafDocumentRename.rename(context.contentResolver, uri, displayName)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
