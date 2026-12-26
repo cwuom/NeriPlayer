@@ -224,6 +224,25 @@ class BootstrapSettingsStartupReadTest {
     }
 
     @Test
+    fun `local music only turns youtube off without touching its own switch`() {
+        val settings = preferencesOf(SettingsKeys.YOUTUBE_ENABLED to true, SettingsKeys.LOCAL_ONLY_MODE to true)
+
+        assertFalse(settings.toBootstrapSettingsSnapshot().youtubeEnabled)
+        assertEquals(true, settings[SettingsKeys.YOUTUBE_ENABLED])
+    }
+
+    @Test
+    fun `local music only is known at the next start before the settings are read`() {
+        assertFalse(readBootstrapSettingsSnapshotSync(context).localOnlyMode)
+
+        persistBootstrapSettingsSnapshot(context, preferencesOf(SettingsKeys.LOCAL_ONLY_MODE to true).toBootstrapSettingsSnapshot())
+        assertTrue(readBootstrapSettingsSnapshotSync(context).localOnlyMode)
+
+        persistBootstrapSettingsSnapshot(context, preferencesOf().toBootstrapSettingsSnapshot())
+        assertFalse(readBootstrapSettingsSnapshotSync(context).localOnlyMode)
+    }
+
+    @Test
     fun `explicit settings map onto the startup snapshot`() {
         val snapshot = preferencesOf(
             SettingsKeys.BYPASS_PROXY to false,

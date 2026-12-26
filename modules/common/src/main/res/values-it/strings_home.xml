@@ -14,6 +14,8 @@
     <string name="content_region_international">Internazionale</string>
     <string name="settings_youtube_enabled">Attiva YouTube</string>
     <string name="settings_youtube_enabled_desc">Nascondi YouTube e blocca le richieste correlate</string>
+    <string name="settings_local_only_mode">Solo musica locale</string>
+    <string name="settings_local_only_mode_desc">Restano solo Libreria e Impostazioni, con la musica di questo dispositivo. Home, Esplora, YouTube e le schede delle altre piattaforme sono nascoste e i consigli non vengono caricati</string>
     <string name="home_netease_daily_songs">Scelte del giorno</string>
     <string name="home_netease_private_fm">Radio privata</string>
     <string name="home_daily_card_subtitle">%1$d brani per te · Aggiornati ogni giorno alle 6:00</string>

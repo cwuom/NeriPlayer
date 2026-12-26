@@ -14,6 +14,8 @@
     <string name="content_region_international">Internacional</string>
     <string name="settings_youtube_enabled">Ativar YouTube</string>
     <string name="settings_youtube_enabled_desc">Oculta o YouTube e interrompe solicitações relacionadas</string>
+    <string name="settings_local_only_mode">Só música local</string>
+    <string name="settings_local_only_mode_desc">Ficam apenas Biblioteca e Configurações, com a música deste aparelho. Início, Explorar, YouTube e as abas das outras plataformas são ocultados, e as recomendações não são carregadas</string>
     <string name="home_netease_daily_songs">Recomendações do dia</string>
     <string name="home_netease_private_fm">Rádio privada</string>
     <string name="home_daily_card_subtitle">%1$d músicas para você · Atualiza todo dia às 6:00</string>

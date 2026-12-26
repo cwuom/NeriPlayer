@@ -43,7 +43,8 @@ internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
     SettingsCard.HomeSections to { context ->
         SettingsPersonalizationHomeCard(
             internationalEnabled = context.bindings.state.other.internationalizationEnabled,
-            homeStartAvailable = context.homeStart.available,
+            // 只听本地音乐时首页不是因为栏目关光了才隐藏的，不显示那条提示
+            homeStartAvailable = context.homeStart.available || !context.homeStart.exploreAvailable,
             state = context.bindings.state.other.homeCards,
             actions = context.bindings.homeActions,
             mods = rememberHomeModSettings()
@@ -100,6 +101,7 @@ internal val GeneralCards: Map<SettingsCard, SettingsCardContent> = mapOf(
         AutoSettingsSwitchItems(
             context.preferences,
             context.scope,
+            AutoSettingsKeys.LOCAL_ONLY_MODE,
             AutoSettingsKeys.HAPTIC_FEEDBACK_ENABLED,
             AutoSettingsKeys.LOCAL_LIBRARY_AUTO_REFRESH_ENABLED,
             AutoSettingsKeys.ALWAYS_RECORD_LOGS_ENABLED

@@ -152,6 +152,7 @@ fun persistBootstrapSettingsSnapshot(
                     .putString(AutoSettingsSchema.network.proxyEndpoint.key, normalizedSnapshot.proxyEndpoint)
                     .putString(AutoSettingsSchema.network.dohEndpoint.key, normalizedSnapshot.dohEndpoint)
                     .putBoolean(BOOTSTRAP_YOUTUBE_ENABLED_KEY, normalizedSnapshot.youtubeEnabled)
+                    .putBoolean(AutoSettingsSchema.general.localOnlyMode.key, normalizedSnapshot.localOnlyMode)
                     .putBoolean(
                         BOOTSTRAP_PREFER_HIGH_REFRESH_RATE_KEY,
                         normalizedSnapshot.preferHighRefreshRate
@@ -204,7 +205,8 @@ fun Preferences.toBootstrapSettingsSnapshot(): BootstrapSettingsSnapshot {
         bypassProxy = this[SettingsKeys.BYPASS_PROXY] ?: true,
         proxyEndpoint = valueOf(AutoSettingsSchema.network.proxyEndpoint),
         dohEndpoint = valueOf(AutoSettingsSchema.network.dohEndpoint),
-        youtubeEnabled = this[SettingsKeys.YOUTUBE_ENABLED] ?: true,
+        youtubeEnabled = (this[SettingsKeys.YOUTUBE_ENABLED] ?: true) && this[SettingsKeys.LOCAL_ONLY_MODE] != true,
+        localOnlyMode = this[SettingsKeys.LOCAL_ONLY_MODE] == true,
         preferHighRefreshRate = valueOf(AutoSettingsSchema.general.preferHighRefreshRate),
         downloadDirectoryUri = this[SettingsKeys.DOWNLOAD_DIRECTORY_URI],
         downloadDirectoryLabel = this[SettingsKeys.DOWNLOAD_DIRECTORY_LABEL],
@@ -261,6 +263,7 @@ private fun readCachedBootstrapSettingsSnapshot(context: Context): BootstrapSett
         proxyEndpoint = prefs.getString(AutoSettingsSchema.network.proxyEndpoint.key, "").orEmpty(),
         dohEndpoint = prefs.getString(AutoSettingsSchema.network.dohEndpoint.key, "").orEmpty(),
         youtubeEnabled = prefs.getBoolean(BOOTSTRAP_YOUTUBE_ENABLED_KEY, true),
+        localOnlyMode = prefs.getBoolean(AutoSettingsSchema.general.localOnlyMode.key, false),
         preferHighRefreshRate = prefs.getBoolean(
             BOOTSTRAP_PREFER_HIGH_REFRESH_RATE_KEY,
             BootstrapSettingsSnapshot().preferHighRefreshRate

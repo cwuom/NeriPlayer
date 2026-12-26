@@ -12,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,6 +53,9 @@ class MainTabPageRetentionComposeTest {
     private var quiet = true
     private lateinit var transition: MainTabLayerTransitionState
     private val probes = mutableMapOf<String, PageProbe>()
+    private var source by mutableStateOf("youtube")
+    private var tabTakenAway by mutableStateOf(false)
+    private val searches = mutableListOf<String>()
 
     @Test
     fun `a kept page survives a switch without being rebuilt or recomposed`() {
@@ -153,6 +158,48 @@ class MainTabPageRetentionComposeTest {
         reportLowMemory(false)
         idleFor(35_000L)
         assertEquals(2, probe(EXPLORE).instances)
+    }
+
+    @Test
+    fun `a hidden page stops searching by itself once its tab is taken away`() {
+        composeRule.setContent {
+            transition = rememberMainTabLayerTransitionState(HOME)
+            val exploreOffline = tabTakenAway
+            MainTabLayerHost(
+                selectedRoute = selected,
+                transitionState = transition,
+                modifier = Modifier.fillMaxSize(),
+                retention = MainTabRetention(keepsHiddenPages = true),
+                isQuiet = { false }
+            ) { route -> if (route == EXPLORE) SearchingPage(offline = exploreOffline) }
+        }
+        switchTo(EXPLORE)
+        switchTo(HOME)
+        idleFor(1_000L)
+        composeRule.runOnIdle { source = "bilibili" }
+        idleFor(1_000L)
+        assertEquals("留在后面的页面还会自己搜索", listOf("youtube", "bilibili"), searches)
+
+        composeRule.runOnIdle {
+            source = "netease"
+            tabTakenAway = true
+        }
+        idleFor(1_000L)
+        assertEquals(listOf("youtube", "bilibili"), searches)
+
+        composeRule.runOnIdle { tabTakenAway = false }
+        idleFor(1_000L)
+        assertEquals("标签回来后接着搜", listOf("youtube", "bilibili", "netease"), searches)
+    }
+
+    /** 和探索页一样：断网时整页换掉，换了来源会等一下再搜 */
+    @Composable
+    private fun SearchingPage(offline: Boolean) {
+        if (offline) return
+        LaunchedEffect(source) {
+            delay(300L)
+            searches += source
+        }
     }
 
     private fun reportLowMemory(low: Boolean) {

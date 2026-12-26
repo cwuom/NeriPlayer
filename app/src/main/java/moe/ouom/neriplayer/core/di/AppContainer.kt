@@ -49,6 +49,7 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -275,6 +276,11 @@ internal suspend fun persistStartupSettingsSnapshots(context: Context, preferenc
     synchronizeBootstrapSettingsSnapshot(context)
     persistPlaybackPreferenceSnapshot(context, preferences.toPlaybackPreferenceSnapshot())
     synchronizeStartDestinationSnapshot(context)
+}
+
+/** 启动缓存可能是上次没来得及更新的旧值，联网前再看一眼保存的设置 */
+internal suspend fun warmIfStillEnabled(savedEnabled: Flow<Boolean>, warmBootstrapAsync: () -> Unit) {
+    if (savedEnabled.first()) warmBootstrapAsync()
 }
 
 /**
@@ -959,9 +965,7 @@ object AppContainer {
 
     internal fun warmYouTubePlaybackOnAppStart(
         backgroundWarmupAllowed: () -> Boolean = { !InstrumentationTestRuntime.isActive },
-        loadWarmBootstrap: () -> (() -> Unit) = {
-            youtubeMusicPlaybackRepository::warmBootstrapAsync
-        }
+        loadWarmBootstrap: () -> (() -> Unit) = { ::warmYouTubePlaybackIfSettingAllows }
     ) {
         if (!YouTubeFeatureGate.isEnabled()) {
             return
@@ -971,6 +975,14 @@ object AppContainer {
             backgroundWarmupAllowed = backgroundWarmupAllowed(),
             warmBootstrapAsync = { loadWarmBootstrap().invoke() }
         )
+    }
+
+    private fun warmYouTubePlaybackIfSettingAllows() {
+        scope.launch {
+            warmIfStillEnabled(settingsRepo.youtubeEnabledFlow.resubscribeOnFailure("youtubeWarmUp")) {
+                youtubeMusicPlaybackRepository.warmBootstrapAsync()
+            }
+        }
     }
 
     private fun cancelYouTubeCalls() {

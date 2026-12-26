@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.tab.home.InternationalHomeKind
 import moe.ouom.neriplayer.ui.screen.tab.home.labelRes
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
@@ -39,8 +40,16 @@ internal fun isSettingsHomeStartAvailable(
 
 internal fun effectiveSettingsStartDestination(
     configured: String,
-    homeAvailable: Boolean
-): String = if (!homeAvailable && configured == "home") "explore" else configured
+    homeAvailable: Boolean,
+    exploreAvailable: Boolean = true
+): String {
+    val fallback = if (exploreAvailable) "explore" else "library"
+    return when (configured) {
+        "home" -> if (homeAvailable) configured else fallback
+        "explore" -> fallback
+        else -> configured
+    }
+}
 
 private val settingsStartDestinationLabels = mapOf(
     "explore" to AppR.string.nav_explore,
@@ -54,8 +63,45 @@ internal fun settingsStartDestinationLabelRes(destination: String): Int =
 internal data class SettingsHomeStartPresentation(
     val available: Boolean,
     val destination: String,
-    val destinationLabel: String
+    val destinationLabel: String,
+    val exploreAvailable: Boolean = true
 )
+
+/** 首页还有没有自带的内容可看；全关了时返回 null，要再问模组。收起首页以后不必问，那一问可能会联网 */
+internal fun AppHomeCardsSettingsState.homeStartAvailability(
+    localOnly: Boolean,
+    international: Boolean,
+    hasRecentUsage: Boolean
+): Boolean? {
+    if (localOnly) return false
+    val available = isSettingsHomeStartAvailable(
+        showHomeTrendingCard,
+        showHomeRadarCard,
+        showHomeRecommendedCard,
+        showHomeContinueCard,
+        hasRecentUsage,
+        showHomeBilibiliCard,
+        showPodcast = showHomePodcastCard,
+        internationalLayout = internationalLayout.takeIf { international }
+    )
+    return if (available) true else null
+}
+
+internal fun settingsHomeStartPresentation(
+    resources: Resources,
+    configuredDestination: String,
+    homeAvailable: Boolean,
+    localOnly: Boolean
+): SettingsHomeStartPresentation {
+    val exploreAvailable = !localOnly
+    val destination = effectiveSettingsStartDestination(configuredDestination, homeAvailable, exploreAvailable)
+    return SettingsHomeStartPresentation(
+        available = homeAvailable,
+        destination = destination,
+        destinationLabel = resources.getString(settingsStartDestinationLabelRes(destination)),
+        exploreAvailable = exploreAvailable
+    )
+}
 
 @Composable
 internal fun rememberSettingsHomeStartPresentation(
@@ -65,20 +111,8 @@ internal fun rememberSettingsHomeStartPresentation(
     international: Boolean,
     hasRecentUsage: Boolean
 ): SettingsHomeStartPresentation {
-    val available = isSettingsHomeStartAvailable(
-        cards.showHomeTrendingCard,
-        cards.showHomeRadarCard,
-        cards.showHomeRecommendedCard,
-        cards.showHomeContinueCard,
-        hasRecentUsage,
-        cards.showHomeBilibiliCard,
-        showPodcast = cards.showHomePodcastCard,
-        internationalLayout = cards.internationalLayout.takeIf { international }
-    ) || rememberHomeHeldByMods() == true
-    val destination = effectiveSettingsStartDestination(configuredDestination, available)
-    return SettingsHomeStartPresentation(
-        available = available,
-        destination = destination,
-        destinationLabel = resources.getString(settingsStartDestinationLabelRes(destination))
-    )
+    val localOnly = rememberLocalOnlySetting()
+    val available = cards.homeStartAvailability(localOnly, international, hasRecentUsage)
+        ?: (rememberHomeHeldByMods() == true)
+    return settingsHomeStartPresentation(resources, configuredDestination, available, localOnly)
 }

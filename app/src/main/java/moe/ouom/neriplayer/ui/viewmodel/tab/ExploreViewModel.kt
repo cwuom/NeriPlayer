@@ -41,6 +41,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import kotlinx.coroutines.launch
@@ -414,7 +416,8 @@ class ExploreViewModel @JvmOverloads constructor(
     application: Application,
     neteaseCookieRepository: () -> NeteaseCookieRepository = { AppContainer.neteaseCookieRepo },
     youtubeEnabledFlow: () -> Flow<Boolean> = { AppContainer.settingsRepo.youtubeEnabledFlow },
-    private val highQualityClient: () -> NeteaseClient = { neteaseClient }
+    private val highQualityClient: () -> NeteaseClient = { neteaseClient },
+    localOnlyModeFlow: () -> Flow<Boolean> = { AppContainer.settingsRepo.localOnlyModeFlow }
 ) : AndroidViewModel(application) {
     private val baseApplication = application
     private val app: Context get() = LanguageManager.applyLanguage(baseApplication)
@@ -429,6 +432,7 @@ class ExploreViewModel @JvmOverloads constructor(
     private var highQualityLoadCookies: Map<String, String>? = null
     private var searchJob: Job? = null
     private var searchMoreJob: Job? = null
+    private var highQualityInterrupted = false
     private val modSearchWords = ModSearchWords { source, query -> AppContainer.mods.lists.query(source, query) }
     private var ytMusicPlaylistsJob: Job? = null
     private var ytMusicPlaylistsPending = false
@@ -455,16 +459,19 @@ class ExploreViewModel @JvmOverloads constructor(
             }
         }
         viewModelScope.launch {
-            neteaseRepo.cookieFlow.drop(1).collect {
+            neteaseRepo.cookieFlow.drop(1).collectLatest {
                 if (_uiState.value.selectedSearchSource != SearchSource.NETEASE) {
                     highQualityLoadJob?.cancel()
                     _uiState.value = _uiState.value.copy(playlists = emptyList(), loading = false)
-                    return@collect
+                    return@collectLatest
                 }
+                // 只听本地音乐时没有探索页，等它回来再取
+                localOnlyModeFlow().first { localOnly -> !localOnly }
                 NPLogger.d(TAG, "cookieFlow updated, reload high quality playlists tag=${_uiState.value.selectedTag}")
                 loadHighQuality()
             }
         }
+        viewModelScope.launch { localOnlyModeFlow().collect(::onLocalOnlyChanged) }
         viewModelScope.launch {
             youtubeEnabledFlow().collect { enabled ->
                 youtubeEnabled = enabled
@@ -472,6 +479,19 @@ class ExploreViewModel @JvmOverloads constructor(
                     disableYouTubeSource()
                 }
             }
+        }
+    }
+
+    /** 探索页收起时停下正在进行的请求，被打断的歌单等它回来再取 */
+    private fun onLocalOnlyChanged(localOnly: Boolean) {
+        if (localOnly) {
+            highQualityInterrupted = _uiState.value.loading
+            highQualityLoadJob?.cancel()
+            _uiState.value = _uiState.value.copy(loading = false)
+            if (searchJob?.isActive == true || searchMoreJob?.isActive == true) clearSearch()
+        } else if (highQualityInterrupted) {
+            highQualityInterrupted = false
+            loadHighQuality()
         }
     }
 
