@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.sync.identity.identity
 import moe.ouom.neriplayer.data.sync.merge.dataset.SyncDatasetMerger
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
 import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
@@ -30,7 +31,7 @@ import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSink
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import moe.ouom.neriplayer.data.sync.runtime.dataset.readForTest
 
-internal enum class Action { ADD, REMOVE, CLEAR, REORDER, REORDER_PLAYLISTS, RENAME, DELETE_PLAYLIST, SYNC, SYNC_AFTER_LOST_RACE, SYNC_INTERRUPTED }
+internal enum class Action { ADD, REMOVE, CLEAR, REORDER, REORDER_PLAYLISTS, RENAME, DELETE_PLAYLIST, SYNC, SYNC_AFTER_LOST_RACE, SYNC_INTERRUPTED, EDIT_SONG, RESET_SONG }
 
 /** 一步操作只带编号，设备上没有对应内容时什么也不做，所以删掉任意几步后剩下的仍能重放 */
 internal data class Step(val device: Int, val action: Action, val playlist: Int, val song: Int) {
@@ -67,6 +68,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     private val removed = HashSet<SyncCausalToken>()
     private val playlistDeletedAt = HashMap<Long, Long>()
     private val playlistEditedAt = HashMap<Long, Long>()
+    private var titles = 0
+    private val replacedTitles = HashSet<String>()
 
     private data class Addition(val playlist: Long, val song: Long, val at: Long)
 
@@ -93,6 +96,10 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
         }.keys
     }
 
+    /** 看着某个歌名把它改掉或去掉之后，那个歌名不能再回来 */
+    fun returnedTitles(library: List<SyncPlaylist>): Set<String> =
+        library.flatMap(SyncPlaylist::songs).mapNotNull(SyncSong::customName).toSet() intersect replacedTitles
+
     private fun present(library: List<SyncPlaylist>): Map<SyncCausalToken, Pair<Long, Long>> = buildMap {
         for (playlist in library) for (song in playlist.songs) song.syncMembershipTokens.forEach { put(it, playlist.id to song.id) }
     }
@@ -110,6 +117,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     }
 
     inner class Device(private val id: String) {
+        /** 还没更新的设备不会记下歌曲信息，也就不按记录判断 */
+        var outdated = false
         private var data = SyncData(deviceId = id, lastModified = 0L)
         private var mutations = 0L
         private var tokens = 0L
@@ -131,6 +140,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
                 Action.SYNC -> sync(target(step))
                 Action.SYNC_AFTER_LOST_RACE -> syncAfterLosingTo(devices[(devices.indexOf(this) + 1) % devices.size], target(step))
                 Action.SYNC_INTERRUPTED -> syncWhileEditing(target(step)) { add(step.playlist, step.song) }
+                Action.EDIT_SONG -> editSong(step.playlist, step.song, "title ${++titles}")
+                Action.RESET_SONG -> editSong(step.playlist, step.song, null)
             }
         }
 
@@ -169,6 +180,13 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             val at = tick()
             val songs = (existing.songs.drop(1) + existing.songs.take(1)).mapIndexed { index, song -> song.copy(addedAt = at - index) }
             replace(existing.copy(songs = songs, modifiedAt = at))
+        }
+
+        private fun editSong(playlist: Int, song: Int, title: String?) {
+            val before = active(playlist)?.songs?.firstOrNull { it.id == songId(song) } ?: return
+            if (before.customName == title) return
+            before.customName?.let { replacedTitles += it }
+            edit(playlist) { it.copy(songs = it.songs.map { song -> if (song == before) song.copy(customName = title) else song }) }
         }
 
         private fun edit(playlist: Int, change: (SyncPlaylist) -> SyncPlaylist) {
@@ -238,7 +256,11 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             if (!merger.changed(current, merged.publication, requiresMigration = false)) return
             val published = merged.publication.readForTest()
             remote.replace(published)
-            baseline.afterPublication(data.playlists, published.playlists)?.let { state.checkpoint = it }
+            baseline.afterPublication(data.playlists, published.playlists, SyncSongDetails::confirm)?.let { save(it, state) }
+        }
+
+        private fun save(checkpoint: String, state: TargetState) {
+            state.checkpoint = if (outdated) checkpoint.replace(SONG_DETAILS, "") else checkpoint
         }
 
         /** 远端已经写好，但落地前用户又改了歌单，这台设备下次要从旧检查点重新合并 */
@@ -280,7 +302,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             override fun saveRemoteVersion(version: Int) { state.knownVersion = version }
             override fun saveSyncTime(timestamp: Long) { state.lastSync = timestamp }
             override fun playlistCheckpoint() = state.checkpoint
-            override fun savePlaylistCheckpoint(checkpoint: String) { state.checkpoint = checkpoint }
+            override fun savePlaylistCheckpoint(checkpoint: String) = save(checkpoint, state)
             override fun saveCompletedSyncTime(timestamp: Long) = true
             override fun scheduleFollowUp() = Unit
             override fun onFailure(error: Throwable) = throw error
@@ -329,6 +351,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
 
     companion object {
         private const val SETTLE_ROUNDS = 4
+        private val SONG_DETAILS = Regex(""","details":\{[^}]*\}""")
         fun playlistId(index: Int) = 100L + index
         fun songId(index: Int) = 1L + index
     }

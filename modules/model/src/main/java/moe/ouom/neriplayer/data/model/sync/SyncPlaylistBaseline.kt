@@ -7,7 +7,13 @@ import kotlinx.serialization.json.Json
 /** 歌曲和排序也会改动歌单时间，只有名称本身的变化才能解决待定改名 */
 class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: String? = null) {
     @Serializable
-    private data class Snapshot(val local: String, val remote: String? = null, val members: String? = null)
+    private data class Snapshot(
+        val local: String,
+        val remote: String? = null,
+        val members: String? = null,
+        // 改过信息的歌先后是什么样子；还没为这个歌单记过时为 null，旧版检查点里也没有
+        val details: Map<String, List<String>>? = null
+    )
 
     private val snapshots = checkpoint?.let {
         try {
@@ -26,16 +32,28 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
             (digest.fingerprint(remote.name) != (previous.remote ?: previous.local))
     }
 
-    // 上传期间本地可能再次改名，只确认两边已经一致的名称，成员仍要等本地应用成功
-    fun afterPublication(local: List<SyncPlaylist>, published: List<SyncPlaylist>): String? {
+    /** 上次同步后各首歌的信息，由 [capture] 和 [afterPublication] 的 details 给出 */
+    fun songDetails(playlistId: Long): Map<String, List<String>>? = snapshots?.get(playlistId)?.details
+
+    /** 上传期间本地可能再次改动，只确认两边已经一致的名称和歌曲信息，成员仍要等本地应用成功 */
+    fun afterPublication(
+        local: List<SyncPlaylist>,
+        published: List<SyncPlaylist>,
+        details: (known: Map<String, List<String>>?, local: List<SyncSong>, published: List<SyncSong>) -> Map<String, List<String>>
+    ): String? {
         val originals = local.associateBy { it.id }
         val next = snapshots.orEmpty().toMutableMap()
         val digest = MessageDigest.getInstance("SHA-256")
         for (playlist in published) {
             val original = originals[playlist.id] ?: continue
-            if (playlist.isDeleted || original.isDeleted || playlist.name != original.name) continue
-            val name = digest.fingerprint(playlist.name)
-            next[playlist.id] = Snapshot(name, members = next[playlist.id]?.members)
+            if (playlist.isDeleted || original.isDeleted) continue
+            val previous = next[playlist.id]
+            val confirmed = if (playlist.name == original.name) {
+                Snapshot(digest.fingerprint(playlist.name), members = previous?.members)
+            } else {
+                previous ?: continue
+            }
+            next[playlist.id] = confirmed.copy(details = details(previous?.details, original.songs, playlist.songs))
         }
         return if (next == snapshots.orEmpty()) null else Json.encodeToString(next)
     }
@@ -50,14 +68,25 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
     val playlistOrder: List<Long>? get() = snapshots?.keys?.toList()
 
     companion object {
-        fun capture(playlists: List<SyncPlaylist>, result: SyncResult): String {
+        private const val SHORT_DIGEST_LENGTH = 12
+
+        /** 每首歌的信息都要记，只留够区分的一段；桌面端用同样的长度 */
+        fun shortDigest(text: String): String =
+            MessageDigest.getInstance("SHA-256").fingerprint(text).take(SHORT_DIGEST_LENGTH)
+
+        fun capture(
+            playlists: List<SyncPlaylist>,
+            result: SyncResult,
+            details: (SyncPlaylist) -> Map<String, List<String>>? = { null }
+        ): String {
             val pending = result.pendingRenames.associate { it.playlistId to it.remotePlaylistName }
             val digest = MessageDigest.getInstance("SHA-256")
             val snapshots = playlists.asSequence().filterNot { it.isDeleted }.associate {
                 it.id to Snapshot(
                     digest.fingerprint(it.name),
                     pending[it.id]?.let { name -> digest.fingerprint(name) },
-                    digest.members(it)
+                    digest.members(it),
+                    details(it)
                 )
             }
             return Json.encodeToString(snapshots)

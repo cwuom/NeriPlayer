@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.model.sync.SyncUploadResolution
 import moe.ouom.neriplayer.data.sync.SyncCoordinator
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.retry.LocalSyncMutationConflictException
 import moe.ouom.neriplayer.data.sync.retry.SyncUploadRetryExecutor
@@ -37,7 +38,8 @@ class SyncSession(
         fun recordPublication(local: SyncDataset, resolution: SyncUploadResolution<SyncDatasetMergeResult, *>) {
             if (!resolution.uploadPerformed) return
             val published = resolution.merged.publication.data.playlists
-            SyncPlaylistBaseline(checkpoint = playlists).afterPublication(local.data.playlists, published)
+            SyncPlaylistBaseline(checkpoint = playlists)
+                .afterPublication(local.data.playlists, published, SyncSongDetails::confirm)
                 ?.let(backend::savePlaylistCheckpoint)
         }
     }

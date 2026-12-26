@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.sync.identity.identity
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.sync.merge.song.SyncPlaylistSongMergePolicy
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails
 import moe.ouom.neriplayer.data.model.sync.SyncConflict
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
@@ -34,7 +35,8 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val b
             ?: host.systemPlaylist(remote.id, remote.name)
         val resolvedPlaylistId = systemDescriptor?.id ?: local.id
         val name = names.resolve(local, remote, systemDescriptor?.currentName, lastSyncTime)
-        val songMergeResult = mergeMembers(local, remote, resolvedPlaylistId, lastSyncTime, clearRecorded)
+        val (own, other) = SyncSongDetails.agree(local, remote, baseline.songDetails(local.id))
+        val songMergeResult = mergeMembers(own, other, resolvedPlaylistId, lastSyncTime, clearRecorded)
         val mergedSongs = SyncPlaylistDeletionPolicy.applyDeletions(
             playlistId = resolvedPlaylistId,
             songs = songMergeResult.songs,
@@ -54,7 +56,8 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val b
             conflict = name.conflict,
             songsAdded = identityChanges.added,
             songsRemoved = identityChanges.removed,
-            isUpdated = name.isUpdated || songMergeResult.isUpdated || mergedSongs.size != songMergeResult.songs.size
+            isUpdated = name.isUpdated || own !== local || other !== remote || songMergeResult.isUpdated ||
+                mergedSongs.size != songMergeResult.songs.size
         )
     }
 

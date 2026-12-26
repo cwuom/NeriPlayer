@@ -23,13 +23,20 @@ class SyncRandomDevicesTest {
         verify(listOf(Action.ADD, Action.ADD, Action.REMOVE, Action.SYNC, Action.SYNC_AFTER_LOST_RACE, Action.SYNC_INTERRUPTED))
 
     @Test
-    fun `deleted and renamed playlists do not disturb the rest of the library`() = verify(Action.entries)
+    fun `deleted and renamed playlists do not disturb the rest of the library`() = verify(PLAYLIST_ACTIONS)
 
     // 已知的缺口：两台设备同时改了同一个歌单（歌曲先后、名字）、修改时间又被拖动歌单刷成一样时，
     // 固定的同步先后会让改动在两个目标之间来回换，不丢歌，这里的种子没有碰到
     @Test
     fun `two sync targets on the same devices settle on one library`() =
-        verify(Action.entries, targets = 2)
+        verify(PLAYLIST_ACTIONS, targets = 2)
+
+    @Test
+    fun `song edits reach every device and replaced titles stay replaced`() =
+        verify(listOf(Action.ADD, Action.ADD, Action.EDIT_SONG, Action.EDIT_SONG, Action.RESET_SONG, Action.REORDER, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC))
+
+    @Test
+    fun `song edits survive lost races and interruptions among all other edits`() = verify(Action.entries)
 
     private fun verify(actions: List<Action>, targets: Int = 1) = runTest(timeout = 5.minutes) {
         repeat(SCENARIOS) { seed ->
@@ -62,16 +69,18 @@ class SyncRandomDevicesTest {
         val visible = library.filterNot(SyncPlaylist::isDeleted).map(SyncPlaylist::id).toSet()
         val expected = simulation.expectedPlaylists()
         if (visible != expected) return "playlists are $visible instead of $expected"
+        val titles = simulation.returnedTitles(library)
+        if (titles.isNotEmpty()) return "replaced titles came back: $titles"
         val returned = simulation.returnedSongs(library)
         if (returned.isNotEmpty()) return "removed songs came back: $returned"
         val missing = simulation.missingSongs(library)
         return if (missing.isEmpty()) null else "songs disappeared: $missing"
     }
 
-    /** 歌单的先后和里面的歌；两台设备同时改名时各自保留名称等用户决定，所以不比较名称 */
-    private fun shown(library: List<SyncPlaylist>): List<Pair<Long, List<Pair<Long, List<SyncCausalToken>>>>> =
+    /** 歌单的先后、里面的歌和歌名；两台设备同时改名时各自保留名称等用户决定，所以不比较名称 */
+    private fun shown(library: List<SyncPlaylist>): List<Pair<Long, List<Triple<Long, List<SyncCausalToken>, String?>>>> =
         library.filterNot(SyncPlaylist::isDeleted).map { playlist ->
-            playlist.id to playlist.songs.map { it.id to it.syncMembershipTokens }
+            playlist.id to playlist.songs.map { Triple(it.id, it.syncMembershipTokens, it.customName) }
         }
 
     @Test
@@ -83,6 +92,7 @@ class SyncRandomDevicesTest {
     }
 
     private companion object {
+        val PLAYLIST_ACTIONS = Action.entries - setOf(Action.EDIT_SONG, Action.RESET_SONG)
         const val SCENARIOS = 120
         const val STEPS = 40
     }

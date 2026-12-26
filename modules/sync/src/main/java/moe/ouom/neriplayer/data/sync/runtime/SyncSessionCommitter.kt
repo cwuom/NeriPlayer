@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.sync.runtime
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDatasetMergeResult
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.model.sync.SyncUploadResolution
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails
 
 internal class SyncSessionCommitter(
     private val local: SyncLocalDataStore,
@@ -22,7 +23,12 @@ internal class SyncSessionCommitter(
                 firstSync || resolution.remoteChangedDuringSync,
                 mutationVersion
             ) {
-                backend.savePlaylistCheckpoint(SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult))
+                val previous = SyncPlaylistBaseline(checkpoint = backend.playlistCheckpoint())
+                backend.savePlaylistCheckpoint(
+                    SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult) {
+                        SyncSongDetails.record(it.songs, previous.songDetails(it.id))
+                    }
+                )
             }
         } else {
             false
