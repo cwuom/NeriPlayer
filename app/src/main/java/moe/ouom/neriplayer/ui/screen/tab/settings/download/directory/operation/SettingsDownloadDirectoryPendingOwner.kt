@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.ui.i18n.describeFailure
 
 internal interface DownloadDirectoryPendingGateway {
     fun releaseTargetGrant(uri: String?)
+    fun isConfiguredDirectory(uri: String?): Boolean
     suspend fun enqueueMigration(change: PendingDownloadDirectoryChange): String
 }
 
@@ -24,6 +25,9 @@ internal class AndroidDownloadDirectoryPendingGateway(private val context: Conte
     override fun releaseTargetGrant(uri: String?) {
         ManagedDownloadStorage.releasePersistedDirectoryPermission(context, uri)
     }
+
+    override fun isConfiguredDirectory(uri: String?): Boolean =
+        uri != null && ManagedDownloadStorage.isConfiguredDirectoryUri(uri)
 
     override suspend fun enqueueMigration(change: PendingDownloadDirectoryChange): String =
         ManagedDownloadMigrationWorker.enqueueOrGetActiveWorkId(
@@ -81,6 +85,10 @@ internal class DownloadDirectoryPendingOwner(
             NPLogger.w("DownloadDirectory", "Switch download directory without migration failed", error)
             actions.showPreparationError(error)
         } finally {
+            // 被拒绝或等到一半离开时目录没有换成，新目录的授权也就没人用了
+            if (shouldReleaseCancelledTargetGrant(change) && !gateway.isConfiguredDirectory(change.targetUri)) {
+                gateway.releaseTargetGrant(change.targetUri)
+            }
             isPreparingState.value = false
             preparationJobState.value = null
         }

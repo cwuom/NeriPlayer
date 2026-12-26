@@ -47,6 +47,31 @@ class SettingsDownloadDirectoryApplyOwnerTest {
     }
 
     @Test
+    fun `a folder that cannot be changed yet is reported as busy and leaves no trace`() = runTest {
+        val refused = Fixture(backgroundScope).apply { gateway.configurable = false }
+
+        val failure = runCatching { refused.owner.apply("content://new", "New", "content://old", true) }
+            .exceptionOrNull()
+
+        assertTrue(failure is ManagedLibraryProcessingBusyException)
+        assertEquals(listOf("lease", "configure:content://new:New", "complete:operation"), refused.gateway.events)
+        assertTrue(refused.permissionLost.value)
+    }
+
+    @Test
+    fun `an error while changing the folder is passed on and leaves no trace`() = runTest {
+        listOf(IllegalStateException("broken"), CancellationException("left the page")).forEach { error ->
+            val fixture = Fixture(backgroundScope).apply { gateway.configureError = error }
+
+            val failure = runCatching { fixture.owner.apply("content://new", "New", "content://old", true) }
+                .exceptionOrNull()
+
+            assertEquals(error.message, failure?.message)
+            assertEquals(listOf("lease", "configure:content://new:New", "complete:operation"), fixture.gateway.events)
+        }
+    }
+
+    @Test
     fun `published custom directory releases the previous grant before completing its lease`() = runTest {
         val fixture = Fixture(backgroundScope)
 
@@ -270,6 +295,8 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         val events = mutableListOf<String>()
         var operationId: String? = "operation"
         var outcome: ManagedLibraryRefreshOutcome = ManagedLibraryRefreshOutcome.Published(null, 1)
+        var configurable = true
+        var configureError: Exception? = null
         var refreshError: Exception? = null
         var refreshDelayMs = 0L
         var completeDelayMs = 0L
@@ -284,8 +311,10 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         override fun currentBusyReason(): ManagedLibraryProcessingReason? =
             ManagedLibraryProcessingReason.DIRECTORY_CHANGE
 
-        override fun configure(uri: String?, label: String?) {
+        override suspend fun configure(uri: String?, label: String?): Boolean {
             events += "configure:$uri:$label"
+            configureError?.let { throw it }
+            return configurable
         }
 
         override fun refresh(

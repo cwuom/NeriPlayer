@@ -87,6 +87,22 @@ class SettingsDownloadDirectoryPendingOwnerTest {
     }
 
     @Test
+    fun `a switch that did not happen gives the new grant back`() = runTest {
+        listOf(IllegalStateException("busy"), CancellationException("left the page")).forEach { error ->
+            val fixture = Fixture(this).apply {
+                gateway.configured = false
+                actions.applyError = error
+            }
+
+            fixture.owner.skip(fixture.change)
+            advanceUntilIdle()
+
+            assertEquals("release:content://new", fixture.events.last())
+            assertFalse(fixture.preparing.value)
+        }
+    }
+
+    @Test
     fun `confirm starts migration and records the durable work id`() = runTest {
         val fixture = Fixture(this)
 
@@ -140,10 +156,13 @@ class SettingsDownloadDirectoryPendingOwnerTest {
     private class FakeGateway(private val events: MutableList<String>) :
         DownloadDirectoryPendingGateway {
         var enqueueError: Exception? = null
+        var configured = true
 
         override fun releaseTargetGrant(uri: String?) {
             events += "release:$uri"
         }
+
+        override fun isConfiguredDirectory(uri: String?): Boolean = configured
 
         override suspend fun enqueueMigration(change: PendingDownloadDirectoryChange): String {
             events += "enqueue"

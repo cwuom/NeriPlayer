@@ -374,6 +374,7 @@ internal class DownloadArtifactRecovery(
                                 val candidate = candidates.getOrNull(nextCandidateIndex.getAndIncrement())
                                     ?: return@async
                                 if (
+                                    ManagedDownloadDirectoryMutationFence.isChangeRequested() ||
                                     !admission.isDownloadAdmissionTicketCurrent(
                                         appContext,
                                         admissionTicket
