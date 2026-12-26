@@ -7,8 +7,9 @@ val pitest = configurations.create("pitest") {
     isCanBeConsumed = false
     isCanBeResolved = true
 }
+val libraries = extensions.getByType<VersionCatalogsExtension>().named("libs")
 dependencies {
-    pitest(the<VersionCatalogsExtension>().named("libs").findLibrary("pitest-command-line").get())
+    pitest(libraries.findLibrary("pitest-command-line").get())
 }
 
 val unitTests = providers.provider { tasks.named<Test>("testDebugUnitTest").get() }
