@@ -72,10 +72,9 @@ struct ModPartView: View {
     /// 几首一列地横着排，露出下一列的一点边，看得出还能往旁边滑
     private func songShelf(_ part: ModPart.Songs) -> some View {
         let count = part.songs.count, rows = Int(part.rows), side = width < 520 ? width * 0.88 : width / (width / 340).rounded(.down) * 0.96
-        return Rail(spacing: 16) {
-            ForEach(Array(stride(from: 0, to: count, by: rows)), id: \.self) { start in
-                VStack(spacing: 12) { ForEach(start..<min(start + rows, count), id: \.self) { song(part, $0) } }.frame(width: side)
-            }
+        return Rail(stride(from: 0, to: count, by: rows), id: \.self, spacing: 16) { start in
+            VStack(spacing: 12) { ForEach(start..<min(start + rows, count), id: \.self) { song(part, $0) } }.frame(width: side)
+        } tail: {
             if part.more != .none { footer(part.key, part.more, after: count).frame(width: 120, height: 72) }
         }
         .padding(.top, slot.gap)
@@ -108,11 +107,10 @@ struct ModPartView: View {
             if hasFooter(part.more) { footer(part.key, part.more, after: part.items.count) }
         } else {
             let side = ModCoverCard.width(part.shape), items = part.items, rows = max(1, Int(part.rows))
-            Rail {
-                // 写了几行时上下叠着排
-                ForEach(Array(stride(from: 0, to: items.count, by: rows)), id: \.self) { start in
-                    VStack(spacing: 14) { ForEach(items[start..<min(start + rows, items.count)], id: \.key) { card($0, part.shape, side) } }
-                }
+            // 写了几行时上下叠着排
+            Rail(stride(from: 0, to: items.count, by: rows), id: \.self, words: { items[$0..<min($0 + rows, items.count)].reduce(0) { $0 + cardWords($1.title, $1.count > 0 ? "1" : $1.detail) } }) { start in
+                VStack(spacing: 14) { ForEach(items[start..<min(start + rows, items.count)], id: \.key) { card($0, part.shape, side) } }
+            } tail: {
                 if part.more != .none { footer(part.key, part.more, after: part.items.count).frame(width: side, height: side / ModCoverCard.ratio(part.shape)) }
             }
             .padding(.top, slot.gap)

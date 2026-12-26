@@ -28,10 +28,18 @@ nonisolated final class Backdrop: Sendable, Equatable {
 
     private init(pixels: [SIMD3<Float>], palette: CoverPalette, accent: Color?) {
         (self.palette, self.accent) = (palette, accent)
-        var soft = pixels
-        for _ in 0..<3 { soft = Self.boxBlur(soft, radius: 8) }
-        base = Self.image(soft.map { Self.tone(Self.saturate($0, by: 1.35)) })
+        base = Self.blur(pixels, vividness: 1.35)
     }
+
+    private static func blur(_ pixels: [SIMD3<Float>], vividness: Float) -> CGImage {
+        var soft = pixels
+        for _ in 0..<3 { soft = boxBlur(soft, radius: 8) }
+        return image(soft.map { tone(saturate($0, by: vividness)) })
+    }
+
+    /// 卡片用的底图。一屏里有好几张，颜色比播放页收着些
+    @concurrent
+    static func card(from image: CGImage) async -> CGImage? { sample(image).map { blur($0.map { saturate($0, by: 1.35) }, vividness: 1.05) } }
 
     static func == (left: Backdrop, right: Backdrop) -> Bool { left === right }
 

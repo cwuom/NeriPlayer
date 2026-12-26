@@ -53,13 +53,15 @@ class LoginArchive internal constructor(
     suspend fun restore(text: String) = guarded {
         val saved = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
             .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
-        for (key in KEYS) {
-            val secret = saved.secrets[key] ?: continue
-            vault.write(key, if (key == MusicCore.KEY_SERVERS) withSavedServers(secret) else secret)
-            library.setValue(profileKey(key), saved.profiles[key])
+        try {
+            for (key in KEYS) {
+                val secret = saved.secrets[key]?.let { if (key == MusicCore.KEY_SERVERS) withSavedServers(it) else it } ?: continue
+                vault.replace(key, secret) { library.setValue(profileKey(key), saved.profiles[key]) }
+            }
+            sync.restoreTargets(saved.sync)
+        } finally {
+            onRestored()
         }
-        sync.restoreTargets(saved.sync)
-        onRestored()
     }
 
     /** 服务器全存在一条里，导出之后才添加的要留着 */

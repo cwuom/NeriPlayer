@@ -97,6 +97,7 @@ class ModListEdits internal constructor(private val manager: ModManager, private
         Platform.NETEASE -> when (ref.kind) {
             CollectionKind.ARTIST, CollectionKind.CREATOR_ITEMS -> null
             CollectionKind.ALBUM -> ModSongs.SOURCE_NETEASE to "album-${ref.id}"
+            CollectionKind.PODCAST -> "netease-podcast" to ref.id
             else -> ModSongs.SOURCE_NETEASE to ref.id
         }
         Platform.BILIBILI -> when (ref.kind) {
@@ -143,7 +144,7 @@ class ModListEdits internal constructor(private val manager: ModManager, private
     private suspend fun cards(source: String, section: String, items: List<CollectionRef>): List<CollectionRef> =
         if (items.isEmpty()) items else guarded { lists.recommendedCards(source, section, items) { ModCard(it.id, it.title, it.subtitle) } }
 
-    /** 安卓也有的几组用同样的名字。服务器上的是用户自己的内容，不问 */
+    /** 安卓也有的几组用同样的名字。服务器上的是用户自己的内容，不问；播客和安卓一样不交给模组整理 */
     private fun section(id: ShelfId): Pair<String, String>? = when (id) {
         ShelfId.DAILY_SONGS -> "daily_recommend"
         ShelfId.DAILY_PLAYLISTS -> "daily_resource"
@@ -159,7 +160,7 @@ class ModListEdits internal constructor(private val manager: ModManager, private
         ShelfId.BILI_HOT -> return ModSongs.SOURCE_BILIBILI to "music_hot"
         ShelfId.BILI_CHARTS -> return ModSongs.SOURCE_BILIBILI to "music_charts"
         ShelfId.YOUTUBE_PICKS -> return ModSongs.SOURCE_YOUTUBE to "picks"
-        ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM -> return null
+        ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM, ShelfId.PODCASTS, ShelfId.HOT_PODCASTS -> return null
     }.let { ModSongs.SOURCE_NETEASE to it }
 
     // endregion

@@ -166,8 +166,8 @@ struct ServerPage: View {
         }
     }
 
-    private func whole(_ list: [CollectionRef]) -> SearchPage { SearchPage(songs: [], collections: list, hasMore: false, cursor: nil) }
-    private func whole(_ list: [Song]) -> SearchPage { SearchPage(songs: list, collections: [], hasMore: false, cursor: nil) }
+    private func whole(_ list: [CollectionRef]) -> SearchPage { SearchPage(songs: [], collections: list, hasMore: false, cursor: nil, episodes: [:]) }
+    private func whole(_ list: [Song]) -> SearchPage { SearchPage(songs: list, collections: [], hasMore: false, cursor: nil, episodes: [:]) }
 }
 
 private extension ServerAlbumOrder {

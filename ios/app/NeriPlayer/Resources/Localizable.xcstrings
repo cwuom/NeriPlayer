@@ -177,6 +177,94 @@
         }
       }
     },
+    "%@ 人订阅": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ subscribers"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 人訂閱"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登録者%@人"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구독자 %@명"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ suscriptores"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ inscritos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ abonnés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Abonnenten"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ iscritti"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписчиков: %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ abone"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ pelanggan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ người đăng ký"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ผู้ติดตาม %@ คน"
+          }
+        }
+      }
+    },
     "%@ 倍实时": {
       "localizations": {
         "en": {
@@ -446,7 +534,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back in rotation after %@"
+            "value": "Back after %@"
           }
         },
         "zh-Hant": {
@@ -974,7 +1062,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Settings of %@"
+            "value": "%@ settings"
           }
         },
         "zh-Hant": {
@@ -4245,13 +4333,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "One person listening"
+                  "value": "%lld listening"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld people listening"
+                  "value": "%lld listening"
                 }
               }
             }
@@ -8846,7 +8934,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "YouTube playback source"
+            "value": "YouTube source"
           }
         },
         "zh-Hant": {
@@ -10614,7 +10702,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ordinary permissions"
+            "value": "Standard"
           }
         },
         "zh-Hant": {
@@ -10790,7 +10878,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listen Together ran into a problem: %@"
+            "value": "Listen Together error: %@"
           }
         },
         "fr": {
@@ -13518,7 +13606,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Downloads and local music"
+            "value": "Downloads & local music"
           }
         },
         "zh-Hant": {
@@ -13694,7 +13782,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Downloads and data"
+            "value": "Downloads & data"
           }
         },
         "fr": {
@@ -13782,7 +13870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download the vocal separation model"
+            "value": "Download vocal model"
           }
         },
         "zh-Hant": {
@@ -14222,7 +14310,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download and delete songs"
+            "value": "Manage downloads"
           }
         },
         "zh-Hant": {
@@ -14477,6 +14565,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ดาวน์โหลดเพลงที่มีอยู่"
+          }
+        }
+      }
+    },
+    "下载已载入的 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Download the %lld loaded so far"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下載已載入的 %lld 首"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み済みの%lld曲をダウンロード"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "불러온 %lld곡 다운로드"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Descargar lo ya cargado (%lld)"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baixar o que já carregou (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Télécharger ce qui est chargé (%lld)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisher Geladenes herunterladen (%lld)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scarica quelli già caricati (%lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Скачать загруженное (%lld)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklenenleri indir (%lld)"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unduh yang sudah dimuat (%lld)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tải xuống phần đã hiện (%lld)"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดาวน์โหลดที่โหลดมาแล้ว (%lld)"
           }
         }
       }
@@ -15278,7 +15454,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave artwork inside the audio files unchanged"
+            "value": "Keep artwork in files unchanged"
           }
         },
         "zh-Hant": {
@@ -15366,7 +15542,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave lyrics inside the audio files unchanged"
+            "value": "Keep lyrics in files unchanged"
           }
         },
         "zh-Hant": {
@@ -15894,7 +16070,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not for Me"
+            "value": "Dislike"
           }
         },
         "fr": {
@@ -16070,7 +16246,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The dislike list only affects Heartbeat mode."
+            "value": "Only affects Heartbeat mode."
           }
         },
         "fr": {
@@ -16158,7 +16334,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Don't like artist: %@"
+            "value": "Dislike artist: %@"
           }
         },
         "fr": {
@@ -16246,7 +16422,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Don't like this song"
+            "value": "Dislike"
           }
         },
         "zh-Hant": {
@@ -16598,7 +16774,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Do not import this song"
+            "value": "Don't import"
           }
         },
         "zh-Hant": {
@@ -17654,7 +17830,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Albums, artists, genres and radio"
+            "value": "Albums, artists, genres & radio"
           }
         },
         "zh-Hant": {
@@ -17742,7 +17918,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Albums, artists and favorites"
+            "value": "Albums, artists & favorites"
           }
         },
         "zh-Hant": {
@@ -19321,12 +19497,100 @@
         }
       }
     },
+    "为你挑了 %lld 首 · 每天 6:00 更新": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld tracks for you · Refreshed daily at 6:00"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "為你挑了 %lld 首 · 每天 6:00 更新"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "あなたへの%lld曲・毎日6:00に更新"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞춤 곡 %lld개 · 매일 6:00 갱신"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld canciones para ti · Se renueva a las 6:00"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld músicas para você · Atualiza todo dia às 6:00"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld titres pour vous · Actualisé à 6 h"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Songs für dich · Täglich um 6:00 neu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld brani per te · Aggiornati ogni giorno alle 6:00"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Треков для вас: %lld · обновление ежедневно в 6:00"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sizin için %lld şarkı · Her gün 6:00'da yenilenir"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld lagu untuk Anda · Diperbarui tiap pukul 6.00"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld bài dành cho bạn · Làm mới lúc 6:00 hằng ngày"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld เพลงสำหรับคุณ · อัปเดตทุกวันเวลา 6:00"
+          }
+        }
+      }
+    },
     "主机名或 IP 地址": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hostname or IP address"
+            "value": "Host or IP address"
           }
         },
         "zh-Hant": {
@@ -19678,7 +19942,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Theme and background"
+            "value": "Theme & background"
           }
         },
         "fr": {
@@ -19942,7 +20206,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Know the state of the phone"
+            "value": "See phone status"
           }
         },
         "zh-Hant": {
@@ -21174,7 +21438,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Vocal separation model"
+            "value": "Vocal model"
           }
         },
         "fr": {
@@ -21262,7 +21526,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Separate vocals and music"
+            "value": "Split vocals & music"
           }
         },
         "fr": {
@@ -22582,7 +22846,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore from backup"
+            "value": "Restore backup"
           }
         },
         "fr": {
@@ -22758,7 +23022,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete from Server"
+            "value": "Delete from server"
           }
         },
         "zh-Hant": {
@@ -23374,7 +23638,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove from here"
+            "value": "Remove"
           }
         },
         "fr": {
@@ -24078,7 +24342,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prefer LX Music sources"
+            "value": "Prefer LX Music"
           }
         },
         "zh-Hant": {
@@ -24342,7 +24606,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prefer word-by-word lyrics"
+            "value": "Prefer word-by-word"
           }
         },
         "fr": {
@@ -24425,12 +24689,100 @@
         }
       }
     },
+    "会同步本地歌单、收藏、播放历史、听歌统计和歌曲的情绪。音乐文件和下载留在各自的设备上。安卓和电脑版要先更新到最新版。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Syncs local playlists, favorites, history, listening stats and song moods. Music files and downloads stay on each device. Update Android and desktop to the latest version first."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playlists locales, favoris, historique, statistiques et humeurs des chansons sont synchronisés. Les fichiers et téléchargements restent sur chaque appareil. Mettez d’abord à jour Android et bureau vers la dernière version."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Synchronisiert werden lokale Playlists, Favoriten, Verlauf, Hörstatistik und Songstimmungen. Dateien und Downloads bleiben auf dem Gerät. Android und Desktop vorher auf die neueste Version aktualisieren."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Синхронизируются локальные плейлисты, избранное, история, статистика и настроения песен. Музыкальные файлы и загрузки остаются на устройствах. Android и компьютерную версию сначала обновите до последней."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yerel listeler, favoriler, çalma geçmişi, istatistikler ve şarkıların ruh halleri senkronize edilir. Müzik dosyaları ve indirmeler cihazlarda kalır. Android ve masaüstü önce en son sürüme güncellenmeli."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se sincronizan listas locales, favoritos, historial, estadísticas y ánimos de las canciones. Los archivos de música y las descargas se quedan en cada dispositivo. Antes hay que actualizar Android y escritorio a la última versión."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sincroniza playlists locais, favoritos, histórico, estatísticas e climas das músicas. Arquivos de música e downloads ficam em cada dispositivo. Antes, atualize o Android e o desktop para a versão mais recente."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si sincronizzano playlist locali, preferiti, cronologia, statistiche e umori dei brani. File musicali e download restano su ogni dispositivo. Prima aggiorna Android e desktop all’ultima versione."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "會同步本機播放清單、收藏、播放歷史、聽歌統計和歌曲的情緒。音樂檔案和下載留在各自的裝置上。Android 和電腦版需先更新到最新版。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ローカルプレイリスト、お気に入り、再生履歴、再生の統計、曲の気分を同期します。音楽ファイルとダウンロードは各端末に残ります。Android版とデスクトップ版は先に最新版へ更新してください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "로컬 재생목록, 즐겨찾기, 재생 기록, 청취 통계, 곡의 기분을 동기화합니다. 음악 파일과 다운로드는 각 기기에 남습니다. Android와 데스크톱 앱은 먼저 최신 버전으로 업데이트해야 합니다."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yang disinkronkan adalah playlist lokal, favorit, riwayat pemutaran, statistik, dan suasana lagu. File musik dan unduhan tetap di masing-masing perangkat. Android dan desktop harus diperbarui ke versi terbaru dulu."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đồng bộ gồm danh sách phát cục bộ, mục yêu thích, lịch sử phát, thống kê nghe và tâm trạng bài hát. Tệp nhạc và bài tải ở lại trên từng thiết bị. Bản Android và máy tính cần cập nhật lên phiên bản mới nhất trước."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ข้อมูลที่ซิงค์คือเพลย์ลิสต์ในเครื่อง รายการโปรด ประวัติการเล่น สถิติการฟัง และอารมณ์ของเพลง ไฟล์เพลงและการดาวน์โหลดยังอยู่ในแต่ละอุปกรณ์ แอป Android และเดสก์ท็อปต้องอัปเดตเป็นเวอร์ชันล่าสุดก่อน"
+          }
+        }
+      }
+    },
     "会直接改动你在这个音源的账号": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This changes your account at this source directly"
+            "value": "This changes your account at this source"
           }
         },
         "zh-Hant": {
@@ -24870,7 +25222,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio transfer was interrupted. Check your Wi-Fi and try again."
+            "value": "Transfer interrupted. Check your Wi-Fi and try again."
           }
         },
         "zh-Hant": {
@@ -25838,7 +26190,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bass enhancement"
+            "value": "Bass boost"
           }
         },
         "zh-Hant": {
@@ -26014,7 +26366,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Low-frequency protection"
+            "value": "Bass protection"
           }
         },
         "zh-Hant": {
@@ -26366,7 +26718,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A new version is available"
+            "value": "Update available"
           }
         },
         "zh-Hant": {
@@ -27246,7 +27598,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Artists you play most"
+            "value": "Your top artists"
           }
         },
         "fr": {
@@ -28918,7 +29270,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "For example: Commute earbuds"
+            "value": "e.g. Commute earbuds"
           }
         },
         "zh-Hant": {
@@ -30206,7 +30558,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep playback position"
+            "value": "Remember position"
           }
         },
         "zh-Hant": {
@@ -30382,7 +30734,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep repeat and shuffle"
+            "value": "Keep repeat & shuffle"
           }
         },
         "fr": {
@@ -30822,7 +31174,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change your platform accounts"
+            "value": "Edit platform accounts"
           }
         },
         "zh-Hant": {
@@ -30998,7 +31350,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change your playlists"
+            "value": "Edit playlists"
           }
         },
         "zh-Hant": {
@@ -31174,7 +31526,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Correct song details"
+            "value": "Correct song info"
           }
         },
         "zh-Hant": {
@@ -32230,7 +32582,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn Off"
+            "value": "Turn off"
           }
         },
         "zh-Hant": {
@@ -32318,7 +32670,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn the service off to change these"
+            "value": "Turn off the service to edit"
           }
         },
         "zh-Hant": {
@@ -33189,6 +33541,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เล่นเพลงก่อน แล้วค่อยเปิดห้อง"
+          }
+        }
+      }
+    },
+    "先放前 %lld 首": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Playing the first %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "先播前 %lld 首"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最初の%lld曲を再生します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "처음 %lld곡을 재생합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suenan los primeros %lld"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tocando os primeiros %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture des %lld premiers"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ersten %lld werden abgespielt"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In riproduzione i primi %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Играют первые %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İlk %lld çalınıyor"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memutar %lld pertama"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang phát %lld bài đầu tiên"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังเล่น %lld รายการแรก"
           }
         }
       }
@@ -34166,7 +34606,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cancel All"
+            "value": "Cancel all"
           }
         },
         "fr": {
@@ -34430,7 +34870,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replace all covers"
+            "value": "Replace all"
           }
         },
         "zh-Hant": {
@@ -35046,7 +35486,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear everything"
+            "value": "Clear all"
           }
         },
         "zh-Hant": {
@@ -35222,7 +35662,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Look up every song again"
+            "value": "Redo all songs"
           }
         },
         "zh-Hant": {
@@ -35301,6 +35741,238 @@
           "stringUnit": {
             "state": "translated",
             "value": "ค้นหาใหม่ทุกเพลง"
+          }
+        }
+      }
+    },
+    "共 %lld 期": {
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodes"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "共 %lld 集"
+                }
+              }
+            }
+          }
+        },
+        "ja": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "全%lld回"
+                }
+              }
+            }
+          }
+        },
+        "ko": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "에피소드 %lld개"
+                }
+              }
+            }
+          }
+        },
+        "es": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodio"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodios"
+                }
+              }
+            }
+          }
+        },
+        "pt": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episódio"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episódios"
+                }
+              }
+            }
+          }
+        },
+        "fr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld épisode"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld épisodes"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Folge"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Folgen"
+                }
+              }
+            }
+          }
+        },
+        "it": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodio"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episodi"
+                }
+              }
+            }
+          }
+        },
+        "ru": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld выпуск"
+                }
+              },
+              "few": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld выпуска"
+                }
+              },
+              "many": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld выпусков"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld выпуска"
+                }
+              }
+            }
+          }
+        },
+        "tr": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bölüm"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld bölüm"
+                }
+              }
+            }
+          }
+        },
+        "id": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld episode"
+                }
+              }
+            }
+          }
+        },
+        "vi": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tập"
+                }
+              }
+            }
+          }
+        },
+        "th": {
+          "variations": {
+            "plural": {
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld ตอน"
+                }
+              }
+            }
           }
         }
       }
@@ -35398,7 +36070,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn off the vocals and sing"
+            "value": "Turn off vocals and sing"
           }
         },
         "zh-Hant": {
@@ -35838,7 +36510,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide YouTube and stop related requests"
+            "value": "Turn off to hide YouTube and stop its requests"
           }
         },
         "zh-Hant": {
@@ -36806,7 +37478,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Content and discovery"
+            "value": "Content & discovery"
           }
         },
         "zh-Hant": {
@@ -36894,7 +37566,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Content comes from third parties"
+            "value": "Third-party content"
           }
         },
         "zh-Hant": {
@@ -38150,7 +38822,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write to this song"
+            "value": "Write to song"
           }
         },
         "fr": {
@@ -38590,7 +39262,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write into the audio file"
+            "value": "Write to audio file"
           }
         },
         "fr": {
@@ -39910,7 +40582,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Share Script"
+            "value": "Share script"
           }
         },
         "zh-Hant": {
@@ -41230,7 +41902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create and add"
+            "value": "Create & add"
           }
         },
         "fr": {
@@ -43006,7 +43678,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete this entry"
+            "value": "Delete"
           }
         },
         "fr": {
@@ -43094,7 +43766,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Then let the song finish"
+            "value": "Finish the current song"
           }
         },
         "zh-Hant": {
@@ -44062,7 +44734,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add to favorites"
+            "value": "Favorite"
           }
         },
         "fr": {
@@ -44150,7 +44822,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Join a friend’s room"
+            "value": "Join a room"
           }
         },
         "fr": {
@@ -44942,7 +45614,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dynamic compression"
+            "value": "Compression"
           }
         },
         "zh-Hant": {
@@ -45118,7 +45790,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Anime and games"
+            "value": "Anime & games"
           }
         },
         "fr": {
@@ -45725,6 +46397,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "รหัสประเทศ"
+          }
+        }
+      }
+    },
+    "午安": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Good day"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "午安"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "こんにちは"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "좋은 하루예요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buen día"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bom dia"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bonne journée"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guten Tag"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buona giornata"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Добрый день"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "İyi günler"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selamat siang"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chào buổi trưa"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สวัสดีตอนเที่ยง"
           }
         }
       }
@@ -46790,7 +47550,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original text: %@"
+            "value": "Original: %@"
           }
         },
         "zh-Hant": {
@@ -47142,7 +47902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Original title: %@"
+            "value": "Original: %@"
           }
         },
         "zh-Hant": {
@@ -47406,7 +48166,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find Music"
+            "value": "Find music"
           }
         },
         "zh-Hant": {
@@ -47582,7 +48342,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reaction speed (attack)"
+            "value": "Attack"
           }
         },
         "zh-Hant": {
@@ -49090,7 +49850,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove from favorites"
+            "value": "Unfavorite"
           }
         },
         "zh-Hant": {
@@ -49257,6 +50017,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "นำ “%@” ออกจากรายการโปรด"
+          }
+        }
+      }
+    },
+    "取消订阅": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unsubscribe"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "取消訂閱"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登録を解除"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구독 취소"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar suscripción"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cancelar inscrição"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se désabonner"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abo beenden"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annulla iscrizione"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Отписаться"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abonelikten çık"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berhenti berlangganan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hủy đăng ký"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เลิกติดตาม"
           }
         }
       }
@@ -49530,7 +50378,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A separate card with the translation and the next line"
+            "value": "A separate card with translation and next line"
           }
         },
         "zh-Hant": {
@@ -50014,7 +50862,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only add artwork to songs that have none embedded"
+            "value": "Only for songs without artwork"
           }
         },
         "zh-Hant": {
@@ -50102,7 +50950,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove from list only"
+            "value": "Remove from list"
           }
         },
         "fr": {
@@ -50894,7 +51742,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applies to songs and artists you mark from now on"
+            "value": "Applies to new marks only"
           }
         },
         "zh-Hant": {
@@ -51246,7 +52094,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "USB Only"
+            "value": "USB only"
           }
         },
         "zh-Hant": {
@@ -51422,7 +52270,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only Chinese, English and Japanese lyrics are supported"
+            "value": "Chinese, English and Japanese only"
           }
         },
         "zh-Hant": {
@@ -51774,7 +52622,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only the host can change these"
+            "value": "Only the host can edit"
           }
         },
         "fr": {
@@ -52390,7 +53238,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only songs without a cover"
+            "value": "Missing covers only"
           }
         },
         "zh-Hant": {
@@ -52478,7 +53326,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only songs without lyrics"
+            "value": "Missing lyrics only"
           }
         },
         "zh-Hant": {
@@ -54766,7 +55614,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Collections & series"
+            "value": "Series"
           }
         },
         "fr": {
@@ -55294,7 +56142,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": ".lrc file with the same name"
+            "value": "Matching .lrc file"
           }
         },
         "fr": {
@@ -55473,13 +56321,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Download one song at a time"
+                  "value": "Parallel downloads: %lld"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Download %lld songs at once"
+                  "value": "Parallel downloads: %lld"
                 }
               }
             }
@@ -55654,7 +56502,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Simultaneous downloads"
+            "value": "Parallel downloads"
           }
         },
         "fr": {
@@ -56358,7 +57206,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync to NetEase playlist…"
+            "value": "Sync to NetEase…"
           }
         },
         "fr": {
@@ -56446,7 +57294,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync to NetEase Cloud Music"
+            "value": "Sync to NetEase"
           }
         },
         "zh-Hant": {
@@ -56969,94 +57817,6 @@
         }
       }
     },
-    "同步的内容有本地歌单、收藏、播放历史和听歌统计。音乐文件、下载和情绪识别结果留在各自的设备上。安卓和电脑版要先更新到新版同步格式。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Local playlists, favorites, play history and listening stats are synced. Music files, downloads and mood results stay on each device. Android and desktop must first be updated to the new sync format."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Playlists locales, favoris, historique et statistiques sont synchronisés. Fichiers, téléchargements et humeurs restent sur chaque appareil. Mettez d’abord à jour Android et bureau vers le nouveau format."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Synchronisiert werden lokale Playlists, Favoriten, Verlauf und Hörstatistik. Dateien, Downloads und Stimmungen bleiben auf dem Gerät. Android und Desktop vorher auf das neue Format aktualisieren."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Синхронизируются локальные плейлисты, избранное, история и статистика. Музыкальные файлы, загрузки и настроения остаются на устройствах. Android и компьютерную версию сначала обновите до нового формата синхронизации."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yerel listeler, favoriler, çalma geçmişi ve istatistikler senkronize edilir. Müzik dosyaları, indirmeler ve ruh hali sonuçları cihazlarda kalır. Android ve masaüstü önce yeni senkronizasyon biçimine güncellenmeli."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Se sincronizan listas locales, favoritos, historial y estadísticas. Los archivos de música, las descargas y los ánimos se quedan en cada dispositivo. Antes hay que actualizar Android y escritorio al nuevo formato."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sincroniza playlists locais, favoritos, histórico e estatísticas. Arquivos de música, downloads e climas ficam em cada dispositivo. Antes, atualize o Android e o desktop para o novo formato."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Si sincronizzano playlist locali, preferiti, cronologia e statistiche. File musicali, download e umori restano su ogni dispositivo. Prima aggiorna Android e desktop al nuovo formato."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同步內容包括本機播放清單、收藏、播放歷史和聽歌統計。音樂檔案、下載和情緒辨識結果留在各自的裝置上。Android 和電腦版需先更新到新版同步格式。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同期するのはローカルプレイリスト、お気に入り、再生履歴、再生の統計です。音楽ファイル、ダウンロード、気分の分析結果は各端末に残ります。Android版とデスクトップ版は新しい同期形式への更新が必要です。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "로컬 재생목록, 즐겨찾기, 재생 기록, 청취 통계를 동기화합니다. 음악 파일, 다운로드, 기분 분석 결과는 각 기기에 남습니다. Android와 데스크톱 앱은 먼저 새 동기화 형식으로 업데이트해야 합니다."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yang disinkronkan adalah playlist lokal, favorit, riwayat pemutaran, dan statistik. File musik, unduhan, dan hasil suasana hati tetap di masing-masing perangkat. Android dan desktop harus diperbarui ke format sinkron baru."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đồng bộ gồm danh sách phát cục bộ, mục yêu thích, lịch sử phát và thống kê nghe. Tệp nhạc, bài tải và kết quả tâm trạng ở lại trên từng thiết bị. Bản Android và máy tính cần cập nhật lên định dạng đồng bộ mới."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ข้อมูลที่ซิงค์คือเพลย์ลิสต์ในเครื่อง รายการโปรด ประวัติการเล่น และสถิติการฟัง ไฟล์เพลง การดาวน์โหลด และผลอารมณ์ยังอยู่ในแต่ละอุปกรณ์ แอป Android และเดสก์ท็อปต้องอัปเดตเป็นรูปแบบซิงค์ใหม่ก่อน"
-          }
-        }
-      }
-    },
     "名单只在心动模式补歌时生效；失效的条目会在 2 天后自动移出。": {
       "localizations": {
         "en": {
@@ -57414,7 +58174,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Names can only use Chinese characters, letters and digits"
+            "value": "Use only Chinese characters, letters and digits"
           }
         },
         "fr": {
@@ -57854,7 +58614,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing left in the queue"
+            "value": "Nothing left in queue"
           }
         },
         "zh-Hant": {
@@ -58470,7 +59230,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listens to the song once to sync the lyrics with the singing"
+            "value": "Listens to the song once to sync the lyrics"
           }
         },
         "zh-Hant": {
@@ -58646,7 +59406,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Listeners can change songs, pause and seek"
+            "value": "They can skip, pause and seek"
           }
         },
         "fr": {
@@ -58998,7 +59758,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Moods you listened to"
+            "value": "Your moods"
           }
         },
         "fr": {
@@ -59350,7 +60110,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Report plays to services"
+            "value": "Report plays"
           }
         },
         "zh-Hant": {
@@ -59702,7 +60462,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs you listen to are added to the history of your account"
+            "value": "Adds what you play to your account history"
           }
         },
         "zh-Hant": {
@@ -60142,7 +60902,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable speaker optimization"
+            "value": "Speaker optimization"
           }
         },
         "zh-Hant": {
@@ -60230,7 +60990,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable spatial effects"
+            "value": "Spatial effects"
           }
         },
         "zh-Hant": {
@@ -60406,7 +61166,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable headphone correction"
+            "value": "Headphone correction"
           }
         },
         "zh-Hant": {
@@ -60582,7 +61342,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable sound effects"
+            "value": "Sound effects"
           }
         },
         "zh-Hant": {
@@ -60670,7 +61430,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Enable tone shaping"
+            "value": "Tone shaping"
           }
         },
         "zh-Hant": {
@@ -61022,7 +61782,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Same as playback quality"
+            "value": "Same as playback"
           }
         },
         "fr": {
@@ -61814,7 +62574,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Loudness normalization"
+            "value": "Normalize loudness"
           }
         },
         "zh-Hant": {
@@ -62342,7 +63102,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bilibili music chart"
+            "value": "Bilibili chart"
           }
         },
         "fr": {
@@ -62430,7 +63190,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Popular music on Bilibili"
+            "value": "Hot on Bilibili"
           }
         },
         "fr": {
@@ -62782,7 +63542,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Favorites, playlists, local files and downloads together"
+            "value": "Everything in one list"
           }
         },
         "fr": {
@@ -63982,7 +64742,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Roll back to before this"
+            "value": "Roll back before this"
           }
         },
         "zh-Hant": {
@@ -64422,7 +65182,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The picture could not be downloaded"
+            "value": "Couldn't download the picture"
           }
         },
         "fr": {
@@ -65038,7 +65798,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search in this list"
+            "value": "Search this list"
           }
         },
         "fr": {
@@ -65204,7 +65964,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Paused in the background for too long, so this device left the room"
+            "value": "Left the room after a long pause in the background"
           }
         }
       }
@@ -65830,7 +66590,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On the host's device"
+            "value": "On host's device"
           }
         },
         "zh-Hant": {
@@ -66622,7 +67382,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Create on the server and add"
+            "value": "Create on server & add"
           }
         },
         "zh-Hant": {
@@ -67414,7 +68174,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Match artwork online"
+            "value": "Match covers online"
           }
         },
         "zh-Hant": {
@@ -67942,7 +68702,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mark the chorus on the progress bar"
+            "value": "Mark chorus on progress bar"
           }
         },
         "fr": {
@@ -68206,7 +68966,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regions and service terms"
+            "value": "Regions & service terms"
           }
         },
         "zh-Hant": {
@@ -68822,7 +69582,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Activities"
+            "value": "Scenes"
           }
         },
         "fr": {
@@ -69086,7 +69846,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Equalizer and sound"
+            "value": "Equalizer & sound"
           }
         },
         "fr": {
@@ -70758,7 +71518,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The audio format of this song cannot be processed"
+            "value": "This audio format isn't supported"
           }
         },
         "zh-Hant": {
@@ -70846,7 +71606,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs to process"
+            "value": "Songs"
           }
         },
         "zh-Hant": {
@@ -71374,7 +72134,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Backup and restore"
+            "value": "Backup & restore"
           }
         },
         "zh-Hant": {
@@ -71726,7 +72486,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy All"
+            "value": "Copy all"
           }
         },
         "zh-Hant": {
@@ -72166,7 +72926,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy Client Configuration"
+            "value": "Copy client config"
           }
         },
         "zh-Hant": {
@@ -72254,7 +73014,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy Prompt"
+            "value": "Copy prompt"
           }
         },
         "zh-Hant": {
@@ -72518,7 +73278,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copy title and artist"
+            "value": "Copy title & artist"
           }
         },
         "fr": {
@@ -73046,7 +73806,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync across devices"
+            "value": "Device sync"
           }
         },
         "fr": {
@@ -73393,6 +74153,94 @@
         }
       }
     },
+    "夜深了，记得早点休息": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It's late, get some rest soon"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜深了，記得早點休息"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "夜も遅いので、早めに休んでね"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "밤이 늦었어요, 얼른 쉬세요"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es tarde, descansa pronto"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Está tarde, descanse logo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il est tard, reposez-vous vite"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist spät, ruh dich bald aus"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È tardi, vai a riposare"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Уже поздно, пора отдыхать"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geç oldu, biraz dinlenin"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sudah larut, segera istirahat"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khuya rồi, nghỉ sớm nhé"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ดึกแล้ว รีบพักผ่อนนะ"
+          }
+        }
+      }
+    },
     "夜航": {
       "localizations": {
         "en": {
@@ -73662,7 +74510,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "What everyone is playing"
+            "value": "Popular now"
           }
         },
         "fr": {
@@ -74278,7 +75126,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Always calibrate word timing"
+            "value": "Always fix word timing"
           }
         },
         "zh-Hant": {
@@ -74718,7 +75566,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs in your library"
+            "value": "Library songs"
           }
         },
         "fr": {
@@ -74982,7 +75830,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t save the file. Storage may be full."
+            "value": "Couldn't save. Storage may be full."
           }
         },
         "fr": {
@@ -75070,7 +75918,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save as local playlist"
+            "value": "Save local copy"
           }
         },
         "fr": {
@@ -77094,7 +77942,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let the song finish when the timer ends"
+            "value": "Let the song finish when time is up"
           }
         },
         "fr": {
@@ -77798,7 +78646,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show to other users"
+            "value": "Make public"
           }
         },
         "zh-Hant": {
@@ -78606,7 +79454,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import share code"
+            "value": "Import code"
           }
         },
         "zh-Hant": {
@@ -78782,7 +79630,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import Artists I Follow"
+            "value": "Import followed artists"
           }
         },
         "zh-Hant": {
@@ -79398,7 +80246,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Import Music"
+            "value": "Import music"
           }
         },
         "zh-Hant": {
@@ -79574,7 +80422,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export listening report"
+            "value": "Export report"
           }
         },
         "fr": {
@@ -79750,7 +80598,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export local data"
+            "value": "Export data"
           }
         },
         "zh-Hant": {
@@ -79838,7 +80686,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Export playlists and listening history"
+            "value": "Export playlists & history"
           }
         },
         "fr": {
@@ -80366,7 +81214,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show the current line under the cover"
+            "value": "Current line under cover"
           }
         },
         "fr": {
@@ -80718,7 +81566,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Covers and pictures"
+            "value": "Covers & pictures"
           }
         },
         "fr": {
@@ -82886,7 +83734,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Swap left and right"
+            "value": "Swap channels"
           }
         },
         "zh-Hant": {
@@ -85477,13 +86325,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Removed %lld item from favorites"
+                  "value": "Unfavorited %lld item"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Removed %lld items from favorites"
+                  "value": "Unfavorited %lld items"
                 }
               }
             }
@@ -86102,7 +86950,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound share code copied"
+            "value": "Share code copied"
           }
         },
         "zh-Hant": {
@@ -86630,7 +87478,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A playlist with this name already exists. Songs will be added to it."
+            "value": "This playlist already exists. Songs will be added to it."
           }
         },
         "zh-Hant": {
@@ -88033,6 +88881,94 @@
         }
       }
     },
+    "已找过 %lld 条，继续往后找": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keep looking (%lld searched)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已找過 %lld 筆，繼續往後找"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "さらに探す（%lld件を検索済み）"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "계속 찾기(%lld개 확인함)"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seguir buscando (%lld revisados)"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuar procurando (%lld verificados)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continuer la recherche (%lld parcourus)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weitersuchen (%lld durchsucht)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continua a cercare (%lld controllati)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Искать дальше (проверено: %lld)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aramaya devam et (%lld tarandı)"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Terus cari (%lld sudah diperiksa)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm tiếp (đã tìm %lld mục)"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ค้นหาต่อ (ค้นแล้ว %lld รายการ)"
+          }
+        }
+      }
+    },
     "已把偏移挪到和歌声同步，每个字的时间没有换": {
       "localizations": {
         "en": {
@@ -88390,7 +89326,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Now using lyrics from %@"
+            "value": "Using lyrics from %@"
           }
         },
         "fr": {
@@ -89094,7 +90030,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Match again even if already set"
+            "value": "Rematch existing ones"
           }
         },
         "zh-Hant": {
@@ -89182,7 +90118,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marked as disliked"
+            "value": "Disliked"
           }
         },
         "zh-Hant": {
@@ -89270,7 +90206,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Marked this artist as disliked"
+            "value": "Artist disliked"
           }
         },
         "zh-Hant": {
@@ -89358,7 +90294,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sort applied permanently"
+            "value": "Order saved"
           }
         },
         "zh-Hant": {
@@ -90174,7 +91110,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Removed from the disliked list"
+            "value": "No longer disliked"
           }
         },
         "fr": {
@@ -90702,7 +91638,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You already have a playlist with this name"
+            "value": "This name is already in use"
           }
         },
         "fr": {
@@ -90790,7 +91726,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Everything recorded so far is deleted and cannot be restored"
+            "value": "Everything recorded is deleted. This can't be undone"
           }
         },
         "zh-Hant": {
@@ -91462,7 +92398,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Skipped “%@” because it can’t be played right now"
+            "value": "Skipped “%@”. It can't be played right now"
           }
         },
         "fr": {
@@ -91717,6 +92653,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ข้ามช่วงนี้แล้ว"
+          }
+        }
+      }
+    },
+    "已载入 %lld 期": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld loaded"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已載入 %lld 集"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld回分を読み込み済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld개 불러옴"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ya cargados"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld já carregados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld déjà chargés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld geladen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld già caricati"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загружено: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld yüklendi"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld sudah dimuat"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã tải %lld tập"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "โหลดแล้ว %lld ตอน"
           }
         }
       }
@@ -93638,7 +94662,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Band-pass (keep one range)"
+            "value": "Band-pass"
           }
         },
         "zh-Hant": {
@@ -93805,94 +94829,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ฟังบ่อย"
-          }
-        }
-      }
-    },
-    "常听的歌": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Your most played"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vos titres les plus écoutés"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deine meistgehörten Songs"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ваши частые треки"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "En çok dinledikleriniz"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lo que más escuchas"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "As que você mais ouve"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "I tuoi più ascoltati"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "常聽的歌"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "よく聴く曲"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "자주 듣는 곡"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Paling sering Anda putar"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bài bạn nghe nhiều nhất"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เพลงที่คุณฟังบ่อย"
           }
         }
       }
@@ -94166,7 +95102,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The platform doesn’t have this song right now"
+            "value": "Not available on the platform right now"
           }
         },
         "fr": {
@@ -94430,7 +95366,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The platform has no entry for this song yet"
+            "value": "Not on this platform yet"
           }
         },
         "fr": {
@@ -95134,7 +96070,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Parallel processing"
+            "value": "Parallel tasks"
           }
         },
         "zh-Hant": {
@@ -95750,7 +96686,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Apply imported order"
+            "value": "Use imported order"
           }
         },
         "zh-Hant": {
@@ -96014,7 +96950,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Put the bottom buttons in a floating bar"
+            "value": "Floating bottom bar"
           }
         },
         "zh-Hant": {
@@ -96454,7 +97390,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn On"
+            "value": "Turn on"
           }
         },
         "zh-Hant": {
@@ -97354,7 +98290,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you play or pause"
+            "value": "On play and pause"
           }
         },
         "fr": {
@@ -100082,7 +101018,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Device timing adjustment"
+            "value": "Adjust timing"
           }
         },
         "zh-Hant": {
@@ -100346,7 +101282,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Suggested by Heartbeat mode"
+            "value": "From Heartbeat mode"
           }
         },
         "fr": {
@@ -101498,7 +102434,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore original"
+            "value": "Restore"
           }
         },
         "zh-Hant": {
@@ -101586,7 +102522,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore the original"
+            "value": "Restore original"
           }
         },
         "zh-Hant": {
@@ -101674,7 +102610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore original lyrics"
+            "value": "Restore original"
           }
         },
         "fr": {
@@ -101762,7 +102698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore the original lyrics?"
+            "value": "Restore original lyrics?"
           }
         },
         "fr": {
@@ -101938,7 +102874,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore normal startup"
+            "value": "Restart normally"
           }
         },
         "zh-Hant": {
@@ -102029,13 +102965,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Restore %lld removed song"
+                  "value": "Restore %lld song"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Restore %lld removed songs"
+                  "value": "Restore %lld songs"
                 }
               }
             }
@@ -102298,7 +103234,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recovery speed (release)"
+            "value": "Release"
           }
         },
         "zh-Hant": {
@@ -102386,7 +103322,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore defaults"
+            "value": "Reset"
           }
         },
         "zh-Hant": {
@@ -102474,7 +103410,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Back to the default order"
+            "value": "Reset order"
           }
         },
         "zh-Hant": {
@@ -102738,7 +103674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mood and chorus"
+            "value": "Mood & chorus"
           }
         },
         "fr": {
@@ -102826,7 +103762,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Prefer on-device mood analysis"
+            "value": "Prefer on-device mood"
           }
         },
         "fr": {
@@ -102914,7 +103850,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mood and chorus"
+            "value": "Mood & chorus"
           }
         },
         "fr": {
@@ -103882,7 +104818,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "My Sound %lld"
+            "value": "My sound %lld"
           }
         },
         "zh-Hant": {
@@ -104322,7 +105258,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The host is offline, so the audio link can’t be fetched"
+            "value": "The host is offline. No audio link available"
           }
         },
         "zh-Hant": {
@@ -104674,7 +105610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The host dropped out. Waiting for them"
+            "value": "Host disconnected. Waiting…"
           }
         },
         "fr": {
@@ -104762,7 +105698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The host hasn’t allowed listeners to control playback"
+            "value": "The host hasn't turned on listener controls"
           }
         },
         "fr": {
@@ -104938,7 +105874,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Host address and port"
+            "value": "Host address & port"
           }
         },
         "zh-Hant": {
@@ -106258,7 +107194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set all media volumes"
+            "value": "Everyone's volume"
           }
         },
         "zh-Hant": {
@@ -106434,7 +107370,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When you skip songs"
+            "value": "On skip"
           }
         },
         "fr": {
@@ -106874,7 +107810,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invalid phone number"
+            "value": "Invalid number"
           }
         },
         "zh-Hant": {
@@ -110010,7 +110946,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Turn the vocals down or off and sing along"
+            "value": "Turn vocals down or off and sing along"
           }
         },
         "zh-Hant": {
@@ -110089,6 +111025,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ลดหรือปิดเสียงร้องแล้วร้องตาม"
+          }
+        }
+      }
+    },
+    "把已载入的 %lld 首存为本地歌单": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save the %lld loaded so far locally"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將已載入的 %lld 首存為本機播放清單"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み済みの%lld曲をローカルプレイリストとして保存"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "불러온 %lld곡을 로컬 재생목록으로 저장"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardar lo ya cargado como lista local (%lld)"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvar o que já carregou como playlist local (%lld)"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistrer ce qui est chargé en playlist locale (%lld)"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisher Geladenes als lokale Playlist speichern (%lld)"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salva quelli già caricati come playlist locale (%lld)"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранить загруженное как локальный плейлист (%lld)"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklenenleri yerel liste olarak kaydet (%lld)"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simpan yang sudah dimuat sebagai playlist lokal (%lld)"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu phần đã hiện thành danh sách phát cục bộ (%lld)"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกที่โหลดมาแล้วเป็นเพลย์ลิสต์ในเครื่อง (%lld)"
           }
         }
       }
@@ -110274,7 +111298,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write title, lyrics and cover into files"
+            "value": "Write song info into files"
           }
         },
         "fr": {
@@ -110362,7 +111386,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Write lyrics and artwork into the files"
+            "value": "Write lyrics & artwork into files"
           }
         },
         "zh-Hant": {
@@ -110538,7 +111562,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replaces the video thumbnail with the album cover"
+            "value": "Uses the album cover instead of the thumbnail"
           }
         },
         "zh-Hant": {
@@ -111237,90 +112261,90 @@
         }
       }
     },
-    "拖动右边的横线调整先后，最上面的大卡片固定显示。没有内容的栏目会自动收起来。": {
+    "拖动右边的横线调整先后。没有内容的栏目会自动收起来。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Drag the handles to reorder. The large cards at the top always show. Sections with nothing in them hide themselves."
+            "value": "Drag the handles to reorder. Sections with nothing in them hide themselves."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Faites glisser les poignées pour réordonner. Les grandes cartes restent en haut. Les rubriques vides se masquent."
+            "value": "Faites glisser les poignées pour réordonner. Les rubriques vides se masquent."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zieh die Griffe zum Sortieren. Die großen Karten bleiben oben. Leere Bereiche werden ausgeblendet."
+            "value": "Zieh die Griffe zum Sortieren. Leere Bereiche werden ausgeblendet."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Меняйте порядок за маркеры. Большие карточки сверху показаны всегда, пустые разделы скрываются."
+            "value": "Меняйте порядок за маркеры. Пустые разделы скрываются."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sırayı tutamaçlardan sürükleyin. Üstteki büyük kartlar hep görünür; boş bölümler gizlenir."
+            "value": "Sırayı tutamaçlardan sürükleyin. Boş bölümler gizlenir."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrastra las asas para reordenar. Las tarjetas grandes de arriba siempre se muestran. Las secciones vacías se ocultan solas."
+            "value": "Arrastra las asas para reordenar. Las secciones vacías se ocultan solas."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arraste as alças para reordenar. Os cartões grandes do topo sempre aparecem. Seções vazias se escondem sozinhas."
+            "value": "Arraste as alças para reordenar. Seções vazias se escondem sozinhas."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Trascina le maniglie per riordinare. Le schede grandi in alto ci sono sempre. Le sezioni vuote si nascondono da sole."
+            "value": "Trascina le maniglie per riordinare. Le sezioni vuote si nascondono da sole."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "拖動右邊的橫線調整順序，最上面的大卡片固定顯示。沒有內容的欄目會自動收起。"
+            "value": "拖動右邊的橫線調整順序。沒有內容的欄目會自動收起。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "右の横線をドラッグして順番を変更します。上の大きなカードは固定です。中身のない項目は自動で隠れます。"
+            "value": "右の横線をドラッグして順番を変更します。中身のない項目は自動で隠れます。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "오른쪽 가로줄을 드래그해 순서를 바꾸세요. 맨 위의 큰 카드는 고정되며, 내용이 없는 항목은 자동으로 숨겨집니다."
+            "value": "오른쪽 가로줄을 드래그해 순서를 바꾸세요. 내용이 없는 항목은 자동으로 숨겨집니다."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Geser pegangan untuk mengatur urutan. Kartu besar di atas selalu tampil. Bagian tanpa isi disembunyikan otomatis."
+            "value": "Geser pegangan untuk mengatur urutan. Bagian tanpa isi disembunyikan otomatis."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kéo tay cầm để đổi thứ tự. Thẻ lớn trên cùng luôn hiển thị. Mục không có nội dung sẽ tự ẩn."
+            "value": "Kéo tay cầm để đổi thứ tự. Mục không có nội dung sẽ tự ẩn."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "ลากที่จับเพื่อจัดลำดับ การ์ดใหญ่ด้านบนแสดงเสมอ หัวข้อที่ไม่มีเนื้อหาจะซ่อนเอง"
+            "value": "ลากที่จับเพื่อจัดลำดับ หัวข้อที่ไม่มีเนื้อหาจะซ่อนเอง"
           }
         }
       }
@@ -111858,7 +112882,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Browse categories"
+            "value": "Categories"
           }
         },
         "fr": {
@@ -111946,7 +112970,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sort by release year"
+            "value": "By release year"
           }
         },
         "zh-Hant": {
@@ -112122,7 +113146,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find Headphones by Model"
+            "value": "Find by model"
           }
         },
         "zh-Hant": {
@@ -113002,7 +114026,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Fill in from search"
+            "value": "Autofill from search"
           }
         },
         "fr": {
@@ -113090,7 +114114,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recalibrate to the singing"
+            "value": "Recalibrate"
           }
         },
         "zh-Hant": {
@@ -113266,7 +114290,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sort by artist"
+            "value": "By artist"
           }
         },
         "zh-Hant": {
@@ -113354,7 +114378,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "By listening time"
+            "value": "By time"
           }
         },
         "zh-Hant": {
@@ -113530,7 +114554,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works out which song it is from the video title"
+            "value": "Finds the song from the video title"
           }
         },
         "zh-Hant": {
@@ -113618,7 +114642,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Separate sound per device"
+            "value": "Save per device"
           }
         },
         "zh-Hant": {
@@ -113970,7 +114994,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose other lyrics"
+            "value": "Other lyrics"
           }
         },
         "fr": {
@@ -114146,7 +115170,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Get a new one and scan again"
+            "value": "Get a new code"
           }
         },
         "fr": {
@@ -114674,7 +115698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore the original"
+            "value": "Restore original"
           }
         },
         "zh-Hant": {
@@ -114762,7 +115786,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Restore the file’s original cover"
+            "value": "Restore file cover"
           }
         },
         "fr": {
@@ -114938,7 +115962,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use a picture from Photos"
+            "value": "Use a photo"
           }
         },
         "zh-Hant": {
@@ -115730,7 +116754,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Explore source order"
+            "value": "Explore order"
           }
         },
         "zh-Hant": {
@@ -116077,94 +117101,6 @@
         }
       }
     },
-    "接着听": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continue"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuer"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weiterhören"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Продолжить"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sürdür"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuar"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continuar"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Continua"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "接著聽"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "続きを聴く"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "이어 듣기"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lanjutkan"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nghe tiếp"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ฟังต่อ"
-          }
-        }
-      }
-    },
     "接着放": {
       "localizations": {
         "en": {
@@ -116434,7 +117370,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Take over gestures on the player page"
+            "value": "Control player gestures"
           }
         },
         "zh-Hant": {
@@ -117045,12 +117981,100 @@
         }
       }
     },
+    "推荐播客": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts for you"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "推薦 Podcast"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おすすめのポッドキャスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "추천 팟캐스트"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pódcast recomendados"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts recomendados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts recommandés"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfohlene Podcasts"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast consigliati"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Рекомендуемые подкасты"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen podcast'ler"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast rekomendasi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast đề xuất"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พอดแคสต์แนะนำ"
+          }
+        }
+      }
+    },
     "推荐歌单": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recommended playlists"
+            "value": "Playlists to try"
           }
         },
         "zh-Hant": {
@@ -118018,7 +119042,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search songs or artists"
+            "value": "Search title or artist"
           }
         },
         "zh-Hant": {
@@ -118977,6 +120001,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เลิกทำ: %@"
+          }
+        }
+      }
+    },
+    "播客": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ポッドキャスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "팟캐스트"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pódcast"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подкасты"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast'ler"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พอดแคสต์"
           }
         }
       }
@@ -119954,7 +121066,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play history sync frequency"
+            "value": "History sync"
           }
         },
         "fr": {
@@ -120922,7 +122034,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs are calibrated as they play"
+            "value": "Calibrated during playback"
           }
         },
         "zh-Hant": {
@@ -121098,7 +122210,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play similar songs"
+            "value": "Play similar"
           }
         },
         "zh-Hant": {
@@ -121802,7 +122914,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playback queue"
+            "value": "Queue"
           }
         },
         "zh-Hant": {
@@ -121978,7 +123090,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Works while music is playing"
+            "value": "Active while playing"
           }
         },
         "zh-Hant": {
@@ -122066,7 +123178,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Streaming quality"
+            "value": "Audio quality"
           }
         },
         "fr": {
@@ -122242,7 +123354,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep the screen on in the player"
+            "value": "Screen on in player"
           }
         },
         "fr": {
@@ -122506,7 +123618,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Now Playing background"
+            "value": "Player background"
           }
         },
         "fr": {
@@ -123474,7 +124586,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlists with this song"
+            "value": "Featured in"
           }
         },
         "fr": {
@@ -123738,7 +124850,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs you saved or played"
+            "value": "Saved & played songs"
           }
         },
         "fr": {
@@ -124978,7 +126090,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in with a QR code"
+            "value": "Use a QR code"
           }
         },
         "fr": {
@@ -125242,7 +126354,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs that can't play"
+            "value": "Unplayable songs"
           }
         },
         "fr": {
@@ -125330,7 +126442,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replace songs that won't play"
+            "value": "Replace unplayable songs"
           }
         },
         "zh-Hant": {
@@ -125682,7 +126794,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Play some music to see your listening time and rankings here."
+            "value": "Play some music to see your stats here."
           }
         },
         "fr": {
@@ -125946,7 +127058,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Discard Changes"
+            "value": "Discard changes"
           }
         },
         "zh-Hant": {
@@ -126738,7 +127850,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Data stays on your device by default"
+            "value": "Data stays on your device"
           }
         },
         "zh-Hant": {
@@ -126826,7 +127938,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Overall Volume"
+            "value": "Overall volume"
           }
         },
         "zh-Hant": {
@@ -127090,7 +128202,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrange playlists and recommendations"
+            "value": "Arrange playlists & Home"
           }
         },
         "zh-Hant": {
@@ -127178,7 +128290,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tidy up song info"
+            "value": "Tidy song info"
           }
         },
         "zh-Hant": {
@@ -127442,7 +128554,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The files will be deleted from this device. This can't be undone"
+            "value": "Files are deleted from this device. This can't be undone"
           }
         },
         "zh-Hant": {
@@ -127618,7 +128730,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Embedded in the file"
+            "value": "Embedded"
           }
         },
         "fr": {
@@ -127794,7 +128906,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File name template"
+            "value": "File name format"
           }
         },
         "zh-Hant": {
@@ -128586,7 +129698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No songs in this playlist were found in the file"
+            "value": "No matching songs in this file"
           }
         },
         "zh-Hant": {
@@ -129557,6 +130669,94 @@
         }
       }
     },
+    "新建": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新增"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "新規"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "새로 만들기"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nueva"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nova"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouvelle"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nuova"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Создать"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Baru"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tạo mới"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "สร้าง"
+          }
+        }
+      }
+    },
     "新建了 %lld 张歌单，加进 %lld 首歌": {
       "localizations": {
         "en": {
@@ -130002,7 +131202,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Next song fades in"
+            "value": "New song fades in"
           }
         },
         "fr": {
@@ -131586,7 +132786,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Old addresses stop working at once and open connections are closed"
+            "value": "Old addresses stop working and connections close"
           }
         },
         "zh-Hant": {
@@ -131674,7 +132874,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Current song fades out"
+            "value": "Old song fades out"
           }
         },
         "fr": {
@@ -132290,7 +133490,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "By day of the week"
+            "value": "By weekday"
           }
         },
         "fr": {
@@ -132642,7 +133842,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show a short message"
+            "value": "Show a message"
           }
         },
         "zh-Hant": {
@@ -132730,7 +133930,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show advanced parameters"
+            "value": "Advanced settings"
           }
         },
         "zh-Hant": {
@@ -133258,7 +134458,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show lyric translations"
+            "value": "Lyric translation"
           }
         },
         "zh-Hant": {
@@ -133434,7 +134634,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show codec and sample rate"
+            "value": "Codec & sample rate"
           }
         },
         "fr": {
@@ -133522,7 +134722,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show translation"
+            "value": "Translation"
           }
         },
         "zh-Hant": {
@@ -133610,7 +134810,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show romanization"
+            "value": "Romanization"
           }
         },
         "zh-Hant": {
@@ -134842,7 +136042,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change the theme color"
+            "value": "Change theme color"
           }
         },
         "zh-Hant": {
@@ -135818,7 +137018,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Replace interface text"
+            "value": "Replace app text"
           }
         },
         "zh-Hant": {
@@ -135906,7 +137106,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Longest ago first"
+            "value": "Least recent"
           }
         },
         "zh-Hant": {
@@ -137493,94 +138693,6 @@
         }
       }
     },
-    "最近一个月": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Past month"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mois écoulé"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Letzter Monat"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "За месяц"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Son bir ay"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Último mes"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Último mês"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ultimo mese"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "最近一個月"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "過去1か月"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "최근 한 달"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sebulan terakhir"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tháng qua"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "หนึ่งเดือนล่าสุด"
-          }
-        }
-      }
-    },
     "最近一次": {
       "localizations": {
         "en": {
@@ -137674,7 +138786,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Most recent first"
+            "value": "Most recent"
           }
         },
         "zh-Hant": {
@@ -138202,7 +139314,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recently added first"
+            "value": "Recently added"
           }
         },
         "fr": {
@@ -138466,7 +139578,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pause when people join or leave"
+            "value": "Pause on join or leave"
           }
         },
         "fr": {
@@ -139082,7 +140194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A friend invited you to listen together"
+            "value": "A friend is inviting you"
           }
         },
         "fr": {
@@ -139698,7 +140810,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nothing of this kind on the server yet"
+            "value": "Nothing here yet"
           }
         },
         "fr": {
@@ -140138,7 +141250,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Recently added on your server"
+            "value": "New on your server"
           }
         },
         "fr": {
@@ -140314,7 +141426,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The server has no similar songs for this"
+            "value": "No similar songs on the server"
           }
         },
         "zh-Hant": {
@@ -140402,7 +141514,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Random picks from your server"
+            "value": "Random from server"
           }
         },
         "fr": {
@@ -141194,7 +142306,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not load a valid correction for this model"
+            "value": "No valid correction for this model"
           }
         },
         "zh-Hant": {
@@ -141722,7 +142834,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local and NetEase"
+            "value": "Local & NetEase"
           }
         },
         "zh-Hant": {
@@ -141898,7 +143010,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Local and music servers"
+            "value": "Local & servers"
           }
         },
         "fr": {
@@ -142866,7 +143978,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "File on this device"
+            "value": "Local file"
           }
         },
         "fr": {
@@ -142954,7 +144066,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songs on this device have no link to share"
+            "value": "Local songs have no link to share"
           }
         },
         "zh-Hant": {
@@ -143482,7 +144594,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Permissions and device features"
+            "value": "Permissions & device features"
           }
         },
         "zh-Hant": {
@@ -143834,7 +144946,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "From on-device analysis"
+            "value": "Analyzed on device"
           }
         },
         "fr": {
@@ -144714,7 +145826,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See downloaded songs"
+            "value": "See downloads"
           }
         },
         "zh-Hant": {
@@ -145330,7 +146442,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read full details"
+            "value": "Read more"
           }
         },
         "zh-Hant": {
@@ -145418,7 +146530,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See your platform accounts"
+            "value": "See platform accounts"
           }
         },
         "zh-Hant": {
@@ -145594,7 +146706,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read your listening history"
+            "value": "See listening history"
           }
         },
         "zh-Hant": {
@@ -145858,7 +146970,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See your playlists"
+            "value": "See playlists"
           }
         },
         "zh-Hant": {
@@ -146034,7 +147146,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See what is playing"
+            "value": "See what's playing"
           }
         },
         "zh-Hant": {
@@ -146210,7 +147322,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Read the lyrics of the current song"
+            "value": "Read current lyrics"
           }
         },
         "zh-Hant": {
@@ -146562,7 +147674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Check whether its own source is signed in"
+            "value": "Check its own sign-in"
           }
         },
         "zh-Hant": {
@@ -151490,7 +152602,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlists, lyrics and stats"
+            "value": "Playlists, lyrics & stats"
           }
         },
         "zh-Hant": {
@@ -151578,7 +152690,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlists, lyrics and more"
+            "value": "Playlists, lyrics & more"
           }
         },
         "fr": {
@@ -152370,7 +153482,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Playlists and history"
+            "value": "Playlists & history"
           }
         },
         "fr": {
@@ -152898,7 +154010,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lyrics in place of the title"
+            "value": "Lyrics in the title"
           }
         },
         "zh-Hant": {
@@ -152986,7 +154098,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Title and artist"
+            "value": "Title & artist"
           }
         },
         "zh-Hant": {
@@ -154922,7 +156034,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Most songs first"
+            "value": "Most songs"
           }
         },
         "fr": {
@@ -156242,7 +157354,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The lyrics don't match this song, left unchanged"
+            "value": "Lyrics don't match this song. Left unchanged"
           }
         },
         "zh-Hant": {
@@ -156330,7 +157442,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The lyrics don't match this song, nothing changed"
+            "value": "Lyrics don't match this song. Nothing changed"
           }
         },
         "zh-Hant": {
@@ -156682,7 +157794,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lyric alignment model"
+            "value": "Lyric timing model"
           }
         },
         "fr": {
@@ -157474,7 +158586,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lyrics line spacing"
+            "value": "Line spacing"
           }
         },
         "zh-Hant": {
@@ -157650,7 +158762,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lyrics page control size"
+            "value": "Lyrics control size"
           }
         },
         "zh-Hant": {
@@ -157817,6 +158929,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "กำลังดาวน์โหลด %lld / %lld"
+          }
+        }
+      }
+    },
+    "正在为你加载首页推荐…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Loading recommendations for you…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在為你載入首頁推薦…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "おすすめを読み込み中…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "맞춤 추천 불러오는 중…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cargando tus recomendaciones…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregando recomendações para você…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chargement de vos recommandations…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfehlungen werden geladen…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caricamento dei consigli per te…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загрузка рекомендаций…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerileriniz yükleniyor…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Memuat rekomendasi untuk Anda…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tải đề xuất cho bạn…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังโหลดคำแนะนำสำหรับคุณ…"
           }
         }
       }
@@ -159498,7 +160698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Synchronizing clocks…"
+            "value": "Syncing clocks…"
           }
         },
         "zh-Hant": {
@@ -159757,12 +160957,100 @@
         }
       }
     },
+    "正在往后找，已找过 %lld 条": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Searching… %lld so far"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在往後找，已找過 %lld 筆"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "検索中… %lld件を確認済み"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "찾는 중… %lld개 확인함"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buscando… %lld revisados"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Procurando… %lld verificados"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recherche… %lld parcourus"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche läuft … %lld durchsucht"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ricerca in corso… %lld controllati"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск… проверено: %lld"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aranıyor… %lld tarandı"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mencari… %lld sudah diperiksa"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tìm… đã tìm %lld mục"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "กำลังค้นหา… ค้นแล้ว %lld รายการ"
+          }
+        }
+      }
+    },
     "正在打开登录页…": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Opening sign-in page…"
+            "value": "Opening sign-in…"
           }
         },
         "fr": {
@@ -159938,7 +161226,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Looking for the lyrics of this song"
+            "value": "Looking for lyrics"
           }
         },
         "zh-Hant": {
@@ -160290,7 +161578,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Now Playing control size"
+            "value": "Player control size"
           }
         },
         "zh-Hant": {
@@ -160721,94 +162009,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "เพลงที่กำลังเล่นไม่อยู่ในคิว โปรดเล่นใหม่"
-          }
-        }
-      }
-    },
-    "正在流行": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trending"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tendances"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Trend"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "В тренде"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Trend"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tendencias"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Em alta"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In tendenza"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在流行"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "流行中"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "유행 중"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sedang tren"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đang thịnh hành"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "กำลังมาแรง"
           }
         }
       }
@@ -161258,7 +162458,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adding covers and titles"
+            "value": "Adding covers & titles"
           }
         },
         "fr": {
@@ -162370,7 +163570,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beats per minute"
+            "value": "BPM"
           }
         },
         "fr": {
@@ -162810,7 +164010,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Order on each line"
+            "value": "Line order"
           }
         },
         "zh-Hant": {
@@ -163426,7 +164626,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Blocked for good"
+            "value": "Blocked forever"
           }
         },
         "zh-Hant": {
@@ -163514,7 +164714,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Applied sort permanently"
+            "value": "Permanent sort"
           }
         },
         "zh-Hant": {
@@ -164042,7 +165242,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use auto-generated subtitles if there are no others"
+            "value": "Falls back to auto-generated ones"
           }
         },
         "fr": {
@@ -165978,7 +167178,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn’t sign in. Check what you entered and try again"
+            "value": "Couldn't sign in. Check and try again"
           }
         },
         "fr": {
@@ -167034,7 +168234,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Could not complete: %@"
+            "value": "Couldn't finish: %@"
           }
         },
         "zh-Hant": {
@@ -167474,7 +168674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "LX Music sources"
+            "value": "LX Music"
           }
         },
         "zh-Hant": {
@@ -170437,6 +171637,94 @@
         }
       }
     },
+    "添加已载入的 %lld 首到歌单…": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add the %lld loaded so far to a playlist…"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "將已載入的 %lld 首新增到播放清單…"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "読み込み済みの%lld曲をプレイリストに追加…"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "불러온 %lld곡을 재생목록에 추가…"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Añadir lo ya cargado a una lista (%lld)…"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adicionar o que já carregou à playlist (%lld)…"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajouter ce qui est chargé à une playlist (%lld)…"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisher Geladenes zu Playlist hinzufügen (%lld)…"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aggiungi quelli già caricati a una playlist (%lld)…"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Загруженное в плейлист (%lld)…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yüklenenleri listeye ekle (%lld)…"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tambah yang sudah dimuat ke playlist (%lld)…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thêm phần đã hiện vào danh sách phát (%lld)…"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มที่โหลดมาแล้วลงในเพลย์ลิสต์ (%lld)…"
+          }
+        }
+      }
+    },
     "添加时间": {
       "localizations": {
         "en": {
@@ -172202,7 +173490,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clear upcoming songs"
+            "value": "Clear upcoming"
           }
         },
         "fr": {
@@ -174578,7 +175866,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap a row to copy it"
+            "value": "Tap to copy"
           }
         },
         "fr": {
@@ -175629,6 +176917,94 @@
         }
       }
     },
+    "热门播客": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popular podcasts"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "熱門 Podcast"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人気のポッドキャスト"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "인기 팟캐스트"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pódcast populares"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts populares"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcasts populaires"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beliebte Podcasts"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast popolari"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Популярные подкасты"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Popüler podcast'ler"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast populer"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Podcast phổ biến"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "พอดแคสต์ยอดนิยม"
+          }
+        }
+      }
+    },
     "热门歌手": {
       "localizations": {
         "en": {
@@ -176162,7 +177538,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Copyright and lawful use"
+            "value": "Copyright & lawful use"
           }
         },
         "zh-Hant": {
@@ -177482,7 +178858,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use AMLL for word-by-word lyrics"
+            "value": "Word-by-word from AMLL"
           }
         },
         "fr": {
@@ -178978,7 +180354,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use songs on this device"
+            "value": "Use local songs"
           }
         },
         "fr": {
@@ -179154,7 +180530,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the current position"
+            "value": "Use current position"
           }
         },
         "fr": {
@@ -179330,7 +180706,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the web page"
+            "value": "Use web page"
           }
         },
         "fr": {
@@ -179418,7 +180794,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use video subtitles as lyrics"
+            "value": "Use video subtitles"
           }
         },
         "fr": {
@@ -179506,7 +180882,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rebuilds bass that tiny speakers cannot play, using harmonics"
+            "value": "Restores bass that small speakers can't play"
           }
         },
         "zh-Hant": {
@@ -180210,7 +181586,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep latest played"
+            "value": "Keep recent"
           }
         },
         "fr": {
@@ -180298,7 +181674,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Leave empty to use the built-in server"
+            "value": "Leave empty for built-in"
           }
         },
         "fr": {
@@ -180474,7 +181850,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign In to YouTube Music"
+            "value": "Sign in to YouTube Music"
           }
         },
         "fr": {
@@ -180914,7 +182290,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your sign-in was just renewed. Please try again"
+            "value": "Sign-in renewed. Please try again"
           }
         },
         "zh-Hant": {
@@ -181266,7 +182642,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your playlists will be here after you sign in"
+            "value": "Sign in to see your playlists"
           }
         },
         "zh-Hant": {
@@ -181442,7 +182818,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your playlists and the artists you follow will appear here"
+            "value": "Sign in to see your playlists and artists"
           }
         },
         "fr": {
@@ -181970,7 +183346,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to this platform to turn it on"
+            "value": "Sign in to the platform first"
           }
         },
         "zh-Hant": {
@@ -182234,7 +183610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your sign-in has expired. Please sign in again"
+            "value": "Sign-in expired. Please sign in again"
           }
         },
         "zh-Hant": {
@@ -182498,7 +183874,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sign in to NetEase Cloud Music"
+            "value": "Sign in to NetEase"
           }
         },
         "fr": {
@@ -183378,7 +184754,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep screen on with lyrics"
+            "value": "Screen on with lyrics"
           }
         },
         "fr": {
@@ -184522,7 +185898,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Confirm send verification code?"
+            "value": "Send code?"
           }
         },
         "zh-Hant": {
@@ -187394,7 +188770,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove from history"
+            "value": "Remove"
           }
         },
         "fr": {
@@ -189066,7 +190442,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Third-party platforms and accounts"
+            "value": "Third-party platforms & accounts"
           }
         },
         "zh-Hant": {
@@ -189418,7 +190794,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "So everyone can catch up before you continue"
+            "value": "So nobody misses a part"
           }
         },
         "fr": {
@@ -189858,7 +191234,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for a connection"
+            "value": "Waiting for network"
           }
         },
         "fr": {
@@ -190034,7 +191410,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Waiting for the host to choose a track"
+            "value": "Waiting for the host"
           }
         },
         "zh-Hant": {
@@ -191618,7 +192994,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "It may be instrumental, or nobody has uploaded them yet."
+            "value": "Instrumental, or nobody has added them yet."
           }
         },
         "fr": {
@@ -191882,7 +193258,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "End Listen Together"
+            "value": "End session"
           }
         },
         "fr": {
@@ -191970,7 +193346,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "End Listen Together?"
+            "value": "End session?"
           }
         },
         "fr": {
@@ -192498,7 +193874,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds lyrics and translations to songs that have none"
+            "value": "Adds lyrics and translations where missing"
           }
         },
         "zh-Hant": {
@@ -192762,7 +194138,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Continue from another device"
+            "value": "Continue from other device"
           }
         },
         "zh-Hant": {
@@ -193026,7 +194402,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Keep Editing"
+            "value": "Keep editing"
           }
         },
         "zh-Hant": {
@@ -193378,7 +194754,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Data saved by the cache"
+            "value": "Saved by cache"
           }
         },
         "fr": {
@@ -193818,7 +195194,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Edited the playlist"
+            "value": "Edited playlist"
           }
         },
         "zh-Hant": {
@@ -194610,7 +195986,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NetEase song favorites sync"
+            "value": "NetEase favorites sync"
           }
         },
         "zh-Hant": {
@@ -194786,7 +196162,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "NetEase auto source switch"
+            "value": "NetEase auto-switch"
           }
         },
         "zh-Hant": {
@@ -195402,7 +196778,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The connection is slow and timed out"
+            "value": "The request timed out"
           }
         },
         "fr": {
@@ -195930,7 +197306,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Headphone Hi-Fi"
+            "value": "Headphone hi-fi"
           }
         },
         "zh-Hant": {
@@ -196018,7 +197394,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Headphone crossfeed"
+            "value": "Crossfeed"
           }
         },
         "zh-Hant": {
@@ -196370,7 +197746,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background picture"
+            "value": "App background"
           }
         },
         "zh-Hant": {
@@ -196458,7 +197834,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Background picture"
+            "value": "App background"
           }
         },
         "fr": {
@@ -197074,7 +198450,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The script is too large"
+            "value": "Script too large"
           }
         },
         "zh-Hant": {
@@ -197250,7 +198626,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The script passed something invalid"
+            "value": "Invalid data from the script"
           }
         },
         "zh-Hant": {
@@ -197778,7 +199154,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sync automatically"
+            "value": "Auto sync"
           }
         },
         "zh-Hant": {
@@ -197866,7 +199242,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Align lyrics word by word"
+            "value": "Auto word timing"
           }
         },
         "zh-Hant": {
@@ -198482,7 +199858,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Automatic (Chinese first)"
+            "value": "Auto (Chinese first)"
           }
         },
         "zh-Hant": {
@@ -199186,7 +200562,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Search for lyrics"
+            "value": "Find lyrics"
           }
         },
         "fr": {
@@ -200154,7 +201530,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Awards and appearances"
+            "value": "Awards & appearances"
           }
         },
         "fr": {
@@ -201034,7 +202410,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add lyrics and covers"
+            "value": "Add lyrics & covers"
           }
         },
         "zh-Hant": {
@@ -202173,6 +203549,94 @@
         }
       }
     },
+    "订阅": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subscribe"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "訂閱"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "登録"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "구독"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suscribirse"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Inscrever-se"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "S’abonner"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abonnieren"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Iscriviti"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Подписаться"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abone ol"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Berlangganan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đăng ký"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ติดตาม"
+          }
+        }
+      }
+    },
     "认不出这个链接": {
       "localizations": {
         "en": {
@@ -202266,7 +203730,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "%1$d of %2$d songs recognized"
+            "value": "%1$d of %2$d recognized"
           }
         },
         "fr": {
@@ -202442,7 +203906,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Spreads the sound beyond your head for an enveloping feel"
+            "value": "Spreads the sound beyond your head"
           }
         },
         "zh-Hant": {
@@ -202618,7 +204082,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Port for the local network"
+            "value": "Port on local network"
           }
         },
         "zh-Hant": {
@@ -202794,7 +204258,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scan the server for new music"
+            "value": "Scan for new music"
           }
         },
         "zh-Hant": {
@@ -202882,7 +204346,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Let AI tools on your computer look up your listening stats"
+            "value": "Let AI tools on your computer read your stats"
           }
         },
         "zh-Hant": {
@@ -203146,7 +204610,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remember long video progress"
+            "value": "Resume long videos"
           }
         },
         "zh-Hant": {
@@ -203234,7 +204698,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hide from other users"
+            "value": "Make private"
           }
         },
         "zh-Hant": {
@@ -204290,7 +205754,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Your rating is saved on the server"
+            "value": "Saved on the server"
           }
         },
         "zh-Hant": {
@@ -204818,7 +206282,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Detect the mood of songs"
+            "value": "Detect song moods"
           }
         },
         "fr": {
@@ -204994,7 +206458,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This name is reserved for a system playlist. Use a different name."
+            "value": "This name is reserved. Please use another."
           }
         },
         "zh-Hant": {
@@ -206139,7 +207603,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Select the songs to import"
+            "value": "Select songs to import"
           }
         },
         "zh-Hant": {
@@ -206315,7 +207779,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Couldn't read or write data on this phone"
+            "value": "Couldn't access data on this device"
           }
         },
         "fr": {
@@ -207283,7 +208747,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Set the lyrics size and translation. The preview updates right away"
+            "value": "Set the size and translation, and see it right away"
           }
         },
         "fr": {
@@ -207691,7 +209155,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change the dynamic background"
+            "value": "Change dynamic background"
           }
         },
         "zh-Hant": {
@@ -207955,7 +209419,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tune the Now Playing screen"
+            "value": "Tune the player"
           }
         },
         "zh-Hant": {
@@ -208131,7 +209595,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Change the volume"
+            "value": "Change volume"
           }
         },
         "zh-Hant": {
@@ -208483,7 +209947,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Accounts and data"
+            "value": "Accounts & data"
           }
         },
         "fr": {
@@ -208571,7 +210035,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wrong account or password, or the sign-in has expired"
+            "value": "Wrong account or password, or session expired"
           }
         },
         "fr": {
@@ -208659,7 +210123,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Information from NetEase Cloud Music"
+            "value": "From NetEase Cloud Music"
           }
         },
         "fr": {
@@ -209627,7 +211091,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The song's own service"
+            "value": "Song's own service"
           }
         },
         "fr": {
@@ -209715,7 +211179,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Changes with the song. Without a cover, the color picked above is used"
+            "value": "Follows the current song, or uses the color above"
           }
         },
         "zh-Hant": {
@@ -209979,7 +211443,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Follow cover theme color"
+            "value": "Color from cover"
           }
         },
         "zh-Hant": {
@@ -210507,7 +211971,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jump to the chorus"
+            "value": "Jump to chorus"
           }
         },
         "zh-Hant": {
@@ -211211,7 +212675,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "App and content scope"
+            "value": "App & content scope"
           }
         },
         "zh-Hant": {
@@ -211739,7 +213203,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Decide what Recent keeps"
+            "value": "Filter recent plays"
           }
         },
         "zh-Hant": {
@@ -212091,7 +213555,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Go back to connect"
+            "value": "Go back"
           }
         },
         "zh-Hant": {
@@ -213147,7 +214611,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "You are not signed in to %@. Sign in from Settings first"
+            "value": "Not signed in to %@. Sign in under Settings first"
           }
         },
         "zh-Hant": {
@@ -213578,94 +215042,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "ยังไม่พบข้อมูลการเข้าสู่ระบบ เข้าสู่ระบบแล้วค่อยแตะเสร็จสิ้น"
-          }
-        }
-      }
-    },
-    "还没登录": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Not signed in"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Non connecté"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicht angemeldet"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вход не выполнен"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Oturum açılmamış"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sin sesión"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sem login"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Accesso non effettuato"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "尚未登入"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "未ログイン"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "로그인 안 됨"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Belum login"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Chưa đăng nhập"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "ยังไม่ได้เข้าสู่ระบบ"
           }
         }
       }
@@ -216579,7 +217955,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Not available on this device"
+            "value": "Not available here"
           }
         },
         "zh-Hant": {
@@ -217107,7 +218483,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This picture can't be opened. Try another one."
+            "value": "Can't open this picture. Try another one."
           }
         },
         "zh-Hant": {
@@ -219131,7 +220507,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See the mood in the progress bar"
+            "value": "Moods on the progress bar"
           }
         },
         "zh-Hant": {
@@ -219923,7 +221299,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Can’t reach the Listen Together server. Please try again later"
+            "value": "Can't reach the Listen Together server. Try again later"
           }
         },
         "fr": {
@@ -221331,7 +222707,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick the matching song"
+            "value": "Pick a match"
           }
         },
         "fr": {
@@ -221419,7 +222795,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Pick a look you like"
+            "value": "Pick a look"
           }
         },
         "fr": {
@@ -221859,7 +223235,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the button size. The preview updates right away"
+            "value": "Pick a button size and see it right away"
           }
         },
         "fr": {
@@ -222387,7 +223763,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose output device"
+            "value": "Output device"
           }
         },
         "fr": {
@@ -222475,7 +223851,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose Mod File"
+            "value": "Choose mod file"
           }
         },
         "zh-Hant": {
@@ -223091,7 +224467,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Word alignment model"
+            "value": "Lyric timing model"
           }
         },
         "zh-Hant": {
@@ -223707,7 +225083,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Invite link or the whole invite text"
+            "value": "Invite link or message"
           }
         },
         "fr": {
@@ -224763,7 +226139,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Download Again"
+            "value": "Download again"
           }
         },
         "zh-Hant": {
@@ -225203,7 +226579,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See the welcome pages again"
+            "value": "Show welcome again"
           }
         },
         "fr": {
@@ -225379,7 +226755,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset Token"
+            "value": "Reset token"
           }
         },
         "zh-Hant": {
@@ -225555,7 +226931,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reset current sound"
+            "value": "Reset sound"
           }
         },
         "zh-Hant": {
@@ -226875,7 +228251,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lyrics on the Lock Screen and Dynamic Island"
+            "value": "Lock Screen & Dynamic Island"
           }
         },
         "fr": {
@@ -227403,7 +228779,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Clipping guard (limiter)"
+            "value": "Limiter"
           }
         },
         "zh-Hant": {
@@ -227491,7 +228867,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Include files for a computer"
+            "value": "Include desktop files"
           }
         },
         "zh-Hant": {
@@ -227834,94 +229210,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "สุ่ม"
-          }
-        }
-      }
-    },
-    "随机听": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Shuffle"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aléatoire"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zufall"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Вперемешку"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Karışık dinle"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aleatorio"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aleatório"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Casuale"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "隨機聽"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "シャッフル再生"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "셔플 재생"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Putar acak"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Phát ngẫu nhiên"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "เล่นแบบสุ่ม"
           }
         }
       }
@@ -229163,7 +230451,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Worth a closer look"
+            "value": "Sensitive"
           }
         },
         "zh-Hant": {
@@ -229779,7 +231067,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Music server favorites sync"
+            "value": "Server favorites sync"
           }
         },
         "zh-Hant": {
@@ -229867,7 +231155,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The music server isn’t available right now. Try again later"
+            "value": "Music server unavailable. Try again later"
           }
         },
         "zh-Hant": {
@@ -230131,7 +231419,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sound and equalizer"
+            "value": "Sound & equalizer"
           }
         },
         "fr": {
@@ -230562,6 +231850,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "สคริปต์แหล่งเพลง"
+          }
+        }
+      }
+    },
+    "音理音理!!": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音理音理！！"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡NeriPlayer!"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer !"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer!"
+          }
+        }
+      }
+    },
+    "音理音理~": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "音理音理~"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NeriPlayer~"
           }
         }
       }
@@ -231627,7 +233091,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Preview the lyrics page"
+            "value": "Preview lyrics"
           }
         },
         "zh-Hant": {
@@ -232419,7 +233883,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the first line as the playlist name"
+            "value": "First line is the name"
           }
         },
         "zh-Hant": {
@@ -233563,7 +235027,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chorus and mood"
+            "value": "Chorus & mood"
           }
         },
         "fr": {
@@ -234707,7 +236171,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default content country or region"
+            "value": "Content region"
           }
         },
         "zh-Hant": {
@@ -234795,7 +236259,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Default content language"
+            "value": "Content language"
           }
         },
         "zh-Hant": {
@@ -234883,7 +236347,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Show early by default"
+            "value": "Default lead time"
           }
         },
         "fr": {
@@ -235138,6 +236602,182 @@
           "stringUnit": {
             "state": "translated",
             "value": "คราม"
+          }
+        }
+      }
+    },
+    "！": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "！"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "！"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "!"
+          }
+        }
+      }
+    },
+    "～": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "～"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "～"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "~"
           }
         }
       }

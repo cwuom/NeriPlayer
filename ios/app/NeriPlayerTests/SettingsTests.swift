@@ -128,7 +128,7 @@ struct SettingsTests {
     @Test func homeRemembersShelvesOfMods() {
         var layout = HomeLayout()
         let added = [HomeBlock.added(id: "mod:a.b:new", title: "新专辑")]
-        #expect(layout.blocks(isInternational: false, added: added)[2] == added[0])
+        #expect(layout.blocks(isInternational: false, added: added)[1] == added[0])
         layout.arrange(Array(layout.blocks(isInternational: false, added: added).reversed()))
         let place = layout.blocks(isInternational: false, added: added).firstIndex(of: added[0])
         #expect(!layout.blocks(isInternational: false).contains(added[0]))
@@ -145,7 +145,22 @@ struct SettingsTests {
         #expect(HomeLayout().blocks(isInternational: content.isInternational).count == HomeLayout().blocks(isInternational: true).count)
         content.region = .international
         #expect(content.searchPlatforms(hasServer: true, hasMods: false) == [.youtube, .netease, .bilibili, .subsonic, .local])
-        #expect(HomeLayout().blocks(isInternational: true)[2] == .shelf(.youtubePicks))
+        #expect(HomeLayout().blocks(isInternational: true)[1] == .shelf(.youtubePicks))
+    }
+
+    /// 每日推荐和私人漫游挨着时，宽屏并排，手机上下贴近；中间隔着别的就各占一行
+    @Test func homeCardsSitTogether() {
+        let daily = HomeBlock.shelf(.dailySongs)
+        let wide = HomeRow.rows([.opened, daily, .roaming, .recent], isWide: true)
+        #expect(wide.map(\.first) == [.opened, daily, .recent] && wide[1].beside == .roaming)
+        let narrow = HomeRow.rows([.opened, daily, .roaming, .recent], isWide: false)
+        #expect(narrow.map(\.isCloseToNext) == [false, true, false, false] && narrow.allSatisfy { $0.beside == nil })
+        #expect(HomeRow.rows([daily, .recent, .roaming], isWide: true).allSatisfy { $0.beside == nil })
+    }
+
+    @Test(arguments: [(4, HomeGreeting.Period.midnight), (5, .morning), (11, .noon), (13, .afternoon), (18, .evening), (23, .lateEvening), (0, .midnight)])
+    func greetingFollowsTheClock(hour: Int, period: HomeGreeting.Period) {
+        #expect(HomeGreeting.Period(hour: hour) == period)
     }
 
     /// 拖动排序时，眼下看不到的平台留在原来的位置

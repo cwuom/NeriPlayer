@@ -79,18 +79,16 @@ struct EncyclopediaSheet: View {
         if !value.relatedPlaylists.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("收录它的歌单")
-                Rail {
-                    ForEach(value.relatedPlaylists, id: \.key) { playlist in
-                        Button { open(playlist) } label: {
-                            VStack(alignment: .leading, spacing: 8) {
-                                CoverImage(reference: playlist.coverUrl, size: 130, cornerRadius: 12, symbol: playlist.symbol)
-                                Text(playlist.title).font(.footnote.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
-                            }
-                            .frame(width: 130, alignment: .leading)
-                            .contentShape(.rect)
+                Rail(value.relatedPlaylists, id: \.key, words: { cardWords($0.title) }) { playlist in
+                    Button { open(playlist) } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            CoverImage(reference: playlist.coverUrl, size: 130, cornerRadius: 12, symbol: playlist.symbol)
+                            Text(playlist.title).font(.footnote.weight(.medium)).lineLimit(2).multilineTextAlignment(.leading)
                         }
-                        .buttonStyle(.pressable(0.95))
+                        .frame(width: 130, alignment: .leading)
+                        .contentShape(.rect)
                     }
+                    .buttonStyle(.pressable(0.95))
                 }
             }
         }

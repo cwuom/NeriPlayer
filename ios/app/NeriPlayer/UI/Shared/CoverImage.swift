@@ -10,16 +10,21 @@ struct CoverImage: View {
     var maxPixels = 1080
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.isMeasuring) private var isMeasuring
     @State private var picture = Fetched<UIImage>()
 
     private var image: UIImage? {
         let pixels = min(maxPixels, Int(size * displayScale))
         return picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: pixels) }) {
             await ImagePipeline.shared.image($0, pixels: pixels)
-        }
+        } ?? reference.flatMap { ImagePipeline.shared.smaller($0, than: pixels) }
     }
 
     var body: some View {
+        if isMeasuring { Color.clear.frame(width: size, height: size) } else { cover }
+    }
+
+    private var cover: some View {
         let image = image
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         return ZStack {
@@ -52,9 +57,15 @@ struct WebPicture: View {
     var symbol: String?
 
     @Environment(\.displayScale) private var displayScale
+    @Environment(\.isMeasuring) private var isMeasuring
     @State private var picture = Fetched<UIImage>()
 
     var body: some View {
+        if isMeasuring { Color.clear.frame(width: size.width, height: size.height) } else { content }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         // 按长边解码，窄的那边裁掉以后也还清楚
         let pixels = min(1080, Int(max(size.width, size.height) * displayScale)), shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
         let image = picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: pixels) }) { await ImagePipeline.shared.image($0, pixels: pixels) }

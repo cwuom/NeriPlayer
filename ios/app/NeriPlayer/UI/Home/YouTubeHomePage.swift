@@ -30,7 +30,7 @@ struct YouTubeHomePage: View {
     var body: some View {
         ScrollView {
             switch feed {
-            case .loading: ForEach(0..<3, id: \.self) { _ in ShelfPlaceholder(showsCards: true).padding(.bottom, 24) }
+            case .loading: ForEach(0..<3, id: \.self) { _ in ShelfPlaceholder(look: .cards).padding(.bottom, 24) }
             case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.padding(.top, 80)
             case .ready(let first) where rows.isEmpty:
                 ContentUnavailableView {

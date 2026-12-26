@@ -49,6 +49,7 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             SearchKind.ALBUMS -> 10
             SearchKind.ARTISTS -> 100
             SearchKind.PLAYLISTS -> 1000
+            SearchKind.PODCASTS -> 1009
         }
         val root = searchRaw(keyword, type, offset = page * PAGE_SIZE).requireNeteaseOk("search")
         val result = root["result"]
@@ -64,6 +65,10 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             SearchKind.ARTISTS -> SearchPage(
                 collections = result.list("artists").mapNotNull { it.toNeteaseArtist() },
                 hasMore = hasMore(result.int("artistCount"), page)
+            )
+            SearchKind.PODCASTS -> SearchPage(
+                collections = result.list("djRadios").mapNotNull { it.toPodcast() },
+                hasMore = hasMore(result.int("djRadiosCount"), page)
             )
             SearchKind.PLAYLISTS -> SearchPage(
                 collections = result.list("playlists").mapNotNull { it.toNeteasePlaylist() },

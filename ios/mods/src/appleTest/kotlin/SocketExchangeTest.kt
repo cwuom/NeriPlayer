@@ -72,6 +72,19 @@ class SocketExchangeTest {
         assertEquals(2, peers.toSet().size)
     }
 
+    /** 刚连上、还没有发出请求时就不要了 */
+    @Test
+    fun cancellingBeforeAnythingIsSentIsAnOrdinaryFailure() {
+        server.enqueue(MockResponse(body = "never asked for"))
+        lateinit var call: Call
+        val hasty = OkHttpClient.Builder().addNetworkInterceptor { chain ->
+            call.cancel()
+            chain.proceed(chain.request())
+        }.build()
+        call = hasty.newCall(Request.Builder().url(server.url("/")).build())
+        assertFailsWith<IOException> { call.execute() }
+    }
+
     @Test
     fun aConnectionTheServerClosedIsReplaced() {
         server.enqueue(MockResponse.Builder().addHeader("Connection", "close").body("one").build())

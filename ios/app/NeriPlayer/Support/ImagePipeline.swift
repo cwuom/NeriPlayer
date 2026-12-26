@@ -37,6 +37,12 @@ actor ImagePipeline {
         memory.object(forKey: Self.key(reference, pixels) as NSString)
     }
 
+    /// 大图还没到时先拿来顶上的小图，多半是刚才列表里那张
+    nonisolated func smaller(_ reference: String, than pixels: Int) -> UIImage? {
+        let bucket = Self.bucket(pixels)
+        return Self.buckets.last { $0 < bucket && cached(reference, pixels: $0) != nil }.flatMap { cached(reference, pixels: $0) }
+    }
+
     func image(_ reference: String, pixels: Int) async -> UIImage? {
         let bucket = Self.bucket(pixels)
         let key = Self.key(reference, pixels)
@@ -110,9 +116,8 @@ actor ImagePipeline {
     }
 
     /// 尺寸归到几档，同一张封面在列表和卡片里能共用
-    private static func bucket(_ pixels: Int) -> Int {
-        [160, 320, 640, 1080].first { $0 >= pixels } ?? 1080
-    }
+    private static let buckets = [160, 320, 640, 1080]
+    private static func bucket(_ pixels: Int) -> Int { buckets.first { $0 >= pixels } ?? 1080 }
 
     private static func key(_ reference: String, _ pixels: Int) -> String {
         "\(bucket(pixels))|\(reference)"

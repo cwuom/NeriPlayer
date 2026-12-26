@@ -13,61 +13,75 @@ struct HomeView: View {
             } else if let owner = app.mods.homeTurn?.owner, let page = owner.page {
                 ModHomePage(owner: owner, link: page).id(page.id)
             } else {
-                OwnHome(zoom: zoom)
+                // 换了账号就从头来，上一个人的推荐不能留在页面上，更不能点了就放
+                OwnHome(zoom: zoom).id("\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")")
             }
         }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
 }
 
-/// 大卡片是现在最可能想听的，往下是自己的内容，再往下是各平台的推荐
+/// 上面是自己听过的和今天的推荐，往下是各平台的内容。先后和安卓一样，用户可以自己排
 struct OwnHome: View {
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
-    @Environment(\.scenePhase) private var scenePhase
     @State private var model = HomeModel()
-    @State private var mine = Mine()
+    @State private var kept = Mine()
     @State private var refreshes = 0
-    @State private var greeting = Greeting.now
+    @State private var width: CGFloat = 0
+    /// 推荐到了第几批，早上六点以后要重新取
+    @State private var batch = Date.now.recommendationBatch
+    @Environment(\.scenePhase) private var scenePhase
 
     /// 从本机读出来的那部分
     struct Mine {
         var recent: [Song] = []
         var opened: [RecentCollection] = []
         var favorites: LocalPlaylist?
-        var frequent: [ListenedSong] = []
         var artists: [ListenedGroup] = []
     }
 
+    /// 关掉 YouTube 以后不列它的内容，点了也打不开，封面更不用去取
+    private var mine: Mine {
+        var shown = kept
+        if !app.settings.content.usesYouTube {
+            shown.recent.removeAll { $0.platform == .youtube }
+            shown.opened.removeAll { $0.ref?.platform == .youtube }
+        }
+        return shown
+    }
+
     var body: some View {
-        let blocks = blocks
+        let rows = HomeRow.rows(blocks.filter(isAvailable), isWide: width >= 700)
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 32) {
-                HeroRow(mine: mine, model: model)
-                ModCards(bar: .home, spacing: 32)
-                ForEach(blocks.filter(isAvailable)) { block in
-                    switch block {
-                    case .opened: ContinueShelf(items: mine.opened)
-                    case .recent: RecentGrid(songs: mine.recent)
-                    case .roaming: RoamingCard()
-                    case .artists: FrequentArtists(artists: mine.artists)
-                    case .shelf(let id): ShelfSection(id: id, model: model, token: token, zoom: zoom)
-                    case .added(let id, _):
-                        if let shelf = app.mods.homeShelves.first(where: { $0.key == id }) { DetailShelf(section: shelf.section, fillsPage: false, zoom: zoom).padding(.vertical, -10) }
+            LazyVStack(alignment: .leading, spacing: 30) {
+                HomeGreeting().padding(.horizontal, 20).padding(.top, 4).padding(.bottom, -6)
+                ModCards(bar: .home, spacing: 30)
+                ForEach(rows) { row in
+                    if let beside = row.beside {
+                        HStack(spacing: 14) { block(row.first).pageInset(0); block(beside).pageInset(0) }.padding(.horizontal, 20).environment(\.homeCardHeight, 188)
+                    } else {
+                        // 两张大卡片挨着，别的栏目隔开一些
+                        block(row.first).padding(.bottom, row.isCloseToNext ? -16 : 0)
                     }
                 }
+                NavigationLink(value: Route.setting(.home)) {
+                    Label("首页内容", systemImage: "slider.horizontal.3").font(.subheadline.weight(.medium)).foregroundStyle(.secondary).padding(.horizontal, 18).padding(.vertical, 10).background(.fill.quaternary, in: .capsule)
+                }
+                .buttonStyle(.pressable(0.95))
+                .frame(maxWidth: .infinity)
             }
-            .padding(.top, 4)
             .padding(.bottom, 28)
-            .animation(Motion.gentle, value: blocks)
+            .animation(Motion.gentle, value: rows)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // 上面的内容后到时，停在顶部的页面不能被顶到中间去
         .defaultScrollAnchor(.top, for: .sizeChanges)
         .refreshable {
             refreshes += 1
             try? await Task.sleep(for: .milliseconds(600))
         }
-        .pageTitle(Text(greeting.title), buttons: 1 + (app.mods.icon("home.title") == nil ? 0 : 1) + min(2, app.mods.bars[.home]?.count ?? 0))
+        .pageTitle(Text(HomeTitle.current), buttons: 1 + (app.mods.icon("home.title") == nil ? 0 : 1) + min(2, app.mods.bars[.home]?.count ?? 0))
         .toolbar {
             if let ornament = app.mods.icon("home.title") { ToolbarItem { Image(uiImage: ornament).foregroundStyle(.tint).accessibilityHidden(true) }.plainBackground() }
             ToolbarItemGroup { ModBarButtons(bar: .home) }
@@ -77,13 +91,44 @@ struct OwnHome: View {
         .task(id: shelvesToken) { try? await app.mods.core.sources.refreshHome(isForced: refreshes > 0) }
         .onChange(of: app.mods.homeTurn?.owner, initial: true) { _, owner in check(owner) }
         .onChange(of: app.mods.arranging.shelves, initial: true) { _, revision in model.arrange(revision, by: app.mods.core.lists) }
-        // 顶上的大卡片要用到这两排，不等滚动到才加载
-        .task(id: token) {
-            async let charts: Void = model.load(.charts, token: token, from: app.core)
-            async let lists: Void = model.load(.recommendedPlaylists, token: token, from: app.core)
-            _ = await (charts, lists)
+        // 上次没取到的几排合成了一条，自己不在屏幕上，由这里一起重来
+        .task(id: token) { retry() }
+        .task(id: scenePhase) {
+            // 断网时没换成的，回到应用时再试一次
+            if scenePhase == .active { retry() }
+            while scenePhase == .active, !Task.isCancelled {
+                batch = Date.now.recommendationBatch
+                try? await Task.sleep(for: .seconds(Date.now.untilNextRecommendations))
+            }
         }
-        .onChange(of: scenePhase) { _, phase in if phase == .active { greeting = .now } }
+    }
+
+    private func retry() {
+        model.retry(blocks.compactMap { if case .shelf(let id) = $0, isOpen(id) { id } else { nil } }, token: token, from: app.core)
+    }
+
+    @ViewBuilder
+    private func block(_ block: HomeBlock) -> some View {
+        switch block {
+        case .opened: RecordShelf(items: mine.opened, favorites: mine.favorites, isWide: width >= 700)
+        case .recent: RecentRail(songs: mine.recent)
+        case .roaming: RoamingCard().modifier(InsetCard())
+        case .artists: FrequentArtists(artists: mine.artists)
+        case .shelf(.dailySongs):
+            Group {
+                if app.accounts.netease == nil {
+                    SignInCard(covers: model.state(.recommendedPlaylists).value?.collections.prefix(3).compactMap(\.coverUrl) ?? [])
+                } else {
+                    DailyCard(state: model.state(.dailySongs), retry: retry)
+                }
+            }
+            .modifier(InsetCard())
+            // 没登录时借推荐歌单的封面
+            .task(id: token) { await model.load(app.accounts.netease == nil ? .recommendedPlaylists : .dailySongs, token: token, from: app.core) }
+        case .shelf(let id): ShelfSection(id: id, model: model, token: token, zoom: zoom, retry: retry)
+        case .added(let id, _):
+            if let shelf = app.mods.homeShelves.first(where: { $0.key == id }) { DetailShelf(section: shelf.section, fillsPage: false, zoom: zoom).padding(.vertical, -10) }
+        }
     }
 
     /// 模组想把开着的全藏起来时不听它的，原因写进它的日志
@@ -104,23 +149,34 @@ struct OwnHome: View {
         return owner.arrange(visible: own.map(\.id)).compactMap { id in own.first { $0.id == id } }
     }
 
-    /// 下拉刷新、登录和增减服务器都要重新取
-    private var token: String { "\(refreshes)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)-\(app.settings.content.feedKey)" }
+    /// 下拉刷新、登录、增减服务器和换了一批推荐都要重新取
+    private var token: String { "\(refreshes)-\(batch)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)-\(app.settings.content.feedKey)" }
 
     /// 没有内容或者没登录的不占地方
     private func isAvailable(_ block: HomeBlock) -> Bool {
         switch block {
-        case .opened: !mine.opened.isEmpty
+        case .opened: !mine.opened.isEmpty || (mine.favorites?.songCount ?? 0) > 0
         case .recent: !mine.recent.isEmpty
         case .roaming: true
         case .artists: mine.artists.count >= 3
         case .added: true
-        case .shelf(let id): id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube)
+        // 没登录时这里是登录的入口
+        case .shelf(.dailySongs): true
+        // 没取到的几排合成一条提示，放在第一个没取到的位置上
+        case .shelf(let id) where model.failure(id) != nil: id == firstFailed
+        case .shelf(let id): isOpen(id)
         }
     }
 
+    /// 登录了、也没有关掉的平台
+    private func isOpen(_ id: ShelfId) -> Bool { id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube) }
+
+    private var firstFailed: ShelfId? {
+        blocks.lazy.compactMap { if case .shelf(let id) = $0, id != .dailySongs, isOpen(id) { id } else { nil } }.first { model.failure($0) != nil }
+    }
+
     private func loadMine() async {
-        async let recent = app.core.recentlyPlayed(limit: 8)
+        async let recent = app.core.recentlyPlayed(limit: 12)
         async let opened = app.core.recentCollections(limit: 12)
         async let playlists = app.core.playlists()
         async let report = app.core.listening(range: .recent(30), order: .time, limit: 30)
@@ -130,230 +186,44 @@ struct OwnHome: View {
             recent: ((try? await recent) ?? []).map(\.song),
             opened: (try? await opened) ?? [],
             favorites: lists.first { $0.isFavorites },
-            frequent: heard?.songs ?? [],
             artists: heard?.artists ?? []
         )
         guard !Task.isCancelled else { return }
-        withAnimation(Motion.gentle) { mine = next }
+        withAnimation(Motion.gentle) { kept = next }
     }
 }
 
-private enum Greeting {
-    case morning, afternoon, evening, night
+/// 首页的一行。宽屏上每日推荐和私人漫游挨着时并排放
+struct HomeRow: Identifiable, Equatable {
+    let first: HomeBlock
+    var beside: HomeBlock?
+    /// 下一行也是大卡片
+    var isCloseToNext = false
+    var id: String { first.id }
 
-    static var now: Greeting {
-        switch Calendar.current.component(.hour, from: .now) {
-        case 5..<12: .morning
-        case 12..<18: .afternoon
-        case 18..<23: .evening
-        default: .night
-        }
-    }
+    private static let cards: Set<HomeBlock> = [.shelf(.dailySongs), .roaming]
 
-    var title: LocalizedStringKey {
-        switch self {
-        case .morning: "早上好"
-        case .afternoon: "下午好"
-        case .evening: "晚上好"
-        case .night: "夜深了"
+    static func rows(_ blocks: [HomeBlock], isWide: Bool) -> [HomeRow] {
+        var rows: [HomeRow] = []
+        for block in blocks {
+            if let last = rows.last, last.beside == nil, cards.contains(last.first), cards.contains(block) {
+                if isWide {
+                    rows[rows.count - 1].beside = block
+                    continue
+                }
+                rows[rows.count - 1].isCloseToNext = true
+            }
+            rows.append(HomeRow(first: block))
         }
+        return rows
     }
 }
 
-/// 最近播放的两列小卡片，点一下接着听
-private struct RecentGrid: View {
-    let songs: [Song]
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("最近播放") { NavigationLink(value: Route.history) { Text("全部") } }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 10)], spacing: 10) {
-                ForEach(songs, id: \.key) { song in
-                    Button { app.player.play([song] + songs.filter { $0.key != song.key }) } label: {
-                        HStack(spacing: 10) {
-                            CoverImage(reference: song.coverUrl, size: 50, cornerRadius: 0)
-                            Text(song.title).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
-                            Spacer(minLength: 0)
-                            if app.player.isCurrent(song) { PlayingBars(isActive: app.player.isAdvancing, color: app.accentColor).padding(.trailing, 10) }
-                        }
-                        .background(.fill.quaternary)
-                        .clipShape(.rect(cornerRadius: 10, style: .continuous))
-                    }
-                    .buttonStyle(.pressable(0.96))
-                    .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) { SongMenu(song: song) }
-                }
-            }
-            .padding(.horizontal, 20)
-        }
-    }
+private struct InsetCard: ViewModifier {
+    @Environment(\.pageInset) private var inset
+    func body(content: Content) -> some View { content.padding(.horizontal, inset) }
 }
 
-/// 最近打开过的歌单、专辑和歌手，本地的和平台的排在一起
-private struct ContinueShelf: View {
-    let items: [RecentCollection]
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("继续播放")
-            Rail(spacing: 14) {
-                ForEach(items, id: \.self) { item in
-                    let local = app.playlists.first { $0.id == item.playlistId }
-                    let isArtist = item.ref?.kind == .artist
-                    NavigationLink(value: route(item)) {
-                        VStack(alignment: isArtist ? .center : .leading, spacing: 8) {
-                            MosaicCover(
-                                covers: local?.covers ?? [item.coverUrl].compactMap { $0 }, size: 118, cornerRadius: isArtist ? 59 : 12,
-                                symbol: local?.symbol ?? item.ref?.symbol ?? "music.note.list"
-                            )
-                            VStack(alignment: isArtist ? .center : .leading, spacing: 2) {
-                                Text(local?.displayName ?? item.title).font(.footnote.weight(.medium))
-                                Text(item.ref?.platform.displayName ?? "本地歌单").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .lineLimit(1)
-                        }
-                        .frame(width: 118, alignment: isArtist ? .center : .leading)
-                    }
-                    .buttonStyle(.pressable(0.95))
-                    .heldMenu(
-                        covers: local?.covers ?? [item.coverUrl].compactMap { $0 }, symbol: local?.symbol ?? item.ref?.symbol ?? "music.note.list", isRound: isArtist,
-                        title: Text(verbatim: local?.displayName ?? item.title), detail: Text(item.ref?.platform.displayName ?? "本地歌单")
-                    ) {
-                        if let ref = item.ref { CollectionMenu(collection: ref) }
-                        Button("从这里移除", systemImage: "minus.circle") { app.perform { try await app.core.forgetRecent(item: item) } }
-                    }
-                }
-            }
-        }
-    }
-
-    private func route(_ item: RecentCollection) -> Route {
-        if let ref = item.ref { return .collection(ref) }
-        let local = app.playlists.first { $0.id == item.playlistId }
-        return local?.isLocalFiles == true ? .localSongs : .playlist(id: item.playlistId, name: local?.displayName ?? item.title)
-    }
-}
-
-/// 最近一个月听得多的歌手，点开是资料库和听歌记录里这位歌手的歌
-private struct FrequentArtists: View {
-    let artists: [ListenedGroup]
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            SectionTitle("你常听的歌手") { NavigationLink(value: Route.listening) { Text("听歌统计") } }
-            Rail(spacing: 16) {
-                ForEach(artists.prefix(12), id: \.name) { artist in
-                    NavigationLink(value: Route.group(kind: .artist, name: artist.name, artist: "", includesHeard: true)) {
-                        VStack(spacing: 8) {
-                            CoverImage(reference: artist.coverUrl, size: 96, cornerRadius: 48, symbol: "music.microphone")
-                            Text(artist.name).font(.footnote.weight(.medium)).lineLimit(1)
-                        }
-                        .frame(width: 96)
-                    }
-                    .buttonStyle(.pressable(0.95))
-                }
-            }
-        }
-    }
-}
-
-/// 一排推荐。滚到附近才开始加载
-private struct ShelfSection: View {
-    let id: ShelfId
-    let model: HomeModel
-    let token: String
-    let zoom: Namespace.ID
-    @Environment(AppModel.self) private var app
-    @State private var attempt = 0
-
-    var body: some View {
-        let title = Text(id.title)
-        Group {
-            switch model.state(id) {
-            case .loading:
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionTitle(title)
-                    ShelfPlaceholder(showsCards: id.look != .songs)
-                }
-            case .ready(let shelf) where shelf.songs.isEmpty && shelf.collections.isEmpty:
-                EmptyView()
-            case .ready(let shelf):
-                VStack(alignment: .leading, spacing: 12) {
-                    SectionTitle(title) {
-                        if id.look == .songs {
-                            NavigationLink(value: Route.shelf(id)) { Text("全部") }
-                        } else if id == .recommendedPlaylists {
-                            NavigationLink(value: Route.categories) { Text("按分类找") }
-                        } else if id == .youtubePicks {
-                            NavigationLink(value: Route.youtubeHome) { Text("全部") }
-                        }
-                    }
-                    content(shelf)
-                }
-                .transition(.opacity)
-            case .failed(let kind):
-                VStack(alignment: .leading, spacing: 10) {
-                    SectionTitle(title)
-                    HStack {
-                        Label(String(localized: kind.text), systemImage: kind.symbol).font(.subheadline).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("重试") { attempt += 1 }.font(.subheadline.weight(.semibold))
-                    }
-                    .padding(.horizontal, 20)
-                }
-            }
-        }
-        .task(id: "\(token)-\(attempt)") { await model.load(id, token: attempt == 0 ? token : "\(token)-\(attempt)", from: app.core) }
-    }
-
-    @ViewBuilder
-    private func content(_ shelf: Shelf) -> some View {
-        switch id.look {
-        case .songs:
-            SongPages(songs: shelf.songs)
-        case .charts:
-            Rail(spacing: 14) { ForEach(shelf.collections, id: \.key) { ChartCard(chart: $0, zoom: zoom) } }
-        case .artists, .cards:
-            Rail(spacing: 14) {
-                ForEach(shelf.collections, id: \.key) { CollectionCard(collection: $0, size: id.look == .artists ? 104 : 148, zoom: zoom) }
-            }
-        }
-    }
-}
-
-/// 榜单卡片：左边封面，右边前三名
-private struct ChartCard: View {
-    let chart: CollectionRef
-    let zoom: Namespace.ID
-
-    var body: some View {
-        if chart.highlights.isEmpty {
-            CollectionCard(collection: chart, size: 118, zoom: zoom)
-        } else {
-            NavigationLink(value: Route.collection(chart)) {
-                HStack(spacing: 14) {
-                    CoverImage(reference: chart.coverUrl, size: 94, cornerRadius: 10, symbol: "chart.bar.fill")
-                        .zoomSource(chart.key, in: zoom, cornerRadius: 10)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(chart.title).font(.subheadline.weight(.bold))
-                        ForEach(Array(chart.highlights.prefix(3).enumerated()), id: \.offset) { index, line in
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Text(index + 1, format: .number).font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(.tint)
-                                Text(line).font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .lineLimit(1)
-                    Spacer(minLength: 0)
-                }
-                .padding(12)
-                .frame(width: 300, height: 118)
-                .background(.fill.quaternary, in: .rect(cornerRadius: 16, style: .continuous))
-                .contentShape(.rect)
-            }
-            .buttonStyle(.pressable(0.97))
-        }
-    }
+private extension View {
+    func pageInset(_ inset: CGFloat) -> some View { environment(\.pageInset, inset) }
 }

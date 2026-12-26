@@ -148,7 +148,7 @@ struct ModShelf: View {
         if let part {
             if source.login == .notNeeded {
                 HStack(spacing: 10) {
-                    if source.canCreate, part == .playlists { ShelfButton("新建歌单", symbol: "plus") { isNaming = true } }
+                    if source.canCreate, part == .playlists { ShelfButton("新建", symbol: "plus") { isNaming = true }.accessibilityLabel("新建歌单") }
                     ShelfButton("刷新", symbol: "arrow.clockwise") { refreshes += 1 }
                 }
                 .padding(.horizontal, 20)
