@@ -238,7 +238,7 @@ internal class AppUpdateDownloader(
         if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
             throw AppUpdateException(AppUpdateError.Verification, "Cannot resume ${download.name}")
         }
-        if (response.isRateLimited) throw AppUpdateException(AppUpdateError.RateLimited)
+        if (response.isRateLimited()) throw AppUpdateException(AppUpdateError.RateLimited)
         if (!response.isSuccessful) throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code}")
         // 服务器不支持续传时会从头返回整个文件
         val offset = if (response.code == HTTP_PARTIAL && received > 0) received else 0L

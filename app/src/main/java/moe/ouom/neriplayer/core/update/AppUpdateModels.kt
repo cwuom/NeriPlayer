@@ -36,7 +36,9 @@ internal data class AppUpdateCandidate(
     val notes: String,
     val pageUrl: String?,
     val apk: AppUpdateDownload,
-    val delta: AppUpdateDownload?
+    val delta: AppUpdateDownload?,
+    /** 更新说明经代理取得，可能被改过：只显示文字，不给链接 */
+    val notesRelayed: Boolean = false
 )
 
 /** 已通过 CI 但还没同步到 ci-build 的 master 构建；产物需要登录 GitHub 才能下载 */

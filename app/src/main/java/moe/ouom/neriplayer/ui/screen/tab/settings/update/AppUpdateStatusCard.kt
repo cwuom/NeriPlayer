@@ -129,7 +129,7 @@ internal fun AppUpdateStatusCard(
         }
         AppUpdateStatusButtons(state, actions, offersProxy)
         if (candidate != null && candidate.notes.isNotBlank()) {
-            AppUpdateReleaseNotes(candidate.notes)
+            AppUpdateReleaseNotes(candidate.notes, showsLinks = !candidate.notesRelayed)
         }
     }
 }

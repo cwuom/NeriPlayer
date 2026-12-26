@@ -44,9 +44,16 @@ internal class GitHubAppUpdateSource(
     private val repository: String = DEFAULT_REPOSITORY,
     private val access: GitHubAccess = GitHubAccess()
 ) : AppUpdateSource, AppUpdateCiRunSource {
-    // 直连被挡时可能一直没有回应，后面还有线路就早点放弃；代理连得上但常常很慢，和最后一条一样多等一会儿
-    private val impatientClient = client.newBuilder().callTimeout(IMPATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
-    private val patientClient = client.newBuilder().callTimeout(PATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    // 直连被挡时可能一直没有回应，后面还有线路就早点放弃；代理连得上但往往要好几秒才开始返回，最后一条等得最久
+    private val directClient = client.newBuilder().callTimeout(DIRECT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    private val proxyClient = client.newBuilder().callTimeout(PROXY_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    private val lastClient = client.newBuilder().callTimeout(LAST_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+
+    private fun clientFor(endpoint: GitHubEndpoint): OkHttpClient = when {
+        endpoint.isLast -> lastClient
+        endpoint.isProxied -> proxyClient
+        else -> directClient
+    }
 
     override suspend fun fetch(channel: AppUpdateChannel): AppUpdateFeedSnapshot {
         val release = when (channel) {
@@ -93,7 +100,7 @@ internal class GitHubAppUpdateSource(
             url?.let { asset.copy(downloadUrl = it, apiUrl = assetApiUrl(asset)) }
         }
         val page = if (endpoint.isProxied) releasePageUrl(release.tagName) else release.htmlUrl
-        return release.copy(assets = assets, htmlUrl = page)
+        return release.copy(assets = assets, htmlUrl = page, relayed = endpoint.isProxied)
     }
 
     /** 有的代理会把自己的地址加在下载链接前面 */
@@ -113,7 +120,7 @@ internal class GitHubAppUpdateSource(
         val asset = release.asset(AppUpdateFeed.DELTA_MANIFEST_ASSET) ?: return null
         return try {
             withContext(Dispatchers.Default) {
-                withTimeoutOrNull(PATIENT_TIMEOUT_SECONDS.seconds) { assetJson(asset, DeltaManifest.serializer()) }
+                withTimeoutOrNull(LAST_TIMEOUT_SECONDS.seconds) { assetJson(asset, DeltaManifest.serializer()) }
             }
         } catch (error: AppUpdateException) {
             NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${release.tagName}", error)
@@ -133,7 +140,12 @@ internal class GitHubAppUpdateSource(
                 .header("X-GitHub-Api-Version", GITHUB_API_VERSION)
                 .build()
             val body = execute(endpoint, request) { response ->
-                if (response.code == 404 && isGitHubAnswer(response, endpoint)) null else readBody(response)
+                when {
+                    response.code != 404 || !isGitHubAnswer(response, endpoint) -> readBody(response)
+                    // 代理说没有时再问问别的代理，GitHub 自己说没有就不用问了
+                    endpoint.isProxied -> throw AppUpdateException(AppUpdateError.NoRelease)
+                    else -> null
+                }
             }
             body?.let { refine(decode(it, strategy), endpoint) }
         }
@@ -163,7 +175,7 @@ internal class GitHubAppUpdateSource(
     }
 
     private suspend fun <T> execute(endpoint: GitHubEndpoint, request: Request, transform: (Response) -> T): T = try {
-        (if (endpoint.isLast || endpoint.isProxied) patientClient else impatientClient).newCall(request).awaitResponse(transform)
+        clientFor(endpoint).newCall(request).awaitResponse(transform)
     } catch (error: AppUpdateException) {
         throw error
     } catch (error: IOException) {
@@ -171,7 +183,7 @@ internal class GitHubAppUpdateSource(
     }
 
     private fun readBody(response: Response): String {
-        if (response.isRateLimited) throw AppUpdateException(AppUpdateError.RateLimited)
+        if (response.isRateLimited()) throw AppUpdateException(AppUpdateError.RateLimited)
         if (!response.isSuccessful) {
             throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code} for ${response.request.url.encodedPath}")
         }
@@ -201,8 +213,9 @@ internal class GitHubAppUpdateSource(
         private const val NIGHTLY_PAGE_SIZE = 20
         private const val CI_RUN_PAGE_SIZE = 3
         private const val MAX_JSON_BYTES = 4 shl 20
-        private const val IMPATIENT_TIMEOUT_SECONDS = 8L
-        private const val PATIENT_TIMEOUT_SECONDS = 20L
+        private const val DIRECT_TIMEOUT_SECONDS = 8L
+        private const val PROXY_TIMEOUT_SECONDS = 12L
+        private const val LAST_TIMEOUT_SECONDS = 20L
         private const val SHA256_PREFIX = "sha256:"
         private const val TAG = "AppUpdate"
     }

@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.core.update.release.GitHubAppUpdateSource
 import moe.ouom.neriplayer.core.update.route.AppUpdateNetwork
 import moe.ouom.neriplayer.core.update.route.DeviceUpdateNetwork
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubProxy
 import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
 import moe.ouom.neriplayer.core.update.route.refine
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
@@ -55,7 +56,11 @@ internal data class AppUpdatePreferences(
 )
 
 /** 启动检查的结果。[offersProxy] 表示这次检查到不了 GitHub，可以向用户提议开启代理 */
-internal data class StartupUpdateCheck(val candidate: AppUpdateCandidate? = null, val offersProxy: Boolean = false)
+internal data class StartupUpdateCheck(
+    val candidate: AppUpdateCandidate? = null,
+    val offersProxy: Boolean = false,
+    val error: AppUpdateError? = null
+)
 
 /**
  * Owns the whole update flow — check, download or patch, install — so that leaving the
@@ -94,6 +99,25 @@ internal class AppUpdateManager(
     // 下载和启动清理共用：清理拿不到锁说明有下载在用这些文件
     private val fileLock = Mutex()
 
+    init {
+        scope.launch {
+            var allowed = emptyList<GitHubProxy>()
+            preferences.map { it.proxy.proxies }.collect { current ->
+                if (!current.containsAll(allowed)) stopNetworkWork()
+                allowed = current
+            }
+        }
+    }
+
+    /** 关掉或换掉代理后，可能正经过旧代理的检查和下载马上停下；安装不受影响 */
+    private fun stopNetworkWork() {
+        when (state.value) {
+            AppUpdateState.Checking -> discardResult()
+            is AppUpdateState.Downloading -> cancelDownload()
+            else -> Unit
+        }
+    }
+
     fun check() {
         // 状态在协程内才切到 Checking，连点时靠 Job 判断避免重复请求
         if (state.value.isBusy || checkJob?.isActive == true) return
@@ -121,18 +145,25 @@ internal class AppUpdateManager(
             }
         }
         val settings = preferences.first()
-        val now = clock()
-        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
+        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), clock())) {
             NPLogger.d(TAG, "启动时不检查更新: enabled=${settings.enabled}, channel=${settings.channel}")
             return StartupUpdateCheck()
         }
-        if (state.value.isBusy) return StartupUpdateCheck()
+        return if (state.value.isBusy) StartupUpdateCheck() else runStartupCheck()
+    }
+
+    private suspend fun runStartupCheck(): StartupUpdateCheck {
+        val now = clock()
         // 中途取消或换了通道时没有结果，不占用检查间隔
         val outcome = runCheck() ?: return StartupUpdateCheck()
         val failed = outcome as? AppUpdateState.Failed
         // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
         if (failed?.error !in CONNECTION_ERRORS || network.isConfirmed()) memory.setLastAutomaticCheckAt(now)
-        return StartupUpdateCheck(outcome.candidate.takeUnlessSkipped(), offersProxy = failed != null && isProxyWorthOffering(failed))
+        return StartupUpdateCheck(
+            candidate = outcome.candidate.takeUnlessSkipped(),
+            offersProxy = failed != null && isProxyWorthOffering(failed),
+            error = failed?.error
+        )
     }
 
     private suspend fun isProxyWorthOffering(failed: AppUpdateState.Failed): Boolean =
@@ -150,8 +181,12 @@ internal class AppUpdateManager(
     suspend fun onProxyOfferShown() = memory.setGitHubProxyOffered()
 
     /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
-    suspend fun recheckForStartupPrompt(): AppUpdateCandidate? =
-        if (state.value.isBusy) null else runCheck()?.candidate.takeUnlessSkipped()
+    suspend fun recheckForStartupPrompt(): StartupUpdateCheck {
+        if (state.value.isBusy) return StartupUpdateCheck()
+        // 刚才那次没查成；重查途中退出应用的话，下次启动还要再查
+        memory.setLastAutomaticCheckAt(0L)
+        return runStartupCheck()
+    }
 
     private suspend fun AppUpdateCandidate?.takeUnlessSkipped(): AppUpdateCandidate? {
         val skipped = memory.skippedBuildUuid()

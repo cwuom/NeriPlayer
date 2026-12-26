@@ -15,6 +15,7 @@ import okhttp3.OkHttpClient
 import okio.ByteString.Companion.encodeUtf8
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -59,6 +60,7 @@ class GitHubAppUpdateSourceTest {
         assertEquals("NeriPlayer-bbbb", snapshot.release.tagName)
         assertEquals(1_795_851_152_393L, snapshot.metadata.buildTimestamp)
         assertEquals("uuid", snapshot.deltaManifest?.buildUuid)
+        assertFalse(snapshot.release.relayed)
         val apiRequest = requests.first()
         assertEquals("application/vnd.github+json", apiRequest.headers["Accept"])
         assertTrue(apiRequest.headers["User-Agent"].orEmpty().startsWith("NeriPlayer/"))
@@ -149,6 +151,10 @@ class GitHubAppUpdateSourceTest {
         )
         assertError(AppUpdateError.RateLimited, AppUpdateChannel.Release)
 
+        val reason = MockResponse.Builder().code(403).body("""{"message":"You have exceeded a secondary rate limit."}""").build()
+        routes = mapOf("/repos/cwuom/NeriPlayer/releases/latest" to reason)
+        assertError(AppUpdateError.RateLimited, AppUpdateChannel.Release)
+
         routes = mapOf("/repos/cwuom/NeriPlayer/releases/latest" to MockResponse(code = 403))
         assertError(AppUpdateError.Network, AppUpdateChannel.Release)
     }
@@ -173,6 +179,7 @@ class GitHubAppUpdateSourceTest {
 
         val release = source(proxied = true).fetch(AppUpdateChannel.Release).release
 
+        assertTrue(release.relayed)
         assertEquals("$web/tag/NeriPlayer-bbbb", release.htmlUrl)
         assertEquals(listOf("build-metadata.json"), release.assets.map { it.name })
         assertEquals("$web/download/t/build-metadata.json", release.assets.single().downloadUrl)

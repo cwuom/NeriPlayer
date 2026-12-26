@@ -63,7 +63,7 @@ private fun TvUpdateRow() {
                 is AppUpdateState.AvailableExternally -> tv.openPage(now.build.pageUrl)
                 is AppUpdateState.Downloading -> manager.cancelDownload()
                 is AppUpdateState.Installing -> manager.retryInstall()
-                is AppUpdateState.Failed -> if (now.candidate != null) manager.downloadAndInstall() else manager.check()
+                is AppUpdateState.Failed -> manager.retryFailed()
                 else -> manager.check()
             }
         }

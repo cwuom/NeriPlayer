@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitc
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.miuixSettingsSectionCardItem
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.util.saveSafely
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
 internal fun LazyListScope.settingsAppUpdatePageItems() {
@@ -56,7 +57,7 @@ private fun AppUpdateStatusSection() {
 
     GitHubBlockedEffect(manager.state, proxyEnabled) { if (manager.claimProxyOffer()) offeringProxy = true }
     if (offeringProxy) {
-        LaunchedEffect(manager) { manager.onProxyOfferShown() }
+        LaunchedEffect(manager) { saveSafely { manager.onProxyOfferShown() } }
         GitHubProxyConsentDialog(
             address = proxyAddress,
             onEnable = {

@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +39,7 @@ import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
@@ -46,6 +48,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.update.GitHubProxyConsentDialo
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.util.saveSafely
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
@@ -96,7 +99,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
 
     if (offeringProxy && !proxyOfferEnded) {
         if (!canShowDialog || !isResumed) return
-        LaunchedEffect(manager) { manager.onProxyOfferShown() }
+        LaunchedEffect(manager) { saveSafely { manager.onProxyOfferShown() } }
         GitHubProxyConsentDialog(
             address = proxyAddress,
             onEnable = {
@@ -104,7 +107,10 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
                 scope.launch {
                     settings.set(proxySetting, true)
                     if (offer == null) {
-                        offer = manager.recheckForStartupPrompt()
+                        val check = manager.recheckForStartupPrompt()
+                        offer = check.candidate
+                        // 用户刚刚同意开启代理，仍然不通时要告诉一声
+                        check.error?.let { AppFeedback.show(context, context.getString(it.messageRes()), SnackbarDuration.Long) }
                     } else {
                         manager.retryFailed()
                     }
@@ -202,7 +208,7 @@ internal fun AppUpdatePromptDialog(
                         text = stringResource(state.error.messageRes()),
                         color = MaterialTheme.colorScheme.error
                     )
-                    else -> AppUpdateReleaseNotes(candidate.notes)
+                    else -> AppUpdateReleaseNotes(candidate.notes, showsLinks = !candidate.notesRelayed)
                 }
             }
         },

@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.update.route
 
 import java.io.IOException
+import java.security.cert.CertificateNotYetValidException
+import javax.net.ssl.SSLHandshakeException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
@@ -132,6 +134,42 @@ class GitHubAccessTest {
         assertError(AppUpdateError.ProxyUnreachable) {
             file { if (it.proxy == first) throw AppUpdateException(AppUpdateError.NoRelease) else throw IOException("reset") }
         }
+    }
+
+    @Test
+    fun `a proxy without the release is asked about like GitHub, the next one still gets a chance`() = runTest {
+        proxies = listOf(first, GitHubProxy("https://second.example/".toHttpUrl()))
+        val missing = AppUpdateException(AppUpdateError.NoRelease)
+        val found = access.api(API.toHttpUrl()) {
+            when (it.url.host) {
+                "second.example" -> "release"
+                "first.example" -> throw missing
+                else -> throw IOException("reset")
+            }
+        }
+        assertEquals("release", found)
+        assertError(AppUpdateError.NoRelease) {
+            access.api(API.toHttpUrl()) { throw if (it.proxy == first) missing else IOException("reset") }
+        }
+    }
+
+    @Test
+    fun `a proxy turned off meanwhile is not used any more`() = runTest {
+        proxies = listOf(first, filesOnly)
+        assertError(AppUpdateError.ProxyUnreachable) {
+            file { proxies = emptyList(); throw IOException("reset") }
+        }
+        assertEquals(listOf("first.example", "github.com", "api.github.com"), hosts())
+    }
+
+    @Test
+    fun `a wrong clock is found behind an earlier timeout`() = runTest {
+        proxies = listOf(first)
+        val expired = SSLHandshakeException("bad date").apply { initCause(CertificateNotYetValidException()) }
+        val error = runCatching {
+            access.api(API.toHttpUrl()) { throw if (it.isProxied) expired else IOException("timeout") }
+        }.exceptionOrNull() as AppUpdateException
+        assertEquals(AppUpdateError.Clock, error.error.refine(error, isConnected = true))
     }
 
     @Test

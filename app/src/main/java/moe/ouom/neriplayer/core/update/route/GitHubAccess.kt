@@ -29,9 +29,13 @@ internal data class GitHubEndpoint(
     }
 }
 
-/** 短时间请求过多时 GitHub 只给 Retry-After，剩余次数不一定是 0 */
-internal val Response.isRateLimited: Boolean
-    get() = code == 429 || code == 403 && (header("x-ratelimit-remaining") == "0" || header("Retry-After") != null)
+/** 短时间请求过多时剩余次数不一定是 0：GitHub 会给 Retry-After，或者只在正文里说明 */
+internal fun Response.isRateLimited(): Boolean = code == 429 || code == 403 && (
+    header("x-ratelimit-remaining") == "0" || header("Retry-After") != null ||
+        peekBody(MAX_REASON_BYTES).string().contains("rate limit", ignoreCase = true)
+    )
+
+private const val MAX_REASON_BYTES = 4096L
 
 /** 逐条尝试能到达 GitHub 的线路。没有开启代理时只会访问 GitHub 自己的地址 */
 internal class GitHubAccess(
@@ -44,7 +48,7 @@ internal class GitHubAccess(
     /** 接口始终先直连：直连拿到的文件摘要可以核对代理给的内容 */
     suspend fun <T> api(url: HttpUrl, request: suspend (GitHubEndpoint) -> T): T {
         val relayed = proxies().filter { it.servesApi }.map { GitHubEndpoint(it.wrap(url), it) }
-        return firstWorking(listOf(GitHubEndpoint(url)) + relayed, request)
+        return firstWorking(listOf(GitHubEndpoint(url)) + relayed, trustsMissing = true, request)
     }
 
     suspend fun <T> file(url: String, apiUrl: String?, request: suspend (GitHubEndpoint) -> T): T {
@@ -54,14 +58,21 @@ internal class GitHubAccess(
             apiUrl?.toHttpUrlOrNull()?.let { GitHubEndpoint(it, throughApi = true) }
         )
         val endpoints = proxies().map { GitHubEndpoint(it.wrap(page), it) } + direct
-        return firstWorking(endpoints.sortedByDescending { it.url.host == workingHost }) { endpoint ->
+        return firstWorking(endpoints.sortedByDescending { it.url.host == workingHost }, trustsMissing = false) { endpoint ->
             request(endpoint).also { workingHost = endpoint.url.host }
         }
     }
 
-    private suspend fun <T> firstWorking(endpoints: List<GitHubEndpoint>, request: suspend (GitHubEndpoint) -> T): T {
+    /** [trustsMissing]：代理转来的“没有”是否可信。接口会原样转来 GitHub 的答复，文件则可能只是代理不支持 */
+    private suspend fun <T> firstWorking(
+        endpoints: List<GitHubEndpoint>,
+        trustsMissing: Boolean,
+        request: suspend (GitHubEndpoint) -> T
+    ): T {
         val failures = mutableListOf<Failure>()
         endpoints.forEachIndexed { index, endpoint ->
+            // 请求期间用户可能已经关掉或换掉了代理
+            if (endpoint.proxy != null && endpoint.proxy !in proxies()) return@forEachIndexed
             val error = try {
                 return request(endpoint.copy(isLast = index == endpoints.lastIndex))
             } catch (error: AppUpdateException) {
@@ -76,17 +87,19 @@ internal class GitHubAccess(
             NPLogger.w(TAG, "GitHub 线路不可用: host=${endpoint.url.host}, proxied=${endpoint.isProxied}, reason=${error.error}, ${error.message}")
             failures += Failure(endpoint, error)
         }
-        throw summarize(failures)
+        throw summarize(failures, trustsMissing)
     }
 
-    /** 先看 GitHub 自己的答复。代理不支持某个地址时也会回 404，所有代理都这么说才当成文件已下架 */
-    private fun summarize(failures: List<Failure>): AppUpdateException {
+    /** 先看 GitHub 自己的答复，再看代理的；都没有答复才是线路不通 */
+    private fun summarize(failures: List<Failure>, trustsMissing: Boolean): AppUpdateException {
         val (relayed, direct) = failures.partition { it.endpoint.isProxied }
-        val first = failures.first().error
-        return direct.mostTelling(GITHUB_ANSWERS) ?: when {
-            relayed.all { it.error.error == AppUpdateError.NoRelease } -> first
-            else -> relayed.mostTelling(PROXY_ANSWERS) ?: AppUpdateException(AppUpdateError.ProxyUnreachable, first.message, first)
-        }
+        direct.mostTelling(GITHUB_ANSWERS)?.let { return it }
+        // 系统时间不对时每条线路都会失败，但先失败的可能是别的原因
+        val cause = failures.firstOrNull { it.error.isClockProblem() }?.error ?: failures.first().error
+        if (relayed.isEmpty()) return cause
+        val missing = relayed.filter { it.error.error == AppUpdateError.NoRelease }
+        if (missing.isNotEmpty() && (trustsMissing || missing.size == relayed.size)) return missing.first().error
+        return relayed.mostTelling(PROXY_ANSWERS) ?: AppUpdateException(AppUpdateError.ProxyUnreachable, cause.message, cause)
     }
 
     private fun List<Failure>.mostTelling(answers: List<AppUpdateError>): AppUpdateException? =
@@ -99,7 +112,7 @@ internal class GitHubAccess(
 
         // 从最能说明该怎么办的排起，和线路的先后无关
         val GITHUB_ANSWERS = listOf(
-            AppUpdateError.NoRelease, AppUpdateError.RateLimited, AppUpdateError.Verification, AppUpdateError.InvalidMetadata
+            AppUpdateError.RateLimited, AppUpdateError.NoRelease, AppUpdateError.Verification, AppUpdateError.InvalidMetadata
         )
         val PROXY_ANSWERS = listOf(AppUpdateError.RateLimited, AppUpdateError.Verification)
     }

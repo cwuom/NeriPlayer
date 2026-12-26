@@ -31,7 +31,7 @@ internal fun AppUpdateError.refine(cause: Throwable, isConnected: Boolean): AppU
     else -> this
 }
 
-private fun Throwable.isClockProblem(): Boolean = generateSequence(this) { it.cause }.take(MAX_CAUSES).any {
+internal fun Throwable.isClockProblem(): Boolean = generateSequence(this) { it.cause }.take(MAX_CAUSES).any {
     it is CertificateExpiredException || it is CertificateNotYetValidException ||
         it is CertPathValidatorException && it.reason in CLOCK_REASONS
 }

@@ -52,6 +52,7 @@ internal object AppUpdateResolver {
                 commit = metadata.targetSha,
                 title = feed.release.name,
                 notes = feed.release.body.orEmpty(),
+                notesRelayed = feed.release.relayed,
                 pageUrl = feed.release.htmlUrl,
                 apk = AppUpdateDownload(artifact.name, apkAsset.downloadUrl, artifact.size, artifact.sha256, apkAsset.apiUrl),
                 delta = pickDelta(feed, artifact, installed.sha256)
