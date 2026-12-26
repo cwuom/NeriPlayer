@@ -97,6 +97,31 @@ class SyncDataChangeDetectorTest {
     }
 
     @Test
+    fun `a later playlist deletion is uploaded while newer edit times alone are not`() {
+        val active = playlist(song(1))
+        val deleted = active.copy(songs = emptyList(), isDeleted = true)
+        fun changed(remote: SyncPlaylist, merged: SyncPlaylist) =
+            SyncDataChangeDetector.hasDataChanged(SyncData(playlists = listOf(remote)), SyncData(playlists = listOf(merged)))
+
+        assertTrue(changed(deleted, deleted.copy(modifiedAt = 2L)))
+        assertFalse(changed(deleted, deleted.copy()))
+        assertFalse(changed(active, active.copy(modifiedAt = 2L)))
+    }
+
+    @Test
+    fun `only the order of playlists that still exist is compared`() {
+        val active = listOf(1L, 2L).map { playlist(song(1)).copy(id = it) }
+        val deleted = listOf(3L, 4L).map { playlist(song(1)).copy(id = it, isDeleted = true) }
+        fun changed(merged: List<SyncPlaylist>) =
+            SyncDataChangeDetector.hasDataChanged(SyncData(playlists = active + deleted), SyncData(playlists = merged))
+
+        assertFalse(changed(active + deleted.reversed()))
+        assertTrue(changed(active.reversed() + deleted))
+        assertTrue(changed(active + deleted.take(1)))
+        assertTrue(changed(active + deleted.first() + deleted.last().copy(id = 5L)))
+    }
+
+    @Test
     fun `detects sync metadata version upgrade`() {
         val remote = syncData(
             playlists = listOf(
