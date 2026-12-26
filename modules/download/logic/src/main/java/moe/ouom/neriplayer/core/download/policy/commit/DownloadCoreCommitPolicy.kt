@@ -122,6 +122,15 @@ fun isDownloadFinalizationDurablySettled(
     )
 }
 
+/** 元数据已经收尾，但 operation 停在这些状态时仍要补发布 */
+val FINALIZED_PUBLICATION_RECOVERY_OPERATION_STATES: Set<String> = setOf(
+    "COMMITTING",
+    "CORE_COMMITTED",
+    "ASSETS_ENRICHING",
+    "DEGRADED_COMPLETE",
+    "RETRYABLE"
+)
+
 fun requiresFinalizedPublicationRecovery(
     metadataFinalized: Boolean?,
     operationState: String?,
@@ -130,13 +139,7 @@ fun requiresFinalizedPublicationRecovery(
 ): Boolean {
     if (metadataFinalized != true) return false
     if (recoveryLeaseOwned) return true
-    return operationState in setOf(
-        "COMMITTING",
-        "CORE_COMMITTED",
-        "ASSETS_ENRICHING",
-        "DEGRADED_COMPLETE",
-        "RETRYABLE"
-    ) || artifactState in setOf(
+    return operationState in FINALIZED_PUBLICATION_RECOVERY_OPERATION_STATES || artifactState in setOf(
         "COMMITTING",
         "CORE_COMMITTED",
         "ASSETS_ENRICHING",

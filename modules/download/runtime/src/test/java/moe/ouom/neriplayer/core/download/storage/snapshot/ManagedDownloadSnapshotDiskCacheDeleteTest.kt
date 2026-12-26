@@ -28,12 +28,12 @@ class ManagedDownloadSnapshotDiskCacheDeleteTest {
         val current = cacheFile(CURRENT_SNAPSHOT_CACHE_FILE_NAME).apply { writeText("{}") }
         val legacy = cacheFile(SNAPSHOT_CACHE_FILE_NAME).apply { writeText("{}") }
 
-        ManagedDownloadSnapshotDiskCache.delete(context)
+        assertTrue(ManagedDownloadSnapshotDiskCache.delete(context))
 
         assertFalse(current.exists())
         assertFalse(legacy.exists())
 
-        ManagedDownloadSnapshotDiskCache.delete(context)
+        assertTrue(ManagedDownloadSnapshotDiskCache.delete(context))
 
         assertFalse(current.exists())
         assertFalse(legacy.exists())
@@ -47,7 +47,7 @@ class ManagedDownloadSnapshotDiskCacheDeleteTest {
         }
         val legacy = cacheFile(SNAPSHOT_CACHE_FILE_NAME).apply { writeText("{}") }
 
-        ManagedDownloadSnapshotDiskCache.delete(context)
+        assertFalse(ManagedDownloadSnapshotDiskCache.delete(context))
 
         assertTrue(current.resolve("entry.json").isFile)
         assertFalse(legacy.exists())

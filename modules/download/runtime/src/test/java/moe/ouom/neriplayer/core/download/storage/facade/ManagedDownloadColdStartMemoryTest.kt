@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorag
 import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageDeletion
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTemporaryRoot
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTerminalCleanup
+import moe.ouom.neriplayer.core.download.storage.operation.rootKeyForResolvedRoot
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotDiskCache
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
@@ -80,7 +81,7 @@ class ManagedDownloadColdStartMemoryTest {
                 coverEntries = emptyList(),
                 lyricEntries = emptyList()
             )
-            ManagedDownloadSnapshotJsonCodec.write(writer, LIBRARY_KEY, snapshot)
+            ManagedDownloadSnapshotJsonCodec.write(writer, libraryKey(root), snapshot)
         }
         File(root, CATALOG_FILE).bufferedWriter().use { writer ->
             val songs = metadata.entries.mapIndexed { index, (name, song) ->
@@ -91,7 +92,7 @@ class ManagedDownloadColdStartMemoryTest {
                     matchedTranslatedLyric = song.matchedTranslatedLyric
                 )
             }
-            writeDownloadedSongsCatalog(writer, LIBRARY_KEY, songs)
+            writeDownloadedSongsCatalog(writer, libraryKey(root), songs)
         }
     }
 
@@ -115,8 +116,10 @@ class ManagedDownloadColdStartMemoryTest {
 private const val DOWNLOAD_COUNT = 1_748
 private const val LYRIC_LENGTH = 4_200
 private const val TRANSLATION_LENGTH = 590
-private const val LIBRARY_KEY = "library"
 private const val CATALOG_FILE = "catalog.json"
+
+/** 要和清理流程自己算出的一致，不然它读不到存下的索引，也就测不到那份内存 */
+private fun libraryKey(root: File): String = rootKeyForResolvedRoot(ManagedDownloadRootHandle.FileRoot(root))
 
 private fun storedEntry(root: File, name: String): StoredEntry {
     val path = File(root, name).path
@@ -128,14 +131,14 @@ internal object ManagedDownloadColdStartProcess {
     fun main(args: Array<String>) {
         val root = File(args.single())
         val catalog = File(root, CATALOG_FILE).bufferedReader().use { reader ->
-            readDownloadedSongsCatalog(reader, LIBRARY_KEY)
+            readDownloadedSongsCatalog(reader, libraryKey(root))
         }
         val context = mock(Context::class.java)
         `when`(context.applicationContext).thenReturn(context)
         `when`(context.filesDir).thenReturn(root)
 
-        val cacheStore = snapshotCacheStore(context)
-        val recovery = artifactRecovery(context, root)
+        val cacheStore = snapshotCacheStore(context, root)
+        val recovery = artifactRecovery(context, root, cacheStore)
         val start = CountDownLatch(1)
         val executor = Executors.newCachedThreadPool()
         val cleanup = executor.submit(Callable {
@@ -158,17 +161,21 @@ internal object ManagedDownloadColdStartProcess {
         exitProcess(0)
     }
 
-    private fun snapshotCacheStore(context: Context): ManagedDownloadSnapshotCacheStore {
+    private fun snapshotCacheStore(context: Context, root: File): ManagedDownloadSnapshotCacheStore {
         val database = mock(NeriUserDataDatabase::class.java)
         `when`(database.syncMetadataDao()).thenReturn(mock(SyncMetadataDao::class.java))
         return ManagedDownloadSnapshotCacheStore(
             scope = CoroutineScope(Dispatchers.IO),
-            cacheKeyProvider = { LIBRARY_KEY },
+            cacheKeyProvider = { libraryKey(root) },
             persistenceStoreProvider = { ManagedDownloadSnapshotRoomStore(context, database) }
         )
     }
 
-    private fun artifactRecovery(context: Context, root: File): ManagedDownloadStorageArtifactRecovery {
+    private fun artifactRecovery(
+        context: Context,
+        root: File,
+        cacheStore: ManagedDownloadSnapshotCacheStore
+    ): ManagedDownloadStorageArtifactRecovery {
         val handle = ManagedDownloadRootHandle.FileRoot(root)
         val access = mock(ManagedDownloadStorageDirectoryAccess::class.java)
         `when`(access.resolveRootBlocking(context)).thenReturn(handle)
@@ -190,7 +197,8 @@ internal object ManagedDownloadColdStartProcess {
             mock(ManagedDownloadStorageDeletion::class.java),
             access,
             temporaryRoot,
-            mock(ManagedDownloadStorageTerminalCleanup::class.java)
+            mock(ManagedDownloadStorageTerminalCleanup::class.java),
+            cacheStore
         )
     }
 }

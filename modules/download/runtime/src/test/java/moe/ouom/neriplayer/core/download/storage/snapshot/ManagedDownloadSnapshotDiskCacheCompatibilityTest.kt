@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.core.download.storage.snapshot
 
 import android.content.Context
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.SNAPSHOT_CACHE_FILE_NAME
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -50,6 +53,35 @@ class ManagedDownloadSnapshotDiskCacheCompatibilityTest {
         assertTrue(snapshot.sidecarEntriesComplete)
         assertTrue(snapshot.pendingAudioEntries.isEmpty())
         assertTrue(snapshot.pendingMetadataByAudioName.isEmpty())
+    }
+
+    @Test
+    fun `metadata files saved by an older version are read once more`() {
+        val metadataFile = storedEntry("Song.flac$METADATA_SUFFIX", "content://provider/metadata")
+            .put("sizeBytes", 42L)
+            .put("lastModifiedMs", 1_700_000_000_000L)
+        val payload = JSONObject()
+            .put("cacheKey", "tree:older")
+            .put("metadataEntries", JSONArray().put(metadataFile))
+        fun savedAt(): Long? {
+            cacheFile(CURRENT_SNAPSHOT_CACHE_FILE_NAME).writeText(payload.toString())
+            return ManagedDownloadSnapshotDiskCache.restore(context, "tree:older")
+                ?.second?.metadataEntriesByAudioName?.get("Song.flac")?.lastModifiedMs
+        }
+
+        assertEquals(0L, savedAt())
+        payload.put("metadataAsRead", true)
+        assertEquals(1_700_000_000_000L, savedAt())
+    }
+
+    @Test
+    fun `an index that was read survives a full disk`() = runBlocking {
+        `when`(context.applicationContext).thenReturn(context)
+        val database = mock(NeriUserDataDatabase::class.java)
+        `when`(database.syncMetadataDao()).thenThrow(IllegalStateException("database or disk is full"))
+        cacheFile(CURRENT_SNAPSHOT_CACHE_FILE_NAME).writeText(JSONObject().put("cacheKey", "tree:full").toString())
+
+        assertEquals("tree:full", ManagedDownloadSnapshotRoomStore(context, database).restore("tree:full")?.first)
     }
 
     @Test

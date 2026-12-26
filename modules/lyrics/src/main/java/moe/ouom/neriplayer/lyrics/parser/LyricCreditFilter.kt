@@ -60,6 +60,12 @@ private const val CREDITS_END_MS = 60_000L
 
 private fun LyricCreditLineKind.isUnsureCredit(): Boolean = this == LyricCreditLineKind.WEAK_CREDIT || this == LyricCreditLineKind.LIKELY_CREDIT
 
+/** 去掉制作信息和声明以后一句不剩，这时 [withoutLyricCredits] 会原样返回 */
+fun List<String>.isOnlyLyricCredits(): Boolean {
+    val kinds = classifyLyricCreditLines(this)
+    return !hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))
+}
+
 fun isLyricCreditOrNoticeLine(text: String): Boolean {
     val kind = classifyLyricCreditLine(text)
     return kind.isStrongCredit() || kind == LyricCreditLineKind.PROMOTION

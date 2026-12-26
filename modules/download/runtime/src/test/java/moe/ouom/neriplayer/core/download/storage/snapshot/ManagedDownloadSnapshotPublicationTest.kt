@@ -63,9 +63,10 @@ class ManagedDownloadSnapshotPublicationTest {
                         snapshot: DownloadLibrarySnapshot
                     ) = true
 
-                    override suspend fun clear() {
+                    override suspend fun clear(): Boolean {
                         persisted = null
                         clearCount.incrementAndGet()
+                        return true
                     }
                 }
             }

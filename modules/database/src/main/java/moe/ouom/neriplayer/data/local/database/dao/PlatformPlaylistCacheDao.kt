@@ -5,8 +5,17 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheEntity
+import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheFoundTrack
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheTrackArtistEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlatformPlaylistCacheTrackEntity
+
+/** signature_secondary 有值的是按账号推荐的歌单，换了账号后旧的还在，不能当成现在这个人的 */
+private const val FIND_TRACKS = "SELECT track.*, cache.title AS playlist_title FROM platform_playlist_cache_track AS track " +
+    "JOIN platform_playlist_cache AS cache ON cache.platform = track.platform AND cache.cache_key = track.cache_key " +
+    "WHERE track.platform = :platform AND cache.signature_secondary IS NULL"
+
+/** 一首歌在很多歌单里时只要一行。SQLite 保证其余的列取自 MAX 所在的那一行 */
+private const val LATEST_PLAYLIST_ONLY = "GROUP BY track.item_id ORDER BY MAX(cache.saved_at_ms) DESC, track.position"
 
 @Dao
 interface PlatformPlaylistCacheDao {
@@ -41,6 +50,14 @@ interface PlatformPlaylistCacheDao {
         platform: String,
         cacheKey: String
     ): List<PlatformPlaylistCacheTrackArtistEntity>
+
+    /** 按编号找缓存歌单里的歌 */
+    @Query("$FIND_TRACKS AND track.item_id IN (:itemIds) $LATEST_PLAYLIST_ONLY")
+    suspend fun findTracksById(platform: String, itemIds: List<Long>): List<PlatformPlaylistCacheFoundTrack>
+
+    /** 按歌名找缓存歌单里的歌，英文不分大小写 */
+    @Query("$FIND_TRACKS AND track.name COLLATE NOCASE IN (:names) $LATEST_PLAYLIST_ONLY")
+    suspend fun findTracksByName(platform: String, names: List<String>): List<PlatformPlaylistCacheFoundTrack>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertCache(cache: PlatformPlaylistCacheEntity)

@@ -18,6 +18,7 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyDomainDependencyBudget` | Keeps allowlist entries without a written reason from growing |
 | `verifyTestReflectionBudget` | Keeps each module's test lookups of non-public members by name from growing |
 | `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
+| `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
 
 ## Commands
 
@@ -92,7 +93,7 @@ The threshold `9` gates complexity and coverage risk.
 - Refactoring should make entry points, business steps, state ownership, and failure handling easier to trace
 - Do not split methods or add forwarding layers just to lower a score
 - Do not loosen the threshold, shrink the scope, or weaken valid tests
-- The gate does not run automated mutation testing
+- Coverage only shows that code ran; see [Mutation testing](#mutation-testing) for whether the assertions work
 - Review combines dependency checks, behavior and boundary tests, lint, and relevant integration or device checks
 - This assesses responsibility split and assertion quality
 
@@ -148,6 +149,26 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 
 - Independent CRAP reports are in each module's `build/reports/crap/`
 - Local sync adapter reports are in `modules/local/build/reports/sync-crap/`
+
+## Mutation testing
+
+Mutation testing changes one spot of the production code at a time, for example `<` to `<=`, a negated condition, or an empty return value, and then runs the unit tests that cover it. If no test fails, a mistake in that spot would go unnoticed.
+
+```bash
+# The whole module
+./gradlew :sync:mutationTest
+# Only the classes just edited; comma separated, wildcards allowed, no floor check
+./gradlew :sync:mutationTest -PmutationClasses='*.SyncPlaylistOrder*'
+```
+
+- Uses [PIT](https://pitest.org), needs no Android environment, and covers `:sync`, `:lyrics`, `:playback:logic`, and `:download:logic`
+- Each module declares its scope and floor in `mutationTesting` in `build.gradle.kts`; new scopes should be pure logic
+- Runs 4 processes by default; change it with `-PmutationThreads`
+- The summary is `build/reports/mutation/summary.md`; an annotated page is `index.html` in the same directory
+- [mutation_tests.yml](../../.github/workflows/mutation_tests.yml) runs it weekly or on demand; pull requests run it only when they change its own setup
+- The task fails when the tests notice less than `minimumDetected`; raise the floor when the share grows
+- Some changes cannot affect the result, such as which of two equal timestamps wins, and need no test
+- Inlined standard library code is not counted
 
 ## Dependencies
 
