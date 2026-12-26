@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.core.player.engine
  */
 
 
+import moe.ouom.neriplayer.core.player.audio.processing.SpeedPitchAudioProcessorChain
 import moe.ouom.neriplayer.core.player.audio.processing.StereoBalanceAudioProcessor
 import moe.ouom.neriplayer.core.player.audio.loudness.ReplayGainTagAudioSink
 import moe.ouom.neriplayer.core.player.audio.processing.VolumeNormalizationAudioProcessor
@@ -33,7 +34,6 @@ import android.os.Handler
 import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
-import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
@@ -194,7 +194,7 @@ open class ReactiveRenderersFactory(
             .build()
         val fallbackSink = DefaultAudioSink.Builder(context)
             .setAudioOutputProvider(TimedHighRatePcmOutputProvider(outputProvider, ::reportTrackPlayback))
-            .setAudioProcessors(arrayOf<AudioProcessor>(volumeNormalization, balance, tee))
+            .setAudioProcessorChain(SpeedPitchAudioProcessorChain(volumeNormalization, balance, tee))
             .setEnableFloatOutput(enableFloatOutput)
             // 优先使用 Media3 的音频处理链, 避免部分设备在极低倍速下
             // 走平台 AudioTrack PlaybackParams 时出现明显电音/颗粒化失真
