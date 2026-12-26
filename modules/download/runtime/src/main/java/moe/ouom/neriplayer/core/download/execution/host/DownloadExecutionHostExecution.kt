@@ -244,8 +244,11 @@ internal class DownloadExecutionHostExecution(
                     "systemRetry=${admission.isSystemRetryStopPending(normalizedId)}, " +
                     "explicitStop=${admission.isExplicitSchedulerStopPending(normalizedId)}"
             )
-            // 接管时可能换过 attempt，收尾要对着实际接管的那一个
-            val request = initialRequest.copy(attemptId = execution.ticket.attemptId)
+            // 执行期间可能换过 attempt，收尾要对着任务现在的那一个
+            val latestTicket = synchronized(admission.executionAdmissionLock) {
+                latestTicketLocked(normalizedId, execution.ticket)
+            }
+            val request = initialRequest.copy(attemptId = latestTicket.attemptId)
             handleExecutionCancellation(context, appContext, normalizedId, request) ?: throw cancellation
         } catch (error: Throwable) {
             persistExecutionFailure(context, appContext, normalizedId, initialRequest, error, onRecoveryRequired)
@@ -364,6 +367,15 @@ internal class DownloadExecutionHostExecution(
         if (requiresPumpRetry(result)) onRecoveryRequired()
         return persistExecutionResult(context, appContext, normalizedId, request, result, onRecoveryRequired)
     }
+
+    /** 批次可能已把 owner 换成同一代的更新 attempt，调用时要持有 executionAdmissionLock */
+    private fun latestTicketLocked(
+        operationId: String,
+        ticket: ScheduleTicket
+    ): ScheduleTicket =
+        admission.admissionOwner(operationId)
+            ?.takeIf { owner -> sameScheduleGeneration(owner, ticket) }
+            ?: ticket
 
     private suspend fun readSameRequest(
         appContext: Context,
@@ -646,14 +658,12 @@ internal class DownloadExecutionHostExecution(
             )
             ownership.removeScheduleOwner(normalizedId, finishedTicket)
             tickets.removeBackendOwnerIfMatches(normalizedId, finishedTicket)
-            // 执行期间批次可能已把 owner 换成更新的 attempt，名额仍是这次执行占着的
+            // 名额是这次执行占着的，即使 owner 已经换成更新的 attempt
             val admissionTicket = synchronized(admission.executionAdmissionLock) {
                 admission.finishExecution(normalizedId)
                 admission.clearSystemRetryStop(normalizedId)
                 admission.clearExplicitSchedulerStop(normalizedId)
-                admission.admissionOwner(normalizedId)
-                    ?.takeIf { owner -> sameScheduleGeneration(owner, finishedTicket) }
-                    ?: finishedTicket
+                latestTicketLocked(normalizedId, finishedTicket)
             }
             withContext(NonCancellable) {
                 scheduling.releaseHostAdmissionIfIdleSuspending(

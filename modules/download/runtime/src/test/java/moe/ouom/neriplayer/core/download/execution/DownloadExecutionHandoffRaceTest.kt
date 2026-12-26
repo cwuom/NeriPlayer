@@ -249,6 +249,16 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         assertEquals(emptyList<Long?>(), started)
     }
 
+    @Test
+    fun `a song the system stops before it noticed the hand-over waits under its new attempt`() = runTest {
+        assertWaitsUnderNewAttempt {
+            handOverAgain()
+            afterReads(1) { throw CancellationException("worker stopped") }
+        }
+
+        assertEquals(emptyList<Long?>(), started)
+    }
+
     private suspend fun assertWaitsUnderNewAttempt(whenHandedOver: () -> Unit) {
         val key = sampleSong().stableKey()
         val tasks = GlobalDownloadManager.taskStore
