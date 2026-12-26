@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.update.download
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
 import java.util.concurrent.atomic.AtomicBoolean
@@ -17,10 +18,11 @@ import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
+import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubEndpoint
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import okhttp3.Response
 
 internal fun AppUpdateDownload.matches(file: File): Boolean =
@@ -59,7 +61,8 @@ internal class AppUpdateDownloader(
     private val client: OkHttpClient,
     private val directory: File,
     private val userAgent: String,
-    private val patcher: ApkDeltaPatcher = ApkDeltaPatcher()
+    private val patcher: ApkDeltaPatcher = ApkDeltaPatcher(),
+    private val access: GitHubAccess = GitHubAccess()
 ) : AppUpdatePackageSource {
 
     override suspend fun obtain(
@@ -137,15 +140,52 @@ internal class AppUpdateDownloader(
 
     private suspend fun download(download: AppUpdateDownload, destination: File, onBytes: (Long) -> Unit) {
         val partial = File(destination.path + PARTIAL_SUFFIX)
-        val request = Request.Builder().url(download.url).header("User-Agent", userAgent).build()
         try {
-            executeUntilWriterStops(client.newCall(request)) { response, cancelled ->
-                writeVerified(response, download, partial, cancelled) { done -> if (!cancelled()) onBytes(done) }
+            access.file(download.url, download.apiUrl) { endpoint ->
+                NPLogger.d(TAG, "下载更新文件: ${download.name}, host=${endpoint.url.host}, proxied=${endpoint.isProxied}")
+                transfer(endpoint, download, partial, onBytes)
             }
             if (!partial.renameTo(destination)) throw AppUpdateException(AppUpdateError.Storage, "Cannot move ${download.name}")
             NPLogger.i(TAG, "更新文件下载并校验通过: ${download.name}, size=${download.size}")
         } finally {
             partial.delete()
+        }
+    }
+
+    /** 中途断线换到下一条线路时接着已有的部分下载；接起来校验不过就在这条线路上从头再下一次 */
+    private suspend fun transfer(
+        endpoint: GitHubEndpoint,
+        download: AppUpdateDownload,
+        partial: File,
+        onBytes: (Long) -> Unit
+    ) {
+        val received = partial.length().takeIf { it in 1 until download.size } ?: 0L
+        try {
+            fetch(endpoint, download, partial, received, onBytes)
+        } catch (error: AppUpdateException) {
+            if (error.error != AppUpdateError.Verification || received == 0L) throw error
+            NPLogger.w(TAG, "续传的文件校验不过，从头下载: ${download.name}, resumedFrom=$received")
+            fetch(endpoint, download, partial, 0L, onBytes)
+        }
+    }
+
+    private suspend fun fetch(
+        endpoint: GitHubEndpoint,
+        download: AppUpdateDownload,
+        partial: File,
+        received: Long,
+        onBytes: (Long) -> Unit
+    ) {
+        val request = endpoint.request(userAgent)
+        if (received > 0) request.header("Range", "bytes=$received-")
+        try {
+            executeUntilWriterStops(client.newCall(request.build())) { response, cancelled ->
+                writeVerified(response, download, partial, received, cancelled) { done -> if (!cancelled()) onBytes(done) }
+            }
+        } catch (error: AppUpdateException) {
+            // 内容不对的文件不能留给下一条线路接着下载
+            if (error.error == AppUpdateError.Verification) partial.delete()
+            throw error
         }
     }
 
@@ -186,16 +226,24 @@ internal class AppUpdateDownloader(
         response: Response,
         download: AppUpdateDownload,
         partial: File,
+        received: Long,
         cancelled: () -> Boolean,
         onBytes: (Long) -> Unit
     ) {
         // 资源已被新构建替换时提示重新检查，而不是反复下载失效的链接
         if (response.code == 404) throw AppUpdateException(AppUpdateError.NoRelease, "${download.name} is no longer published")
+        if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
+            throw AppUpdateException(AppUpdateError.Verification, "Cannot resume ${download.name}")
+        }
         if (!response.isSuccessful) throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code}")
+        // 服务器不支持续传时会从头返回整个文件
+        val offset = if (response.code == HTTP_PARTIAL && received > 0) received else 0L
         val digest = MessageDigest.getInstance("SHA-256")
-        var done = 0L
-        var reported = 0L
-        partial.outputStream().buffered().use { output ->
+        if (offset > 0) partial.forEachBlock { bytes, count -> digest.update(bytes, 0, count) }
+        var done = offset
+        var reported = offset
+        val output = storing { FileOutputStream(partial, offset > 0).buffered() }
+        try {
             response.body.byteStream().use { input ->
                 val buffer = ByteArray(BUFFER_SIZE)
                 while (true) {
@@ -205,18 +253,28 @@ internal class AppUpdateDownloader(
                     done += count
                     if (done > download.size) throw AppUpdateException(AppUpdateError.Verification, "Download is larger than expected")
                     digest.update(buffer, 0, count)
-                    output.write(buffer, 0, count)
+                    storing { output.write(buffer, 0, count) }
                     if (done - reported >= PROGRESS_STEP_BYTES) {
                         reported = done
                         onBytes(done)
                     }
                 }
             }
+            storing { output.flush() }
+        } finally {
+            runCatching { output.close() }
         }
         onBytes(done)
         if (done != download.size || digest.digest().toHex() != download.sha256) {
             throw AppUpdateException(AppUpdateError.Verification, "${download.name} checksum mismatch")
         }
+    }
+
+    /** 空间不足等写入失败也是 IOException，不能当成网络不通 */
+    private inline fun <T> storing(write: () -> T): T = try {
+        write()
+    } catch (error: IOException) {
+        throw AppUpdateException(AppUpdateError.Storage, error.message, error)
     }
 
     private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
@@ -227,6 +285,8 @@ internal class AppUpdateDownloader(
         private const val WORK_DIRECTORY = "work"
         private const val BUFFER_SIZE = 64 * 1024
         private const val PROGRESS_STEP_BYTES = 128 * 1024L
+        private const val HTTP_PARTIAL = 206
+        private const val HTTP_RANGE_NOT_SATISFIABLE = 416
         private const val STALE_AFTER_MS = 24 * 60 * 60 * 1000L
     }
 }

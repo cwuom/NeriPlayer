@@ -13,6 +13,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateState
 import moe.ouom.neriplayer.core.update.AppUpdateTestFixtures
 import moe.ouom.neriplayer.core.update.download.AppUpdateProgress
@@ -73,7 +74,19 @@ class AppUpdatePromptDialogTest {
         assertSameSlotWidth(action(R.string.app_update_prompt_background), action(R.string.app_update_action_cancel))
     }
 
-    private fun render(state: AppUpdateState) {
+    @Test
+    fun `a blocked download offers the proxy instead of skipping the version`() {
+        render(AppUpdateState.Failed(AppUpdateError.Network, candidate), offersProxy = true)
+
+        dialogActions().assertCountEquals(2)
+        val proxy = action(R.string.app_update_action_use_proxy)
+        assertSameSlotWidth(action(R.string.app_update_action_retry), proxy)
+
+        proxy.performClick()
+        composeRule.runOnIdle { assertEquals(listOf("proxy"), actions) }
+    }
+
+    private fun render(state: AppUpdateState, offersProxy: Boolean = false) {
         composeRule.setContent {
             if (contentVisible.value) {
                 NeriTheme(
@@ -91,7 +104,8 @@ class AppUpdatePromptDialogTest {
                         onCancel = { actions += "cancel" },
                         onRetry = { actions += "retry" },
                         onSkip = { actions += "skip" },
-                        onDismiss = { actions += "dismiss" }
+                        onDismiss = { actions += "dismiss" },
+                        onUseProxy = if (offersProxy) ({ actions += "proxy" }) else null
                     )
                 }
             }

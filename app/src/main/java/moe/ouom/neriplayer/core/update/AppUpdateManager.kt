@@ -38,6 +38,11 @@ import moe.ouom.neriplayer.core.update.release.AppUpdateCiRunSource
 import moe.ouom.neriplayer.core.update.release.AppUpdateResolver
 import moe.ouom.neriplayer.core.update.release.AppUpdateSource
 import moe.ouom.neriplayer.core.update.release.GitHubAppUpdateSource
+import moe.ouom.neriplayer.core.update.route.AppUpdateNetwork
+import moe.ouom.neriplayer.core.update.route.DeviceUpdateNetwork
+import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
+import moe.ouom.neriplayer.core.update.route.refine
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 
@@ -45,7 +50,8 @@ internal data class AppUpdatePreferences(
     /** 只控制启动时的自动检查与提醒；手动检查、通道和增量设置都不受它影响 */
     val enabled: Boolean,
     val channel: AppUpdateChannel,
-    val deltaEnabled: Boolean
+    val deltaEnabled: Boolean,
+    val proxy: GitHubProxyPreference = GitHubProxyPreference()
 )
 
 /**
@@ -62,6 +68,7 @@ internal class AppUpdateManager(
     private val packages: AppUpdatePackageSource,
     private val installer: AppUpdatePackageInstaller,
     private val localBuild: LocalBuild,
+    private val network: AppUpdateNetwork,
     private val clock: () -> Long = System::currentTimeMillis,
     private val clearStaleDownloads: () -> Unit = {},
     private val io: CoroutineDispatcher = Dispatchers.IO
@@ -111,15 +118,41 @@ internal class AppUpdateManager(
         }
         val settings = preferences.first()
         val now = clock()
-        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
+        val previous = memory.lastAutomaticCheckAt()
+        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, previous, now)) {
             NPLogger.d(TAG, "启动时不检查更新: enabled=${settings.enabled}, channel=${settings.channel}")
             return null
         }
         if (state.value.isBusy) return null
         memory.setLastAutomaticCheckAt(now)
         val candidate = runCheck()
+        // 没有联网时什么也没检查，下次启动再试，不必等满间隔
+        if ((state.value as? AppUpdateState.Failed)?.error == AppUpdateError.Offline) memory.setLastAutomaticCheckAt(previous)
+        return candidate.takeUnlessSkipped()
+    }
+
+    /** 启动检查到不了 GitHub 时提议一次代理；只提一次，而且要先确认手机本身能上网 */
+    suspend fun takeStartupProxyOffer(): Boolean {
+        val failed = state.value as? AppUpdateState.Failed ?: return false
+        if (failed.candidate != null || !failed.isBlockedFromGitHub || preferences.first().proxy.enabled) return false
+        if (!network.isConfirmed() || memory.isGitHubProxyOffered()) return false
+        memory.setGitHubProxyOffered()
+        return true
+    }
+
+    /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
+    suspend fun recheckForStartupPrompt(): AppUpdateCandidate? =
+        if (state.value.isBusy) null else runCheck().takeUnlessSkipped()
+
+    private suspend fun AppUpdateCandidate?.takeUnlessSkipped(): AppUpdateCandidate? {
         val skipped = memory.skippedBuildUuid()
-        return candidate?.takeIf { AppUpdatePolicy.shouldPrompt(it, skipped) }
+        return this?.takeIf { AppUpdatePolicy.shouldPrompt(it, skipped) }
+    }
+
+    /** 开启代理后继续刚才失败的那一步：检查失败就重查，下载失败就重下 */
+    fun retryFailed() {
+        val failed = state.value as? AppUpdateState.Failed ?: return
+        if (failed.candidate == null) check() else retryInstall()
     }
 
     suspend fun skip(candidate: AppUpdateCandidate) {
@@ -321,7 +354,7 @@ internal class AppUpdateManager(
             is IOException -> AppUpdateError.Network
             // 系统安装器等平台异常不应让应用崩溃，统一作为未知错误展示
             else -> AppUpdateError.Unknown
-        }
+        }.refine(error, network.isConnected())
         return AppUpdateState.Failed(kind, candidate, apk, error.message)
     }
 
@@ -340,16 +373,22 @@ internal class AppUpdateManager(
             val repository = AppContainer.settingsRepo
             val client = AppContainer.sharedOkHttpClient
             val userAgent = "NeriPlayer/${BuildConfig.VERSION_NAME} (+https://github.com/${GitHubAppUpdateSource.DEFAULT_REPOSITORY})"
-            val downloader = AppUpdateDownloader(client, File(context.cacheDir, "app-update"), userAgent)
             val schema = AutoSettingsSchema.appUpdate
             val preferences = combine(
                 repository.settingFlow(schema.updateCheckEnabled),
                 repository.settingFlow(schema.updateChannel).map(AppUpdateChannel::fromStorage),
                 repository.settingFlow(schema.deltaUpdateEnabled),
+                combine(
+                    repository.settingFlow(schema.gitHubProxyEnabled),
+                    repository.settingFlow(schema.gitHubProxyAddress),
+                    ::GitHubProxyPreference
+                ),
                 ::AppUpdatePreferences
             )
+            val access = GitHubAccess { preferences.first().proxy.proxies }
+            val downloader = AppUpdateDownloader(client, File(context.cacheDir, "app-update"), userAgent, access = access)
             val inspector = InstalledApkInspector(context)
-            val gitHub = GitHubAppUpdateSource(client, userAgent)
+            val gitHub = GitHubAppUpdateSource(client, userAgent, access = access)
             return AppUpdateManager(
                 scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
                 preferences = preferences,
@@ -360,6 +399,7 @@ internal class AppUpdateManager(
                 packages = downloader,
                 installer = AppUpdateInstaller(context),
                 localBuild = LocalBuild(BuildConfig.BUILD_UUID, BuildConfig.BUILD_TIMESTAMP, BuildConfig.VERSION_NAME),
+                network = DeviceUpdateNetwork(context),
                 clearStaleDownloads = downloader::clearStale
             )
         }

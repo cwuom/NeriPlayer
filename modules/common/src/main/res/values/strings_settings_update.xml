@@ -9,4 +9,7 @@
     <string name="settings_app_update_channel_desc">Which builds you receive</string>
     <string name="settings_app_update_delta">Delta updates</string>
     <string name="settings_app_update_delta_desc">Only download what changed</string>
+    <string name="settings_app_update_github_proxy">GitHub proxy</string>
+    <string name="settings_app_update_github_proxy_desc">Use third-party proxies when GitHub can\'t be reached</string>
+    <string name="settings_app_update_github_proxy_address">Proxy address</string>
 </resources>

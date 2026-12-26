@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.util.platform.tryStartActivity
 internal fun TvAboutRows() {
     TvUpdateRow()
     TvSpecSwitch(AutoSettingsSchema.appUpdate.updateCheckEnabled)
+    TvSpecSwitch(AutoSettingsSchema.appUpdate.gitHubProxyEnabled)
     TvSpecSwitch(AutoSettingsSchema.general.alwaysRecordLogsEnabled) { AppContainer.settingsRepo.setAlwaysRecordLogsEnabled(it) }
     TvLine("NeriPlayer ${BuildConfig.VERSION_NAME}", TvText.label, Modifier.padding(start = 18.dp, top = 14.dp), alpha = 0.6f)
 }

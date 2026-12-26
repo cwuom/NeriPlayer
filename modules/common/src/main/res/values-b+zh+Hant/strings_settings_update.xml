@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">選擇要接收的版本類型</string>
     <string name="settings_app_update_delta">增量更新</string>
     <string name="settings_app_update_delta_desc">只下載與目前版本的差異部分，合成失敗時自動改用完整安裝檔</string>
+    <string name="settings_app_update_github_proxy">GitHub 代理</string>
+    <string name="settings_app_update_github_proxy_desc">連不上 GitHub 時透過第三方代理檢查和下載更新</string>
+    <string name="settings_app_update_github_proxy_address">代理位址</string>
 </resources>

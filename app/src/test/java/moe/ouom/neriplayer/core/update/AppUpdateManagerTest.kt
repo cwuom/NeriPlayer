@@ -19,8 +19,11 @@ import moe.ouom.neriplayer.core.update.install.AppUpdateInstallStatus
 import moe.ouom.neriplayer.core.update.install.AppUpdatePackageInstaller
 import moe.ouom.neriplayer.core.update.release.AppUpdateFeedSnapshot
 import moe.ouom.neriplayer.core.update.release.GitHubWorkflowRun
+import moe.ouom.neriplayer.core.update.route.AppUpdateNetwork
+import moe.ouom.neriplayer.core.update.route.GitHubProxyPreference
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -38,6 +41,7 @@ class AppUpdateManagerTest {
     private val apk = File.createTempFile("update", ".apk").apply { deleteOnExit() }
     private val packages = FakePackages()
     private val installer = FakeInstaller()
+    private val network = FakeNetwork()
     private val now = 10 * AppUpdatePolicy.AUTOMATIC_CHECK_INTERVAL_MS
 
     @Test
@@ -450,6 +454,93 @@ class AppUpdateManagerTest {
         assertEquals(AppUpdateState.Idle, manager.state.value)
     }
 
+    @Test
+    fun `an automatic check without a connection is repeated at the next launch`() = runTest {
+        feed = { throw IOException("no route") }
+        network.connected = false
+        memory.lastCheck = 5L
+        val manager = manager()
+
+        assertNull(manager.checkForStartupPrompt())
+        assertEquals(AppUpdateError.Offline, (manager.state.value as AppUpdateState.Failed).error)
+        assertEquals(5L, memory.lastCheck)
+        assertFalse(manager.takeStartupProxyOffer())
+    }
+
+    @Test
+    fun `startup offers the proxy once when GitHub is blocked`() = runTest {
+        feed = { throw IOException("reset") }
+        val manager = manager()
+        assertFalse(manager.takeStartupProxyOffer())
+
+        assertNull(manager.checkForStartupPrompt())
+        assertEquals(now, memory.lastCheck)
+        network.confirmed = false
+        assertFalse(manager.takeStartupProxyOffer())
+        assertFalse(memory.proxyOffered)
+
+        network.confirmed = true
+        assertTrue(manager.takeStartupProxyOffer())
+        assertFalse(manager.takeStartupProxyOffer())
+    }
+
+    @Test
+    fun `startup does not offer the proxy when it is on or would not help`() = runTest {
+        val manager = manager()
+        feed = { throw AppUpdateException(AppUpdateError.InvalidMetadata) }
+        manager.checkForStartupPrompt()
+        assertFalse(manager.takeStartupProxyOffer())
+
+        memory.lastCheck = 0L
+        feed = { throw AppUpdateException(AppUpdateError.RateLimited) }
+        preferences.value = preferences.value.copy(proxy = GitHubProxyPreference(enabled = true))
+        manager.checkForStartupPrompt()
+        assertFalse(manager.takeStartupProxyOffer())
+
+        preferences.value = preferences.value.copy(proxy = GitHubProxyPreference())
+        assertTrue(manager.takeStartupProxyOffer())
+    }
+
+    @Test
+    fun `turning the proxy on at startup checks again and still honours skipped builds`() = runTest {
+        feed = { throw IOException("reset") }
+        val manager = manager()
+        manager.checkForStartupPrompt()
+        feed = { AppUpdateTestFixtures.feed() }
+
+        assertEquals(AppUpdateTestFixtures.REMOTE_UUID, manager.recheckForStartupPrompt()?.buildUuid)
+        memory.skipped = AppUpdateTestFixtures.REMOTE_UUID
+        assertNull(manager.recheckForStartupPrompt())
+    }
+
+    @Test
+    fun `turning the proxy on repeats the step that failed`() = runTest {
+        val manager = manager()
+        manager.retryFailed()
+        testScheduler.advanceUntilIdle()
+        assertTrue(fetched.isEmpty())
+
+        feed = { throw IOException("reset") }
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value.isBlockedFromGitHub)
+        feed = { AppUpdateTestFixtures.feed() }
+        manager.retryFailed()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value is AppUpdateState.Available)
+        assertEquals(2, fetched.size)
+
+        packages.failure = IOException("reset")
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value.isBlockedFromGitHub)
+        packages.failure = null
+        manager.retryFailed()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value is AppUpdateState.Installing)
+        assertEquals(2, fetched.size)
+    }
+
     private suspend fun TestScope.availableManager(): AppUpdateManager = manager().also {
         it.check()
         testScheduler.advanceUntilIdle()
@@ -469,6 +560,7 @@ class AppUpdateManagerTest {
         packages = packages,
         installer = installer,
         localBuild = local,
+        network = network,
         clock = { now },
         clearStaleDownloads = { cleanups++ },
         io = StandardTestDispatcher(testScheduler)
@@ -513,7 +605,24 @@ class AppUpdateManagerTest {
         }
     }
 
+    private class FakeNetwork : AppUpdateNetwork {
+        var connected = true
+        var confirmed = true
+
+        override fun isConnected(): Boolean = connected
+
+        override fun isConfirmed(): Boolean = confirmed
+    }
+
     private class FakeMemory : AppUpdateMemory {
+        var proxyOffered = false
+
+        override suspend fun isGitHubProxyOffered(): Boolean = proxyOffered
+
+        override suspend fun setGitHubProxyOffered() {
+            proxyOffered = true
+        }
+
         var lastCheck = 0L
         var skipped: String? = null
 

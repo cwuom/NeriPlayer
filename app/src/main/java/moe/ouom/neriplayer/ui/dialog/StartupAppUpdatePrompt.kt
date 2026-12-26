@@ -32,11 +32,15 @@ import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
 import moe.ouom.neriplayer.core.update.AppUpdateManager
 import moe.ouom.neriplayer.core.update.AppUpdateState
+import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
+import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateProgressBar
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.AppUpdateReleaseNotes
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.GitHubProxyConsentDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.formatUpdateSize
 import moe.ouom.neriplayer.ui.screen.tab.settings.update.messageRes
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
@@ -58,10 +62,16 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
     var dismissed by rememberSaveable { mutableStateOf(false) }
     val state by manager.state.collectAsState()
     val confirmation by manager.pendingConfirmation.collectAsState()
+    val settings = rememberAutoSettingSpecRepository()
+    val proxySetting = AutoSettingsSchema.appUpdate.gitHubProxyEnabled
+    val proxyEnabled by remember(settings) { settings.flow(proxySetting) }.collectAsState(null)
+    val proxyAddress by remember(settings) { settings.flow(AutoSettingsSchema.appUpdate.gitHubProxyAddress) }.collectAsState("")
+    var offeringProxy by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(manager) {
         AppStartupWorkGate.awaitInteractiveContentOrTimeout()
         offer = manager.checkForStartupPrompt()
+        if (offer == null && manager.takeStartupProxyOffer()) offeringProxy = true
     }
 
     AppUpdateConfirmationEffect(
@@ -71,6 +81,26 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         onApkResult = manager::onApkInstallerResult,
         onUnavailable = manager::onConfirmationUnavailable
     )
+
+    if (offeringProxy) {
+        if (!canShowDialog || !isResumed) return
+        GitHubProxyConsentDialog(
+            address = proxyAddress,
+            onEnable = {
+                offeringProxy = false
+                scope.launch {
+                    settings.set(proxySetting, true)
+                    if (offer == null) {
+                        offer = manager.recheckForStartupPrompt()
+                    } else {
+                        manager.retryFailed()
+                    }
+                }
+            },
+            onDismiss = { offeringProxy = false }
+        )
+        return
+    }
 
     val candidate = offer ?: return
     // 安装交给系统确认页后弹窗功成身退
@@ -85,7 +115,8 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
             dismissed = true
             scope.launch { manager.skip(candidate) }
         },
-        onDismiss = { dismissed = true }
+        onDismiss = { dismissed = true },
+        onUseProxy = { offeringProxy = true }.takeIf { proxyEnabled == false && state.isBlockedFromGitHub }
     )
 }
 
@@ -127,7 +158,9 @@ internal fun AppUpdatePromptDialog(
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onSkip: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    /** 下载因为 GitHub 不通而失败、又没开代理时才有值，此时它比“跳过此版本”更有用 */
+    onUseProxy: (() -> Unit)? = null
 ) {
     val context = LocalContext.current
     DensityScaledAlertDialog(
@@ -177,6 +210,10 @@ internal fun AppUpdatePromptDialog(
             if (state is AppUpdateState.Downloading) {
                 HapticTextButton(onClick = onCancel) {
                     Text(stringResource(R.string.app_update_action_cancel))
+                }
+            } else if (onUseProxy != null) {
+                HapticTextButton(onClick = onUseProxy) {
+                    Text(stringResource(R.string.app_update_action_use_proxy))
                 }
             } else {
                 HapticTextButton(onClick = onSkip) {

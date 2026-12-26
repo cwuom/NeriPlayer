@@ -8,8 +8,11 @@ import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubProxy
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import okhttp3.OkHttpClient
+import okio.ByteString.Companion.encodeUtf8
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -120,16 +123,95 @@ class GitHubAppUpdateSourceTest {
         assertNull(source().fetch(AppUpdateChannel.Release).deltaManifest)
     }
 
-    private suspend fun assertError(expected: AppUpdateError, channel: AppUpdateChannel) {
+    @Test
+    fun `files come through the api when github itself does not answer`() = runTest {
+        routes = mapOf(
+            "/repos/cwuom/NeriPlayer/releases/latest" to json(release("NeriPlayer-bbbb", withManifest = true)),
+            "/assets/build-metadata.json" to MockResponse(code = 502),
+            "/repos/cwuom/NeriPlayer/releases/assets/7" to json(METADATA)
+        )
+
+        val snapshot = source().fetch(AppUpdateChannel.Release)
+
+        assertEquals("uuid", snapshot.metadata.buildUuid)
+        val asset = requests.single { it.url.encodedPath.endsWith("/releases/assets/7") }
+        assertEquals("application/octet-stream", asset.headers["Accept"])
+        assertEquals(
+            server.url("/repos/cwuom/NeriPlayer/releases/assets/7").toString(),
+            snapshot.release.asset("build-metadata.json")?.apiUrl
+        )
+    }
+
+    @Test
+    fun `a secondary rate limit is not a connection problem`() = runTest {
+        routes = mapOf(
+            "/repos/cwuom/NeriPlayer/releases/latest" to MockResponse.Builder().code(403).addHeader("Retry-After", "60").build()
+        )
+        assertError(AppUpdateError.RateLimited, AppUpdateChannel.Release)
+
+        routes = mapOf("/repos/cwuom/NeriPlayer/releases/latest" to MockResponse(code = 403))
+        assertError(AppUpdateError.Network, AppUpdateChannel.Release)
+    }
+
+    @Test
+    fun `a proxy serves the release when GitHub is blocked and cannot point elsewhere`() = runTest {
+        val web = "https://github.com/cwuom/NeriPlayer/releases"
+        val body = """{"tag_name":"NeriPlayer-bbbb","body":"notes","html_url":"https://evil.example/","assets":[
+            {"id":7,"name":"build-metadata.json","browser_download_url":"https://mirror.example/$web/download/t/build-metadata.json"},
+            {"id":8,"name":"a.apk","browser_download_url":"https://evil.example/a.apk"}]}"""
+        routes = mapOf(
+            "/repos/cwuom/NeriPlayer/releases/latest" to MockResponse(code = 429),
+            "/proxy/${server.url("/repos/cwuom/NeriPlayer/releases/latest")}" to json(body),
+            "/proxy/$web/download/t/build-metadata.json" to json(METADATA)
+        )
+
+        val release = source(proxied = true).fetch(AppUpdateChannel.Release).release
+
+        assertEquals("$web/tag/NeriPlayer-bbbb", release.htmlUrl)
+        assertEquals(listOf("build-metadata.json"), release.assets.map { it.name })
+        assertEquals("$web/download/t/build-metadata.json", release.assets.single().downloadUrl)
+    }
+
+    @Test
+    fun `a proxy page that is not found does not mean there is no release`() = runTest {
+        val latest = "/repos/cwuom/NeriPlayer/releases/latest"
+        val html = MockResponse.Builder().code(404).addHeader("Content-Type", "text/html").body("<html>").build()
+        routes = mapOf(latest to MockResponse(code = 502), "/proxy/${server.url(latest)}" to html)
+        assertError(AppUpdateError.ProxyUnreachable, AppUpdateChannel.Release, proxied = true)
+
+        val missing = MockResponse.Builder().code(404).addHeader("Content-Type", "application/json; charset=utf-8").body("{}").build()
+        routes = mapOf(latest to MockResponse(code = 502), "/proxy/${server.url(latest)}" to missing)
+        assertError(AppUpdateError.NoRelease, AppUpdateChannel.Release, proxied = true)
+    }
+
+    @Test
+    fun `metadata a proxy changed is dropped in favour of GitHub's own copy`() = runTest {
+        val web = server.url("/assets/build-metadata.json")
+        val digest = METADATA.encodeUtf8().sha256().hex()
+        val body = release("NeriPlayer-bbbb").replace("\"size\":10", "\"size\":10,\"digest\":\"sha256:$digest\"")
+        routes = mapOf(
+            "/repos/cwuom/NeriPlayer/releases/latest" to json(body),
+            "/proxy/$web" to json(METADATA.replace("1795851152393", "9995851152393")),
+            "/assets/build-metadata.json" to json(METADATA)
+        )
+
+        assertEquals(1_795_851_152_393L, source(proxied = true).fetch(AppUpdateChannel.Release).metadata.buildTimestamp)
+        assertEquals(listOf("/proxy/$web", "/assets/build-metadata.json"), requests.drop(1).map { it.url.encodedPath })
+    }
+
+    private suspend fun assertError(expected: AppUpdateError, channel: AppUpdateChannel, proxied: Boolean = false) {
         try {
-            source().fetch(channel)
+            source(proxied).fetch(channel)
             fail("Expected $expected")
         } catch (error: AppUpdateException) {
             assertEquals(expected, error.error)
         }
     }
 
-    private fun source() = GitHubAppUpdateSource(client, "NeriPlayer/test", apiBase = server.url("/"))
+    private fun source(proxied: Boolean = false): GitHubAppUpdateSource {
+        val proxies = if (proxied) listOf(GitHubProxy(server.url("/proxy/"))) else emptyList()
+        return GitHubAppUpdateSource(client, "NeriPlayer/test", apiBase = server.url("/"), access = GitHubAccess { proxies })
+    }
 
     private fun release(tag: String, withManifest: Boolean = false): String {
         val assets = buildList {
@@ -145,7 +227,7 @@ class GitHubAppUpdateSourceTest {
             "created_at":"2026-11-29T02:42:00Z","html_url":"https://github.com/runs/$id","display_title":"t"}"""
 
     private fun asset(name: String) =
-        """{"name":"$name","browser_download_url":"${server.url("/assets/$name")}","size":10}"""
+        """{"name":"$name","browser_download_url":"${server.url("/assets/$name")}","size":10,"id":${if (name == "build-metadata.json") 7 else 0}}"""
 
     private fun json(body: String) = MockResponse.Builder().code(200)
         .addHeader("Content-Type", "application/json").body(body).build()

@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">Lanjutkan di latar belakang</string>
     <string name="onboarding_update_title">Periksa update otomatis</string>
     <string name="onboarding_update_desc">Memeriksa rilis stabil baru di GitHub saat dibuka. Bisa diubah nanti.</string>
+    <string name="app_update_error_proxy_unreachable">GitHub dan proksi tidak merespons. Coba lagi nanti atau ganti alamat proksi.</string>
+    <string name="app_update_error_offline">Tidak ada koneksi internet</string>
+    <string name="app_update_error_clock">Koneksi aman gagal. Periksa tanggal dan waktu perangkat.</string>
+    <string name="app_update_action_use_proxy">Gunakan proksi GitHub</string>
+    <string name="github_proxy_consent_title">Gunakan proksi GitHub?</string>
+    <string name="github_proxy_consent_use">Jika jaringan ini tidak bisa menjangkau GitHub, proksi dapat mengambil update. Proksi hanya dipakai untuk memeriksa dan mengunduh update aplikasi.</string>
+    <string name="github_proxy_consent_third_party">Proksi dikelola pihak ketiga, bukan NeriPlayer: %1$s. Mereka dapat melihat alamat IP dan file yang kamu unduh.</string>
+    <string name="github_proxy_consent_signature">Android hanya memasang update yang ditandatangani dengan kunci yang sama seperti aplikasi saat ini.</string>
+    <string name="github_proxy_consent_confirm">Aktifkan</string>
+    <string name="github_proxy_address_automatic">Otomatis</string>
+    <string name="github_proxy_address_custom">Kustom</string>
+    <string name="github_proxy_address_hint">Alamat ini ditaruh di depan tautan GitHub, misalnya %1$s. Harus memakai https.</string>
 </resources>

@@ -8,7 +8,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -17,7 +20,9 @@ import androidx.core.net.toUri
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.core.update.AppUpdateManager
+import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
+import moe.ouom.neriplayer.data.settings.AutoSettingSpecRepository
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecSwitchItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
@@ -43,16 +48,36 @@ private fun AppUpdateStatusSection() {
     val state by manager.state.collectAsState()
     val channelValue by remember(repository) { repository.flow(schema.updateChannel) }.collectAsState(null)
     val deltaEnabled by remember(repository) { repository.flow(schema.deltaUpdateEnabled) }.collectAsState(true)
+    val proxyEnabled by remember(repository) { repository.flow(schema.gitHubProxyEnabled) }.collectAsState(null)
+    val proxyAddress by remember(repository) { repository.flow(schema.gitHubProxyAddress) }.collectAsState("")
+    val scope = rememberStorageSafeScope()
+    var offeringProxy by rememberSaveable { mutableStateOf(false) }
 
+    GitHubBlockedEffect(manager.state, proxyEnabled) { offeringProxy = true }
+    if (offeringProxy) {
+        GitHubProxyConsentDialog(
+            address = proxyAddress,
+            onEnable = {
+                offeringProxy = false
+                scope.launch {
+                    repository.set(schema.gitHubProxyEnabled, true)
+                    manager.retryFailed()
+                }
+            },
+            onDismiss = { offeringProxy = false }
+        )
+    }
     AppUpdateStatusCard(
         state = state,
         channel = AppUpdateChannel.fromStorage(channelValue),
         deltaEnabled = deltaEnabled,
+        offersProxy = proxyEnabled == false && state.isBlockedFromGitHub,
         actions = AppUpdateStatusActions(
             onCheck = manager::check,
             onUpdate = manager::downloadAndInstall,
             onCancel = manager::cancelDownload,
             onRetry = manager::retryInstall,
+            onUseProxy = { offeringProxy = true },
             onOpenReleasePage = { url -> context.tryStartActivity(Intent(Intent.ACTION_VIEW, url.toUri())) }
         )
     )
@@ -86,12 +111,41 @@ private fun AppUpdateSettingsSection() {
         setting = schema.deltaUpdateEnabled,
         repository = repository
     )
+    GitHubProxySection(repository)
     if (channel.isPreview) {
         Text(
             text = stringResource(R.string.app_update_preview_manual_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+        )
+    }
+}
+
+/** 手动打开开关时同样先说明代理由第三方提供 */
+@Composable
+private fun GitHubProxySection(repository: AutoSettingSpecRepository) {
+    val scope = rememberStorageSafeScope()
+    val schema = AutoSettingsSchema.appUpdate
+    val enabled by remember(repository) { repository.flow(schema.gitHubProxyEnabled) }.collectAsState(false)
+    val address by remember(repository) { repository.flow(schema.gitHubProxyAddress) }.collectAsState("")
+    var confirming by rememberSaveable { mutableStateOf(false) }
+
+    GitHubProxySettings(
+        enabled = enabled,
+        address = address,
+        onEnable = { confirming = true },
+        onDisable = { scope.launch { repository.set(schema.gitHubProxyEnabled, false) } },
+        onAddressChange = { scope.launch { repository.set(schema.gitHubProxyAddress, it) } }
+    )
+    if (confirming) {
+        GitHubProxyConsentDialog(
+            address = address,
+            onEnable = {
+                confirming = false
+                scope.launch { repository.set(schema.gitHubProxyEnabled, true) }
+            },
+            onDismiss = { confirming = false }
         )
     }
 }

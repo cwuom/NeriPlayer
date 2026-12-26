@@ -1,12 +1,15 @@
 package moe.ouom.neriplayer.core.update.release
 
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.core.update.route.GitHubAccess
+import moe.ouom.neriplayer.core.update.route.GitHubEndpoint
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.network.http.awaitResponse
 import okhttp3.HttpUrl
@@ -14,6 +17,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okio.ByteString.Companion.encodeUtf8
 
 internal fun interface AppUpdateSource {
     suspend fun fetch(channel: AppUpdateChannel): AppUpdateFeedSnapshot
@@ -29,23 +33,29 @@ internal fun interface AppUpdateCiRunSource {
  * rate-limited REST API; metadata files are plain release asset downloads.
  */
 internal class GitHubAppUpdateSource(
-    private val client: OkHttpClient,
+    client: OkHttpClient,
     private val userAgent: String,
     private val apiBase: HttpUrl = "https://api.github.com/".toHttpUrl(),
-    private val repository: String = DEFAULT_REPOSITORY
+    private val repository: String = DEFAULT_REPOSITORY,
+    private val access: GitHubAccess = GitHubAccess()
 ) : AppUpdateSource, AppUpdateCiRunSource {
+    // 被挡的连接可能一直没有回应；后面还有线路可换时早点放弃，最后一条多等一会儿
+    private val impatientClient = client.newBuilder().callTimeout(IMPATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
+    private val patientClient = client.newBuilder().callTimeout(PATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
 
     override suspend fun fetch(channel: AppUpdateChannel): AppUpdateFeedSnapshot {
         val release = when (channel) {
             AppUpdateChannel.Release -> releaseOrNull("releases/latest")
             AppUpdateChannel.Nightly -> AppUpdateResolver.pickNightly(
-                apiJson("releases?per_page=$NIGHTLY_PAGE_SIZE", ListSerializer(GitHubRelease.serializer())).orEmpty()
+                apiJson("releases?per_page=$NIGHTLY_PAGE_SIZE", ListSerializer(GitHubRelease.serializer())) { releases, endpoint ->
+                    releases.map { locate(it, endpoint) }
+                }.orEmpty()
             )
             AppUpdateChannel.Ci -> releaseOrNull("releases/tags/${AppUpdateFeed.CI_TAG}")
         } ?: throw AppUpdateException(AppUpdateError.NoRelease)
         val metadataAsset = release.asset(AppUpdateFeed.METADATA_ASSET)
             ?: throw AppUpdateException(AppUpdateError.InvalidMetadata, "Release has no build metadata")
-        val metadata = assetJson(metadataAsset.downloadUrl, BuildMetadata.serializer())
+        val metadata = assetJson(metadataAsset, BuildMetadata.serializer())
         return AppUpdateFeedSnapshot(release, metadata, deltaManifest(release))
     }
 
@@ -54,7 +64,9 @@ internal class GitHubAppUpdateSource(
             "actions/workflows/${AppUpdateFeed.CI_WORKFLOW}/runs?branch=${AppUpdateFeed.CI_BRANCH}" +
                 "&event=push&status=success&per_page=$CI_RUN_PAGE_SIZE",
             GitHubWorkflowRuns.serializer()
-        )?.runs.orEmpty()
+        ) { found, endpoint ->
+            if (endpoint.isProxied) found.copy(runs = found.runs.map { it.copy(htmlUrl = "$webBase/actions/runs/${it.id}") }) else found
+        }?.runs.orEmpty()
         // 产物 90 天后过期，跳过已经没有安装包可下的运行
         return runs.firstOrNull { run ->
             apiJson("actions/runs/${run.id}/artifacts", GitHubArtifacts.serializer())
@@ -64,41 +76,83 @@ internal class GitHubAppUpdateSource(
     }
 
     private suspend fun releaseOrNull(path: String): GitHubRelease? =
-        apiJson(path, GitHubRelease.serializer())
+        apiJson(path, GitHubRelease.serializer(), ::locate)
+
+    /**
+     * 补上接口下载地址。经代理拿到的发布信息可能被改过：文件只认本仓库的发布地址，
+     * 发布页地址自己拼，不使用代理给的链接
+     */
+    private fun locate(release: GitHubRelease, endpoint: GitHubEndpoint): GitHubRelease {
+        val assets = release.assets.mapNotNull { asset ->
+            val url = if (endpoint.isProxied) ownDownloadUrl(asset.downloadUrl) else asset.downloadUrl
+            url?.let { asset.copy(downloadUrl = it, apiUrl = assetApiUrl(asset)) }
+        }
+        val page = if (endpoint.isProxied) releasePageUrl(release.tagName) else release.htmlUrl
+        return release.copy(assets = assets, htmlUrl = page)
+    }
+
+    /** 有的代理会把自己的地址加在下载链接前面 */
+    private fun ownDownloadUrl(url: String): String? {
+        val start = url.indexOf("$webBase/releases/download/")
+        return if (start < 0) null else url.substring(start)
+    }
+
+    private fun assetApiUrl(asset: GitHubReleaseAsset): String? =
+        if (asset.id > 0) apiBase.resolve("repos/$repository/releases/assets/${asset.id}")?.toString() else null
+
+    private fun releasePageUrl(tag: String): String =
+        "$webBase/releases/tag/".toHttpUrl().newBuilder().addPathSegment(tag).build().toString()
 
     /** 增量清单只是下载优化：读不到时照常提供完整安装包 */
     private suspend fun deltaManifest(release: GitHubRelease): DeltaManifest? {
         val asset = release.asset(AppUpdateFeed.DELTA_MANIFEST_ASSET) ?: return null
         return try {
-            assetJson(asset.downloadUrl, DeltaManifest.serializer())
+            assetJson(asset, DeltaManifest.serializer())
         } catch (error: AppUpdateException) {
             NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${release.tagName}", error)
             null
         }
     }
 
-    private suspend fun <T> apiJson(path: String, strategy: DeserializationStrategy<T>): T? {
+    private suspend fun <T> apiJson(
+        path: String,
+        strategy: DeserializationStrategy<T>,
+        refine: (T, GitHubEndpoint) -> T = { value, _ -> value }
+    ): T? {
         val url = apiBase.resolve("repos/$repository/$path") ?: error("Invalid GitHub API path: $path")
-        val request = Request.Builder()
-            .url(url)
-            .header("Accept", "application/vnd.github+json")
-            .header("X-GitHub-Api-Version", GITHUB_API_VERSION)
-            .header("User-Agent", userAgent)
-            .build()
-        val body = execute(request) { response ->
-            if (response.code == 404) null else readBody(response)
-        } ?: return null
-        return decode(body, strategy)
+        return access.api(url) { endpoint ->
+            val request = endpoint.request(userAgent)
+                .header("Accept", "application/vnd.github+json")
+                .header("X-GitHub-Api-Version", GITHUB_API_VERSION)
+                .build()
+            val body = execute(endpoint, request) { response ->
+                if (response.code == 404 && isGitHubAnswer(response, endpoint)) null else readBody(response)
+            }
+            body?.let { refine(decode(it, strategy), endpoint) }
+        }
     }
 
-    private suspend fun <T> assetJson(url: String, strategy: DeserializationStrategy<T>): T {
-        val request = Request.Builder().url(url).header("User-Agent", userAgent).build()
-        val body = execute(request, ::readBody)
-        return decode(body, strategy)
+    /** 代理不支持接口时常回一个 404 网页，那不代表 GitHub 上没有这个版本 */
+    private fun isGitHubAnswer(response: Response, endpoint: GitHubEndpoint): Boolean =
+        !endpoint.isProxied || response.body.contentType()?.subtype == "json"
+
+    private suspend fun <T> assetJson(asset: GitHubReleaseAsset, strategy: DeserializationStrategy<T>): T =
+        access.file(asset.downloadUrl, asset.apiUrl) { endpoint ->
+            val body = execute(endpoint, endpoint.request(userAgent).build(), ::readBody)
+            // 滚动发布的文件会被替换，代理缓存里的旧文件也会在这里被挡下
+            if (endpoint.isProxied && !asset.matches(body)) {
+                throw AppUpdateException(AppUpdateError.Verification, "${asset.name} does not match its digest")
+            }
+            decode(body, strategy)
+        }
+
+    private fun GitHubReleaseAsset.matches(body: String): Boolean {
+        val expected = digest?.removePrefix(SHA256_PREFIX)?.takeIf { it != digest } ?: return true
+        return body.encodeUtf8().sha256().hex().equals(expected, ignoreCase = true)
     }
 
-    private suspend fun <T> execute(request: Request, transform: (Response) -> T): T = try {
-        client.newCall(request).awaitResponse(transform)
+    private suspend fun <T> execute(endpoint: GitHubEndpoint, request: Request, transform: (Response) -> T): T = try {
+        (if (endpoint.isLast) patientClient else impatientClient).newCall(request).awaitResponse(transform)
     } catch (error: AppUpdateException) {
         throw error
     } catch (error: IOException) {
@@ -120,8 +174,9 @@ internal class GitHubAppUpdateSource(
         return source.readUtf8()
     }
 
-    private fun isRateLimited(response: Response): Boolean =
-        response.code == 429 || response.code == 403 && response.header("x-ratelimit-remaining") == "0"
+    /** 短时间请求过多时 GitHub 只给 Retry-After，剩余次数不一定是 0 */
+    private fun isRateLimited(response: Response): Boolean = response.code == 429 || response.code == 403 &&
+        (response.header("x-ratelimit-remaining") == "0" || response.header("Retry-After") != null)
 
     private fun <T> decode(body: String, strategy: DeserializationStrategy<T>): T = try {
         AppUpdateFeed.json.decodeFromString(strategy, body)
@@ -131,12 +186,17 @@ internal class GitHubAppUpdateSource(
         throw AppUpdateException(AppUpdateError.InvalidMetadata, error.message, error)
     }
 
+    private val webBase: String get() = "https://github.com/$repository"
+
     companion object {
         const val DEFAULT_REPOSITORY = "cwuom/NeriPlayer"
         private const val GITHUB_API_VERSION = "2022-11-28"
         private const val NIGHTLY_PAGE_SIZE = 20
         private const val CI_RUN_PAGE_SIZE = 3
         private const val MAX_JSON_BYTES = 4 shl 20
+        private const val IMPATIENT_TIMEOUT_SECONDS = 8L
+        private const val PATIENT_TIMEOUT_SECONDS = 20L
+        private const val SHA256_PREFIX = "sha256:"
         private const val TAG = "AppUpdate"
     }
 }

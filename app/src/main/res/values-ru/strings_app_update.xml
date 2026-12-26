@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">Продолжить в фоне</string>
     <string name="onboarding_update_title">Проверять обновления автоматически</string>
     <string name="onboarding_update_desc">Проверка новых стабильных релизов на GitHub при запуске. Это можно изменить позже.</string>
+    <string name="app_update_error_proxy_unreachable">Ни GitHub, ни прокси не отвечают. Повторите позже или смените адрес прокси.</string>
+    <string name="app_update_error_offline">Нет подключения к интернету</string>
+    <string name="app_update_error_clock">Не удалось установить защищённое соединение. Проверьте дату и время на устройстве.</string>
+    <string name="app_update_action_use_proxy">Использовать прокси GitHub</string>
+    <string name="github_proxy_consent_title">Использовать прокси GitHub?</string>
+    <string name="github_proxy_consent_use">Если в этой сети GitHub недоступен, обновления можно получать через прокси. Он нужен только для поиска и загрузки обновлений приложения.</string>
+    <string name="github_proxy_consent_third_party">Прокси принадлежат третьим лицам, а не NeriPlayer: %1$s. Они видят ваш IP-адрес и загружаемые файлы.</string>
+    <string name="github_proxy_consent_signature">Android устанавливает только обновления, подписанные тем же ключом, что и текущее приложение.</string>
+    <string name="github_proxy_consent_confirm">Включить</string>
+    <string name="github_proxy_address_automatic">Автоматически</string>
+    <string name="github_proxy_address_custom">Свой адрес</string>
+    <string name="github_proxy_address_hint">Он добавляется перед ссылками GitHub, например %1$s. Нужен адрес с https.</string>
 </resources>

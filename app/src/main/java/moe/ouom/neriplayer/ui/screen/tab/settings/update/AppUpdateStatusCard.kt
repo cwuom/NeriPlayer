@@ -57,7 +57,8 @@ internal class AppUpdateStatusActions(
     val onUpdate: () -> Unit,
     val onCancel: () -> Unit,
     val onRetry: () -> Unit,
-    val onOpenReleasePage: (String) -> Unit
+    val onOpenReleasePage: (String) -> Unit,
+    val onUseProxy: () -> Unit = {}
 )
 
 @Composable
@@ -65,7 +66,8 @@ internal fun AppUpdateStatusCard(
     state: AppUpdateState,
     channel: AppUpdateChannel,
     deltaEnabled: Boolean,
-    actions: AppUpdateStatusActions
+    actions: AppUpdateStatusActions,
+    offersProxy: Boolean = false
 ) {
     val presentation = appUpdateStatusPresentation(state)
     Column(
@@ -125,7 +127,7 @@ internal fun AppUpdateStatusCard(
         ) {
             (state as? AppUpdateState.Downloading)?.let { AppUpdateProgressBar(it.progress) }
         }
-        AppUpdateStatusButtons(state, actions)
+        AppUpdateStatusButtons(state, actions, offersProxy)
         if (candidate != null && candidate.notes.isNotBlank()) {
             AppUpdateReleaseNotes(candidate.notes)
         }
@@ -220,9 +222,9 @@ internal fun AppUpdateProgressBar(progress: AppUpdateProgress) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStatusActions) {
+private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStatusActions, offersProxy: Boolean) {
     val pageUrl = state.candidate?.pageUrl
-    // 失败时最多三个按钮，窄屏下自动换行
+    // 失败时最多四个按钮，窄屏下自动换行
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         when (state) {
             is AppUpdateState.Available -> MiuixSettingsButton(onClick = actions.onUpdate) {
@@ -246,6 +248,11 @@ private fun AppUpdateStatusButtons(state: AppUpdateState, actions: AppUpdateStat
             }
             else -> MiuixSettingsButton(onClick = actions.onCheck) {
                 Text(stringResource(R.string.app_update_action_check))
+            }
+        }
+        if (offersProxy) {
+            MiuixSettingsOutlinedButton(onClick = actions.onUseProxy) {
+                Text(stringResource(R.string.app_update_action_use_proxy))
             }
         }
         if (state is AppUpdateState.Failed && state.candidate != null) {

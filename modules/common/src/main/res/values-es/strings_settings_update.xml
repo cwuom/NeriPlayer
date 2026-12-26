@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">Qué compilaciones recibes</string>
     <string name="settings_app_update_delta">Actualizaciones delta</string>
     <string name="settings_app_update_delta_desc">Descargar solo lo que cambió</string>
+    <string name="settings_app_update_github_proxy">Proxy de GitHub</string>
+    <string name="settings_app_update_github_proxy_desc">Usar proxies de terceros si no se puede acceder a GitHub</string>
+    <string name="settings_app_update_github_proxy_address">Dirección del proxy</string>
 </resources>

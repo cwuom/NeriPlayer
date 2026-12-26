@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">Loại bản dựng bạn nhận</string>
     <string name="settings_app_update_delta">Cập nhật vi sai</string>
     <string name="settings_app_update_delta_desc">Chỉ tải phần thay đổi</string>
+    <string name="settings_app_update_github_proxy">Proxy GitHub</string>
+    <string name="settings_app_update_github_proxy_desc">Dùng proxy bên thứ ba khi không vào được GitHub</string>
+    <string name="settings_app_update_github_proxy_address">Địa chỉ proxy</string>
 </resources>

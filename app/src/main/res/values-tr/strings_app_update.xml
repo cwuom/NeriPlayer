@@ -55,4 +55,16 @@
     <string name="app_update_prompt_background">Arka planda sürdür</string>
     <string name="onboarding_update_title">Güncellemeleri otomatik kontrol et</string>
     <string name="onboarding_update_desc">Açılışta GitHub\'daki yeni kararlı sürümleri kontrol eder. Bunu sonra değiştirebilirsiniz.</string>
+    <string name="app_update_error_proxy_unreachable">Ne GitHub ne de proxy yanıt verdi. Daha sonra deneyin veya proxy adresini değiştirin.</string>
+    <string name="app_update_error_offline">İnternet bağlantısı yok</string>
+    <string name="app_update_error_clock">Güvenli bağlantı kurulamadı. Cihazın tarih ve saatini kontrol edin.</string>
+    <string name="app_update_action_use_proxy">GitHub proxy\'si kullan</string>
+    <string name="github_proxy_consent_title">GitHub proxy\'si kullanılsın mı?</string>
+    <string name="github_proxy_consent_use">Bu ağ GitHub\'a ulaşamıyorsa güncellemeler bir proxy üzerinden alınabilir. Yalnızca uygulama güncellemelerini denetlemek ve indirmek için kullanılır.</string>
+    <string name="github_proxy_consent_third_party">Proxy\'leri NeriPlayer değil, üçüncü taraflar işletir: %1$s. IP adresinizi ve indirdiğiniz dosyaları görebilirler.</string>
+    <string name="github_proxy_consent_signature">Android yalnızca mevcut uygulamayla aynı anahtarla imzalanmış güncellemeleri yükler.</string>
+    <string name="github_proxy_consent_confirm">Aç</string>
+    <string name="github_proxy_address_automatic">Otomatik</string>
+    <string name="github_proxy_address_custom">Özel</string>
+    <string name="github_proxy_address_hint">GitHub bağlantılarının önüne eklenir, örneğin %1$s. https kullanmalıdır.</string>
 </resources>

@@ -8,4 +8,7 @@
     <string name="settings_app_update_channel_desc">Build yang Anda terima</string>
     <string name="settings_app_update_delta">Update delta</string>
     <string name="settings_app_update_delta_desc">Hanya unduh yang berubah</string>
+    <string name="settings_app_update_github_proxy">Proksi GitHub</string>
+    <string name="settings_app_update_github_proxy_desc">Pakai proksi pihak ketiga jika GitHub tidak terjangkau</string>
+    <string name="settings_app_update_github_proxy_address">Alamat proksi</string>
 </resources>

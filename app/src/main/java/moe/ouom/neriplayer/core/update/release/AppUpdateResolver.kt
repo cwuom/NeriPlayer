@@ -53,7 +53,7 @@ internal object AppUpdateResolver {
                 title = feed.release.name,
                 notes = feed.release.body.orEmpty(),
                 pageUrl = feed.release.htmlUrl,
-                apk = AppUpdateDownload(artifact.name, apkAsset.downloadUrl, artifact.size, artifact.sha256),
+                apk = AppUpdateDownload(artifact.name, apkAsset.downloadUrl, artifact.size, artifact.sha256, apkAsset.apiUrl),
                 delta = pickDelta(feed, artifact, installed.sha256)
             )
         )
@@ -91,6 +91,6 @@ internal object AppUpdateResolver {
             installedSha256 != null && it.from.sha256 == installedSha256 && it.to.sha256 == artifact.sha256
         } ?: return null
         val asset = feed.release.asset(patch.name) ?: return null
-        return AppUpdateDownload(patch.name, asset.downloadUrl, patch.size, patch.sha256)
+        return AppUpdateDownload(patch.name, asset.downloadUrl, patch.size, patch.sha256, asset.apiUrl)
     }
 }
