@@ -44,7 +44,7 @@ internal class ModLyricEdits(private val manager: ModManager, private val audio:
         val changed = if (newLines === lines && newTranslations === translations && newReadings == readings) lyrics
         else LyricsAssembler.assemble(
             newLines, paired(translations, newTranslations) { it.translation }, paired(readings, newReadings) { it.romanized }
-        ).copy(source = lyrics.source, offsetMs = lyrics.offsetMs, isEdited = lyrics.isEdited)
+        ).copy(source = lyrics.source, offsetMs = lyrics.offsetMs, isSynced = lyrics.isSynced || newLines.hasNewTimes(lines), isEdited = lyrics.isEdited)
         last = Answer(song.key, lyrics, mods, changed)
         return changed
     }
@@ -52,6 +52,12 @@ internal class ModLyricEdits(private val manager: ModManager, private val audio:
 
 /** 模组没有增减行，也没有改时间。它拿到的时间只写到 10 毫秒 */
 private fun List<LyricEntry>.keepsTimesOf(given: List<LyricEntry>): Boolean = map { it.startTimeMs / 10 } == given.map { it.startTimeMs / 10 }
+
+/** 模组给出了原来没有的时间。没有时间的歌词拿到的是均分出来的，留着那些时间不算有了时间 */
+private fun List<LyricEntry>.hasNewTimes(given: List<LyricEntry>): Boolean {
+    val times = given.mapTo(HashSet()) { it.startTimeMs / 10 }
+    return any { it.startTimeMs / 10 !in times }
+}
 
 /** 有 [part] 的那几行依次换成 [changed] 里的，键是行号 */
 private fun Lyrics.replaced(changed: List<LyricEntry>, part: (LyricLine) -> String?): Map<Int, String> =
