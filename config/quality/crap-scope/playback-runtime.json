@@ -70,6 +70,8 @@
     "moe/ouom/neriplayer/core/player/policy/usb/**/*.kt",
     "moe/ouom/neriplayer/core/player/ltw/**/*.kt",
     "moe/ouom/neriplayer/core/player/lifecycle/runtime/PlayerEngineHandles.kt",
+    "moe/ouom/neriplayer/core/player/lifecycle/engine/DecoderStarvationFallback.kt",
+    "moe/ouom/neriplayer/core/player/lifecycle/engine/PlaybackThreadLoad.kt",
     "moe/ouom/neriplayer/core/player/lifecycle/runtime/PlayerRuntimeSession.kt",
     "moe/ouom/neriplayer/core/player/inference/**/*.kt",
     "moe/ouom/neriplayer/core/player/lyrics/align/LowestQualityFetcher.kt",

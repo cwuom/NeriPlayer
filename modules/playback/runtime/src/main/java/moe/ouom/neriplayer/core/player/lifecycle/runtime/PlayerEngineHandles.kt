@@ -91,6 +91,10 @@ internal class PlayerEngineHandles(
     // 启动卡死证明本机 offload sink 不可靠后, 进程内不再恢复 offload
     var audioOffloadStallFallbackActive = false
         private set
+    // 系统解码器跟不上播放后，进程内一直用内置 FFmpeg
+    @Volatile
+    var decoderStarvationFallbackActive = false
+        private set
 
     /**
      * 预热回调持有 owner 锁时发布缓存，释放方在主线程摘除；两边都经过这把锁，
@@ -209,6 +213,10 @@ internal class PlayerEngineHandles(
 
     fun activateAudioOffloadStallFallback() {
         audioOffloadStallFallbackActive = true
+    }
+
+    fun activateDecoderStarvationFallback() {
+        decoderStarvationFallbackActive = true
     }
 
     /**
