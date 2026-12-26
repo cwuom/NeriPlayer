@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.text
@@ -59,10 +60,13 @@ internal fun RollingNumber(value: Int, style: TextStyle, color: Color, modifier:
     val measurer = rememberTextMeasurer(cacheSize = 1)
     val baseline = remember(measurer, style) { measurer.measure("0", style).firstBaseline.roundToInt() }
     Row(
-        // 滚动中的数字会带着自己的基线一起移动，这里固定报静止时的基线，旁边的文字才不会跟着跳
+        // 滚动中的数字会带着自己的基线一起移动，这里固定报静止时的基线，旁边的文字才不会跟着跳；
+        // 首行和末行要一起报，两个不相等时列表项会当成多行文字，整行忽高忽低
         modifier.layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            layout(placeable.width, placeable.height, mapOf(FirstBaseline to baseline)) { placeable.place(0, 0) }
+            layout(placeable.width, placeable.height, mapOf(FirstBaseline to baseline, LastBaseline to baseline)) {
+                placeable.place(0, 0)
+            }
         }
     ) {
         digits.forEachIndexed { index, digit ->
