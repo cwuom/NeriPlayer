@@ -64,6 +64,9 @@ class PieDocumentsProvider : DocumentsProvider() {
 
     lateinit var card: File
     var renameFails = false
+
+    /** 安卓 10 起改名后不再查旧名字 */
+    var renameWorks = false
     var queriesDenied = false
 
     /** 应用能否直接看到这张卡，U 盘通常不能 */
@@ -119,9 +122,10 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun renameDocument(documentId: String, displayName: String): String {
         beforeRename()
         val before = fileOf(documentId)
-        val after = uniqueFile(before.parentFile!!, validName(displayName))
+        val after = uniqueFile(before.parentFile!!, displayName)
         if (renameFails) throw FileNotFoundException("Missing file for $documentId at $before")
         check(before.renameTo(after)) { "Failed to rename to $after" }
+        if (renameWorks) return idOf(after)
         if (!visible) throw NullPointerException("file")
         fileOf(documentId)
         return idOf(after)
@@ -135,22 +139,15 @@ class PieDocumentsProvider : DocumentsProvider() {
 
     private fun idOf(file: File) = "$VOLUME:${file.relativeTo(card).invariantSeparatorsPath}"
 
-    /** 系统把 FAT 不允许的字符换成下划线，超过 255 字节的名字从中间截短 */
-    private fun validName(displayName: String): String {
-        val name = displayName.map { if (it < ' ' || it in "\"*/:<>?\\|\u007f") '_' else it }.joinToString("")
-        if (name.toByteArray().size <= 255) return name
-        val kept = (1..name.length / 2).last { (name.take(it) + "..." + name.takeLast(it)).toByteArray().size <= 255 }
-        return name.take(kept) + "..." + name.takeLast(kept)
-    }
-
     private fun uniqueFile(parent: File, displayName: String): File {
         val extension = displayName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
         val base = displayName.substringBeforeLast('.')
         val taken = parent.list().orEmpty().map(String::lowercase)
-        return generateSequence(0) { it + 1 }
+        return (0..32).asSequence()
             .map { if (it == 0) "$base$extension" else "$base ($it)$extension" }
-            .first { it.lowercase() !in taken }
-            .let { File(parent, it) }
+            .firstOrNull { it.lowercase() !in taken }
+            ?.let { File(parent, it) }
+            ?: throw FileNotFoundException("Failed to create unique file")
     }
 
     private fun cursor(projection: Array<out String>?) = MatrixCursor(projection ?: COLUMNS)

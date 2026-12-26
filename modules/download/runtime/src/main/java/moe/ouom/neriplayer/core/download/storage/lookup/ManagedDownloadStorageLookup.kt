@@ -22,8 +22,6 @@ internal data class ManagedDownloadAudioLookupResult(
 )
 
 internal object ManagedDownloadStorageLookup {
-    private val controlCharacters = Regex("[\\x00-\\x1f\\x7f]")
-
     fun selectCanonicalAudioEntries(
         audioEntries: List<StoredEntry>,
         metadataByAudioName: Map<String, DownloadedAudioMetadata>
@@ -210,14 +208,22 @@ internal object ManagedDownloadStorageLookup {
         return audioEntries
             .filterNot(StoredEntry::isDirectory)
             .filter { entry ->
-                entry.extension in audioExtensions && savedName(entry).let { name ->
-                    name in canonicalExactCandidates || patternCandidates.any { it.matches(name) }
-                }
+                entry.extension in audioExtensions && (
+                    ManagedDownloadTreeNaming.canonicalLookupName(entry.name) in
+                        canonicalExactCandidates ||
+                        patternCandidates.any {
+                            it.matches(
+                                ManagedDownloadTreeNaming.canonicalLookupName(entry.name)
+                            )
+                        }
+                    )
             }
             .minWithOrNull(
                 compareBy(
                     { entry ->
-                        if (savedName(entry) in canonicalExactCandidates) {
+                        if (ManagedDownloadTreeNaming.canonicalLookupName(entry.name) in
+                            canonicalExactCandidates
+                        ) {
                             0
                         } else {
                             1
@@ -228,7 +234,8 @@ internal object ManagedDownloadStorageLookup {
                             .flatMap { baseName ->
                                 audioExtensions.asSequence().mapNotNull { extension ->
                                     ManagedDownloadTreeNaming.providerNumberedNameOrdinal(
-                                        actualName = savedName(entry),
+                                        actualName = ManagedDownloadTreeNaming
+                                            .canonicalLookupName(entry.name),
                                         expectedName = "$baseName.$extension"
                                     )
                                 }
@@ -240,10 +247,6 @@ internal object ManagedDownloadStorageLookup {
                 )
             )
     }
-
-    // 旧版本把歌名里的换行、制表符原样写进文件名，现在换成下划线，按名字找旧文件时要对得上
-    private fun savedName(entry: StoredEntry): String =
-        ManagedDownloadTreeNaming.canonicalLookupName(entry.name.replace(controlCharacters, "_"))
 
     /**
      * pending 文件的实际扩展名是 .pending, 但匹配应使用其逻辑音频名

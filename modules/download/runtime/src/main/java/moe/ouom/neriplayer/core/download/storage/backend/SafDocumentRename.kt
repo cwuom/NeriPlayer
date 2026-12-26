@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.DocumentsContract
 import java.io.FileNotFoundException
+import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceIo
 
@@ -64,13 +65,14 @@ internal object SafDocumentRename {
         expected: ExpectedNames
     ): Boolean = lookUp(resolver, documentUri) == Lookup.Absent &&
         lookUp(resolver, expected.target) == source &&
-        lookUp(resolver, expected.next) == Lookup.Absent
+        expected.next?.let { lookUp(resolver, it) == Lookup.Absent } != false &&
+        expected.taken.none { lookUp(resolver, it) == Lookup.Absent }
 
     /**
-     * @property next 目标名在改名的一瞬间被别人占走时，系统会改用的下一个名字；
-     * 它也冒出来就分不清哪个是自己的文件
+     * 目标名在改名的一瞬间被别人占走，系统会改用 [next]；[taken] 里的名字恰好空出来，系统会用那一个。
+     * 出现这两种情况就分不清哪个是自己的文件
      */
-    private class ExpectedNames(val target: Uri, val next: Uri)
+    private class ExpectedNames(val target: Uri, val next: Uri?, val taken: List<Uri>)
 
     /** 系统会把文件改成哪个名字：同名已被占用时依次试 (1)、(2)…；推算不出来时返回空 */
     private fun predictTarget(resolver: ContentResolver, documentUri: Uri, displayName: String): ExpectedNames? {
@@ -79,17 +81,18 @@ internal object SafDocumentRename {
         if (parentId.isEmpty()) return null
         val extension = displayName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
         val baseName = displayName.substringBeforeLast('.')
+        val taken = mutableListOf<Uri>()
         var target: Uri? = null
         for (number in 0..MAX_NAME_NUMBER) {
             val name = if (number == 0) "$baseName$extension" else "$baseName ($number)$extension"
             val candidate = siblingUri(documentUri, parentId + name)
             when (lookUp(resolver, candidate)) {
-                Lookup.Absent -> target = target?.let { return ExpectedNames(it, candidate) } ?: candidate
-                is Lookup.Present -> Unit
+                Lookup.Absent -> target = target?.let { return ExpectedNames(it, candidate, taken) } ?: candidate
+                is Lookup.Present -> taken += candidate
                 Lookup.Unknown -> return null
             }
         }
-        return null
+        return target?.let { ExpectedNames(it, next = null, taken) }
     }
 
     /** 含非法字符或太长的名字会被系统改写 */
@@ -120,15 +123,12 @@ internal object SafDocumentRename {
             val lastModifiedMs = long(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: return@use Lookup.Unknown
             Lookup.Present(sizeBytes, lastModifiedMs)
         } ?: Lookup.Unknown
+    } catch (error: CancellationException) {
+        throw error
     } catch (error: Exception) {
         // 这里只是辅助核对，权限等问题留给改名本身去报
-        if (isMissing(error)) Lookup.Absent else Lookup.Unknown
+        if (ManagedDownloadReferenceIo.isMissingDocumentFailure(error)) Lookup.Absent else Lookup.Unknown
     }
-
-    // 系统的报错里带着文件名，先认它固定的开头，名字里恰好有 Access denied 的歌才不会被误判
-    private fun isMissing(error: Exception): Boolean =
-        error.message.orEmpty().contains("Missing file for ") ||
-            error !is SecurityException && ManagedDownloadReferenceIo.isMissingDocumentFailure(error)
 
     private val LOOKUP_COLUMNS = arrayOf(
         DocumentsContract.Document.COLUMN_DOCUMENT_ID,

@@ -82,6 +82,30 @@ class SafDocumentRenameTest {
     }
 
     @Test
+    fun `the last number the system allows is accepted`() {
+        card.file("song.flac").writeText("other")
+        (1..31).forEach { card.file("song ($it).flac").writeText("other") }
+        card.file("song.tmp").writeText("music")
+
+        assertEquals(card.document("song (32).flac"), rename("song.tmp", "song.flac"))
+
+        assertEquals("music", card.file("song (32).flac").readText())
+    }
+
+    @Test
+    fun `an equal file moved to the expected name at the last moment is not mistaken for ours`() {
+        card.file("song.flac").writeText("other")
+        card.file("song.tmp").writeText("music")
+        card.file("song.flac").setLastModified(card.file("song.tmp").lastModified())
+        card.beforeRename = { card.file("song.flac").renameTo(card.file("song (1).flac")) }
+
+        assertThrows(FileNotFoundException::class.java) { rename("song.tmp", "song.flac") }
+
+        assertEquals("music", card.file("song.flac").readText())
+        assertEquals("other", card.file("song (1).flac").readText())
+    }
+
+    @Test
     fun `names without extension and hidden names are found again`() {
         card.file("a.tmp").writeText("a")
         card.file("b.tmp").writeText("b")
@@ -137,13 +161,6 @@ class SafDocumentRenameTest {
     }
 
     @Test
-    fun `a song whose name sounds like an error message is renamed too`() {
-        card.file("song.tmp").writeText("music")
-
-        assertEquals(card.document("Access Denied.flac"), rename("song.tmp", "Access Denied.flac"))
-    }
-
-    @Test
     fun `a file is left alone when the system would store another name`() {
         card.file("song.tmp").writeText("music")
 
@@ -162,20 +179,32 @@ class SafDocumentRenameTest {
     }
 
     @Test
-    fun `writing and replacing a file in the chosen folder works`() = runBlocking {
+    fun `writing and replacing a file in the chosen folder works`() {
+        writeAndReplace("song.flac.npmeta.json")
+    }
+
+    @Test
+    fun `a song whose name sounds like an error message is written and replaced too`() {
+        writeAndReplace("Access Denied.flac.npmeta.json")
+    }
+
+    @Test
+    @Config(sdk = [29])
+    fun `a song whose name sounds like an error message is replaced on other Android versions too`() {
+        card.renameWorks = true
+        writeAndReplace("Permission Denied.flac.npmeta.json")
+    }
+
+    private fun writeAndReplace(name: String) = runBlocking {
         val backend = SafStorageBackend(context, Dispatchers.Unconfined)
-        val target = StorageTarget.SafTarget(
-            parent = StorageReference.SafRef(card.folder),
-            displayName = "song.flac.npmeta.json",
-            mimeType = "application/json"
-        )
+        val target = StorageTarget.SafTarget(StorageReference.SafRef(card.folder), name, "application/json")
 
         val created = backend.writeRecoverable(target) { it.write("first".toByteArray()) }
         val replaced = backend.writeRecoverable(target) { it.write("second".toByteArray()) }
 
         assertTrue("$created", created is StorageWriteResult.Written)
         assertTrue("$replaced", replaced is StorageWriteResult.Written)
-        assertEquals(listOf("song.flac.npmeta.json"), card.file("").list().orEmpty().toList())
-        assertEquals("second", card.file("song.flac.npmeta.json").readText())
+        assertEquals(listOf(name), card.file("").list().orEmpty().toList())
+        assertEquals("second", card.file(name).readText())
     }
 }

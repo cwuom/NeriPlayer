@@ -60,6 +60,18 @@ class ManagedDownloadReferenceIoTest {
     }
 
     @Test
+    fun `a missing file whose name sounds like a permission failure is still missing`() {
+        val missing = FileNotFoundException(
+            "Missing file for primary:Music/Access Denied.flac at /storage/emulated/0/Music/Access Denied.flac"
+        )
+
+        listOf(missing, IllegalArgumentException("Failed to determine if a is child of b: $missing")).forEach {
+            assertTrue(ManagedDownloadReferenceIo.isMissingDocumentFailure(it))
+            assertFalse(ManagedDownloadReferenceIo.isPermissionDocumentFailure(it))
+        }
+    }
+
+    @Test
     fun `local file references are inspected without the content resolver`() {
         val audio = temporaryFolder.newFile("track.flac").apply { writeBytes(ByteArray(5)) }
         val missing = File(temporaryFolder.root, "missing.flac")
