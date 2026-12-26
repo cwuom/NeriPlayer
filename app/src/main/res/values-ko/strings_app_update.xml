@@ -60,9 +60,9 @@
     <string name="app_update_error_clock">보안 연결에 실패했습니다. 기기의 날짜와 시간을 확인하세요.</string>
     <string name="app_update_action_use_proxy">GitHub 프록시 사용</string>
     <string name="github_proxy_consent_title">GitHub 프록시를 사용할까요?</string>
-    <string name="github_proxy_consent_use">이 네트워크에서 GitHub에 연결할 수 없으면 프록시로 파일을 받을 수 있습니다. 앱 업데이트와 노래방·단어별 가사 모델에만 사용합니다.</string>
+    <string name="github_proxy_consent_use">이 네트워크에서 GitHub에 연결할 수 없으면 프록시로 다운로드할 수 있습니다. 앱 업데이트와 노래방·단어별 가사에 필요한 파일에만 사용합니다.</string>
     <string name="github_proxy_consent_third_party">프록시는 NeriPlayer가 아닌 제3자가 운영합니다: %1$s. IP 주소와 다운로드하는 파일을 볼 수 있습니다.</string>
-    <string name="github_proxy_consent_signature">Android는 현재 앱과 서명이 같은 업데이트만 설치합니다. 모델은 앱에 들어 있는 체크섬과 일치할 때만 사용합니다.</string>
+    <string name="github_proxy_consent_signature">Android는 현재 앱과 서명이 같은 업데이트만 설치합니다. 노래방과 가사 파일은 공식 체크섬과 일치할 때만 사용합니다.</string>
     <string name="github_proxy_consent_confirm">켜기</string>
     <string name="github_proxy_address_automatic">자동</string>
     <string name="github_proxy_address_custom">직접 입력</string>

@@ -61,9 +61,9 @@
     <string name="app_update_error_clock">The secure connection failed. Check the date and time on this device.</string>
     <string name="app_update_action_use_proxy">Use GitHub proxy</string>
     <string name="github_proxy_consent_title">Use a GitHub proxy?</string>
-    <string name="github_proxy_consent_use">If this network can\'t reach GitHub, a proxy can fetch the files instead. It is only used for app updates and for the karaoke and lyric timing models.</string>
+    <string name="github_proxy_consent_use">If this network can\'t reach GitHub, downloads can go through a proxy instead. It is only used for app updates and for the files that karaoke and word-timed lyrics need.</string>
     <string name="github_proxy_consent_third_party">Proxies are run by third parties, not by NeriPlayer: %1$s. They can see your IP address and the files you download.</string>
-    <string name="github_proxy_consent_signature">Android only installs an update signed with the same key as the app you have now. Models are used only if they match the checksums in the app.</string>
+    <string name="github_proxy_consent_signature">Android only installs an update signed with the same key as the app you have now. Karaoke and lyric files are used only if they match the official checksums.</string>
     <string name="github_proxy_consent_confirm">Turn on</string>
     <string name="github_proxy_address_automatic">Automatic</string>
     <string name="github_proxy_address_custom">Custom</string>

@@ -60,9 +60,9 @@
     <string name="app_update_error_clock">La connexion sécurisée a échoué. Vérifiez la date et l\'heure de l\'appareil.</string>
     <string name="app_update_action_use_proxy">Utiliser un proxy GitHub</string>
     <string name="github_proxy_consent_title">Utiliser un proxy GitHub ?</string>
-    <string name="github_proxy_consent_use">Si ce réseau n\'atteint pas GitHub, un proxy peut récupérer les fichiers. Il sert uniquement aux mises à jour de l\'application et aux modèles du karaoké et des paroles mot à mot.</string>
+    <string name="github_proxy_consent_use">Si ce réseau n\'atteint pas GitHub, les téléchargements peuvent passer par un proxy. Il sert uniquement aux mises à jour de l\'application et aux fichiers nécessaires au karaoké et aux paroles mot à mot.</string>
     <string name="github_proxy_consent_third_party">Les proxys sont gérés par des tiers, pas par NeriPlayer : %1$s. Ils peuvent voir votre adresse IP et les fichiers téléchargés.</string>
-    <string name="github_proxy_consent_signature">Android n\'installe que les mises à jour signées avec la même clé que l\'application actuelle. Un modèle n\'est utilisé que s\'il correspond aux sommes de contrôle de l\'application.</string>
+    <string name="github_proxy_consent_signature">Android n\'installe que les mises à jour signées avec la même clé que l\'application actuelle. Les fichiers du karaoké et des paroles ne sont utilisés que s\'ils correspondent aux sommes de contrôle officielles.</string>
     <string name="github_proxy_consent_confirm">Activer</string>
     <string name="github_proxy_address_automatic">Automatique</string>
     <string name="github_proxy_address_custom">Personnalisé</string>

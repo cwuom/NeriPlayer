@@ -19,6 +19,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.io.RandomAccessFile
 import kotlin.coroutines.CoroutineContext
 
 private const val HTTP_PARTIAL_CONTENT = 206
@@ -68,26 +69,50 @@ internal class KaraokeDownloader(
         }
 
     private suspend fun complete(part: File, remote: KaraokeRemoteFile, route: ReleaseRoute, onProgress: (Long) -> Unit) {
+        val resumed = part.length() > 0L
+        if (fetchRest(part, remote, route, onProgress)) return
+        // 开头那段可能是别的线路留下的错误内容，从头再下一次
+        if (resumed && fetchRest(part, remote, route, onProgress)) return
+        throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
+    }
+
+    /** 补齐还没下载的部分；内容对不上时删掉整个文件并返回 false */
+    private suspend fun fetchRest(
+        part: File,
+        remote: KaraokeRemoteFile,
+        route: ReleaseRoute,
+        onProgress: (Long) -> Unit
+    ): Boolean {
         val existing = part.length()
         if (existing < remote.sizeBytes) {
             requirePermitted()
             val context = currentCoroutineContext()
             request(route, existing) { response ->
-                val resumed = existing > 0L && response.code == HTTP_PARTIAL_CONTENT
-                requireLength(response, if (resumed) remote.sizeBytes - existing else remote.sizeBytes)
+                // 不支持续传的代理会从头给起，已经有的那段收到后略过
+                val start = if (response.code == HTTP_PARTIAL_CONTENT) existing else 0L
+                requireLength(response, remote.sizeBytes - start)
                 response.body.byteStream().use { input ->
-                    writeBody(input, part, resumed, remote.sizeBytes, context, onProgress)
+                    writeBody(input, part, start, remote.sizeBytes, context, onProgress)
                 }
+                if (part.length() < remote.sizeBytes) dropIncomplete(part, existing)
             }
         }
         val intact = part.length() == remote.sizeBytes && sha256Of(part) == remote.sha256
-        if (!intact) {
-            part.delete()
-            throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
-        }
+        if (!intact) part.delete()
+        return intact
     }
 
-    /** 代理出错时可能正常返回一个说明网页，不能拿它盖掉已经下载的部分 */
+    /** 没有断线却给少了，多半是说明网页；这次收到的不要，以前下载的留着 */
+    private fun dropIncomplete(part: File, existing: Long): Nothing {
+        try {
+            RandomAccessFile(part, "rw").use { it.setLength(existing) }
+        } catch (error: IOException) {
+            throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
+        }
+        throw KaraokeInstallException(KaraokeInstallFailure.NETWORK)
+    }
+
+    /** 代理出错时可能正常返回一个说明网页，不能把它当成文件内容 */
     private fun requireLength(response: Response, expected: Long) {
         val length = response.body.contentLength()
         if (length >= 0L && length != expected) throw KaraokeInstallException(KaraokeInstallFailure.CORRUPTED)
@@ -129,19 +154,21 @@ internal class KaraokeDownloader(
         }
     }
 
+    /** [start] 是收到的第一个字节在文件里的位置；[part] 里已经有的部分只读不写 */
     private fun writeBody(
         input: InputStream,
         part: File,
-        append: Boolean,
+        start: Long,
         expectedBytes: Long,
         context: CoroutineContext,
         onProgress: (Long) -> Unit
     ) {
-        var written = if (append) part.length() else 0L
-        var reported = written
-        onProgress(written)
+        val existing = part.length()
+        var position = start
+        var reported = start
+        onProgress(existing)
         val output = try {
-            FileOutputStream(part, append)
+            FileOutputStream(part, true)
         } catch (error: IOException) {
             throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
         }
@@ -152,17 +179,18 @@ internal class KaraokeDownloader(
                 // 取消之后不再写入，续传的任务可能已经在用同一个文件
                 context.ensureActive()
                 if (read < 0) break
-                written += read
-                // 比该有的还长，内容不对，写完以后的校验会把它删掉
-                if (written > expectedBytes) break
+                val known = (existing - position).coerceIn(0L, read.toLong()).toInt()
+                position += read
                 try {
-                    output.write(buffer, 0, read)
+                    output.write(buffer, known, read - known)
                 } catch (error: IOException) {
                     throw KaraokeInstallException(KaraokeInstallFailure.STORAGE, error)
                 }
-                if (written - reported >= PROGRESS_STEP_BYTES) {
-                    reported = written
-                    onProgress(written)
+                // 比该有的还长，内容不对，写完以后的校验会把它删掉
+                if (position > expectedBytes) break
+                if (position - reported >= PROGRESS_STEP_BYTES) {
+                    reported = position
+                    onProgress(maxOf(position, existing))
                     requirePermitted()
                 }
             }

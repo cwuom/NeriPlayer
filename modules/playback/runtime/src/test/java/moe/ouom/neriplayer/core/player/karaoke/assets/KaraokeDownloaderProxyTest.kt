@@ -80,6 +80,18 @@ class KaraokeDownloaderProxyTest {
     }
 
     @Test
+    fun `a proxy turned on after downloading directly comes first`() {
+        proxies.value = emptyList()
+        download()
+        proxies.value = listOf(proxy("a"))
+        part.delete()
+
+        download()
+
+        assertEquals(listOf(GITHUB, "a"), requests)
+    }
+
+    @Test
     fun `an error page never replaces what is already downloaded`() {
         part.writeBytes(weights.copyOf(300_000))
         answers["a"] = { MockResponse(body = "<html>quota exceeded</html>") }
@@ -87,6 +99,42 @@ class KaraokeDownloaderProxyTest {
         download()
 
         assertEquals(listOf("a bytes=300000-", "b bytes=300000-"), requests)
+    }
+
+    @Test
+    fun `a page sent without its length is left out as well`() {
+        part.writeBytes(weights.copyOf(300_000))
+        answers["a"] = { MockResponse.Builder().code(206).chunkedBody("<html>timed out</html>", 8).build() }
+        answers["b"] = { MockResponse.Builder().chunkedBody("<html>quota exceeded</html>", 8).build() }
+
+        download()
+
+        assertEquals(listOf("a bytes=300000-", "b bytes=300000-", "$GITHUB bytes=300000-"), requests)
+    }
+
+    @Test
+    fun `a proxy that cannot resume does not cost what is already downloaded`() {
+        part.writeBytes(weights.copyOf(300_000))
+        val seen = ArrayList<Long>()
+        answers["a"] = {
+            MockResponse.Builder().body(Buffer().write(weights)).onResponseBody(SocketEffect.ShutdownConnection).build()
+        }
+        answers["b"] = { MockResponse.Builder().body(Buffer().write(weights)).build() }
+
+        download(seen::add)
+
+        assertEquals(listOf("a", "b"), requests.map { it.substringBefore(' ') })
+        assertEquals(true, seen.all { it >= 300_000L })
+    }
+
+    @Test
+    fun `a wrong beginning left by a proxy does not spoil the download from GitHub`() {
+        part.writeBytes(ByteArray(300_000))
+        proxies.value = emptyList()
+
+        download()
+
+        assertEquals(listOf("$GITHUB bytes=300000-", GITHUB), requests)
     }
 
     @Test
@@ -113,6 +161,22 @@ class KaraokeDownloaderProxyTest {
         // 第二个代理也已经关掉，不能再用
         assertEquals(listOf("a", GITHUB), requests.map { it.substringBefore(' ') })
         assertEquals(true, requests.last().startsWith("$GITHUB bytes="))
+    }
+
+    @Test
+    fun `changing the proxy in the middle continues through the new one`() {
+        proxies.value = listOf(proxy("a"))
+        answers["a"] = { halfThenStall() }
+        answers[GITHUB] = { MockResponse(code = 503) }
+
+        runBlocking {
+            withTimeout(20_000) {
+                downloader.download(url("m.pte"), remote, part) { if (it > 0L) proxies.value = listOf(proxy("b")) }
+            }
+        }
+
+        assertArrayEquals(weights, part.readBytes())
+        assertEquals(listOf("a", "b"), requests.map { it.substringBefore(' ') })
     }
 
     @Test
@@ -148,8 +212,8 @@ class KaraokeDownloaderProxyTest {
         assertEquals("newer", manifest("something else"))
     }
 
-    private fun download() {
-        runBlocking { downloader.download(url("m.pte"), remote, part) {} }
+    private fun download(onProgress: (Long) -> Unit = {}) {
+        runBlocking { downloader.download(url("m.pte"), remote, part, onProgress) }
         assertArrayEquals(weights, part.readBytes())
     }
 

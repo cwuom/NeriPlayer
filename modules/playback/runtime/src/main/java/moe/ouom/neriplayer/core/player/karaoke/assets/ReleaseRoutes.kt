@@ -16,29 +16,27 @@ internal class ReleaseRoute(val url: HttpUrl, val proxy: GitHubProxy? = null)
 
 /** 用户开启 GitHub 代理后先走代理，都不通再直接连；没有开启时只有直接连 */
 internal class ReleaseRoutes(private val proxies: Flow<List<GitHubProxy>>) {
-    // 刚走通的线路排到最前，后面的文件不必把不通的再等一遍
+    // 刚走通的代理排到最前，后面的文件不必把不通的再等一遍
     @Volatile
-    private var working: ReleaseRoute? = null
+    private var working: GitHubProxy? = null
 
     /** @throws KaraokeInstallException 都不通时是 GitHub 自己给的原因，代理说没有或者给错内容不算数 */
     suspend fun <T> firstWorking(url: String, request: suspend (ReleaseRoute) -> T): T {
         val address = url.toHttpUrl()
-        val routes = proxies.first().map { ReleaseRoute(it.wrap(address), it) } + ReleaseRoute(address)
-        var refused: KaraokeInstallException? = null
-        for (route in routes.sortedByDescending(::isWorking)) {
-            // 下载期间用户可能已经关掉或换掉了代理
-            if (!isAllowed(route)) continue
+        val failed = HashSet<GitHubProxy>()
+        while (true) {
+            // 每次都重新读取：下载期间用户可能关掉或换掉了代理
+            val proxy = proxies.first().sortedByDescending { it == working }.firstOrNull { it !in failed }
             try {
-                return request(route).also { working = route }
+                return request(ReleaseRoute(proxy?.wrap(address) ?: address, proxy)).also { working = proxy }
             } catch (error: KaraokeInstallException) {
-                // 本机写不进文件，换线路也没有用
-                if (error.failure == KaraokeInstallFailure.STORAGE) throw error
-                NPLogger.w(TAG, "route failed: host=${route.url.host}, proxied=${route.proxy != null}, reason=${error.failure}")
-                if (isWorking(route)) working = null
-                if (route.proxy == null) refused = error
+                // 直接连也不行就没有别的线路了；本机写不进文件，换线路也没有用
+                if (proxy == null || error.failure == KaraokeInstallFailure.STORAGE) throw error
+                NPLogger.w(TAG, "proxy failed: host=${proxy.host}, reason=${error.failure}")
+                failed += proxy
+                if (working == proxy) working = null
             }
         }
-        throw checkNotNull(refused)
     }
 
     /** 用户关掉或换掉这个代理时返回；直接连接的不受影响 */
@@ -46,8 +44,4 @@ internal class ReleaseRoutes(private val proxies: Flow<List<GitHubProxy>>) {
         if (route.proxy == null) awaitCancellation()
         proxies.first { route.proxy !in it }
     }
-
-    private suspend fun isAllowed(route: ReleaseRoute): Boolean = route.proxy == null || route.proxy in proxies.first()
-
-    private fun isWorking(route: ReleaseRoute): Boolean = working.let { it != null && it.proxy == route.proxy }
 }

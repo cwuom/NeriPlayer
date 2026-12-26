@@ -196,7 +196,8 @@ class WordAlignmentStatusTest {
         WordAlignmentAction.entries.forEach { controller.perform(it, recalibrated::add) { chosen++ } }
         assertEquals(listOf(true, false), recalibrated)
 
-        verify(controller, times(2)).download()
+        // 下载、重试，以及同意使用代理以后
+        verify(controller, times(3)).download()
         verify(controller).delete()
         assertEquals(1, chosen)
     }

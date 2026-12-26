@@ -10,6 +10,6 @@
     <string name="settings_app_update_delta">增量更新</string>
     <string name="settings_app_update_delta_desc">只下载与当前版本的差异部分，合成失败时自动改用完整安装包</string>
     <string name="settings_app_update_github_proxy">GitHub 代理</string>
-    <string name="settings_app_update_github_proxy_desc">连不上 GitHub 时通过第三方代理下载更新和模型</string>
+    <string name="settings_app_update_github_proxy_desc">更新和模型改由第三方代理下载，适合连不上 GitHub 时开启</string>
     <string name="settings_app_update_github_proxy_address">代理地址</string>
 </resources>
