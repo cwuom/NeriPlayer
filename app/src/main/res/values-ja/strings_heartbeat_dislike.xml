@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">今後登録する曲とアーティストに適用します</string>
     <string name="heartbeat_dislike_template_permanent">ずっとブロック</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">曲やアーティストを検索</string>
+    <string name="heartbeat_dislike_search_hint">曲・アーティスト</string>
     <string name="heartbeat_dislike_sort">並べ替え</string>
     <string name="heartbeat_dislike_sort_recent">新しい順</string>
     <string name="heartbeat_dislike_sort_oldest">古い順</string>

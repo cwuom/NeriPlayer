@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Gilt für Songs und Künstler, die du ab jetzt markierst</string>
     <string name="heartbeat_dislike_template_permanent">Für immer blockieren</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Songs oder Künstler suchen</string>
+    <string name="heartbeat_dislike_search_hint">Songs, Künstler</string>
     <string name="heartbeat_dislike_sort">Sortieren</string>
     <string name="heartbeat_dislike_sort_recent">Neueste zuerst</string>
     <string name="heartbeat_dislike_sort_oldest">Älteste zuerst</string>

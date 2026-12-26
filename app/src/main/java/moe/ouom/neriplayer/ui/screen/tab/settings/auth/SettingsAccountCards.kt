@@ -232,7 +232,7 @@ private fun SettingsAccountIdentity(
                     modifier = Modifier.testTag("settingsAccountNickname:${account.platform.key}"),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (account.hasSavedAuthorization) SettingsAccountAuthorization(account)

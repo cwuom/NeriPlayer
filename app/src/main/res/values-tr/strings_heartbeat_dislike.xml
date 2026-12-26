@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Bundan sonra işaretlediğiniz şarkı ve sanatçılara uygulanır</string>
     <string name="heartbeat_dislike_template_permanent">Süresiz engelle</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Şarkı veya sanatçı ara</string>
+    <string name="heartbeat_dislike_search_hint">Şarkı veya sanatçı</string>
     <string name="heartbeat_dislike_sort">Sırala</string>
     <string name="heartbeat_dislike_sort_recent">Önce en yeni</string>
     <string name="heartbeat_dislike_sort_oldest">Önce en eski</string>

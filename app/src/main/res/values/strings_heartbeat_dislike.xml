@@ -14,7 +14,7 @@
     <string name="heartbeat_dislike_default_hint">Applies to songs and artists you mark from now on</string>
     <string name="heartbeat_dislike_template_permanent">Block forever</string>
     <string name="heartbeat_dislike_separator">" · "</string>
-    <string name="heartbeat_dislike_search_hint">Search songs or artists</string>
+    <string name="heartbeat_dislike_search_hint">Songs or artists</string>
     <string name="heartbeat_dislike_sort">Sort</string>
     <string name="heartbeat_dislike_sort_recent">Newest first</string>
     <string name="heartbeat_dislike_sort_oldest">Oldest first</string>

@@ -22,18 +22,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material3.ExperimentalMaterial3Api
+import moe.ouom.neriplayer.ui.component.common.NeriSegmentedTabs
 import moe.ouom.neriplayer.ui.component.common.cleanSegmentThumbColor
 import moe.ouom.neriplayer.ui.component.control.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -49,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.data.model.heartbeat.DislikePolicyTemplate
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -120,7 +119,11 @@ private fun DislikeKindSegmentedControl(
 ) {
     val options = DislikeKindFilter.entries
     if (!NeriDesign.isClean) {
-        MaterialKindSegmentedControl(options, selected, counts, onSelect)
+        NeriSegmentedTabs(
+            labels = options.map { "${it.label()} ${counts[it] ?: 0}" },
+            selectedIndex = options.indexOf(selected),
+            onSelected = { onSelect(options[it]) }
+        )
         return
     }
     BoxWithConstraints(
@@ -159,28 +162,6 @@ private fun DislikeKindSegmentedControl(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MaterialKindSegmentedControl(
-    options: List<DislikeKindFilter>,
-    selected: DislikeKindFilter,
-    counts: Map<DislikeKindFilter, Int>,
-    onSelect: (DislikeKindFilter) -> Unit,
-) {
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-        options.forEachIndexed { index, option ->
-            SegmentedButton(
-                selected = option == selected,
-                onClick = { onSelect(option) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = options.size),
-                icon = {},
-            ) {
-                Text("${option.label()} ${counts[option] ?: 0}", maxLines = 1)
-            }
-        }
-    }
-}
-
 @Composable
 private fun SegmentLabel(
     text: String,
@@ -204,7 +185,10 @@ private fun SegmentLabel(
     ) {
         Text(
             text = text,
+            modifier = Modifier.weight(1f, fill = false),
             style = MaterialTheme.typography.labelLarge,
+            autoSize = TextAutoSize.StepBased(minFontSize = 9.sp, maxFontSize = MaterialTheme.typography.labelLarge.fontSize),
+            maxLines = 1,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = color,
         )
