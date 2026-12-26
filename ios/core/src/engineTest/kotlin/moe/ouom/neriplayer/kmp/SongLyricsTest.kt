@@ -23,9 +23,8 @@ class SongLyricsTest {
     }
     private val device = Device("手机") { 1_790_000_000_000L }
     private val edits = SongEditStore(device.context)
-    private val lyrics = SongLyrics(
-        LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits), edits
-    )
+    private val repository = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits)
+    private val lyrics = SongLyrics(repository, edits)
 
     @Test
     fun platformLyricsAreFetchedOnceAndRemembered() = runTest {
@@ -118,6 +117,19 @@ class SongLyricsTest {
         lyrics.save(song("1"), again.copy(romanization = ""))
         assertFalse(lyrics.load(song("1"), null).hasRomanized)
         assertEquals("", lyrics.texts(song("1"), null).romanization)
+    }
+
+    /** 模组按时间读音译，没有时间的给配好的，配不上的不给 */
+    @Test
+    fun modsGetRomajiWithTimes() = runTest {
+        val before = lyrics.texts(song("1"), null)
+        for ((typed, given) in listOf(
+            "atama no naka\nseiri sareru" to "[00:01.00]atama no naka\n[00:04.50]seiri sareru",
+            "//\nseiri sareru" to "[00:04.50]seiri sareru", "//\n//" to "", "" to "", "[00:04.00]seiri sareru" to "[00:04.00]seiri sareru"
+        )) {
+            lyrics.save(song("1"), before.copy(romanization = typed))
+            assertEquals(before.copy(romanization = given), repository.timedTexts(song("1")), typed)
+        }
     }
 
     /** 电脑或安卓上只补了音译，原文仍用平台的 */

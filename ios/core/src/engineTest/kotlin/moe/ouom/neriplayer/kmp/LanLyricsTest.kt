@@ -25,15 +25,29 @@ class LanLyricsTest {
     fun romajiWithoutTimesStaysWithItsLineOnEveryDevice() {
         val host = LyricsAssembler.fromText(overlapping, 60_000, "[00:05.00]听见你的声音", "kimi no koe ga kikoeru\nzutto soba ni iru yo")
         assertEquals(listOf(null, "kimi no koe ga kikoeru", "zutto soba ni iru yo"), host.lines.map { it.romanized })
+        assertArrivesOnItsLine(host)
+    }
+
+    /** 两行同时开始，只有前一行有音译 */
+    @Test
+    fun romajiOfLinesThatStartTogetherStaysWithItsLineOnEveryDevice() {
+        val host = LyricsAssembler.fromText("[00:01.00]きみのこえ\n[00:01.00]你的声音\n[00:05.00]そらをみて\n[00:05.00]看天空", 60_000, romanized = "kimi no koe\nsora wo mite")
+        assertEquals(listOf("kimi no koe", null, "sora wo mite", null), host.lines.map { it.romanized })
+        assertArrivesOnItsLine(host)
+    }
+
+    private fun assertArrivesOnItsLine(host: Lyrics) {
         val shared = sent(host)
-        assertEquals(host.lines.map { it.romanized }, shared.toLyrics()?.lines?.map { it.romanized })
-        // 安卓成员用同一套配对
-        val onAndroid = matchTranslationsToLineIndices(
-            shared.lyrics.map { LyricEntry(it.text, it.startTimeMs, it.endTimeMs) },
-            shared.romanized.map { LyricEntry(it.text, it.startTimeMs, it.endTimeMs, borrowsTime = it.borrowsTime) }
-        )
-        assertEquals(mapOf(1 to "kimi no koe ga kikoeru", 2 to "zutto soba ni iru yo"), onAndroid.mapValues { it.value.text })
+        val shown = host.lines.map { it.romanized }
+        assertEquals(shown, shared.toLyrics()?.lines?.map { it.romanized })
         assertTrue(shared.romanized.all { it.borrowsTime })
+        // 安卓成员用同一套配对，旧版本不认识 borrowsTime
+        val lines = shared.lyrics.map { LyricEntry(it.text, it.startTimeMs, it.endTimeMs) }
+        for (knowsBorrowedTimes in listOf(true, false)) {
+            val romanized = shared.romanized.map { LyricEntry(it.text, it.startTimeMs, it.endTimeMs, borrowsTime = it.borrowsTime && knowsBorrowedTimes) }
+            val onAndroid = matchTranslationsToLineIndices(lines, romanized)
+            assertEquals(shown, lines.indices.map { onAndroid[it]?.text }, "knows borrowed times: $knowsBorrowedTimes")
+        }
     }
 
     @Test
@@ -43,5 +57,6 @@ class LanLyricsTest {
         val shared = sent(host)
         assertEquals(host.copy(source = LyricSource.ROOM), shared.toLyrics())
         assertTrue(shared.translations.none { it.borrowsTime })
+        assertTrue(sent(LyricsAssembler.fromText(original, 60_000)).romanized.isEmpty())
     }
 }

@@ -26,14 +26,18 @@ fun isPlainPhonetic(text: String): Boolean = untimedLines(text).isNotEmpty()
  *
  * 不是 [isPlainPhonetic] 的内容、没有原文可以借时返回空列表
  */
-fun timePlainPhonetic(text: String, original: List<LyricEntry>): List<LyricEntry> {
+fun timePlainPhonetic(text: String, original: List<LyricEntry>): List<LyricEntry> = pairPlainPhonetic(text, original)
+    .map { (at, reading) -> LyricEntry(reading, original[at].startTimeMs, original[at].endTimeMs, borrowsTime = true) }
+
+/** 和 [timePlainPhonetic] 配的一样，给出 [original] 的行号和音译；同一时间有好几行时，只有行号说得清是哪一行 */
+fun pairPlainPhonetic(text: String, original: List<LyricEntry>): List<Pair<Int, String>> {
     val lines = if (original.isEmpty()) emptyList() else untimedLines(text)
     if (lines.isEmpty()) return emptyList()
-    val sung = original.filter { it.text.isNotBlank() }.withoutLyricCredits()
-        .filterNot { isLyricSectionTag(it.text) }.withoutTranslationLines()
+    val sung = original.indices.filter { original[it].text.isNotBlank() }.withoutLyricCredits { original[it].text }
+        .filterNot { isLyricSectionTag(original[it].text) }.withoutTranslationLines(original)
     // 占位符也占一行，配好了再去掉，后面的音译才不会提前
-    return pairPhoneticLines(sung.map { it.text }, lines).filterNot { (_, line) -> isUntranslatedPlaceholderText(lines[line]) }
-        .map { (at, line) -> LyricEntry(lines[line], sung[at].startTimeMs, sung[at].endTimeMs, borrowsTime = true) }
+    return pairPhoneticLines(sung.map { original[it].text }, lines).filterNot { (_, line) -> isUntranslatedPlaceholderText(lines[line]) }
+        .map { (at, line) -> sung[at] to lines[line] }
 }
 
 private fun untimedLines(text: String): List<String> {
@@ -50,16 +54,16 @@ private fun untimedLines(text: String): List<String> {
  * 文字不同的是译文，相同的是两个人同时唱，都要留着。
  * 两行都是汉字时单看分不出来，因为日文原文偶尔整行都是汉字：多数同时的行都换了文字时，第二行也是译文
  */
-private fun List<LyricEntry>.withoutTranslationLines(): List<LyricEntry> {
-    val groups = groupBy { it.startTimeMs }.values.map { group -> group.map { it to scriptOf(it) } }
+private fun List<Int>.withoutTranslationLines(original: List<LyricEntry>): List<Int> {
+    val groups = groupBy { original[it].startTimeMs }.values.map { group -> group.map { it to scriptOf(original[it]) } }
     val together = groups.filter { it.size > 1 }
     val bilingual = together.count(::isMixed) * 2 >= together.size
     return groups.flatMap { sungLines(it, bilingual) }
 }
 
-private fun isMixed(group: List<Pair<LyricEntry, Script>>): Boolean = group.any { it.second != group.first().second }
+private fun isMixed(group: List<Pair<Int, Script>>): Boolean = group.any { it.second != group.first().second }
 
-private fun sungLines(group: List<Pair<LyricEntry, Script>>, bilingual: Boolean): List<LyricEntry> {
+private fun sungLines(group: List<Pair<Int, Script>>, bilingual: Boolean): List<Int> {
     val sung = group.firstOrNull { it.second == Script.SPELLED } ?: group.first()
     val together = if (bilingual && sung.second == Script.HAN) listOf(sung) else group.filter { it.second == sung.second }
     return together.map { it.first }

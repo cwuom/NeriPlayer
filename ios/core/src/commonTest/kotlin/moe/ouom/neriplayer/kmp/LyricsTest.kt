@@ -125,6 +125,23 @@ class LyricsTest {
         assertEquals(listOf(null, "kimi no koe ga kikoeru"), LyricsAssembler.fromText(original, 60_000, romanized = "kimi no koe ga kikoeru").lines.map { it.romanized })
     }
 
+    /** 原文和译文写成同一时间的两行，或者两个人同时唱，音译都只跟着念得出它的那一行 */
+    @Test
+    fun romajiWithoutTimesStaysWithItsLineWhenLinesStartTogether() {
+        val bilingual = "[00:01.00]青い空を見上げて\n[00:01.00]抬头看蓝天\n[00:05.00]君の声が聞こえる\n[00:05.00]听见你的声音"
+        assertEquals(
+            listOf(romaji[0], null, romaji[3], null),
+            LyricsAssembler.fromText(bilingual, 60_000, romanized = "${romaji[0]}\n${romaji[3]}").lines.map { it.romanized }
+        )
+        val duet = "[00:01.00]青い空を見上げて\n[00:01.00]君の声が聞こえる\n[00:05.00]ずっとそばにいるよ"
+        assertEquals(
+            listOf(romaji[0], null, romaji[5]),
+            LyricsAssembler.fromText(duet, 60_000, romanized = "${romaji[0]}\n//\n${romaji[5]}").lines.map { it.romanized }
+        )
+        // 自己带时间的没有说是哪一行，和以前一样放在后面那行
+        assertEquals(listOf(null, "aoi sora", null, null), LyricsAssembler.fromText(bilingual, 60_000, romanized = "[00:01.00]aoi sora").lines.map { it.romanized })
+    }
+
     @Test
     fun romajiWithoutTimesFollowsAnOriginalWithoutTimes() {
         // 不知道歌有多长时，均分出来的时间都是零

@@ -197,6 +197,35 @@ internal class ModHooksTest : ModPlayerCase() {
         assertEquals("kimi no koe ga kikoeru", core.lyrics.texts(song, null).romanization)
     }
 
+    /** 模组改音译的文字、改没有时间的原文、删掉一行，音译都还在自己那一行 */
+    @Test
+    fun aModThatRewritesLyricsKeepsRomajiOnItsLine() = withPlayer {
+        install(
+            script(
+                "rewrite", listOf("lyrics.modify"),
+                "neri.hook('lyrics.load', ({ lyric, kind }) => kind === 'romanization' ? lyric.replace('kimi', 'Kimi').replace('sora wo mite', '／／') : kind === 'original' ? lyric.replace('きみ', 'キミ').replace(/.*削除.*\\n/, '') : undefined)"
+            ), "lyrics.modify"
+        )
+        suspend fun shown(song: Song, lyric: String, romanized: String, translation: String = ""): List<Pair<String, String?>> {
+            core.lyrics.save(song, LyricTexts(lyric, translation, romanized))
+            return core.lyrics.load(song, null).lines.map { it.text to it.romanized }
+        }
+        assertEquals(
+            listOf("青い空を見上げて" to null, "君の声が聞こえる" to "Kimi no koe ga kikoeru"),
+            shown(file("甲"), "[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "kimi no koe ga kikoeru", "[00:01.00]//\n[00:05.00]听见你的声音")
+        )
+        assertEquals(listOf(null, "听见你的声音"), core.lyrics.load(file("甲"), null).lines.map { it.translation })
+        assertEquals(
+            listOf("キミのこえ" to "Kimi no koe", "你的声音" to null, "そらをみて" to null),
+            shown(file("乙"), "[00:01.23]きみのこえ\n[00:01.23]你的声音\n[00:05.00]そらをみて", "kimi no koe\nsora wo mite")
+        )
+        assertEquals(listOf("キミのこえ" to "Kimi no koe", "そらをみて" to null), shown(file("丙"), "きみのこえ\nそらをみて", "kimi no koe\n//"))
+        assertEquals(
+            listOf("青い空を見上げて" to null, "君の声が聞こえる" to "Kimi no koe ga kikoeru"),
+            shown(file("丁"), "[500,300](500,300,0)削除\n[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "kimi no koe ga kikoeru")
+        )
+    }
+
     @Test
     fun aModFindsTheAudioThePlatformRefuses() = withPlayer {
         val permissions = listOf("playback.modify", "network *.example.com")
