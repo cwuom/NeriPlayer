@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 
 /** 面板里再往里走一步，返回时回到刚才按的那一行 */
 @Stable

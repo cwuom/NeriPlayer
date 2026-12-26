@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.mod.manifest.ModLoginField
 import moe.ouom.neriplayer.mod.manifest.ModLoginSpec
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginWay
 import moe.ouom.neriplayer.ui.screen.mod.account.ModQrPane
 import moe.ouom.neriplayer.ui.screen.mod.account.ModSyncLook
@@ -49,7 +50,6 @@ import moe.ouom.neriplayer.ui.tv.component.TvForm
 import moe.ouom.neriplayer.ui.tv.component.TvFormField
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
 import moe.ouom.neriplayer.ui.tv.component.TvSteps
-import moe.ouom.neriplayer.ui.tv.component.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModLoginViewModel
 
 /** 模组音源的账号：登录、退出，和要不要把收藏、听过的歌告诉平台 */
