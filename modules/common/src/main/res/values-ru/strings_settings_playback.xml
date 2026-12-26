@@ -187,7 +187,7 @@
     <string name="settings_floating_lyrics_color_green">Зелёный</string>
     <string name="settings_floating_lyrics_color_cyan">Голубой</string>
     <string name="settings_floating_lyrics_color_blue">Синий</string>
-    <string name="settings_floating_lyrics_color_purple">Фиолетовый</string>
+    <string name="settings_floating_lyrics_color_purple">Лиловый</string>
     <string name="settings_floating_lyrics_color_pink">Розовый</string>
     <string name="settings_floating_lyrics_font_size">Размер шрифта</string>
     <string name="settings_floating_lyrics_font_size_value">%1$d sp</string>
