@@ -49,9 +49,16 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         GlobalDownloadManager.taskStore.clearAllTasks()
     }
 
+    /** 批次先把歌写进数据库，还没有交给后台宿主 */
     private fun queueSong(attempt: Long?) {
         testJournal.savesLikeRoom = true
         store.save(context, song(attempt))
+    }
+
+    /** 歌已经交给后台宿主，之后的交接只更新编号，不会另起一次延后的调度 */
+    private fun scheduleSong(attempt: Long) {
+        testJournal.savesLikeRoom = true
+        assertEquals(HANDED_TO_QUEUE, host.schedule(context, song(attempt)))
     }
 
     private fun song(attempt: Long?) =
@@ -60,10 +67,9 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     private fun handOverAgain() = handOverAgain(BATCH_ATTEMPT)
 
     private fun handOverAgain(attempt: Long) {
-        assertEquals(
-            DownloadExecutionSchedule.Scheduled(DownloadExecutionSchedule.Backend.FOREGROUND_WORK),
-            host.schedule(context, song(attempt))
-        )
+        // 正在执行的歌只换成新的 attempt，其余直接交给正在跑的队列
+        val running = store.currentState(context, OPERATION) == "RUNNING"
+        assertEquals(if (running) ATTEMPT_RENEWED else HANDED_TO_QUEUE, host.schedule(context, song(attempt)))
     }
 
     private fun whenRunning(action: () -> Unit) {
@@ -86,8 +92,12 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     }
 
     private fun assertDownloadedOnce() {
-        assertEquals("COMPLETED", store.currentState(context, OPERATION))
         assertEquals(listOf<Long?>(BATCH_ATTEMPT), started)
+        assertEquals("COMPLETED", store.currentState(context, OPERATION))
+    }
+
+    private fun assertDownloadedOnceAndPlaceGivenBack() {
+        assertDownloadedOnce()
         assertEquals(emptySet<String>(), journal.admittedOperationIds)
     }
 
@@ -103,12 +113,12 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
 
     @Test
     fun `a song with an older attempt survives the batch handing it over again`() = runTest {
-        queueSong(attempt = 7L)
+        scheduleSong(attempt = 7L)
         whenRunning(::handOverAgain)
 
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
@@ -125,22 +135,22 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
 
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
     fun `a song handed over while its request is read starts with the new attempt`() = runTest {
-        queueSong(attempt = 7L)
+        scheduleSong(attempt = 7L)
         whenRunning { afterReads(1, ::handOverAgain) }
 
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
     fun `a song handed over right before it starts goes back to the queue`() = runTest {
-        queueSong(attempt = 7L)
+        scheduleSong(attempt = 7L)
         // 读取请求、绑定票据、核对票据各读一次，第三次之后只剩启动前的最后核对
         whenRunning { afterReads(3, ::handOverAgain) }
 
@@ -148,7 +158,7 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         assertEquals("RETRYABLE", store.currentState(context, OPERATION))
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
@@ -160,7 +170,7 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         assertEquals(DownloadExecutionPumpResult.ContinueAfterRetry, host.pump(context))
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
@@ -172,12 +182,12 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         assertEquals(emptySet<String>(), journal.admittedOperationIds)
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
     fun `a song handed over while its new attempt is checked gives its place back at once`() = runTest {
-        queueSong(attempt = 7L)
+        scheduleSong(attempt = 7L)
         // 读取请求、绑定票据各读一次，第二次之后票据就过期了，执行还没来得及换成新的 attempt
         whenRunning { afterReads(2, ::handOverAgain) }
 
@@ -185,7 +195,7 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         assertEquals(emptySet<String>(), journal.admittedOperationIds)
         host.pump(context)
 
-        assertDownloadedOnce()
+        assertDownloadedOnceAndPlaceGivenBack()
     }
 
     @Test
@@ -199,7 +209,7 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     }
 
     private suspend fun assertStoppedByUserDuringHandOver(readsBeforeStop: Int) {
-        queueSong(attempt = 7L)
+        scheduleSong(attempt = 7L)
         whenRunning {
             afterReads(readsBeforeStop) {
                 handOverAgain()
@@ -232,5 +242,9 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     private companion object {
         const val OPERATION = "operation-first-of-batch"
         const val BATCH_ATTEMPT = 8L
+        val HANDED_TO_QUEUE =
+            DownloadExecutionSchedule.Scheduled(DownloadExecutionSchedule.Backend.FOREGROUND_WORK)
+        val ATTEMPT_RENEWED =
+            DownloadExecutionSchedule.Deferred("download schedule identity changed during host handoff")
     }
 }
