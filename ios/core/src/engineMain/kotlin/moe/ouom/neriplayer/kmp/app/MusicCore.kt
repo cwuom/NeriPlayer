@@ -254,7 +254,8 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    val comments: SongComments = SongComments(NeteaseComments(neteaseTransport), BiliComments(bili))
+    private val neteaseComments = NeteaseComments(neteaseTransport)
+    val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
         lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) }
@@ -1025,9 +1026,13 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
         if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
-        if (!syncsNeteasePlaylists || ref.platform != Platform.NETEASE || ref.kind != CollectionKind.PLAYLIST || !neteaseTransport.isLoggedIn()) return@guarded
-        withContext(Dispatchers.Default) { neteaseLibrary.setSubscribed(ref.id, saved) }
+        withContext(Dispatchers.Default) { playlistSubscriptions.set(ref, saved) }
     }
+
+    private val playlistSubscriptions = PlaylistSubscriptions(
+        neteaseLibrary, session = { neteaseLogin.value?.session ?: neteaseTransport.pin() }, checkToken = neteaseComments::checkToken,
+        isWanted = { ref, saved -> syncsNeteasePlaylists && collections.isSaved(ref) == saved }
+    )
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun reorderCollections(keys: List<String>) = guarded { collections.reorder(keys) }

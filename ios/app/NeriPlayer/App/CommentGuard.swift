@@ -1,26 +1,26 @@
 import NeriCore
 import WebKit
 
-/// 网易云发评论和点赞要带一段校验码，只有官网自己的脚本算得出来。
+/// 网易云发评论、点赞和收藏歌单要带一段校验码，只有官网自己的脚本算得出来。
 /// 用到时在后台开一个网页，照官网的步骤取一段，取完就关掉
 final class CommentGuard: NSObject, NeteaseGuard {
     private var page: WatchPage?
     /// 一段校验码只能用一次，同时要好几段时排队取，一次只开一个网页
-    private var waiting: [(String?) -> Void] = []
+    private var waiting: [(userAgent: String?, done: (String?) -> Void)] = []
 
-    nonisolated func token(done: @escaping (String?) -> Void) {
+    nonisolated func token(userAgent: String?, done: @escaping (String?) -> Void) {
         nonisolated(unsafe) let done = done
         Task { @MainActor [weak self] in
             guard let self else { return done(nil) }
-            waiting.append(done)
+            waiting.append((userAgent, done))
             next()
         }
     }
 
     private func next() {
         guard page == nil, !waiting.isEmpty else { return }
-        let done = waiting.removeFirst()
-        page = WatchPage { [weak self] value in
+        let (userAgent, done) = waiting.removeFirst()
+        page = WatchPage(userAgent: userAgent) { [weak self] value in
             self?.page = nil
             done(value)
             self?.next()
@@ -52,13 +52,14 @@ private final class WatchPage: NSObject, WKNavigationDelegate, WKScriptMessageHa
     private var done: ((String?) -> Void)?
     private var deadline: Task<Void, Never>?
 
-    init(done: @escaping (String?) -> Void) {
+    init(userAgent: String?, done: @escaping (String?) -> Void) {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.websiteDataStore.proxyConfigurations = NetworkRoute.proxies
         view = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 640), configuration: configuration)
         self.done = done
         super.init()
+        view.customUserAgent = userAgent
         view.navigationDelegate = self
         configuration.userContentController.add(self, name: Self.name)
         view.load(URLRequest(url: URL(string: "https://music.163.com/")!))

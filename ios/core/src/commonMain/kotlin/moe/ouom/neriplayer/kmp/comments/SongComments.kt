@@ -10,12 +10,12 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
 
 /**
- * 网易云发评论和点赞时要带的校验码，由官网自己的脚本算出来。
+ * 网易云发评论、点赞和收藏歌单时要带的校验码，由官网自己的脚本算出来。
  *
- * 核心里没有网页环境，由系统那边打开网页取；取不到就交回 null
+ * 核心里没有网页环境，由系统那边打开网页取；取不到就交回 null。[userAgent] 不是 null 时网页要用它打开，和带着校验码的请求对得上
  */
 interface NeteaseGuard {
-    fun token(done: (String?) -> Unit)
+    fun token(userAgent: String?, done: (String?) -> Unit)
 }
 
 /** 歌曲评论：网易云、B 站和给得出评论的模组音源都能看，登录后还能点赞、回复和发言 */
