@@ -86,6 +86,7 @@ internal class AppUpdateManager(
 
     private var checkJob: Job? = null
     private var downloadJob: Job? = null
+    private var offeredFailure: AppUpdateState.Failed? = null
 
     // 每次检查或丢弃结果都换一代，被取消或过期的检查不能再改写状态
     private val checkGeneration = AtomicInteger()
@@ -121,22 +122,28 @@ internal class AppUpdateManager(
         }
         val settings = preferences.first()
         val now = clock()
-        val previous = memory.lastAutomaticCheckAt()
-        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, previous, now)) {
+        if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, memory.lastAutomaticCheckAt(), now)) {
             NPLogger.d(TAG, "启动时不检查更新: enabled=${settings.enabled}, channel=${settings.channel}")
             return StartupUpdateCheck()
         }
         if (state.value.isBusy) return StartupUpdateCheck()
-        memory.setLastAutomaticCheckAt(now)
-        val candidate = runCheck()
-        val failed = state.value as? AppUpdateState.Failed ?: return StartupUpdateCheck(candidate.takeUnlessSkipped())
-        if (!network.isConfirmed()) {
-            // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
-            if (failed.error in CONNECTION_ERRORS) memory.setLastAutomaticCheckAt(previous)
-            return StartupUpdateCheck()
-        }
-        val offersProxy = failed.isBlockedFromGitHub && !settings.proxy.enabled && !memory.isGitHubProxyOffered()
-        return StartupUpdateCheck(offersProxy = offersProxy)
+        // 中途取消或换了通道时没有结果，不占用检查间隔
+        val outcome = runCheck() ?: return StartupUpdateCheck()
+        val failed = outcome as? AppUpdateState.Failed
+        // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
+        if (failed?.error !in CONNECTION_ERRORS || network.isConfirmed()) memory.setLastAutomaticCheckAt(now)
+        return StartupUpdateCheck(outcome.candidate.takeUnlessSkipped(), offersProxy = failed != null && isProxyWorthOffering(failed))
+    }
+
+    private suspend fun isProxyWorthOffering(failed: AppUpdateState.Failed): Boolean =
+        failed.isBlockedFromGitHub && network.isConfirmed() && !preferences.first().proxy.enabled && !memory.isGitHubProxyOffered()
+
+    /** 启动提醒和更新页可能在等同一次检查：同一次失败只由先来的一处弹出代理提示。只在主线程调用 */
+    fun claimProxyOffer(): Boolean {
+        val failed = state.value as? AppUpdateState.Failed ?: return false
+        if (!failed.isBlockedFromGitHub || failed === offeredFailure) return false
+        offeredFailure = failed
+        return true
     }
 
     /** 启动时只主动提议一次代理。真正显示出来才算，之前应用就退到后台的话下次再提 */
@@ -144,7 +151,7 @@ internal class AppUpdateManager(
 
     /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
     suspend fun recheckForStartupPrompt(): AppUpdateCandidate? =
-        if (state.value.isBusy) null else runCheck().takeUnlessSkipped()
+        if (state.value.isBusy) null else runCheck()?.candidate.takeUnlessSkipped()
 
     private suspend fun AppUpdateCandidate?.takeUnlessSkipped(): AppUpdateCandidate? {
         val skipped = memory.skippedBuildUuid()
@@ -274,12 +281,12 @@ internal class AppUpdateManager(
         mutableState.value = AppUpdateState.Failed(AppUpdateError.Install, installing.candidate, installing.apk, null)
     }
 
-    private suspend fun runCheck(): AppUpdateCandidate? {
+    /** 返回这一次检查自己的结果；被换通道或更新的检查作废时返回 null */
+    private suspend fun runCheck(): AppUpdateState? {
         val settings = preferences.first()
         val generation = checkGeneration.incrementAndGet()
-        fun publish(next: AppUpdateState) {
-            if (checkGeneration.get() == generation) mutableState.value = next
-        }
+        fun publish(next: AppUpdateState): AppUpdateState? =
+            next.takeIf { checkGeneration.get() == generation }?.also { mutableState.value = it }
         publish(AppUpdateState.Checking)
         return try {
             val result = resolve(settings.channel)
@@ -290,20 +297,19 @@ internal class AppUpdateManager(
                 return null
             }
             NPLogger.i(TAG, "检查更新完成: channel=${settings.channel}, current=${localBuild.versionName}, ${describe(result)}")
-            when (result) {
-                is AppUpdateCheckResult.Available -> publish(AppUpdateState.Available(result.candidate))
-                is AppUpdateCheckResult.AvailableExternally -> publish(AppUpdateState.AvailableExternally(result.build))
-                is AppUpdateCheckResult.UpToDate ->
-                    publish(AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock()))
-                is AppUpdateCheckResult.NoCompatibleBuild -> publish(AppUpdateState.NoCompatibleBuild(result.latestVersion))
-            }
-            (result as? AppUpdateCheckResult.Available)?.candidate?.takeIf { checkGeneration.get() == generation }
+            publish(
+                when (result) {
+                    is AppUpdateCheckResult.Available -> AppUpdateState.Available(result.candidate)
+                    is AppUpdateCheckResult.AvailableExternally -> AppUpdateState.AvailableExternally(result.build)
+                    is AppUpdateCheckResult.UpToDate -> AppUpdateState.UpToDate(result.latestVersion, result.currentIsNewer, clock())
+                    is AppUpdateCheckResult.NoCompatibleBuild -> AppUpdateState.NoCompatibleBuild(result.latestVersion)
+                }
+            )
         } catch (error: CancellationException) {
             publish(AppUpdateState.Idle)
             throw error
         } catch (error: Exception) {
             publish(failure(error, null, null))
-            null
         }
     }
 

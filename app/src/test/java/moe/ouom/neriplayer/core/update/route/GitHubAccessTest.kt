@@ -44,14 +44,14 @@ class GitHubAccessTest {
     }
 
     @Test
-    fun `too many requests to GitHub is not reported as an unreachable proxy`() = runTest {
-        proxies = listOf(first)
+    fun `too many requests is not reported as an unreachable proxy`() = runTest {
+        proxies = listOf(first, filesOnly)
+        val limited = AppUpdateException(AppUpdateError.RateLimited)
+        assertError(AppUpdateError.RateLimited) { file { throw if (it.throughApi) limited else IOException("reset") } }
+        assertError(AppUpdateError.RateLimited) { file { throw if (it.proxy == filesOnly) limited else IOException("reset") } }
+        // 网页地址先给出错误内容，接口再限流：该说的是限流，不看先后
         assertError(AppUpdateError.RateLimited) {
-            file { if (it.throughApi) throw AppUpdateException(AppUpdateError.RateLimited) else throw IOException("reset") }
-        }
-        // 限流的是代理自己：GitHub 仍然是不通
-        assertError(AppUpdateError.ProxyUnreachable) {
-            file { if (it.isProxied) throw AppUpdateException(AppUpdateError.RateLimited) else throw IOException("reset") }
+            file { throw if (it.throughApi) limited else AppUpdateException(AppUpdateError.Verification) }
         }
     }
 
@@ -65,11 +65,20 @@ class GitHubAccessTest {
     }
 
     @Test
-    fun `a missing file on GitHub and a full disk are final`() = runTest {
-        listOf(AppUpdateError.NoRelease, AppUpdateError.Storage).forEach { expected ->
-            tried.clear()
-            assertError(expected) { file { throw AppUpdateException(expected) } }
-            assertEquals(listOf("github.com"), hosts())
+    fun `a full disk is final, a missing file is confirmed by the api`() = runTest {
+        assertError(AppUpdateError.Storage) { file { throw AppUpdateException(AppUpdateError.Storage) } }
+        assertEquals(listOf("github.com"), hosts())
+
+        tried.clear()
+        assertEquals("ok", file { if (it.throughApi) "ok" else throw AppUpdateException(AppUpdateError.NoRelease) })
+        assertEquals(listOf("github.com", "api.github.com"), hosts())
+    }
+
+    @Test
+    fun `a replaced file is reported as gone although its address answers`() = runTest {
+        // 滚动发布：同名文件已换成新构建，按编号找旧文件则是 404
+        assertError(AppUpdateError.NoRelease) {
+            file { throw AppUpdateException(if (it.throughApi) AppUpdateError.NoRelease else AppUpdateError.Verification) }
         }
     }
 

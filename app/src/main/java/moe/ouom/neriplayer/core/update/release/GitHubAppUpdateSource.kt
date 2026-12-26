@@ -44,7 +44,7 @@ internal class GitHubAppUpdateSource(
     private val repository: String = DEFAULT_REPOSITORY,
     private val access: GitHubAccess = GitHubAccess()
 ) : AppUpdateSource, AppUpdateCiRunSource {
-    // 被挡的连接可能一直没有回应；后面还有线路可换时早点放弃，最后一条多等一会儿
+    // 直连被挡时可能一直没有回应，后面还有线路就早点放弃；代理连得上但常常很慢，和最后一条一样多等一会儿
     private val impatientClient = client.newBuilder().callTimeout(IMPATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
     private val patientClient = client.newBuilder().callTimeout(PATIENT_TIMEOUT_SECONDS, TimeUnit.SECONDS).build()
 
@@ -145,7 +145,11 @@ internal class GitHubAppUpdateSource(
 
     private suspend fun <T> assetJson(asset: GitHubReleaseAsset, strategy: DeserializationStrategy<T>): T =
         access.file(asset.downloadUrl, asset.apiUrl) { endpoint ->
-            val body = execute(endpoint, endpoint.request(userAgent).build(), ::readBody)
+            val body = execute(endpoint, endpoint.request(userAgent).build()) { response ->
+                // 滚动发布替换文件后旧地址会 404：是发布信息过期了，不是网络不通
+                if (response.code == 404) throw AppUpdateException(AppUpdateError.InvalidMetadata, "${asset.name} is no longer published")
+                readBody(response)
+            }
             // 滚动发布的文件会被替换，代理缓存里的旧文件也会在这里被挡下
             if (endpoint.isProxied && !asset.matches(body)) {
                 throw AppUpdateException(AppUpdateError.Verification, "${asset.name} does not match its digest")
@@ -159,7 +163,7 @@ internal class GitHubAppUpdateSource(
     }
 
     private suspend fun <T> execute(endpoint: GitHubEndpoint, request: Request, transform: (Response) -> T): T = try {
-        (if (endpoint.isLast) patientClient else impatientClient).newCall(request).awaitResponse(transform)
+        (if (endpoint.isLast || endpoint.isProxied) patientClient else impatientClient).newCall(request).awaitResponse(transform)
     } catch (error: AppUpdateException) {
         throw error
     } catch (error: IOException) {

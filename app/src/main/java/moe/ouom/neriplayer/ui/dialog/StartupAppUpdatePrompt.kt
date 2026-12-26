@@ -74,7 +74,16 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         AppStartupWorkGate.awaitInteractiveContentOrTimeout()
         val check = manager.checkForStartupPrompt()
         offer = check.candidate
-        if (check.offersProxy) offeringProxy = true
+        if (check.offersProxy && manager.claimProxyOffer()) offeringProxy = true
+    }
+    // 等着显示的时候可能已经开了代理，或者重新检查成功了，这时不再提
+    val proxyOfferEnded = proxyEnabled == true || !state.isBlockedFromGitHub
+    LaunchedEffect(proxyOfferEnded) { if (proxyOfferEnded) offeringProxy = false }
+    // 安装包下架后重试会重新检查，之后以新结果为准
+    val found = state.candidate
+    val offerEnded = state.endsOffer
+    LaunchedEffect(found, offerEnded) {
+        if (offerEnded) offer = null else if (offer != null && found != null) offer = found
     }
 
     AppUpdateConfirmationEffect(
@@ -85,7 +94,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         onUnavailable = manager::onConfirmationUnavailable
     )
 
-    if (offeringProxy) {
+    if (offeringProxy && !proxyOfferEnded) {
         if (!canShowDialog || !isResumed) return
         LaunchedEffect(manager) { manager.onProxyOfferShown() }
         GitHubProxyConsentDialog(
@@ -106,10 +115,9 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         return
     }
 
-    // 安装包下架后重试会重新检查，之后以新找到的版本为准
-    val candidate = offer?.let { state.candidate ?: it } ?: return
+    val candidate = offer?.let { found ?: it } ?: return
     // 安装交给系统确认页后弹窗功成身退
-    if (state.endsOffer || dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
+    if (offerEnded || dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
     AppUpdatePromptDialog(
         candidate = candidate,
         state = state,
@@ -189,6 +197,7 @@ internal fun AppUpdatePromptDialog(
                 )
                 when (state) {
                     is AppUpdateState.Downloading -> AppUpdateProgressBar(state.progress)
+                    AppUpdateState.Checking -> Text(stringResource(R.string.app_update_status_checking))
                     is AppUpdateState.Failed -> Text(
                         text = stringResource(state.error.messageRes()),
                         color = MaterialTheme.colorScheme.error
@@ -205,7 +214,7 @@ internal fun AppUpdatePromptDialog(
                 is AppUpdateState.Failed -> HapticTextButton(onClick = onRetry) {
                     Text(stringResource(R.string.app_update_action_retry))
                 }
-                else -> HapticTextButton(onClick = onUpdate) {
+                else -> HapticTextButton(onClick = onUpdate, enabled = state != AppUpdateState.Checking) {
                     Text(stringResource(R.string.app_update_prompt_update))
                 }
             }

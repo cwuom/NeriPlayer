@@ -154,6 +154,12 @@ class GitHubAppUpdateSourceTest {
     }
 
     @Test
+    fun `build metadata replaced during the check is not a connection problem`() = runTest {
+        routes = mapOf("/repos/cwuom/NeriPlayer/releases/latest" to json(release("NeriPlayer-bbbb")))
+        assertError(AppUpdateError.InvalidMetadata, AppUpdateChannel.Release)
+    }
+
+    @Test
     fun `a proxy serves the release when GitHub is blocked and cannot point elsewhere`() = runTest {
         val web = "https://github.com/cwuom/NeriPlayer/releases"
         val body = """{"tag_name":"NeriPlayer-bbbb","body":"notes","html_url":"https://evil.example/","assets":[

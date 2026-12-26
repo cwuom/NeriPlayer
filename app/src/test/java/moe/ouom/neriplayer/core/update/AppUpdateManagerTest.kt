@@ -7,7 +7,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -522,6 +524,65 @@ class AppUpdateManagerTest {
 
         preferences.value = preferences.value.copy(enabled = false)
         assertEquals(StartupUpdateCheck(), manager.checkForStartupPrompt())
+    }
+
+    @Test
+    fun `an interrupted startup check does not use up the interval`() = runTest {
+        val blocked = CompletableDeferred<Unit>()
+        feed = { blocked.await(); AppUpdateTestFixtures.feed() }
+        val manager = manager()
+        val startup = launch { manager.checkForStartupPrompt() }
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateState.Checking, manager.state.value)
+
+        startup.cancelAndJoin()
+
+        assertEquals(0L, memory.lastCheck)
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+    }
+
+    @Test
+    fun `a startup check overtaken by a manual one keeps out of its result`() = runTest {
+        val slow = CompletableDeferred<Unit>()
+        feed = { slow.await(); throw IOException("reset") }
+        val manager = manager()
+        var startup: StartupUpdateCheck? = null
+        launch { startup = manager.checkForStartupPrompt() }
+        testScheduler.advanceUntilIdle()
+
+        // 用户换到预览通道并手动检查，新的检查先失败
+        preferences.value = preferences.value.copy(channel = AppUpdateChannel.Nightly)
+        manager.discardResult()
+        feed = { throw IOException("reset") }
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        val failed = manager.state.value
+        slow.complete(Unit)
+        testScheduler.advanceUntilIdle()
+
+        assertTrue(failed.isBlockedFromGitHub)
+        assertSame(failed, manager.state.value)
+        assertEquals(StartupUpdateCheck(), startup)
+        assertEquals(0L, memory.lastCheck)
+    }
+
+    @Test
+    fun `one failure brings up the proxy question in one place only`() = runTest {
+        val manager = manager()
+        assertFalse(manager.claimProxyOffer())
+
+        feed = { throw IOException("reset") }
+        repeat(2) {
+            manager.check()
+            testScheduler.advanceUntilIdle()
+            assertTrue(manager.claimProxyOffer())
+            assertFalse(manager.claimProxyOffer())
+        }
+
+        feed = { throw AppUpdateException(AppUpdateError.InvalidMetadata) }
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertFalse(manager.claimProxyOffer())
     }
 
     @Test

@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -72,6 +73,14 @@ class AppUpdatePromptDialogTest {
 
         dialogActions().assertCountEquals(2)
         assertSameSlotWidth(action(R.string.app_update_prompt_background), action(R.string.app_update_action_cancel))
+    }
+
+    @Test
+    fun `nothing can be installed while a new check is running`() {
+        render(AppUpdateState.Checking)
+
+        composeRule.onNode(hasText(application.getString(R.string.app_update_status_checking))).assertExists()
+        action(R.string.app_update_prompt_update).assertIsNotEnabled()
     }
 
     @Test

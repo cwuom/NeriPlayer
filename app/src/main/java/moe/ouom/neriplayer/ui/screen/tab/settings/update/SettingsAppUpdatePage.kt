@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,8 +54,9 @@ private fun AppUpdateStatusSection() {
     val scope = rememberStorageSafeScope()
     var offeringProxy by rememberSaveable { mutableStateOf(false) }
 
-    GitHubBlockedEffect(manager.state, proxyEnabled) { offeringProxy = true }
+    GitHubBlockedEffect(manager.state, proxyEnabled) { if (manager.claimProxyOffer()) offeringProxy = true }
     if (offeringProxy) {
+        LaunchedEffect(manager) { manager.onProxyOfferShown() }
         GitHubProxyConsentDialog(
             address = proxyAddress,
             onEnable = {

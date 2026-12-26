@@ -71,33 +71,36 @@ internal class GitHubAccess(
             }
             // 取消时 OkHttp 也会抛 IOException，不能当成线路不通继续换
             currentCoroutineContext().ensureActive()
-            if (error.settles(endpoint)) throw error
+            // 本机写不进文件，换线路也没有用
+            if (error.error == AppUpdateError.Storage) throw error
             NPLogger.w(TAG, "GitHub 线路不可用: host=${endpoint.url.host}, proxied=${endpoint.isProxied}, reason=${error.error}, ${error.message}")
             failures += Failure(endpoint, error)
         }
         throw summarize(failures)
     }
 
-    /** 换线路也不会改变的结果：本机写不进文件，或 GitHub 自己说没有这个文件 */
-    private fun AppUpdateException.settles(endpoint: GitHubEndpoint): Boolean =
-        error == AppUpdateError.Storage || error == AppUpdateError.NoRelease && !endpoint.isProxied
-
     /** 先看 GitHub 自己的答复。代理不支持某个地址时也会回 404，所有代理都这么说才当成文件已下架 */
     private fun summarize(failures: List<Failure>): AppUpdateException {
         val (relayed, direct) = failures.partition { it.endpoint.isProxied }
-        direct.firstOrNull { it.error.error in GITHUB_ANSWERS }?.let { return it.error }
         val first = failures.first().error
-        return when {
-            relayed.isEmpty() || relayed.all { it.error.error == AppUpdateError.NoRelease } -> first
-            else -> relayed.firstOrNull { it.error.error == AppUpdateError.Verification }?.error
-                ?: AppUpdateException(AppUpdateError.ProxyUnreachable, first.message, first)
+        return direct.mostTelling(GITHUB_ANSWERS) ?: when {
+            relayed.all { it.error.error == AppUpdateError.NoRelease } -> first
+            else -> relayed.mostTelling(PROXY_ANSWERS) ?: AppUpdateException(AppUpdateError.ProxyUnreachable, first.message, first)
         }
     }
+
+    private fun List<Failure>.mostTelling(answers: List<AppUpdateError>): AppUpdateException? =
+        answers.firstNotNullOfOrNull { answer -> firstOrNull { it.error.error == answer }?.error }
 
     private class Failure(val endpoint: GitHubEndpoint, val error: AppUpdateException)
 
     private companion object {
         const val TAG = "AppUpdate"
-        val GITHUB_ANSWERS = setOf(AppUpdateError.RateLimited, AppUpdateError.InvalidMetadata, AppUpdateError.Verification)
+
+        // 从最能说明该怎么办的排起，和线路的先后无关
+        val GITHUB_ANSWERS = listOf(
+            AppUpdateError.NoRelease, AppUpdateError.RateLimited, AppUpdateError.Verification, AppUpdateError.InvalidMetadata
+        )
+        val PROXY_ANSWERS = listOf(AppUpdateError.RateLimited, AppUpdateError.Verification)
     }
 }

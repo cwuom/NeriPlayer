@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -36,9 +38,19 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 
+private const val DISABLED_ROW_ALPHA = 0.5f
+
 internal fun List<GitHubProxy>.hostNames(): String = joinToString { it.host }
 
-/** 开启前说明代理由第三方提供、能看到什么；更新页和启动提醒共用 */
+/** 开启前要说清的几件事：用在哪里、由谁提供、能看到什么；电视界面也用这几段 */
+@Composable
+internal fun gitHubProxyConsentTexts(address: String): List<String> = listOf(
+    stringResource(R.string.github_proxy_consent_use),
+    stringResource(R.string.github_proxy_consent_third_party, GitHubProxyPreference.choices(address).hostNames()),
+    stringResource(R.string.github_proxy_consent_signature)
+)
+
+/** 更新页和启动提醒共用 */
 @Composable
 internal fun GitHubProxyConsentDialog(address: String, onEnable: () -> Unit, onDismiss: () -> Unit) {
     DensityScaledAlertDialog(
@@ -46,9 +58,7 @@ internal fun GitHubProxyConsentDialog(address: String, onEnable: () -> Unit, onD
         title = { Text(stringResource(R.string.github_proxy_consent_title)) },
         text = {
             ScrollableDialogColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(stringResource(R.string.github_proxy_consent_use))
-                Text(stringResource(R.string.github_proxy_consent_third_party, GitHubProxyPreference.choices(address).hostNames()))
-                Text(stringResource(R.string.github_proxy_consent_signature))
+                gitHubProxyConsentTexts(address).forEach { Text(it) }
             }
         },
         confirmButton = {
@@ -88,6 +98,7 @@ internal fun GitHubProxySettings(
     )
     AutoSettingSpecListItem(
         setting = schema.gitHubProxyAddress,
+        modifier = Modifier.alpha(if (enabled) 1f else DISABLED_ROW_ALPHA),
         enabled = enabled,
         supportingContent = {
             Text(GitHubProxy.parse(address)?.host ?: stringResource(R.string.github_proxy_address_automatic))
