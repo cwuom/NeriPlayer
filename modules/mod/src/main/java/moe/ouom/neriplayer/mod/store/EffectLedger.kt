@@ -88,18 +88,12 @@ internal class EffectLedger(
         change(record.copy(trials = record.trials - key, passed = record.passed - key, stopped = record.stopped + key))
     }
 
-    /** 用户重新打开或更新模组时，之前停掉的效果都再给一次机会。返回的是停掉过的那些，没更新成时用 [stopAgain] 放回去 */
+    /** 用户重新打开或更新模组时，之前停掉的效果都再给一次机会 */
     @Synchronized
-    fun forget(modId: String): Set<String> {
+    fun forget(modId: String) {
         fun Set<String>.others() = filterNotTo(HashSet()) { it.startsWith("$modId/") }
         val old = record
         change(Record(old.passed.others(), old.stopped.others(), old.trials.others()))
-        return old.stopped - record.stopped
-    }
-
-    @Synchronized
-    fun stopAgain(keys: Set<String>) {
-        change(record.copy(passed = record.passed - keys, stopped = record.stopped + keys, trials = record.trials - keys))
     }
 
     private fun change(next: Record): Boolean {

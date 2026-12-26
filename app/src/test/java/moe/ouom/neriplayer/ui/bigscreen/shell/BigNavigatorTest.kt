@@ -98,4 +98,11 @@ class BigNavigatorTest {
         assertEquals(BigPage.Root(BigSection.Library), navigator.page)
         assertFalse(navigator.canGoBack)
     }
+
+    /** 系统把页面状态恢复出来时，开关可能已经在别处改过了 */
+    @Test
+    fun `a restored section that is hidden by now is not shown`() {
+        val restored = BigNavigator(mutableStateOf(BigSection.Search), bigSections(localOnly = true))
+        assertEquals(BigPage.Root(BigSection.Library), restored.page)
+    }
 }

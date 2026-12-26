@@ -22,12 +22,13 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private const val IconLeaveMillis = 90
 private const val IconEnterMillis = 140
 private const val CoverMillis = 320
-private const val LateWaitMillis = 1_200
+private const val LateWaitMillis = 1_200L
 private const val LateFadeMillis = 260
 
 /** 图标变样时缩放着换过去，比如播放变成暂停、空心变成实心 */
@@ -74,7 +75,11 @@ internal fun <T> CoverSwap(value: T, modifier: Modifier = Modifier, key: (T) -> 
 @Composable
 internal fun Modifier.appearLate(key: Any?): Modifier {
     val shown = remember(key) { Animatable(0f) }
-    LaunchedEffect(shown) { shown.animateTo(1f, tween(LateFadeMillis, delayMillis = LateWaitMillis)) }
+    // 等的时间不算在动画里，系统关掉动画时也要等够
+    LaunchedEffect(shown) {
+        delay(LateWaitMillis)
+        shown.animateTo(1f, tween(LateFadeMillis))
+    }
     return graphicsLayer { alpha = shown.value }
 }
 

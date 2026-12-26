@@ -350,6 +350,8 @@ class LyricCreditFilterTest {
         assertFalse(sung("海边 - 某某", "作曲：某某", "电吉他：某某", "编曲：某某"))
         assertTrue(sung("作词 : 井迪", "我们啊 爱得沉重"))
         assertTrue(sung("hello goodbye"))
+        // 整首都是角色对白时，制作名单不会写到这么后面
+        assertTrue(listOf(entry("作词：某某", 0L), entry("他说：你好吗", 30_000L), entry("她说：还不错", 75_000L)).hasSungLines())
     }
 
     @Test

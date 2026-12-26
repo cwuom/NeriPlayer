@@ -28,6 +28,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.translate
@@ -45,7 +46,9 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigSelectOnFocus
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigBarFocus
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
+import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigBarFocus
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private val TabHeight = 60.dp
@@ -64,24 +67,29 @@ internal fun CarTabs(
     onBack: () -> Unit,
     onSelect: (BigSection) -> Unit,
     movedByUser: () -> Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    focus: BigBarFocus = rememberBigBarFocus(section)
 ) = Row(
-    modifier = modifier.fillMaxWidth().focusRequester(requester).focusGroup().padding(horizontal = 12.dp),
+    modifier = modifier.fillMaxWidth().onFocusChanged { focus.inside = it.hasFocus }.focusRequester(requester).focusGroup().padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp)
 ) {
-    val selected = remember { FocusRequester() }
     if (canGoBack) BigIconButton(
         Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CoreCommonR.string.action_back), onBack, size = TabHeight
     )
     BoxWithConstraints(Modifier.weight(1f)) {
         val inline = maxWidth / sections.size >= InlineTabWidth
         // 用旋钮或方向键从内容回到这一排时，先停在当前栏目上
-        val entry = Modifier.focusProperties { onEnter = { if (section != null) selected.requestFocus() } }.focusGroup()
+        val entry = Modifier.focusProperties { onEnter = { if (section != null) focus.selected.requestFocus() } }.focusGroup()
         Row(entry.then(Modifier.slidingTab(section?.let(sections::indexOf)?.takeIf { it >= 0 }, sections.size)), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
             sections.forEach {
-                val current = it == section
-                CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f), movedByUser) { onSelect(it) }
+                key(it) {
+                    val current = it == section
+                    CarTab(it, current, inline, (if (current) Modifier.focusRequester(focus.selected) else Modifier).weight(1f), movedByUser) {
+                        focus.reached = it
+                        onSelect(it)
+                    }
+                }
             }
         }
     }

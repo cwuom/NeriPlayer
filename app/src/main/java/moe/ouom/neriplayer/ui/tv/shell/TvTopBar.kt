@@ -16,11 +16,9 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,14 +47,9 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
-import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigBarFocus
 
 private val BarHeight = 46.dp
-
-/** 用方向键最后走到的那个栏目 */
-private class ReachedSection {
-    var section: BigSection? = null
-}
 
 /**
  * 顶部导航
@@ -76,32 +69,30 @@ internal fun TvTopBar(
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val selected = remember { FocusRequester() }
-    var inside by remember { mutableStateOf(false) }
-    val reached = remember { ReachedSection() }
-    // 停在导航栏上按返回回到首页时，焦点跟着选中的栏目走。
-    // 自己用方向键走到的不用管：页面切换要一点时间，这时再去要焦点，会把已经走到下一个的焦点拉回来
-    LaunchedEffect(navigator.section) { if (inside && reached.section != navigator.section) selected.requestWhenLaidOut() }
+    val focus = rememberBigBarFocus(navigator.section)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .onFocusChanged { inside = it.hasFocus }
+            .onFocusChanged { focus.inside = it.hasFocus }
             .focusRequester(requester)
-            .focusProperties { this.onEnter = { selected.requestFocus() } }
+            .focusProperties { this.onEnter = { focus.selected.requestFocus() } }
             .focusGroup()
             .padding(start = BigMetrics.edge - 12.dp, end = BigMetrics.edge, top = 24.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         navigator.sections.forEach { section ->
-            val current = navigator.section == section
-            TvBarItem(
-                section, current, if (current) Modifier.focusRequester(selected) else Modifier,
-                onFocusSelect = {
-                    if (onFocusSelect(section)) reached.section = section else selected.requestFocus()
-                },
-                onClick = { onEnter(section) }
-            )
+            // 前面的栏目收起来时，焦点还留在原来那一栏上，不会落到顶上来的另一栏
+            key(section) {
+                val current = navigator.section == section
+                TvBarItem(
+                    section, current, if (current) Modifier.focusRequester(focus.selected) else Modifier,
+                    onFocusSelect = {
+                        if (onFocusSelect(section)) focus.reached = section else focus.selected.requestFocus()
+                    },
+                    onClick = { onEnter(section) }
+                )
+            }
         }
         Spacer(Modifier.weight(1f))
         if (song != null) TvPlayingPill(song, coverUrl, onOpenPlayer)

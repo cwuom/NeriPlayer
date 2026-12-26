@@ -226,6 +226,8 @@ class ModManagerTest {
         assertTrue(index.delete() && index.resolve("blocked").mkdirs())
         assertThrows(IOException::class.java) { runBlocking { harness.install(neri(snow.format("t"), "permission ui.effect")) } }
         assertTrue(manager.appearance.value.layers.isEmpty())
+        // 这时退出应用，下次打开也不能又动起来
+        assertTrue("$ID/snow" in folder.root.resolve("effects.json").readText())
         index.deleteRecursively()
         harness.install(neri(snow.format("t"), "permission ui.effect"))
         harness.waitFor("the new version's effect") { manager.appearance.value.layers.isNotEmpty() }

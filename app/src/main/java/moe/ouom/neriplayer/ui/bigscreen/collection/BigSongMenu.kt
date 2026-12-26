@@ -104,7 +104,7 @@ internal fun ColumnScope.BigBiliPartsPanel(info: VideoBasicInfo, onPlay: (Int) -
     LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         itemsIndexed(info.pages, key = { _, page -> page.cid }) { index, page ->
             BigOptionRow(
-                title = page.part.ifBlank { info.title },
+                title = "P${page.page}  ${page.part.ifBlank { info.title }}",
                 value = formatDurationSec(page.durationSec),
                 onClick = { onPlay(index) }
             )

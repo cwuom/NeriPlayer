@@ -2,13 +2,18 @@ package moe.ouom.neriplayer.ui.tv.shell
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -22,6 +27,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import moe.ouom.neriplayer.ui.bigscreen.TouchableInput
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigFocusLayer
@@ -29,6 +35,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigLoading
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
+import moe.ouom.neriplayer.ui.bigscreen.shell.bigSections
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -49,27 +56,32 @@ class TvLoadingFocusTest {
     private val navigator = BigNavigator(mutableStateOf(BigSection.Library))
     private var loading by mutableStateOf(true)
     private var covered by mutableStateOf(false)
+    private var touched by mutableStateOf(false)
     private lateinit var input: InputModeManager
+    private lateinit var focus: FocusManager
 
     @Before
     fun openAPlaylistFromTheLibrary() {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
-            input = LocalInputModeManager.current
-            BigFocusLayer(covered) {
-                TvPages(navigator, null, null, { covered }, {}, Modifier) { page ->
-                    when {
-                        page is BigPage.Root -> BigButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
-                        loading -> BigLoading()
-                        else -> BigButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
-                    }
-                }
+            val system = LocalInputModeManager.current
+            input = system
+            focus = LocalFocusManager.current
+            CompositionLocalProvider(LocalInputModeManager provides remember(system) { TouchableInput(system) { touched } }) {
+                BigFocusLayer(covered) { TvPages(navigator, null, null, { covered }, {}, Modifier) { Page(it) } }
             }
             if (covered) BigButton("Player", {}, modifier = Modifier.testTag("player"))
         }
         rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
         rule.onNodeWithTag("card").requestFocus()
         press(Key.DirectionCenter)
+    }
+
+    @Composable
+    private fun Page(page: BigPage) = when {
+        page is BigPage.Root -> BigButton("Playlist", { navigator.open(playlist) }, modifier = Modifier.testTag("card"), focusKey = "card")
+        loading -> BigLoading()
+        else -> BigButton("Song", {}, modifier = Modifier.testTag("song"), focusKey = "song")
     }
 
     private fun press(key: Key) {
@@ -151,5 +163,32 @@ class TvLoadingFocusTest {
         press(Key.DirectionUp)
         press(Key.DirectionLeft)
         assertNotEquals(BigSection.Library, navigator.section)
+    }
+
+    /** 用空中鼠标点过以后哪里都没有焦点，返回键还是要能一级级退到首页 */
+    @Test
+    fun backStillLeadsHomeAfterATouch() {
+        rule.runOnIdle {
+            touched = true
+            focus.clearFocus()
+        }
+        repeat(2) {
+            rule.runOnIdle { rule.activity.onBackPressedDispatcher.onBackPressed() }
+            settle()
+        }
+        assertEquals(BigPage.Root(BigSection.Home), navigator.page)
+    }
+
+    @Test
+    fun theFocusedSectionStaysPutWhenOthersComeBack() {
+        rule.runOnIdle { navigator.show(bigSections(localOnly = true)) }
+        settle()
+        press(Key.DirectionUp)
+        press(Key.DirectionRight)
+        assertEquals(BigSection.Settings, navigator.section)
+        rule.runOnIdle { navigator.show(bigSections(localOnly = false)) }
+        settle()
+        assertEquals(BigSection.Settings, navigator.section)
+        rule.onNodeWithText(rule.activity.getString(BigSection.Settings.labelRes)).assertIsFocused()
     }
 }

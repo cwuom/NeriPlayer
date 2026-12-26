@@ -22,10 +22,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalInputModeManager
 import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.NowPlayingPresentationEffects
@@ -154,7 +156,9 @@ internal fun TvPages(
     // 每次按确定选栏目都把焦点送进内容，重复选当前这一栏也一样
     var entries by remember { mutableIntStateOf(0) }
     val entry = remember { BigPageEntry() }
-    TvShellBackHandlers(navigator, entry, barFocused, toBar = { runCatching { bar.requestFocus() }.getOrDefault(false) })
+    // 手指或空中鼠标点过以后哪里都没有焦点，返回键不用先回导航栏
+    val touch = LocalInputModeManager.current.inputMode == InputMode.Touch
+    TvShellBackHandlers(navigator, entry, barFocused || touch, toBar = { runCatching { bar.requestFocus() }.getOrDefault(false) })
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {
         TvTopBar(
             navigator = navigator,

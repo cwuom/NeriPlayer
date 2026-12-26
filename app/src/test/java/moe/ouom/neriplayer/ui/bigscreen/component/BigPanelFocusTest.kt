@@ -31,6 +31,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import moe.ouom.neriplayer.ui.bigscreen.TouchableInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Before
@@ -164,11 +165,4 @@ class BigPanelFocusTest {
         assertEquals(emptyList<String>(), pressed)
         rule.onNodeWithTag("play").assertDoesNotExist()
     }
-}
-
-/** 测试环境切不进系统的触摸模式，由 [touched] 代替 */
-private class TouchableInput(private val system: InputModeManager, private val touched: () -> Boolean) : InputModeManager {
-    override val inputMode: InputMode get() = if (touched()) InputMode.Touch else system.inputMode
-
-    override fun requestInputMode(inputMode: InputMode): Boolean = system.requestInputMode(inputMode)
 }

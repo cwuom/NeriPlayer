@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.BlendMode
@@ -138,15 +139,17 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
 internal class TvPlayerNow(val song: SongItem?, val coverUrl: String?, val playing: Boolean, val open: Boolean)
 
 @Composable
-private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: BigPanelState, showMenu: () -> Unit) = BoxWithConstraints(Modifier.fillMaxSize()) {
+private fun TvPlayerStage(
+    now: TvPlayerNow, shown: Boolean, panels: BigPanelState, showMenu: () -> Unit, focus: TvPlayerFocus = remember { TvPlayerFocus() }
+) = BoxWithConstraints(Modifier.fillMaxSize().onFocusChanged { focus.inside = it.hasFocus }) {
     val edge = BigMetrics.edge
     val frame = remember(maxWidth, maxHeight, edge) { tvPlayerFrame(maxWidth, maxHeight, edge) }
     val lyrics = rememberBigLyrics(now.song)
     val quiet = animateFloatAsState(if (shown) 0f else 1f, NeriMotion.smooth(), label = "tv_player_quiet")
-    val focus = remember { TvPlayerFocus() }
     // 收起动画没放完就又打开时，页面还是原来那一个，也要重新接住焦点；屏幕转了方向，按钮是新的一排，同样要接
     LaunchedEffect(now.open, frame.wide) { if (now.open && panels.content == null) focus.play.requestWhenLaidOut(frames = 8) }
-    OnKeysReturn { if (now.open && panels.content == null) focus.play.requestWhenLaidOut() }
+    // 拖过进度条以后焦点还在它上面，接着按左右键要能继续快进
+    OnKeysReturn { if (now.open && panels.content == null && !focus.inside) focus.play.requestWhenLaidOut() }
     val side: @Composable (Modifier) -> Unit = { modifier ->
         TvSideButtons(now.song, panels, showMenu, focus, modifier.graphicsLayer { alpha = 1f - quiet.value })
     }

@@ -89,6 +89,12 @@ internal class BigNavigator(sectionState: MutableState<BigSection>, sections: Li
 
     /** 一直按返回最后停在的那一栏 */
     val start: BigSection get() = sections.first()
+
+    init {
+        // 恢复出来的那一栏可能已经收起来了
+        if (section !in sections) section = sections.first()
+    }
+
     private val details = mutableStateListOf<BigPage>()
     private val memories = HashMap<String, BigFocusMemory>()
 
@@ -111,7 +117,6 @@ internal class BigNavigator(sectionState: MutableState<BigSection>, sections: Li
     }
 
     fun show(sections: List<BigSection>) {
-        if (this.sections == sections) return
         this.sections = sections
         if (section !in sections) select(start)
     }

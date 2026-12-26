@@ -61,6 +61,9 @@ internal class TvPlayerFocus {
     val play = FocusRequester()
     val last = FocusRequester()
     val side = FocusRequester()
+
+    /** 播放页里有没有哪一项拿着焦点 */
+    var inside = false
 }
 
 @Composable

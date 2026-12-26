@@ -557,18 +557,18 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
         val replaced = registry.find(preview.manifest.id).let { old ->
             store.writeCode(preview.manifest.id, preview.code, old?.takeUnless(::isOriginal)?.let { store.findCode(it.id, it.sha256) })
         }
-        val stopped = effects.forget(preview.manifest.id)
         lateinit var mod: InstalledMod
         val previous = registry.replace(preview.manifest.id) { old -> successor(preview, old, grants, ticked, assisted).also { mod = it } }
         try {
             registry.save()
         } catch (error: IOException) {
-            if (previous != null) registry.put(previous) else registry.remove(mod.id)
-            effects.stopAgain(stopped)
+            registry.takeBack(mod, previous)
             replaced.restore()
             throw error
         }
         replaced.keep()
+        // 新的一份真的装上了，停掉过的动效才再给一次机会
+        effects.forget(mod.id)
         return mod
     }
 

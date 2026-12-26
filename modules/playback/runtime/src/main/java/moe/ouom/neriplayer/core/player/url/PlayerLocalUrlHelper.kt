@@ -24,8 +24,7 @@ internal fun buildLocalPlaybackAudioInfo(localUri: Uri, context: Context): Playb
     }.getOrNull()?.let { details ->
         PlaybackAudioInfo(
             source = PlaybackAudioSource.LOCAL,
-            // 系统读 FLAC 和 WAV 时只报解出来的 PCM，格式要看文件本身
-            codecLabel = deriveCodecLabel(details.audioMimeType?.takeUnless { it == "audio/raw" } ?: details.mimeType),
+            codecLabel = localCodecLabel(details.audioMimeType, details.mimeType, details.fileExtension),
             mimeType = details.audioMimeType ?: details.mimeType,
             bitrateKbps = details.bitrateKbps,
             sampleRateHz = details.sampleRateHz,
@@ -34,3 +33,8 @@ internal fun buildLocalPlaybackAudioInfo(localUri: Uri, context: Context): Playb
         )
     }
 }
+
+/** 系统读 FLAC 和 WAV 时只报解出来的 PCM，格式要看文件本身；直接给路径的文件连类型都没有，就看扩展名 */
+internal fun localCodecLabel(trackMimeType: String?, fileMimeType: String?, extension: String?): String? =
+    deriveCodecLabel(trackMimeType?.takeUnless { it == "audio/raw" } ?: fileMimeType)
+        ?: extension?.takeIf(String::isNotBlank)?.let { deriveCodecLabel("audio/$it") }
