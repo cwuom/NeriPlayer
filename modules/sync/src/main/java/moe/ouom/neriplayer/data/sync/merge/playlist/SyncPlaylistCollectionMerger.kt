@@ -32,6 +32,7 @@ internal class SyncPlaylistCollectionResult(
 
 internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, baseline: SyncPlaylistBaseline) {
     private val playlistMerger = SyncPlaylistMerger(host, baseline)
+    private val playlistOrder = SyncPlaylistOrder(host, baseline)
 
     fun merge(
         local: SyncData,
@@ -54,7 +55,7 @@ internal class SyncPlaylistCollectionMerger(private val host: SyncMergeHost, bas
         }
         val mergedById = entries.associateBy({ it.mapKey }, { it.playlist })
         return SyncPlaylistCollectionResult(
-            SyncPlaylistOrder.orderMergedPlaylists(local.playlists, remote.playlists, mergedById, lastSyncTime), entries
+            playlistOrder.order(local.playlists, remote.playlists, mergedById), entries
         )
     }
 
