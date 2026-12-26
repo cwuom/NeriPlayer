@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.ui.tv.player
 
 import android.graphics.Bitmap
-import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.core.Transition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
@@ -17,6 +17,7 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -66,12 +67,12 @@ private val BackdropTone = ColorFilter.colorMatrix(
 internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
     val context = LocalContext.current
     val offline = LocalBigScreen.current.offlineMode
-    var painted by remember { mutableStateOf(false) }
-    val drift = rememberDrift(playing && painted && remember(context) { tvAmbienceSupported(context) })
+    // 换歌时新旧两张同时在屏幕上，谁先读完不一定，各记各的
+    val painted = remember { mutableStateSetOf<String>() }
+    val turns = rememberCoverTurns(coverUrl)
+    val visible = turns.currentState in painted || turns.targetState in painted
+    val drift = rememberDrift(playing && visible && remember(context) { tvAmbienceSupported(context) })
     Box(Modifier.fillMaxSize().clipToBounds().background(MaterialTheme.colorScheme.background)) {
-        val turns = rememberCoverTurns(coverUrl)
-        // 换到没有封面的歌，图淡出去以后就没有东西要动了
-        LaunchedEffect(turns.currentState) { if (turns.currentState == null) painted = false }
         turns.Crossfade(animationSpec = tween(BackdropFadeMillis)) { url ->
             if (url != null) AsyncImage(
                 model = remember(url, offline) {
@@ -81,8 +82,8 @@ internal fun TvPlayerBackdrop(coverUrl: String?, playing: Boolean) {
                 },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                onSuccess = { painted = true },
-                onError = { painted = false },
+                onSuccess = { painted += url },
+                onError = { painted -= url },
                 colorFilter = BackdropTone,
                 modifier = Modifier.fillMaxSize().graphicsLayer {
                     val time = drift.value

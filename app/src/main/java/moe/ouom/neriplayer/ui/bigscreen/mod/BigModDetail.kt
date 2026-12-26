@@ -103,7 +103,8 @@ private fun BigModGrants(vm: ModsViewModel, modId: String) {
     Box(guard.watch) {
         BigStepColumn {
             BigModPermissions(mod.manifest, mod.manifest.networkHosts + mod.serverHosts, mod::isGranted) { permission, on ->
-                if (guard.allows() || !on) vm.setGranted(modId, permission, on)
+                val fresh = guard.allows()
+                if (fresh || !on) vm.setGranted(modId, permission, on)
             }
         }
     }

@@ -101,7 +101,7 @@ internal fun BigForm(
         )
         file?.others?.invoke()
         fields.forEach { field ->
-            BigFormRow(field, values[field.key].orEmpty(), editing == field.key, onEdit = { editing = field.key }, onDone = {
+            BigFormRow(field, values[field.key].orEmpty(), editing == field.key, onEdit = { if (!busy) editing = field.key }, onDone = {
                 values[field.key] = it
                 editing = null
             })

@@ -51,6 +51,9 @@ internal class ModsViewModel(
     private var settingsOwner: String? = null
     private var loading: Job? = null
 
+    /** 正在下载的是谁的更新，从链接打开的要读完才知道，为空 */
+    private var updating: String? = null
+
     /** 这次下载期间卸载掉的。下载回来的正好是它，就不能再跳出来问要不要装 */
     private val gone = HashSet<String>()
     private var settingsJob: Job? = null
@@ -83,7 +86,7 @@ internal class ModsViewModel(
     private suspend fun inspect(read: suspend () -> ModPackage): ModInstallPreview = withContext(Dispatchers.Default) { manager.inspect(read()) }
 
     /** 更新走和安装一样的确认页，新增的权限和主机在那里标出来 */
-    fun checkUpdate(mod: InstalledMod) = load {
+    fun checkUpdate(mod: InstalledMod) = load(mod.id) {
         val found = inspect { loader.fromUrl(mod.manifest.updateUrl) }
         when {
             found.manifest.id != mod.id -> throw IOException("the update belongs to ${found.manifest.id}")
@@ -123,6 +126,7 @@ internal class ModsViewModel(
     /** 正在下载别的东西时也照样卸载，不能悄悄不做 */
     fun uninstall(modId: String) {
         gone += modId
+        if (updating == modId) loading?.cancel()
         busy { manager.uninstall(modId) } ?: viewModelScope.launch { attempt { manager.uninstall(modId) } }
     }
 
@@ -163,11 +167,12 @@ internal class ModsViewModel(
         loading?.cancel()
     }
 
-    private fun load(read: suspend () -> ModInstallPreview?) {
+    private fun load(modId: String? = null, read: suspend () -> ModInstallPreview?) {
         loading = busy {
             gone.clear()
             read()?.takeUnless { it.manifest.id in gone }?.let { mutablePreview.value = it }
         } ?: return
+        updating = modId
     }
 
     /** 上一件事还没做完时不做，返回空 */

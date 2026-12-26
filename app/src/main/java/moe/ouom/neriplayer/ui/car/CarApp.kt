@@ -26,8 +26,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -65,7 +67,6 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigMessages
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageContent
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageEntry
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageHost
-import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageStates
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigSectionOf
@@ -181,18 +182,27 @@ private fun CarShell(state: BigAppState, environment: BigEnvironment, view: CarV
     val navigation = CarNavigation(state, environment, view, onView)
     val content = remember { FocusRequester() }
     val entry = remember { BigPageEntry() }
-    // 看歌词和队列、横竖屏换布局时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
-    val pages = rememberBigPageStates()
-    val player = Modifier.onFocusChanged { entry.outside = it.hasFocus }
+    CarFrame(wide, content, page = { CarContent(navigation, entry, it) }) { modifier ->
+        val player = modifier.onFocusChanged { entry.outside = it.hasFocus }
+        if (wide) CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth()))
+        else CarPlayerBar(navigation.playerActions(), player.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+    }
+}
+
+/** 屏幕宽时播放器在左边，窄时在下面。转屏换排法时页面整个搬过去，搜索词、分类、看到哪和填了一半的内容都还在 */
+@Composable
+internal fun CarFrame(wide: Boolean, content: FocusRequester, page: @Composable (Modifier) -> Unit, player: @Composable (Modifier) -> Unit) {
+    val shown by rememberUpdatedState(page)
+    val moved = remember { movableContentOf { modifier: Modifier -> shown(modifier.focusRequester(content).focusGroup()) } }
     if (wide) {
         Row(Modifier.contentFirst(content).fillMaxSize().padding(start = 12.dp, top = 8.dp, bottom = 10.dp)) {
-            CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth()))
-            CarContent(navigation, entry, pages, Modifier.weight(1f).fillMaxHeight().focusRequester(content).focusGroup())
+            player(Modifier)
+            moved(Modifier.weight(1f).fillMaxHeight())
         }
     } else {
         Column(Modifier.contentFirst(content).fillMaxSize().padding(top = 8.dp)) {
-            CarContent(navigation, entry, pages, Modifier.weight(1f).fillMaxWidth().focusRequester(content).focusGroup())
-            CarPlayerBar(navigation.playerActions(), player.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
+            moved(Modifier.weight(1f).fillMaxWidth())
+            player(Modifier)
         }
     }
 }
@@ -224,10 +234,12 @@ private fun CarLyrics(song: SongItem?, modifier: Modifier) =
 private const val LyricSizeSp = 30f
 
 @Composable
-private fun CarContent(navigation: CarNavigation, entry: BigPageEntry, pages: BigPageStates, modifier: Modifier) {
+private fun CarContent(navigation: CarNavigation, entry: BigPageEntry, modifier: Modifier) {
     val environment = navigation.environment
     val navigator = environment.navigator
     val bar = remember { FocusRequester() }
+    // 看歌词和队列时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
+    val pages = rememberBigPageStates()
     BigBackHandler(enabled = !navigation.canGoBack && navigator.section != BigSection.Home) { navigator.select(BigSection.Home) }
     BigBackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {

@@ -90,12 +90,13 @@ private fun BigUpdateRow() {
         focusKey = "update",
         onClick = {
             when (val now = state) {
-                AppUpdateState.Checking -> Unit
+                // 正在等系统的安装页，和手机上一样按了没用
+                AppUpdateState.Checking, is AppUpdateState.Installing -> Unit
                 is AppUpdateState.Available -> manager.downloadAndInstall()
                 is AppUpdateState.AvailableExternally -> screen.openPage(now.build.pageUrl)
                 is AppUpdateState.Downloading -> manager.cancelDownload()
-                is AppUpdateState.Installing -> manager.retryInstall()
-                is AppUpdateState.Failed -> if (now.candidate != null) manager.downloadAndInstall() else manager.check()
+                // 安装包还在就直接再装一次，有的系统要换一个入口才装得上，这些由它来判断
+                is AppUpdateState.Failed -> if (now.candidate != null) manager.retryInstall() else manager.check()
                 else -> manager.check()
             }
         }
@@ -112,7 +113,6 @@ internal val AppUpdateState.actionLabel: Int
         is AppUpdateState.Available -> AppR.string.app_update_action_update
         is AppUpdateState.AvailableExternally -> AppR.string.app_update_action_download_github
         is AppUpdateState.Downloading -> AppR.string.app_update_action_cancel
-        is AppUpdateState.Installing -> AppR.string.app_update_action_retry
         is AppUpdateState.Failed -> if (candidate != null) AppR.string.app_update_action_retry else AppR.string.app_update_action_check
         else -> AppR.string.app_update_action_check
     }

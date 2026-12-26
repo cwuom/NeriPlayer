@@ -14,8 +14,10 @@ import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
@@ -34,6 +36,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -177,19 +180,23 @@ private class KeyScrollSteps(private val state: ScrollableState, private val sco
 /**
  * 给长的说明文字一个能停的位置
  *
- * 上下都有控件时，方向键会从文字上面跳过去，长到一屏看不全的就读不到了。[length] 是字数，短的不用停；手指操作时也不用
+ * 上下都有控件时，方向键会从文字上面跳过去，长到一屏看不全的就读不到了。
+ * 按画出来的高度算，字少但行数多的也停得住；几行就看完的不用停，手指操作时也不用
  */
 @Composable
-internal fun Modifier.readingStop(length: Int): Modifier {
-    if (length < LongText || LocalInputModeManager.current.inputMode != InputMode.Keyboard) return this
+internal fun Modifier.readingStop(): Modifier {
+    if (LocalInputModeManager.current.inputMode != InputMode.Keyboard) return this
+    val window = LocalWindowInfo.current
+    var long by remember { mutableStateOf(false) }
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val shade by animateFloatAsState(if (focused) 0.08f else 0f, label = "reading-stop")
     val color = LocalContentColor.current
-    return drawBehind {
+    return onSizeChanged { long = it.height > window.containerSize.height * LongText }.drawBehind {
         val out = 8.dp.toPx()
         if (shade > 0f) drawRoundRect(color.copy(alpha = shade), Offset(-out, -out / 2), Size(size.width + out * 2, size.height + out), CornerRadius(out))
-    }.focusable(interactionSource = interactions)
+    }.focusable(enabled = long, interactionSource = interactions)
 }
 
-private const val LongText = 240
+/** 占到屏幕高度的这么多就算长 */
+private const val LongText = 0.2f

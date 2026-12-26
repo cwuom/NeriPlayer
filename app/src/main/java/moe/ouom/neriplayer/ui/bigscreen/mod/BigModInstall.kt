@@ -124,12 +124,12 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
     var grants by remember(preview) { mutableStateOf(defaultModGrants(preview)) }
     val guard = rememberBigConfirmGuard(preview)
     val ready by animateFloatAsState(if (guard.armed) 1f else 0.45f, NeriMotion.smooth(), label = "mod-confirm")
-    Column {
+    Column(guard.watch) {
         if (preview.manifest.description.isNotBlank()) BigModNote(preview.manifest.description, maxLines = 3)
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             BigButton(
                 stringResource(if (preview.isUpdate) CoreCommonR.string.mod_action_update else CoreCommonR.string.mod_action_install),
-                icon = Icons.Rounded.Check, colors = BigSurfaceDefaults.accent(), modifier = Modifier.weight(1.4f).graphicsLayer { alpha = ready }.then(guard.watch),
+                icon = Icons.Rounded.Check, colors = BigSurfaceDefaults.accent(), modifier = Modifier.weight(1.4f).graphicsLayer { alpha = ready },
                 onClick = {
                     if (guard.allows()) {
                         vm.install(preview, grants)
@@ -143,7 +143,10 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
             BigModWarnings(preview)
             BigModPermissions(
                 preview.manifest, preview.manifest.networkHosts, granted = { it in grants }, isNew = { preview.isUpdate && it in preview.newPermissions }
-            ) { permission, granted -> grants = if (granted) grants + permission else grants - permission }
+            ) { permission, granted ->
+                val fresh = guard.allows()
+                if (!granted) grants -= permission else if (fresh) grants += permission
+            }
         }
     }
 }

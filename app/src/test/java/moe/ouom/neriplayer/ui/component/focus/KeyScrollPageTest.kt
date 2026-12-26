@@ -152,8 +152,8 @@ class KeyScrollPageTest {
     @Test
     fun longNotesBetweenButtonsCanBeStoppedAt() {
         show {
-            Box(Modifier.fillMaxWidth().height(40.dp).testTag("short").readingStop(20))
-            Box(Modifier.fillMaxWidth().height(40.dp).testTag("long").readingStop(400))
+            Box(Modifier.fillMaxWidth().testTag("short").readingStop().height(40.dp))
+            Box(Modifier.fillMaxWidth().testTag("long").readingStop().height(300.dp))
             Box(Modifier.fillMaxWidth().height(40.dp).testTag("next").focusable())
         }
         down()
