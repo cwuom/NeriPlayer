@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">Không có nhật ký sự cố</string>
     <string name="crash_log_hint">Nhật ký được lưu khi ứng dụng gặp sự cố</string>
     <string name="crash_log_clear_confirm">Xóa mọi nhật ký sự cố?</string>
+    <string name="memory_snapshot_export_title">Xuất bản sao bộ nhớ?</string>
+    <string name="memory_snapshot_export_message">Tệp này là bản sao bộ nhớ của ứng dụng và có thể chứa thông tin đăng nhập. Chỉ đưa cho người bạn tin tưởng.</string>
     <string name="startup_crash_report_title">Phát hiện lần thoát bất thường trước</string>
     <string name="startup_crash_report_title_jvm">Phát hiện sự cố JVM trước đó</string>
     <string name="startup_crash_report_title_native">Phát hiện sự cố native trước đó</string>

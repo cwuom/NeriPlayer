@@ -89,16 +89,18 @@ internal fun TextLogFileListScreen(
     onLogFileClick: (String) -> Unit,
     fileIcon: ImageVector,
     fileHue: Color,
-    clearFiles: () -> Int = { deleteTextLogFiles(resolveDirectory()) }
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
+    listFiles: () -> List<File> = { listTextLogFiles(resolveDirectory()) },
+    clearFiles: () -> Int = { deleteTextLogFiles(resolveDirectory()) },
+    remainingFiles: () -> List<File> = { emptyList() }
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
     val showClearConfirmDialog = remember { mutableStateOf(false) }
     // listing touches the disk; doing it during composition stalled the enter transition
     val logFilesState = remember { mutableStateOf<List<File>?>(null) }
     LaunchedEffect(Unit) {
-        logFilesState.value = withContext(Dispatchers.IO) { listTextLogFiles(resolveDirectory()) }
+        logFilesState.value = withContext(Dispatchers.IO) { listFiles() }
     }
 
     if (showClearConfirmDialog.value) {
@@ -107,8 +109,8 @@ internal fun TextLogFileListScreen(
             onConfirm = {
                 showClearConfirmDialog.value = false
                 coroutineScope.launch {
-                    val clearedCount = withContext(Dispatchers.IO) { clearFiles() }
-                    logFilesState.value = emptyList()
+                    val (clearedCount, remaining) = withContext(Dispatchers.IO) { clearFiles() to remainingFiles() }
+                    logFilesState.value = remaining
                     snackbarHostState.showNeriSnackbar(
                         context.resources.getQuantityString(clearedCountRes, clearedCount, clearedCount)
                     )
