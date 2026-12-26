@@ -24,6 +24,9 @@ private val MAIN_TAB_ROUTES = listOf(
     Destinations.Settings.route,
     Destinations.Debug.route
 )
+
+internal fun isMainTabRoute(route: String?): Boolean = route in MAIN_TAB_ROUTES
+
 private val TRANSPARENT_MAIN_TAB_DETAIL_ROUTES = setOf(
     Destinations.PlaylistDetail.route,
     Destinations.NeteaseAlbumDetail.route,
@@ -533,20 +536,29 @@ private fun debugNavigationDurationMs(direction: Int): Int {
     }
 }
 
+/** 只听本地音乐时没有探索页，桌面快捷方式之类要去探索的都改去 [fallback] */
+internal fun shownMainTabRoute(route: String, showExploreTab: Boolean, fallback: String): String =
+    if (route == Destinations.Explore.route && !showExploreTab) fallback else route
+
 internal fun resolveMainStartDestination(
     preferredRoute: String?,
     showHomeTab: Boolean,
-    devModeEnabled: Boolean
+    devModeEnabled: Boolean,
+    showExploreTab: Boolean = true
 ): String {
-    val fallback = if (showHomeTab) Destinations.Home.route else Destinations.Explore.route
-    return when (preferredRoute) {
-        Destinations.Explore.route,
-        Destinations.Library.route,
-        Destinations.Settings.route -> preferredRoute
-        Destinations.Home.route -> if (showHomeTab) Destinations.Home.route else fallback
-        Destinations.Debug.route -> if (devModeEnabled) Destinations.Debug.route else fallback
-        else -> fallback
+    val shown = when (preferredRoute) {
+        Destinations.Home.route -> showHomeTab
+        Destinations.Explore.route -> showExploreTab
+        Destinations.Debug.route -> devModeEnabled
+        else -> isMainTabRoute(preferredRoute)
     }
+    return preferredRoute.takeIf { shown } ?: firstShownMainTabRoute(showHomeTab, showExploreTab)
+}
+
+private fun firstShownMainTabRoute(showHomeTab: Boolean, showExploreTab: Boolean): String = when {
+    showHomeTab -> Destinations.Home.route
+    showExploreTab -> Destinations.Explore.route
+    else -> Destinations.Library.route
 }
 
 internal fun shouldApplyPersistedStartupDestination(

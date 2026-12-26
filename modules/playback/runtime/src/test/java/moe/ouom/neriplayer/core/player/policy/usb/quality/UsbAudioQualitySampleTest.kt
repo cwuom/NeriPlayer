@@ -22,12 +22,12 @@ class UsbAudioQualitySampleTest {
     @Test
     fun `every decreasing runtime counter invalidates the quality baseline`() {
         val previous = UsbExclusiveAudioQualityRecoveryState(
-            completedTransfers = 1, isoPacketErrors = 1, isoPacketErrorTransfers = 1,
+            completedTransfers = 1, lostIsoMs = 1, isoPacketErrorTransfers = 1,
             isoPacketErrorScore = 1, playerSignalBytes = 1, playerDroppedBytes = 1,
             playerUnderrunBytes = 1, playerZeroFillBytes = 1
         )
         val decreased = listOf(
-            previous.copy(completedTransfers = 0), previous.copy(isoPacketErrors = 0),
+            previous.copy(completedTransfers = 0), previous.copy(lostIsoMs = 0),
             previous.copy(isoPacketErrorTransfers = 0), previous.copy(isoPacketErrorScore = 0),
             previous.copy(playerSignalBytes = 0), previous.copy(playerDroppedBytes = 0),
             previous.copy(playerUnderrunBytes = 0), previous.copy(playerZeroFillBytes = 0)
@@ -39,6 +39,17 @@ class UsbAudioQualitySampleTest {
             assertFalse(sample.isSameRuntimeCounterSampleAs(previous))
         }
         assertTrue(previous.copy(handle = 9, consecutivePlayerDropTicks = 2).isSameRuntimeCounterSampleAs(previous))
+    }
+
+    @Test
+    fun `lost packets are compared by time instead of by count`() {
+        val fullSpeed = UsbExclusiveRuntimeMetrics(isoPacketErrors = 4, intervalsPerSecond = 1_000)
+        assertEquals(4L, fullSpeed.toQualityState(7).lostIsoMs)
+        assertEquals(4L, fullSpeed.copy(intervalsPerSecond = null).toQualityState(7).lostIsoMs)
+        assertEquals(4L, fullSpeed.copy(intervalsPerSecond = 0).toQualityState(7).lostIsoMs)
+        assertEquals(4L, fullSpeed.copy(isoPacketErrors = 2, intervalsPerSecond = 500).toQualityState(7).lostIsoMs)
+        assertEquals(1L, fullSpeed.copy(intervalsPerSecond = 8_000).toQualityState(7).lostIsoMs)
+        assertEquals(2L, fullSpeed.copy(isoPacketErrors = 9, intervalsPerSecond = 8_000).toQualityState(7).lostIsoMs)
     }
 
     @Test

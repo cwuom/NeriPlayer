@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.di
 
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle
 import moe.ouom.neriplayer.network.weblogin.ForegroundWebLoginGuard
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
@@ -261,6 +263,17 @@ class AppContainerBootstrapTest {
 
             assertSame(failure, thrown)
         }
+    }
+
+    @Test
+    fun `a saved choice that turns YouTube off wins over an outdated startup mirror`() = runTest {
+        var warmCalls = 0
+
+        warmIfStillEnabled(savedEnabled = flowOf(false)) { warmCalls += 1 }
+        assertEquals(0, warmCalls)
+
+        warmIfStillEnabled(savedEnabled = flowOf(true)) { warmCalls += 1 }
+        assertEquals(1, warmCalls)
     }
 
     private inline fun withStartupYouTubeFeature(enabled: Boolean, block: () -> Unit) {

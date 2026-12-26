@@ -14,6 +14,8 @@
     <string name="content_region_international">นานาชาติ</string>
     <string name="settings_youtube_enabled">เปิดใช้ YouTube</string>
     <string name="settings_youtube_enabled_desc">ซ่อน YouTube และหยุดคำขอที่เกี่ยวข้อง</string>
+    <string name="settings_local_only_mode">ฟังเฉพาะเพลงในเครื่อง</string>
+    <string name="settings_local_only_mode_desc">เหลือเพียงคลังเพลงและการตั้งค่า และเล่นเพลงที่อยู่ในเครื่องนี้ หน้าแรก สำรวจ YouTube และแท็บคลังของแพลตฟอร์มอื่นจะถูกซ่อน และจะไม่โหลดเพลงแนะนำ</string>
     <string name="home_netease_daily_songs">เพลงแนะนำประจำวัน</string>
     <string name="home_netease_private_fm">วิทยุส่วนตัว</string>
     <string name="home_daily_card_subtitle">%1$d เพลงสำหรับคุณ · อัปเดตทุกวันเวลา 6:00</string>

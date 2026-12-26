@@ -211,6 +211,16 @@ class UsbExclusiveOutputFormatResolverDeviceTest {
     }
 
     @Test
+    fun `a dac that reports no sample rates is tried with the usual ones`() {
+        val silent = output(1, AudioDeviceInfo.TYPE_USB_DEVICE, "DAC", sampleRates = intArrayOf())
+
+        assertEquals(
+            listOf(88_200, 176_400, 352_800, 48_000, 96_000, 192_000, 384_000),
+            resolve(contextWith(silent)).format?.alternativeSampleRates
+        )
+    }
+
+    @Test
     fun `a mono source on a dac without reported channels tries stereo before mono`() {
         val resolved = resolve(routingDisabledContext(), inputChannelCount = 1).format!!
 

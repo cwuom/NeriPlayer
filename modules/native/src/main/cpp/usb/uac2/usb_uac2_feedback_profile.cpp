@@ -11,6 +11,8 @@ constexpr uint8_t kMaximumInterval = 16;
 constexpr uint8_t kFullSpeedPayloadBytes = 3;
 constexpr uint8_t kFullSpeedFractionalBits = 14;
 constexpr uint8_t kHighSpeedPayloadBytes = 4;
+// 不少高速 DAC 沿用 3 字节反馈，端点也只开 3 字节，解码器两种长度都认
+constexpr uint8_t kMinimumFeedbackPayloadBytes = 3;
 constexpr uint8_t kHighSpeedFractionalBits = 16;
 constexpr uint64_t kHighSpeedReservedValueMask = UINT64_C(0xF0000000);
 
@@ -202,7 +204,7 @@ Uac2FeedbackTimingProfile buildUac2FeedbackTimingProfile(
         );
     }
     if (!feedbackEndpoint.effectiveCapacityKnown ||
-        feedbackEndpoint.effectiveMaxPacketBytes < speed.payloadBytes) {
+        feedbackEndpoint.effectiveMaxPacketBytes < kMinimumFeedbackPayloadBytes) {
         return fail(
             Uac2FeedbackProfileStatus::PayloadCapacityInsufficient,
             "uac2_feedback_payload_capacity_insufficient"

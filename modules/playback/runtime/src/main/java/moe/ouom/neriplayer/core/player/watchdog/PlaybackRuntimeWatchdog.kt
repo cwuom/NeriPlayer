@@ -300,7 +300,7 @@ internal class PlaybackRuntimeWatchdog(
         )
         reset(reason = "recovery_exhausted")
         port.releaseTransitionWakeLock(requestToken, "runtime_stall_exhausted")
-        if (port.holdPlaybackForNetworkIfOffline("runtime_stall_exhausted")) return
+        if (port.holdPlaybackIfSourceLost("runtime_stall_exhausted")) return
         port.postPlaybackFailedError("RUNTIME_STALL")
         port.pauseForSafety(debugReason = "runtime_stall_exhausted")
     }

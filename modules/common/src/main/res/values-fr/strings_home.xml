@@ -14,6 +14,8 @@
     <string name="content_region_international">International</string>
     <string name="settings_youtube_enabled">Activer YouTube</string>
     <string name="settings_youtube_enabled_desc">Masquer YouTube et bloquer ses requêtes</string>
+    <string name="settings_local_only_mode">Musique locale uniquement</string>
+    <string name="settings_local_only_mode_desc">Seuls Bibliothèque et Paramètres restent, avec la musique de cet appareil. Accueil, Explorer, YouTube et les onglets des autres plateformes sont masqués, et les recommandations ne sont plus chargées</string>
     <string name="home_netease_daily_songs">Sélection du jour</string>
     <string name="home_netease_private_fm">Radio privée</string>
     <string name="home_daily_card_subtitle">%1$d titres pour vous · Actualisé à 6 h</string>

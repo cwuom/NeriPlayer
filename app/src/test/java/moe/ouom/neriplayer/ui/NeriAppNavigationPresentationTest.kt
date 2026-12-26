@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDestination
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -51,6 +52,22 @@ class NeriAppNavigationPresentationTest {
         assertEquals(permanent + Destinations.Debug, appMainTabItems(false, true).map { it.first })
         assertEquals(listOf(Destinations.Home) + permanent + Destinations.Debug,
             appMainTabItems(true, true).map { it.first })
+        assertEquals(
+            listOf(Destinations.Library, Destinations.Settings),
+            appMainTabItems(showHomeTab = false, devModeEnabled = false, showExploreTab = false).map { it.first }
+        )
+    }
+
+    @Test
+    fun `a page whose tab is taken away is offline even with a connection`() {
+        val shown = AppHomeAvailability(HomeUsageSnapshot(), hasRecentUsage = false, available = true, showHomeTab = true)
+        val hidden = shown.copy(showHomeTab = false, showExploreTab = false)
+        for (offline in listOf(false, true)) {
+            assertEquals(offline, shown.homeOffline(offline))
+            assertEquals(offline, shown.exploreOffline(offline))
+            assertEquals(true, hidden.homeOffline(offline))
+            assertEquals(true, hidden.exploreOffline(offline))
+        }
     }
 
     @Test

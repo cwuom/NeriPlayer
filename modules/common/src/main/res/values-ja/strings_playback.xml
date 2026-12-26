@@ -109,6 +109,8 @@
     <string name="player_playback_invalid_url">リンクの期限切れです。再ログインか音質の変更をしてください。</string>
     <string name="player_playback_network_error">接続できません。ネットワークを確認して再度お試しください。</string>
     <string name="player_playback_waiting_for_network">オフラインです。再接続すると再生を再開します。</string>
+    <string name="player_playback_waiting_for_storage">ストレージの接続が切れました。30 分以内に再接続すると再生を再開します。</string>
+    <string name="player_playback_local_file_unavailable">この曲のファイルを開けません。移動または削除されたか、ストレージが接続されていない可能性があります。</string>
     <string name="player_playback_failed_with_code">再生に失敗：%1$s</string>
     <string name="player_playback_login_required">この曲の再生にはログインが必要です。</string>
     <string name="player_netease_preview_only">このサービスでは試聴版のみです</string>

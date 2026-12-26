@@ -14,6 +14,8 @@
     <string name="content_region_international">Uluslararası</string>
     <string name="settings_youtube_enabled">YouTube\'u aç</string>
     <string name="settings_youtube_enabled_desc">YouTube\'u gizler ve ilgili istekleri durdurur</string>
+    <string name="settings_local_only_mode">Yalnızca cihazdaki müzik</string>
+    <string name="settings_local_only_mode_desc">Yalnızca Kitaplık ve Ayarlar kalır, bu cihazdaki müzik çalınır. Ana sayfa, Keşfet, YouTube ve diğer platformların kitaplık sekmeleri gizlenir, öneriler yüklenmez</string>
     <string name="home_netease_daily_songs">Günlük öneriler</string>
     <string name="home_netease_private_fm">Özel Radyo</string>
     <string name="home_daily_card_subtitle">Sizin için %1$d şarkı · Her gün 6:00\'da yenilenir</string>

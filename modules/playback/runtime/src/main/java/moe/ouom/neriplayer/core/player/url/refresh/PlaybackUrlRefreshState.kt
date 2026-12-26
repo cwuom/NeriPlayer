@@ -133,6 +133,11 @@ internal class PlaybackUrlRefreshState(
         serverRecoveryPosition = songKey to positionMs
     }
 
+    /** 用户在重试之前拖了进度，就从新的位置重试；没有等着重试的这首歌时什么也不做 */
+    fun moveServerRecoveryPosition(songKey: String, positionMs: Long) {
+        if (serverRecoveryPositionFor(songKey) != null) rememberServerRecoveryPosition(songKey, positionMs)
+    }
+
     fun serverRecoveryPositionFor(songKey: String): Long? =
         serverRecoveryPosition?.takeIf { it.first == songKey }?.second
 

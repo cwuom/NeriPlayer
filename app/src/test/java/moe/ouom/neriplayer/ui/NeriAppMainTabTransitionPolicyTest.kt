@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.ui.navigation.MainTabDetailHandoff
 import moe.ouom.neriplayer.ui.navigation.MainTabLayerScenePhase
 import moe.ouom.neriplayer.ui.navigation.mainTabDetailContentOffsetEasing
 import moe.ouom.neriplayer.ui.navigation.resolveMainStartDestination
+import moe.ouom.neriplayer.ui.navigation.shownMainTabRoute
 import moe.ouom.neriplayer.ui.navigation.resolveMainTabBackgroundMotion
 import moe.ouom.neriplayer.ui.navigation.resolveMainTabBackgroundMotionDurationMillis
 import moe.ouom.neriplayer.ui.navigation.resolveMainTabBackgroundTransform
@@ -81,6 +82,34 @@ class NeriAppMainTabTransitionPolicyTest {
                 showHomeTab = false,
                 devModeEnabled = false
             )
+        )
+    }
+
+    @Test
+    fun `without home and explore the app starts in the library`() {
+        for (preferred in listOf(null, Destinations.Home.route, Destinations.Explore.route, Destinations.Debug.route)) {
+            assertEquals(
+                Destinations.Library.route,
+                resolveMainStartDestination(preferred, showHomeTab = false, devModeEnabled = false, showExploreTab = false)
+            )
+        }
+        assertEquals(
+            Destinations.Settings.route,
+            resolveMainStartDestination(
+                Destinations.Settings.route, showHomeTab = false, devModeEnabled = false, showExploreTab = false
+            )
+        )
+    }
+
+    @Test
+    fun `a shortcut to a hidden explore page opens the start page instead`() {
+        val explore = Destinations.Explore.route
+        val library = Destinations.Library.route
+        assertEquals(explore, shownMainTabRoute(explore, showExploreTab = true, fallback = library))
+        assertEquals(library, shownMainTabRoute(explore, showExploreTab = false, fallback = library))
+        assertEquals(
+            Destinations.Settings.route,
+            shownMainTabRoute(Destinations.Settings.route, showExploreTab = false, fallback = library)
         )
     }
 

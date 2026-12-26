@@ -3,7 +3,13 @@ package moe.ouom.neriplayer.network.weblogin
 import java.net.InetSocketAddress
 import java.net.Proxy
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -11,6 +17,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class WebProxyTransitionsTest {
     private val custom = Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("localhost", 8888))
 
@@ -44,6 +51,55 @@ class WebProxyTransitionsTest {
             assertTrue(route.awaitCurrent())
         }
         assertEquals(listOf(Proxy.NO_PROXY, custom, Proxy.NO_PROXY, null), transitions)
+    }
+
+    @Test
+    fun `the route counts as used only once a page has asked for it`() = runTest {
+        val route = WebProxyTransitions({ custom }) { true }
+        assertFalse(route.used)
+        route.awaitCurrent()
+        assertTrue(route.used)
+    }
+
+    @Test
+    fun `a provider that never answers does not hold back later pages`() = runTest {
+        var answers = false
+        var desired: Proxy? = custom
+        val transitions = mutableListOf<Proxy?>()
+        val route = WebProxyTransitions({ desired }) {
+            transitions.add(it)
+            if (!answers) awaitCancellation()
+            true
+        }
+        assertFalse(route.awaitCurrent { true })
+        assertEquals(WEB_PROXY_INSTALL_TIMEOUT_MS, currentTime)
+
+        // 那一次可能晚些时候才生效，换回原来的路线也要再装一遍
+        desired = null
+        answers = true
+        assertTrue(route.awaitCurrent())
+        assertTrue(route.awaitCurrent())
+        assertEquals(listOf(custom, null), transitions)
+    }
+
+    @Test
+    fun `a page closed while the proxy is being installed leaves the route to be set again`() = runTest {
+        var answers = false
+        var desired: Proxy? = custom
+        val transitions = mutableListOf<Proxy?>()
+        val route = WebProxyTransitions({ desired }) {
+            transitions.add(it)
+            if (!answers) awaitCancellation()
+            false
+        }
+        val closed = launch { route.awaitCurrent() }
+        runCurrent()
+        closed.cancelAndJoin()
+
+        desired = Proxy.NO_PROXY
+        answers = true
+        assertFalse("the earlier proxy may still arrive", route.awaitCurrent { true })
+        assertEquals(listOf(custom, Proxy.NO_PROXY), transitions)
     }
 
     @Test
