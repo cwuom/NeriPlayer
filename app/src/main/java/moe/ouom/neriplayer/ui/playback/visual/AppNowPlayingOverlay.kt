@@ -154,8 +154,8 @@ internal class NowPlayingPreparation(
 private const val NOW_PLAYING_PREPARE_DELAY_MS = 900L
 
 // 平板的整页很高，起步要快、收尾要慢，手指一松就看得到它在走
-private const val TabletOpenMillis = 380
-private const val TabletCloseMillis = 280
+private const val TabletOpenMillis = 350
+private const val TabletCloseMillis = 250
 
 /**
  * 手机和平板的播放页用不同的外壳做开关动画。换外壳会重建整个播放页，打开的面板和正在编辑的内容都会丢，
