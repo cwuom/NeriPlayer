@@ -108,7 +108,7 @@ struct ModPartView: View {
         } else {
             let side = ModCoverCard.width(part.shape), items = part.items, rows = max(1, Int(part.rows))
             // 写了几行时上下叠着排
-            Rail(stride(from: 0, to: items.count, by: rows), id: \.self, isUneven: true) { start in
+            Rail(stride(from: 0, to: items.count, by: rows), id: \.self, words: { items[$0..<min($0 + rows, items.count)].reduce(0) { $0 + cardWords($1.title, $1.count > 0 ? "1" : $1.detail) } }) { start in
                 VStack(spacing: 14) { ForEach(items[start..<min(start + rows, items.count)], id: \.key) { card($0, part.shape, side) } }
             } tail: {
                 if part.more != .none { footer(part.key, part.more, after: part.items.count).frame(width: side, height: side / ModCoverCard.ratio(part.shape)) }

@@ -1,5 +1,6 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 import Testing
 @testable import NeriPlayer
 
@@ -28,6 +29,17 @@ struct LayoutTests {
         #expect(layout.page(at: -80, of: 5) == 0)
         let short = ColumnLayout(room: 335, least: 150, spacing: 10, count: 1)
         #expect(short.visible == 1 && short.pages(1) == 1 && short.width == 335)
+    }
+
+    /// 横着的一排按最高的那张占地方，排在很后面的也算；还没有卡片时留给载入和重试的那一格
+    @MainActor @Test func railsLeaveRoomForTheirTallestCard() {
+        func height(_ view: some View) -> CGFloat { UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 375, height: 10_000)).height }
+        let cards = Array(0..<40)
+        #expect(height(Rail(cards, id: \.self, words: { $0 == 33 ? 9 : 1 }) { Color.red.frame(width: 100, height: $0 == 33 ? 180 : 150) }) == 180)
+        #expect(height(Rail(cards, id: \.self) { _ in Color.red.frame(width: 100, height: 150) }) == 150)
+        #expect(height(Rail([Int](), id: \.self) { _ in Color.red } tail: { Color.blue.frame(width: 120, height: 72) }) == 72)
+        #expect(cardWords("短", "有说明") > cardWords("没有说明的名字再长也没有它高"))
+        #expect(cardWords("四个汉字") == cardWords("abcdefgh"))
     }
 
     @Test func fewTilesStayOnOneRowWhenTheyFit() {

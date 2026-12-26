@@ -116,10 +116,10 @@ struct ShelfSection: View {
         switch id.look {
         case .songs: SongPages(songs: shelf.songs, most: 28, isNumbered: true)
         case .charts: Rail(shelf.collections, id: \.key, spacing: 12) { ChartCard(chart: $0, zoom: zoom) }
-        case .artists: Rail(shelf.collections, id: \.key, spacing: 16, isUneven: true) { CollectionCard(collection: $0, size: 88, zoom: zoom) }
+        case .artists: Rail(shelf.collections, id: \.key, spacing: 16, words: \.words) { CollectionCard(collection: $0, size: 88, zoom: zoom) }
         case .featured: FeaturedPages(collections: shelf.collections, zoom: zoom)
         case .playlists: Rail(shelf.collections, id: \.key, spacing: 12) { FeaturedCard(collection: $0, zoom: zoom).frame(width: 150) }
-        case .cards: Rail(shelf.collections, id: \.key, isUneven: true) { CollectionCard(collection: $0, size: 148, zoom: zoom) }
+        case .cards: Rail(shelf.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 148, zoom: zoom) }
         }
     }
 }

@@ -21,9 +21,11 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 class NeteasePodcastsTest {
     private val asked = mutableListOf<String>()
     private val answers = ArrayDeque<String>()
+    private var onAsked: suspend () -> Unit = {}
     private val transport = NeteaseTransport(object : HttpTransport {
         override suspend fun execute(request: HttpRequest): HttpResponse {
             asked += request.url.substringAfter("music.163.com").substringBefore('?') + " " + request.body?.decodeToString().orEmpty()
+            onAsked()
             return HttpResponse(200, emptyMap(), emptyMap(), answers.removeFirst().encodeToByteArray(), request.url)
         }
     })
@@ -71,6 +73,17 @@ class NeteasePodcastsTest {
         answers += """{"code":200,"hasMore":false,"djRadios":[{"id":8,"name":"乙"},{"id":9,"name":"丙"}]}"""
         assertEquals(listOf("甲", "乙", "丙"), podcasts.subscriptions().map { it.title })
         assertEquals(2, asked.size)
+    }
+
+    @Test
+    fun subscriptionsAreNeverMixedFromTwoAccounts() = runTest {
+        transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
+        val before = transport.pin()
+        answers += """{"code":200,"hasMore":true,"djRadios":[{"id":7,"name":"甲"}]}"""
+        onAsked = { transport.setCookies(mapOf("MUSIC_U" to "b", "__csrf" to "y")) }
+        val error = assertFailsWith<NeriException> { podcasts.subscriptions(before) }
+        assertEquals(ErrorKind.LOGIN_REQUIRED, error.kind)
+        assertEquals(1, asked.size)
     }
 
     @Test

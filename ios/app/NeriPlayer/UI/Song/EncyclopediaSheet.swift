@@ -79,7 +79,7 @@ struct EncyclopediaSheet: View {
         if !value.relatedPlaylists.isEmpty {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle("收录它的歌单")
-                Rail(value.relatedPlaylists, id: \.key, isUneven: true) { playlist in
+                Rail(value.relatedPlaylists, id: \.key, words: { cardWords($0.title) }) { playlist in
                     Button { open(playlist) } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             CoverImage(reference: playlist.coverUrl, size: 130, cornerRadius: 12, symbol: playlist.symbol)

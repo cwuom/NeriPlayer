@@ -59,12 +59,12 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
         )
     }
 
-    /** 当前账号订阅的，新订阅的在前面 */
-    suspend fun subscriptions(): List<CollectionRef> {
+    /** 当前账号订阅的，新订阅的在前面。[pinned] 之后换过账号时直接失败，免得把两个人的拼在一起 */
+    suspend fun subscriptions(pinned: Any? = null): List<CollectionRef> {
         val found = LinkedHashMap<String, CollectionRef>()
         var offset = 0
         repeat(MAX_SUBSCRIPTION_PAGES) {
-            val root = transport.weapi("/djradio/get/subed") {
+            val root = transport.weapi("/djradio/get/subed", pinned) {
                 put("limit", SUBSCRIPTION_PAGE.toString())
                 put("offset", offset.toString())
                 put("total", "true")

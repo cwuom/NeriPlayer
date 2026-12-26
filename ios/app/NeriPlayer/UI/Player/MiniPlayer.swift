@@ -62,8 +62,6 @@ struct MiniPlayer: View {
         }
         .padding(.leading, 10)
         .padding(.trailing, 8)
-        // 系统给的这一条高度固定，和标签栏的字一样不再跟着放大
-        .dynamicTypeSize(...DynamicTypeSize.xLarge)
         .animation(Motion.gentle, value: player.song?.key)
         .disabled(!player.hasSong)
     }
@@ -86,7 +84,10 @@ struct MiniPlayer: View {
 struct AccessoryMiniPlayer: View {
     @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
-    var body: some View { MiniPlayer(isCompact: placement == .inline) }
+    var body: some View {
+        // 系统给的这一条高度固定，和标签栏的字一样不再跟着放大
+        MiniPlayer(isCompact: placement == .inline).dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
 }
 
 /// 播放与暂停图标，缓冲时在原位换成转圈

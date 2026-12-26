@@ -856,14 +856,15 @@ class MusicCore internal constructor(
     /** 网易云账号订阅的播客，没登录时为空 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun subscribedPodcasts(): List<CollectionRef> = guarded {
-        if (accounts.value.netease == null) emptyList() else withContext(Dispatchers.Default) { podcasts.subscriptions() }
+        val login = neteaseLogin.value ?: return@guarded emptyList()
+        withContext(Dispatchers.Default) { podcasts.subscriptions(login.session) }
     }
 
-    /** 直接改网易云账号里的订阅。没登录或者等的时候换了账号会报错 */
+    /** 直接改 [userId] 这个网易云账号里的订阅，界面上显示的就是它的。没登录或者已经换了账号会报错 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun setPodcastSubscribed(ref: CollectionRef, isOn: Boolean) = guarded {
-        val account = neteaseTransport.pin() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to netease")
-        withContext(Dispatchers.Default) { podcasts.setSubscribed(ref.id, isOn, account) }
+    suspend fun setPodcastSubscribed(ref: CollectionRef, isOn: Boolean, userId: String) = guarded {
+        val login = neteaseLogin.value?.takeIf { it.userId.toString() == userId } ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to this netease account")
+        withContext(Dispatchers.Default) { podcasts.setSubscribed(ref.id, isOn, login.session) }
     }
 
     /** 网易云或 YouTube Music 上关注的歌手 */

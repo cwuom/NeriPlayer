@@ -267,7 +267,7 @@ private struct NeteaseShelf: View {
                     )
                 }
                 let section = section
-                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)", zoom: zoom) { core in
+                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcastEdits : 0)", zoom: zoom) { core in
                     switch section {
                     case .playlists: try await core.remotePlaylists(platform: .netease, serverId: nil)
                     case .albums: try await core.remoteAlbums(platform: .netease)
@@ -510,6 +510,8 @@ struct RemoteRows: View {
             guard loaded != key else { return }
             do {
                 let list = try await load(app.core)
+                // 取的时候换了账号
+                guard !Task.isCancelled else { return }
                 loaded = key
                 withAnimation(Motion.gentle) { state = .ready(list) }
             } catch {

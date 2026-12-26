@@ -46,36 +46,60 @@ struct Rail<Item, ID: Hashable, Card: View, Tail: View>: View {
     private let items: [Item]
     private let id: KeyPath<Item, ID>
     private let spacing: CGFloat
-    /// 名字有的一行有的两行，卡片高矮不一样
-    private let isUneven: Bool
+    /// 名字有的一行有的两行，卡片高矮不一样时给出每张的字数，字越多的越高
+    private let words: ((Item) -> Int)?
     private let card: (Item) -> Card
     private let tail: Tail
     @Environment(\.pageInset) private var inset
 
     init(
-        _ items: some Sequence<Item>, id: KeyPath<Item, ID>, spacing: CGFloat = 14, isUneven: Bool = false,
+        _ items: some Sequence<Item>, id: KeyPath<Item, ID>, spacing: CGFloat = 14, words: ((Item) -> Int)? = nil,
         @ViewBuilder card: @escaping (Item) -> Card, @ViewBuilder tail: () -> Tail = { EmptyView() }
     ) {
-        (self.items, self.id, self.spacing, self.isUneven) = (Array(items), id, spacing, isUneven)
+        (self.items, self.id, self.spacing, self.words) = (Array(items), id, spacing, words)
         (self.card, self.tail) = (card, tail())
     }
 
     var body: some View {
-        // 横向的懒加载列表放在竖着的懒加载列表里，第一次排版时常常报零高度，整排都看不见，之后又把下面的内容顶开。先按卡片的真实高度占好地方
-        ZStack { ForEach(items.prefix(isUneven ? 12 : 1), id: id, content: card) }.measuring().frame(maxWidth: .infinity).overlay {
-            ScrollView(.horizontal) {
-                LazyHStack(alignment: .top, spacing: spacing) {
-                    ForEach(items, id: id, content: card)
-                    tail
+        if items.isEmpty {
+            // 还没有卡片可以量，只有载入或重试那一格，照它自己的高度来
+            ScrollView(.horizontal) { HStack { tail } }.modifier(RailScroll(inset: inset))
+        } else {
+            // 横向的懒加载列表放在竖着的懒加载列表里，第一次排版时常常报零高度，整排都看不见，之后又把下面的内容顶开。先按卡片的真实高度占好地方
+            ZStack { ForEach(tallest, id: id, content: card) }.measuring().frame(maxWidth: .infinity).overlay {
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: spacing) {
+                        ForEach(items, id: id, content: card)
+                        tail
+                    }
+                    .scrollTargetLayout()
                 }
-                .scrollTargetLayout()
+                .scrollTargetBehavior(.viewAligned)
+                .modifier(RailScroll(inset: inset))
             }
-            .scrollTargetBehavior(.viewAligned)
-            .contentMargins(.horizontal, inset, for: .scrollContent)
-            .scrollIndicators(.hidden)
-            .scrollClipDisabled()
         }
     }
+
+    /// 整排都量太费，只量字最多的几张
+    private var tallest: [Item] {
+        guard let words else { return Array(items.prefix(1)) }
+        guard items.count > 8 else { return items }
+        return items.map { (item: $0, words: words($0)) }.sorted { $0.words > $1.words }.prefix(8).map(\.item)
+    }
+}
+
+private struct RailScroll: ViewModifier {
+    let inset: CGFloat
+
+    func body(content: Content) -> some View {
+        content.contentMargins(.horizontal, inset, for: .scrollContent).scrollIndicators(.hidden).scrollClipDisabled()
+    }
+}
+
+/// 估一张卡片的字有多少，给 `Rail` 挑最高的用。多一行说明的总比名字长一点的高
+func cardWords(_ title: String, _ detail: String = "") -> Int {
+    // 汉字和假名大约有两个字母宽
+    title.unicodeScalars.reduce(detail.isEmpty ? 0 : 1_000) { $0 + ($1.value < 0x1100 ? 1 : 2) }
 }
 
 /// 歌单、专辑、歌手的卡片
@@ -138,6 +162,8 @@ struct CollectionMenu: View {
 }
 
 extension CollectionRef {
+    var words: Int { cardWords(title, caption) }
+
     /// 名字下面的一行。哔哩哔哩的榜单只给了期数
     var caption: String {
         guard platform == .bilibili, kind == .chart, let issue = Int(subtitle) else { return subtitle }
@@ -188,7 +214,8 @@ struct ShelfPlaceholder: View {
             switch look {
             case .songs: VStack(spacing: 12) { SkeletonRows(count: 4) }
             case .charts: row(spacing: 12) { block(18).frame(width: 296, height: 118) }
-            case .playlists, .featured: row(spacing: 12) { block(16).frame(width: 150, height: 204) }
+            case .playlists: row(spacing: 12) { block(16).frame(width: 150, height: 204) }
+            case .featured: row(spacing: 12) { VStack(spacing: 12) { ForEach(0..<2, id: \.self) { _ in block(16).frame(width: 150, height: 204) } } }
             case .artists: row(spacing: 16) { VStack(spacing: 9) { Circle().fill(.fill.tertiary).frame(width: 88, height: 88); line(56) } }
             case .cards: row(spacing: 14) { VStack(alignment: .leading, spacing: 9) { block(12).frame(width: 148, height: 148); line(110) } }
             }

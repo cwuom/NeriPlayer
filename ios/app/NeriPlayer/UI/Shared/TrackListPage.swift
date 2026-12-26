@@ -423,8 +423,9 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             Menu {
                 Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext(songs) }
                 Button("加到播放列表末尾", systemImage: "text.append") { app.enqueue(songs) }
-                Button("全部添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
-                Button("全部下载", systemImage: "arrow.down.circle") { app.download(songs) }
+                // 后面还有没载入的，说清楚只算已经载入的这些
+                Button(more == nil ? "全部添加到歌单…" : "添加已载入的 \(songs.count) 首到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
+                Button(more == nil ? "全部下载" : "下载已载入的 \(songs.count) 首", systemImage: "arrow.down.circle") { app.download(songs) }
                 actions
                 if app.mods.hasMenu { ModMenuSection(about: place?.about) }
             } label: { CircleGlyph(symbol: "ellipsis") }

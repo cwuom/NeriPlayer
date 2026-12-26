@@ -89,6 +89,8 @@ final class AppModel {
     @ObservationIgnored private var knownFavorites: Set<String>?
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
+    /// 订阅或退订过几次播客，媒体库里的那一栏跟着重取
+    var podcastEdits = 0
     private(set) var isOnCellular = false
     /// 断网要稳定一会儿才算，切换网络时不闪一下
     private(set) var isOffline = false

@@ -140,12 +140,15 @@ struct OwnHome: View {
         case .shelf(.dailySongs): true
         // 没取到的几排合成一条提示，放在第一个没取到的位置上
         case .shelf(let id) where model.failure(id) != nil: id == firstFailed
-        case .shelf(let id): id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube)
+        case .shelf(let id): isOpen(id)
         }
     }
 
+    /// 登录了、也没有关掉的平台
+    private func isOpen(_ id: ShelfId) -> Bool { id.isAvailable(app.accounts) && (id != .youtubePicks || app.settings.content.usesYouTube) }
+
     private var firstFailed: ShelfId? {
-        blocks.lazy.compactMap { if case .shelf(let id) = $0, id != .dailySongs, id.isAvailable(app.accounts) { id } else { nil } }.first { model.failure($0) != nil }
+        blocks.lazy.compactMap { if case .shelf(let id) = $0, id != .dailySongs, isOpen(id) { id } else { nil } }.first { model.failure($0) != nil }
     }
 
     private func loadMine() async {

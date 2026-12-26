@@ -89,7 +89,8 @@ struct CollectionPage: View {
         let own = (detail.value?.ref.coverUrl ?? ref.coverUrl).flatMap { URL(string: $0)?.lastPathComponent }
         return results.songs.count { $0.coverUrl.flatMap { URL(string: $0)?.lastPathComponent } != own } * 2 > results.songs.count
     }
-    private var owner: String? { ref.modSource.flatMap(app.mods.source)?.owner }
+    /// 播客有没有订阅也跟着账号走
+    private var owner: String? { isPodcast ? app.accounts.netease?.userId ?? "" : ref.modSource.flatMap(app.mods.source)?.owner }
     private var canRemove: Bool {
         guard (detail.value?.ref ?? ref).isEditable else { return false }
         return ref.platform == .subsonic || ref.modSource.flatMap(app.mods.source)?.canRemove == true
@@ -126,12 +127,17 @@ struct CollectionPage: View {
 
     /// 先按下去再等网易云点头，没成就退回来
     private func subscribe(_ shown: CollectionRef, _ isOn: Bool) {
+        guard let account = app.accounts.netease?.userId else { return }
         subscribed = isOn
         isSubscribing = true
         app.perform {
             defer { isSubscribing = false }
-            do { try await app.core.setPodcastSubscribed(ref: shown, isOn: isOn) } catch {
-                subscribed = !isOn
+            do {
+                try await app.core.setPodcastSubscribed(ref: shown, isOn: isOn, userId: account)
+                app.podcastEdits += 1
+            } catch {
+                // 等的时候换了账号，这一页已经是另一个人的了
+                if loadedOwner == account { subscribed = !isOn }
                 throw error
             }
         }
@@ -150,7 +156,7 @@ struct CollectionPage: View {
     private func load() async {
         // 换了账号，编号一样也可能是另一个歌单。来源还没读出来时不算
         if let owner {
-            if let loadedOwner, loadedOwner != owner { (detail, results) = (.loading, PagedResults()) }
+            if let loadedOwner, loadedOwner != owner { (detail, results, subscribed) = (.loading, PagedResults(), nil) }
             loadedOwner = owner
         }
         if detail.value == nil {
@@ -202,7 +208,7 @@ struct DetailShelf: View {
             VStack(alignment: .leading, spacing: 12) {
                 SectionTitle(title) { if let more = section.more { Button("全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
                 if !fillsPage, !section.collections.isEmpty {
-                    Rail(section.collections, id: \.key, isUneven: true) { CollectionCard(collection: $0, size: 132, zoom: zoom) }
+                    Rail(section.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 132, zoom: zoom) }
                 }
                 if !section.songs.isEmpty { SongPages(songs: section.songs) }
             }
