@@ -15,6 +15,9 @@ internal const val KARAOKE_RELEASE_BASE_URL =
     "https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/"
 internal const val KARAOKE_MANIFEST_NAME = "nvs-manifest.json"
 
+/** 经第三方代理取到的清单必须和它一致，其余文件再由清单核对；换 release 或改清单时要一起更新 */
+internal const val KARAOKE_MANIFEST_SHA256 = "d0d28a6b363f8a6c427d6d82be1880904cb247976f168808161469f03c174079"
+
 private const val MAX_MANIFEST_BYTES = 512L * 1024
 private const val STORAGE_MARGIN_BYTES = 32L * 1024 * 1024
 
@@ -31,7 +34,8 @@ internal class KaraokeInstaller(
     private val downloader: KaraokeDownloader,
     private val abi: String?,
     private val npuArchitecture: String? = null,
-    private val baseUrl: String = KARAOKE_RELEASE_BASE_URL
+    private val baseUrl: String = KARAOKE_RELEASE_BASE_URL,
+    private val manifestSha256: String = KARAOKE_MANIFEST_SHA256
 ) {
     fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
 
@@ -39,7 +43,7 @@ internal class KaraokeInstaller(
 
     /** @throws KaraokeInstallException 取不到或看不懂清单 */
     suspend fun refreshManifest(): KaraokeManifest {
-        val fetched = parseOrThrow(downloader.fetchText(baseUrl + KARAOKE_MANIFEST_NAME))
+        val fetched = parseOrThrow(downloader.fetchText(baseUrl + KARAOKE_MANIFEST_NAME, manifestSha256))
         return withContext(Dispatchers.IO) {
             try {
                 storeManifest(fetched)

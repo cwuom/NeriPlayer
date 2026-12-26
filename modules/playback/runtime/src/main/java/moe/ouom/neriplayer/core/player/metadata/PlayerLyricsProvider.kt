@@ -72,6 +72,8 @@ import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.parsePlaybackLyricTimeline
 import moe.ouom.neriplayer.lyrics.parser.alignSubtitleLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
+import moe.ouom.neriplayer.lyrics.parser.isPlainPhonetic
+import moe.ouom.neriplayer.lyrics.parser.timePlainPhonetic
 import moe.ouom.neriplayer.lyrics.parser.resolveStoredLyricText
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.local.storage.source.lyricsCacheDirectory
@@ -705,6 +707,29 @@ object PlayerLyricsProvider {
         return parseLocalLyricOverride(text, song.durationMs, "用户编辑歌词解析失败").orEmpty()
     }
 
+    /** 音译可能只有文字，这时跟着 [original] 取时间；带时间却没通过解析的返回 null，不能换个方式放行 */
+    private suspend fun parseRomanizedOverride(
+        text: String?,
+        durationMs: Long,
+        logPrefix: String,
+        original: suspend () -> List<LyricEntry>
+    ): List<LyricEntry>? {
+        val parsed = parseLocalLyricOverride(text, durationMs, logPrefix)
+        if (parsed == null || parsed.isNotEmpty() || text.isNullOrBlank()) return parsed
+        // 原文可能要联网读取，确定用得上再读
+        if (!isPlainPhonetic(text)) return emptyList()
+        return timePlainPhonetic(text, original()).takeUnless(::hasCollapsedLyricEntryTimeline).orEmpty()
+    }
+
+    internal suspend fun confirmedRomanizedLyrics(
+        song: SongItem,
+        original: suspend () -> List<LyricEntry>
+    ): List<LyricEntry>? {
+        val text = song.matchedRomanizedLyric
+        if (song.lyricSyncEdited != true || text == null) return null
+        return parseRomanizedOverride(text, song.durationMs, "用户编辑音译解析失败", original).orEmpty()
+    }
+
     private fun parseSafeLyricEntries(
         rawLyric: String,
         durationMs: Long,
@@ -999,10 +1024,11 @@ object PlayerLyricsProvider {
         editableLyricsMatcher: EditableLyricsMatcher,
         preferWordTimedLyrics: Boolean,
         defaultLyricSource: LyricSourcePreference,
-        amllLyricsEnabled: Boolean = true
+        amllLyricsEnabled: Boolean = true,
+        original: suspend () -> List<LyricEntry>
     ): List<LyricEntry> {
         return withContext(Dispatchers.IO) {
-            parseConfirmedUserLyricEntries(song, song.matchedRomanizedLyric)?.let { return@withContext it }
+            confirmedRomanizedLyrics(song, original)?.let { return@withContext it }
             tryGetPreferredLyricSourceResult(
                 song = song,
                 preference = defaultLyricSource,
@@ -1035,11 +1061,8 @@ object PlayerLyricsProvider {
                 null
             }
             localRomanizedLyric?.let { rawLyric ->
-                parseLocalLyricOverride(
-                    rawLyric = rawLyric,
-                    durationMs = song.durationMs,
-                    logPrefix = "本地音译歌词读取失败"
-                )?.let { return@withContext it }
+                parseRomanizedOverride(rawLyric, song.durationMs, "本地音译歌词读取失败", original)
+                    ?.let { return@withContext it }
             }
             val downloadedRomanizedLyric = when {
                 managedLyrics != null -> managedLyrics.romanizedLyric
@@ -1049,17 +1072,12 @@ object PlayerLyricsProvider {
                 else -> null
             }
             downloadedRomanizedLyric?.let { rawLyric ->
-                parseLocalLyricOverride(
-                    rawLyric = rawLyric,
-                    durationMs = song.durationMs,
-                    logPrefix = "本地音译歌词读取失败"
-                )?.let { return@withContext it }
+                parseRomanizedOverride(rawLyric, song.durationMs, "本地音译歌词读取失败", original)
+                    ?.let { return@withContext it }
             }
-            parseLocalLyricOverride(
-                rawLyric = resolveStoredLyricText(song.matchedRomanizedLyric, song.originalRomanizedLyric),
-                durationMs = song.durationMs,
-                logPrefix = "已存音译歌词读取失败"
-            )?.let { return@withContext it }
+            val storedRomanizedLyric = resolveStoredLyricText(song.matchedRomanizedLyric, song.originalRomanizedLyric)
+            parseRomanizedOverride(storedRomanizedLyric, song.durationMs, "已存音译歌词读取失败", original)
+                ?.let { return@withContext it }
             if (song.isExternalCatalogSong()) return@withContext resolveServerRomanizedLyrics(song, application, preferWordTimedLyrics, editableLyricsMatcher, neteaseClient, neteaseLyricsCache)
             if (!shouldLoadRemoteLyrics(song)) {
                 return@withContext emptyList()

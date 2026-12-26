@@ -21,7 +21,9 @@ data class LanSharedLyricLine(
     val startTimeMs: Long,
     val endTimeMs: Long,
     val words: List<LanSharedWordTiming>? = null,
-    val translation: String? = null
+    val translation: String? = null,
+    /** 和 LyricEntry 里的意思一样；旧版本不认识这个字段，会当成没有 */
+    val borrowsTime: Boolean = false
 )
 
 @Serializable

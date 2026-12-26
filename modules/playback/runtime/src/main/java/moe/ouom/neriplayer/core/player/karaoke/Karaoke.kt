@@ -7,6 +7,7 @@ import androidx.media3.common.util.UnstableApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.assets.BackgroundDownload
 import moe.ouom.neriplayer.core.player.assets.ModelDownload
@@ -24,6 +25,7 @@ import moe.ouom.neriplayer.core.player.karaoke.device.readKaraokeDeviceProfile
 import moe.ouom.neriplayer.core.player.karaoke.engine.VocalResultCache
 import moe.ouom.neriplayer.core.player.prefetch.isOnUnmeteredNetwork
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.update.gitHubProxyPreferenceFlow
 import java.io.File
 
 private const val STORAGE_DIRECTORY = "karaoke"
@@ -70,7 +72,9 @@ object Karaoke {
         )
         val installer = KaraokeInstaller(
             store = KaraokeAssetStore(storage),
-            downloader = KaraokeDownloader(repositories.sharedOkHttpClient) { background.permitted },
+            downloader = KaraokeDownloader(
+                repositories.sharedOkHttpClient, repositories.settingsRepo.gitHubProxyPreferenceFlow.map { it.proxies }
+            ) { background.permitted },
             abi = profile.abi,
             npuArchitecture = KaraokeNpuCatalog.architectureFor(profile)
         )

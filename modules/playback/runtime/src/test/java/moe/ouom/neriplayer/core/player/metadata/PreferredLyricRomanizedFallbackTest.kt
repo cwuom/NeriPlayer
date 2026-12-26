@@ -396,7 +396,7 @@ class PreferredLyricRomanizedFallbackTest {
 
         suspend fun romanized(song: SongItem) = PlayerLyricsProvider.getRomanizedLyrics(
             song, Application(), netease, cache, matcher, true, preference
-        )
+        ) { emptyList() }
 
         suspend fun romanizedWithDownloads(song: SongItem): List<LyricEntry> {
             val previous = PlayerDependencies.replaceForTest(null)

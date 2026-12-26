@@ -31,7 +31,10 @@ class AppUpdateSettingsWiringTest {
         assertEquals(SettingsPage.About, SettingsPage.AppUpdate.backTargetPage())
         assertEquals(AutoSettingsSchema.appUpdate.metadata.titleRes, SettingsPage.AppUpdate.titleRes)
         assertEquals(SettingsPage.AppUpdate, settingsPageForSection(AutoSettingsSections.appUpdate))
-        listOf("app_update_check_enabled", "app_update_channel", "app_update_delta_enabled").forEach { key ->
+        listOf(
+            "app_update_check_enabled", "app_update_channel", "app_update_delta_enabled",
+            "app_update_github_proxy_enabled", "app_update_github_proxy_address"
+        ).forEach { key ->
             assertEquals(SettingsPage.AppUpdate, AutoSettingsMetadata.requireSetting(key).settingsPage())
         }
         assertEquals(2, settingsSearchScrollAnchor(SettingsPage.AppUpdate, "setting:app_update_channel").itemIndex)
@@ -42,6 +45,8 @@ class AppUpdateSettingsWiringTest {
     fun `update checks stay off and release stays the default channel`() {
         assertFalse(AutoSettingsSchema.appUpdate.updateCheckEnabled.defaultValue)
         assertTrue(AutoSettingsSchema.appUpdate.deltaUpdateEnabled.defaultValue)
+        assertFalse(AutoSettingsSchema.appUpdate.gitHubProxyEnabled.defaultValue)
+        assertEquals("", AutoSettingsSchema.appUpdate.gitHubProxyAddress.defaultValue)
         assertEquals(
             AppUpdateChannel.Release,
             AppUpdateChannel.fromStorage(AutoSettingsSchema.appUpdate.updateChannel.defaultValue)

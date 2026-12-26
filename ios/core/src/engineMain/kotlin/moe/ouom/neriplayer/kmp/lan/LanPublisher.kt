@@ -170,4 +170,4 @@ internal fun Lyrics.toShared(names: LanSharedPresentation): LanSharedPresentatio
 internal fun LanSharedPresentation.toLyrics(): Lyrics? =
     if (lyrics.isEmpty()) null else LyricsAssembler.assemble(lyrics.map { it.toEntry() }, translations.map { it.toEntry() }, romanized.map { it.toEntry() }).copy(offsetMs = lyricOffsetMs, source = LyricSource.ROOM)
 
-private fun LanSharedLyricLine.toEntry() = LyricEntry(text, startTimeMs, endTimeMs, words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, translation)
+private fun LanSharedLyricLine.toEntry() = LyricEntry(text, startTimeMs, endTimeMs, words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, translation, borrowsTime)

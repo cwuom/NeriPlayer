@@ -72,6 +72,19 @@ class LocalPlaylistRoomStoreIncrementalWriteTest {
     }
 
     @Test
+    fun `a long playlist is read page by page and keeps its order`() = runTest {
+        // 身份键的顺序和歌单顺序相反，分页按身份键走，结果仍要按歌单顺序排
+        val road = LocalPlaylist(id = 1, name = "Road", songs = (250L downTo 1L).map { song(it, "S$it") }.toMutableList(), modifiedAt = 10)
+        store.replacePlaylists(listOf(road))
+        dao.memberPages.clear()
+
+        val loaded = store.readPlaylists()
+
+        assertEquals(listOf(road), loaded)
+        assertEquals(listOf(100, 100, 50), dao.memberPages)
+    }
+
+    @Test
     fun `startup shares repeated lyrics and reads track rows only for members it cannot decode`() = runTest {
         val lyric = "歌词".repeat(64)
         fun lyricSong(id: Long) = song(id, "S$id").copy(matchedLyric = String(lyric.toCharArray()), originalLyric = String(lyric.toCharArray()))
@@ -191,6 +204,7 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
     val trackWrites = mutableListOf<List<String>>()
     val memberWrites = mutableListOf<Int>()
     val trackReads = mutableListOf<List<String>>()
+    val memberPages = mutableListOf<Int>()
 
     override fun observePlaylistSummaries(): Flow<List<LocalPlaylistSummaryProjection>> =
         throw UnsupportedOperationException("Summaries are not part of the store contract under test")
@@ -206,6 +220,11 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
 
     override suspend fun getMembersForPlaylist(playlistId: Long) =
         members.values.filter { it.playlistId == playlistId }.sortedWith(compareBy({ it.displayPosition }, { it.identityKey }))
+
+    override suspend fun getMemberPage(playlistId: Long, afterIdentityKey: String, limit: Int): List<PlaylistMemberEntity> {
+        val rows = members.values.filter { it.playlistId == playlistId && it.identityKey > afterIdentityKey }
+        return rows.sortedBy { it.identityKey }.take(limit).also { memberPages.add(it.size) }
+    }
 
     override suspend fun getMemberTokens() = tokens.values.sortedWith(
         compareBy({ it.playlistId }, { it.identityKey }, { it.tokenIndex }, { it.deviceId }, { it.counter })
