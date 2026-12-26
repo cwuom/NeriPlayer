@@ -3,8 +3,11 @@ package moe.ouom.neriplayer.ui.bigscreen.component
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -45,6 +48,7 @@ class BigPanelFocusTest {
 
     private val panels = BigPanelState()
     private var covered by mutableStateOf(false)
+    private var touched by mutableStateOf(false)
     private lateinit var inputMode: InputModeManager
     private lateinit var focus: FocusManager
 
@@ -53,25 +57,27 @@ class BigPanelFocusTest {
 
     private fun showPage() {
         rule.setContent {
-            inputMode = LocalInputModeManager.current
+            val system = LocalInputModeManager.current
+            inputMode = system
             focus = LocalFocusManager.current
-            BigFocusLayer(covered) {
-                BigPanelHost(panels) {
-                    Row {
-                        BigButton("Rail", {}, modifier = Modifier.testTag("rail"))
-                        BigSurface(
-                            onClick = {},
-                            shape = BigPanelShape,
-                            onLongClick = { panels.show("Song") { BigButton("Play", {}, modifier = Modifier.testTag("play")) } },
-                            modifier = Modifier.testTag("song")
-                        ) { }
-                    }
-                }
+            CompositionLocalProvider(LocalInputModeManager provides remember(system) { TouchableInput(system) { touched } }) {
+                BigFocusLayer(covered) { BigPanelHost(panels) { Songs() } }
             }
         }
         rule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
         rule.onNodeWithTag("song").requestFocus()
         rule.onNodeWithTag("song").assertIsFocused()
+    }
+
+    @Composable
+    private fun Songs() = Row {
+        BigButton("Rail", {}, modifier = Modifier.testTag("rail"))
+        BigSurface(
+            onClick = {},
+            shape = BigPanelShape,
+            onLongClick = { panels.show("Song") { BigButton("Play", {}, modifier = Modifier.testTag("play")) } },
+            modifier = Modifier.testTag("song")
+        ) { }
     }
 
     @Test
@@ -103,14 +109,14 @@ class BigPanelFocusTest {
     fun theRemoteTakesOverAPanelOpenedByTouch() {
         showPage()
         rule.runOnIdle {
-            InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+            touched = true
             focus.clearFocus()
             panels.show("Song") { BigButton("Play", {}, modifier = Modifier.testTag("play")) }
         }
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(20_000)
         rule.onNodeWithTag("play").assertIsNotFocused()
-        rule.runOnIdle { inputMode.requestInputMode(InputMode.Keyboard) }
+        rule.runOnIdle { touched = false }
         rule.waitForIdle()
         rule.onNodeWithTag("play").assertIsFocused()
     }
@@ -158,4 +164,11 @@ class BigPanelFocusTest {
         assertEquals(emptyList<String>(), pressed)
         rule.onNodeWithTag("play").assertDoesNotExist()
     }
+}
+
+/** 测试环境切不进系统的触摸模式，由 [touched] 代替 */
+private class TouchableInput(private val system: InputModeManager, private val touched: () -> Boolean) : InputModeManager {
+    override val inputMode: InputMode get() = if (touched()) InputMode.Touch else system.inputMode
+
+    override fun requestInputMode(inputMode: InputMode): Boolean = system.requestInputMode(inputMode)
 }
