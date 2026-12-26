@@ -5,6 +5,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -101,6 +102,26 @@ class FfmpegPreferredMediaCodecSelectorTest {
         for (codecs in listOf(null, "mp4a.40.2", "mp4a.40.5", "mp4a.40.29")) {
             assertSame(codecs, selector, selector.forFormat(aac(codecs)))
         }
+    }
+
+    @Test
+    fun `formats the audio chip can play stay with the platform`() {
+        val selector = FfmpegPreferredMediaCodecSelector(MediaCodecSelector.DEFAULT, emptySet())
+        val mp3 = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_MPEG).build()
+
+        assertSame(MediaCodecSelector.DEFAULT, selector.forFormat(mp3) { it === mp3 })
+        assertSame(selector, selector.forFormat(mp3) { false })
+    }
+
+    @Test
+    fun `only common lossy formats can move to the app`() {
+        fun format(mime: String, codecs: String? = null) =
+            Format.Builder().setSampleMimeType(mime).setCodecs(codecs).build()
+
+        val lossy = listOf(MimeTypes.AUDIO_AAC, MimeTypes.AUDIO_MPEG, MimeTypes.AUDIO_OPUS, MimeTypes.AUDIO_VORBIS)
+        assertTrue(lossy.all { format(it).canDecodeInApp() })
+        assertFalse(format(MimeTypes.AUDIO_AAC, "mp4a.40.42").canDecodeInApp())
+        assertFalse(format(MimeTypes.AUDIO_E_AC3_JOC).canDecodeInApp())
     }
 }
 

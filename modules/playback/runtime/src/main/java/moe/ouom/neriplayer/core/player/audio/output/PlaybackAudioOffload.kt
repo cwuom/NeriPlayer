@@ -76,6 +76,10 @@ internal class PlaybackAudioOffload(
     fun applyCompatiblePlayback() {
         if (!engine.isPlayerInitialized()) return
         updateAudioOffloadPreferences("compatible_playback")
+        applyDecoderChoice()
+    }
+
+    fun applyDecoderChoice() {
         (engine.player.trackSelector as? OffloadTrackSelector)?.onDecoderChoiceChanged()
     }
 
