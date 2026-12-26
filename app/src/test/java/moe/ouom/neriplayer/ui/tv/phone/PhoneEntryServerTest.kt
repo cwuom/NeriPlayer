@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.tv.phone
 
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import java.nio.ByteBuffer
@@ -82,8 +83,28 @@ class PhoneEntryServerTest {
         assertEquals(403, post(seal("""{"token":"x"}""", key = ByteArray(16))))
         assertEquals(403, post("""{"token":"x"}"""))
         assertEquals(403, post(seal("[1,2]")))
-        assertEquals(413, post("0".repeat(70_000)))
         assertEquals(404, connect("/other").responseCode)
+        assertFalse(entered.isDone)
+    }
+
+    @Test
+    fun whatIsLeftOfARefusedMessageIsNotReadAsTheNextRequest() {
+        // 没读完就断开，有的系统上来不及看到 413，只看到连接断了
+        val refused = try {
+            post("0".repeat(70_000))
+        } catch (_: IOException) {
+            413
+        }
+        assertEquals(413, refused)
+        assertEquals(404, connect("/other").responseCode)
+        assertEquals(200, post(seal("""{"token":"x"}""")))
+        assertEquals("x", entered.get(5, TimeUnit.SECONDS)["token"])
+    }
+
+    @Test
+    fun aMessageWithoutTheKeyLeavesTheFormOpen() {
+        assertEquals(403, post(seal("""{"token":"x"}""", key = ByteArray(16))))
+        assertEquals(200, connect().responseCode)
         assertFalse(entered.isDone)
     }
 }

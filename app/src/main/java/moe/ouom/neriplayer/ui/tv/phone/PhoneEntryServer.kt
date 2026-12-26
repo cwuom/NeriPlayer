@@ -78,7 +78,8 @@ internal class PhoneEntryServer(
         null
     }
 
-    private fun answer(status: Response.Status): Response = newFixedLengthResponse(status, "text/plain", "")
+    /** 拒绝时内容可能还没读完，不断开的话，剩下的会被当成下一次请求 */
+    private fun answer(status: Response.Status): Response = newFixedLengthResponse(status, "text/plain", "").apply { closeConnection(true) }
 
     /** 先让手机收到“好了”，再告诉电视，不然电视那边一收到就关掉网页，手机会以为没发成功 */
     private class Entered(private val then: () -> Unit) : Response(Status.OK, "text/plain", ByteArrayInputStream(ByteArray(0)), 0) {
