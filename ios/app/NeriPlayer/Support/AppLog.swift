@@ -1,5 +1,6 @@
 import Foundation
 import MetricKit
+import NeriCore
 import OSLog
 
 /// 应用自己的运行日志，和系统隔天送来的崩溃记录
@@ -13,6 +14,11 @@ nonisolated enum AppLog {
         let category: String
         let isError: Bool
         let text: String
+    }
+
+    /// 核心里的后台任务意外失败时只停掉那一个，写进日志，应用接着用。要在用到核心之前调用
+    static func surviveCoreErrors() {
+        UnexpectedErrorsKt.surviveUnexpectedErrors { what in app.fault("a background job failed: \(what, privacy: .public)") }
     }
 
     static let crashFolder = URL.applicationSupportDirectory.appending(path: "crashes", directoryHint: .isDirectory)

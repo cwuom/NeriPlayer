@@ -75,7 +75,7 @@ private struct DownloadNamePage: View {
     @FocusState private var isEditing: Bool
 
     private static let titles: [String: LocalizedStringKey] = [
-        "%title%": "歌名", "%artist%": "歌手", "%album%": "专辑", "%source%": "来源", "%id%": "歌曲编号", "%subAudioId%": "分 P 编号"
+        "%title%": "歌名", "%artist%": "歌手名", "%album%": "专辑名", "%source%": "来源", "%id%": "歌曲编号", "%subAudioId%": "分 P 编号"
     ]
 
     var body: some View {

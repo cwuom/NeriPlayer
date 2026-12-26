@@ -46,9 +46,13 @@ internal abstract class ModTestCase {
     protected val main: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(1)
     protected val folder = temporaryDatabasePath().removeSuffix(".db")
     protected val secrets = HashMap<String, String>()
+
+    /** 钥匙串写不进去时不报错，只是内容没变 */
+    protected var refusesSecrets = false
     protected val vault = object : CredentialVault {
         override fun read(name: String) = secrets[name]
         override fun write(name: String, value: String?) {
+            if (refusesSecrets) return
             if (value == null) secrets.remove(name) else secrets[name] = value
         }
         override fun clear() = secrets.clear()

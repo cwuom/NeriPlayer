@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
@@ -17,6 +18,11 @@ import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.SearchKind
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
+import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.httpsUrl
 import moe.ouom.neriplayer.kmp.net.parseJsonObject
 import moe.ouom.neriplayer.kmp.net.percentEncode
@@ -155,6 +161,24 @@ class PlatformParsingTest {
         assertEquals(listOf("晴天" to "周杰伦", "自己录的歌" to "我"), drive.songs.map { it.title to it.artist })
         assertEquals("netease:77", drive.songs[1].key)
         assertEquals(1, http.requests.size)
+    }
+
+    @Test
+    fun cloudDrivesAreNeverMixedFromTwoAccounts() = runTest {
+        var asked = 0
+        lateinit var transport: NeteaseTransport
+        transport = NeteaseTransport(object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                asked++
+                transport.setCookies(mapOf("MUSIC_U" to "b", "__csrf" to "y"))
+                return HttpResponse(200, emptyMap(), emptyMap(), """{"code":200,"hasMore":true,"data":[{"songId":77,"songName":"甲录的歌"}]}""".encodeToByteArray())
+            }
+        })
+        transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
+        val before = transport.pin()
+        val drive = CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "1", "云盘")
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { NeteaseLibrary(transport).cloudDrive(drive, before) }.kind)
+        assertEquals(1, asked)
     }
 
     @Test

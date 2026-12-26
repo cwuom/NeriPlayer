@@ -171,6 +171,7 @@ extension CollectionRef {
         case .cloudDrive: "icloud"
         case .creatorItems: "square.grid.2x2"
         case .genre: "guitars"
+        case .podcast: "mic"
         default: "music.note.list"
         }
     }

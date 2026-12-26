@@ -171,7 +171,7 @@ private struct ModQuestionSheet: View {
         case .unlike: Text("取消喜欢")
         case .grantRight, .turnOnOption: Text("同意")
         case .deletePlaylist, .deleteDownloads: Text("删除")
-        case .startDownloads: Text("下载")
+        case .startDownloads: Text("下载歌曲")
         default: Text("确定")
         }
     }

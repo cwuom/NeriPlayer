@@ -47,6 +47,8 @@ internal class ModHooksTest : ModPlayerCase() {
             script("order", listOf("playback.modify"), "neri.hook('queue.transform', ({ songs, index }) => songs.filter((it, at) => at !== index).reverse())"),
             "playback.modify"
         )
+        // 装好以后监听还要一会儿才接上，抢在前面放的那一次没有人听到
+        delay(300)
         play("甲", "乙", "丙", "丁", index = 1)
         until("the queue is arranged") { queue == listOf("乙", "丁", "丙", "甲") }
         assertEquals("乙", core.player.current.song?.title)
@@ -87,11 +89,14 @@ internal class ModHooksTest : ModPlayerCase() {
                 """
             ), "player.read"
         )
+        delay(300)
         play("甲", "乙", "丙")
         playing("甲")
         listen(1..5)
         withContext(main) { core.player.next() }
         playing("乙")
+        // 换得太快时中间那首会被并掉，等它说完再往下
+        until("the second song is reported") { "track 乙" in said(id) }
         listen(1..4)
         withContext(main) { core.player.onEnded(speaker.loaded.last().token) }
         playing("丙")

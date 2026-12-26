@@ -16,6 +16,8 @@ struct SearchView: View {
     @State private var history: [String] = []
     @State private var suggestions: [String] = []
     @State private var attempt = 0
+    /// 现在列着的是哪一次搜索的结果
+    @State private var found: SearchKey?
     @State private var isSelecting = false
     @State private var selection: Set<String> = []
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -29,6 +31,8 @@ struct SearchView: View {
         /// 哪台服务器，或者模组的哪个来源
         var source: String?
         var attempt: Int
+        /// YouTube 的地区、语言和要不要藏起露骨内容
+        var rules: String
     }
 
     private var platforms: [Platform] { app.searchPlatforms }
@@ -40,10 +44,13 @@ struct SearchView: View {
     }
     /// 只搜得到歌的来源没有分类
     private var ownKind: ModSourceKind? { modSource.flatMap { source in source.kinds.first { $0.id == modKind } ?? source.kinds.first } }
-    private var source: String? { platform == .mod ? modSource?.id : serverId }
+    /// 没选过服务器，或者选的那台删掉了，就用第一台
+    private var server: String? { app.accounts.servers.first { $0.id == serverId }?.id ?? app.accounts.servers.first?.id }
+    private var source: String? { platform == .mod ? modSource?.accountKey : platform == .subsonic ? server : nil }
+    private var wanted: SearchKey { SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt, rules: platform == .youtube ? app.settings.content.feedKey : "") }
     private var kinds: [SearchKind] {
         switch platform {
-        case .netease: [.songs, .playlists, .albums, .artists]
+        case .netease: [.songs, .playlists, .albums, .artists, .podcasts]
         case .youtube: [.songs, .videos, .albums, .playlists, .artists]
         case .bilibili: [.songs, .artists]
         case .subsonic: [.songs, .albums, .artists]
@@ -85,7 +92,7 @@ struct SearchView: View {
         .onChange(of: platform) { _, _ in if !kinds.contains(kind) { kind = .songs } }
         .task { history = (try? await app.core.searchHistory()) ?? [] }
         .task(id: typed) { await suggest() }
-        .task(id: SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt)) { await search() }
+        .task(id: wanted) { await search() }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
 
@@ -194,6 +201,7 @@ struct SearchView: View {
         case .videos: "视频"
         case .playlists: "歌单"
         case .albums: "专辑"
+        case .podcasts: "播客"
         case .artists: platform == .bilibili ? "UP 主" : "歌手"
         default: platform == .bilibili ? "视频" : "歌曲"
         }
@@ -252,7 +260,11 @@ struct SearchView: View {
         case .ready(let found) where found.isEmpty && found.isLoadingMore:
             SkeletonRows()
         case .ready(let found) where found.isEmpty:
-            ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
+            if let failure = found.failure {
+                FailureView(kind: failure, source: modSource?.id, retry: loadMore).listRowSeparator(.hidden)
+            } else {
+                ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
+            }
         case .ready(let found):
             ForEach(Array(found.songs.enumerated()), id: \.element.key) { index, song in
                 SongRow(song: song, isSelecting: isSelecting) { app.player.play(found.songs, at: index) }
@@ -261,7 +273,8 @@ struct SearchView: View {
                     .onAppear { if index >= found.songs.count - 6 { loadMore() } }
             }
             ForEach(Array(found.collections.enumerated()), id: \.element.key) { index, item in
-                NavigationLink(value: Route.collection(item)) {
+                // 能多选的列表里放 NavigationLink，点一下会打开两层一样的页面，要返回两次
+                Button { router.open(.collection(item)) } label: {
                     HStack(spacing: 14) {
                         CoverImage(reference: item.coverUrl, size: 58, cornerRadius: item.kind == .artist ? 29 : 8, symbol: item.symbol)
                             .zoomSource(item.key, in: zoom)
@@ -269,8 +282,12 @@ struct SearchView: View {
                             Text(item.title).lineLimit(1)
                             if !item.subtitle.isEmpty { Text(item.subtitle).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
                         }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
                     }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.pressable(0.98))
                 .selectionDisabled()
                 .listRowInsets(.init(top: 8, leading: 20, bottom: 8, trailing: 20))
                 .onAppear { if index >= found.collections.count - 6 { loadMore() } }
@@ -286,7 +303,11 @@ struct SearchView: View {
     private func submit(_ value: String) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
+        // 点联想词提交时键盘还在，会挡住半页结果，没选完的拼音过后还会顶掉搜索词
+        UIApplication.shared.hideKeyboard()
         text = trimmed
+        // 同一个词又搜一次，就是要新的结果
+        if query == trimmed { attempt += 1 }
         query = trimmed
         guard app.settings.remembersSearches, !isLink(trimmed) else { return }
         Task {
@@ -300,7 +321,11 @@ struct SearchView: View {
     }
 
     private func search() async {
-        guard !query.isEmpty else { return }
+        let wanted = wanted
+        // 从歌单里退回来时搜的还是同一个，翻过的几页都留着
+        guard found != wanted || query.isEmpty else { return }
+        found = nil
+        guard !query.isEmpty else { return results = .ready(PagedResults()) }
         results = .loading
         do {
             if isLink(query), let content = try await app.core.catalog.openLink(text: query) {
@@ -310,9 +335,10 @@ struct SearchView: View {
             guard modSource?.canSearch != false else { return results = .ready(PagedResults()) }
             let page = try await fetch(page: 0, cursor: nil)
             guard !Task.isCancelled else { return }
-            let found = PagedResults(page)
-            withAnimation(Motion.gentle) { results = .ready(found) }
-            if found.goesOn { loadMore() }
+            let first = PagedResults(page)
+            withAnimation(Motion.gentle) { results = .ready(first) }
+            found = wanted
+            if first.goesOn { loadMore() }
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }
             withAnimation(Motion.gentle) { results = .failed(error.kind) }
@@ -326,19 +352,23 @@ struct SearchView: View {
             query = ""
             router.open(.collection(page))
         } else if let song = content.song {
-            withAnimation(Motion.gentle) { results = .ready(PagedResults(SearchPage(songs: [song], collections: [], hasMore: false, cursor: nil))) }
+            withAnimation(Motion.gentle) { results = .ready(PagedResults(SearchPage(songs: [song], collections: [], hasMore: false, cursor: nil, episodes: [:]))) }
         }
     }
 
     private func loadMore() {
         guard case .ready(var value) = results, let next = value.startNext() else { return }
         results = .ready(value)
-        let asked = SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt)
+        let asked = value.list
         Task {
-            let page = try? await fetch(page: next.page, cursor: next.cursor)
-            // 等结果期间可能已经换了关键词或平台
-            guard asked == SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt), case .ready(var value) = results else { return }
-            if let page { value.append(page) } else { value.fail() }
+            let answer: Result<SearchPage, any Error>
+            do { answer = .success(try await fetch(page: next.page, cursor: next.cursor)) } catch { answer = .failure(error) }
+            // 等结果期间可能已经换了关键词或平台，或者同样的词又从头搜了一遍
+            guard case .ready(var value) = results, value.list == asked else { return }
+            switch answer {
+            case .success(let page): value.append(page)
+            case .failure(let error): value.fail(error.kind)
+            }
             results = .ready(value)
             if value.goesOn { loadMore() }
         }
@@ -346,7 +376,7 @@ struct SearchView: View {
 
     private func fetch(page: Int32, cursor: String?) async throws -> SearchPage {
         if let modSource, let ownKind { return try await app.core.catalog.searchMods(sourceId: modSource.id, kindId: ownKind.id, keyword: query, cursor: cursor) }
-        return try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: source)
+        return try await app.core.catalog.search(platform: platform, keyword: query, kind: kinds.isEmpty ? .songs : kind, page: page, cursor: cursor, serverId: platform == .mod ? modSource?.id : server)
     }
 }
 
@@ -354,6 +384,8 @@ struct Chip: View {
     let title: Text
     var art: ModArt?
     let isSelected: Bool
+    /// 没选中时的底色
+    var idle = AnyShapeStyle(.fill.tertiary)
     let action: () -> Void
     @Environment(\.onAccent) private var onAccent
 
@@ -367,7 +399,7 @@ struct Chip: View {
                 .padding(.horizontal, 15)
                 .padding(.vertical, 8)
                 .foregroundStyle(isSelected ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
-                .background { Capsule().fill(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary)) }
+                .background { Capsule().fill(isSelected ? AnyShapeStyle(.tint) : idle) }
                 .contentShape(.capsule)
         }
         .buttonStyle(.pressable(0.94))
