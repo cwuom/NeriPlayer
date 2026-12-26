@@ -97,8 +97,7 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
             view = view.copy(step = LyricSearchStep.DONE)
         } else {
             // 本机没搜完整时，没有结果不代表真的没有，不能就这样把歌词发出去
-            waitToAsk(sources.asksItself && complete, otherMatches)
-            while (!ask(online, words, key)) requests.receive()
+            askUntilAnswered(online, words, key, sources.asksItself && complete, otherMatches)
         }
         answered = question
     }
@@ -118,6 +117,17 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
             view = LyricSearchView(LyricSearchStep.READING, result.hits)
         }
         return complete
+    }
+
+    private suspend fun askUntilAnswered(
+        online: suspend (String, String) -> OnlineLyricResult,
+        words: String,
+        key: String,
+        asksItself: Boolean,
+        otherMatches: suspend () -> Boolean
+    ) {
+        waitToAsk(asksItself, otherMatches)
+        while (!ask(online, words, key)) requests.receive()
     }
 
     private suspend fun waitToAsk(asksItself: Boolean, otherMatches: suspend () -> Boolean) {

@@ -62,6 +62,15 @@ class LyricSongMatcherTest {
     }
 
     @Test
+    fun `another song with the same title does not borrow the line`() {
+        val other = LyricSongCandidate("纸船", "别人", 9L, listOf("夜里的海"))
+        val both = LyricSongMatcher(listOf(proven, other), words)
+
+        assertEquals(setOf(7L), both.neteaseIds)
+        assertFalse(both.match(song("纸船", "别人").copy(channelId = "netease", audioId = "9"))!!.sameSong)
+    }
+
+    @Test
     fun `an imported file can bring its own platform id`() {
         assertTrue(matcher.match(song("01", ""), neteaseId = 7L)!!.sameSong)
     }

@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
 import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
@@ -181,6 +182,14 @@ class LibraryLyricSearchItemsTest {
             assertEquals(listOf("纸船" to "常听"), search.view.hits.map { it.song.name to it.playlist })
             assertFalse(search.online)
         }
+
+        // 搜索框里还有字时新收藏的歌单，换一句歌词就能搜到
+        val favorites = FavoritePlaylistRepository.getInstance(application)
+        val lighthouse = song(2L, "灯塔", "[00:01.00]灯塔照着夜里的海")
+        runBlocking { favorites.addFavorite(21L, "新收藏", null, 1, "netease", songs = listOf(lighthouse)) }
+        composeRule.runOnIdle { query = "照着夜里" }
+        composeRule.waitUntil(20_000L) { composeRule.runOnIdle { search.view.hits.any { it.playlist == "新收藏" } } }
+        runBlocking { favorites.removeFavorite(21L, "netease") }
 
         composeRule.runOnIdle { query = "" }
         composeRule.runOnIdle { assertEquals(LyricSearchView(), search.view) }

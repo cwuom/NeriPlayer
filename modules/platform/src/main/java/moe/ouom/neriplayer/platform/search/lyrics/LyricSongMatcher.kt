@@ -21,8 +21,9 @@ data class LyricSongMatch(val excerpt: LyricExcerpt?, val sameSong: Boolean)
  * [earlier] 是前一个平台的结果：它用歌词证明过的歌名，这个平台不给歌词也信得过
  */
 class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlier: LyricSongMatcher? = null) {
-    private val provenLines: Map<String, LyricExcerpt> = earlier?.provenLines.orEmpty() + provenLinesIn(candidates, key)
-    private val targets = relevant(candidates.map { Target(it, provenLines[titleKeyOf(it)]) })
+    private val found = candidates.map { it to findLyricExcerpt(it.lines, key) }
+    private val provenLines: Map<String, LyricExcerpt> = earlier?.provenLines.orEmpty() + provenLinesIn(found)
+    private val targets = relevant(found.map { (song, own) -> Target(song, own ?: borrowedLine(song)) })
 
     /** 歌词里确实有这句话的第一首歌，曲库里没有时可以告诉用户它叫什么 */
     val proven: LyricSongCandidate? = targets.firstOrNull { it.excerpt != null }?.candidate ?: earlier?.proven
@@ -40,6 +41,10 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
         if (same != null) return LyricSongMatch(same.excerpt, sameSong = true)
         return near.firstOrNull { it.excerpt != null && it.hasTitle(names) }?.let { LyricSongMatch(it.excerpt, sameSong = false) }
     }
+
+    /** 自己带着歌词的以自己的为准，对不上就是另一首同名的歌 */
+    private fun borrowedLine(song: LyricSongCandidate): LyricExcerpt? =
+        if (song.lines.isEmpty()) provenLines[titleKeyOf(song)] else null
 
     /**
      * 平台也会给出只是用词相近的歌。哪个平台都证明不了时，看排在前面的几首；
@@ -85,9 +90,9 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
 }
 
 /** 歌词里确实有这句话的歌名和那句原文，同名的以排在前面的为准 */
-private fun provenLinesIn(candidates: List<LyricSongCandidate>, key: String): List<Pair<String, LyricExcerpt>> = candidates
-    .filter { titleKeyOf(it).isNotEmpty() }
-    .mapNotNull { song -> findLyricExcerpt(song.lines, key)?.let { titleKeyOf(song) to it } }
+private fun provenLinesIn(found: List<Pair<LyricSongCandidate, LyricExcerpt?>>): List<Pair<String, LyricExcerpt>> = found
+    .mapNotNull { (song, line) -> line?.let { titleKeyOf(song) to it } }
+    .filter { (title, _) -> title.isNotEmpty() }
     .reversed()
 
 private fun titleKeyOf(song: LyricSongCandidate): String = compactKey(importTitleCore(song.title))

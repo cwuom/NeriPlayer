@@ -11,7 +11,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
@@ -20,8 +20,10 @@ import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.history.toSongItem
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrary
 import moe.ouom.neriplayer.data.local.lyrics.LyricLibrarySong
@@ -31,6 +33,7 @@ import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
+import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
@@ -73,30 +76,61 @@ internal fun rememberLibraryLyricSearch(
     return search
 }
 
-/** 搜索框里有字时才整理歌曲，清空后就丢掉。输入变了也接着用同一次整理，不会每敲一个字重来一遍 */
+/** 整理歌曲时用到的各个列表。[complete] 为 false 时有的没读出来，会缺歌 */
+private class LyricSongLists(
+    val favorites: List<FavoritePlaylist>,
+    val downloads: List<SongItem>,
+    val history: List<PlayedEntry>,
+    val content: YouTubeContentPreferences,
+    val complete: Boolean
+) {
+    /** 只比是不是同一份，不逐首比较 */
+    fun isSame(other: LyricSongLists): Boolean = favorites === other.favorites && downloads === other.downloads &&
+        history === other.history && content == other.content && complete == other.complete
+}
+
+/** 搜索框里有字时才整理歌曲，清空后就丢掉。接着输入时用同一次整理，收藏、下载或播放记录变过才重来 */
 private class LyricLibrarySource(private val context: Context, private val playlists: List<LocalPlaylist>) : RememberObserver {
     private val scope = CoroutineScope(Dispatchers.Default)
-    private val library = scope.async(start = CoroutineStart.LAZY) {
+    private var lists: LyricSongLists? = null
+    private var build: Deferred<LyricLibrary>? = null
+
+    private suspend fun library(): LyricLibrary {
+        val latest = withContext(Dispatchers.Default) { readLists() }
+        val current = build?.takeIf { lists?.isSame(latest) == true } ?: startBuild(latest).also {
+            build?.cancel()
+            build = it
+            lists = latest
+        }
+        return current.await()
+    }
+
+    private suspend fun readLists(): LyricSongLists {
         val favorites = FavoritePlaylistRepository.getInstance(context)
-        // 刚启动时这两样可能还没读出来，那时整理的会缺歌
-        favorites.awaitInitialized()
-        AppContainer.playHistoryRepo.awaitHistoryLoaded()
-        val songs = lyricLibrarySongs(
-            context,
-            playlists,
+        val history = AppContainer.playHistoryRepo
+        // 刚启动时这两样可能还没读出来
+        val loaded = favorites.awaitInitialized() and history.awaitHistoryLoaded()
+        return LyricSongLists(
             favorites = favorites.favorites.value,
             downloads = AppContainer.downloadedLibrarySongs.value,
-            history = AppContainer.playHistoryRepo.historyFlow.value,
-            visible = YouTubeContentSettings.preferences.value::visiblePlaylistSongs
+            history = history.historyFlow.value,
+            content = YouTubeContentSettings.preferences.value,
+            complete = loaded && GlobalDownloadManager.downloadedSongCatalogReady.value
         )
-        LyricLibrary(songs.onEach { ensureActive() })
+    }
+
+    private fun startBuild(lists: LyricSongLists): Deferred<LyricLibrary> = scope.async {
+        val songs = lyricLibrarySongs(
+            context, playlists, lists.favorites, lists.downloads, lists.history, lists.content::visiblePlaylistSongs
+        )
+        LyricLibrary(songs.onEach { ensureActive() }, lists.complete)
     }
 
     fun searchSources(online: Boolean, asksItself: Boolean): LyricSearchSources {
         val lyrics by lazy { AppContainer.libraryLyrics }
         return LyricSearchSources(
-            cached = { key -> flow { emitAll(lyrics.cached.search(library.await(), key)) } },
-            online = if (online) { words, key -> lyrics.online.search(library.await(), words, key) } else null,
+            cached = { key -> flow { emitAll(lyrics.cached.search(library(), key)) } },
+            online = if (online) { words, key -> lyrics.online.search(library(), words, key) } else null,
             asksItself = asksItself
         )
     }

@@ -27,8 +27,8 @@ data class LyricHit(
     val isCertain: Boolean get() = sameSong && excerpt != null
 }
 
-/** 搜歌词时要看的全部歌曲。同一首歌在几个歌单里时，歌单名用先给出的那个 */
-class LyricLibrary(songs: Sequence<LyricLibrarySong>) {
+/** 搜歌词时要看的全部歌曲。同一首歌在几个歌单里时，歌单名用先给出的那个；[complete] 为 false 时还有歌没读出来 */
+class LyricLibrary(songs: Sequence<LyricLibrarySong>, internal val complete: Boolean = true) {
     internal val entries: List<LyricLibraryEntry> = LinkedHashMap<String, LyricLibraryEntry>().apply {
         songs.forEach { item -> getOrPut(item.song.stableKey()) { LyricLibraryEntry(item) }.addLyricsOf(item.song) }
     }.values.toList()
@@ -58,14 +58,18 @@ fun List<LyricHit>.withoutRepeats(): List<LyricHit> =
  * [String.hashCode] 算过一次就记在字符串里，几千首歌每次搜索都算也不费时间
  */
 private fun lyricKeysOf(song: SongItem): List<String> =
-    listOfNotNull(storedLyricKey(song.storedLyric(), song.storedTranslation()), song.cachedLyricKey())
+    listOfNotNull(storedLyricKey(song.storedLyric().orEmpty(), song.storedTranslation().orEmpty()), song.cachedLyricKey())
 
-private fun storedLyricKey(lyric: String?, translation: String?): String? =
-    if (lyric.isNullOrBlank() && translation.isNullOrBlank()) null
-    else "t:${lyric.orEmpty().length}:${lyric.hashCode()}:${translation.hashCode()}"
+private fun storedLyricKey(lyric: String, translation: String): String? =
+    if (lyric.isBlank() && translation.isBlank()) null
+    else "t:${lyric.length}:${lyric.hashCode()}:${translation.hashCode()}"
 
-/** 存的是空白表示用户清空过歌词，播放时不显示，这里也就不去看缓存 */
-private fun SongItem.cachedLyricKey(): String? = if (storedLyric() == null) neteaseLyricId()?.let(::neteaseLyricKey) else null
+/** 原文和译文哪样没存，播放时就用缓存里的哪样；原文存的是空白表示用户清空过，就都不看了 */
+private fun SongItem.cachedLyricKey(): String? {
+    val lyric = storedLyric()
+    val usesCache = lyric == null || lyric.isNotBlank() && storedTranslation() == null
+    return if (usesCache) neteaseLyricId()?.let(::neteaseLyricKey) else null
+}
 
 /** 这首歌在网易云的编号，从网易云下载的本地文件也认得出来 */
 internal fun SongItem.neteaseLyricId(): Long? = NeteaseTrackInsightSource.subjectOf(this) ?: neteaseSongIdOfLocalCopyOrNull()
@@ -92,23 +96,28 @@ internal class NeteaseLyricCache(private val directory: File) {
 
     fun keyOf(file: File): String = NETEASE_KEY_PREFIX + file.name.substring(FILE_PREFIX.length, file.name.length - FILE_SUFFIX.length)
 
-    fun tracks(songId: Long): List<List<String>> = tracks(File(directory, "$FILE_PREFIX$songId$FILE_SUFFIX"))
+    /** [song] 自己存了的那样以存的为准，不从缓存里拿；文件已经不在时没有歌词 */
+    fun tracksFor(song: SongItem, songId: Long): List<List<String>> = try {
+        val file = File(directory, "$FILE_PREFIX$songId$FILE_SUFFIX")
+        tracks(file, lyric = song.storedLyric() == null, translation = song.storedTranslation() == null)
+    } catch (_: IOException) {
+        emptyList()
+    }
 
-    fun tracks(file: File): List<List<String>> = try {
+    /** 内容坏掉的当作没有歌词，读不出来的抛 [IOException]，下次再读 */
+    fun tracks(file: File, lyric: Boolean = true, translation: Boolean = true): List<List<String>> = try {
         val reply = JSONObject(file.readText())
         // 逐字歌词解析起来慢得多，文字和普通歌词是一样的
         lyricSearchTracks(
-            reply.lyricOf("lrc") ?: reply.lyricOf("yrc"),
-            reply.lyricOf("tlyric") ?: reply.lyricOf("ytlrc")
+            if (lyric) reply.lyricOf("lrc", "yrc") else null,
+            if (translation) reply.lyricOf("tlyric", "ytlrc") else null
         )
-    } catch (_: IOException) {
-        emptyList()
     } catch (_: JSONException) {
         emptyList()
     }
 
-    private fun JSONObject.lyricOf(name: String): String? =
-        (optJSONObject(name)?.opt("lyric") as? String)?.takeIf { it.isNotBlank() }
+    private fun JSONObject.lyricOf(vararg names: String): String? =
+        names.firstNotNullOfOrNull { name -> (optJSONObject(name)?.opt("lyric") as? String)?.takeIf { it.isNotBlank() } }
 
     private companion object {
         const val FILE_PREFIX = "netease_"

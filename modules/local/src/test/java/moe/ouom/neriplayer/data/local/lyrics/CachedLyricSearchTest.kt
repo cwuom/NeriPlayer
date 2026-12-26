@@ -175,6 +175,40 @@ class CachedLyricSearchTest {
     }
 
     @Test
+    fun `replaced lyrics do not come back through a cached playlist, a missing translation does`() {
+        writeLyrics(7L, "纸船漂过清晨的河", translation = "A paper boat at dawn")
+        val replaced = netease(7L, "纸船").copy(matchedLyric = "[00:01.00]换过的一句话")
+        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(7L, "纸船"), "缓存的歌单"))
+
+        assertEquals(emptyList<Pair<String, String?>>(), search().find(library(replaced to "常听"), "漂过清晨"))
+        assertEquals(listOf("纸船" to "常听"), search().find(library(replaced to "常听"), "paper boat"))
+        val noTranslation = netease(7L, "纸船").copy(matchedTranslatedLyric = "")
+        assertEquals(emptyList<Pair<String, String?>>(), search().find(library(noTranslation to "常听"), "paper boat"))
+        assertEquals(emptyList<List<Long>>(), askedIds)
+    }
+
+    @Test
+    fun `a file that cannot be read makes the search incomplete and is read next time`() = runBlocking {
+        writeLyrics(7L, "纸船漂过清晨的河")
+        val reply = lyricsFile(7L).readText()
+        lyricsFile(7L).delete()
+        lyricsFile(7L).mkdirs()
+        val search = search()
+        val songs = library(netease(7L, "纸船") to "常听")
+        assertFalse(search.search(songs, lyricSearchKey("漂过清晨")).last().complete)
+
+        lyricsFile(7L).delete()
+        lyricsFile(7L).writeText(reply)
+        assertEquals(listOf("纸船" to "常听"), search.find(songs, "漂过清晨"))
+        assertTrue(search.search(songs, lyricSearchKey("漂过清晨")).last().complete)
+    }
+
+    @Test
+    fun `songs that are still loading make the search incomplete`() = runBlocking {
+        assertFalse(search().search(LyricLibrary(emptySequence(), complete = false), lyricSearchKey("漂过清晨")).last().complete)
+    }
+
+    @Test
     fun `clearing the lyrics cache also removes the index`() {
         writeLyrics(1L, "纸船漂过清晨的河")
         val library = library(netease(1L, "纸船") to null)
