@@ -10,7 +10,7 @@ android {
 
 mutationTesting {
     targetClasses.set(listOf("moe.ouom.neriplayer.core.download.*"))
-    minimumDetected.set(0)
+    minimumDetected.set(62)
 }
 
 dependencies {

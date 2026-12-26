@@ -11,7 +11,7 @@ android {
 
 mutationTesting {
     targetClasses.set(listOf("moe.ouom.neriplayer.lyrics.*"))
-    minimumDetected.set(0)
+    minimumDetected.set(72)
 }
 
 dependencies {

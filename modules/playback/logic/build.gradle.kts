@@ -16,7 +16,7 @@ mutationTesting {
             "moe.ouom.neriplayer.core.player.runtime.*",
         )
     )
-    minimumDetected.set(0)
+    minimumDetected.set(76)
 }
 
 dependencies {

@@ -26,7 +26,7 @@ mutationTesting {
             "moe.ouom.neriplayer.data.sync.policy.*",
         )
     )
-    minimumDetected.set(0)
+    minimumDetected.set(79)
 }
 
 dependencies {
