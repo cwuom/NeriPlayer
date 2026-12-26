@@ -48,6 +48,10 @@ internal data class LoadedLyricsState(
     var advancedLyricsPreparation = AdvancedLyricsPreparationCache()
         private set
 
+    // 保存时使用逐字对齐后的原文，不使用只给显示看的简繁转换。
+    var originalLyrics = lyrics
+        private set
+
     // 跟着快照一起留下，重开播放页不用再转一遍，高级歌词也能接着用排好的版
     private var converted: ConvertedLyrics? = null
 
@@ -62,6 +66,7 @@ internal data class LoadedLyricsState(
         plainLyrics = converter.convert(plainLyrics),
         plainTranslatedLyrics = converter.convert(plainTranslatedLyrics)
     ).also {
+        it.originalLyrics = originalLyrics
         it.advancedLyricsPreparation = AdvancedLyricsPreparationCache(replacing = advancedLyricsPreparation) { input ->
             buildPreparedAdvancedLyrics(input).inScript(converter)
         }

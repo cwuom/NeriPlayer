@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">Favorilerde</string>
     <string name="lyrics_favorite">Favorilere ekle</string>
     <string name="lyrics_more_options">Diğer seçenekler</string>
+    <string name="lyric_export_lrc">LRC olarak dışa aktar</string>
+    <string name="lyric_export_success">LRC dışa aktarıldı</string>
+    <string name="lyric_export_failed">LRC dışa aktarılamadı</string>
     <string name="lyric_share_selected_lines">Seçili satır: %1$d</string>
     <string name="lyric_share_character_count">Karakter: %1$d</string>
     <string name="lyric_share_copy_lyrics">Sözleri kopyala</string>

@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">已收藏</string>
     <string name="lyrics_favorite">收藏</string>
     <string name="lyrics_more_options">更多選項</string>
+    <string name="lyric_export_lrc">匯出為 LRC</string>
+    <string name="lyric_export_success">LRC 匯出成功</string>
+    <string name="lyric_export_failed">LRC 匯出失敗</string>
     <string name="lyric_share_selected_lines">已選擇 %1$d 行</string>
     <string name="lyric_share_character_count">%1$d 個字元</string>
     <string name="lyric_share_copy_lyrics">複製歌詞</string>

@@ -1,0 +1,373 @@
+package moe.ouom.neriplayer.ui.component.lyrics
+
+import android.content.Context
+import android.net.Uri
+import android.provider.DocumentsContract
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.FileDownload
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import java.io.File
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.local.media.displayName
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.lyrics.parser.toEnhancedLrcText
+import moe.ouom.neriplayer.ui.component.control.IconButton
+import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
+
+private const val StagedLrcDirName = "lyric_lrc_export"
+private const val StagedLrcMaxAgeMs = 24 * 60 * 60 * 1000L
+private val SafeRequestIdPattern = Regex("^[0-9a-fA-F-]+$")
+
+internal val LocalLyricLrcExporter = staticCompositionLocalOf<LyricLrcExporter?> { null }
+
+internal data class LyricLrcWriteResult(
+    val id: Long,
+    val messageRes: Int,
+    val succeeded: Boolean,
+    val onSuccess: (() -> Unit)?
+)
+
+internal data class LyricLrcOwnerWriteState(
+    val writing: Boolean = false,
+    val result: LyricLrcWriteResult? = null
+)
+
+/**
+ * Stages pending export payloads outside saved-instance Bundles (in memory plus a cache file
+ * persisted before launching the picker) and runs SAF writes independently of Activity lifecycles.
+ */
+internal class LyricLrcExportWriteCoordinator(
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val writer: suspend (Context, Uri, String) -> Boolean = { context, uri, content ->
+        saveLyricLrc(context, uri, content)
+    }
+) {
+    private val nextResultId = AtomicLong(0L)
+    private val states = MutableStateFlow<Map<String, LyricLrcOwnerWriteState>>(emptyMap())
+    private val stagedPayloads = ConcurrentHashMap<String, String>()
+
+    fun stateFlow(): StateFlow<Map<String, LyricLrcOwnerWriteState>> = states
+
+    fun isWriting(ownerId: String): Boolean = states.value[ownerId]?.writing == true
+
+    suspend fun stagePayload(requestId: String, appContext: Context, content: String): Boolean {
+        val written = withContext(NonCancellable + Dispatchers.IO) {
+            writeStagedLrcFile(appContext, requestId, content)
+        }
+        if (!written) return false
+        if (!currentCoroutineContext().isActive) {
+            discardStaged(requestId, appContext)
+            return false
+        }
+        stagedPayloads[requestId] = content
+        return true
+    }
+
+    fun discardStaged(requestId: String, appContext: Context) {
+        stagedPayloads.remove(requestId)
+        scope.launch { deleteStagedLrcFile(appContext, requestId) }
+    }
+
+    fun consumeResult(ownerId: String, resultId: Long): LyricLrcWriteResult? {
+        var consumed: LyricLrcWriteResult? = null
+        states.update { current ->
+            val ownerState = current[ownerId] ?: return@update current
+            val pending = ownerState.result?.takeIf { it.id == resultId } ?: return@update current
+            consumed = pending
+            val updated = ownerState.copy(result = null)
+            if (updated.writing) current + (ownerId to updated) else current - ownerId
+        }
+        return consumed
+    }
+
+    fun startWrite(
+        ownerId: String,
+        requestId: String,
+        appContext: Context,
+        uri: Uri,
+        onSuccess: (() -> Unit)?
+    ) {
+        val inMemory = stagedPayloads.remove(requestId)
+        states.update { current ->
+            current + (ownerId to LyricLrcOwnerWriteState(writing = true, result = null))
+        }
+        scope.launch {
+            var succeeded = false
+            try {
+                val content = inMemory ?: readStagedLrcFile(appContext, requestId)
+                if (content != null) {
+                    succeeded = writer(appContext, uri, content)
+                } else {
+                    cleanupFailedExport(appContext, uri)
+                }
+            } finally {
+                deleteStagedLrcFile(appContext, requestId)
+                val messageRes = if (succeeded) {
+                    CoreCommonR.string.lyric_export_success
+                } else {
+                    CoreCommonR.string.lyric_export_failed
+                }
+                val event = LyricLrcWriteResult(
+                    id = nextResultId.incrementAndGet(),
+                    messageRes = messageRes,
+                    succeeded = succeeded,
+                    onSuccess = onSuccess
+                )
+                states.update { current ->
+                    val pruned = if (current.size >= 8) current.filterValues { it.writing } else current
+                    pruned + (ownerId to LyricLrcOwnerWriteState(writing = false, result = event))
+                }
+            }
+        }
+    }
+}
+
+internal val DefaultLyricLrcExportWriteCoordinator = LyricLrcExportWriteCoordinator()
+
+/**
+ * Owns the SAF document-creation launcher outside conditional share sheets so export completion
+ * survives song switches and host Activity recreation without storing large lyrics in Bundles.
+ */
+@Stable
+class LyricLrcExporter internal constructor(
+    private val exportingState: State<Boolean>,
+    internal val overrideMessageSink: MutableState<((String) -> Unit)?>,
+    private val onExport: (song: SongItem, lyrics: List<LyricEntry>, offsetMs: Long, onSuccess: () -> Unit) -> Unit
+) {
+    val isExporting: Boolean
+        get() = exportingState.value
+
+    fun export(
+        song: SongItem,
+        lyrics: List<LyricEntry>,
+        offsetMs: Long,
+        onSuccess: () -> Unit = {}
+    ) = onExport(song, lyrics, offsetMs, onSuccess)
+}
+
+@Composable
+fun rememberLyricLrcExporter(
+    onShowMessage: (String) -> Unit
+): LyricLrcExporter = rememberLyricLrcExporter(onShowMessage, DefaultLyricLrcExportWriteCoordinator)
+
+@Composable
+internal fun rememberLyricLrcExporter(
+    onShowMessage: (String) -> Unit,
+    writeCoordinator: LyricLrcExportWriteCoordinator
+): LyricLrcExporter {
+    val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
+    val scope = rememberCoroutineScope()
+    val currentShowMessage by rememberUpdatedState(onShowMessage)
+    val overrideMessageSink = remember { mutableStateOf<((String) -> Unit)?>(null) }
+    val ownerId = rememberSaveable { UUID.randomUUID().toString() }
+    val stagingState = remember { mutableStateOf(false) }
+    // Keep only a small request ID in saved state to avoid TransactionTooLargeException on long YRC.
+    val pendingRequestId = rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingOnSuccess by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val allWriteStates = writeCoordinator.stateFlow().collectAsState()
+    val completedResult = allWriteStates.value[ownerId]?.result
+    LaunchedEffect(ownerId, completedResult?.id) {
+        val resultId = completedResult?.id ?: return@LaunchedEffect
+        val event = writeCoordinator.consumeResult(ownerId, resultId) ?: return@LaunchedEffect
+        (overrideMessageSink.value ?: currentShowMessage)(context.getString(event.messageRes))
+        if (event.succeeded) event.onSuccess?.invoke()
+    }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val requestId = pendingRequestId.value
+        val onSuccess = pendingOnSuccess
+        pendingRequestId.value = null
+        pendingOnSuccess = null
+        if (requestId == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            writeCoordinator.discardStaged(requestId, appContext)
+        } else {
+            writeCoordinator.startWrite(ownerId, requestId, appContext, uri, onSuccess)
+        }
+    }
+    val exportingState = remember(ownerId, writeCoordinator) {
+        derivedStateOf {
+            stagingState.value || pendingRequestId.value != null || allWriteStates.value[ownerId]?.writing == true
+        }
+    }
+    val currentPicker by rememberUpdatedState(picker)
+    return remember(ownerId, writeCoordinator) {
+        LyricLrcExporter(exportingState, overrideMessageSink) { song, lyrics, offsetMs, onSuccess ->
+            if (stagingState.value || pendingRequestId.value != null || writeCoordinator.isWriting(ownerId)) {
+                return@LyricLrcExporter
+            }
+            stagingState.value = true
+            val requestId = UUID.randomUUID().toString()
+            val content = lyrics.toEnhancedLrcText(offsetMs)
+            val fileName = lyricLrcFileName(song)
+            scope.launch {
+                val staged = try {
+                    writeCoordinator.stagePayload(requestId, appContext, content)
+                } finally {
+                    stagingState.value = false
+                }
+                if (!staged) {
+                    (overrideMessageSink.value ?: currentShowMessage)(
+                        context.getString(CoreCommonR.string.lyric_export_failed)
+                    )
+                    return@launch
+                }
+                pendingRequestId.value = requestId
+                pendingOnSuccess = onSuccess
+                if (!currentPicker.launchOrShowUnavailable(context, fileName)) {
+                    pendingRequestId.value = null
+                    pendingOnSuccess = null
+                    writeCoordinator.discardStaged(requestId, appContext)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberAttachedLyricLrcExporter(
+    shared: LyricLrcExporter?,
+    onShowMessage: (String) -> Unit
+): LyricLrcExporter {
+    if (shared != null) {
+        val currentShowMessage by rememberUpdatedState(onShowMessage)
+        DisposableEffect(shared) {
+            val sink: (String) -> Unit = { currentShowMessage(it) }
+            shared.overrideMessageSink.value = sink
+            onDispose {
+                if (shared.overrideMessageSink.value === sink) shared.overrideMessageSink.value = null
+            }
+        }
+        return shared
+    }
+    return rememberLyricLrcExporter(onShowMessage)
+}
+
+/** The complete song is exported, independent of the selected sharing lines. */
+@Composable
+internal fun LyricLrcExportButton(
+    exporter: LyricLrcExporter,
+    song: SongItem,
+    lyrics: List<LyricEntry>,
+    offsetMs: Long,
+    onSuccess: () -> Unit
+) {
+    val sessionActive = remember { AtomicBoolean(true) }
+    DisposableEffect(Unit) {
+        onDispose { sessionActive.set(false) }
+    }
+    IconButton(
+        enabled = !exporter.isExporting,
+        onClick = {
+            exporter.export(song, lyrics, offsetMs) {
+                if (sessionActive.get()) onSuccess()
+            }
+        }
+    ) {
+        Icon(Icons.Outlined.FileDownload, stringResource(CoreCommonR.string.lyric_export_lrc))
+    }
+}
+
+internal fun lyricLrcFileName(song: SongItem): String {
+    val title = song.localFileName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: song.displayName()
+    return title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "-").trim(' ', '.', '-').ifBlank { "lyrics" } + ".lrc"
+}
+
+private fun stagedLrcFile(context: Context, requestId: String): File? {
+    if (!SafeRequestIdPattern.matches(requestId)) return null
+    return File(File(context.cacheDir, StagedLrcDirName), "$requestId.lrc")
+}
+
+private fun writeStagedLrcFile(context: Context, requestId: String, content: String): Boolean {
+    val target = stagedLrcFile(context, requestId) ?: return false
+    val dir = target.parentFile ?: return false
+    return runCatching {
+        if (!dir.exists()) dir.mkdirs()
+        val cutoff = System.currentTimeMillis() - StagedLrcMaxAgeMs
+        dir.listFiles()?.forEach { file ->
+            if (file.lastModified() < cutoff) file.delete()
+        }
+        val tmp = File(dir, "$requestId.tmp")
+        tmp.writeText(content, Charsets.UTF_8)
+        if (!tmp.renameTo(target)) {
+            target.writeText(content, Charsets.UTF_8)
+            tmp.delete()
+        }
+        true
+    }.onFailure { error ->
+        deleteStagedLrcFile(context, requestId)
+        NPLogger.w("LyricExport", "Could not stage LRC cache file", error)
+    }.getOrDefault(false)
+}
+
+private fun readStagedLrcFile(context: Context, requestId: String): String? {
+    val target = stagedLrcFile(context, requestId) ?: return null
+    return runCatching { target.takeIf(File::isFile)?.readText(Charsets.UTF_8) }
+        .onFailure { error -> NPLogger.w("LyricExport", "Could not read staged LRC cache file", error) }
+        .getOrNull()
+}
+
+private fun deleteStagedLrcFile(context: Context, requestId: String) {
+    val target = stagedLrcFile(context, requestId) ?: return
+    runCatching {
+        target.delete()
+        File(target.parentFile, "$requestId.tmp").delete()
+    }
+}
+
+private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean = try {
+    val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
+    output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+    true
+} catch (error: IOException) {
+    cleanupFailedExport(context, uri)
+    NPLogger.w("LyricExport", "Could not write LRC", error)
+    false
+} catch (error: SecurityException) {
+    cleanupFailedExport(context, uri)
+    NPLogger.w("LyricExport", "Could not write LRC", error)
+    false
+}
+
+private fun cleanupFailedExport(context: Context, uri: Uri) {
+    if (!DocumentsContract.isDocumentUri(context, uri)) return
+    runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+}

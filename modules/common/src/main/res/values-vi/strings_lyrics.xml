@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">Đã yêu thích</string>
     <string name="lyrics_favorite">Yêu thích</string>
     <string name="lyrics_more_options">Tùy chọn khác</string>
+    <string name="lyric_export_lrc">Xuất dưới dạng LRC</string>
+    <string name="lyric_export_success">Đã xuất LRC</string>
+    <string name="lyric_export_failed">Không thể xuất LRC</string>
     <string name="lyric_share_selected_lines">Số dòng đã chọn: %1$d</string>
     <string name="lyric_share_character_count">Số ký tự: %1$d</string>
     <string name="lyric_share_copy_lyrics">Sao chép lời</string>
