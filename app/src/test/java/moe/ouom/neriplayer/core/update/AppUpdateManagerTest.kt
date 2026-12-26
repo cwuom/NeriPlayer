@@ -527,7 +527,14 @@ class AppUpdateManagerTest {
         assertTrue(manager.claimProxyOffer())
 
         manager.onProxyOfferShown()
+        assertEquals(0L, memory.lastCheck)
 
+        // 启动检查的提示还没显示，就被后来的手动检查代替
+        memory.proxyOffered = false
+        assertTrue(manager.checkForStartupPrompt().offersProxy)
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        manager.onProxyOfferShown()
         assertEquals(0L, memory.lastCheck)
     }
 

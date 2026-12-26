@@ -154,10 +154,17 @@ class GitHubProxyOfferTest {
         var state by mutableStateOf(KaraokeUiState(install = KaraokeInstallState.Installed, npu = npu))
         setContent { KaraokeComputeSection(state, {}, KaraokeNpuActions({ calls += "npu" }, {}, {})) }
         waitForButton()
+        button().performClick()
 
         composeRule.runOnIdle { state = state.copy(settings = state.settings.copy(compute = KaraokeCompute.CPU)) }
         composeRule.waitForIdle()
         assertFalse(isButtonShown())
+
+        // 正在看的说明还在，同意后只开启代理，不再下载用不上的文件
+        composeRule.onNodeWithText(text(R.string.github_proxy_consent_confirm)).performClick()
+        composeRule.waitUntil(TIMEOUT_MS) { isProxyOn() }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test

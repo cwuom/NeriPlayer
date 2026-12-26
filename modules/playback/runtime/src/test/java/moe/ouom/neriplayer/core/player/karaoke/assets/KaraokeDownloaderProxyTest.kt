@@ -195,6 +195,25 @@ class KaraokeDownloaderProxyTest {
     }
 
     @Test
+    fun `a proxy turned back on before its old request has ended is used again`() = runBlocking {
+        val routes = ReleaseRoutes(proxies)
+        proxies.value = listOf(proxy("a"))
+        val used = mutableListOf<GitHubProxy?>()
+
+        routes.firstWorking(url("m.pte")) { route ->
+            used += route.proxy
+            if (used.size == 1) {
+                proxies.value = emptyList()
+                routes.awaitWithdrawal(route)
+                proxies.value = listOf(proxy("a"))
+                throw KaraokeInstallException(KaraokeInstallFailure.NETWORK)
+            }
+        }
+
+        assertEquals(listOf(proxy("a"), proxy("a")), used)
+    }
+
+    @Test
     fun `changing the proxy in the middle continues through the new one`() {
         proxies.value = listOf(proxy("a"))
         answers["a"] = { halfThenStall() }

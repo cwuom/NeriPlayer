@@ -60,7 +60,7 @@
     <string name="app_update_error_clock">การเชื่อมต่อที่ปลอดภัยล้มเหลว ตรวจสอบวันที่และเวลาของอุปกรณ์</string>
     <string name="app_update_action_use_proxy">ใช้พร็อกซี GitHub</string>
     <string name="github_proxy_consent_title">ใช้พร็อกซี GitHub ไหม</string>
-    <string name="github_proxy_consent_use">เมื่อเปิดไว้ การดาวน์โหลดจะผ่านพร็อกซีก่อน ถ้าไม่ได้จึงเชื่อมต่อ GitHub โดยตรง เหมาะกับเครือข่ายที่เข้าถึง GitHub ไม่ได้ ใช้เฉพาะกับอัปเดตแอป และไฟล์ที่คาราโอเกะกับเนื้อเพลงทีละคำต้องใช้เท่านั้น</string>
+    <string name="github_proxy_consent_use">เมื่อเปิดไว้ การดาวน์โหลดอาจผ่านพร็อกซีหรือเชื่อมต่อ GitHub โดยตรง แล้วแต่ทางไหนใช้ได้ เหมาะกับเครือข่ายที่เข้าถึง GitHub ไม่ได้ ใช้เฉพาะกับอัปเดตแอป และไฟล์ที่คาราโอเกะกับเนื้อเพลงทีละคำต้องใช้เท่านั้น</string>
     <string name="github_proxy_consent_third_party">พร็อกซีดำเนินการโดยบุคคลที่สาม ไม่ใช่ NeriPlayer: %1$s พวกเขาเห็นที่อยู่ IP และไฟล์ที่คุณดาวน์โหลดได้</string>
     <string name="github_proxy_consent_signature">Android ติดตั้งเฉพาะอัปเดตที่ลงนามด้วยคีย์เดียวกับแอปปัจจุบัน ส่วนไฟล์คาราโอเกะและเนื้อเพลงจะใช้ก็ต่อเมื่อตรงกับค่าตรวจสอบอย่างเป็นทางการ</string>
     <string name="github_proxy_consent_confirm">เปิด</string>

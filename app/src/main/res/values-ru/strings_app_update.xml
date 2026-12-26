@@ -60,7 +60,7 @@
     <string name="app_update_error_clock">Не удалось установить защищённое соединение. Проверьте дату и время на устройстве.</string>
     <string name="app_update_action_use_proxy">Использовать прокси GitHub</string>
     <string name="github_proxy_consent_title">Использовать прокси GitHub?</string>
-    <string name="github_proxy_consent_use">Пока это включено, загрузки сначала идут через прокси, а если не выходит — напрямую с GitHub. Он рассчитан на сети, где GitHub недоступен, и нужен только для обновлений приложения и файлов для караоке и пословного текста.</string>
+    <string name="github_proxy_consent_use">Пока это включено, загрузки идут через прокси или напрямую с GitHub — смотря что работает. Прокси рассчитан на сети, где GitHub недоступен, и нужен только для обновлений приложения и файлов для караоке и пословного текста.</string>
     <string name="github_proxy_consent_third_party">Прокси принадлежат третьим лицам, а не NeriPlayer: %1$s. Они видят ваш IP-адрес и загружаемые файлы.</string>
     <string name="github_proxy_consent_signature">Android устанавливает только обновления, подписанные тем же ключом, что и текущее приложение. Файлы караоке и текстов используются, только если совпадают с официальными контрольными суммами.</string>
     <string name="github_proxy_consent_confirm">Включить</string>

@@ -95,7 +95,12 @@ private fun TvGitHubProxyRow() {
             }
         }
     }
-    GitHubBlockedEffect(manager.state, enabled) { if (manager.claimProxyOffer()) ask(true) }
+    GitHubBlockedEffect(manager.state, enabled) {
+        if (manager.claimProxyOffer()) {
+            ask(true)
+            scope.launch { manager.onProxyOfferShown() }
+        }
+    }
     TvOptionRow(
         title = title,
         summary = stringResource(setting.descriptionRes),
