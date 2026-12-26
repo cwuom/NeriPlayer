@@ -16,6 +16,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 - Data is stored locally by default.
 - GitHub / WebDAV sync is optional. It syncs metadata such as playlists, favorites, recent plays, and playback stats, not media files.
 - The Listen Together server lives in `np-submodule/NeriPlayer-LTW`, built on Cloudflare Workers and Durable Objects.
+- What the desktop app shares is in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core), included here as the submodule `np-submodule/NeriPlayer-Core`: the sound engine, lyric alignment, the spectrogram part of vocal separation, mod runtime scripts and examples, the YouTube solver scripts, the field numbers of sync, and the test vectors.
 
 ---
 
@@ -64,6 +65,7 @@ Documentation conventions:
 Environment notes:
 
 - The repository uses Git submodules. Clone with `--recursive`, or run `git submodule update --init --recursive`.
+- Changes to `np-submodule/NeriPlayer-Core` start as a pull request in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core). After the merge, move the submodule to the new commit on its `main`. A pull request here must not point to a commit on a Core branch. When a file linked from `docs/mod` has changed, CI says so; run `python3 -B docs/mod/tools/core_links.py --write` to update the links.
 - The build script reads the Git short commit hash for the version name, so Git must be installed.
 - `build-logic` targets Java / Kotlin 17. `ksp-annotations` and `ksp-processor` use JDK 17 toolchains, so keep JDK 17 installed.
 - The Android 16 Robolectric sandbox in `:app` and `:playback:runtime` needs JDK 21.
@@ -399,7 +401,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `AudioEffectsAudioSink` sits in front of the USB / system output sink and runs the `dsp/` engine of `:native` on 16 / 24 / 32-bit integer and float PCM.
 - When neutral or off, audio passes through unchanged and offload stays allowed.
 - USB exclusive output bypasses it by default to stay bit-perfect.
-- Effect configuration, built-in presets, codecs, and DSP parameter mapping live in `playback/effects` of `:model`. Parameter indices match `dsp/neri_dsp_params.h`.
+- Effect configuration, built-in presets, codecs, and DSP parameter mapping live in `playback/effects` of `:model`. Parameter indices match `native/dsp/neri_dsp_params.h` of NeriPlayer-Core, and `NeriDspParamsTest` compares them one by one.
 
 **Runtime and audio processing in `:playback:logic`**
 
@@ -536,8 +538,9 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 **`modules/native/src/main/cpp/`**
 
 - `crash/`: native crash handling.
-- `dsp/`: PCM effects engine. Its host tests live in `tests/dsp/` and run separately from the USB host gate.
-- `cmake/`: shared compile options.
+- `dsp/`, `vocalsep/`, `lyricalign/`: JNI only. The effects engine, the transforms of vocal separation and lyric alignment are implemented in `np-submodule/NeriPlayer-Core/native`.
+- `tests/dsp/`: runs the host tests of Core and the crash signal test, separately from the USB host gate.
+- `cmake/`: shared compile options, and `NeriCoreSources.cmake`, which brings in Core.
 - `usb/` is split into `control/`, `exclusive/`, `feedback/`, `iso/`, `pcm/`, `uac1/`, and `uac2/`, with host tests in `tests/usb/`.
 - `third_party/libusb/`: third-party libusb and its Android configuration.
 - CMake targets link by responsibility, and the `:native` AAR supplies `lib_neri.so`.
@@ -1056,7 +1059,7 @@ Complete at least the following checks before submitting.
    ```
    - The host gate runs one fixed CTest set.
    - The Android build must produce a non-empty `lib_neri.so` for each of `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
-7. For DSP changes, run its host tests separately:
+7. After moving the Core submodule or changing the JNI of the DSP, run the host tests separately:
    ```bash
    cmake -S modules/native/src/main/cpp/tests/dsp -B .tmp/dsp-host -DCMAKE_BUILD_TYPE=Release
    cmake --build .tmp/dsp-host --parallel

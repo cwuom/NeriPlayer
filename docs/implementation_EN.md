@@ -60,6 +60,7 @@ These build units are not counted among the 16 owned libraries:
 - `:accompanist-lyrics-core` / `:accompanist-lyrics-ui`: upstream lyric modules.
 - `:hidden-api`: compile-only API stubs for the playback runtime, not packaged in the app.
 - `build-logic`: build tooling.
+- `np-submodule/NeriPlayer-Core`: the C++ code, mod scripts, protocol and test vectors shared with iOS and the desktop app, see [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core).
 - `np-submodule/NeriPlayer-LTW`: the Listen Together Cloudflare Workers server.
 - `np-submodule/miuix`: vendored upstream source and docs, outside the app build graph.
 

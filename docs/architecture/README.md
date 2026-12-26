@@ -85,6 +85,6 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 
 ## 5. 环境
 
-- 构建只需要 `np-submodule/accompanist-lyrics-core` 和 `accompanist-lyrics-ui` 两个子模块。
+- 构建需要 `np-submodule/NeriPlayer-Core`、`accompanist-lyrics-core` 和 `accompanist-lyrics-ui` 三个子模块。
 - 命令行构建需要 `ANDROID_HOME`；JDK 21 跑全量测试，同时保留可被发现的 JDK 17。
 - Gradle 路径去掉 `modules/` 前缀：`modules/playback/runtime` 是 `:playback:runtime`。

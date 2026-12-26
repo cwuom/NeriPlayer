@@ -14,6 +14,8 @@ android {
     testOptions.unitTests.isIncludeAndroidResources = true
 }
 
+neriCoreAssets("youtube/assets")
+
 dependencies {
     api(project(":model"))
     api(project(":database"))

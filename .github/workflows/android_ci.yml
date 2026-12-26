@@ -62,6 +62,10 @@ jobs:
           # PR 合并提交的第一个父提交是基线，ratchet 需要它区分本 PR 引入的违规
           fetch-depth: 2
 
+      # 打包脚本的测试会检查共用仓库里的示例模组
+      - name: Fetch the shared core
+        run: git submodule update --init np-submodule/NeriPlayer-Core
+
       - name: Set up Node.js 22
         uses: actions/setup-node@v5
         with:

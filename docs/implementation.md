@@ -60,6 +60,7 @@
 - `:accompanist-lyrics-core` / `:accompanist-lyrics-ui`：上游歌词子模块。
 - `:hidden-api`：播放运行模块的编译期接口桩，不随应用打包。
 - `build-logic`：构建逻辑。
+- `np-submodule/NeriPlayer-Core`：与 iOS、桌面端共用的 C++ 实现、模组脚本、协议和测试样本，见 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)。
 - `np-submodule/NeriPlayer-LTW`：一起听 Cloudflare Workers 服务端。
 - `np-submodule/miuix`：上游源码与文档树，不参与主应用构建。
 

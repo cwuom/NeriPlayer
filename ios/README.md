@@ -157,6 +157,8 @@
 
 ## 构建
 
+先在仓库根目录运行 `git submodule update --init --recursive`：音效引擎、歌词对齐和模组脚本在子模块 `np-submodule/NeriPlayer-Core` 里，没有取下来时 Xcode 会报找不到文件。
+
 需要 Xcode 27.1 或更新版本（折叠屏的接口从这一版才有）、JDK 21。用 Xcode 打开 `app/NeriPlayer.xcodeproj` 直接运行，构建时会先编译 Kotlin 核心。真机运行要在 Signing & Capabilities 里选自己的开发者账号。
 
 ### 打成 IPA

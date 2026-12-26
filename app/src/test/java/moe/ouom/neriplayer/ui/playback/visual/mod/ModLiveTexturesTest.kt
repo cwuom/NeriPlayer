@@ -37,7 +37,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], application = Application::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ModLiveTexturesTest {
-    private val example = File("../docs/mod/examples/spectrum-bars.js").readText().substringAfter("const SHADER = `").substringBefore('`')
+    private val example = File("../np-submodule/NeriPlayer-Core/mod/examples/spectrum-bars.js").readText().substringAfter("const SHADER = `").substringBefore('`')
 
     private fun draw(shader: ModShader): Bitmap {
         val node = RenderNode("sound").apply { setPosition(0, 0, WIDTH, HEIGHT) }

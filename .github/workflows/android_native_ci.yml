@@ -9,6 +9,7 @@ on:
       - '.github/scripts/maven-central-mirror.init.gradle'
       - '.github/scripts/run_native_host_tests.py'
       - 'modules/native/**'
+      - 'np-submodule/NeriPlayer-Core'
       - 'modules/mod/src/main/cpp/**'
       - 'modules/mod/build.gradle*'
       - 'app/src/main/jniLibs/**'
@@ -28,6 +29,7 @@ on:
       - '.github/scripts/maven-central-mirror.init.gradle'
       - '.github/scripts/run_native_host_tests.py'
       - 'modules/native/**'
+      - 'np-submodule/NeriPlayer-Core'
       - 'modules/mod/src/main/cpp/**'
       - 'modules/mod/build.gradle*'
       - 'app/src/main/jniLibs/**'
@@ -125,6 +127,9 @@ jobs:
         uses: actions/checkout@v5
         with:
           persist-credentials: false
+
+      - name: Fetch the shared core
+        run: git submodule update --init np-submodule/NeriPlayer-Core
 
       - name: Run DSP host gate
         env:

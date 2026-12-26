@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 class ModTraceScreenTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
-    private val manual = ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "zh-CN" }).manual()
+    private val manual = ModAuthoring({ File("../np-submodule/NeriPlayer-Core/mod/assets/mod", it).readText() }, { "zh-CN" }).manual()
     private val mod = InstalledMod(
         ModManifest("a.b", ModKind.Neri, "整理歌单", "1.2"), sha256 = "", contributions = ModContributions(menu = listOf(ModMenuItem("export", "导出")))
     )

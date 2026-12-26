@@ -23,6 +23,8 @@ android {
     }
 }
 
+neriCoreAssets("mod/assets")
+
 // JVM 测试直接跑真正的 QuickJS 和预加载脚本，不用假引擎。没装 CMake 的机器会跳过这些用例
 val hostEngineDirectory = layout.buildDirectory.dir("host-engine")
 val buildHostScriptEngine = tasks.register<Exec>("buildHostScriptEngine") {
@@ -39,34 +41,15 @@ tasks.withType<Test>().configureEach {
     dependsOn(buildHostScriptEngine)
     inputs.dir(hostEngineDirectory)
     systemProperty("neri.mod.hostEngineDirectory", hostEngineDirectory.get().asFile.absolutePath)
-    val runtimeScripts = layout.projectDirectory.dir("src/main/assets/mod")
-    inputs.dir(runtimeScripts).withPathSensitivity(PathSensitivity.RELATIVE)
-    systemProperty("neri.mod.assets", runtimeScripts.asFile.absolutePath)
     // 示例模组和类型声明就是对外承诺的写法，每次改动都要能原样跑通
-    val documentation = rootProject.layout.projectDirectory.dir("docs/mod")
-    inputs.dir(documentation).withPathSensitivity(PathSensitivity.RELATIVE)
-    systemProperty("neri.mod.docs", documentation.asFile.absolutePath)
-}
-
-// 给 AI 的提示词里附上类型声明原文。它只在 docs/mod 里有一份，打包时放进安装包
-abstract class CopyTypeDeclarations : DefaultTask() {
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val declarations: RegularFileProperty
-
-    @get:OutputDirectory
-    abstract val assets: DirectoryProperty
-
-    @TaskAction
-    fun copy() {
-        declarations.get().asFile.copyTo(assets.get().file("mod/neri-mod.d.ts").asFile, overwrite = true)
+    mapOf(
+        "neri.mod.assets" to neriCore("mod/assets/mod"),
+        "neri.mod.examples" to neriCore("mod/examples"),
+        "neri.mod.docs" to rootProject.layout.projectDirectory.dir("docs/mod"),
+    ).forEach { (property, directory) ->
+        inputs.dir(directory).withPathSensitivity(PathSensitivity.RELATIVE)
+        systemProperty(property, directory.asFile.absolutePath)
     }
-}
-val copyTypeDeclarations = tasks.register<CopyTypeDeclarations>("copyTypeDeclarations") {
-    declarations.set(rootProject.layout.projectDirectory.file("docs/mod/neri-mod.d.ts"))
-}
-androidComponents.onVariants { variant ->
-    variant.sources.assets?.addGeneratedSourceDirectory(copyTypeDeclarations, CopyTypeDeclarations::assets)
 }
 
 dependencies {
