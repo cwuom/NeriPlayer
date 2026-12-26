@@ -65,7 +65,7 @@ private val HeroCover = 168.dp
  */
 @Composable
 internal fun TvHomeHero(song: SongItem?, coverUrl: String?) = Row(
-    modifier = Modifier.fillMaxWidth().bigScrollSection().heightIn(min = HeroHeight).padding(horizontal = BigMetrics.edge),
+    modifier = Modifier.fillMaxWidth().bigScrollSection().heightIn(min = HeroHeight).padding(start = BigMetrics.edge, end = BigMetrics.edge, bottom = 12.dp),
     verticalAlignment = Alignment.CenterVertically
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
@@ -78,7 +78,7 @@ internal fun TvHomeHero(song: SongItem?, coverUrl: String?) = Row(
 
 @Composable
 private fun TvHeroPlaying(song: SongItem) {
-    val tv = LocalBigScreen.current
+    val screen = LocalBigScreen.current
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
     BigLine(
         stringResource(if (playing) AppR.string.tv_now_playing else CoreCommonR.string.player_continue),
@@ -95,13 +95,13 @@ private fun TvHeroPlaying(song: SongItem) {
             onClick = { PlayerManager.togglePlayPause() }
         )
         BigButton(stringResource(CoreCommonR.string.player_next), { PlayerManager.next() }, icon = Icons.Rounded.SkipNext, focusKey = "hero/next")
-        BigButton(stringResource(AppR.string.tv_open_player), tv.openPlayer, icon = Icons.Rounded.Lyrics, focusKey = "hero/player")
+        BigButton(stringResource(AppR.string.tv_open_player), screen.openPlayer, icon = Icons.Rounded.Lyrics, focusKey = "hero/player")
     }
 }
 
 @Composable
 private fun TvHeroStart() {
-    val tv = LocalBigScreen.current
+    val screen = LocalBigScreen.current
     val quick = rememberBigQuickPlay()
     TvHeroTitle(stringResource(AppR.string.tv_start_title))
     BigLine(
@@ -110,14 +110,14 @@ private fun TvHeroStart() {
     )
     TvHeroButtons {
         if (quick != null) BigButton(
-            stringResource(quick.labelRes), { tv.playShuffled(quick.songs) }, icon = Icons.Rounded.Shuffle, focusKey = "hero/shuffle"
+            stringResource(quick.labelRes), { screen.playShuffled(quick.songs) }, icon = Icons.Rounded.Shuffle, focusKey = "hero/shuffle"
         )
         BigButton(
-            stringResource(BigSection.Search.labelRes), { tv.navigator.select(BigSection.Search) }, icon = BigSection.Search.icon, focusKey = "hero/search"
+            stringResource(BigSection.Search.labelRes), { screen.navigator.select(BigSection.Search) }, icon = BigSection.Search.icon, focusKey = "hero/search"
         )
         if (quick == null) {
             BigButton(
-                stringResource(CoreCommonR.string.login_title), { tv.navigator.select(BigSection.Settings) },
+                stringResource(CoreCommonR.string.login_title), { screen.navigator.select(BigSection.Settings) },
                 icon = Icons.Rounded.AccountCircle, focusKey = "hero/login"
             )
             BigScanButton("hero/scan")

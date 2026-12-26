@@ -26,9 +26,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -85,6 +91,12 @@ private val BottomSpace = 28.dp
 private val PortraitTransport = 316.dp
 private val SideFade = 118.dp
 
+/** 右下角三个按钮的中心和它们周围要让出的地方 */
+private val SideShadeCenter = 79.dp
+private val SideShadeBottom = 58.dp
+private val SideShadeHeight = 82.dp
+private const val SideShadeStretch = 2.3f
+
 /**
  * 全屏播放页：左边是封面、歌名、进度和按钮，右边整个高度都是歌词
  *
@@ -135,7 +147,10 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: BigPanelStat
     if (frame.wide) {
         val alone = animateFloatAsState(if (rememberNoLyrics(lyrics, now.song)) 1f else 0f, NeriMotion.smooth(), label = "tv_player_alone")
         val toMiddle = maxWidth / 2 - frame.center
-        BigPlayerLyrics(lyrics, frame.lyricSize, Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge), bottomFade = SideFade, emptyHint = false)
+        BigPlayerLyrics(
+            lyrics, frame.lyricSize, Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge).fadesUnderSideButtons { 1f - quiet.value },
+            bottomFade = SideFade, emptyHint = false
+        )
         TvPlayerBlock(
             now, frame, focus, quiet,
             Modifier.align(Alignment.CenterStart).offset(x = frame.center - frame.block / 2).width(frame.block)
@@ -145,6 +160,21 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: BigPanelStat
         side(Modifier.align(Alignment.BottomEnd).padding(end = edge, bottom = BottomSpace + 6.dp))
     } else {
         TvPortraitPlayer(now, frame, lyrics, focus, quiet, side)
+    }
+}
+
+/** 长歌词会走到右下角的按钮下面，到那里就淡掉，字和按钮不叠在一起。[shown] 是按钮现在露出多少 */
+private fun Modifier.fadesUnderSideButtons(shown: () -> Float): Modifier = graphicsLayer {
+    compositingStrategy = if (shown() > 0f) CompositingStrategy.Offscreen else CompositingStrategy.Auto
+}.drawWithContent {
+    drawContent()
+    val strength = shown().coerceIn(0f, 1f)
+    if (strength <= 0f) return@drawWithContent
+    val radius = SideShadeHeight.toPx()
+    val center = Offset(size.width - SideShadeCenter.toPx(), size.height - SideShadeBottom.toPx())
+    val solid = Color.Black.copy(alpha = strength)
+    scale(scaleX = SideShadeStretch, scaleY = 1f, pivot = center) {
+        drawCircle(Brush.radialGradient(0f to solid, 0.5f to solid, 1f to Color.Transparent, center = center, radius = radius), radius, center, blendMode = BlendMode.DstOut)
     }
 }
 

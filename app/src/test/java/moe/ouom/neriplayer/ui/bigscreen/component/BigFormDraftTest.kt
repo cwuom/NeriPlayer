@@ -11,6 +11,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,5 +41,13 @@ class BigFormDraftTest {
         rule.onNodeWithText("http://typed.example").assertDoesNotExist()
         rule.runOnIdle { asking = false }
         rule.onNodeWithText("http://typed.example").assertExists()
+    }
+
+    @Test
+    fun whatThePhoneLeftEmptyStaysAndIsNotSentRightAway() {
+        val values = mutableMapOf("server" to "https://a.example", "name" to "old")
+        assertFalse(values.takeFromPhone(mapOf("server" to "https://b.example", "password" to " secret ", "name" to "")))
+        assertEquals(mapOf("server" to "https://b.example", "password" to " secret ", "name" to "old"), values)
+        assertTrue(values.takeFromPhone(mapOf("server" to "https://c.example", "note" to "")))
     }
 }

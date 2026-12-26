@@ -71,7 +71,7 @@ import moe.ouom.neriplayer.util.format.formatDuration
 /** 播放页的更多选项 */
 @Composable
 internal fun ColumnScope.TvPlayerMenu(panels: BigPanelState) {
-    val tv = LocalBigScreen.current
+    val screen = LocalBigScreen.current
     val repo = AppContainer.settingsRepo
     val scope = rememberStorageSafeScope()
     val song by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
@@ -107,12 +107,12 @@ internal fun ColumnScope.TvPlayerMenu(panels: BigPanelState) {
             icon = Icons.Rounded.RecordVoiceOver,
             onClick = { scope.launch { repo.setLyricTranslationUsePhonetic(!phonetic) } }
         )
-        song?.let { BigAddToPlaylistRow(it, tv, panels) }
-        song?.takeIf { !LocalSongSupport.isLocalSong(it, tv.context) }?.let { playing ->
+        song?.let { BigAddToPlaylistRow(it, screen, panels) }
+        song?.takeIf { !LocalSongSupport.isLocalSong(it, screen.context) }?.let { playing ->
             BigOptionRow(stringResource(CoreCommonR.string.download_to_local), icon = Icons.Rounded.Download, onClick = {
-                GlobalDownloadManager.startDownload(tv.context, playing)
+                GlobalDownloadManager.startDownload(screen.context, playing)
                 panels.close()
-                tv.tell(tv.context.getString(CoreCommonR.string.download_starting, playing.displayName()))
+                screen.tell(screen.context.getString(CoreCommonR.string.download_starting, playing.displayName()))
             })
         }
         song?.let { BigModMenuRows(it, onPicked = panels::close) }

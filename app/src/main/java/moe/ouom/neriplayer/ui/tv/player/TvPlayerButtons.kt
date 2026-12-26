@@ -100,11 +100,11 @@ internal fun TvTransportButtons(playing: Boolean, focus: TvPlayerFocus, modifier
 /** 喜欢、队列、更多 */
 @Composable
 internal fun TvSideButtons(song: SongItem?, panels: BigPanelState, showMenu: () -> Unit, focus: TvPlayerFocus, modifier: Modifier = Modifier) {
-    val tv = LocalBigScreen.current
+    val screen = LocalBigScreen.current
     val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
     val failed = stringResource(AppR.string.tv_favorite_failed)
-    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !tv.offlineMode) { tv.tell(failed) }
+    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !screen.offlineMode) { screen.tell(failed) }
     val queueTitle = stringResource(CoreCommonR.string.playlist_queue)
     Row(
         modifier.focusRequester(focus.side).focusProperties { left = focus.last }.focusGroup(),

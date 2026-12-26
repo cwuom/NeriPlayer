@@ -271,7 +271,7 @@ private fun BigMixedShelf(shelf: BigHomeShelf.Mixed, modifier: Modifier) {
 internal fun bigRecentShelf(entries: List<UsageEntry>, context: Context?): BigHomeShelf? {
     val items = entries.asSequence().take(ContinueLimit).mapNotNull { bigCollectionOf(it, context) }.distinctBy { it.key }.toList()
     if (items.isEmpty()) return null
-    return BigHomeShelf.Collections("continue", BigShelfTitle(CoreCommonR.string.player_continue), items, items.map { null })
+    return BigHomeShelf.Collections("continue", BigShelfTitle(CoreCommonR.string.library_recent_played), items, items.map { null })
 }
 
 /** 顺序和手机首页一致：先看用户排好的大模块，国际版直接用 YouTube 给的分区 */

@@ -2,11 +2,14 @@ package moe.ouom.neriplayer.ui.bigscreen.component
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -35,7 +38,7 @@ class BigStepsTest {
     @Before
     fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
 
-    private fun showPanel() {
+    private fun showPanel(note: String? = null) {
         rule.setContent { BigPanelHost(panels) { BigButton("Page", {}, modifier = Modifier.testTag("page")) } }
         rule.runOnIdle {
             panels.show("Mod") {
@@ -44,6 +47,10 @@ class BigStepsTest {
                     BigOptionRow("Permissions", modifier = steps.mark("permissions").testTag("permissions"), onClick = {
                         steps.open("permissions") { BigButton("Network", {}, modifier = Modifier.testTag("network")) }
                     })
+                    if (note != null) {
+                        Text(note)
+                        Text("The end", Modifier.testTag("end"))
+                    }
                 }
             }
         }
@@ -81,5 +88,16 @@ class BigStepsTest {
         settle()
         assertNull(panels.content)
         rule.onNodeWithTag("page").assertIsFocused()
+    }
+
+    /** 权限说明、联网地址可以很长，上面没有能停的控件，方向键也要翻得到底，再翻得回来 */
+    @Test
+    fun theArrowKeysReachTextBelowTheLastRow() {
+        showPanel(note = "A line of the notes\n".repeat(60))
+        rule.onNodeWithTag("end").assertIsNotDisplayed()
+        repeat(12) { press(Key.DirectionDown) }
+        rule.onNodeWithTag("end").assertIsDisplayed()
+        repeat(12) { press(Key.DirectionUp) }
+        rule.onNodeWithTag("use").assertIsDisplayed().assertIsFocused()
     }
 }

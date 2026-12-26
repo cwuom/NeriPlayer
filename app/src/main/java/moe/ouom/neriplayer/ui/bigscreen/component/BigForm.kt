@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.QrCode2
@@ -86,14 +85,12 @@ internal fun BigForm(
     val filled = { fields.all { !it.required || !values[it.key].isNullOrBlank() } }
     if (onPhone) return BigPhoneEntry(bigPhoneForm(fields, file), onBack = { onPhone = false }) { entered ->
         onPhone = false
-        // 手机上留空的不动，电视上原来填好的还在。这时不替用户提交，留空也可能是想清掉它
-        val kept = entered.values.any { (key, value) -> value.isEmpty() && !values[key].isNullOrEmpty() }
-        entered.values.forEach { (key, value) -> if (value.isNotEmpty()) values[key] = value }
+        val complete = values.takeFromPhone(entered.values)
         if (file != null && entered.file != null) return@BigPhoneEntry file.onPicked(entered.file)
-        if (filled() && !kept) onSubmit(values.toMap())
+        if (complete && filled()) onSubmit(values.toMap())
     }
     val ready = !busy && filled()
-    Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.keyScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (intro != null) Text(
             intro, style = BigText.body, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
         )
@@ -119,6 +116,17 @@ internal fun BigForm(
         // 有的电视键盘浮在屏幕上，不会让出位置；下面垫高一些，正在填的那行才能滚到键盘上面
         if (editing != null) Spacer(Modifier.height(FloatingKeyboardRoom))
     }
+}
+
+/**
+ * 收下手机上填的。手机上留空的不动，电视上原来填好的还在
+ *
+ * 返回能不能直接提交。用上了原来的内容就不行，留空也可能是想清掉它，要让用户看一眼
+ */
+internal fun MutableMap<String, String>.takeFromPhone(entered: Map<String, String>): Boolean {
+    val kept = entered.any { (key, value) -> value.isEmpty() && !this[key].isNullOrEmpty() }
+    entered.forEach { (key, value) -> if (value.isNotEmpty()) this[key] = value }
+    return !kept
 }
 
 private val FloatingKeyboardRoom = 300.dp

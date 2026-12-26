@@ -15,10 +15,12 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -114,5 +116,24 @@ class BigPanelFocusTest {
         rule.waitForIdle()
         rule.onNodeWithTag("song").assertIsFocused()
         assertEquals(InputMode.Keyboard, rule.runOnIdle { inputMode.inputMode })
+    }
+
+    /** 面板滑出去的那一小会儿还看得见，点上去、按下去都不能再算数 */
+    @Test
+    fun aPanelOnItsWayOutTakesNoInput() {
+        showPage()
+        val pressed = ArrayList<String>()
+        rule.runOnIdle { panels.show("Song") { BigButton("Play", { pressed += "play" }, modifier = Modifier.testTag("play")) } }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnIdle(panels::close)
+        repeat(3) { rule.mainClock.advanceTimeByFrame() }
+        rule.onNodeWithTag("play").assertExists()
+        rule.onNodeWithTag("play").performTouchInput { click() }
+        rule.onRoot().performKeyInput { pressKey(Key.DirectionCenter) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), pressed)
+        rule.onNodeWithTag("play").assertDoesNotExist()
     }
 }
