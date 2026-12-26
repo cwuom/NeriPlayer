@@ -13,6 +13,9 @@ internal object GlobalDownloadManagerCatalogScanPort : DownloadCatalogScanPort {
     override suspend fun isFullLibraryDeleteCancellationSettled(context: Context): Boolean =
         GlobalDownloadManager.clearRecovery.isFullLibraryDeleteCancellationSettled(context)
 
+    override fun schedulePostponedArtifactRecovery(context: Context, publishedRootKey: String?) =
+        GlobalDownloadManager.admission.schedulePostponedArtifactRecovery(context, publishedRootKey)
+
     // 与门面既有同步入口使用同一把锁
     override fun <T> withCatalogRefreshMonitor(block: () -> T): T =
         synchronized(GlobalDownloadManager, block)
