@@ -6,6 +6,9 @@ import moe.ouom.neriplayer.lyrics.align.characterKind
 
 class ChineseScriptConverter internal constructor(private val table: ChineseScriptTable) {
 
+    /** 单个字的写法，不看上下文。两边都这样转换时可以用来比较，不能用来显示 */
+    internal fun convert(character: Char): Char = table.convert(character)
+
     /** 每一行转换前后长度不变，逐字时间仍然对得上 */
     fun convert(lyrics: List<LyricEntry>): List<LyricEntry> {
         val opens = lyrics.indices.map { it == 0 || lyrics[it].startTimeMs != lyrics[it - 1].startTimeMs }
