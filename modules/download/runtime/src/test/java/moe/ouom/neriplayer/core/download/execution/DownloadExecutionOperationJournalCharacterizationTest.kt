@@ -323,6 +323,7 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     /** Room 重新写入已有任务时不会把状态退回排队 */
     var keepsStateOnSave: Boolean = false
     var hostAdmissionAllowed: Boolean = true
+    var afterHostAdmission: ((String) -> Unit)? = null
     var hostAdmissionAcquireCount: Int = 0
     var lastHostAdmissionCapacity: Int? = null
     var hostAdmissionReleaseCount: Int = 0
@@ -476,6 +477,7 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     ): Boolean {
         hostAdmissionAcquireCount++
         lastHostAdmissionCapacity = capacity
+        afterHostAdmission?.invoke(operationId)
         return hostAdmissionAllowed && capacity > 0
     }
 

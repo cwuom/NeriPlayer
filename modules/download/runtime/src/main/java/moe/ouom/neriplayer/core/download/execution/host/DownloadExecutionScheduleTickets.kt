@@ -161,7 +161,7 @@ internal class DownloadExecutionScheduleTickets(
         }
         val admissionRebound = synchronized(admission.executionAdmissionLock) {
             val owner = admission.admissionOwner(operationId) ?: return@synchronized false
-            if (owner != previous && !sameScheduleGeneration(owner, next)) return@synchronized false
+            if (!sameScheduleGeneration(owner, next)) return@synchronized false
             admission.setAdmissionOwner(operationId, next)
             true
         }
@@ -171,7 +171,7 @@ internal class DownloadExecutionScheduleTickets(
             val owner = ownership.backendOwner(operationId)
             when {
                 owner == null || owner.ticket == next -> true
-                owner.ticket != previous && !sameScheduleGeneration(owner.ticket, next) -> false
+                !sameScheduleGeneration(owner.ticket, next) -> false
                 else -> {
                     ownership.setBackendOwner(operationId, owner.copy(ticket = next))
                     true

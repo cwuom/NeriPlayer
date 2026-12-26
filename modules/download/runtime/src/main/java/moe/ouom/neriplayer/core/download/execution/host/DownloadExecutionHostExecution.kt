@@ -202,7 +202,9 @@ internal class DownloadExecutionHostExecution(
                             execution.claimed = true
                             null
                         }
-                        existingOwner == execution.ticket -> {
+                        sameScheduleGeneration(existingOwner, execution.ticket) -> {
+                            // 批次可能刚把 owner 换成更新的 attempt，跟上它再接管
+                            execution.ticket = existingOwner
                             execution.reservationToken =
                                 transferOwnership.reservation(normalizedId)?.token
                             execution.claimed = true

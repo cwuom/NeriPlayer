@@ -20,7 +20,11 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         DownloadExecutionResult.Accepted
     }
 
-    private fun raceWithBatch(queuedAttempt: Long?, batchAttempt: Long) = runTest {
+    private fun raceWithBatch(
+        queuedAttempt: Long?,
+        batchAttempt: Long,
+        meet: (operationId: String, handOver: () -> Unit) -> Unit = ::handOverWhenRunning
+    ) = runTest {
         testJournal.keepsStateOnSave = true
         val store = DownloadExecutionOperationStore { testJournal }
         val context = mockContext()
@@ -31,18 +35,37 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         )
         store.save(context, queued)
         val host = DefaultDownloadExecutionHost(operationStore = store, entryPoint = entryPoint, sdkInt = 28)
-        testJournal.afterStateUpdate = { operationId, state ->
-            if (operationId == queued.operationId && state == "RUNNING") {
-                testJournal.afterStateUpdate = null
-                host.schedule(context, queued.copy(attemptId = batchAttempt))
-            }
-        }
+        meet(queued.operationId) { host.schedule(context, queued.copy(attemptId = batchAttempt)) }
 
         host.pump(context)
 
         assertEquals("COMPLETED", store.currentState(context, queued.operationId))
         assertEquals(listOf<Long?>(batchAttempt), started)
     }
+
+    private fun handOverWhenRunning(operationId: String, handOver: () -> Unit) {
+        testJournal.afterStateUpdate = { updatedId, state ->
+            if (updatedId == operationId && state == "RUNNING") {
+                testJournal.afterStateUpdate = null
+                handOver()
+            }
+        }
+    }
+
+    /** 队列先为这首歌占一次名额，执行时再确认一次，批次正好插在确认和接管之间 */
+    private fun handOverBeforeClaim(operationId: String, handOver: () -> Unit) {
+        var admissions = 0
+        testJournal.afterHostAdmission = { admittedId ->
+            if (admittedId == operationId && ++admissions == 2) {
+                testJournal.afterHostAdmission = null
+                handOver()
+            }
+        }
+    }
+
+    @Test
+    fun `a song handed over again right before it is claimed still starts`() =
+        raceWithBatch(queuedAttempt = 7L, batchAttempt = 8L, meet = ::handOverBeforeClaim)
 
     @Test
     fun `a song without attempt survives the batch handing it over again`() = raceWithBatch(queuedAttempt = null, batchAttempt = 8L)
