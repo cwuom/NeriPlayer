@@ -22,7 +22,9 @@ internal class SyncSessionCommitter(
                 firstSync || resolution.remoteChangedDuringSync,
                 mutationVersion
             ) {
-                backend.savePlaylistCheckpoint(SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult))
+                backend.savePlaylistCheckpoint(
+                    SyncPlaylistBaseline.capture(merged.dataset.data.playlists, merged.syncResult, backend.playlistCheckpoint())
+                )
             }
         } else {
             false

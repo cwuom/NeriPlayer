@@ -67,7 +67,9 @@ internal class SyncPlaylistMerger(private val host: SyncMergeHost, private val b
     ): SyncPlaylistSongMergePolicy.Result {
         val changes = baseline.membershipChanges(local, remote)
         if (changes != null && changes.first != changes.second) {
-            return SyncPlaylistSongMergePolicy.mergeMembershipEdit(local, remote, changes.second, clearRecorded)
+            val alternating = if (changes.first) baseline.alternatingMembers(local, remote) else null
+            return if (alternating == null) SyncPlaylistSongMergePolicy.mergeMembershipEdit(local, remote, changes.second, clearRecorded)
+                else SyncPlaylistSongMergePolicy.mergeDeterministically(alternating.first.songs, alternating.second.songs)
         }
         return SyncPlaylistSongMergePolicy.mergeSongs(
             localSongs = local.songs,

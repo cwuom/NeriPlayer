@@ -25,34 +25,52 @@ class SyncRandomDevicesTest {
     @Test
     fun `deleted and renamed playlists do not disturb the rest of the library`() = verify(Action.entries)
 
-    // 已知的缺口：两台设备同时改了同一个歌单（歌曲先后、名字）、修改时间又被拖动歌单刷成一样时，
-    // 固定的同步先后会让改动在两个目标之间来回换，不丢歌，这里的种子没有碰到
     @Test
     fun `two sync targets on the same devices settle on one library`() =
         verify(Action.entries, targets = 2)
 
-    private fun verify(actions: List<Action>, targets: Int = 1) = runTest(timeout = 5.minutes) {
-        repeat(SCENARIOS) { seed ->
+    // 次序每轮都一样时，几台设备的改动才会沿着两个目标互相追赶，打乱次序碰不到
+    @Test
+    fun `two sync targets settle when every device syncs them in the same order`() =
+        verify(PLAYLIST_EDITS, targets = 2, order = SyncOrder.IN_TURN)
+
+    @Test
+    fun `two sync targets settle when the devices take turns at every target`() =
+        verify(PLAYLIST_EDITS, targets = 2, order = SyncOrder.INTERLEAVED)
+
+    @Test
+    fun `one device without the update still settles with the others`() =
+        verify(PLAYLIST_EDITS, targets = 2, order = SyncOrder.IN_TURN, outdated = 1)
+
+    private fun verify(
+        actions: List<Action>,
+        targets: Int = 1,
+        order: SyncOrder = SyncOrder.SHUFFLED,
+        outdated: Int = 0
+    ) = runTest(timeout = 5.minutes) {
+        // 换一段种子，不认“轮到过的版本”时，后面这段里有几个场景停不下来
+        val first = if (order == SyncOrder.SHUFFLED) 0 else SCENARIOS
+        for (seed in first until first + SCENARIOS) {
             val random = Random(seed)
             val devices = random.nextInt(2, 5)
             val steps = randomSteps(random, devices, STEPS, actions)
-            if (problem(devices, targets, steps, seed) != null) {
-                val shortest = shrink(steps) { problem(devices, targets, it, seed) != null }
-                throw AssertionError("seed $seed, $devices devices, $targets targets: ${problem(devices, targets, shortest, seed)}\n${shortest.joinToString(",\n")}")
+            val replay: suspend (List<Step>) -> String? = { problem(SyncSimulation(devices, targets, outdated), it, seed, order) }
+            if (replay(steps) != null) {
+                val shortest = shrink(steps) { replay(it) != null }
+                throw AssertionError("seed $seed, $devices devices, $targets targets, $order: ${replay(shortest)}\n${shortest.joinToString(",\n")}")
             }
         }
     }
 
     /** 返回第一条被违反的规则，全部守住时返回 null */
-    private suspend fun problem(devices: Int, targets: Int, steps: List<Step>, seed: Int): String? {
-        val simulation = SyncSimulation(devices, targets)
+    private suspend fun problem(simulation: SyncSimulation, steps: List<Step>, seed: Int, order: SyncOrder): String? {
         simulation.run(steps)
-        simulation.settle(Random(seed))
-        val libraries = simulation.devices.map { it.playlists() }
+        simulation.settle(Random(seed), order)
+        val libraries = simulation.devices.map { it.playlists() } + simulation.remotePlaylists()
         val settled = simulation.remoteVersions()
-        simulation.settle(Random(seed + 1))
+        simulation.settle(Random(if (order == SyncOrder.SHUFFLED) seed + 1 else seed), order)
         return when {
-            libraries.map(::shown).distinct().size > 1 -> "devices disagree: ${libraries.map(::shown)}"
+            libraries.map(::shown).distinct().size > 1 -> "devices and targets disagree: ${libraries.map(::shown)}"
             simulation.remoteVersions() != settled -> "uploads never stop although nobody edits"
             else -> contentProblem(simulation, libraries.first())
         }
@@ -85,5 +103,10 @@ class SyncRandomDevicesTest {
     private companion object {
         const val SCENARIOS = 120
         const val STEPS = 40
+
+        /** 歌单里的改动和拖动歌单，同步多一些，让改动经常只到了其中一个目标 */
+        val PLAYLIST_EDITS = listOf(
+            Action.ADD, Action.RENAME, Action.REMOVE, Action.REORDER, Action.REORDER_PLAYLISTS, Action.SYNC, Action.SYNC, Action.SYNC
+        )
     }
 }

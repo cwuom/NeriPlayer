@@ -41,6 +41,16 @@ internal fun randomSteps(random: Random, devices: Int, count: Int, actions: List
     Step(random.nextInt(devices), actions.random(random), random.nextInt(PLAYLISTS), random.nextInt(SONGS))
 }
 
+/** 停止编辑以后，每一轮按什么次序同步 */
+internal enum class SyncOrder {
+    /** 每轮都重新打乱 */
+    SHUFFLED,
+    /** 自动同步总是先 GitHub 后 WebDAV，一台做完再轮到下一台 */
+    IN_TURN,
+    /** 每台仍是先 GitHub 后 WebDAV，但几台设备交错在一起，每轮的交错都一样 */
+    INTERLEAVED
+}
+
 /** 逐步去掉与失败无关的操作，留下的就是能直接写成普通测试的最短重现 */
 internal suspend fun shrink(steps: List<Step>, fails: suspend (List<Step>) -> Boolean): List<Step> {
     var current = steps
@@ -57,10 +67,10 @@ internal suspend fun shrink(steps: List<Step>, fails: suspend (List<Step>) -> Bo
 }
 
 /** 几台设备共用远端，合并、上传、冲突重试和落地都走正式的 [SyncSession]；两个远端相当于同时开了 GitHub 和 WebDAV */
-internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
+internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1, outdatedDevices: Int = 0) {
     private var now = 1_000L
     private val remotes = List(targetCount) { Remote() }
-    val devices = List(deviceCount) { Device("device-$it") }
+    val devices = List(deviceCount) { Device("device-$it", outdated = it < outdatedDevices) }
 
     // 每次加入歌单都有独立标记，删除只针对当时看得见的标记
     private val added = HashMap<SyncCausalToken, Addition>()
@@ -73,11 +83,20 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     suspend fun run(steps: List<Step>) = steps.forEach { devices[it.device].perform(it) }
 
     /** 停止编辑后轮流同步，直到每台设备都见过其他设备的最后一次改动 */
-    suspend fun settle(random: Random) = repeat(SETTLE_ROUNDS) {
-        devices.shuffled(random).forEach { device -> remotes.indices.shuffled(random).forEach { device.sync(it) } }
+    suspend fun settle(random: Random, order: SyncOrder = SyncOrder.SHUFFLED) {
+        if (order == SyncOrder.SHUFFLED) return repeat(SETTLE_ROUNDS) {
+            devices.shuffled(random).forEach { device -> remotes.indices.shuffled(random).forEach { device.sync(it) } }
+        }
+        val inTurn = devices.flatMap { device -> remotes.map { device } }
+        val turns = if (order == SyncOrder.INTERLEAVED) inTurn.shuffled(random) else inTurn
+        val round = turns.mapIndexed { index, device -> device to turns.take(index).count { it == device } }
+        // 不同的版本要在两个目标之间轮过一遍才认得出来，比打乱次序需要更多轮
+        repeat(FIXED_ORDER_ROUNDS) { round.forEach { (device, target) -> device.sync(target) } }
     }
 
     fun remoteVersions() = remotes.map(Remote::version)
+
+    fun remotePlaylists(): List<List<SyncPlaylist>> = remotes.map { it.data?.playlists.orEmpty() }
 
     /** 删除和修改谁晚听谁的，不看是哪台设备做的 */
     fun expectedPlaylists(): Set<Long> = playlistEditedAt.filter { (id, at) -> at > (playlistDeletedAt[id] ?: 0L) }.keys
@@ -109,7 +128,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
         var checkpoint: String? = null
     }
 
-    inner class Device(private val id: String) {
+    /** [outdated] 的设备还没更新，不认得“轮到过的版本”，存下的检查点里也没有 */
+    inner class Device(private val id: String, private val outdated: Boolean) {
         private var data = SyncData(deviceId = id, lastModified = 0L)
         private var mutations = 0L
         private var tokens = 0L
@@ -238,7 +258,11 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             if (!merger.changed(current, merged.publication, requiresMigration = false)) return
             val published = merged.publication.readForTest()
             remote.replace(published)
-            baseline.afterPublication(data.playlists, published.playlists)?.let { state.checkpoint = it }
+            baseline.afterPublication(data.playlists, published.playlists)?.let { save(it, state) }
+        }
+
+        private fun save(checkpoint: String, state: TargetState) {
+            state.checkpoint = if (outdated) checkpoint.replace(EARLIER_VERSIONS, "") else checkpoint
         }
 
         /** 远端已经写好，但落地前用户又改了歌单，这台设备下次要从旧检查点重新合并 */
@@ -280,7 +304,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             override fun saveRemoteVersion(version: Int) { state.knownVersion = version }
             override fun saveSyncTime(timestamp: Long) { state.lastSync = timestamp }
             override fun playlistCheckpoint() = state.checkpoint
-            override fun savePlaylistCheckpoint(checkpoint: String) { state.checkpoint = checkpoint }
+            override fun savePlaylistCheckpoint(checkpoint: String) = save(checkpoint, state)
             override fun saveCompletedSyncTime(timestamp: Long) = true
             override fun scheduleFollowUp() = Unit
             override fun onFailure(error: Throwable) = throw error
@@ -329,6 +353,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
 
     companion object {
         private const val SETTLE_ROUNDS = 4
+        private const val FIXED_ORDER_ROUNDS = 10
+        private val EARLIER_VERSIONS = Regex(""","earlier\w+":\[[^]]*]""")
         fun playlistId(index: Int) = 100L + index
         fun songId(index: Int) = 1L + index
     }
