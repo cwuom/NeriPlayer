@@ -402,12 +402,7 @@ internal class DownloadCatalogScan(
             NPLogger.d(TAG, "下载删除进行中，拒绝发布过期目录扫描")
             return null
         }
-        if (!folder.isCurrent()) {
-            NPLogger.i(TAG, "扫描期间换了下载目录，丢弃旧目录的结果: scanRoot=${folder.rootKey}, songs=${songs.size}")
-            return ManagedLibraryRefreshOutcome.Preserved(
-                ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_ROOT_CHANGE
-            )
-        }
+        if (!folder.isCurrent()) return folder.superseded()
         if (metadataRevisionAtScanStart != downloadedSongCatalog.metadataRevision()) {
             NPLogger.d(TAG, "跳过过期下载目录扫描结果: metadata changed during scan")
             catalogPublication.scheduleCatalogReconcile(context, forceRefresh = true)
@@ -440,9 +435,12 @@ internal class DownloadCatalogScan(
                     songs = songs,
                     scanRootKey = scanRootKey,
                     expectedCatalogRevision = catalogRevisionAtScanStart,
-                    expectedMetadataRevision = metadataRevisionAtScanStart
+                    expectedMetadataRevision = metadataRevisionAtScanStart,
+                    isFolderCurrent = folder::isCurrent
                 )
             ) {
+                // 写下载记录要花时间，这期间也可能换目录
+                if (!folder.isCurrent()) return folder.superseded()
                 NPLogger.d(
                     TAG,
                     "跳过与 core/catalog 增量发布冲突的下载目录扫描: " +
@@ -454,8 +452,10 @@ internal class DownloadCatalogScan(
                 )
             }
             NPLogger.i(TAG, "已下载歌曲列表随扫描更新: previous=${existingSongs.size}, now=${songs.size}, root=$scanRootKey")
-        } else if (!downloadedSongCatalog.ready) {
+        } else if (!downloadedSongCatalog.ready || downloadedSongCatalog.rootKey != scanRootKey) {
+            // 两个目录的歌一样时也要换掉目录标识，否则下次会误以为刚换过目录，扫到一遍空就清空
             synchronized(downloadedSongCatalog.mutationLock) {
+                if (!folder.isCurrent()) return folder.superseded()
                 if (
                     catalogRevisionAtScanStart !=
                         downloadedSongCatalog.persistenceRevision() ||
@@ -827,6 +827,11 @@ internal class DownloadCatalogScan(
 /** 一轮扫描开始时的下载目录 */
 private class ScannedFolder(private val generation: Long, val rootKey: String) {
     fun isCurrent(): Boolean = generation == LocalStorageRootGeneration.current()
+
+    fun superseded(): ManagedLibraryRefreshOutcome {
+        NPLogger.i(TAG, "扫描期间换了下载目录，丢弃旧目录的结果: scanRoot=$rootKey")
+        return ManagedLibraryRefreshOutcome.Preserved(ManagedLibraryRefreshPreserveReason.SUPERSEDED_BY_ROOT_CHANGE)
+    }
 
     companion object {
         // 先记编号再读目录，中间换了目录也只会多扫一轮
