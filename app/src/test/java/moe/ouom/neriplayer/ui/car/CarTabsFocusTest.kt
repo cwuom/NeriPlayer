@@ -36,6 +36,7 @@ class CarTabsFocusTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val navigator = BigNavigator(mutableStateOf(BigSection.Home))
+    private val requester = FocusRequester()
     private lateinit var input: InputModeManager
 
     @Before
@@ -43,7 +44,7 @@ class CarTabsFocusTest {
         InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             input = LocalInputModeManager.current
-            CarTabs(navigator.sections, navigator.section, canGoBack = false, FocusRequester(), onBack = {}, navigator::select, movedByUser = { true })
+            CarTabs(navigator.sections, navigator.section, canGoBack = false, requester, onBack = {}, navigator::select, movedByUser = { true })
         }
         rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
         tab(BigSection.Home).requestFocus()
