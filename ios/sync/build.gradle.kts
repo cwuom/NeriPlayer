@@ -68,5 +68,7 @@ kotlin {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    environment("NERI_TEST_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/sync/src/test/resources").asFile.path)
+    val fixtures = rootProject.layout.projectDirectory.dir("../np-submodule/NeriPlayer-Core/fixtures")
+    inputs.dir(fixtures).withPathSensitivity(PathSensitivity.RELATIVE)
+    environment("NERI_TEST_FIXTURES", fixtures.asFile.path)
 }

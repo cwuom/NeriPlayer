@@ -10,6 +10,9 @@
 #include <memory>
 #include <vector>
 
+// 引擎按自己的个数读参数，这边的数组短了就会读到外面去
+static_assert(NeriSoundParamCount == neri::dsp::kParamCount, "NeriSoundParamCount has to match the shared engine");
+
 struct NeriSound {
     neri::dsp::Engine engine;
     NeriChain chain;

@@ -59,7 +59,7 @@ load: async () => ({
 
 不放按钮也能打开：用户在 **设置 → 模组** 里点开你的模组，**页面** 一栏列着全部页面。
 
-完整的例子见 [listening-page.js](./examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
+完整的例子见 [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/main/mod/examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
 
 ## 2. 内容块
 

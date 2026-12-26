@@ -69,7 +69,7 @@ class ModFileDialogsTest {
         val host = ModHost("test", { "en" }, mock(ModHostServices::class.java, RETURNS_MOCKS), mock(ModSessionVault::class.java), OkHttpClient())
         val manager = createModManager(context, scope, host).apply { load() }
         editor = ModEditorViewModel(
-            manager, ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "en" }), ModDrafts(folder.root), ModTrials(manager)
+            manager, ModAuthoring({ File("../np-submodule/NeriPlayer-Core/mod/assets/mod", it).readText() }, { "en" }), ModDrafts(folder.root), ModTrials(manager)
         )
         page = ModEditorPageState(editor)
         val files = mapOf("mod.js" to "/**\n * @neri 1\n * @id a.b\n * @name Pack\n */\nimport './lib/api.js'\n", "lib/api.js" to "export const a = 1\n")

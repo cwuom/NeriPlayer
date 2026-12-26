@@ -85,6 +85,6 @@ Native, DSP and Worker commands are listed under "Pre-submit checks" in the cont
 
 ## 5. Environment
 
-- Only the `np-submodule/accompanist-lyrics-core` and `accompanist-lyrics-ui` submodules take part in the build.
+- The `np-submodule/NeriPlayer-Core`, `accompanist-lyrics-core` and `accompanist-lyrics-ui` submodules take part in the build.
 - Command-line builds need `ANDROID_HOME`; run the full suite on JDK 21 with a discoverable JDK 17.
 - Gradle paths drop the `modules/` prefix: `modules/playback/runtime` is `:playback:runtime`.

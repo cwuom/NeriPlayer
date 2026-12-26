@@ -13,7 +13,7 @@ class ModGlyphTest {
     fun theNamesOfferedInDialogsAreTheGlyphs() {
         val api = ScriptApi.parse(File(System.getProperty("neri.mod.assets"), "api.json").readText())
         assertEquals(listOf("mod") + glyphs().map { it.key }, api.words("#icons").map { it.name })
-        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText().substringAfter("type IconName =").substringBefore("\n\n")
+        val types = File(System.getProperty("neri.mod.assets"), "neri-mod.d.ts").readText().substringAfter("type IconName =").substringBefore("\n\n")
         assertEquals(glyphs().map { it.key }, Regex("'(\\w+)'").findAll(types).map { it.groupValues[1] }.toList())
     }
 
