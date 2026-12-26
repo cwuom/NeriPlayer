@@ -340,8 +340,7 @@ internal fun BigSearchEmpty(state: BigSearchState, source: SearchSource, onRetry
         )
         state.searching || state.more.loading -> BigLoading()
         needsLogin -> BigNotice(
-            title = stringResource(AppR.string.tv_library_sign_in),
-            message = state.error.asString(),
+            title = state.error.asString(),
             icon = Icons.Rounded.AccountCircle,
             action = { BigButton(stringResource(CoreCommonR.string.login_title), onLogin, focusKey = "login") }
         )
