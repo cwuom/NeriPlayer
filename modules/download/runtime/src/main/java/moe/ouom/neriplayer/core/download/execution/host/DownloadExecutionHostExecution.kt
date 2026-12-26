@@ -143,7 +143,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = initialRequest,
-                ticket = executionTicket
+                ticket = executionTicket,
+                claimed = false
             )
         }
         if (synchronized(admission.executionAdmissionLock) { admission.isExecuting(normalizedId) }) {
@@ -283,7 +284,8 @@ internal class DownloadExecutionHostExecution(
         ) ?: return scheduling.rejectStaleExecution(
             context = appContext,
             request = request,
-            ticket = execution.ticket
+            ticket = execution.ticket,
+            claimed = true
         )
         if (
             !isScheduleTicketCurrent(appContext, reboundTicket) ||
@@ -292,7 +294,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = reboundTicket
+                ticket = reboundTicket,
+                claimed = true
             )
         }
         if (!tickets.rebindExecutionOwners(
@@ -304,7 +307,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = reboundTicket
+                ticket = reboundTicket,
+                claimed = true
             )
         }
         execution.ticket = reboundTicket
@@ -312,7 +316,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = execution.ticket
+                ticket = execution.ticket,
+                claimed = true
             )
         }
         execution.traceToken = DownloadOperationTrace.begin(
@@ -338,7 +343,8 @@ internal class DownloadExecutionHostExecution(
             return scheduling.rejectStaleExecution(
                 context = appContext,
                 request = request,
-                ticket = execution.ticket
+                ticket = execution.ticket,
+                claimed = true
             )
         }
         ownership.indexOperation(request.song.stableKey(), normalizedId)

@@ -147,6 +147,9 @@ internal class DownloadExecutionScheduleTickets(
     /**
      * 已取得 durable claim 的执行可以采用同一 operation 的最新 attempt，
      * 但清空代次、operationId 和 stableKey 仍必须保持不变
+     *
+     * 批次准备可能在执行开始后再次交接同一首歌，并已把 owner 换成更新的 attempt，
+     * 同一代次的 owner 都属于这次执行，不能因此放弃
      */
     internal fun rebindExecutionOwners(
         operationId: String,
@@ -158,7 +161,7 @@ internal class DownloadExecutionScheduleTickets(
         }
         val admissionRebound = synchronized(admission.executionAdmissionLock) {
             val owner = admission.admissionOwner(operationId) ?: return@synchronized false
-            if (owner != previous) return@synchronized false
+            if (owner != previous && !sameScheduleGeneration(owner, next)) return@synchronized false
             admission.setAdmissionOwner(operationId, next)
             true
         }
@@ -168,7 +171,7 @@ internal class DownloadExecutionScheduleTickets(
             val owner = ownership.backendOwner(operationId)
             when {
                 owner == null || owner.ticket == next -> true
-                owner.ticket != previous -> false
+                owner.ticket != previous && !sameScheduleGeneration(owner.ticket, next) -> false
                 else -> {
                     ownership.setBackendOwner(operationId, owner.copy(ticket = next))
                     true

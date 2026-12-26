@@ -841,13 +841,21 @@ internal class DownloadExecutionHostScheduling(
         )
     }
 
-    /** 失效 ticket 不再进入下载入口，并释放仍属于它的内存和持久准入 */
+    /**
+     * 失效 ticket 不再进入下载入口，并释放仍属于它的内存和持久准入
+     *
+     * @param claimed 这次执行已经接管任务并写入 RUNNING
+     */
     internal fun rejectStaleExecution(
         context: Context,
         request: DownloadExecutionRequest,
-        ticket: ScheduleTicket
+        ticket: ScheduleTicket,
+        claimed: Boolean
     ): DownloadExecutionResult {
         val operationId = request.operationId
+        if (isScheduleTicketCurrent(context, ticket)) {
+            return requeueRacedExecution(context, operationId, claimed)
+        }
         ownership.removeScheduleOwner(operationId, ticket)
         synchronized(admission.executionAdmissionLock) {
             admission.finishExecution(operationId)
@@ -872,5 +880,23 @@ internal class DownloadExecutionHostScheduling(
             ticket = ticket
         )
         return DownloadExecutionResult.Cancelled
+    }
+
+    /**
+     * 没有清空，票据失效只说明别处刚更新了 attempt：任务退回队列等下一轮，绝不能请求取消，
+     * 否则批次里的这首歌既不下载也不算失败
+     */
+    private fun requeueRacedExecution(
+        context: Context,
+        operationId: String,
+        claimed: Boolean
+    ): DownloadExecutionResult {
+        val state = operationStore.currentState(context, operationId)
+        resolvePreExecutionResult(state)?.let { return it }
+        if (claimed && state == "RUNNING") {
+            operationStore.updateState(context, operationId, "RETRYABLE", "HOST_TRANSFER_ADMISSION_DEFERRED")
+        }
+        NPLogger.d(TAG, "下载执行期间 attempt 被更新，退回队列: operationId=$operationId, state=$state, claimed=$claimed")
+        return DownloadExecutionResult.Retry
     }
 }

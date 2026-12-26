@@ -319,6 +319,9 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     private var nextQueueOrder = 0
     var afterStateUpdate: ((String, String) -> Unit)? = null
     var afterSave: ((DownloadExecutionRequest) -> Unit)? = null
+
+    /** Room 重新写入已有任务时不会把状态退回排队 */
+    var keepsStateOnSave: Boolean = false
     var hostAdmissionAllowed: Boolean = true
     var hostAdmissionAcquireCount: Int = 0
     var lastHostAdmissionCapacity: Int? = null
@@ -330,7 +333,7 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
         val queueOrder = entries[request.operationId]?.queueOrder ?: nextQueueOrder++
         entries[request.operationId] = DownloadExecutionJournalEntry(
             request = request,
-            state = "QUEUED",
+            state = entries[request.operationId]?.state?.takeIf { keepsStateOnSave } ?: "QUEUED",
             queueOrder = queueOrder
         )
         afterSave?.invoke(request)
