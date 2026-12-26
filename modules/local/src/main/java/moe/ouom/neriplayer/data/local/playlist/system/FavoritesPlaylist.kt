@@ -95,7 +95,7 @@ object FavoritesPlaylist {
             .toSyncableRemoteSongOrNull(context)
     }
 
-    /** 红心可以存到网易云的歌曲 ID；播客单集不是普通歌曲，红心只存本机，返回 null */
+    /** 可以收藏到网易云的歌曲 ID；播客单集不是普通歌曲，只存本机，返回 null */
     fun originalNeteaseSongId(song: SongItem): Long? =
         neteaseIdFromIdentity(favoriteRemoteIdentity(song)).takeUnless { isNeteasePodcastEpisode(song) }
 

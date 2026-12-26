@@ -11,10 +11,10 @@ import moe.ouom.neriplayer.common.concurrent.RequestGeneration
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.isLocalSong
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
-import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -41,13 +41,23 @@ internal class NeteaseCollectionFeedback {
     }
 }
 
-/** 仅允许收藏正在使用有效网易云音频 ID 的曲目。播客单集不是曲库里的歌，不能放进歌单 */
-internal fun canCollectToNeteasePlaylist(song: SongItem?, audioInfo: PlaybackAudioInfo?): Boolean =
-    song != null && song.id > 0 && !song.isLocalSong() && audioInfo?.source == PlaybackAudioSource.NETEASE &&
-        !audioInfo.isNeteaseLocalFallback && song.neteasePodcastNameOrNull() == null
+/**
+ * 加入网易云歌单时使用的歌曲 ID，不是网易云的歌时返回 null
+ *
+ * 看的是歌曲本身的来源，和红心同一套判断：换到 B 站、模组或本地文件播放的，
+ * 以及从网易云下载到本机的，都还是网易云的歌。只是歌词匹配到网易云不算，播客单集不是曲库里的歌，也不算
+ */
+internal fun neteaseCollectionSongId(song: SongItem?, audioInfo: PlaybackAudioInfo?): Long? {
+    if (song == null || FavoritesPlaylist.isNeteasePodcastEpisode(song)) return null
+    if (song.isLocalSong()) return FavoritesPlaylist.originalNeteaseSongId(song)
+    // 在线播放向网易云请求的是 song.id，audioId 和它不一致时也以它为准，换没换音源都加入同一首
+    if (audioInfo?.source == PlaybackAudioSource.NETEASE) return song.id.takeIf { it > 0L }
+    return FavoritesPlaylist.originalNeteaseSongId(song.copy(audioId = null))
+}
 
 internal data class NowPlayingNeteasePlaylistState(
     val song: SongItem? = null,
+    val neteaseId: Long? = null,
     val playlists: List<NeteaseRemotePlaylist> = emptyList(),
     val loading: Boolean = false,
     val error: UiText? = null,
@@ -69,11 +79,12 @@ internal class NowPlayingNeteasePlaylistOwner(
 
     /** 打开歌单选择器，只接收当前请求的查询结果。 */
     fun open(song: SongItem, audioInfo: PlaybackAudioInfo?, offline: Boolean) {
-        if (state.value.submitting || !canCollectToNeteasePlaylist(song, audioInfo)) return
+        if (state.value.submitting) return
+        val neteaseId = neteaseCollectionSongId(song, audioInfo) ?: return
         accessError(offline)?.let { feedback(it); return }
         dismiss()
         val request = requests.capture()
-        mutableState.value = NowPlayingNeteasePlaylistState(song = song, loading = true)
+        mutableState.value = NowPlayingNeteasePlaylistState(song = song, neteaseId = neteaseId, loading = true)
         loadJob = scope.launch {
             try {
                 val playlists = loadPlaylists()
@@ -88,7 +99,7 @@ internal class NowPlayingNeteasePlaylistOwner(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                NPLogger.w(TAG, "Load NetEase playlists for collection failed: songId=${song.id}", error)
+                NPLogger.w(TAG, "Load NetEase playlists for collection failed: songId=$neteaseId", error)
                 if (request.isCurrent) {
                     mutableState.value = state.value.copy(
                         loading = false,
@@ -107,10 +118,10 @@ internal class NowPlayingNeteasePlaylistOwner(
         mutableState.value = NowPlayingNeteasePlaylistState(submitting = state.value.submitting)
     }
 
-    /** 提交前切换曲目或音源时，使之前的选择失效。 */
+    /** 提交前切换曲目时，使之前的选择失效。同一首歌只是换了音源时保留选择。 */
     fun updatePlayback(song: SongItem?, audioInfo: PlaybackAudioInfo?) {
         val selectedSong = state.value.song ?: return
-        if (!canCollectToNeteasePlaylist(song, audioInfo) || !selectedSong.sameIdentityAs(song)) {
+        if (neteaseCollectionSongId(song, audioInfo) == null || !selectedSong.sameIdentityAs(song)) {
             dismiss()
         }
     }
@@ -125,6 +136,7 @@ internal class NowPlayingNeteasePlaylistOwner(
         updatePlayback(currentSong, audioInfo)
         val snapshot = state.value
         val song = snapshot.song ?: return false
+        val neteaseId = snapshot.neteaseId ?: return false
         if (snapshot.loading || snapshot.submitting || playlist !in snapshot.playlists) return false
         accessError(offline)?.let {
             mutableState.value = snapshot.copy(error = it)
@@ -135,16 +147,16 @@ internal class NowPlayingNeteasePlaylistOwner(
         feedback(UiText.Resource(CoreCommonR.string.nowplaying_netease_playlist_adding, listOf(playlist.name)))
         scope.launch {
             try {
-                // 网易云播放请求使用 song.id。明确标记提交副本的来源，避免同步逻辑回退到歌词匹配 ID。
-                val track = song.copy(channelId = "netease", audioId = null)
+                // 明确标记提交副本的来源，避免同步逻辑回退到歌词匹配 ID。
+                val track = song.copy(id = neteaseId, channelId = "netease", audioId = null)
                 val result = addSong(playlist.id, track)
-                NPLogger.i(TAG, "Collect to NetEase playlist finished: songId=${song.id}, playlistId=${playlist.id}, " +
+                NPLogger.i(TAG, "Collect to NetEase playlist finished: songId=$neteaseId, playlistId=${playlist.id}, " +
                     "added=${result.added}, failed=${result.failed}, unsupported=${result.skippedUnsupported}")
                 feedback(neteasePlaylistCollectionResultText(result, playlist.name))
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                NPLogger.w(TAG, "Collect to NetEase playlist failed: songId=${song.id}, playlistId=${playlist.id}", error)
+                NPLogger.w(TAG, "Collect to NetEase playlist failed: songId=$neteaseId, playlistId=${playlist.id}", error)
                 feedback(UiText.Resource(CoreCommonR.string.nowplaying_netease_playlist_failed, listOf(playlist.name)))
             } finally {
                 mutableState.value = state.value.copy(submitting = false)

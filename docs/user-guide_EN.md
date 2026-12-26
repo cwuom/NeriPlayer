@@ -121,9 +121,9 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### 🗂️ Library and local management
 
-- **Add to NetEase playlists**: while playing from a NetEase Cloud Music source, open the top-right three-dot menu, choose “Add to NetEase playlist”, and pick one of your playlists.
+- **Add to NetEase playlists**: while playing a NetEase song, open the top-right three-dot menu, choose “Add to NetEase playlist”, and pick one of your playlists.
   - Requires sign-in and a network connection.
-  - The entry is hidden when playback falls back to Bilibili or local audio.
+  - It also works when the song falls back to Bilibili or local audio, and for songs downloaded from NetEase.
 - **Category browsing**: local, favorites, NetEase Cloud Music, YouTube Music, and Bilibili entries. YouTube Music can be disabled entirely, and Bilibili music can be hidden from the home page alone.
 - **NetEase podcasts**: they have their own tab in the library. **Subscribed** lists what the signed-in account follows and marks how many episodes are new. **Discover** lets you browse by category and search podcasts and episodes without signing in. Episodes play, download and go into playlists like any other song, and subscribing or unsubscribing also changes the NetEase account. Which updates you have already seen is kept on this device only.
 - **Home discovery**: the domestic home shows charts, daily picks, radar playlists, and NetEase podcasts. Parts you do not want can be turned off under **Home and library**. To choose which types of YouTube Music recommendations appear on the international home, open **Home and library → Your recommendations** and toggle tracks, playlists, albums, or artists. Each home keeps its own layout.
