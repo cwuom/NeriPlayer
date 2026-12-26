@@ -40,6 +40,32 @@ fun <T> List<T>.withoutLyricCredits(textOf: (T) -> String): List<T> {
     return filterIndexed { index, _ -> !removed[index] }
 }
 
+/**
+ * 除了歌名、制作人员和“纯音乐，请欣赏”这类声明，还有没有能唱的
+ *
+ * 制作名单都写在开头。唱了一阵以后还有“某某：……”，多半是对唱的词，宁可当成有歌词
+ */
+fun List<LyricEntry>.hasSungLines(): Boolean {
+    val kinds = classifyLyricCreditLines(map(LyricEntry::text))
+    if (hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))) return true
+    for (index in indices) {
+        if (this[index].startTimeMs >= CREDITS_END_MS && kinds[index].isUnsureCredit()) {
+            return true
+        }
+    }
+    return false
+}
+
+private const val CREDITS_END_MS = 60_000L
+
+private fun LyricCreditLineKind.isUnsureCredit(): Boolean = this == LyricCreditLineKind.WEAK_CREDIT || this == LyricCreditLineKind.LIKELY_CREDIT
+
+/** 去掉制作信息和声明以后一句不剩，这时 [withoutLyricCredits] 会原样返回 */
+fun List<String>.isOnlyLyricCredits(): Boolean {
+    val kinds = classifyLyricCreditLines(this)
+    return !hasRemainingLyric(kinds, lyricCreditRemovalMask(kinds))
+}
+
 fun isLyricCreditOrNoticeLine(text: String): Boolean {
     val kind = classifyLyricCreditLine(text)
     return kind.isStrongCredit() || kind == LyricCreditLineKind.PROMOTION
@@ -337,3 +363,15 @@ private val CjkCreditRoleWords = setOf(
     "廠牌", "监听", "監聽", "微博", "公众号", "公眾號", "抖音", "快手", "微信", "邮箱", "郵箱", "联系", "聯繫",
     "群", "羣", "작사", "작곡", "편곡", "보컬"
 )
+
+private const val SECTION_NAMES = "verse|pre-?chorus|post-?chorus|chorus|bridge|intro|outro|hook|refrain|interlude|" +
+    "instrumental|break|solo|主歌|副歌|前奏|间奏|間奏|尾奏|サビ|[ABC]メロ"
+
+/** 方括号里可以带演唱者，圆括号里常常是和声歌词，只认单独的段落名 */
+private val SectionTagRegex = Regex(
+    """[\[【](?:$SECTION_NAMES)(?:[\s\d:：].*)?[]】]|[(（](?:$SECTION_NAMES)[\s\d]*[)）]""",
+    RegexOption.IGNORE_CASE
+)
+
+/** 是否为 [Verse 1] 这样的段落名，不是唱出来的歌词 */
+fun isLyricSectionTag(text: String): Boolean = SectionTagRegex.matches(text.trim())

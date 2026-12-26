@@ -6,8 +6,9 @@ https://github.com/cwuom/NeriPlayer-Website under assets/img/app. A few more are
 including those of the desktop app: its browser preview (pnpm dev in NeriPlayer-Desktop) with the
 demo songs, version 26.12.31510. The home pages there are drawn by the app's own home screen in a test,
 with demo songs, a plain status bar and the Christmas look of the bundled Festivals mod.
-The TV and car screens (tv-*, car-*) come from the Android TV 14 and Android Automotive 15 emulators,
-offline and with demo songs; the bars of the car's own system are cut off. The frames around them are drawn here.
+The TV and car screens (tv-*, car-*) come from the Android TV 14 emulator, offline and with demo songs;
+for the car the app is switched to its car interface and the screen to the size of a car display.
+The frames around them are drawn here.
 The animated pictures come from animate.py (illustrations) and lyrics.py (recordings of the lyrics page),
 those of the mods from mods.py.
 

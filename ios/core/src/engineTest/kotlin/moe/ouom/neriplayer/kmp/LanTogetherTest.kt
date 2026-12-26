@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp
 
 import android.os.SystemClock
 import java.io.File
+import kotlin.coroutines.CoroutineContext
 import kotlin.math.abs
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -13,14 +14,19 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
@@ -56,17 +62,45 @@ import moe.ouom.neriplayer.kmp.playback.RepeatMode
 @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
 class LanTogetherTest {
     private val main = newSingleThreadContext("lan-main")
+    private val sessionMain = SessionMain(main)
     private val http = createPlatformHttpTransport()
     private val mainThread = runBlocking(main) { currentThreadId() }
 
     @BeforeTest
     fun prepare() {
-        Dispatchers.setMain(main)
+        Dispatchers.setMain(sessionMain)
         keepRoomsPrivate()
     }
 
     @AfterTest
-    fun finish() = Dispatchers.resetMain()
+    fun finish() {
+        try {
+            assertEquals(emptyList(), runBlocking { sessionMain.stopJobs() }, "房间的任务没有停下来")
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    /**
+     * 会话的任务都在 Dispatchers.Main 上，作用域是它自己的，外面等不到。派到这里时记下来，收尾时让它们都结束。
+     * 退出房间以后还可能有文件或网络操作没做完，做完了要回主线程，那时主线程已经换掉就会抛异常，算到后面的测试头上
+     */
+    private class SessionMain(private val thread: CoroutineDispatcher) : CoroutineDispatcher() {
+        private val jobs = MutableStateFlow(emptySet<Job>())
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            context[Job]?.let { job -> jobs.update { known -> known.filterNot { it.isCompleted }.toSet() + job } }
+            thread.dispatch(context, block)
+        }
+
+        /** 取消以后等到真的结束，正在关的服务器会先关完。等不到就返回还在跑的 */
+        suspend fun stopJobs(): List<Job> {
+            withTimeoutOrNull(10.seconds) { while (running().isNotEmpty()) running().onEach { it.cancel() }.joinAll() }
+            return running()
+        }
+
+        private fun running() = jobs.value.filterNot { it.isCompleted }
+    }
 
     /** 按时钟走的播放器。成员会真的去房主那里把整份声音取回来 */
     private inner class ClockOutput(private val scope: CoroutineScope, private val durationMs: Long, private val listener: LanOutputListener) : LanOutput {

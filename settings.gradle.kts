@@ -21,6 +21,11 @@ dependencyResolutionManagement {
     }
 }
 
+// 目录不存在的资源会被悄悄略过，打出来的包里没有模组，也解不了 YouTube 的题，所以在这里就停下
+check(file("np-submodule/NeriPlayer-Core/native/CMakeLists.txt").isFile) {
+    "np-submodule/NeriPlayer-Core is empty. Run: git submodule update --init --recursive"
+}
+
 rootProject.name = "NeriPlayer"
 include(":app")
 fun includeOwnedLibrary(path: String) {

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.car
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,84 +16,128 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.ui.tv.component.TvIconButton
-import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvMetrics
-import moe.ouom.neriplayer.ui.tv.component.TvSelectOnFocus
-import moe.ouom.neriplayer.ui.tv.component.TvSurface
-import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
-import moe.ouom.neriplayer.ui.tv.component.TvText
-import moe.ouom.neriplayer.ui.tv.shell.TvSection
+import moe.ouom.neriplayer.ui.bigscreen.component.BigIconButton
+import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
+import moe.ouom.neriplayer.ui.bigscreen.component.BigMetrics
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSelectOnFocus
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
+import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigBarFocus
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
+import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigBarFocus
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 private val TabHeight = 60.dp
+private val TabGap = 6.dp
 
 /** 宽度够时图标和字排成一行，不够就叠起来，不让字被截断 */
 private val InlineTabWidth = 128.dp
 
-/** 四个大按钮平分整行；进了下一级时左边多出返回键，很多车机没有实体返回键 */
+/** 几个大按钮平分整行；进了下一级时左边多出返回键，很多车机没有实体返回键 */
 @Composable
 internal fun CarTabs(
-    section: TvSection?,
+    sections: List<BigSection>,
+    section: BigSection?,
     canGoBack: Boolean,
     requester: FocusRequester,
     onBack: () -> Unit,
-    onSelect: (TvSection) -> Unit,
-    modifier: Modifier = Modifier
+    onSelect: (BigSection) -> Unit,
+    movedByUser: () -> Boolean,
+    modifier: Modifier = Modifier,
+    focus: BigBarFocus = rememberBigBarFocus(section)
 ) = Row(
-    modifier = modifier.fillMaxWidth().focusRequester(requester).focusGroup().padding(horizontal = 12.dp),
+    modifier = modifier.fillMaxWidth().onFocusChanged { focus.inside = it.hasFocus }.focusRequester(requester).focusGroup().padding(horizontal = 12.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(6.dp)
 ) {
-    val selected = remember { FocusRequester() }
-    if (canGoBack) TvIconButton(
+    if (canGoBack) BigIconButton(
         Icons.AutoMirrored.Rounded.ArrowBack, stringResource(CoreCommonR.string.action_back), onBack, size = TabHeight
     )
     BoxWithConstraints(Modifier.weight(1f)) {
-        val inline = maxWidth / TvSection.entries.size >= InlineTabWidth
+        val inline = maxWidth / sections.size >= InlineTabWidth
         // 用旋钮或方向键从内容回到这一排时，先停在当前栏目上
-        val entry = Modifier.focusProperties { onEnter = { if (section != null) selected.requestFocus() } }.focusGroup()
-        Row(entry, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            TvSection.entries.forEach {
-                val current = it == section
-                CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f)) { onSelect(it) }
+        val entry = Modifier.focusProperties { onEnter = { if (section != null) focus.selected.requestFocus() } }.focusGroup()
+        Row(entry.then(Modifier.slidingTab(section?.let(sections::indexOf)?.takeIf { it >= 0 }, sections.size)), horizontalArrangement = Arrangement.spacedBy(TabGap)) {
+            sections.forEach {
+                key(it) {
+                    val current = it == section
+                    CarTab(it, current, inline, (if (current) Modifier.focusRequester(focus.selected) else Modifier).weight(1f), movedByUser) {
+                        focus.reached = it
+                        onSelect(it)
+                    }
+                }
             }
         }
     }
 }
 
+/** 选中的底色从上一个栏目滑到这一个；看歌词和队列时哪个都没选，底色淡掉 */
 @Composable
-private fun CarTab(section: TvSection, current: Boolean, inline: Boolean, modifier: Modifier, onClick: () -> Unit) = TvSurface(
+private fun Modifier.slidingTab(index: Int?, count: Int): Modifier {
+    var last by remember { mutableIntStateOf(index ?: 0) }
+    SideEffect { if (index != null) last = index }
+    // 栏目多了或少了时宽度跟着变，底色直接出现在新位置，不从外面滑进来
+    val at = key(count) { animateFloatAsState((index ?: last).toFloat(), NeriMotion.snappy(), label = "car_tab") }
+    val shown = animateFloatAsState(if (index != null) 1f else 0f, NeriMotion.smooth(), label = "car_tab_shown")
+    val color = BigSurfaceDefaults.selected().container
+    return drawBehind {
+        val gap = TabGap.toPx()
+        val width = (size.width - gap * (count - 1)) / count
+        val outline = BigMetrics.cardShape.createOutline(Size(width, size.height), layoutDirection, this)
+        val left = at.value * (width + gap)
+        translate(left = if (layoutDirection == LayoutDirection.Rtl) size.width - left - width else left) {
+            drawOutline(outline, color, alpha = shown.value.coerceIn(0f, 1f))
+        }
+    }
+}
+
+@Composable
+private fun CarTab(
+    section: BigSection, current: Boolean, inline: Boolean, modifier: Modifier, movedByUser: () -> Boolean, onClick: () -> Unit
+) = BigSurface(
     onClick = onClick,
-    shape = TvMetrics.cardShape,
+    shape = BigMetrics.cardShape,
     modifier = modifier.height(TabHeight).semantics { selected = current },
-    colors = if (current) TvSurfaceDefaults.selected() else TvSurfaceDefaults.quiet(),
+    colors = BigSurfaceDefaults.quiet(),
     role = Role.Tab,
     focusedScale = 1.03f
 ) { focused ->
-    TvSelectOnFocus(focused, current, onClick)
+    BigSelectOnFocus(focused, current) { if (movedByUser()) onClick() }
     val tint = if (current && !focused) MaterialTheme.colorScheme.primary else LocalContentColor.current
     val label = stringResource(section.labelRes)
     if (inline) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(section.icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-            TvLine(label, TvText.title)
+            BigLine(label, BigText.title)
         }
     } else {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(section.icon, contentDescription = null, tint = tint, modifier = Modifier.size(26.dp))
-            TvLine(label, TvText.label)
+            BigLine(label, BigText.label)
         }
     }
 }

@@ -15,6 +15,8 @@
     <string name="content_region_international">International</string>
     <string name="settings_youtube_enabled">Enable YouTube</string>
     <string name="settings_youtube_enabled_desc">Hide YouTube and stop related requests</string>
+    <string name="settings_local_only_mode">Local music only</string>
+    <string name="settings_local_only_mode_desc">Keep just the Library and Settings tabs and play the music on this device. Home, Explore, YouTube and the other platforms\' library tabs are hidden, and recommendations are not loaded</string>
     <string name="home_netease_daily_songs">Daily Picks</string>
     <string name="home_netease_private_fm">Private Radio</string>
     <string name="home_daily_card_subtitle">%1$d tracks for you · Refreshed daily at 6:00</string>

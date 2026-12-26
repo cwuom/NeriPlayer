@@ -18,6 +18,7 @@
 | `verifyDomainDependencyBudget` | 字节码依赖白名单中没有理由的条目只减不增 |
 | `verifyTestReflectionBudget` | 各模块测试里按名字查找非公开成员的次数只减不增 |
 | `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
+| `mutationTest` | 逐处改动正式代码，列出单元测试没有发现的改动，每周运行一次，见 [变异测试](#变异测试) |
 
 ## 运行
 
@@ -32,6 +33,7 @@
 | 任务 | 范围与行为 |
 | --- | --- |
 | `verifyModularization` | 汇总全部检查，详见下方列表 |
+| `verifyLint` | 只跑 `app` 和全部自有库的 lint，CI 把它放在单独的任务里 |
 | `:app:check` | 包含 CRAP 与域依赖检查 |
 | `:app:crapReport` | 校验输入并生成报告，分数超限不失败 |
 | `:sync:verifyCrap` | 合并 `:sync` 与 `:model` 中同步模型的覆盖率 |
@@ -92,7 +94,7 @@
 - 重构应让入口、业务步骤、状态所有权与失败处理更易追踪
 - 禁止仅为降分拆分函数、增加纯转发层
 - 禁止放宽阈值、缩小受检范围、弱化有效测试
-- 门禁未集成自动变异测试（Mutation testing）
+- 覆盖率只说明代码被运行过，断言是否有效看 [变异测试](#变异测试)
 - 审查需结合模块依赖、行为与边界测试、lint，以及必要的集成或设备验证
 - 以此评估职责划分与断言有效性
 
@@ -149,6 +151,26 @@
 - 独立 CRAP 报告位于各模块的 `build/reports/crap/`
 - 本地同步适配报告位于 `modules/local/build/reports/sync-crap/`
 
+## 变异测试
+
+变异测试每次只改动正式代码的一处，例如把 `<` 换成 `<=`、把条件取反或让方法返回空值，再运行覆盖这一处的单元测试。没有测试失败，就说明这处代码写错了也不会有人发现。
+
+```bash
+# 整个模块
+./gradlew :sync:mutationTest
+# 只看刚改的类，逗号分隔，可用通配符；这时不检查下限
+./gradlew :sync:mutationTest -PmutationClasses='*.SyncPlaylistOrder*'
+```
+
+- 使用 [PIT](https://pitest.org)，不依赖 Android 环境，已接入 `:sync`、`:lyrics`、`:playback:logic` 和 `:download:logic`
+- 各模块在 `build.gradle.kts` 的 `mutationTesting` 中声明范围和下限，新增范围应是纯逻辑
+- 默认同时跑 4 个进程，可用 `-PmutationThreads` 调整
+- 摘要在 `build/reports/mutation/summary.md`，逐行标注的网页在同目录的 `index.html`
+- 每周由 [mutation_tests.yml](../../.github/workflows/mutation_tests.yml) 运行，也可手动触发；PR 只有改到它自己的配置时才运行
+- 测试发现的比例低于 `minimumDetected` 时任务失败；提高比例后同步收紧下限
+- 有些改动不影响结果，例如两个时间相等时取哪一个都一样，不必为它们写测试
+- 内联的标准库代码不计入结果
+
 ## 依赖
 
 依赖门禁分为源码结构检查与字节码直接依赖检查。规则定义在 [module_boundaries.py](./module_boundaries.py) 与 [domain-dependencies/](../../config/quality/domain-dependencies/)（按模块拆分），不按目录名称推导依赖层级。`module_boundaries.py` 同时检查 [模块依赖图](../../docs/architecture/module-graph.md) 是否与构建脚本一致。
@@ -162,6 +184,7 @@
 - `:model` 不依赖项目实现
 - 库不依赖 `app`，受管生产包不回流 `app`
 - 库主源码单文件少于 2000 行
+- 电视（`ui/tv`）和车机（`ui/car`）互不引用，共用的放在 `ui/bigscreen`，只有 `ui/AppBigScreenHost.kt` 同时认识两边
 - 库生产目录及 `APP_FAMILIES` 每个目录最多 16 个直接 Kotlin/Java 文件
 
 ### 字节码域依赖

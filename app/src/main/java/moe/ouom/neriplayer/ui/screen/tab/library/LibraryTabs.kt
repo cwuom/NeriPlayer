@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.component.common.StoredTab
 import moe.ouom.neriplayer.ui.component.common.saveTabOrder
 import moe.ouom.neriplayer.ui.region.expectedInternational
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryMethods
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_TAB_ANCHOR
 import moe.ouom.neriplayer.ui.screen.mod.source.MOD_TAB_PREFIX
@@ -67,10 +68,15 @@ internal fun libraryTabDisplayOrder(
     youtubeEnabled: Boolean = true,
     customOrder: List<String> = emptyList(),
     modTabs: List<String> = emptyList(),
-    signedOutTabs: Set<LibraryTab> = emptySet()
+    signedOutTabs: Set<LibraryTab> = emptySet(),
+    localOnly: Boolean = false
 ): List<LibraryTab> {
     val mods = modTabs.map(LibraryTab::Mod)
-    val hidden = (if (isInternational) signedOutTabs else emptySet()) + listOfNotNull(LibraryTab.YTMUSIC.takeUnless { youtubeEnabled })
+    val hidden = when {
+        localOnly -> OnlinePlatformTabs
+        isInternational -> signedOutTabs
+        else -> emptySet()
+    } + listOfNotNull(LibraryTab.YTMUSIC.takeUnless { youtubeEnabled })
     val shown = (defaultLibraryTabs(isInternational) - hidden + mods).associateBy { it.storageKey }
     return tabOrder(customOrder, defaultTabKeys(isInternational), mods.map { it.storageKey }).mapNotNull(shown::get)
 }
@@ -90,6 +96,11 @@ internal fun libraryTabOrderAfterReorder(
 ): List<String>? = customOrder?.let {
     tabOrderAfterReorder(it, defaultTabKeys(isInternational), reorderedVisibleTabs.map { tab -> tab.storageKey }, installedMods)
 }
+
+/** 只听本地音乐时收起来的标签。自己的音乐服务器和装的模组不算在线平台 */
+private val OnlinePlatformTabs = setOf(
+    LibraryTab.YTMUSIC, LibraryTab.NETEASE, LibraryTab.PODCAST, LibraryTab.NETEASEALBUM, LibraryTab.BILI, LibraryTab.QQMUSIC
+)
 
 private fun defaultLibraryTabs(isInternational: Boolean): List<LibraryTab> {
     val netease = listOf(LibraryTab.NETEASE, LibraryTab.PODCAST)
@@ -123,16 +134,17 @@ internal fun rememberLibraryTabOrder(international: Boolean?): LibraryTabOrder {
     val settings = AppContainer.settingsRepo
     val isInternational = international ?: expectedInternational()
     val youtubeEnabled by settings.youtubeEnabledFlow.collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
+    val localOnly = rememberLocalOnlySetting()
     val customOrder by remember(settings) { settings.libraryTabOrderFlow.onEach { lastTabOrder = it } }
         .collectAsStateWithLifecycle(initialValue = remember { lastTabOrder })
     val modTabs = rememberModTabs(*ModLibraryMethods)
     val signedOutTabs by rememberSignedOutLibraryTabs()
-    return remember(international, isInternational, youtubeEnabled, customOrder, modTabs, signedOutTabs) {
+    return remember(international, isInternational, youtubeEnabled, localOnly, customOrder, modTabs, signedOutTabs) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(
-                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty()
+                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly
             ),
-            loaded = international != null && customOrder != null && signedOutTabs != null && modTabs != null,
+            loaded = listOf(international, customOrder, signedOutTabs, modTabs).none { it == null },
             customized = !customOrder.isNullOrEmpty(),
             save = { reordered ->
                 val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered, installedMods())

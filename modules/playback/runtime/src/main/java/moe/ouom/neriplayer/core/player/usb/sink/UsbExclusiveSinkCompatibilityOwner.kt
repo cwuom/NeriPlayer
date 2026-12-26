@@ -41,6 +41,13 @@ internal class UsbExclusiveSinkCompatibilityOwner(
     private var auxEffectInfo = NO_AUX_EFFECT
     private var preferredDevice: AudioDeviceInfo? = null
     private var preferredDeviceWasSet = false
+
+    /** DAC 放不了这首歌的格式、改由系统播放时，指定系统仍从这台 DAC 出声。系统当前的输出可能是扬声器或蓝牙 */
+    var systemUsbOutput: AudioDeviceInfo? = null
+        set(value) {
+            preferredDeviceWasSet = preferredDeviceWasSet || value != field
+            field = value
+        }
     private var outputStreamOffsetUs = 0L
     private var outputStreamOffsetWasSet = false
     private var tunnelingEnabled = false
@@ -111,7 +118,7 @@ internal class UsbExclusiveSinkCompatibilityOwner(
     fun setPreferredDevice(device: AudioDeviceInfo?) {
         preferredDevice = device
         preferredDeviceWasSet = true
-        if (!port.nativeActive) fallbackSink.setPreferredDevice(device)
+        if (!port.nativeActive) fallbackSink.setPreferredDevice(device ?: systemUsbOutput)
     }
 
     fun setOutputStreamOffsetUs(offsetUs: Long) {
@@ -155,7 +162,7 @@ internal class UsbExclusiveSinkCompatibilityOwner(
         fallbackSink.setPlaybackParameters(playbackParameters)
         fallbackSink.setSkipSilenceEnabled(skipSilenceEnabled)
         fallbackSink.setVolume(volume)
-        if (preferredDeviceWasSet) fallbackSink.setPreferredDevice(preferredDevice)
+        if (preferredDeviceWasSet) fallbackSink.setPreferredDevice(preferredDevice ?: systemUsbOutput)
         if (outputStreamOffsetWasSet) fallbackSink.setOutputStreamOffsetUs(outputStreamOffsetUs)
         if (tunnelingEnabled) fallbackSink.enableTunnelingV21() else fallbackSink.disableTunneling()
     }

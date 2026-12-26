@@ -8,7 +8,6 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
@@ -46,14 +45,14 @@ data class PodcastSearchUiState(
 class PodcastDiscoverViewModel(
     private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo
 ) : ViewModel() {
-    private val _uiState = MutableStateFlow(PodcastDiscoverUiState())
-    val uiState: StateFlow<PodcastDiscoverUiState> = _uiState.asStateFlow()
+    val uiState: StateFlow<PodcastDiscoverUiState>
+        field = MutableStateFlow(PodcastDiscoverUiState())
 
     private val hotPages = PodcastPages<NeteasePodcastRadio>(viewModelScope, NETEASE_PODCAST_RADIO_PAGE_SIZE) { it.id }
     val hot: StateFlow<PodcastListState<NeteasePodcastRadio>> = hotPages.state
 
-    private val _search = MutableStateFlow(PodcastSearchUiState())
-    val search: StateFlow<PodcastSearchUiState> = _search.asStateFlow()
+    val search: StateFlow<PodcastSearchUiState>
+        field = MutableStateFlow(PodcastSearchUiState())
 
     private var opened = false
     private var browseJob: Job? = null
@@ -72,7 +71,7 @@ class PodcastDiscoverViewModel(
     private fun stopSearch() {
         if (searchJob?.isActive != true) return
         searchJob?.cancel()
-        _search.update { it.copy(query = "", searching = false) }
+        search.update { it.copy(query = "", searching = false) }
     }
 
     fun refresh() {
@@ -81,11 +80,11 @@ class PodcastDiscoverViewModel(
         browseJob = viewModelScope.launch {
             // 分类和推荐取不到时不占地方，热门的错误足够说明网络有问题
             launch {
-                optional("categories") { repository.categories() }?.let { loaded -> _uiState.update { it.copy(categories = loaded) } }
+                optional("categories") { repository.categories() }?.let { loaded -> uiState.update { it.copy(categories = loaded) } }
             }
             launch {
                 optional("recommended") { repository.recommended() }?.let { loaded ->
-                    _uiState.update { state -> state.copy(recommended = loaded.distinctBy { it.id }) }
+                    uiState.update { state -> state.copy(recommended = loaded.distinctBy { it.id }) }
                 }
             }
         }
@@ -93,8 +92,8 @@ class PodcastDiscoverViewModel(
     }
 
     fun selectCategory(id: Long?) {
-        if (hotPages.offline || _uiState.value.categoryId == id) return
-        _uiState.update { it.copy(categoryId = id) }
+        if (hotPages.offline || uiState.value.categoryId == id) return
+        uiState.update { it.copy(categoryId = id) }
         openHot(keepItems = false)
     }
 
@@ -103,16 +102,16 @@ class PodcastDiscoverViewModel(
     fun retryHot() = hotPages.retry()
 
     fun search(query: String) {
-        val previous = _search.value
+        val previous = search.value
         if (hotPages.offline || previous.query == query) return
         searchJob?.cancel()
         val keyword = query.trim()
         if (keyword.isEmpty()) {
-            _search.value = PodcastSearchUiState(query = query)
+            search.value = PodcastSearchUiState(query = query)
             return
         }
         // 接着输入时先留着上一次的结果，列表不会每敲一个字就闪一下
-        _search.value = previous.copy(query = query, searching = true, error = null)
+        search.value = previous.copy(query = query, searching = true, error = null)
         searchJob = viewModelScope.launch {
             delay(SEARCH_DELAY_MS)
             runSearch(keyword)
@@ -120,10 +119,10 @@ class PodcastDiscoverViewModel(
     }
 
     fun retrySearch() {
-        val keyword = _search.value.query.trim()
+        val keyword = search.value.query.trim()
         if (hotPages.offline || keyword.isEmpty()) return
         searchJob?.cancel()
-        _search.update { it.copy(searching = true, error = null) }
+        search.update { it.copy(searching = true, error = null) }
         searchJob = viewModelScope.launch { runSearch(keyword) }
     }
 
@@ -137,7 +136,7 @@ class PodcastDiscoverViewModel(
         radios.logFailure(TAG) { "search radios failed" }
         programs.logFailure(TAG) { "search episodes failed" }
         val error = radios.exceptionOrNull()?.takeIf { programs.isFailure }
-        _search.update {
+        search.update {
             it.copy(
                 radios = radios.getOrDefault(emptyList()).distinctBy { radio -> radio.id },
                 programs = programs.getOrDefault(emptyList()).distinctBy { program -> program.songId },
@@ -148,7 +147,7 @@ class PodcastDiscoverViewModel(
     }
 
     private fun openHot(keepItems: Boolean) {
-        val categoryId = _uiState.value.categoryId
+        val categoryId = uiState.value.categoryId
         hotPages.open(keepItems) { offset -> repository.hot(categoryId, offset) }
     }
 

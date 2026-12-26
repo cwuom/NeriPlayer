@@ -46,6 +46,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
@@ -151,7 +152,7 @@ internal fun PlaylistModernDetailFrame(
     // 按框架实际可用尺寸判断两栏, 分屏或嵌在小容器里时自动回到单列
     BoxWithConstraints(modifier) {
         val twoPane = LocalPlaylistTwoPaneAllowed.current &&
-            isPlaylistTwoPaneWindow(maxWidth.value.toInt(), maxHeight.value.toInt())
+            isPlaylistTwoPaneWindow(DpSize(maxWidth, maxHeight))
         PlaylistModernVisualColorsProvider(
             coverUrl = headerCover,
             offlineMode = offlineMode

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,7 +63,7 @@ internal fun DynamicIslandLyricsSetting(
         onDismissRequest = { showDependencyDialog.value = false },
         title = { Text(stringResource(CoreCommonR.string.settings_dynamic_island_lyrics_dependency_title)) },
         text = {
-            Text(stringResource(CoreCommonR.string.settings_dynamic_island_lyrics_dependency_message))
+            DialogMessage(stringResource(CoreCommonR.string.settings_dynamic_island_lyrics_dependency_message))
         },
         confirmButton = {
             MiuixSettingsTextButton(

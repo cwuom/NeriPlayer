@@ -38,6 +38,7 @@ internal fun SettingsPreferenceDialogs(
     showDefaultStartDestinationDialog: Boolean,
     onShowDefaultStartDestinationDialogChange: (Boolean) -> Unit,
     homeStartAvailable: Boolean,
+    exploreStartAvailable: Boolean,
     effectiveDefaultStartDestination: String,
     onDefaultStartDestinationChange: (String) -> Unit,
     showColorPickerDialog: Boolean,
@@ -60,7 +61,7 @@ internal fun SettingsPreferenceDialogs(
                 ScrollableDialogColumn {
                     val options = listOfNotNull(
                         ("home" to stringResource(AppR.string.nav_home)).takeUnless { !homeStartAvailable },
-                        "explore" to stringResource(AppR.string.nav_explore),
+                        ("explore" to stringResource(AppR.string.nav_explore)).takeIf { exploreStartAvailable },
                         "library" to stringResource(AppR.string.nav_library),
                         "settings" to stringResource(AppR.string.nav_settings)
                     )

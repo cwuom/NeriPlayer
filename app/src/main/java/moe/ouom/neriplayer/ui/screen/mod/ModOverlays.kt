@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
 import moe.ouom.neriplayer.ui.screen.mod.create.ModCreateHost
@@ -111,7 +112,7 @@ private fun ModUrlDialog(state: ModsPageState, onDismiss: () -> Unit) = MiuixSet
 private fun ModUninstallDialog(mod: InstalledMod, onDismiss: () -> Unit, onUninstall: () -> Unit) = MiuixSettingsDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(CoreCommonR.string.mod_uninstall_title, mod.manifest.name)) },
-    text = { Text(stringResource(CoreCommonR.string.mod_uninstall_message)) },
+    text = { DialogMessage(stringResource(CoreCommonR.string.mod_uninstall_message)) },
     confirmButton = {
         MiuixSettingsButton(onClick = {
             onUninstall()

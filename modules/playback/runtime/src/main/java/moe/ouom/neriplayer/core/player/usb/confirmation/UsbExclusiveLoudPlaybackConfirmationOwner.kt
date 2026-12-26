@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.usb.confirmation
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveLoudPlaybackRisk
@@ -28,8 +27,8 @@ internal class UsbExclusiveLoudPlaybackConfirmationOwner {
         val cancelPlayback: (() -> Unit)?
     )
 
-    private val _confirmationFlow = MutableStateFlow<UsbExclusiveLoudPlaybackConfirmation?>(null)
-    val confirmationFlow: StateFlow<UsbExclusiveLoudPlaybackConfirmation?> = _confirmationFlow.asStateFlow()
+    val confirmationFlow: StateFlow<UsbExclusiveLoudPlaybackConfirmation?>
+        field = MutableStateFlow<UsbExclusiveLoudPlaybackConfirmation?>(null)
     private var pending: PendingConfirmation? = null
     private var nextConfirmationId = 0L
 
@@ -72,7 +71,7 @@ internal class UsbExclusiveLoudPlaybackConfirmationOwner {
             risk = estimate.risk
         )
         pending = PendingConfirmation(confirmation, continuePlayback, cancelPlayback)
-        _confirmationFlow.value = confirmation
+        confirmationFlow.value = confirmation
         logDeferredConfirmation(confirmation, snapshot.outputRouteKey)
         return true
     }
@@ -96,7 +95,7 @@ internal class UsbExclusiveLoudPlaybackConfirmationOwner {
         val matching = pending ?: return null
         if (matching.confirmation.id != confirmationId) return null
         pending = null
-        _confirmationFlow.value = null
+        confirmationFlow.value = null
         return matching
     }
 

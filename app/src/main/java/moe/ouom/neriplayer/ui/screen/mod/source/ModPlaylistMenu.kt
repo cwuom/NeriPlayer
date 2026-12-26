@@ -6,6 +6,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Share
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -86,7 +87,7 @@ internal fun ModPlaylistDeletionDialog(title: String, onDismiss: () -> Unit, onD
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.mod_playlist_delete, title)) },
-        text = { Text(stringResource(CoreCommonR.string.mod_playlist_remove_note)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.mod_playlist_remove_note)) },
         confirmButton = {
             MiuixSettingsButton(onClick = {
                 onDismiss()

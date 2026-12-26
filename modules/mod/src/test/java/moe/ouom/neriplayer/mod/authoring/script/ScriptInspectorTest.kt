@@ -119,7 +119,7 @@ class ScriptInspectorTest {
 
     @Test
     fun publishedExamplesHaveNoProblems() {
-        val scripts = checkNotNull(File(System.getProperty("neri.mod.docs"), "examples").listFiles()).filter { it.extension == "js" } +
+        val scripts = checkNotNull(File(System.getProperty("neri.mod.examples")).listFiles()).filter { it.extension == "js" } +
             checkNotNull(File(System.getProperty("neri.mod.assets"), "bundled").listFiles())
         for (script in scripts) assertEquals(script.name, emptyList<String>(), inspect(script.readText()).map { "${it.line} ${it.kind} ${it.detail}" })
     }

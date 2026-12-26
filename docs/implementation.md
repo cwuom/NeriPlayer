@@ -60,6 +60,7 @@
 - `:accompanist-lyrics-core` / `:accompanist-lyrics-ui`：上游歌词子模块。
 - `:hidden-api`：播放运行模块的编译期接口桩，不随应用打包。
 - `build-logic`：构建逻辑。
+- `np-submodule/NeriPlayer-Core`：与 iOS、桌面端共用的 C++ 实现、模组脚本、协议和测试样本，见 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)。
 - `np-submodule/NeriPlayer-LTW`：一起听 Cloudflare Workers 服务端。
 - `np-submodule/miuix`：上游源码与文档树，不参与主应用构建。
 
@@ -195,14 +196,23 @@ python3 -B tools_pub/quality/module_boundaries.py
 
 ### 三套界面
 
-- `rememberAppInterface()` 决定画哪一套：手机和平板（`ui/screen`）、电视（`ui/tv`）、车机（`ui/car`）。用户可以在设置的“界面”里固定选一套，选择只存在这台设备上，不进同步和备份。
+- `rememberAppInterface()` 决定画哪一套：手机和平板（`ui/screen`）、电视（`ui/tv`）、车机（`ui/car`）；电视和车机由 `ui/AppBigScreenHost.kt` 接到应用根部。用户可以在设置的“界面”里固定选一套，选择只存在这台设备上，不进同步和备份。
 - 自动时先看系统上报的电视模式、Leanback 和车载特性。很多盒子和后装车机只上报普通平板，再按硬件认：没有触摸屏的算电视，横着装、能触摸、没有电池的算车机；电脑和 ChromeOS 不算。
-- 电视和车机共用一套页面和控件（`ui/tv`），只有外框、播放器、大小规则不同；和触屏界面只共用播放、账号、下载这些数据层。
+- 代码按下面三块放，改一边不会碰到另一边：
+
+  | 目录 | 放什么 |
+  | --- | --- |
+  | `ui/bigscreen` | 电视和车机共用的页面和控件：首页、媒体库、搜索、设置、模组、歌词、进度条、面板、焦点和键盘 |
+  | `ui/tv` | 只有电视有的：画布大小、顶部导航、背景、首页大图、播放页 |
+  | `ui/car` | 只有车机有的：画布大小、固定的播放器、标签栏 |
+
+- `ui/tv` 和 `ui/car` 互不引用，`ui/bigscreen` 也不引用这两边；两边不同的地方由外框传进来（`LocalBigSpace` 给留白和卡片大小，`BigPageContent` 的 `homeHeader` 给首页顶上那一块）。`module_boundaries.py` 会检查，写错了过不了 CI。
+- 和触屏界面只共用播放、账号、下载、模组这些数据层。
 
 ### 电视界面
 
 - 窗口高度固定按 540dp 排布，不看系统上报的密度，720p、1080p 和 4K 看到的内容一样多；4:3 和竖屏按最小宽度另算。始终用深色，四周留出可能被电视裁掉的边。
-- 焦点规则：左右键停到哪个栏目就换到哪一页；焦点进到哪一排，那一排就整排推到最上面（`TvSectionSpec`）；浮层打开时方向键只在浮层里走，关闭后回到原来那一项（`TvFocusTrail`）；页面里正聚焦的控件自己消失时，焦点回到这一页（`TvPageEntry`）。
+- 焦点规则：左右键停到哪个栏目就换到哪一页；焦点进到哪一排，那一排就整排推到最上面（`BigSectionSpec`）；浮层打开时方向键只在浮层里走，关闭后回到原来那一项（`BigFocusTrail`）；页面里正聚焦的控件自己消失时，焦点回到这一页（`BigPageEntry`）。
 - 返回键依次是：关浮层、退出详情、回到顶部导航、回到首页、退出应用。
 
 ### 车机界面
@@ -214,9 +224,9 @@ python3 -B tools_pub/quality/module_boundaries.py
 
 ### 电视和车机上的键盘
 
-- 输入框平时是普通按钮，按下后才换成 `TvTextInput` 并弹出键盘；完成、上下键、返回、收起键盘都算输完，焦点回到原来那个按钮。
-- 键盘弹出时窗口不缩放也不平移（`TvKeyboardHost`），并要求输入法不铺满全屏。只有被键盘盖住的那一栏让出高度（`tvKeyboardPadding`）。
-- 有的车机弹键盘时会收起系统底栏，留白跟着变好几次，`TvSteadyFrame` 在输入期间把界面钉在原来的位置和大小上。
+- 输入框平时是普通按钮，按下后才换成 `BigTextInput` 并弹出键盘；完成、上下键、返回、收起键盘都算输完，焦点回到原来那个按钮。
+- 键盘弹出时窗口不缩放也不平移（`BigKeyboardHost`），并要求输入法不铺满全屏。只有被键盘盖住的那一栏让出高度（`bigKeyboardPadding`）。
+- 有的车机弹键盘时会收起系统底栏，留白跟着变好几次，`BigSteadyFrame` 在输入期间把界面钉在原来的位置和大小上。
 
 ### 触屏界面的按键操作
 
@@ -316,6 +326,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 - 分离按约 6 秒的窗口滑动进行，提前处理一段并保存人声。来不及处理时播放原声，不中断播放。
 - 88.2 kHz 及以上的音源先降采样再分离，伴奏由原始采样减去人声得到，高频内容保持不变。
 - 模型清单、模型和推理运行库从 GitHub Release 下载或从文件导入。运行库的 SHA-256 写在应用内，校验通过后才加载。
+- 用户开启 GitHub 代理后，两个功能的下载都由 `ReleaseRoutes` 先走代理，不通再直接连，换线路时接着已有的部分下载。经代理取到的清单要与应用内的 SHA-256 一致，其余文件再按清单校验；发布新模型时，`KARAOKE_MANIFEST_SHA256` 和 `LYRIC_ALIGN_MANIFEST_SHA256` 要和地址一起更新。
 - 卡拉 OK 与逐词歌词共用运行库。ARM64 设备的 CPU 特性缺少 `atomics`、无法读取或只报告 `sme2` 而没有 `sme` 时，两者都从 `vocal-separation-v4` 选择 `arm64-v8a-baseline` 包；每个核心都有 `atomics` 和 `sme` 且没有 `sme2` 时，优先选 `arm64-v8a-sme` 加速包，已装好的原版照样可用，随下一次模型下载或导入换成加速包。加速包下载失败或校验不过时，接着用已装的原版，没有就改装原版；加速包的文件后来被改过时，载入前会删掉它并换用原版。文件没问题却载入失败时，这台设备以后不再选这份加速包，重启应用后用原版，没装原版就重新下载。各版本单独存放，沿用原来的模型。
 - 性能档位依据处理器和内存给出建议，播放中按实测速度、温度和省电模式调整。
 

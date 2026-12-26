@@ -25,19 +25,46 @@ class NowPlayingNeteasePlaylistOwnerTest {
     private val playlist = NeteaseRemotePlaylist(42L, "My playlist", 2)
 
     @Test
-    fun `availability follows actual audio source not lyrics artwork or original tag`() {
+    fun `a NetEase song stays available whatever source is playing it`() {
         for (source in PlaybackAudioSource.entries) {
-            assertEquals(source == PlaybackAudioSource.NETEASE,
-                canCollectToNeteasePlaylist(song, audio.copy(source = source)))
+            assertEquals(source.name, 123L, neteaseCollectionSongId(song, audio.copy(source = source)))
         }
-        assertFalse(canCollectToNeteasePlaylist(song, null))
-        assertFalse(canCollectToNeteasePlaylist(null, audio))
-        assertFalse(canCollectToNeteasePlaylist(song, audio.copy(isNeteaseLocalFallback = true)))
-        assertFalse(canCollectToNeteasePlaylist(song.copy(localFilePath = "/music/song.flac"), audio))
-        assertFalse(canCollectToNeteasePlaylist(song.copy(mediaUri = "content://media/1"), audio))
-        val matched = song.copy(channelId = "bilibili", matchedLyricSource = MusicPlatform.CLOUD_MUSIC,
-            matchedSongId = "123", coverUrl = "https://p1.music.126.net/cover.jpg")
-        assertFalse(canCollectToNeteasePlaylist(matched, audio.copy(source = PlaybackAudioSource.BILIBILI)))
+        assertEquals(123L, neteaseCollectionSongId(song, null))
+        val localMatch = PlaybackAudioInfo(PlaybackAudioSource.LOCAL, isNeteaseLocalFallback = true)
+        assertEquals(123L, neteaseCollectionSongId(song, localMatch))
+        assertEquals(123L, neteaseCollectionSongId(song.copy(channelId = null), audio.copy(source = PlaybackAudioSource.BILIBILI)))
+        assertNull(neteaseCollectionSongId(null, audio))
+        assertNull(neteaseCollectionSongId(song.copy(id = 0L), audio))
+    }
+
+    @Test
+    fun `a conflicting audio id never changes which song is added`() {
+        val restored = song.copy(channelId = null, audioId = "456")
+        for (source in PlaybackAudioSource.entries) {
+            assertEquals(source.name, 123L, neteaseCollectionSongId(restored, audio.copy(source = source)))
+        }
+        assertEquals(123L, neteaseCollectionSongId(restored, null))
+    }
+
+    @Test
+    fun `downloaded NetEase songs use the id they were downloaded from`() {
+        val local = PlaybackAudioInfo(PlaybackAudioSource.LOCAL)
+        val downloaded = song.copy(id = 9L, channelId = null, localFilePath = "/music/song.flac", sourceStableKey = "123|netease|")
+        assertEquals(123L, neteaseCollectionSongId(downloaded, local))
+        assertNull(neteaseCollectionSongId(downloaded.copy(sourceStableKey = null), local))
+        assertNull(neteaseCollectionSongId(downloaded.copy(sourceStableKey = "123|bilibili|"), local))
+    }
+
+    @Test
+    fun `songs from other platforms stay unavailable even with NetEase lyrics and artwork`() {
+        val matched = song.copy(matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "123",
+            coverUrl = "https://p1.music.126.net/cover.jpg")
+        val bili = matched.copy(channelId = "bilibili", album = "Bilibili|1")
+        assertNull(neteaseCollectionSongId(bili, audio.copy(source = PlaybackAudioSource.BILIBILI)))
+        val youtube = matched.copy(channelId = "youtubeMusic", audioId = "dQw4w9WgXcQ")
+        assertNull(neteaseCollectionSongId(youtube, audio.copy(source = PlaybackAudioSource.YOUTUBE_MUSIC)))
+        val local = matched.copy(channelId = "local", localFilePath = "/music/song.flac")
+        assertNull(neteaseCollectionSongId(local, audio.copy(source = PlaybackAudioSource.LOCAL)))
     }
 
     @Test
@@ -105,7 +132,7 @@ class NowPlayingNeteasePlaylistOwnerTest {
     }
 
     @Test
-    fun `track and source changes invalidate unsubmitted selection`() = runTest {
+    fun `changing the track drops an unsubmitted selection`() = runTest {
         val owner = NowPlayingNeteasePlaylistOwner(this, { true }, { listOf(playlist) },
             { _, _ -> error("must not add") }, {})
         owner.open(song, audio, false)
@@ -114,12 +141,41 @@ class NowPlayingNeteasePlaylistOwnerTest {
         assertNull(owner.state.value.song)
         owner.open(song, audio, false)
         runCurrent()
-        owner.updatePlayback(song, audio.copy(source = PlaybackAudioSource.BILIBILI))
+        val bili = song.copy(channelId = "bilibili", album = "Bilibili|1")
+        owner.updatePlayback(bili, audio.copy(source = PlaybackAudioSource.BILIBILI))
         assertNull(owner.state.value.song)
+    }
+
+    @Test
+    fun `switching the source of the same song keeps the selection and adds the NetEase song`() = runTest {
+        val submissions = mutableListOf<SongItem>()
+        val owner = NowPlayingNeteasePlaylistOwner(this, { true }, { listOf(playlist) },
+            { _, track -> submissions += track; result(added = 1) }, {})
+        val switched = audio.copy(source = PlaybackAudioSource.BILIBILI)
         owner.open(song, audio, false)
         runCurrent()
-        owner.updatePlayback(song, audio.copy(isNeteaseLocalFallback = true))
-        assertNull(owner.state.value.song)
+        owner.updatePlayback(song, switched)
+        assertEquals(song, owner.state.value.song)
+        assertTrue(owner.select(playlist, song, switched, false))
+        runCurrent()
+        assertEquals(listOf(song), submissions)
+    }
+
+    @Test
+    fun `a downloaded song is added with its NetEase id`() = runTest {
+        val submissions = mutableListOf<SongItem>()
+        val owner = NowPlayingNeteasePlaylistOwner(this, { true }, { listOf(playlist) },
+            { _, track -> submissions += track; result(added = 1) }, {})
+        val local = PlaybackAudioInfo(PlaybackAudioSource.LOCAL)
+        val downloaded = song.copy(id = 9L, channelId = null, localFilePath = "/music/song.flac", sourceStableKey = "123|netease|")
+        owner.open(downloaded, local, false)
+        runCurrent()
+        assertTrue(owner.select(playlist, downloaded, local, false))
+        runCurrent()
+        val submitted = submissions.single()
+        assertEquals(123L, submitted.id)
+        assertEquals("netease", submitted.channelId)
+        assertNull(submitted.audioId)
     }
 
     @Test

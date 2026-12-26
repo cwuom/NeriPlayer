@@ -130,7 +130,7 @@ internal abstract class ModTestCase {
 
     private companion object {
         /** 应用里带的那一份对照表 */
-        val TEXTS = testEnvironment("NERI_MOD_ASSETS")!!.substringBefore("/modules/") + "/ios/app/NeriPlayer/Resources/mod-texts.json"
+        val TEXTS = testEnvironment("NERI_MOD_TEXTS")!!
     }
 }
 

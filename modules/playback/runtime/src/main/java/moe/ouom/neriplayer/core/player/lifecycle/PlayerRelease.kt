@@ -162,6 +162,7 @@ internal class PlayerRelease(
 
     private fun finishPlaybackRelease() {
         runtimeSession.stopSystemMixedPlaybackGuard()
+        runtimeSession.stopStorageMonitor()
         engine.markUninitialized()
         localPlaylists.markNotReady()
         AudioReactive.setEnabledChangeListener(null)

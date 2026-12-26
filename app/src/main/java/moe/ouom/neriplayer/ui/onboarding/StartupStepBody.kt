@@ -79,6 +79,8 @@ private fun PlatformsBody(state: StartupOnboardingState, sceneActive: Boolean) {
     val international = rememberIsInternational()
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         StartupRegionPicker(international, state.playback::changeRegion)
+        StartupLocalOnlyOption(state.playback.localOnly, state.playback::changeLocalOnly)
+        if (state.playback.localOnly) return@Column
         state.session?.let { StartupPlatformsStepBody(it, isActive = sceneActive, international = international) }
         // 换源只影响网易云歌曲，海外用户多半用不到，需要时在设置里开
         if (!international) StartupPlaybackSourceContent(

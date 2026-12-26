@@ -23,6 +23,9 @@ internal const val LYRIC_ALIGN_RELEASE_BASE_URL =
     "https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/"
 internal const val LYRIC_ALIGN_MANIFEST_NAME = "nla-manifest.json"
 
+/** 经第三方代理取到的清单必须和它一致，其余文件再由清单核对；换 release 或改清单时要一起更新 */
+internal const val LYRIC_ALIGN_MANIFEST_SHA256 = "965b61f2c929cdd6baac97ab56d12ef76f8e9cdb7626511dea173460210d3d2e"
+
 private const val STORAGE_MARGIN_BYTES = 32L * 1024 * 1024
 private const val MAX_MANIFEST_BYTES = 64L * 1024
 
@@ -52,7 +55,8 @@ internal class LyricAlignInstaller(
     private val abi: String?,
     private val tier: LyricAlignTier,
     private val baseUrl: String = LYRIC_ALIGN_RELEASE_BASE_URL,
-    private val karaokeBaseUrl: String = KARAOKE_RELEASE_BASE_URL
+    private val karaokeBaseUrl: String = KARAOKE_RELEASE_BASE_URL,
+    private val manifestSha256: String = LYRIC_ALIGN_MANIFEST_SHA256
 ) {
     val supported: Boolean get() = abi != null
 
@@ -75,7 +79,7 @@ internal class LyricAlignInstaller(
 
     /** @throws KaraokeInstallException */
     suspend fun install(onProgress: (downloaded: Long, total: Long) -> Unit): LyricAlignAssets {
-        val text = downloader.fetchText(baseUrl + LYRIC_ALIGN_MANIFEST_NAME)
+        val text = downloader.fetchText(baseUrl + LYRIC_ALIGN_MANIFEST_NAME, manifestSha256)
         val manifest = parseOrThrow(text)
         return withContext(Dispatchers.IO) {
             try {

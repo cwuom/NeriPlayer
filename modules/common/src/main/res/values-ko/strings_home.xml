@@ -14,6 +14,8 @@
     <string name="content_region_international">글로벌</string>
     <string name="settings_youtube_enabled">YouTube 사용</string>
     <string name="settings_youtube_enabled_desc">YouTube를 숨기고 관련 요청 중단</string>
+    <string name="settings_local_only_mode">기기 음악만 듣기</string>
+    <string name="settings_local_only_mode_desc">보관함과 설정만 남기고 이 기기에 있는 음악을 재생합니다. 홈, 탐색, YouTube, 다른 플랫폼의 보관함 탭은 숨기고 추천도 불러오지 않습니다</string>
     <string name="home_netease_daily_songs">데일리 추천</string>
     <string name="home_netease_private_fm">프라이빗 라디오</string>
     <string name="home_daily_card_subtitle">맞춤 곡 %1$d개 · 매일 6:00 갱신</string>

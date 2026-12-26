@@ -275,7 +275,8 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    val comments: SongComments = SongComments(NeteaseComments(neteaseTransport, episodes), BiliComments(bili))
+    private val neteaseComments = NeteaseComments(neteaseTransport, episodes)
+    val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
         lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) }
@@ -372,7 +373,7 @@ class MusicCore internal constructor(
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
         config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
-        lyricTexts = { lyricsRepository.texts(it, null) },
+        lyricTexts = { lyricsRepository.timedTexts(it) },
         edits = object : LibraryEdits {
             override val syncsFavorites: Boolean get() = hearts.target == FavoriteTarget.BOTH
             override val syncsServerFavorites: Boolean get() = serverLikes.isOn
@@ -1090,9 +1091,13 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
         if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
-        if (!syncsNeteasePlaylists || ref.platform != Platform.NETEASE || ref.kind != CollectionKind.PLAYLIST || !neteaseTransport.isLoggedIn()) return@guarded
-        withContext(Dispatchers.Default) { neteaseLibrary.setSubscribed(ref.id, saved) }
+        withContext(Dispatchers.Default) { playlistSubscriptions.set(ref, saved) }
     }
+
+    private val playlistSubscriptions = PlaylistSubscriptions(
+        neteaseLibrary, session = { neteaseLogin.value?.session ?: neteaseTransport.pin() }, checkToken = neteaseComments::checkToken,
+        isWanted = { ref, saved -> syncsNeteasePlaylists && collections.isSaved(ref) == saved }
+    )
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun reorderCollections(keys: List<String>) = guarded { collections.reorder(keys) }

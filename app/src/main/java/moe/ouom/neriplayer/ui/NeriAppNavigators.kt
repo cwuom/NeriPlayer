@@ -50,6 +50,8 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 internal class AppMainTabNavigator(
     selectedRoute: MutableState<String>,
     pendingRoute: MutableState<String?>,
+    /** 返回栈最底下的标签，切换标签时退回到它再打开新的 */
+    val rootRoute: MutableState<String>,
     val transitionState: MainTabLayerTransitionState,
     val reselectDispatcher: MainTabReselectDispatcher,
     private val navController: NavHostController
@@ -75,7 +77,7 @@ internal class AppMainTabNavigator(
         }
         pendingRoute = route
         navController.navigate(route) {
-            popUpTo(navController.graph.startDestinationId) {
+            popUpTo(rootRoute.value) {
                 saveState = true
             }
             launchSingleTop = true
@@ -110,6 +112,9 @@ internal fun rememberAppMainTabNavigator(
     val selectedRoute = rememberSaveable(navHostStartDestination) {
         mutableStateOf(navHostStartDestination)
     }
+    val rootRoute = rememberSaveable(navHostStartDestination) {
+        mutableStateOf(navHostStartDestination)
+    }
     val pendingRoute = remember(navHostStartDestination) {
         mutableStateOf<String?>(null)
     }
@@ -119,10 +124,11 @@ internal fun rememberAppMainTabNavigator(
     )
     MainTabRouteConfirmation(currentRoute, selectedRoute, pendingRoute)
     val reselectDispatcher = remember { MainTabReselectDispatcher() }
-    return remember(selectedRoute, pendingRoute, transitionState, reselectDispatcher, navController) {
+    return remember(selectedRoute, pendingRoute, rootRoute, transitionState, reselectDispatcher, navController) {
         AppMainTabNavigator(
             selectedRoute = selectedRoute,
             pendingRoute = pendingRoute,
+            rootRoute = rootRoute,
             transitionState = transitionState,
             reselectDispatcher = reselectDispatcher,
             navController = navController

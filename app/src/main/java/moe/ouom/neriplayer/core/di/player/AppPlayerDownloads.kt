@@ -16,6 +16,8 @@ import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataS
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerMetadataClearRequest
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.local.library.isOnMissingStorageVolume
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 
 internal object AppPlayerDownloads : PlayerDownloadAccess {
@@ -42,9 +44,13 @@ internal object AppPlayerDownloads : PlayerDownloadAccess {
 
     override suspend fun resolvePermittedLocalPlayback(context: Context, song: SongItem, rawLocalReference: String?, sourceContext: ResolvedLocalMediaSource?): PlayerLocalPlaybackResolution =
         AudioDownloadManager.resolvePermittedLocalPlayback(context, song, rawLocalReference, sourceContext).toPlayerResolution()
+            .whenStorageMissing(PlayerLocalPlaybackResolution.Missing) { isOnMissingStorageVolume(context, rawLocalReference) }
 
     override fun resolveIndexedLocalPlaybackReference(context: Context, song: SongItem): PlayerLocalPlaybackResolution =
         AudioDownloadManager.resolveIndexedLocalPlaybackReference(context, song).toPlayerResolution()
+            .whenStorageMissing(PlayerLocalPlaybackResolution.NotIndexed) {
+                isOnMissingStorageVolume(context, LocalMediaHostAccess.downloads.configuredDirectoryUri())
+            }
 
     override fun hasRecentlyCompletedAudio(song: SongItem): Boolean = AudioDownloadManager.peekCompletedAudioReference(song) != null
     override fun invalidateCompletedAudioReference(song: SongItem) {
@@ -85,6 +91,18 @@ internal fun LocalPlaybackReferenceResolution.toPlayerResolution(): PlayerLocalP
         } else {
             PlayerLocalPlaybackResolution.TemporarilyUnavailable(evidence.toString())
         }
+}
+
+/**
+ * 存储卡或 U 盘没插着时，提供方报的是“暂时读不了”或者“没有授权”，照原样处理会反复重试、不肯在线播放，
+ * 还会让用户重新授权。文件这会儿就是不在，换成 [absent]
+ */
+internal inline fun PlayerLocalPlaybackResolution.whenStorageMissing(
+    absent: PlayerLocalPlaybackResolution,
+    isStorageMissing: () -> Boolean
+): PlayerLocalPlaybackResolution = when (this) {
+    is PlayerLocalPlaybackResolution.Playable, PlayerLocalPlaybackResolution.NotIndexed -> this
+    else -> if (isStorageMissing()) absent else this
 }
 
 internal fun PlayerMetadataClearRequest.toDownloadPolicy() = RestorableMetadataClearPolicy(title, artist, cover, lyrics, userLyricOffset)

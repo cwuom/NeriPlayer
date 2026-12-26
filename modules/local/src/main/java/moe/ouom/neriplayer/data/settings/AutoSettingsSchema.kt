@@ -28,7 +28,7 @@ import moe.ouom.neriplayer.data.settings.playback.DEFAULT_PLAYBACK_SERVICE_IDLE_
 import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPreference
 import moe.ouom.neriplayer.data.settings.playback.PlaybackSettingsSection
 import moe.ouom.neriplayer.data.settings.update.AppUpdateSettingsSection
-import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
+import moe.ouom.neriplayer.data.settings.storage.StorageSettingsSection
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.ksp.annotations.AutoSetting
@@ -55,6 +55,8 @@ import moe.ouom.neriplayer.ksp.annotations.autoSwitchSetting
  * - 能被通用开关直接保存的 Boolean, 用 ui = Switch 和默认 access
  * - 有弹窗, Slider, 平台可用性判断, 多个设置互斥或额外持久化副作用的, 用 ui = Custom
  * - 启动快照, 主题快照, 播放快照, 路径权限这类不能绕过业务 setter 的, 用 access = KeyOnly
+ * - 存的是文字但业务用自己的类型, 或写入时还要做别的事的, 用 access = Wrapped, 再到 SettingsRepository 里包一层
+ * - 其余的读写函数会直接出现在 SettingsRepository 上, 不用再写转发
  * - 分类用嵌套 object 表达, 调用侧优先用 AutoSettingsScopes.display 这种 scope, 不要再手写 "display"
  * - 需要在旧代码保持原常量名的, 用 constantName 固定生成名
  * - Material 图标用 icon, 已有 drawable 资源用 iconRes
@@ -72,7 +74,7 @@ object AutoSettingsSchema {
     @AutoSettingsSection(
         order = 10
     )
-    object general {
+    object general : TvSettingsSection() {
         val metadata = autoSettingsSection(
             titleRes = CoreCommonR.string.settings_general,
             descriptionRes = CoreCommonR.string.settings_general_desc,
@@ -181,6 +183,15 @@ object AutoSettingsSchema {
             titleRes = CoreCommonR.string.settings_hide_tablet_navigation_bar,
             descriptionRes = CoreCommonR.string.settings_hide_tablet_navigation_bar_desc,
             icon = AutoSettingIcon.Home
+        )
+
+        @AutoSetting(order = 48)
+        val localOnlyMode = autoSwitchSetting(
+            key = "local_only_mode",
+            defaultValue = false,
+            titleRes = CoreCommonR.string.settings_local_only_mode,
+            descriptionRes = CoreCommonR.string.settings_local_only_mode_desc,
+            icon = AutoSettingIcon.Audiotrack
         )
 
         @AutoSetting(
@@ -601,7 +612,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "continue,radar,trending,recommended,podcast,bilibili",
             order = 71,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeMajorOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_home_major_order,
@@ -613,7 +625,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "top_soaring,personalized_new_songs,top_hot,top_new",
             order = 72,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeTrendingOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_home_trending_order,
@@ -625,7 +638,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 73,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeTrendingHidden = autoSetting(
             titleRes = CoreCommonR.string.settings_home_trending_visible
@@ -636,7 +650,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "daily_recommend,private_fm,personal_radar,radar_playlists",
             order = 74,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeRadarOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_home_radar_order,
@@ -648,7 +663,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 75,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeRadarHidden = autoSetting(
             titleRes = CoreCommonR.string.settings_home_radar_visible
@@ -659,7 +675,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "personalized,daily_resource,high_quality,hot_playlists,acg_playlists",
             order = 76,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeRecommendedOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_home_recommended_order,
@@ -671,7 +688,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 77,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homeRecommendedHidden = autoSetting(
             titleRes = CoreCommonR.string.settings_home_recommended_visible
@@ -682,7 +700,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "podcast_recommended,podcast_hot",
             order = 82,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homePodcastOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_home_podcast_order,
@@ -694,7 +713,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 83,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val homePodcastHidden = autoSetting(
             titleRes = CoreCommonR.string.settings_home_podcast_visible
@@ -730,7 +750,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 81,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val libraryTabOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_library_tab_order,
@@ -742,7 +763,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 82,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val exploreSourceOrder = autoSetting(
             titleRes = CoreCommonR.string.settings_explore_source_order,
@@ -755,7 +777,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 83,
-            ui = SettingUiType.None
+            ui = SettingUiType.None,
+            access = SettingAccessMode.Wrapped
         )
         val modSourceOrder = autoSetting(titleRes = CoreCommonR.string.mod_source)
 
@@ -765,7 +788,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 84,
-            ui = SettingUiType.None
+            ui = SettingUiType.None,
+            access = SettingAccessMode.Wrapped
         )
         val modHomeHidden = autoSetting(titleRes = CoreCommonR.string.mod_source)
     }
@@ -848,7 +872,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "",
             order = 41,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val nowPlayingToolbarItems = autoSetting(
             titleRes = CoreCommonR.string.settings_toolbar_items,
@@ -856,7 +881,7 @@ object AutoSettingsSchema {
         )
 
         // 歌词图片的样式在制作图片时调整，设置页里没有入口
-        @AutoSetting(key = "lyric_card_style", type = SettingValueType.String, defaultString = "", order = 43)
+        @AutoSetting(key = "lyric_card_style", type = SettingValueType.String, defaultString = "", order = 43, access = SettingAccessMode.Wrapped)
         val lyricCardStyle = autoSetting()
 
         @AutoSetting(order = 42)
@@ -1196,7 +1221,8 @@ object AutoSettingsSchema {
             defaultString = DEFAULT_ADVANCED_BLUR_QUALITY,
             order = 28,
             ui = SettingUiType.Custom,
-            normalizer = AdvancedBlurQualityPreference::class
+            normalizer = AdvancedBlurQualityPreference::class,
+            access = SettingAccessMode.Wrapped
         )
         val advancedBlurQuality = autoStringSetting(
             key = "advanced_blur_quality",
@@ -1329,7 +1355,8 @@ object AutoSettingsSchema {
             defaultString = DEFAULT_LYRIC_SOURCE,
             order = 11,
             ui = SettingUiType.Custom,
-            normalizer = LyricSourcePreferencePolicy::class
+            normalizer = LyricSourcePreferencePolicy::class,
+            access = SettingAccessMode.Wrapped
         )
         val defaultLyricSource = autoStringSetting(
             key = "default_lyric_source",
@@ -1390,7 +1417,8 @@ object AutoSettingsSchema {
             type = SettingValueType.Boolean,
             defaultBoolean = false,
             order = 15,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val wordAlignmentEnabled = autoSwitchSetting(
             key = "lyric_word_alignment_enabled",
@@ -1518,7 +1546,8 @@ object AutoSettingsSchema {
             type = SettingValueType.String,
             defaultString = "song_and_lyrics",
             order = 29,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val bluetoothMetadataMode = autoStringSetting(
             key = "bluetooth_metadata_mode",
@@ -1709,7 +1738,7 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Usb
         )
 
-        @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom)
+        @AutoSetting(key = "network_proxy_endpoint", type = SettingValueType.String, order = 20, ui = SettingUiType.Custom, access = SettingAccessMode.Wrapped)
         val proxyEndpoint = autoStringSetting(
             key = "network_proxy_endpoint",
             titleRes = CoreCommonR.string.settings_custom_proxy,
@@ -1717,7 +1746,7 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Router
         )
 
-        @AutoSetting(key = "network_doh_endpoint", type = SettingValueType.String, order = 30, ui = SettingUiType.Custom)
+        @AutoSetting(key = "network_doh_endpoint", type = SettingValueType.String, order = 30, ui = SettingUiType.Custom, access = SettingAccessMode.Wrapped)
         val dohEndpoint = autoStringSetting(
             key = "network_doh_endpoint",
             titleRes = CoreCommonR.string.settings_dns_over_https,
@@ -1742,7 +1771,7 @@ object AutoSettingsSchema {
             icon = AutoSettingIcon.Download
         )
 
-        @AutoSetting(order = 10)
+        @AutoSetting(order = 10, access = SettingAccessMode.Wrapped)
         val downloadFollowPlaybackAudioQuality = autoSwitchSetting(
             key = "download_follow_playback_audio_quality",
             defaultValue = true,
@@ -1825,7 +1854,8 @@ object AutoSettingsSchema {
 
         @AutoSetting(
             order = 70,
-            ui = SettingUiType.Custom
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
         )
         val downloadParallelism = autoIntSetting(
             key = "download_parallelism",
@@ -1871,63 +1901,11 @@ object AutoSettingsSchema {
     @AutoSettingsSection(
         order = 90
     )
-    object storage {
+    object storage : StorageSettingsSection() {
         val metadata = autoSettingsSection(
             titleRes = CoreCommonR.string.settings_storage_cache,
             descriptionRes = CoreCommonR.string.settings_storage_expand,
             icon = AutoSettingIcon.Storage
-        )
-
-        @AutoSetting(
-            key = "download_directory_uri",
-            type = SettingValueType.String,
-            defaultString = "",
-            order = 10,
-            ui = SettingUiType.Custom,
-            access = SettingAccessMode.KeyOnly
-        )
-        val downloadDirectoryUri = autoSetting(
-            titleRes = CoreCommonR.string.settings_download_directory,
-            descriptionRes = CoreCommonR.string.settings_download_directory_desc,
-            icon = AutoSettingIcon.Download
-        )
-
-        @AutoSetting(
-            key = "download_directory_label",
-            type = SettingValueType.String,
-            defaultString = "",
-            order = 20,
-            access = SettingAccessMode.KeyOnly
-        )
-        val downloadDirectoryLabel = autoSetting(
-            titleRes = CoreCommonR.string.settings_download_directory_current
-        )
-
-        @AutoSetting(
-            key = "download_file_name_template",
-            type = SettingValueType.String,
-            defaultString = "",
-            order = 30,
-            ui = SettingUiType.Custom,
-            access = SettingAccessMode.KeyOnly
-        )
-        val downloadFileNameTemplate = autoSetting(
-            titleRes = CoreCommonR.string.settings_download_file_name_format,
-            descriptionRes = CoreCommonR.string.settings_download_file_name_format_desc,
-            icon = AutoSettingIcon.Download
-        )
-
-        @AutoSetting(
-            key = "max_cache_size_bytes",
-            type = SettingValueType.Long,
-            defaultLong = CacheSizePolicy.DEFAULT_CACHE_SIZE_BYTES,
-            order = 40,
-            ui = SettingUiType.Custom,
-            access = SettingAccessMode.KeyOnly
-        )
-        val maxCacheSizeBytes = autoSetting(
-            titleRes = CoreCommonR.string.settings_cache_limit,
-            descriptionRes = CoreCommonR.string.settings_cache_notice
         )
     }
 
@@ -1971,13 +1949,13 @@ object AutoSettingsSchema {
         order = 110
     )
     object playback : PlaybackSettingsSection() {
-        @AutoSetting(order = 991, ui = SettingUiType.Custom)
+        @AutoSetting(order = 991, ui = SettingUiType.Custom, access = SettingAccessMode.Wrapped)
         val lanHostPermissions = autoIntSetting(
             key = "lan_listen_host_permissions", defaultValue = 7,
             titleRes = CoreCommonR.string.lan_permissions, icon = AutoSettingIcon.Bolt
         )
 
-        @AutoSetting(order = 990, ui = SettingUiType.Custom)
+        @AutoSetting(order = 990, ui = SettingUiType.Custom, access = SettingAccessMode.Wrapped)
         val lanNudgeMs = autoIntSetting(
             key = "lan_listen_nudge_ms", defaultValue = 0,
             titleRes = CoreCommonR.string.lan_nudge, icon = AutoSettingIcon.Bolt

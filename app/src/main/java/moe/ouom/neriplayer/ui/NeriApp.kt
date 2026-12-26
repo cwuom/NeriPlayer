@@ -71,7 +71,6 @@ import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.theme.background.CustomBackground
 import moe.ouom.neriplayer.ui.theme.rememberActualSystemDarkTheme
-import moe.ouom.neriplayer.ui.tv.shell.TvAppHost
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.platform.rememberAppInterface
 
@@ -366,7 +365,7 @@ private fun NeriAppContent(
             usbBackgroundPrompt = usbBackgroundPrompt,
             canShow = canShowGlobalDialogs
         )
-        if (!appInterface.isTouch) TvAppHost(
+        if (!appInterface.isTouch) AppBigScreenHost(
             car = appInterface.isCar,
             prefs = prefs,
             home = home,

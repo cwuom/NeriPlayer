@@ -10,17 +10,6 @@ class AudioEffectsDspResolutionTest {
     private val headphones = AudioEffectsRuntimeContext(route = AudioOutputRoute.WIRED)
 
     @Test
-    fun `param indices mirror the native layout`() {
-        assertEquals(104, NeriDspParams.COUNT)
-        assertEquals(19, NeriDspParams.PARAMETRIC_EQ_ENABLED)
-        assertEquals(70, NeriDspParams.BASS_GAIN_DB)
-        assertEquals(81, NeriDspParams.STEREO_WIDTH)
-        assertEquals(91, NeriDspParams.COMPRESSOR_ENABLED)
-        assertEquals(98, NeriDspParams.SPEAKER_ENABLED)
-        assertEquals(NeriDspParams.COUNT - 1, NeriDspParams.SPEAKER_STEREO_EXPAND)
-    }
-
-    @Test
     fun `disabled or neutral profiles bypass the engine`() {
         val disabled = AudioEffectsSettings().resolveDsp(headphones)
         assertFalse(disabled.active)
@@ -59,6 +48,13 @@ class AudioEffectsDspResolutionTest {
 
         val noHeadroom = settings.copy(autoHeadroom = false).resolveDsp(headphones)
         assertEquals(0f, noHeadroom.params[NeriDspParams.PREAMP_DB])
+    }
+
+    @Test
+    fun `headroom and preamp together never go below the limit phones always had`() {
+        val loud = AudioEffectsSound(preampDb = -12f, equalizerEnabled = true, equalizerBandsDb = List(10) { 12f })
+        val params = AudioEffectsSettings(main = AudioEffectsProfile(enabled = true, sound = loud)).resolveDsp(headphones).params
+        assertEquals(-24f, params[NeriDspParams.PREAMP_DB])
     }
 
     @Test

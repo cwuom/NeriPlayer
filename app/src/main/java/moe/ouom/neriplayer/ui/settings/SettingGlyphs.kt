@@ -59,6 +59,7 @@ import androidx.compose.material.icons.rounded.Healing
 import androidx.compose.material.icons.rounded.Hearing
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.IosShare
 import androidx.compose.material.icons.rounded.Keyboard
@@ -78,6 +79,7 @@ import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Opacity
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Podcasts
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -174,8 +176,11 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "app_update_check_enabled" -> g(Icons.Rounded.SystemUpdate, Green)
     "app_update_channel" -> g(Icons.Rounded.Layers, Indigo)
     "app_update_delta_enabled" -> g(Icons.Rounded.Compress, Teal)
+    "app_update_github_proxy_enabled" -> g(Icons.Rounded.Hub, Blue)
+    "app_update_github_proxy_address" -> g(Icons.Rounded.Link, Graphite)
     "internationalization_enabled", "content_region" -> g(Icons.Rounded.Language, Teal)
     "language" -> g(Icons.Rounded.Translate, Blue)
+    "local_only_mode" -> g(Icons.Rounded.PhoneAndroid, Blue)
     "youtube_enabled" -> g(Icons.Rounded.SmartDisplay, Red)
     "bili_skip_segment_prompt_enabled" -> g(Icons.Rounded.FastForward, Pink)
     // theme

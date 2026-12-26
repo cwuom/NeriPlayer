@@ -39,6 +39,7 @@ import androidx.datastore.preferences.core.Preferences
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsMetadata
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
@@ -177,7 +178,7 @@ private fun AudioQualityNoticeDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.dialog_hint)) },
         text = {
-            Text(stringResource(messageRes))
+            DialogMessage(stringResource(messageRes))
         },
         confirmButton = {
             MiuixSettingsTextButton(onClick = onDismiss) {

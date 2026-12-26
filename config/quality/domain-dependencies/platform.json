@@ -183,6 +183,7 @@
     "package": "moe.ouom.neriplayer.platform.netease.api.",
     "allowed_classes": [
       "moe.ouom.neriplayer.network.proxy.NetworkDns",
+      "moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute",
       "okhttp3.Dns",
       "android.content.Context",
       "android.webkit.CookieManager",
@@ -373,6 +374,7 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute": "设备标识页也是联网的网页，加载前要等代理设置生效；启动时不再提前加载 WebView",
       "moe.ouom.neriplayer.network.http.HttpDiagnosticsListenerKt": "自建的 OkHttpClient 需要挂上请求诊断，登录和接口失败时才有状态码、耗时与网络原因可查",
       "org.json.JSONException": "响应可能不是 JSON（被拦截的 HTML 页），需要转成 IOException",
       "java.nio.ByteBuffer": "海外搜索结果解密：读取尾部 4 字节长度并做严格 UTF-8 解码",

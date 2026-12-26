@@ -7,6 +7,8 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import kotlin.math.max
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbFormatMismatch
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbSampleRateMismatch
 
 internal fun isNativePcmFormat(format: Format): Boolean {
     return MimeTypes.AUDIO_RAW == format.sampleMimeType &&
@@ -26,14 +28,21 @@ internal fun inputFormatDescription(format: Format): String {
 }
 
 internal fun nativeFormatWarningMessageResId(reason: String): Int? = when {
-    reason.startsWith("sample_rate_unsupported") ->
+    reason.startsWith("sample_rate_unsupported") || reason.isUsbSampleRateMismatch() ->
         CoreCommonR.string.settings_usb_exclusive_issue_sample_rate
     reason.startsWith("bit_depth_unsupported") ->
         CoreCommonR.string.settings_usb_exclusive_issue_bit_depth
-    reason.startsWith("channel_count_unsupported") ->
+    reason.startsWith("channel_count_unsupported") || reason.isUsbFormatMismatch() ->
         CoreCommonR.string.settings_usb_exclusive_issue_device
     else -> null
 }
+
+/**
+ * 系统里没有这台 DAC 的输出时（例如关掉了 USB 音频转接，或只列出了别的 USB 设备），退回系统播放会从手机扬声器出声，
+ * 改成会停住播放的原因
+ */
+internal inline fun String.heldWithoutSystemUsbOutput(hasSystemOutput: () -> Boolean): String =
+    if (isUsbFormatMismatch() && !hasSystemOutput()) "no_system_usb_output:$this" else this
 
 internal fun pcmFrameBytes(encoding: Int, channels: Int): Int {
     val bytesPerSample = when (encoding) {

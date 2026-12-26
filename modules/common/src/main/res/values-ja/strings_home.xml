@@ -14,6 +14,8 @@
     <string name="content_region_international">グローバル</string>
     <string name="settings_youtube_enabled">YouTubeを有効にする</string>
     <string name="settings_youtube_enabled_desc">YouTubeを非表示にし、関連する通信を停止</string>
+    <string name="settings_local_only_mode">端末内の音楽だけ</string>
+    <string name="settings_local_only_mode_desc">ライブラリと設定だけを残し、この端末にある音楽を再生します。ホーム、探索、YouTube、各サービスのライブラリタブは表示せず、おすすめも読み込みません</string>
     <string name="home_netease_daily_songs">今日のおすすめ</string>
     <string name="home_netease_private_fm">プライベートラジオ</string>
     <string name="home_daily_card_subtitle">あなたへの%1$d曲・毎日6:00に更新</string>

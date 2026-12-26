@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ListItem
@@ -27,7 +28,6 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickabl
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsChoiceRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
-import moe.ouom.neriplayer.ui.tv.settings.labelRes
 import moe.ouom.neriplayer.util.platform.DeviceInterface
 import moe.ouom.neriplayer.util.platform.InterfaceChoice
 import moe.ouom.neriplayer.util.platform.isTelevision
@@ -53,9 +53,17 @@ internal fun InterfaceChoiceSetting() {
         trailingContent = { SettingChevron() },
         colors = ListItemDefaults.colors(containerColor = Color.Transparent)
     )
-    if (!choosing) return
+    if (choosing) InterfaceChoiceDialog(title, choice) { choosing = false }
+}
+
+@StringRes
+internal fun interfaceChoiceNameRes(choice: InterfaceChoice): Int = choice.labelRes
+
+@Composable
+internal fun InterfaceChoiceDialog(title: String, choice: InterfaceChoice, onDismiss: () -> Unit) {
+    val context = LocalContext.current
     MiuixSettingsDialog(
-        onDismissRequest = { choosing = false },
+        onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
             ScrollableDialogColumn {
@@ -64,7 +72,7 @@ internal fun InterfaceChoiceSetting() {
                         title = stringResource(option.labelRes),
                         selected = option == choice,
                         onClick = {
-                            choosing = false
+                            onDismiss()
                             DeviceInterface.choose(context, option)
                         }
                     )
@@ -72,7 +80,15 @@ internal fun InterfaceChoiceSetting() {
             }
         },
         confirmButton = {
-            MiuixSettingsTextButton(onClick = { choosing = false }) { Text(stringResource(CoreCommonR.string.action_close)) }
+            MiuixSettingsTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_close)) }
         }
     )
 }
+
+internal val InterfaceChoice.labelRes: Int
+    @StringRes get() = when (this) {
+        InterfaceChoice.Auto -> AppR.string.playlist_import_order_auto
+        InterfaceChoice.Touch -> AppR.string.tv_interface_touch
+        InterfaceChoice.Tv -> AppR.string.tv_interface_tv
+        InterfaceChoice.Car -> AppR.string.tv_interface_car
+    }

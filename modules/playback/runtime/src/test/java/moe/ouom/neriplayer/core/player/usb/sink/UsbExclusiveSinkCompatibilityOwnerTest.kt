@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
+import android.media.AudioDeviceInfo
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.AuxEffectInfo
 import androidx.media3.common.C
@@ -128,6 +129,21 @@ class UsbExclusiveSinkCompatibilityOwnerTest {
         order.verify(fallback).setPreferredDevice(null)
         order.verify(fallback).setOutputStreamOffsetUs(5_000L)
         order.verify(fallback).disableTunneling()
+    }
+
+    @Test
+    fun `a format the dac cannot play goes to the dac through the system, whatever the phone plays on`() {
+        val dac = mock(AudioDeviceInfo::class.java)
+        owner.systemUsbOutput = dac
+        owner.applyToFallback(volume = 1f)
+        // 播放期间改设置也会清一次首选设备，声音不能因此跑到扬声器
+        owner.setPreferredDevice(null)
+        verify(fallback, times(2)).setPreferredDevice(dac)
+        verify(fallback, never()).setPreferredDevice(null)
+
+        owner.systemUsbOutput = null
+        owner.applyToFallback(volume = 1f)
+        verify(fallback).setPreferredDevice(null)
     }
 
     @Test

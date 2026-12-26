@@ -120,7 +120,7 @@ class NeteaseEpisodesTest {
         var tokens = 0
         val comments = SongComments(NeteaseComments(transport, episodes), BiliComments(BiliApi(http)))
         comments.useGuard(object : NeteaseGuard {
-            override fun token(done: (String?) -> Unit) { tokens++; done("checked") }
+            override fun token(userAgent: String?, done: (String?) -> Unit) { tokens++; done("checked") }
         })
         listOf<suspend () -> Any?>(
             { comments.page(episode, CommentSort.HOT, 1, null) }, { comments.replies(episode, "7", 1, null) }, { comments.setLiked(episode, "7", true) },
@@ -144,7 +144,7 @@ class NeteaseEpisodesTest {
         val comments = NeteaseComments(transport, episodes)
         val token = CompletableDeferred<(String?) -> Unit>()
         comments.guard = object : NeteaseGuard {
-            override fun token(done: (String?) -> Unit) { token.complete(done) }
+            override fun token(userAgent: String?, done: (String?) -> Unit) { token.complete(done) }
         }
         val sending = async { runCatching { comments.send(episode, "好听", null) } }
         val done = token.await()

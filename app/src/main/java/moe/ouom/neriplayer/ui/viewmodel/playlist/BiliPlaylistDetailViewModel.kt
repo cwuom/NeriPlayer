@@ -284,8 +284,8 @@ class BiliPlaylistDetailViewModel internal constructor(
         AppContainer.biliArchiveCacheRepo
     )
 
-    private val _uiState = MutableStateFlow(BiliPlaylistDetailUiState())
-    val uiState: StateFlow<BiliPlaylistDetailUiState> = _uiState
+    val uiState: StateFlow<BiliPlaylistDetailUiState>
+        field = MutableStateFlow(BiliPlaylistDetailUiState())
 
     private var currentPlaylist: BiliPlaylist? = null
     private var currentOwner: Any? = null
@@ -303,7 +303,7 @@ class BiliPlaylistDetailViewModel internal constructor(
         owner: Any? = null,
         offlineMode: Boolean = false
     ) {
-        val previous = _uiState.value.takeIf { it.header?.sameIdentityAs(playlist) == true }
+        val previous = uiState.value.takeIf { it.header?.sameIdentityAs(playlist) == true }
         cancelLoads()
         val generation = loadGeneration
         currentPlaylist = playlist
@@ -312,7 +312,7 @@ class BiliPlaylistDetailViewModel internal constructor(
         archivePage = 1
         nextPageFailed = false
 
-        _uiState.value = BiliPlaylistDetailUiState(
+        uiState.value = BiliPlaylistDetailUiState(
             loading = true,
             header = playlist,
             videos = previous?.videos.orEmpty(),
@@ -335,12 +335,12 @@ class BiliPlaylistDetailViewModel internal constructor(
     fun retryMoreVideos() {
         if (!nextPageFailed) return retry()
         nextPageFailed = false
-        _uiState.update { it.copy(error = null) }
+        uiState.update { it.copy(error = null) }
         loadMoreVideos()
     }
 
     fun refresh() {
-        if (_uiState.value.error != null) return
+        if (uiState.value.error != null) return
         (uiState.value.header ?: currentPlaylist)?.let {
             start(it, forceRefresh = true, owner = currentOwner, offlineMode = currentOfflineMode)
         }
@@ -351,7 +351,7 @@ class BiliPlaylistDetailViewModel internal constructor(
         if (currentOfflineMode == offlineMode) return
         currentOfflineMode = offlineMode
         if (offlineMode) {
-            (_uiState.value.header ?: currentPlaylist)?.let {
+            (uiState.value.header ?: currentPlaylist)?.let {
                 start(it, owner = owner, offlineMode = true)
             }
         }
@@ -364,7 +364,7 @@ class BiliPlaylistDetailViewModel internal constructor(
 
     fun stop() {
         cancelLoads()
-        _uiState.update { it.copy(loading = false, loadingMore = false) }
+        uiState.update { it.copy(loading = false, loadingMore = false) }
     }
 
     private fun cancelLoads() {
@@ -375,19 +375,19 @@ class BiliPlaylistDetailViewModel internal constructor(
     }
 
     private fun isCurrentLoad(playlist: BiliPlaylist, generation: Long): Boolean =
-        generation == loadGeneration && _uiState.value.header?.sameIdentityAs(playlist) == true
+        generation == loadGeneration && uiState.value.header?.sameIdentityAs(playlist) == true
 
     private fun blockContent(playlist: BiliPlaylist, generation: Long, message: PlaylistLoadFailure) {
         if (!isCurrentLoad(playlist, generation)) return
         cancelLoads()
-        _uiState.update { it.copy(loading = false, loadingMore = false, error = message) }
+        uiState.update { it.copy(loading = false, loadingMore = false, error = message) }
     }
 
     /** 账号对不上时连同已展示的视频和借来的封面一起清掉, 磁盘缓存留给原账号 */
     private fun blockWatchLaterAccountChanged(playlist: BiliPlaylist, generation: Long) {
         if (!isCurrentLoad(playlist, generation)) return
         cancelLoads()
-        _uiState.update { current ->
+        uiState.update { current ->
             current.copy(
                 loading = false,
                 loadingMore = false,
@@ -400,7 +400,7 @@ class BiliPlaylistDetailViewModel internal constructor(
     }
 
     fun loadMoreVideos() {
-        val state = _uiState.value
+        val state = uiState.value
         val header = state.header ?: return
         if (
             currentOfflineMode ||
@@ -416,7 +416,7 @@ class BiliPlaylistDetailViewModel internal constructor(
 
         val nextPage = archivePage + 1
         val generation = loadGeneration
-        _uiState.update { current ->
+        uiState.update { current ->
             if (current.header?.mediaId == header.mediaId) {
                 current.copy(loadingMore = true)
             } else {
@@ -435,7 +435,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                 if (!isCurrentLoad(header, generation)) return@launch
 
                 archivePage = nextPage
-                _uiState.update { current ->
+                uiState.update { current ->
                     current.copy(
                         header = current.header?.copy(count = merged.totalCount),
                         videos = merged.videos,
@@ -461,14 +461,13 @@ class BiliPlaylistDetailViewModel internal constructor(
         }
     }
 
-
     /**
      * 获取单个视频的详细信息，包括分P列表
      * @param bvid 视频的 BV 号
      * @return 包含所有分P信息的 VideoBasicInfo 对象
      */
     suspend fun getVideoInfo(bvid: String): VideoBasicInfo {
-        check(_uiState.value.error == null) { getApplication<Application>().getString(AppR.string.playlist_error_title) }
+        check(uiState.value.error == null) { getApplication<Application>().getString(AppR.string.playlist_error_title) }
         check(!currentOfflineMode) { getApplication<Application>().getString(AppR.string.playlist_error_network) }
         val generation = loadGeneration
         val info = withContext(Dispatchers.IO) {
@@ -482,7 +481,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                 }
                 .getOrThrow()
         }
-        if (generation != loadGeneration || _uiState.value.error != null) {
+        if (generation != loadGeneration || uiState.value.error != null) {
             throw CancellationException("Playlist load superseded")
         }
         return info
@@ -503,7 +502,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                 }
                 if (!isCurrentLoad(header, generation)) return@launch
                 if (offlineMode) {
-                    val state = _uiState.value
+                    val state = uiState.value
                     val offlineContent = if (header.kind.hasPagedArchives() && state.videos.isNotEmpty()) {
                         BiliPlaylistContentLoad(
                             videos = state.videos,
@@ -519,7 +518,7 @@ class BiliPlaylistDetailViewModel internal constructor(
                             PlaylistLoadFailure.Offline
                         )
                     } else {
-                        _uiState.update { current ->
+                        uiState.update { current ->
                             current.copy(
                                 loading = false,
                                 error = null,
@@ -532,8 +531,8 @@ class BiliPlaylistDetailViewModel internal constructor(
                     }
                     return@launch
                 }
-                if (cachedContent != null && _uiState.value.videos.isEmpty()) {
-                    _uiState.update { current ->
+                if (cachedContent != null && uiState.value.videos.isEmpty()) {
+                    uiState.update { current ->
                         current.copy(
                             loading = true,
                             error = null,
@@ -582,7 +581,7 @@ class BiliPlaylistDetailViewModel internal constructor(
 
                 if (!isCurrentLoad(header, generation)) return@launch
                 archivePage = 1
-                _uiState.value = _uiState.value.copy(
+                uiState.value = uiState.value.copy(
                     loading = false,
                     error = if (content.complete) {
                         null
@@ -659,7 +658,7 @@ class BiliPlaylistDetailViewModel internal constructor(
             if (!isCurrentLoad(playlist, generation)) return@launch
 
             var cache: BiliArchiveContentCache? = null
-            _uiState.update { current ->
+            uiState.update { current ->
                 val header = current.header
                 if (header?.sameIdentityAs(playlist) != true || header.subtitle.isNotBlank()) {
                     return@update current

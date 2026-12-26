@@ -1,2 +1,2 @@
-// 直接编译安卓的对齐代码，两端是同一份
+// 直接编译共用的对齐代码，各端是同一份
 #include "lyricalign/neri_lyricalign_song.cpp"

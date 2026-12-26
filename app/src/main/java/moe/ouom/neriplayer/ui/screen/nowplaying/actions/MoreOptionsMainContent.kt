@@ -118,7 +118,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
 import moe.ouom.neriplayer.ui.screen.nowplaying.sound.NoSoundAction
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NowPlayingNeteasePlaylistOwner
-import moe.ouom.neriplayer.ui.viewmodel.nowplaying.canCollectToNeteasePlaylist
+import moe.ouom.neriplayer.ui.viewmodel.nowplaying.neteaseCollectionSongId
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
 import moe.ouom.neriplayer.ui.viewmodel.album.isNeteaseAlbumNavigationSource
 import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
@@ -279,7 +279,7 @@ internal fun NeteasePlaylistCollectionAction(
     val state by owner.state.collectAsStateWithLifecycle()
     LaunchedEffect(owner, song, audioInfo) { owner.updatePlayback(song, audioInfo) }
     DisposableEffect(owner) { onDispose { owner.dismiss() } }
-    if (!canCollectToNeteasePlaylist(song, audioInfo)) return
+    if (neteaseCollectionSongId(song, audioInfo) == null) return
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.nowplaying_netease_playlist_collect),
         icon = Icons.AutoMirrored.Outlined.PlaylistAdd,
