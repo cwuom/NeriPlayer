@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.ui.screen.tab
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
+import android.content.SharedPreferences
 import androidx.core.net.toUri
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.playback.StoragePermissionScope
@@ -14,9 +16,14 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.A
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectoryPendingGateway
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation.AndroidDownloadDirectorySelectionGateway
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_SELF
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
@@ -72,6 +79,15 @@ class SettingsDownloadDirectoryGrantTest {
     }
 
     @Test
+    fun `the library is told when a full phone cannot keep a download folder for it`() {
+        val phone = FullPhone(context)
+
+        assertFalse(persistFolderAccess(phone, FOLDER.toUri()))
+        assertFalse(takeLocalCurationFolderGrant(phone, FOLDER.toUri(), requireWrite = false))
+        assertNull(takePersistableGrant(phone, StoragePermissionScope.LOCAL_MEDIA, FOLDER.toUri()))
+    }
+
+    @Test
     fun `a folder only the downloads used is given back`() = runBlocking {
         assertEquals(releases.keys, releases.lostAfter { pickForDownloads() })
     }
@@ -91,6 +107,21 @@ class SettingsDownloadDirectoryGrantTest {
 
     private fun forgetFolder() {
         if (holdsFolder()) context.contentResolver.releasePersistableUriPermission(FOLDER.toUri(), READ_WRITE)
+    }
+
+    /** 记着 [FOLDER] 只有下载在用，而且什么都存不进去 */
+    private class FullPhone(base: Context) : ContextWrapper(base) {
+        private val editor = mock(SharedPreferences.Editor::class.java, RETURNS_SELF).also {
+            `when`(it.commit()).thenReturn(false)
+        }
+        private val preferences = mock(SharedPreferences::class.java).also {
+            `when`(it.getStringSet("download_only", null)).thenReturn(setOf(FOLDER))
+            `when`(it.edit()).thenReturn(editor)
+        }
+
+        override fun getApplicationContext(): Context = this
+
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences = preferences
     }
 
     private companion object {

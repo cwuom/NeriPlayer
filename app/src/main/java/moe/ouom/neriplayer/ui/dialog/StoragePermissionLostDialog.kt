@@ -30,6 +30,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.storage.root.DownloadDirectoryGrants
@@ -187,9 +188,11 @@ internal fun takePersistableGrant(context: Context, scope: StoragePermissionScop
     }
     // 本地导入只需要读取；下载目录必须可写，不能降级
     return if (scope == StoragePermissionScope.LOCAL_MEDIA) {
-        DownloadDirectoryGrants.takeForLibrary(context, picked) {
-            take(READ_WRITE_FLAGS) ?: take(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
+        runCatching {
+            DownloadDirectoryGrants.takeForLibrary(context, picked) {
+                take(READ_WRITE_FLAGS) ?: take(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }.logFailure(STORAGE_PERMISSION_TAG) { "Reauthorize library folder failed" }.getOrNull()
     } else {
         take(READ_WRITE_FLAGS)
     }

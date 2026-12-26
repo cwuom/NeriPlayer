@@ -3,8 +3,8 @@ package moe.ouom.neriplayer.core.download.storage.root
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.core.content.edit
 import androidx.core.net.toUri
+import java.io.IOException
 import moe.ouom.neriplayer.common.logging.NPLogger
 
 private const val TAG = "DownloadDirectoryGrants"
@@ -27,10 +27,14 @@ object DownloadDirectoryGrants {
         if (!alreadyHeld) update(context) { it + folder.toString() }
     }
 
-    /** 本地音乐库要用这个文件夹，之后换下载目录不能再交回它的权限 */
+    /**
+     * 本地音乐库要用这个文件夹，之后换下载目录不能再交回它的权限
+     *
+     * @throws IOException 没能存下来，这时不能告诉音乐库拿到了：重启后换下载目录还是会交回去
+     */
     @Synchronized
     fun <T> takeForLibrary(context: Context, folder: Uri, take: () -> T): T {
-        update(context) { it - folder.toString() }
+        if (!update(context) { it - folder.toString() }) throw IOException("Folder permission owner was not saved")
         return take()
     }
 
@@ -49,12 +53,17 @@ object DownloadDirectoryGrants {
     private fun downloadOnly(context: Context): Set<String> =
         preferences(context).getStringSet(KEY_DOWNLOAD_ONLY, null).orEmpty()
 
-    /** 要等写进磁盘：少记一次移除，本地音乐库的权限就可能被交回去 */
-    private fun update(context: Context, change: (Set<String>) -> Set<String>) {
+    /** 写进磁盘才算数。没写进去就把内存里的也改回来，否则下次会以为已经存好了 */
+    private fun update(context: Context, change: (Set<String>) -> Set<String>): Boolean {
         val before = downloadOnly(context)
         val after = change(before)
-        if (after != before) preferences(context).edit(commit = true) { putStringSet(KEY_DOWNLOAD_ONLY, after) }
+        val saved = after == before || save(context, after)
+        if (!saved) save(context, before)
+        return saved
     }
+
+    private fun save(context: Context, folders: Set<String>): Boolean =
+        preferences(context).edit().putStringSet(KEY_DOWNLOAD_ONLY, folders).commit()
 
     private fun preferences(context: Context) =
         context.applicationContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
