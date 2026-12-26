@@ -204,6 +204,14 @@ class NeteaseEpisodesTest {
     }
 
     @Test
+    fun theTitleGivenByTheUserIsNotSearchedFor() = runTest {
+        answer = { if ("detail" in it) detail() else found(501) }
+        val renamed = episode.copy(title = "My own title")
+        assertEquals(501L, NeteaseEpisodes(transport) { it.copy(title = episode.title) }.programId(renamed))
+        assertEquals("/search/voice/get keyword=The%20first%20ferry&scene=normal&limit=30&offset=0", calls.last())
+    }
+
+    @Test
     fun aCommonTitleIsLookedUpInThePodcastItself() = runTest {
         answer = { call ->
             when {

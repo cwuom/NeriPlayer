@@ -198,7 +198,7 @@ class MusicCore internal constructor(
     private val netease = NeteaseApi(neteaseTransport)
     private val discovery = NeteaseDiscovery(neteaseTransport)
     private val neteaseLibrary = NeteaseLibrary(neteaseTransport)
-    private val episodes = NeteaseEpisodes(neteaseTransport)
+    private val episodes = NeteaseEpisodes(neteaseTransport) { edits.original(it) }
     private val podcasts = NeteasePodcasts(neteaseTransport, episodes)
     private val bili = BiliApi(http)
     private val biliCollections = BiliCollections(bili)

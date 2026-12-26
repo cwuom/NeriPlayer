@@ -22,7 +22,7 @@ import moe.ouom.neriplayer.kmp.net.string
  * 队列、历史和歌单里只有歌曲编号，评论却挂在节目编号下面，服务端没有直接换算的接口。
  * 列表里见过的都记着，没见过的先按标题搜，再去主播的节目单里找
  */
-internal class NeteaseEpisodes(private val transport: NeteaseTransport) {
+internal class NeteaseEpisodes(private val transport: NeteaseTransport, private val original: suspend (Song) -> Song = { it }) {
     /** 节目单的一页。[end] 是下一页从哪里开始 */
     class Page(val rows: List<JsonElement>, val end: Int, val hasMore: Boolean)
 
@@ -72,7 +72,8 @@ internal class NeteaseEpisodes(private val transport: NeteaseTransport) {
         // 搜索出错时还能去节目单里找
         var failure: Exception? = null
         val found = try {
-            searched(songId, song.title)
+            // 用户改过的歌名只在本机显示，搜不到东西，也不该发出去
+            searched(songId, original(song).title)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
