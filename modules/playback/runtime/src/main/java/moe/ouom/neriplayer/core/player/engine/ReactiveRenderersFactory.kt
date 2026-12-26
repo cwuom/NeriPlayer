@@ -38,7 +38,9 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.ForwardingRenderer
 import androidx.media3.exoplayer.Renderer
+import androidx.media3.exoplayer.RendererConfiguration
 import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
@@ -49,6 +51,8 @@ import androidx.media3.exoplayer.audio.TeeAudioProcessor
 import androidx.media3.exoplayer.mediacodec.MediaCodecAdapter
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
+import androidx.media3.exoplayer.source.MediaSource
+import androidx.media3.exoplayer.source.SampleStream
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.SystemAudioTrackBufferSizeProvider
@@ -73,13 +77,19 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
  * - 打开兼容播放模式后, 常见的有损格式也改用内置 FFmpeg, 不再经过手机自带的解码器
  */
 @UnstableApi
-class ReactiveRenderersFactory(
+open class ReactiveRenderersFactory(
     context: Context,
     private val onTrackPlayback: ((AudioTrack, Boolean) -> Unit)? = null
 ) : DefaultRenderersFactory(context) {
     private var forceFfmpegPcm16Output = true
     private lateinit var usbExclusiveAudioSink: UsbExclusiveAudioSink
     private var systemOffload: SystemAudioOffload? = null
+    private var decoderStarved: () -> Boolean = { false }
+
+    /** [starved] 返回 true 后，和用户打开兼容播放模式一样改用内置 FFmpeg */
+    internal fun setDecoderStarvation(starved: () -> Boolean) = apply {
+        decoderStarved = starved
+    }
 
     internal fun setSystemAudioOffload(policy: SystemAudioOffload) = apply {
         systemOffload = policy
@@ -93,7 +103,9 @@ class ReactiveRenderersFactory(
                     delegate = MediaCodecSelector.DEFAULT,
                     ffmpegPreferredMimeTypes = ffmpegPreferredMimeTypes,
                     compatibleMimeTypes = COMPATIBLE_PLAYBACK_MIME_TYPES.decodableByFfmpeg(),
-                    compatiblePlayback = { PlayerManager.playerPreferences.output.compatiblePlaybackEnabled }
+                    compatiblePlayback = {
+                        decoderStarved() || PlayerManager.playerPreferences.output.compatiblePlaybackEnabled
+                    }
                 )
             )
             NPLogger.i(
@@ -136,16 +148,18 @@ class ReactiveRenderersFactory(
         }
         val ffmpegRendererIndex = out.indexOfFirst { it is FfmpegAudioRenderer }
         if (ffmpegRendererIndex >= 0) {
-            out[ffmpegRendererIndex] = FfmpegAudioRenderer(
+            val input = FfmpegInput()
+            val ffmpeg = FfmpegAudioRenderer(
                 eventHandler,
                 eventListener,
                 FfmpegPcm16AudioSink(
                     delegate = audioSink,
                     shouldForcePcm16 = {
-                        forceFfmpegPcm16Output && !PlayerManager.usbExclusivePlaybackEnabled
+                        (forceFfmpegPcm16Output || input.lossy) && !PlayerManager.usbExclusivePlaybackEnabled
                     }
                 )
             )
+            out[ffmpegRendererIndex] = FfmpegInputRenderer(ffmpeg, input)
         }
         val outputSink = usbExclusiveAudioSink
         for (index in out.indices) {
@@ -226,6 +240,52 @@ internal class FfmpegPcm16AudioSink(
     }
 }
 
+/** FFmpeg 正在解的歌，只在播放线程上读写 */
+internal class FfmpegInput {
+    var lossy = false
+        private set
+
+    fun onFormats(formats: Array<out Format>) {
+        lossy = formats.any { it.sampleMimeType in COMPATIBLE_PLAYBACK_MIME_TYPES }
+    }
+}
+
+/**
+ * 高解析输出打开时 FFmpeg 会给出浮点 PCM，Media3 对浮点不做变速变调
+ *
+ * 有损格式由手机解码时本来就是 16 位，换成 FFmpeg 后也要一样，不然倍速和一起听的对齐会失效
+ */
+@UnstableApi
+internal class FfmpegInputRenderer(renderer: Renderer, private val input: FfmpegInput) : ForwardingRenderer(renderer) {
+    override fun enable(
+        configuration: RendererConfiguration,
+        formats: Array<out Format>,
+        stream: SampleStream,
+        positionUs: Long,
+        joining: Boolean,
+        mayRenderStartOfStream: Boolean,
+        startPositionUs: Long,
+        offsetUs: Long,
+        mediaPeriodId: MediaSource.MediaPeriodId
+    ) {
+        input.onFormats(formats)
+        super.enable(
+            configuration, formats, stream, positionUs, joining, mayRenderStartOfStream, startPositionUs, offsetUs, mediaPeriodId
+        )
+    }
+
+    override fun replaceStream(
+        formats: Array<out Format>,
+        stream: SampleStream,
+        startPositionUs: Long,
+        offsetUs: Long,
+        mediaPeriodId: MediaSource.MediaPeriodId
+    ) {
+        input.onFormats(formats)
+        super.replaceStream(formats, stream, startPositionUs, offsetUs, mediaPeriodId)
+    }
+}
+
 internal val FFMPEG_PREFERRED_AUDIO_MIME_TYPES = listOf(MimeTypes.AUDIO_FLAC, MimeTypes.AUDIO_ALAC)
 
 internal val COMPATIBLE_PLAYBACK_MIME_TYPES =
@@ -268,10 +328,14 @@ private class PlatformAudioRenderer(
     ): List<MediaCodecInfo> = super.getDecoderInfos(mediaCodecSelector.forFormat(format), format, requiresSecureDecoder)
 }
 
-/** xHE-AAC 的 MIME 和普通 AAC 一样，但只有手机自带的解码器能解 */
 @UnstableApi
 internal fun MediaCodecSelector.forFormat(format: Format): MediaCodecSelector =
-    if (format.codecs?.trim().equals(XHE_AAC_CODEC, ignoreCase = true)) MediaCodecSelector.DEFAULT else this
+    if (format.isXheAac()) MediaCodecSelector.DEFAULT else this
+
+internal fun Format.canDecodeInApp(): Boolean = sampleMimeType in COMPATIBLE_PLAYBACK_MIME_TYPES && !isXheAac()
+
+/** xHE-AAC 的 MIME 和普通 AAC 一样，但只有手机自带的解码器能解 */
+private fun Format.isXheAac(): Boolean = codecs?.trim().equals(XHE_AAC_CODEC, ignoreCase = true)
 
 private const val XHE_AAC_CODEC = "mp4a.40.42"
 

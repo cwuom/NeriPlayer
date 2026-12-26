@@ -235,6 +235,7 @@ class PlaybackFailureRecoveryOwnerTest {
         )
 
         assertEquals(listOf(PlaybackResolutionFailure.URL_UNAVAILABLE.reason), port.holds)
+        assertEquals(listOf(true), port.skippable)
         assertEquals(0, port.failureCount)
         assertTrue(port.advances.isEmpty())
         assertEquals(0, port.stopCount)
@@ -262,6 +263,7 @@ class PlaybackFailureRecoveryOwnerTest {
 
         assertEquals(listOf("failed-track-cache"), port.invalidatedKeys)
         assertEquals(listOf("player_error"), port.holds)
+        assertEquals(listOf(false), port.skippable)
         assertTrue(port.advances.isEmpty())
     }
 
@@ -305,8 +307,10 @@ class PlaybackFailureRecoveryOwnerTest {
         override var resumePlaybackRequested = true
         var networkHold = false
         val holds = mutableListOf<String>()
+        val skippable = mutableListOf<Boolean>()
 
-        override fun holdForNetwork(reason: String): Boolean {
+        override fun holdForLostSource(reason: String, canSkip: Boolean): Boolean {
+            skippable += canSkip
             if (networkHold) holds += reason
             return networkHold
         }

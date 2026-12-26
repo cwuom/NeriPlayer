@@ -14,6 +14,8 @@
     <string name="content_region_international">International</string>
     <string name="settings_youtube_enabled">YouTube aktivieren</string>
     <string name="settings_youtube_enabled_desc">YouTube ausblenden und zugehörige Anfragen stoppen</string>
+    <string name="settings_local_only_mode">Nur lokale Musik</string>
+    <string name="settings_local_only_mode_desc">Nur Bibliothek und Einstellungen bleiben, gespielt wird die Musik auf diesem Gerät. Startseite, Entdecken, YouTube und die Bibliotheks-Tabs der anderen Plattformen sind ausgeblendet, Empfehlungen werden nicht geladen</string>
     <string name="home_netease_daily_songs">Tagesempfehlungen</string>
     <string name="home_netease_private_fm">Privatradio</string>
     <string name="home_daily_card_subtitle">%1$d Songs für dich · Täglich um 6:00 neu</string>

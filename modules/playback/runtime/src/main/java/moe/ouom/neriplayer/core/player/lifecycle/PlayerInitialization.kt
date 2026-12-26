@@ -172,6 +172,7 @@ internal class PlayerInitialization(
             runtimeSession.audioDeviceRouteOwner.release()
             runtimeSession.stopAudioOutputRouteMonitor()
             runtimeSession.stopSystemMixedPlaybackGuard()
+            runtimeSession.stopStorageMonitor()
         }
         rollbackInitializationStep("closed conditional http factory", "close conditional factory") {
             engine.closeConditionalHttpFactory()

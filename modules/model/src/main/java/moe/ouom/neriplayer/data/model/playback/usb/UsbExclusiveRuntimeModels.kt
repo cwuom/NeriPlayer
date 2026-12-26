@@ -121,6 +121,8 @@ data class UsbExclusiveRuntimeMetrics(
     val lastTransferBytes: Long? = null,
     val completedTransfers: Long? = null,
     val inFlightTransfers: Int? = null,
+    /** 每秒送多少个等时包：全速 1000，高速最多 8000 */
+    val intervalsPerSecond: Int? = null,
     val isoPacketErrors: Long? = null,
     val isoPacketErrorTransfers: Long? = null,
     val isoPacketErrorScore: Int? = null,

@@ -51,6 +51,7 @@ import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
 import moe.ouom.neriplayer.core.player.usb.UsbExclusivePlayerHost
 import moe.ouom.neriplayer.core.player.usb.device.hasNoUsbAudioDevice
 import moe.ouom.neriplayer.core.player.usb.device.hasPermittedUsbAudioOutput
+import moe.ouom.neriplayer.core.player.usb.device.systemUsbAudioOutput
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
 import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 import moe.ouom.neriplayer.core.player.usb.session.isUsbActivationClockRejection
@@ -59,6 +60,7 @@ import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRuntimeMetrics
 import moe.ouom.neriplayer.core.player.usb.transport.isRecoverableTransportFailure
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbFormatMismatch
 import moe.ouom.neriplayer.core.player.usb.transport.requiresFreshNativeOpen
 import moe.ouom.neriplayer.core.player.usb.transport.usbRuntimeMetrics
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
@@ -705,9 +707,14 @@ internal class UsbExclusiveAudioSink(
             inputEncoding = inputFormat.pcmEncoding
         )
         if (openedHandle == 0L) {
-            val openError = UsbExclusiveSessionController.state.value.lastError
-                ?.takeUnless { it.isBlank() || it == "none" }
-                ?: "native_open_failed"
+            val openError = (
+                UsbExclusiveSessionController.state.value.lastError
+                    ?.takeUnless { it.isBlank() || it == "none" }
+                    ?: "native_open_failed"
+                ).heldWithoutSystemUsbOutput {
+                    compatibility.systemUsbOutput = systemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
+                    compatibility.systemUsbOutput != null
+                }
             if (isTransientUsbExclusiveOpenGate(openError)) {
                 holdSystemFallbackForTransientOpenGate(openError, inputFormat)
                 return
@@ -808,6 +815,7 @@ internal class UsbExclusiveAudioSink(
             return
         }
         closeNative()
+        if (!reportedFallbackReason.isUsbFormatMismatch()) compatibility.systemUsbOutput = null
         compatibility.applyToFallback(volume)
         compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
         compressedOutput.watchSystemWrite {
@@ -1856,6 +1864,7 @@ internal fun String.requiresNativeCloseForTransferFailure(): Boolean {
 }
 
 internal fun shouldRetryNativeFailure(reason: String): Boolean {
+    if (reason.isUsbFormatMismatch()) return false
     val code = reason.usbExclusiveErrorCode()
     if (code.requiresFreshNativeOpen || code.isRecoverableTransportFailure) return false
     for (prefix in NON_RETRYABLE_NATIVE_FAILURE_PREFIXES) {

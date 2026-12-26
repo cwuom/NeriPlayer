@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnySibling
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
@@ -116,8 +117,9 @@ class MainActivityLanguageContinuityTest {
                 waitForText(label(title, Language.CHINESE))
                 assertStep(Language.CHINESE, index + 2)
             }
-            // 换源开关和平台放在同一步，打开前先确认
-            composeRule.onNode(isToggleable()).performScrollTo().performClick()
+            // 换源开关和平台放在同一步，上面还有只听本地音乐的开关；打开前先确认
+            val sourceSwitchTitle = label(AppR.string.onboarding_playback_sources_switch_title, Language.CHINESE)
+            composeRule.onNode(isToggleable() and hasAnySibling(hasText(sourceSwitchTitle))).performScrollTo().performClick()
             awaitUi { composeRule.onAllNodes(isDialog()).fetchSemanticsNodes().isNotEmpty() }
             assertDialogText(AppR.string.onboarding_playback_sources_confirm_title)
             assertDialogText(AppR.string.onboarding_playback_sources_confirm_desc)

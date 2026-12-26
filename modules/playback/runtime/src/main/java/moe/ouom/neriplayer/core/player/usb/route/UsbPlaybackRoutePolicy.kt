@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import moe.ouom.neriplayer.core.player.usb.sink.withBitPerfectSourceFormat
 import moe.ouom.neriplayer.core.player.usb.transport.isRecoverableTransportFailure
+import moe.ouom.neriplayer.core.player.usb.transport.isUsbFormatMismatch
 import moe.ouom.neriplayer.core.player.usb.transport.usbExclusiveErrorCode
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveAudioPathState
 import moe.ouom.neriplayer.data.model.settings.usb.UsbExclusivePreferences
@@ -34,7 +35,7 @@ internal fun String?.isRecoverableFallback(): Boolean {
     val reason = this ?: return false
     if (reason.isNativeTransitionInFlightGate()) return false
     if (reason.containsPermanentFallbackMarker()) return false
-    if (reason.startsWithUnsupportedFormat()) return false
+    if (reason.startsWithUnsupportedFormat() || reason.isUsbFormatMismatch()) return false
     return true
 }
 

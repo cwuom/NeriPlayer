@@ -76,6 +76,12 @@ private const val HalfExpandableHalfHeightFraction = 0.72f
 /** 平板上面板与状态栏之间留出的空隙。 */
 private val HalfExpandableTabletVerticalMargin: Dp = 24.dp
 
+/** 横屏窗口低于这个高度时，半屏只剩几行内容。 */
+private val HalfExpandableShortWindowHeight: Dp = 600.dp
+
+internal fun isShortLandscapeWindow(orientation: Int, windowHeight: Dp): Boolean =
+    orientation == Configuration.ORIENTATION_LANDSCAPE && windowHeight < HalfExpandableShortWindowHeight
+
 /**
  * 半屏面板的档位控制：由 [HalfExpandableSheetPanel] 提供给标题栏内容使用。
  */
@@ -107,10 +113,11 @@ internal fun HalfExpandableSheetPanel(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val configuration = LocalConfiguration.current
-    val landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val tablet = configuration.smallestScreenWidthDp >= 600
     val density = LocalDensity.current
     val windowHeight = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    // 只有高度不够的横屏才直接铺满；平板横过来仍有半屏、全屏两档，也能拖着标题栏收起
+    val landscape = isShortLandscapeWindow(configuration.orientation, windowHeight)
     val safeDrawing = WindowInsets.safeDrawing
     // 平板面板与状态栏之间留一点空间，短手机横屏仍优先保留内容高度
     val availableHeight = if (tablet) {

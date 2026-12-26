@@ -189,7 +189,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
 
     GeneralBasics(
         General,
-        "haptic_feedback_enabled", "local_library_auto_refresh_enabled", "always_record_logs_enabled"
+        "local_only_mode", "haptic_feedback_enabled", "local_library_auto_refresh_enabled", "always_record_logs_enabled"
     ),
 
     LanguageBasics(

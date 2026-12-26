@@ -112,6 +112,8 @@
     <string name="player_playback_invalid_url">Ссылка устарела. Войдите снова или смените качество.</string>
     <string name="player_playback_network_error">Нет соединения. Проверьте сеть и повторите.</string>
     <string name="player_playback_waiting_for_network">Нет сети. Воспроизведение продолжится после подключения.</string>
+    <string name="player_playback_waiting_for_storage">Накопитель отключён. Воспроизведение продолжится, если подключить его снова в течение 30 минут.</string>
+    <string name="player_playback_local_file_unavailable">Не удаётся открыть файл этой песни. Возможно, он перемещён или удалён, либо накопитель отключён.</string>
     <string name="player_playback_failed_with_code">Ошибка воспроизведения: %1$s</string>
     <string name="player_playback_login_required">Чтобы слушать этот трек, нужно войти.</string>
     <string name="player_netease_preview_only">На этой платформе доступен только отрывок</string>
