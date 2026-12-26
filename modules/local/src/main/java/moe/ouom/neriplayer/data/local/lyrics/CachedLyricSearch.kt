@@ -109,6 +109,7 @@ class CachedLyricSearch(
         fun shown(): List<LyricHit> = hits
 
         suspend fun add(lyricKeys: Collection<String>): Boolean {
+            if (lyricKeys.isEmpty()) return false
             val before = hits
             val wanted = lyricKeys.toHashSet()
             add(library, wanted)
@@ -122,12 +123,12 @@ class CachedLyricSearch(
 
         private suspend fun add(songs: LyricLibrary, wanted: Set<String>) {
             for (entry in songs.entries) {
-                val matching = entry.lyrics.filterKeys { it in wanted }
-                if (matching.isEmpty()) continue
                 if (hits.size >= MAX_HITS) return
+                val excerpt = entry.lyrics.firstNotNullOfOrNull { (lyricKey, song) ->
+                    if (lyricKey in wanted) excerptOf(lyricKey, song) else null
+                }
+                if (excerpt != null) hits = (hits + entry.toHit(excerpt)).withoutRepeats()
                 currentCoroutineContext().ensureActive()
-                val excerpt = matching.firstNotNullOfOrNull { (lyricKey, song) -> excerptOf(lyricKey, song) } ?: continue
-                hits = (hits + entry.toHit(excerpt)).withoutRepeats()
             }
         }
 
