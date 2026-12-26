@@ -2,9 +2,14 @@ package moe.ouom.neriplayer.core.download.execution
 
 import android.content.Context
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.core.download.execution.host.DownloadOperationEntryPoint
@@ -17,6 +22,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** 队列里还有没开始的歌时，一轮结束后必须有下一轮 */
@@ -109,6 +115,43 @@ class DownloadExecutionPumpContinuationTest : DownloadExecutionHostTestSupport()
         assertEquals(DownloadExecutionPumpResult.Completed, host.pump(context))
 
         assertEquals(listOf(1_000L), delays)
+    }
+
+    @Test
+    fun `a song another host already downloads does not keep the pump spinning`() = runTest {
+        val (first, second) = queue(2)
+        val firstMayFinish = CompletableDeferred<Unit>()
+        val secondMayFinish = CompletableDeferred<Unit>()
+        val secondRunning = CompletableDeferred<Unit>()
+        val host = host { _, request ->
+            if (request.operationId == first) {
+                firstMayFinish.await()
+            } else {
+                secondRunning.complete(Unit)
+                secondMayFinish.await()
+            }
+            DownloadExecutionResult.Accepted
+        }
+        val outside = CoroutineScope(Dispatchers.IO)
+        val requests = AtomicInteger()
+        testJournal.afterHostAdmission = { operationId ->
+            if (operationId == second && requests.incrementAndGet() == 1) {
+                outside.launch { host.execute(context, second) }
+                runBlocking { secondRunning.await() }
+            }
+        }
+
+        val pump = outside.async { host.pump(context) }
+        secondRunning.await()
+        Thread.sleep(300)
+        val requestsWhileWaiting = requests.get()
+        secondMayFinish.complete(Unit)
+        firstMayFinish.complete(Unit)
+        pump.await()
+
+        assertTrue("占用名额的请求次数: $requestsWhileWaiting", requestsWhileWaiting < 10)
+        assertEquals("COMPLETED", store.currentState(context, first))
+        assertEquals("COMPLETED", store.currentState(context, second))
     }
 
     @Test

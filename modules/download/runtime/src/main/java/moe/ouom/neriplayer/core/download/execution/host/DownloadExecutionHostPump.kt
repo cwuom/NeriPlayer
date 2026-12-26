@@ -437,6 +437,7 @@ internal class DownloadExecutionHostPump(
                     if (selection.exhausted) queueExhausted = true
                     break
                 }
+                val attemptedBefore = attemptedOperationIds.size
                 selection.requests.forEach { request -> launchCandidate(request, configuredCapacity) }
                 if (selection.exhausted && deferredTransferOperationIds.isEmpty()) {
                     queueExhausted = true
@@ -448,6 +449,8 @@ internal class DownloadExecutionHostPump(
                 ) {
                     break
                 }
+                // 选中的歌都在别处下载，马上再查也是同样的结果，等手上的任务有进展再补位
+                if (attemptedOperationIds.size == attemptedBefore) break
             }
         }
 

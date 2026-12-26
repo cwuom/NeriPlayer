@@ -323,8 +323,8 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     /** 读到的内容已经定下来、还没交给调用方时触发 */
     var afterRead: ((String) -> Unit)? = null
 
-    /** Room 重新写入已有任务时不会把状态退回排队 */
-    var keepsStateOnSave: Boolean = false
+    /** Room 重新写入已有任务时保留状态和停止标记，迟到的旧 attempt 也不会盖掉新的 */
+    var savesLikeRoom: Boolean = false
     var hostAdmissionAllowed: Boolean = true
     var afterHostAdmission: ((String) -> Unit)? = null
     var hostAdmissionAcquireCount: Int = 0
@@ -334,12 +334,17 @@ internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOper
     var nextPumpRetryDeadlineMs: Long? = null
 
     override fun save(context: Context, request: DownloadExecutionRequest) {
-        val queueOrder = entries[request.operationId]?.queueOrder ?: nextQueueOrder++
-        entries[request.operationId] = DownloadExecutionJournalEntry(
-            request = request,
-            state = entries[request.operationId]?.state?.takeIf { keepsStateOnSave } ?: "QUEUED",
-            queueOrder = queueOrder
-        )
+        val existing = entries[request.operationId]
+        entries[request.operationId] = if (savesLikeRoom && existing != null) {
+            val newestAttempt = maxOf(request.attemptId ?: 0L, existing.request.attemptId ?: 0L)
+            existing.copy(request = request.copy(attemptId = newestAttempt.takeIf { it > 0L }))
+        } else {
+            DownloadExecutionJournalEntry(
+                request = request,
+                state = "QUEUED",
+                queueOrder = existing?.queueOrder ?: nextQueueOrder++
+            )
+        }
         afterSave?.invoke(request)
     }
 

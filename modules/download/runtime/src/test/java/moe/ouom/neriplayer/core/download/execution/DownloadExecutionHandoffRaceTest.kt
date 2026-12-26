@@ -1,12 +1,21 @@
 package moe.ouom.neriplayer.core.download.execution
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionOperationStore
+import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
+import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
+import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.stableKey
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Before
 import org.junit.Test
 
 /**
@@ -15,6 +24,7 @@ import org.junit.Test
  */
 class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     private val started = mutableListOf<Long?>()
+    private var whenStarted: () -> DownloadExecutionResult = { DownloadExecutionResult.Accepted }
     private val context = mockContext()
     private val journal = CapacityBoundDownloadExecutionJournal(testJournal, admissionCapacity = 1)
     private val store = DownloadExecutionOperationStore { journal }
@@ -22,21 +32,38 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
         operationStore = store,
         entryPoint = { _, request ->
             started += request.attemptId
-            DownloadExecutionResult.Accepted
+            whenStarted()
         },
         sdkInt = 28
     )
 
+    /** 和真实情况一样有一轮队列在跑，这时再交接会直接成功，不用惊动 WorkManager */
+    @Before
+    fun startSharedQueue() {
+        assertNotNull(ForegroundDownloadWorker.reservePumpGeneration())
+    }
+
+    @After
+    fun stopSharedQueue() {
+        ForegroundDownloadWorker.cancelAllOwned(context)
+        GlobalDownloadManager.taskStore.clearAllTasks()
+    }
+
     private fun queueSong(attempt: Long?) {
-        testJournal.keepsStateOnSave = true
+        testJournal.savesLikeRoom = true
         store.save(context, song(attempt))
     }
 
     private fun song(attempt: Long?) =
         DownloadExecutionRequest(operationId = OPERATION, song = sampleSong(), attemptId = attempt)
 
-    private fun handOverAgain() {
-        host.schedule(context, song(BATCH_ATTEMPT))
+    private fun handOverAgain() = handOverAgain(BATCH_ATTEMPT)
+
+    private fun handOverAgain(attempt: Long) {
+        assertEquals(
+            DownloadExecutionSchedule.Scheduled(DownloadExecutionSchedule.Backend.FOREGROUND_WORK),
+            host.schedule(context, song(attempt))
+        )
     }
 
     private fun whenRunning(action: () -> Unit) {
@@ -149,18 +176,57 @@ class DownloadExecutionHandoffRaceTest : DownloadExecutionHostTestSupport() {
     }
 
     @Test
-    fun `a song stopped by the user during the hand-over is not retried`() = runTest {
+    fun `a song handed over while its new attempt is checked gives its place back at once`() = runTest {
+        queueSong(attempt = 7L)
+        // 读取请求、绑定票据各读一次，第二次之后票据就过期了，执行还没来得及换成新的 attempt
+        whenRunning { afterReads(2, ::handOverAgain) }
+
+        assertEquals(DownloadExecutionPumpResult.ContinueAfterRetry, host.pump(context))
+        assertEquals(emptySet<String>(), journal.admittedOperationIds)
+        host.pump(context)
+
+        assertDownloadedOnce()
+    }
+
+    @Test
+    fun `a song stopped by the user while its attempt is checked is not retried`() = runTest {
+        assertStoppedByUserDuringHandOver(readsBeforeStop = 2)
+    }
+
+    @Test
+    fun `a song stopped by the user right before it starts is not retried`() = runTest {
+        assertStoppedByUserDuringHandOver(readsBeforeStop = 3)
+    }
+
+    private suspend fun assertStoppedByUserDuringHandOver(readsBeforeStop: Int) {
         queueSong(attempt = 7L)
         whenRunning {
-            afterReads(3) {
+            afterReads(readsBeforeStop) {
                 handOverAgain()
                 store.markStopped(context, OPERATION)
             }
         }
 
-        assertEquals(DownloadExecutionPumpResult.Completed, host.pump(context))
-
+        assertEquals(DownloadExecutionResult.UserStopped, host.execute(context, OPERATION))
+        assertEquals(true, store.isStopped(context, OPERATION))
+        assertEquals(emptySet<String>(), journal.admittedOperationIds)
         assertEquals(emptyList<Long?>(), started)
+    }
+
+    @Test
+    fun `a song the system stops after the hand-over waits under its new attempt`() = runTest {
+        val key = sampleSong().stableKey()
+        val tasks = GlobalDownloadManager.taskStore
+        val attempt = tasks.ensureDownloadTasks(listOf(sampleSong())).getValue(key)
+        queueSong(attempt = null)
+        whenRunning { handOverAgain(attempt) }
+        whenStarted = { throw CancellationException("worker stopped") }
+
+        runCatching { host.execute(context, OPERATION) }
+
+        assertEquals(listOf<Long?>(attempt), started)
+        assertEquals("RETRYABLE", store.currentState(context, OPERATION))
+        assertEquals(DownloadStatus.WAITING_NETWORK, tasks.findTask(key)?.status)
     }
 
     private companion object {
