@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.comments.repository
 
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.comments.CommentMemoryCache
 import moe.ouom.neriplayer.data.model.comments.CommentError
@@ -9,6 +10,7 @@ import moe.ouom.neriplayer.data.model.comments.CommentPlatform
 import moe.ouom.neriplayer.data.model.comments.CommentSource
 import moe.ouom.neriplayer.data.model.comments.CommentSort
 import moe.ouom.neriplayer.data.model.comments.CommentReplyTarget
+import moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread
 import moe.ouom.neriplayer.platform.comments.CommentApiException
 import org.json.JSONObject
 import org.junit.After
@@ -44,6 +46,51 @@ class CommentRepositoryPagingTest {
         val failure = runCatching { repository.loadReplies(source, "42", 2, 20, first.nextCursor) }.exceptionOrNull()
         assertTrue(failure is CommentApiException)
         verify(client).getSongCommentReplies(AID, "42", 20, "100")
+    }
+
+    @Test
+    fun `a podcast episode reads and writes the comments of its programme`(): Unit = runBlocking {
+        val client = mock(NeteaseClient::class.java)
+        val thread = NeteaseCommentThread.PODCAST_EPISODE
+        val repository = NeteaseCommentRepository(cache, episodeProgramId = { if (it.podcastName == "Show") 501L else null }) { client }
+        val source = CommentSource(CommentPlatform.NETEASE, AID, resourceTitle = "Episode", neteaseThread = thread, podcastName = "Show")
+        `when`(client.getSongCommentsCancellable(501L, 1, 20, 2, null, thread)).thenReturn(neteasePage(1..1, false))
+        assertEquals(1, repository.loadComments(source, 1, 20).comments.size)
+        assertEquals(1, repository.cachedComments(source, 20, CommentSort.HOT)?.comments?.size)
+        assertNull("the song has other comments", repository.cachedComments(CommentSource(CommentPlatform.NETEASE, AID), 20, CommentSort.HOT))
+
+        `when`(client.getSongCommentReplies(501L, "42", 20, null, thread)).thenReturn("""{"code":200,"data":{"comments":[{"commentId":43}]}}""")
+        assertEquals(1, repository.loadReplies(source, "42", 1, 20).comments.size)
+        `when`(client.setSongCommentLiked(501L, "1", true, thread)).thenReturn("""{"code":200}""")
+        repository.setLiked(source, "1", true)
+        `when`(client.sendSongComment(501L, "text", null, thread)).thenReturn("""{"code":200}""")
+        repository.sendComment(source, "text")
+        assertNull(repository.cachedComments(source, 20, CommentSort.HOT))
+
+        `when`(client.getSongCommentsCancellable(AID, 1, 20, 2, null)).thenReturn(neteasePage(1..2, false))
+        assertEquals("it only looked like an episode", 2, repository.loadComments(source.copy(podcastName = "Album"), 1, 20).comments.size)
+    }
+
+    @Test
+    fun `an episode that cannot be found says so`(): Unit = runBlocking {
+        val source = CommentSource(CommentPlatform.NETEASE, AID, neteaseThread = NeteaseCommentThread.PODCAST_EPISODE)
+        var code = 404
+        val repository = NeteaseCommentRepository(cache, episodeProgramId = { throw NeteaseApiException(code, null) }) { mock(NeteaseClient::class.java) }
+        val failure = runCatching { repository.loadComments(source, 1, 20) }.exceptionOrNull()
+        assertEquals("nobody deleted the comments", CommentError.UNKNOWN, (failure as CommentApiException).reason)
+        code = 406
+        val refused = runCatching { repository.loadComments(source, 1, 20) }.exceptionOrNull()
+        assertEquals(CommentError.THROTTLED, (refused as CommentApiException).reason)
+    }
+
+    @Test
+    fun `a podcast and a song with the same number are cached apart`(): Unit = runBlocking {
+        val client = mock(NeteaseClient::class.java)
+        val repository = NeteaseCommentRepository(cache) { client }
+        val podcast = CommentSource(CommentPlatform.NETEASE, AID, neteaseThread = NeteaseCommentThread.PODCAST)
+        `when`(client.getSongCommentsCancellable(AID, 1, 20, 2, null, NeteaseCommentThread.PODCAST)).thenReturn(neteasePage(1..3, false))
+        assertEquals(3, repository.loadComments(podcast, 1, 20).comments.size)
+        assertNull(repository.cachedComments(CommentSource(CommentPlatform.NETEASE, AID), 20, CommentSort.HOT))
     }
 
     @Test

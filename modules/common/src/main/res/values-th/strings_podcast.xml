@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">ค้นหาพอดแคสต์และตอน</string>
     <string name="podcast_search_empty">ไม่พบพอดแคสต์หรือตอนที่ตรงกัน</string>
     <string name="podcast_all_categories">ทั้งหมด</string>
+    <string name="podcast_categories">หมวดหมู่พอดแคสต์</string>
     <string name="podcast_recommended">พอดแคสต์แนะนำ</string>
     <string name="podcast_hot">พอดแคสต์ยอดนิยม</string>
     <string name="podcast_shows">พอดแคสต์</string>

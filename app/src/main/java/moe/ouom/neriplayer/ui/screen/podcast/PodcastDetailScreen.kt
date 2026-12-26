@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.podcast
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.FavoriteBorder
@@ -11,7 +12,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
@@ -20,10 +24,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.comments.podcastCommentSource
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
+import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -60,6 +67,7 @@ internal fun PodcastDetailScreen(
     val songs = remember(programs.items) { programs.items.map { it.toSongItem() } }
     val captions = rememberPodcastCaptions(programs.items)
     val key = "netease-podcast:${radio.id}"
+    var showComments by rememberSaveable { mutableStateOf(false) }
     val offlineHint = stringResource(CoreCommonR.string.home_section_offline_unavailable)
     RemoteSongCollectionScreen(
         RemoteSongCollection(
@@ -77,7 +85,12 @@ internal fun PodcastDetailScreen(
             onRefresh = { if (offlineMode) AppFeedback.showToast(message = offlineHint) else vm.refresh() },
             shown = ShownPlaylist("netease-podcast", radio.id.toString(), radio.name),
             about = podcastAbout(radio),
-            actions = { PodcastSubscribeButton(vm, state.subscribed, enabled = !offlineMode && !state.changingSubscription) },
+            actions = {
+                HapticIconButton(enabled = !offlineMode, onClick = { showComments = true }) {
+                    Icon(Icons.AutoMirrored.Outlined.Comment, stringResource(AppR.string.comment_title))
+                }
+                PodcastSubscribeButton(vm, state.subscribed, enabled = !offlineMode && !state.changingSubscription)
+            },
             menu = { close ->
                 DropdownMenuItem(
                     text = {
@@ -92,6 +105,7 @@ internal fun PodcastDetailScreen(
         ),
         onBack, onSongClick, offlineMode
     )
+    if (showComments) CommentSheet(remember(radio.id) { podcastCommentSource(radio.id) }, offlineMode, onDismissRequest = { showComments = false })
 }
 
 @Composable

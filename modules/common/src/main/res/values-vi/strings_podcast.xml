@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">Tìm podcast và tập</string>
     <string name="podcast_search_empty">Không có podcast hoặc tập phù hợp</string>
     <string name="podcast_all_categories">Tất cả</string>
+    <string name="podcast_categories">Thể loại podcast</string>
     <string name="podcast_recommended">Podcast đề xuất</string>
     <string name="podcast_hot">Podcast phổ biến</string>
     <string name="podcast_shows">Podcast</string>

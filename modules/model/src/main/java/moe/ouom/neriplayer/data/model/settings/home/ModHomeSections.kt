@@ -16,7 +16,7 @@ fun isModHomeKey(key: String): Boolean = key.startsWith(MOD_HOME_PREFIX)
 /** 和 [parseHomeSectionOrder] 一样，但是留着模组的分区。它们现在还在不在由显示的地方判断 */
 fun parseHomeOrderWithMods(raw: String?, defaults: List<String>): List<String> {
     val saved = splitHomeKeys(raw).filter { it in defaults || isModHomeKey(it) }
-    return saved + (defaults - saved.toSet())
+    return withMissingHomeSections(saved, defaults)
 }
 
 /** 隐藏了的模组分区 */

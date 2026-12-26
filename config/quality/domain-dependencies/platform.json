@@ -369,7 +369,8 @@
       "okhttp3.MediaType$Companion",
       "okhttp3.RequestBody$Companion",
       "kotlin.Lazy",
-      "kotlin.LazyKt"
+      "kotlin.LazyKt",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -396,7 +397,8 @@
       "okhttp3.MediaType$Companion": "同上，String.toMediaType 扩展函数",
       "okhttp3.RequestBody$Companion": "同上，ByteArray.toRequestBody 扩展函数",
       "kotlin.Lazy": "断线不重发的那个客户端，只在真的要往账号里写时才创建",
-      "kotlin.LazyKt": "断线不重发的那个客户端，只在真的要往账号里写时才创建"
+      "kotlin.LazyKt": "断线不重发的那个客户端，只在真的要往账号里写时才创建",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread": "四个评论接口都按它拼出评论区的编号"
     }
   },
   {
@@ -1613,7 +1615,9 @@
       "kotlin.Pair",
       "kotlin.TuplesKt",
       "kotlinx.coroutines.sync.Mutex",
-      "kotlinx.coroutines.sync.MutexKt"
+      "kotlinx.coroutines.sync.MutexKt",
+      "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
+      "java.util.HashSet"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1634,7 +1638,9 @@
       "kotlin.Pair": "播客请求参数用 mapOf 的 to 写法",
       "kotlin.TuplesKt": "播客请求参数用 mapOf 的 to 写法",
       "kotlinx.coroutines.sync.Mutex": "订阅列表的刷新和订阅操作排队进行，晚回来的刷新不会盖掉刚订阅的",
-      "kotlinx.coroutines.sync.MutexKt": "同上"
+      "kotlinx.coroutines.sync.MutexKt": "同上",
+      "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt": "两种找法或两个列表有一个取不到时用另一个，取消仍要传出去",
+      "java.util.HashSet": "热门和推荐合在一起时按 id 去重"
     }
   },
   {
@@ -2429,12 +2435,18 @@
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
       "moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliSongResolverKt",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastSongsKt",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
-      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread": "歌曲、播客的一期和整档播客的评论在不同的区，来源里要说明是哪一个",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastSongsKt": "从歌曲信息认出播客单集，它的评论不在歌曲的区",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException": "找节目 id 被拒绝时换成评论页认识的错误"
     }
   },
   {

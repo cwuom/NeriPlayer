@@ -21,6 +21,9 @@ enum class CommentError {
     /** 平台服务端异常 */
     SERVER,
 
+    /** 请求太频繁，过一会儿才能再试 */
+    THROTTLED,
+
     /** 评论接口不可用或返回了无法解析的数据 */
     API,
 

@@ -69,7 +69,7 @@
     <string name="settings_home_radar_visible">レーダーの表示項目</string>
     <string name="settings_home_recommended_visible">おすすめプレイリストの表示項目</string>
     <string name="settings_home_podcast_order">NetEaseのポッドキャストの項目</string>
-    <string name="settings_home_podcast_order_desc">おすすめ、人気のポッドキャスト</string>
+    <string name="settings_home_podcast_order_desc">カテゴリー、おすすめ、人気のポッドキャスト</string>
     <string name="settings_home_podcast_visible">NetEaseのポッドキャストの表示項目</string>
     <string name="settings_home_sub_section_expand">%1$sの項目を展開</string>
     <string name="settings_home_sub_section_collapse">%1$sの項目を折りたたむ</string>

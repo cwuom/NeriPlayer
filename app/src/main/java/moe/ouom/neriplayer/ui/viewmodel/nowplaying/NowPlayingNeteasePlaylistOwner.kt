@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -40,10 +41,10 @@ internal class NeteaseCollectionFeedback {
     }
 }
 
-/** 仅允许收藏正在使用有效网易云音频 ID 的曲目。 */
+/** 仅允许收藏正在使用有效网易云音频 ID 的曲目。播客单集不是曲库里的歌，不能放进歌单 */
 internal fun canCollectToNeteasePlaylist(song: SongItem?, audioInfo: PlaybackAudioInfo?): Boolean =
     song != null && song.id > 0 && !song.isLocalSong() && audioInfo?.source == PlaybackAudioSource.NETEASE &&
-        !audioInfo.isNeteaseLocalFallback
+        !audioInfo.isNeteaseLocalFallback && song.neteasePodcastNameOrNull() == null
 
 internal data class NowPlayingNeteasePlaylistState(
     val song: SongItem? = null,

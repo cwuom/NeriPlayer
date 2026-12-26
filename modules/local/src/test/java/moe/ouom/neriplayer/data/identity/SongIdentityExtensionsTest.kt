@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.data.sync.identity.stableRemoteIdentityId
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
@@ -110,6 +111,19 @@ class SongIdentityExtensionsTest {
             ),
             neteaseCopy.toSyncableRemoteSongOrNull()
         )
+    }
+
+    /** 认不出是单集的话，下载以后加进歌单的就看不到评论了 */
+    @Test
+    fun `sync copies of a downloaded podcast episode keep the name of the podcast`() {
+        val episode = localSong(id = 12, artist = "Night Harbour", sourceStableKey = "12|netease|", channelId = "netease")
+            .copy(album = "NeteaseNight Harbour", albumId = 0)
+        val copy = requireNotNull(episode.toSyncableRemoteSongOrNull())
+        assertEquals("NeteaseNight Harbour", copy.album)
+        assertEquals("Night Harbour", copy.neteasePodcastNameOrNull())
+        assertEquals("the album does not change which song it is", "12|netease|", copy.stableKey())
+        assertEquals("a scanned file", copy.album, episode.copy(channelId = "local").toSyncableRemoteSongOrNull()?.album)
+        assertEquals("netease", episode.copy(artist = "Someone").toSyncableRemoteSongOrNull()?.album)
     }
 
     @Test

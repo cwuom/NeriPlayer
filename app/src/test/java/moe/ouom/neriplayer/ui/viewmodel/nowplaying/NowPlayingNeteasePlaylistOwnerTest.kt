@@ -35,6 +35,8 @@ class NowPlayingNeteasePlaylistOwnerTest {
         assertFalse(canCollectToNeteasePlaylist(song, audio.copy(isNeteaseLocalFallback = true)))
         assertFalse(canCollectToNeteasePlaylist(song.copy(localFilePath = "/music/song.flac"), audio))
         assertFalse(canCollectToNeteasePlaylist(song.copy(mediaUri = "content://media/1"), audio))
+        val episode = song.copy(artist = "Night Harbour", album = "NeteaseNight Harbour", albumId = 0L)
+        assertFalse("a podcast episode is not a song", canCollectToNeteasePlaylist(episode, audio))
         val matched = song.copy(channelId = "bilibili", matchedLyricSource = MusicPlatform.CLOUD_MUSIC,
             matchedSongId = "123", coverUrl = "https://p1.music.126.net/cover.jpg")
         assertFalse(canCollectToNeteasePlaylist(matched, audio.copy(source = PlaybackAudioSource.BILIBILI)))

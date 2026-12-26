@@ -46,11 +46,29 @@ class HomeSectionOrderTest {
     fun radarPrecedesTrendingUnlessTheUserSavedAnotherOrder() {
         val defaults = HomeMajorSectionIds.DEFAULT_ORDER
         assertEquals(
-            listOf("continue", "radar", "trending", "recommended", "podcast", "bilibili"),
+            listOf("continue", "radar", "trending", "podcast", "recommended", "bilibili"),
             parseHomeSectionOrder(null, defaults)
         )
         val saved = listOf("continue", "trending", "radar", "recommended", "bilibili")
-        assertEquals("a section added later goes last", saved + "podcast", parseHomeSectionOrder(encodeHomeSectionOrder(saved), defaults))
+        assertEquals(
+            "a section added later goes behind the ones it follows by default",
+            listOf("continue", "trending", "radar", "podcast", "recommended", "bilibili"),
+            parseHomeSectionOrder(encodeHomeSectionOrder(saved), defaults)
+        )
+    }
+
+    @Test
+    fun aNewSectionKeepsItsPlaceWhateverTheUserMovedAround() {
+        val podcast = HomePodcastSubSectionIds
+        assertEquals(
+            "the first one stays first", listOf(podcast.CATEGORIES, podcast.HOT, podcast.RECOMMENDED),
+            parseHomeSectionOrder("${podcast.HOT},${podcast.RECOMMENDED}", podcast.DEFAULT_ORDER)
+        )
+        val defaults = HomeMajorSectionIds.DEFAULT_ORDER
+        val moved = listOf("bilibili", "recommended", "continue", "radar", "trending")
+        assertEquals(moved + "podcast", parseHomeSectionOrder(encodeHomeSectionOrder(moved), defaults))
+        assertEquals(moved + "podcast", applyHomeSectionOrder(defaults, moved, hidden = emptySet()))
+        assertEquals("a saved place is not touched", listOf("podcast") + moved, parseHomeSectionOrder("podcast," + encodeHomeSectionOrder(moved), defaults))
     }
 
     @Test
@@ -60,7 +78,7 @@ class HomeSectionOrderTest {
             HomeMajorSectionIds.DEFAULT_ORDER
         )
         assertEquals(
-            listOf("radar", "continue", "trending", "recommended", "podcast", "bilibili"),
+            listOf("radar", "continue", "trending", "podcast", "recommended", "bilibili"),
             parsed
         )
     }

@@ -181,6 +181,7 @@ private fun resolveNeteaseReplyCount(item: JSONObject): Long? {
 internal fun neteaseCommentError(code: Int): CommentError = when (code) {
     301, 315, 401, 403, -460 -> CommentError.PERMISSION
     404 -> CommentError.NOT_FOUND
+    405, 406, 408, 415, 416 -> CommentError.THROTTLED
     in 500..599 -> CommentError.SERVER
     else -> CommentError.API
 }

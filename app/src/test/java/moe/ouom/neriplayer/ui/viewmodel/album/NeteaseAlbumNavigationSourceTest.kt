@@ -19,6 +19,16 @@ class NeteaseAlbumNavigationSourceTest {
         assertTrue(isNeteaseAlbumNavigationSource(song(mediaUri = "https://Music.163.com/song?id=1")))
         assertFalse(isNeteaseAlbumNavigationSource(song(mediaUri = "https://www.youtube.com/watch?v=x")))
         assertFalse(isNeteaseAlbumNavigationSource(song(channelId = "youtubeMusic")))
+        assertFalse(
+            "a podcast episode has no album",
+            isNeteaseAlbumNavigationSource(song(channelId = "netease", album = "${PlayerManager.NETEASE_SOURCE_TAG}Artist"))
+        )
+        assertTrue(
+            "a downloaded song of a self titled album looks the same",
+            isNeteaseAlbumNavigationSource(
+                song(channelId = "netease", album = "${PlayerManager.NETEASE_SOURCE_TAG}Artist").copy(localFilePath = "/music/song.mp3")
+            )
+        )
     }
 
     @Test

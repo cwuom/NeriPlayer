@@ -2,22 +2,25 @@ package moe.ouom.neriplayer.ui.screen.podcast
 
 import androidx.compose.runtime.staticCompositionLocalOf
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
 import moe.ouom.neriplayer.ui.util.savedNumber
 import moe.ouom.neriplayer.ui.util.savedString
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastCategorySource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListSource
 
 /** 播客页面往外走的几个入口。首页和媒体库的外层各自提供，返回时回到原来的位置 */
 internal class PodcastOpener(
     val open: (NeteasePodcastRadio) -> Unit,
     /** 播放搜到的单集 */
     val play: (List<SongItem>, Int) -> Unit = { _, _ -> },
-    /** 首页小模块的完整列表 */
-    val openSection: (HomePodcastSource) -> Unit = {}
+    /** 首页一排播客的完整列表，或者一个分区 */
+    val openList: (PodcastListSource) -> Unit = {}
 ) {
     /** 离开之前先做 [before] */
-    fun after(before: () -> Unit) = PodcastOpener({ before(); open(it) }, play, { before(); openSection(it) })
+    fun after(before: () -> Unit) = PodcastOpener({ before(); open(it) }, play, { before(); openList(it) })
 }
 
 internal val LocalPodcastOpener = staticCompositionLocalOf<PodcastOpener?> { null }
@@ -36,4 +39,16 @@ internal fun restorePodcastRadio(saved: Map<*, *>?): NeteasePodcastRadio? {
         creatorName = saved.savedString("creatorName").orEmpty(),
         programCount = saved.savedNumber("programCount")?.toInt() ?: 0
     )
+}
+
+/** 分区没有固定的标识可查，把名字也存下来，恢复时不用先联网 */
+internal fun PodcastListSource.toSaveMap(): HashMap<String, Any?> = when (this) {
+    is HomePodcastSource -> hashMapOf("source" to name)
+    is PodcastCategorySource -> hashMapOf("categoryId" to category.id, "categoryName" to category.name)
+}
+
+internal fun restorePodcastListSource(saved: Map<*, *>): PodcastListSource? {
+    HomePodcastSource.entries.firstOrNull { it.name == saved["source"] }?.let { return it }
+    val id = saved.savedNumber("categoryId")?.toLong()?.takeIf { it > 0L } ?: return null
+    return saved.savedNonBlankString("categoryName")?.let { PodcastCategorySource(NeteasePodcastCategory(id, it)) }
 }
